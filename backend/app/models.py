@@ -3314,6 +3314,16 @@ class Waybill(Base, TenantMixin):
     #: Held as an image rather than parsed, because nothing sorts or filters
     #: on it — it is shown beside the name and that is all.
     signature = Column(Text, default="")
+    #: Where the parcel was actually handed over, read off the driver's phone
+    #: at the moment they pressed Delivered.
+    #:
+    #: Not geocoded from `address`, because a Zimbabwean delivery address does
+    #: not geocode: "222 Second Street Epworth" comes back from any geocoder
+    #: as somewhere approximate or as nothing at all. The driver stood there
+    #: and their handset knew exactly where it was, which is better data than
+    #: any service would have sold us, free, and already correct.
+    delivered_latitude = Column(Float, nullable=True)
+    delivered_longitude = Column(Float, nullable=True)
     failure_reason = Column(String(200), default="")
     # A controlled substance leaving the premises needs identity checked at the
     # door, not at the counter it never reached.
@@ -4543,3 +4553,52 @@ class PatientLink(Base):
     @property
     def live(self) -> bool:
         return self.revoked_at is None
+
+
+class DriverPing(Base, TenantMixin):
+    """Where a driver's phone was, once. The round, as it actually happened.
+
+    WHY STORE THE TRACK AND NOT JUST THE LAST POSITION
+
+    A last-known position answers "where is he now", which is the question
+    somebody asks when a patient rings. It cannot answer the two that follow:
+    how far did that round actually go, and did the parcel that is marked
+    delivered get delivered anywhere near the address on it. Those need the
+    line, not the point, and a line cannot be reconstructed afterwards from a
+    column that was overwritten every thirty seconds.
+
+    WHY THE DEVICE CLOCK AND THE SERVER CLOCK ARE BOTH KEPT
+
+    The phone is offline for half of every round in this country. Pings are
+    held on the handset and sent in a batch when there is signal, so the
+    moment they ARRIVE says nothing about the moment they happened, and
+    ordering a path by arrival draws a line that doubles back on itself.
+    `at` is what the path is drawn and measured by; `received_at` is how late
+    it was, which is the only way to tell a driver who has stopped from a
+    driver who is in a dip with no bars.
+
+    SCOPED, like everything operational. A ping belongs to the pharmacy whose
+    round it is.
+    """
+
+    __tablename__ = "driver_pings"
+
+    id = Column(Integer, primary_key=True, index=True)
+    driver_profile_id = Column(Integer, ForeignKey("drivers.id"),
+                               nullable=False, index=True)
+    #: The drop being driven to, where the phone knew of one. Nullable,
+    #: because a driver between two drops is still on the round and the
+    #: distance they cover getting there is still the pharmacy's fuel.
+    waybill_id = Column(Integer, ForeignKey("waybills.id"), nullable=True,
+                        index=True)
+    latitude = Column(Float, nullable=False)
+    longitude = Column(Float, nullable=False)
+    #: The handset's own estimate of how wrong it might be, in metres. Kept
+    #: because it is what tells a fifteen metre hop from a real one: see
+    #: services/driver_track.py, which refuses to count movement it cannot
+    #: distinguish from the phone sitting still on a seat.
+    accuracy_m = Column(Float, nullable=True)
+    #: The device clock, when the fix was taken. What the path is ordered by.
+    at = Column(DateTime, nullable=False, index=True)
+    #: The server clock, when it finally arrived.
+    received_at = Column(DateTime, default=datetime.utcnow, index=True)

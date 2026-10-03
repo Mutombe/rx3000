@@ -43,7 +43,7 @@ from .. import tenancy
 from ..database import get_db
 from ..models import Driver, Waybill
 from ..services import deliveries as delivery_svc
-from ..services import portal_pins, portal_tokens
+from ..services import driver_track, portal_pins, portal_tokens
 
 router = APIRouter(prefix="/api/portal/driver", tags=["portals"])
 
@@ -205,6 +205,11 @@ class Signed(BaseModel):
     signature: str = Field(default="", max_length=400_000)
     collected: float | None = None
     cod_instrument: str = Field(default="cod", max_length=30)
+    #: Where the handset was at the door. Optional, because a phone with no
+    #: fix must still be able to close a drop: a delivery refused for want of
+    #: a satellite is a driver standing in the rain with a signed parcel.
+    latitude: float | None = None
+    longitude: float | None = None
 
 
 @router.post("/{token}/drops/{waybill_id}/delivered")
@@ -244,6 +249,13 @@ def delivered(token: str, waybill_id: int, body: Signed,
     w.id_number_seen = body.id_number_seen.strip()
     w.signature = signature
     w.delivered_at = datetime.utcnow()
+    # WHERE IT WAS HANDED OVER, which is how this product learns where its
+    # patients actually are without buying geocoding that would not work on a
+    # Zimbabwean address anyway. The driver is standing at the door; their
+    # handset already knows. Taken only when the fix is one worth having.
+    if driver_track.usable(body.latitude, body.longitude, None):
+        w.delivered_latitude = float(body.latitude)
+        w.delivered_longitude = float(body.longitude)
     db.commit()
 
     # THE BAG IS NO LONGER ON THE SHELF.
@@ -297,3 +309,40 @@ def _mine(db: Session, driver: Driver, waybill_id: int) -> Waybill:
             f"That one is already {w.status}. Ring the pharmacy if that is "
             f"wrong.")
     return w
+
+
+class Fixes(BaseModel):
+    """A batch of positions off the handset.
+
+    A BATCH, because half of every round in this country is out of signal.
+    The phone keeps its fixes and sends what it has when it can, so this has
+    to take many at once and must not care how late they are.
+    """
+    points: list[dict] = Field(default_factory=list, max_length=500)
+
+
+@router.post("/{token}/pings")
+def pings(token: str, body: Fixes, db: Session = Depends(get_db),
+          x_portal_pass: str = Header(default="", alias="X-Portal-Pass")):
+    """Where this handset has been since it last managed to say so.
+
+    On the shift token the round already runs on, so a driver who is signed in
+    to their round is signed in to this, and a driver who is not cannot post
+    a position for somebody else's van.
+    """
+    driver = driver_from(token, db, x_portal_pass)
+    kept = driver_track.record(db, driver, body.points)
+    return {"kept": kept, "of": len(body.points or [])}
+
+
+@router.get("/{token}/map")
+def my_map(token: str, db: Session = Depends(get_db),
+           x_portal_pass: str = Header(default="", alias="X-Portal-Pass")):
+    """The driver's own day: the line they drove and the doors they reached.
+
+    Their round and no further. See services/driver_track.round_map on why
+    that filter is the whole of the answer to "drivers can see patient
+    locations".
+    """
+    driver = driver_from(token, db, x_portal_pass)
+    return driver_track.round_map(db, driver)

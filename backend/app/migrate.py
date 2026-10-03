@@ -90,6 +90,16 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         # A typed name is the driver's claim about who took the parcel; this
         # is what a disputed delivery is actually argued from.
         "signature": "TEXT DEFAULT ''",
+        # WHERE THE PARCEL WAS ACTUALLY HANDED OVER, read off the driver's
+        # phone at the moment they pressed Delivered.
+        #
+        # Not geocoded, because a Zimbabwean delivery address does not
+        # geocode: "222 Second Street Epworth" comes back from any geocoder
+        # as somewhere approximate or as nothing. The driver stood there and
+        # their handset knew exactly where that was, which is better data
+        # than any service would have sold us, free, and already correct.
+        "delivered_latitude": "FLOAT",
+        "delivered_longitude": "FLOAT",
     },
     # `external_code` is what the pharmacy's accountant calls this account in
     # Pastel. Ours and theirs are both right and are rarely the same number,
