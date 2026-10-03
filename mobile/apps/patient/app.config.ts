@@ -25,7 +25,12 @@ const config: ExpoConfig = {
     permissions: ["POST_NOTIFICATIONS"],
   },
   ios: { bundleIdentifier: "zw.co.rx5000.patient", supportsTablet: false },
-  plugins: ["expo-router", "expo-secure-store", "expo-font"],
+  plugins: [
+    "expo-router",
+    "expo-secure-store",
+    "expo-font",
+    "expo-notifications",
+  ],
   experiments: { typedRoutes: true },
 };
 

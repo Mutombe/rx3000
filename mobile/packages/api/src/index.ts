@@ -299,3 +299,28 @@ export const driver = {
       { method: "POST", body, pass },
     ),
 };
+
+/* -------------------------------------------------------------- being told */
+
+export const notifications = {
+  /**
+   * Offer this handset to the server.
+   *
+   * What it will be told is fixed server side in `services/push.py` and never
+   * names a medicine, because a notification is read off a locked screen by
+   * whoever is nearby. Nothing the app sends influences the wording.
+   */
+  remember: (token: string, handset: string, platform: string) =>
+    call<{ registered: boolean }>("/api/app/push", {
+      method: "POST",
+      body: { token: handset, platform },
+      token,
+    }),
+
+  forget: (token: string, handset: string) =>
+    call<{ forgotten: boolean }>("/api/app/push", {
+      method: "DELETE",
+      body: { token: handset },
+      token,
+    }),
+};

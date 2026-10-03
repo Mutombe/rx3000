@@ -214,3 +214,40 @@ def _shop_name(db: Session, pharmacy_id: int) -> str:
     with tenancy.unscoped():
         shop = db.get(Pharmacy, pharmacy_id)
     return shop.name if shop else "a pharmacy"
+
+
+def tell_the_patient(db: Session, *, patient_id: int, pharmacy_id: int,
+                     notice: str, data: dict | None = None) -> int:
+    """Notify whoever has this patient record in the app, if anybody does.
+
+    The reverse of a link: the pharmacy has done something to a `Patient` row
+    and wants the person told. Most patients are not on the app and this
+    quietly does nothing, which is the common case and is not a failure.
+
+    Deliberately takes the pharmacy and uses it: a link is to ONE pharmacy's
+    record, so a dispatch from Alpha must only reach accounts linked to
+    Alpha's row for that person, even where the same account also holds a row
+    at Beta.
+
+    Never raises. A notification is a courtesy; a dispatch that could not
+    leave the shop because a phone was off would be a worse product.
+    """
+    from . import push
+
+    try:
+        links = (db.query(PatientLink)
+                 .filter(PatientLink.patient_id == patient_id,
+                         PatientLink.pharmacy_id == pharmacy_id,
+                         PatientLink.revoked_at.is_(None)).all())
+        if not links:
+            return 0
+        name = _shop_name(db, pharmacy_id)
+        return sum(push.tell(db, kind="account", subject_id=link.account_id,
+                             notice=notice, pharmacy=name, data=data)
+                   for link in links)
+    except Exception:                                      # noqa: BLE001
+        import logging
+
+        logging.getLogger("rx5000.push").warning(
+            "could not tell the patient about %s", notice, exc_info=True)
+        return 0

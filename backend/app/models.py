@@ -4602,3 +4602,43 @@ class DriverPing(Base, TenantMixin):
     at = Column(DateTime, nullable=False, index=True)
     #: The server clock, when it finally arrived.
     received_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
+class PushToken(Base):
+    """A handset that has agreed to be told things.
+
+    NOT a tenant table, and not tied to `PatientAccount` either. `kind` and
+    `subject_id` are the same shape `portal_tokens` uses, because the same
+    question is being asked: which of several unrelated sorts of person is
+    this, and which one of them. A patient's handset and a driver's handset
+    are both rows here and neither belongs to a pharmacy.
+
+    THE TOKEN IS THE IDENTITY OF A HANDSET, NOT OF A PERSON
+
+    Expo re-issues it on reinstall, on some updates, and when a backup is
+    restored onto a different phone. So it is unique on its own and a person
+    may have several: the tablet in the kitchen and the phone in the pocket
+    are two rows and both should ring. What must never happen is the row
+    outliving the handset, which is what `failed_at` is for; see
+    services/push.py, where a DeviceNotRegistered reply deletes the row rather
+    than retrying it forever.
+    """
+
+    __tablename__ = "push_tokens"
+    __table_args__ = (
+        UniqueConstraint("token", name="uq_push_token"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    #: "account" for a patient's app, "driver" for the staff app's round.
+    kind = Column(String(12), nullable=False, index=True)
+    subject_id = Column(Integer, nullable=False, index=True)
+    #: ExponentPushToken[...]. Opaque, and never shown to anybody.
+    token = Column(String(255), nullable=False)
+    platform = Column(String(12), default="")
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    last_used_at = Column(DateTime, nullable=True)
+    #: When the push service last said this handset is gone. Kept for a sweep
+    #: rather than deleted inline, so a single bad reply during an outage does
+    #: not silently unsubscribe somebody.
+    failed_at = Column(DateTime, nullable=True, index=True)

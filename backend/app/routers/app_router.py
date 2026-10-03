@@ -36,7 +36,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..models import Branch, PatientAccount, Pharmacy
-from ..services import app_otp, messaging, patient_app, phone_number
+from ..services import app_otp, messaging, patient_app, phone_number, push
 from ..services import portal_tokens
 from .. import tenancy
 
@@ -65,6 +65,11 @@ class ClaimIn(BaseModel):
 
 class NameIn(BaseModel):
     display_name: str
+
+
+class HandsetIn(BaseModel):
+    token: str
+    platform: str = ""
 
 
 # ----------------------------------------------------------------- the session
@@ -252,3 +257,29 @@ def me(account: PatientAccount = Depends(current_account),
     account.last_seen_at = datetime.utcnow()
     db.commit()
     return patient_app.everything(db, account)
+
+
+# ---------------------------------------------------------------- being told
+@router.post("/push")
+def remember_handset(body: HandsetIn,
+                     account: PatientAccount = Depends(current_account),
+                     db: Session = Depends(get_db)) -> dict:
+    """This handset would like to be told when something is waiting.
+
+    What it will be told is fixed in services/push.NOTICES and never names a
+    medicine: a notification is read off a locked screen by whoever is nearby.
+    """
+    token = (body.token or "").strip()
+    if not token.startswith("ExponentPushToken"):
+        raise HTTPException(status_code=400, detail="That is not a push token.")
+    push.register(db, kind="account", subject_id=account.id, token=token,
+                  platform=body.platform)
+    return {"registered": True}
+
+
+@router.delete("/push")
+def forget_handset(body: HandsetIn,
+                   account: PatientAccount = Depends(current_account),
+                   db: Session = Depends(get_db)) -> dict:
+    """Turning notifications off, or signing out on this handset."""
+    return {"forgotten": push.forget(db, (body.token or "").strip())}

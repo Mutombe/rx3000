@@ -33,6 +33,7 @@ import {
 } from "@rx5000/ui";
 
 import { useSession } from "./_layout";
+import { stopBeingTold } from "./notify";
 
 /**
  * A line out of `patient_portal.record`.
@@ -179,7 +180,16 @@ export default function Home() {
           <Button quiet onPress={() => router.push("/pharmacies")}>
             My pharmacies
           </Button>
-          <Button quiet onPress={signOut}>
+          <Button
+            quiet
+            onPress={async () => {
+              // Drop the handset first, while the session still works: the
+              // next person to sign in on this phone must not be told about
+              // somebody else's pharmacy.
+              if (token) await stopBeingTold(token);
+              await signOut();
+            }}
+          >
             Sign out
           </Button>
         </View>

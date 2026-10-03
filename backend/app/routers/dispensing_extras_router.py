@@ -537,6 +537,16 @@ def dispatch(waybill_id: int, driver_id: int | None = Body(default=None),
     w.status = "out"
     w.dispatched_at = datetime.utcnow()
     db.commit()
+
+    # Tell the patient, if they have the app. What they are told never names
+    # the medicine: see services/push.py on what may appear on a locked
+    # screen. Never raises, so a handset that is off cannot stop a van.
+    if w.patient_id and w.pharmacy_id:
+        from ..services import patient_app
+
+        patient_app.tell_the_patient(
+            db, patient_id=w.patient_id, pharmacy_id=w.pharmacy_id,
+            notice="on_the_way", data={"waybill": w.waybill_number})
     return _row(w)
 
 

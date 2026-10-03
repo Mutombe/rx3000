@@ -36,6 +36,7 @@ import {
 } from "@rx5000/ui";
 
 import { useSession } from "./_layout";
+import { askToBeTold } from "./notify";
 
 export default function Pharmacies() {
   const { token } = useSession();
@@ -45,6 +46,7 @@ export default function Pharmacies() {
   const [busy, setBusy] = useState(true);
   const [working, setWorking] = useState<number | null>(null);
   const [trouble, setTrouble] = useState<string | null>(null);
+  const [told, setTold] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -76,6 +78,15 @@ export default function Pharmacies() {
     try {
       await patient.link(token, id);
       await load();
+      // ASKED HERE, not at launch. The person has just added their pharmacy,
+      // so what notifications are for is obvious; a prompt on first open is
+      // the one people decline, and a declined prompt does not come back.
+      const how = await askToBeTold(token);
+      if (how === "on") {
+        setTold("We will tell you when a repeat is due or a delivery is on its way.");
+      } else if (how === "declined") {
+        setTold("Notifications are off. You can turn them on in your phone's settings.");
+      }
     } catch (e) {
       setTrouble(e instanceof ApiError ? e.message : String(e));
     } finally {
@@ -108,6 +119,11 @@ export default function Pharmacies() {
     <Page>
       <Title>My pharmacies</Title>
       <Trouble says={trouble} />
+      {told ? (
+        <Card tinted>
+          <Small>{told}</Small>
+        </Card>
+      ) : null}
 
       {links.length > 0 ? (
         <View style={{ gap: space.snug }}>
