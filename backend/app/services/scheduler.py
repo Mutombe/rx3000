@@ -32,22 +32,95 @@ def _already_queued(db, patient_id: int, message_type: str, ref_body_fragment: s
     )
 
 
+def each_pharmacy(db):
+    """Yield every pharmacy id with that pharmacy in force, then put it back.
+
+    WHY EVERY NIGHTLY JOB NEEDS THIS
+
+    A scheduled job has no request behind it and therefore no tenant, and the
+    tenant filter narrows an unset tenant to rows with NO pharmacy rather than
+    to all of them. That is deliberate and it is the right default: forgetting
+    shows up as an empty screen rather than as one shop reading another's
+    patients.
+
+    The cost is that a job which simply queries is blind, and it is blind
+    SILENTLY, because an empty result is exactly what a quiet night looks
+    like. On this database the repeat reminder saw 0 of 591 due repeats and
+    the birthday job 0 of 5, every morning, and nothing anywhere said so.
+
+    `unscoped()` is not the fix for a job that WRITES. These jobs write
+    `Message` rows, which are themselves tenant rows: written with no pharmacy
+    in force they are stamped with none, and a message belonging to nobody is
+    invisible to the shop that is meant to send it. That is the same bug a
+    second time, further downstream and harder to see.
+
+    So: one pharmacy at a time, set, worked, and restored. Reads find that
+    shop's rows and writes are stamped with that shop.
+    """
+    from ..models import Pharmacy
+    from ..tenancy import (current_pharmacy_id, set_current_pharmacy,
+                           unscoped)
+
+    before = current_pharmacy_id()
+    try:
+        with unscoped():
+            shops = [p.id for p in db.query(Pharmacy).all()]
+        for shop in shops:
+            set_current_pharmacy(shop)
+            yield shop
+    finally:
+        set_current_pharmacy(before)
+
+
 def queue_repeat_reminders() -> int:
-    """Queue reminders for repeats due within the next few days."""
+    """Queue reminders for repeats due within the next few days.
+
+    PER PHARMACY, and that is not a tidy-up.
+
+    This ran for a long time and queued nothing at all. A job has no request
+    behind it and therefore no tenant in force, and the tenant filter narrows
+    to rows with NO pharmacy rather than to every row, deliberately, so that
+    forgetting shows up as an empty screen rather than as one shop reading
+    another's patients. On a database holding 591 due repeats this query
+    returned 0, every morning, for every pharmacy, and nothing anywhere said
+    so: an empty result is what a quiet night looks like.
+
+    `unscoped()` alone would have been the wrong fix and the same bug twice
+    over, because the `Message` rows written below are themselves tenant rows:
+    written with no pharmacy in force they would be stamped with none, and a
+    message belonging to nobody is invisible to the shop that is supposed to
+    send it. So this walks the pharmacies and sets each one, which is what
+    `ask_around` already does and says it does.
+    """
+    from ..tenancy import current_pharmacy_id, set_current_pharmacy
+
     db = job_session()
     created = 0
+    shops = 0
+    # each_pharmacy restores what it found, but the second loop below sets the
+    # pharmacy per item and is outside it. Restored here, because a job that
+    # leaves a tenant set scopes whatever the scheduler runs next to the wrong
+    # shop, and that one would not be quiet.
+    before = current_pharmacy_id()
     try:
         horizon = date.today() + timedelta(days=REMIND_DAYS_AHEAD)
-        items = (
-            db.query(PrescriptionItem)
-            .filter(
-                PrescriptionItem.next_repeat_date.isnot(None),
-                PrescriptionItem.next_repeat_date <= horizon,
-                PrescriptionItem.repeats_used < PrescriptionItem.repeats_allowed,
+        items = []
+        for _ in each_pharmacy(db):
+            shops += 1
+            items.extend(
+                db.query(PrescriptionItem)
+                .filter(
+                    PrescriptionItem.next_repeat_date.isnot(None),
+                    PrescriptionItem.next_repeat_date <= horizon,
+                    PrescriptionItem.repeats_used
+                    < PrescriptionItem.repeats_allowed,
+                )
+                .all()
             )
-            .all()
-        )
         for item in items:
+            # Back to the shop this item belongs to, so the Message written
+            # below is stamped with it. See each_pharmacy.
+            set_current_pharmacy(item.pharmacy_id)
             patient = item.prescription.patient
             product = item.product
             if _already_queued(db, patient.id, "repeat", product.name):
@@ -73,29 +146,50 @@ def queue_repeat_reminders() -> int:
                 body=body,
             ))
             created += 1
+
+            # And the app, where the patient has it. Deliberately AFTER the
+            # message row and deliberately unable to raise: the text is the
+            # thing the pharmacy is relying on, and a push that fails must
+            # not cost it. What the notification says never names the
+            # medicine; see services/push.py.
+            from . import patient_app
+
+            patient_app.tell_the_patient(
+                db, patient_id=patient.id, pharmacy_id=item.pharmacy_id,
+                notice="repeat_due")
         db.commit()
         if created:
-            log.info("Queued %d repeat reminders", created)
+            log.info("Queued %d repeat reminders across %d pharmacy(ies)",
+                     created, shops)
         return created
     finally:
+        set_current_pharmacy(before)
         db.close()
 
 
 def queue_birthday_messages() -> int:
+    """Per pharmacy, for the reason each_pharmacy gives: this saw 0 of 5."""
+    from ..tenancy import current_pharmacy_id, set_current_pharmacy
+
     db = job_session()
     created = 0
+    before = current_pharmacy_id()
     try:
         today = date.today()
-        patients = (
-            db.query(Patient)
-            .filter(
-                Patient.date_of_birth.isnot(None),
-                extract("month", Patient.date_of_birth) == today.month,
-                extract("day", Patient.date_of_birth) == today.day,
+        patients = []
+        for _ in each_pharmacy(db):
+            patients.extend(
+                db.query(Patient)
+                .filter(
+                    Patient.date_of_birth.isnot(None),
+                    extract("month", Patient.date_of_birth) == today.month,
+                    extract("day", Patient.date_of_birth) == today.day,
+                )
+                .all()
             )
-            .all()
-        )
         for patient in patients:
+            # Stamped with the shop whose patient this is.
+            set_current_pharmacy(patient.pharmacy_id)
             if _already_queued(db, patient.id, "birthday", "birthday"):
                 continue
             db.add(Message(
@@ -112,24 +206,39 @@ def queue_birthday_messages() -> int:
         db.commit()
         return created
     finally:
+        set_current_pharmacy(before)
         db.close()
 
 
 def send_pending_messages() -> int:
+    """Per pharmacy, and the limit is per pharmacy too.
+
+    `Message` is a tenant row, so with no pharmacy in force this found its own
+    queue empty however full it was. The two jobs above write into that queue;
+    all three were blind, which is why nothing was noticed downstream of
+    anything.
+
+    Fifty A PHARMACY rather than fifty in total: a single shop with a backlog
+    would otherwise starve every other shop on the estate of its morning
+    texts, and the shop that got them would be whichever one the database
+    happened to return first.
+    """
     db = job_session()
     sent = 0
     try:
-        pending = (
-            db.query(Message)
-            .filter(Message.status == "pending", Message.scheduled_for <= datetime.utcnow())
-            .limit(50)
-            .all()
-        )
-        for message in pending:
-            messaging.deliver(message)
-            if message.status == "sent":
-                sent += 1
-        db.commit()
+        for _ in each_pharmacy(db):
+            pending = (
+                db.query(Message)
+                .filter(Message.status == "pending",
+                        Message.scheduled_for <= datetime.utcnow())
+                .limit(50)
+                .all()
+            )
+            for message in pending:
+                messaging.deliver(message)
+                if message.status == "sent":
+                    sent += 1
+            db.commit()
         return sent
     finally:
         db.close()

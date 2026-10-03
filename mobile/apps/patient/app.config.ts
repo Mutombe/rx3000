@@ -14,17 +14,26 @@ const config: ExpoConfig = {
   slug: "rx5000-patient",
   scheme: "rx5000",
   version: "1.0.0",
+  icon: "./assets/icon.png",
   orientation: "portrait",
   userInterfaceStyle: "automatic",
   newArchEnabled: true,
   android: {
     package: "zw.co.rx5000.patient",
-    adaptiveIcon: { backgroundColor: "#032153" },
+    adaptiveIcon: {
+      foregroundImage: "./assets/adaptive-icon.png",
+      backgroundColor: "#f7f8fb",
+    },
     // Notifications only. Everything else a pharmacy app could want is in
     // the staff app, which is a different binary for this reason.
     permissions: ["POST_NOTIFICATIONS"],
   },
   ios: { bundleIdentifier: "zw.co.rx5000.patient", supportsTablet: false },
+  splash: {
+    image: "./assets/splash-icon.png",
+    resizeMode: "contain",
+    backgroundColor: "#f7f8fb",
+  },
   plugins: [
     "expo-router",
     "expo-secure-store",
