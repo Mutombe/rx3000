@@ -4415,3 +4415,131 @@ class ScannerScan(Base, TenantMixin):
     delivered_at = Column(DateTime, nullable=True, index=True)
 
     link = relationship("ScannerLink")
+
+
+# ---------------------------------------------------------------------------
+# THE PATIENT APP: one person, many pharmacies
+#
+# Everything above this line belongs to a pharmacy. These two do not, and that
+# is the entire design.
+#
+# A pharmacy's record of a person is a `Patient` row, scoped like everything
+# else: the same human is Patient 412 at one shop and Patient 88 at another,
+# and those two rows must never see each other. That is not a limitation to be
+# worked around, it is the thing the tenancy filter exists to guarantee.
+#
+# The app needs a person to sign in once and see all of it. So the person is
+# modelled ABOVE the pharmacies rather than across them: an account that
+# belongs to nobody, and a link per pharmacy that says "this account has
+# proved it is that Patient row".
+#
+# The consequence worth stating, because it is what keeps this safe: reading a
+# patient's record STILL goes through the per pharmacy path, one pharmacy at a
+# time, with `set_current_pharmacy` set to that link's pharmacy. Nothing
+# widens the filter. The aggregate the app shows is a LOOP over links, not a
+# query across tenants, so the dangerous query is never written and therefore
+# cannot be got wrong later.
+# ---------------------------------------------------------------------------
+
+
+class PatientAccount(Base):
+    """A person who has the app. Estate wide, and DELIBERATELY NOT a tenant.
+
+    No `TenantMixin` here. It is the one table in this file that must be
+    readable before anybody knows which pharmacy is being talked about,
+    because at the moment somebody types their phone number nobody does.
+
+    The identity is the phone number, for the reason it is everywhere else in
+    this country: it is the thing a patient already has, already gives the
+    pharmacy, and can be proved with a message rather than a password nobody
+    will remember between repeats.
+    """
+
+    __tablename__ = "patient_accounts"
+
+    id = Column(Integer, primary_key=True, index=True)
+    #: The identity, stored one way: digits with a country code and nothing
+    #: else, so that 0772..., +263772... and 263 772 ... are one person. See
+    #: services/phone_number.py, which is the only thing allowed to make one.
+    phone = Column(String(24), unique=True, nullable=False, index=True)
+    #: What they call themselves in the app. Not their name on any pharmacy's
+    #: record, which stays the pharmacy's to hold and to correct.
+    display_name = Column(String(120), default="")
+    #: Set the first time a code is proved. Until then the row exists and can
+    #: do nothing: an unverified account is a phone number somebody typed.
+    verified_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    last_seen_at = Column(DateTime, nullable=True)
+    #: Set rather than deleted, so a revoked account cannot be re-made by
+    #: typing the same number, and so the links it proved stay auditable.
+    disabled_at = Column(DateTime, nullable=True)
+
+    #: The one time code, hashed exactly as every other secret here is: mixed
+    #: with the application secret before stretching, so a stolen database is
+    #: not enough to attack six digits.
+    otp_hash = Column(String(255), default="")
+    otp_expires_at = Column(DateTime, nullable=True)
+    otp_failed = Column(Integer, default=0)
+    otp_locked_until = Column(DateTime, nullable=True)
+
+    links = relationship("PatientLink", back_populates="account",
+                         cascade="all, delete-orphan")
+
+    @property
+    def usable(self) -> bool:
+        return bool(self.verified_at) and not self.disabled_at
+
+
+class PatientLink(Base):
+    """This account has proved it is that patient, at that pharmacy.
+
+    ALSO NOT A TenantMixin, and the column named `pharmacy_id` below is a
+    plain column rather than the mixin's, on purpose. The app reads this table
+    with no pharmacy set, which is exactly the state in which the tenancy
+    filter narrows a scoped table to nothing. A link the patient cannot read
+    is a patient who cannot sign in.
+
+    It carries the pharmacy anyway, because the pharmacy is what the reader
+    then sets before touching anything scoped. The link is the key; it is not
+    itself the lock.
+
+    HOW A LINK IS PROVED, AND WHY IT MATTERS MORE THAN ANYTHING ELSE HERE
+
+    This row is the only thing standing between somebody who knows a name and
+    somebody else's medical record. Typing "I am Nomsa Khumalo" must never be
+    enough, and `proved_by` records which of the three real answers was used,
+    so a link made the weak way can be found again later.
+    """
+
+    __tablename__ = "patient_links"
+    __table_args__ = (
+        # One link per account per patient record. A person may be on the
+        # books of five pharmacies and will have five rows; they may not have
+        # the same row twice, which is how a duplicate would show the same
+        # script twice in the app's aggregate.
+        UniqueConstraint("account_id", "patient_id", name="uq_patient_link"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    account_id = Column(Integer, ForeignKey("patient_accounts.id"),
+                        nullable=False, index=True)
+    #: Which pharmacy's books. Set before reading anything scoped.
+    pharmacy_id = Column(Integer, ForeignKey("pharmacies.id"),
+                         nullable=False, index=True)
+    #: The pharmacy's own row for this person.
+    patient_id = Column(Integer, ForeignKey("patients.id"),
+                        nullable=False, index=True)
+    #: "otp"   the phone on the pharmacy's record received the code;
+    #: "code"  the counter issued a one time code and the person typed it;
+    #: "staff" a member of staff linked it with the person in front of them.
+    proved_by = Column(String(12), nullable=False, default="otp")
+    linked_at = Column(DateTime, default=datetime.utcnow, index=True)
+    #: Set when the patient unlinks, or the pharmacy does. Kept, not deleted:
+    #: "who could see this record in March" is a question with an answer.
+    revoked_at = Column(DateTime, nullable=True, index=True)
+
+    account = relationship("PatientAccount", back_populates="links")
+
+    @property
+    def live(self) -> bool:
+        return self.revoked_at is None
