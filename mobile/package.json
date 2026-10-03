@@ -1,0 +1,17 @@
+{
+  "name": "rx5000-mobile",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "patient": "npm run start --workspace @rx5000/patient",
+    "staff": "npm run start --workspace @rx5000/staff",
+    "typecheck": "tsc --build --force"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.2"
+  }
+}

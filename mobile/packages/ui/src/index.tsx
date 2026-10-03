@@ -1,0 +1,288 @@
+/**
+ * The pieces every RX5000 screen is built from.
+ *
+ * Small on purpose. A shared component library that tries to cover everything
+ * is one nobody reads and everybody works around; these are the handful of
+ * things that would otherwise be written slightly differently on every screen
+ * until the two apps stopped looking like one product.
+ */
+import React, { createContext, useContext } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  useColorScheme,
+  type TextInputProps,
+  type ViewStyle,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+
+import { TAP, colours, radius, space, type, type Colours } from "./theme";
+
+export * from "./theme";
+export * from "./Map";
+
+const Palette = createContext<Colours>(colours("light"));
+
+/** Wraps an app so everything under it reads the same palette. */
+export function Skin({ children }: { children: React.ReactNode }) {
+  const scheme = useColorScheme() === "dark" ? "dark" : "light";
+  return (
+    <Palette.Provider value={colours(scheme)}>{children}</Palette.Provider>
+  );
+}
+
+export const useColours = () => useContext(Palette);
+
+/** The page. Owns the side gutter so that nothing inside it has to. */
+export function Page({
+  children,
+  scroll = true,
+  style,
+}: {
+  children: React.ReactNode;
+  scroll?: boolean;
+  style?: ViewStyle;
+}) {
+  const c = useColours();
+  const inner = (
+    <View style={[{ padding: space.gutter, gap: space.gap }, style]}>
+      {children}
+    </View>
+  );
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: c.page }} edges={["top"]}>
+      {scroll ? (
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ paddingBottom: space.room }}
+        >
+          {inner}
+        </ScrollView>
+      ) : (
+        inner
+      )}
+    </SafeAreaView>
+  );
+}
+
+export function Title({ children }: { children: React.ReactNode }) {
+  const c = useColours();
+  return <Text style={[type.title, { color: c.ink }]}>{children}</Text>;
+}
+
+export function Section({ children }: { children: React.ReactNode }) {
+  const c = useColours();
+  return (
+    <Text style={[type.section, { color: c.navy, letterSpacing: 0.4 }]}>
+      {children}
+    </Text>
+  );
+}
+
+export function Body({
+  children,
+  soft,
+}: {
+  children: React.ReactNode;
+  soft?: boolean;
+}) {
+  const c = useColours();
+  return (
+    <Text style={[type.body, { color: soft ? c.soft : c.body }]}>
+      {children}
+    </Text>
+  );
+}
+
+export function Small({ children }: { children: React.ReactNode }) {
+  const c = useColours();
+  return <Text style={[type.small, { color: c.soft }]}>{children}</Text>;
+}
+
+/**
+ * A label above a value, which is what nearly every screen here is made of.
+ *
+ * `missing` says so in words rather than printing a dash. A dash is a
+ * character the reader has to interpret, and in this product it has meant
+ * both "nothing here" and "not applicable" depending on who wrote the screen.
+ */
+export function Field({
+  label,
+  value,
+  missing = "not given",
+}: {
+  label: string;
+  value?: string | number | null;
+  missing?: string;
+}) {
+  const c = useColours();
+  const empty = value === null || value === undefined || value === "";
+  return (
+    <View style={{ gap: space.tight }}>
+      <Text style={[type.label, { color: c.faint }]}>
+        {label.toUpperCase()}
+      </Text>
+      <Text style={[type.strong, { color: empty ? c.faint : c.body }]}>
+        {empty ? missing : String(value)}
+      </Text>
+    </View>
+  );
+}
+
+export function Card({
+  children,
+  tinted,
+}: {
+  children: React.ReactNode;
+  tinted?: boolean;
+}) {
+  const c = useColours();
+  return (
+    <View
+      style={{
+        backgroundColor: tinted ? c.tint : c.page,
+        borderColor: c.rule,
+        borderWidth: tinted ? 0 : StyleSheet.hairlineWidth * 2,
+        borderRadius: radius.card,
+        padding: space.gap,
+        gap: space.step,
+      }}
+    >
+      {children}
+    </View>
+  );
+}
+
+export function Button({
+  children,
+  onPress,
+  busy,
+  disabled,
+  quiet,
+}: {
+  children: React.ReactNode;
+  onPress?: () => void;
+  busy?: boolean;
+  disabled?: boolean;
+  quiet?: boolean;
+}) {
+  const c = useColours();
+  const dead = disabled || busy;
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={dead}
+      style={({ pressed }) => ({
+        minHeight: TAP,
+        justifyContent: "center",
+        alignItems: "center",
+        paddingHorizontal: space.gap,
+        borderRadius: radius.snug,
+        backgroundColor: quiet ? "transparent" : c.ink,
+        borderWidth: quiet ? StyleSheet.hairlineWidth * 2 : 0,
+        borderColor: c.rule,
+        opacity: dead ? 0.5 : pressed ? 0.85 : 1,
+      })}
+    >
+      {busy ? (
+        <ActivityIndicator color={quiet ? c.ink : c.page} />
+      ) : (
+        <Text
+          style={[type.strong, { color: quiet ? c.ink : "#ffffff" }]}
+        >
+          {children}
+        </Text>
+      )}
+    </Pressable>
+  );
+}
+
+/**
+ * An input with its label above it.
+ *
+ * `inputMode` is passed through because the one thing that makes a phone
+ * number field usable is the numeric keypad opening on its own.
+ */
+export function Input({
+  label,
+  hint,
+  ...rest
+}: TextInputProps & { label: string; hint?: string }) {
+  const c = useColours();
+  return (
+    <View style={{ gap: space.tight }}>
+      <Text style={[type.label, { color: c.faint }]}>
+        {label.toUpperCase()}
+      </Text>
+      <TextInput
+        placeholderTextColor={c.faint}
+        {...rest}
+        style={[
+          type.body,
+          {
+            minHeight: TAP + 6,
+            color: c.body,
+            backgroundColor: c.tint,
+            borderRadius: radius.snug,
+            paddingHorizontal: space.step,
+          },
+        ]}
+      />
+      {hint ? <Small>{hint}</Small> : null}
+    </View>
+  );
+}
+
+/**
+ * Something went wrong, said in words somebody can act on.
+ *
+ * Takes the message the server sent rather than a code. Every refusal in this
+ * API is written as a sentence ending somewhere the person can actually go,
+ * and re-wording it here would throw that away.
+ */
+export function Trouble({ says }: { says?: string | null }) {
+  const c = useColours();
+  if (!says) return null;
+  return (
+    <View
+      style={{
+        backgroundColor: c.tint,
+        borderLeftColor: c.stop,
+        borderLeftWidth: 3,
+        borderRadius: radius.snug,
+        padding: space.step,
+      }}
+    >
+      <Text style={[type.body, { color: c.stop }]}>{says}</Text>
+    </View>
+  );
+}
+
+export function Waiting({ says }: { says?: string }) {
+  const c = useColours();
+  return (
+    <View style={{ padding: space.room, alignItems: "center", gap: space.step }}>
+      <ActivityIndicator color={c.navy} />
+      {says ? <Small>{says}</Small> : null}
+    </View>
+  );
+}
+
+/**
+ * Nothing to show, said as a sentence rather than an empty screen.
+ *
+ * An empty list with no words on it is indistinguishable from one that failed
+ * to load, and the person holding the phone cannot tell which.
+ */
+export function Nothing({ says }: { says: string }) {
+  return (
+    <Card tinted>
+      <Body soft>{says}</Body>
+    </Card>
+  );
+}

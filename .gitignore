@@ -4,6 +4,9 @@ backend/.env
 backend/rx3000.db
 backend/backups/
 frontend/node_modules/
+mobile/node_modules/
+mobile/**/node_modules/
+mobile/**/.expo/
 frontend/dist/
 
 # The database and everything that travels with it. `rx3000.db` alone is not

@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "module": "esnext",
+    "target": "esnext",
+    "lib": ["esnext", "dom"],
+    "jsx": "react-jsx",
+    "baseUrl": ".",
+    "paths": {
+      "@rx5000/ui": ["packages/ui/src/index.ts"],
+      "@rx5000/ui/*": ["packages/ui/src/*"],
+      "@rx5000/api": ["packages/api/src/index.ts"],
+      "@rx5000/api/*": ["packages/api/src/*"]
+    }
+  },
+  "exclude": ["node_modules"]
+}
