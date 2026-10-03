@@ -29,6 +29,46 @@
  * that costs a round trip on a Zimbabwean mobile connection.
  */
 
+/* MANROPE, SUBSET AND SELF HOSTED.
+ *
+ * This file set the operating system's own stack for a good reason, written
+ * down at the time: "no fetched font, nothing that costs a round trip on a
+ * Zimbabwean mobile connection." That reasoning held against the obvious
+ * alternative, a link to a font host, which is a third party lookup, a
+ * handshake and two files on a connection that drops.
+ *
+ * It does not hold against this. The portals are the only part of this
+ * product anybody outside the pharmacy ever sees, and they were the only part
+ * not wearing its typeface: paper set Manrope, the staff app set Inter, and
+ * the public saw whatever the handset had. Three answers to one question, and
+ * the one strangers saw was the one nobody chose.
+ *
+ * What makes it affordable is in tools/portal_font.py: subset to the
+ * characters a pharmacy's paperwork uses, two weights rather than five, same
+ * origin, 26kB the pair.
+ *
+ * `swap` is what answers the original objection rather than arguing with it.
+ * Text paints IMMEDIATELY in the system font and swaps when Manrope arrives,
+ * so a patient on a dead connection sees exactly what they saw before, at the
+ * same moment, and never a blank page waiting on a typeface.
+ */
+@font-face {
+  font-family: "Manrope";
+  src: url("./fonts/manrope-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Manrope";
+  src: url("./fonts/manrope-700.woff2") format("woff2");
+  /* 500, 600 and 650 are all set in this file and all round to one of these
+     two. The browser picks the nearer and synthesises nothing; shipping five
+     files to honour weights a reader cannot tell apart is three files of
+     somebody's data. */
+  font-weight: 700;
+  font-display: swap;
+}
+
 /* THE RESET THIS FILE USED TO BORROW.
  *
  * The portals were routes inside the staff application, so `styles.css` was
@@ -86,8 +126,8 @@ html, body, #root { margin: 0; min-height: 100%; }
            var(--pp-4)
            calc(var(--pp-7) + env(safe-area-inset-bottom, 0px));
   color: var(--pp-ink);
-  font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-        "Helvetica Neue", Arial, sans-serif;
+  font: 16px/1.5 "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI",
+        Roboto, "Helvetica Neue", Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   /* The same colour fusion the sign-in screen uses, so a patient opening their
      link recognises where they are. */
