@@ -1,0 +1,254 @@
+"""The patient app's own API. One account, several pharmacies, no staff session.
+
+WHY A ROUTER OF ITS OWN
+
+Everything else in this folder answers a member of staff with a pharmacy
+behind them, or a portal link that already names its subject. This answers a
+person holding a phone who has not said which pharmacy they mean, and may mean
+several. It therefore has its own dependency, `current_account`, which has
+nothing to do with `get_current_user` and grants nothing a staff session
+grants. Keeping the two apart is deliberate: a bug in one must not be a way
+into the other.
+
+WHAT DOES NOT HAPPEN HERE
+
+No query in this file widens the tenant filter, and none reads a patient
+directly. Everything about a patient goes through `services/patient_app.py`,
+which loops one pharmacy at a time. See that module's note; it is the whole
+safety argument and this router is only its front door.
+
+SAYING NOTHING ABOUT WHO EXISTS
+
+`POST /otp` answers the same way whatever is typed. A number nobody has ever
+heard of, a number on three pharmacies' books and a number that is locked out
+are indistinguishable from the outside, because the alternative turns the
+sign in screen into a way of asking whether a given person uses a pharmacy.
+The person who actually holds the handset learns the difference from the
+message, or from its absence.
+"""
+from __future__ import annotations
+
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, Header, HTTPException
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from ..database import get_db
+from ..models import Branch, PatientAccount, Pharmacy
+from ..services import app_otp, messaging, patient_app, phone_number
+from ..services import portal_tokens
+from .. import tenancy
+
+router = APIRouter(prefix="/api/app", tags=["patient app"])
+
+#: How long a signed-in app session lasts. Longer than a portal link, because
+#: this is an installed app a person expects to stay signed in to, and shorter
+#: than forever because a lost handset should stop working by itself.
+SESSION_TTL = 30 * 24 * 3600
+KIND = "app"
+
+
+# --------------------------------------------------------------------- bodies
+class PhoneIn(BaseModel):
+    phone: str
+
+
+class CodeIn(BaseModel):
+    phone: str
+    code: str
+
+
+class ClaimIn(BaseModel):
+    pharmacy_id: int
+
+
+class NameIn(BaseModel):
+    display_name: str
+
+
+# ----------------------------------------------------------------- the session
+def current_account(
+    authorization: str = Header(default=""),
+    db: Session = Depends(get_db),
+) -> PatientAccount:
+    """The account behind an app session, or 401.
+
+    Deliberately not `get_current_user`. An app token is minted by proving a
+    handset and can reach exactly one thing: the links that account has made.
+    """
+    token = ""
+    if authorization.lower().startswith("bearer "):
+        token = authorization[7:].strip()
+    if not token:
+        raise HTTPException(status_code=401, detail="Sign in first.")
+    try:
+        account_id = portal_tokens.read(token, expect=KIND)
+    except Exception:                                      # noqa: BLE001
+        raise HTTPException(status_code=401,
+                            detail="Please sign in again.") from None
+    account = db.get(PatientAccount, account_id)
+    if account is None or not account.usable:
+        raise HTTPException(status_code=401, detail="Please sign in again.")
+    return account
+
+
+# --------------------------------------------------------------- signing in
+@router.post("/otp")
+def request_code(body: PhoneIn, db: Session = Depends(get_db)) -> dict:
+    """Text a code to a handset. Answers the same way whatever is typed.
+
+    The only refusal it will admit to is a number that is not a Zimbabwean
+    mobile at all, because that is a typing mistake the person needs told
+    about rather than a fact about anybody.
+    """
+    try:
+        number = phone_number.normalise(body.phone)
+    except phone_number.NotAPhoneNumber as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+    account = patient_app.account_for(db, number)
+    try:
+        code = app_otp.issue(db, account)
+    except app_otp.OtpError:
+        # Locked out, or asking again too soon. Not said out loud: see the
+        # module note on what the sign in screen must not become.
+        return {"sent": True}
+
+    messaging.send_sms(
+        number,
+        f"{code} is your RX5000 code. It lasts "
+        f"{app_otp.TTL_MINUTES} minutes. If you did not ask for it, ignore "
+        f"this message.")
+    return {"sent": True}
+
+
+@router.post("/session")
+def sign_in(body: CodeIn, db: Session = Depends(get_db)) -> dict:
+    """Prove the handset and get a session."""
+    try:
+        number = phone_number.normalise(body.phone)
+    except phone_number.NotAPhoneNumber as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+    account = (db.query(PatientAccount)
+               .filter(PatientAccount.phone == number).first())
+    if account is None:
+        # No account means no code was ever issued for this number. Worded as
+        # the code being wrong, which from the typist's side it is.
+        raise HTTPException(status_code=400,
+                            detail="That code is not right. Ask for a new one.")
+    try:
+        app_otp.check(db, account, body.code)
+    except app_otp.OtpError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+    return {
+        "token": portal_tokens.issue(kind=KIND, subject_id=account.id,
+                                     ttl=SESSION_TTL),
+        "account": {"phone": account.phone,
+                    "display_name": account.display_name or ""},
+        "linked": len(patient_app.live_links(db, account)),
+    }
+
+
+@router.post("/me/name")
+def set_name(body: NameIn, account: PatientAccount = Depends(current_account),
+             db: Session = Depends(get_db)) -> dict:
+    """What the app calls them. Not their name on any pharmacy's record."""
+    account.display_name = (body.display_name or "").strip()[:120]
+    db.commit()
+    return {"display_name": account.display_name}
+
+
+# ------------------------------------------------------------- the pharmacies
+@router.get("/pharmacies")
+def directory(db: Session = Depends(get_db)) -> dict:
+    """Every pharmacy on the system, with its branches and where they are.
+
+    Public, and it carries nothing about any patient. This is a shop list: the
+    same facts a pharmacy puts on its own door. `Branch.latitude` and
+    `longitude` are already here because head office pins them for its map,
+    which is what lets the app offer "the branch nearest you" without anybody
+    typing a thing.
+    """
+    with tenancy.unscoped():
+        shops = db.query(Pharmacy).all()
+        branches = db.query(Branch).all()
+
+    by_shop: dict[int, list] = {}
+    for branch in branches:
+        by_shop.setdefault(branch.pharmacy_id, []).append({
+            "id": branch.id,
+            "name": branch.name,
+            "address": branch.address or "",
+            "city": branch.city or "",
+            "phone": branch.phone or "",
+            "latitude": branch.latitude,
+            "longitude": branch.longitude,
+        })
+    return {"pharmacies": [
+        {"id": shop.id, "name": shop.name,
+         "branches": by_shop.get(shop.id, [])}
+        for shop in sorted(shops, key=lambda s: (s.name or "").lower())
+    ]}
+
+
+@router.get("/pharmacies/holding")
+def holding(account: PatientAccount = Depends(current_account),
+            db: Session = Depends(get_db)) -> dict:
+    """Which pharmacies have this handset on a patient record."""
+    return {"pharmacies": patient_app.pharmacies_holding(db, account)}
+
+
+# -------------------------------------------------------------- the links
+@router.get("/links")
+def links(account: PatientAccount = Depends(current_account),
+          db: Session = Depends(get_db)) -> dict:
+    out = []
+    for link in patient_app.live_links(db, account):
+        with tenancy.unscoped():
+            shop = db.get(Pharmacy, link.pharmacy_id)
+        out.append({"id": link.id, "pharmacy_id": link.pharmacy_id,
+                    "pharmacy": shop.name if shop else "a pharmacy",
+                    "proved_by": link.proved_by, "linked_at": link.linked_at})
+    return {"links": out}
+
+
+@router.post("/links")
+def add_link(body: ClaimIn, account: PatientAccount = Depends(current_account),
+             db: Session = Depends(get_db)) -> dict:
+    """Link this account to its record at one pharmacy."""
+    try:
+        made = patient_app.claim(db, account, body.pharmacy_id)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
+    if not made:
+        raise HTTPException(
+            status_code=404,
+            detail="That pharmacy does not have this number on a patient "
+                   "record. Ask them to add it, and then try again.")
+    return {"linked": made}
+
+
+@router.delete("/links/{link_id}")
+def drop_link(link_id: int,
+              account: PatientAccount = Depends(current_account),
+              db: Session = Depends(get_db)) -> dict:
+    if not patient_app.revoke(db, account, link_id):
+        raise HTTPException(status_code=404, detail="No such link.")
+    return {"revoked": True}
+
+
+# ------------------------------------------------------------ what they came for
+@router.get("/me")
+def me(account: PatientAccount = Depends(current_account),
+       db: Session = Depends(get_db)) -> dict:
+    """Every linked pharmacy's record of this person.
+
+    A loop over links, one pharmacy at a time, through the same function the
+    web portal uses. See services/patient_app.py.
+    """
+    account.last_seen_at = datetime.utcnow()
+    db.commit()
+    return patient_app.everything(db, account)

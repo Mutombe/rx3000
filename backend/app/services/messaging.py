@@ -23,6 +23,17 @@ def send_email(to_addr: str, subject: str, body: str) -> tuple[bool, str]:
     return _send_email(to_addr, subject, body)
 
 
+def send_sms(phone: str, body: str) -> tuple[bool, str]:
+    """Send one text to one handset, outside the patient message queue.
+
+    Public for the same reason `send_email` is: the patient app's sign in code
+    is not a patient message. It is not worth keeping, it must not sit in a
+    queue waiting for a sweep, and a `Message` row holding a one time code is
+    the code written down in the database it was hashed to stay out of.
+    """
+    return _send_sms(phone, body)
+
+
 def _send_email(to_addr: str, subject: str, body: str) -> tuple[bool, str]:
     if not settings.SMTP_HOST:
         log.info("EMAIL (console) to=%s subject=%s body=%s", to_addr, subject, body)
