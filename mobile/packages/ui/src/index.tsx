@@ -411,3 +411,41 @@ export function Middle({ children }: { children: React.ReactNode }) {
     </View>
   );
 }
+
+
+/**
+ * Five taps, no labels.
+ *
+ * A rating widget with "very dissatisfied" written under it is a survey, and
+ * a survey is a thing people close. Five shapes, one tap, done.
+ */
+export function Stars({
+  value,
+  onPick,
+}: {
+  value: number;
+  onPick: (n: number) => void;
+}) {
+  const c = useColours();
+  return (
+    <View style={{ flexDirection: "row", gap: space.snug }}>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <Pressable
+          key={n}
+          onPress={() => onPick(n)}
+          hitSlop={8}
+          style={{
+            minWidth: TAP,
+            minHeight: TAP,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Text style={{ fontSize: 28, color: n <= value ? c.navy : c.rule }}>
+            {"★"}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}

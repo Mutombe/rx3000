@@ -11,7 +11,12 @@ import React, { useCallback, useState } from "react";
 import { useFocusEffect } from "expo-router";
 import { View } from "react-native";
 
-import { ApiError, patient, type RepeatRequest } from "@rx5000/api";
+import {
+  ApiError,
+  patient,
+  type PatientMessage,
+  type RepeatRequest,
+} from "@rx5000/api";
 import {
   Body,
   Button,
@@ -29,6 +34,7 @@ import { useSession } from "../lib/session";
 export default function Requests() {
   const { token, signOut } = useSession();
   const [rows, setRows] = useState<RepeatRequest[] | null>(null);
+  const [said, setSaid] = useState<PatientMessage[]>([]);
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState<string | null>(null);
 
@@ -36,7 +42,12 @@ export default function Requests() {
     if (!token) return;
     setBusy(true);
     try {
-      setRows((await patient.repeats(token)).requests);
+      const [repeats, messages] = await Promise.all([
+        patient.repeats(token),
+        patient.messages(token),
+      ]);
+      setRows(repeats.requests);
+      setSaid(messages.messages);
       setTrouble(null);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) return void signOut();
@@ -68,9 +79,41 @@ export default function Requests() {
     <Page headered busy={busy} onRefresh={load}>
       <Trouble says={trouble} />
 
-      {rows && rows.length === 0 ? (
+      {rows && rows.length === 0 && said.length === 0 ? (
         <Nothing says="You have not asked for anything yet." />
       ) : null}
+
+      {/* Questions and corrections, with the pharmacy's own words where they
+          have replied. The reply is shown HERE and never in a notification:
+          a pharmacist's answer is the one genuinely private thing in this
+          feature, and a locked screen is where it would be read out. */}
+      <View style={{ gap: space.snug }}>
+        {said.map((m) => (
+          <Card key={`m-${m.pharmacy_id}-${m.id}`} tinted>
+            <Body>
+              {m.kind === "detail"
+                ? `${m.field_said}: ${m.proposed}`
+                : m.body}
+            </Body>
+            <Small>{`${m.says} · ${m.pharmacy}`}</Small>
+            {m.reply ? <Body>{m.reply}</Body> : null}
+            {m.status === "asked" ? (
+              <Button
+                quiet
+                onPress={async () => {
+                  if (!token) return;
+                  await patient
+                    .withdraw(token, m.id, m.pharmacy_id)
+                    .catch(() => {});
+                  load();
+                }}
+              >
+                Withdraw
+              </Button>
+            ) : null}
+          </Card>
+        ))}
+      </View>
 
       <View style={{ gap: space.snug }}>
         {(rows ?? []).map((r) => (

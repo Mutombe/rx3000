@@ -17,8 +17,8 @@ from .periods_router import require_step_up
 from ..config import settings
 from ..database import get_db
 from ..models import (
-    Driver, MedicalAid, Patient, Pharmacy, Prescription, PriceOverride, Product,
-    Sale, Shift, StockMovement, Supplier, User, Waybill,
+    Driver, MedicalAid, Patient, PatientMessage, Pharmacy, Prescription,
+    PriceOverride, Product, Sale, Shift, StockMovement, Supplier, User, Waybill,
 )
 from ..services import supply_facts
 from ..services import (pricing, branches, churn, deliveries as delivery_svc,
@@ -1953,14 +1953,18 @@ def dispensary_worklist(db: Session = Depends(get_db)):
     from ..services import repeat_requests
 
     asked = repeat_requests.waiting(db)
+    from ..services import patient_messages
+
+    said = patient_messages.waiting(db)
     return {
         "requests": asked,
+        "messages": said,
         "queue": queue,
         "bands": bands,
         "chronics": worklist.chronic_patients(db),
         "reminders": reminders,
         "counts": {
-            "asked": len(asked),
+            "asked": len(asked) + len(said),
             "waiting": waiting_total,
             "showing": len(queue),
             "time_critical": bands.get("Time-critical", 0),
@@ -2011,4 +2015,40 @@ def repeat_declined(request_id: int, body: AnswerRepeat,
         raise HTTPException(400, str(exc)) from None
     if row is None:
         raise HTTPException(404, "That request has already been answered.")
+    return {"ok": True}
+
+
+class ReplyToPatient(BaseModel):
+    """What the pharmacy writes back."""
+    reply: str = Field(default="", max_length=600)
+    accept: bool = True
+
+
+@router.post("/dispensary/patient-messages/{message_id}/reply")
+def reply_to_patient(message_id: int, body: ReplyToPatient,
+                     db: Session = Depends(get_db),
+                     user: User = Depends(get_current_user)):
+    """Answer a question, or decide a proposed correction.
+
+    A correction with `accept` is THE ONLY PLACE in this system where the app
+    can cause a patient's address or number to change, and it is reached from
+    a staff session with a person behind it. See services/patient_messages.
+    """
+    from ..services import patient_messages
+
+    row = db.get(PatientMessage, message_id)
+    if row is None:
+        raise HTTPException(404, "No such message.")
+    try:
+        if row.kind == "detail":
+            done = patient_messages.apply(db, message_id=message_id,
+                                          user_id=user.id, accept=body.accept,
+                                          note=body.reply)
+        else:
+            done = patient_messages.reply(db, message_id=message_id,
+                                          user_id=user.id, text=body.reply)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    if done is None:
+        raise HTTPException(404, "That has already been answered.")
     return {"ok": True}

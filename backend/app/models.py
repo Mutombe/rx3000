@@ -4716,3 +4716,65 @@ class RepeatRequest(Base, TenantMixin):
     @property
     def open(self) -> bool:
         return self.status in ("asked", "ready")
+
+
+class PatientMessage(Base, TenantMixin):
+    """Something a patient said to their pharmacy, and what came back.
+
+    TWO KINDS, ONE TABLE, because they are the same shape: a person wrote
+    something, a pharmacist read it and replied, and somebody is waiting in
+    between. Two tables would mean two rails, two screens and two ways of
+    saying "waiting for an answer".
+
+      "question"  they asked a pharmacist something.
+      "detail"    they think something on their record is wrong.
+
+    WHY A QUESTION IS NOT A CONSULTATION
+
+    This is a message to a shop during its hours. It is not an emergency
+    service, nothing here is monitored out of hours, and the app says so where
+    the message is written rather than in terms nobody reads. A pharmacy that
+    answers is giving advice as a pharmacy always has; what this must never do
+    is imply somebody is standing by.
+
+    WHY A DETAIL IS PROPOSED AND NOT APPLIED
+
+    `Patient.address` and `Patient.phone` are on a clinical record. A handset
+    that has been left on a table is not the place a clinical record gets
+    edited, and the phone number is worse than the rest: it is the identity
+    the whole account was proved against, so an app able to change it is an
+    app able to re-point somebody's account at another handset.
+
+    So the patient proposes, a human at the pharmacy applies, and this row is
+    the audit of who changed what and when. A one-off delivery address needs
+    none of this and does not come through here: see RepeatRequest.deliver_to.
+    """
+
+    __tablename__ = "patient_messages"
+
+    id = Column(Integer, primary_key=True, index=True)
+    kind = Column(String(10), nullable=False, default="question", index=True)
+    patient_id = Column(Integer, ForeignKey("patients.id"), nullable=False,
+                        index=True)
+    account_id = Column(Integer, ForeignKey("patient_accounts.id"),
+                        nullable=True, index=True)
+
+    #: What they wrote. Capped: this is a message, and a field that invites an
+    #: essay invites a medical history nobody is watching for.
+    body = Column(String(600), default="")
+
+    #: For a "detail": which one, and what they say it should be.
+    field = Column(String(20), default="")
+    proposed = Column(String(200), default="")
+
+    #: asked -> answered | applied | declined, or withdrawn by the patient.
+    status = Column(String(12), nullable=False, default="asked", index=True)
+    #: The pharmacy's own words. Shown in the app, never in a notification:
+    #: see services/push.py on what may appear on a locked screen.
+    reply = Column(String(600), default="")
+
+    asked_at = Column(DateTime, default=datetime.utcnow, index=True)
+    answered_at = Column(DateTime, nullable=True)
+    answered_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+
+    patient = relationship("Patient")

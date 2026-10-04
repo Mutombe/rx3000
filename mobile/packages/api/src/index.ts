@@ -213,7 +213,7 @@ export type PharmacyRecord = {
   due: Due[];
   waiting: Waiting[];
   deliveries: Delivery[];
-  to_review: unknown;
+  to_review: ToReview | null;
 };
 
 export type Mine = {
@@ -248,6 +248,31 @@ export type RepeatRequest = {
   says: string;
   pharmacy: string;
   pharmacy_id: number;
+};
+
+export type PatientMessage = {
+  id: number;
+  kind: "question" | "detail";
+  body: string;
+  field: string;
+  field_said: string;
+  proposed: string;
+  status: "asked" | "answered" | "applied" | "declined" | "withdrawn";
+  /** The pharmacy's own words. Never in a notification. */
+  reply: string;
+  asked_at: string;
+  answered_at: string | null;
+  says: string;
+  pharmacy: string;
+  pharmacy_id: number;
+};
+
+/** The handover worth asking an opinion about, or nothing. */
+export type ToReview = {
+  on: string;
+  ids: number[];
+  what: string[];
+  how: string;
 };
 
 export const patient = {
@@ -319,6 +344,46 @@ export const patient = {
       `/api/app/repeats/${id}?pharmacy_id=${pharmacy_id}`,
       { method: "DELETE", token },
     ),
+
+  /** A question for the pharmacy. Read when the pharmacy is open. */
+  askAPharmacist: (token: string, pharmacy_id: number, body: string) =>
+    call<{ message: PatientMessage }>("/api/app/messages", {
+      method: "POST",
+      body: { pharmacy_id, body },
+      token,
+    }),
+
+  /**
+   * Tell the pharmacy something on their record is wrong.
+   *
+   * Proposes; it does not change anything. A person at the pharmacy applies
+   * it. See backend services/patient_messages.py for why.
+   */
+  proposeDetail: (
+    token: string,
+    body: { pharmacy_id: number; field: "address" | "phone"; value: string;
+            body?: string },
+  ) =>
+    call<{ message: PatientMessage }>("/api/app/details", {
+      method: "POST",
+      body,
+      token,
+    }),
+
+  messages: (token: string) =>
+    call<{ messages: PatientMessage[] }>("/api/app/messages", { token }),
+
+  withdraw: (token: string, id: number, pharmacy_id: number) =>
+    call<{ withdrawn: boolean }>(
+      `/api/app/messages/${id}?pharmacy_id=${pharmacy_id}`,
+      { method: "DELETE", token },
+    ),
+
+  /** What they thought of one handover, not of one medicine. */
+  rate: (
+    token: string,
+    body: { pharmacy_id: number; ids: number[]; rating: number; note?: string },
+  ) => call<{ rated: number }>("/api/app/rate", { method: "POST", body, token }),
 
   setName: (token: string, display_name: string) =>
     call<{ display_name: string }>("/api/app/me/name", {

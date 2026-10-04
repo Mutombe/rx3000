@@ -64,8 +64,25 @@ export interface AskedRow {
   phone: string;
 }
 
+/** A question, or a correction a patient says their record needs. */
+export interface SaidRow {
+  id: number;
+  kind: "question" | "detail";
+  patient: string;
+  patient_id: number;
+  phone: string;
+  body: string;
+  field: string;
+  field_said: string;
+  proposed: string;
+  /** What the proposal would replace, so a change can be seen as a change. */
+  current: string;
+  asked_at: string;
+}
+
 interface Worklist {
   requests: AskedRow[];
+  messages: SaidRow[];
   queue: QueueRow[];
   bands: Record<string, number>;
   chronics: ChronicRow[];
@@ -186,6 +203,36 @@ export default function DispensaryWorklist({
       });
     } catch (e) {
       setFailed(errorText(e, "That answer did not go through."));
+    }
+  }, []);
+
+  /**
+   * Answer a question, or decide a proposed correction.
+   *
+   * A reply is always asked for, and on a refusal it is required: a patient
+   * told nothing is a patient ringing to find out, which is the call these
+   * features exist to save. Applying a correction is the ONE path by which
+   * the app can change an address or a number, and a person is standing here.
+   */
+  const answerSaid = useCallback(async (row: SaidRow, accept: boolean) => {
+    const asking = row.kind === "detail"
+      ? (accept
+          ? `Change ${row.patient}'s ${row.field_said.toLowerCase()} to "${row.proposed}"? Add a note if you like.`
+          : `Why is ${row.patient}'s ${row.field_said.toLowerCase()} not being changed?`)
+      : `Reply to ${row.patient}:`;
+    const reply = (window.prompt(asking) || "").trim();
+    if (!reply && !(row.kind === "detail" && accept)) return;
+    try {
+      await api.post(`/api/dispensary/patient-messages/${row.id}/reply`,
+                     { reply, accept });
+      setData((was) => was && {
+        ...was,
+        messages: was.messages.filter((m) => m.id !== row.id),
+        counts: { ...was.counts,
+                  asked: Math.max(0, (was.counts.asked ?? 1) - 1) },
+      });
+    } catch (e) {
+      setFailed(errorText(e, "That reply did not go through."));
     }
   }, []);
 
@@ -432,9 +479,51 @@ export default function DispensaryWorklist({
           why. See backend services/repeat_requests.py. */}
       {panel === "asked" && (
         <div className="wl-list">
-          {data && data.requests.length === 0 && (
+          {data && data.requests.length === 0 && data.messages.length === 0 && (
             <p className="wl-empty">Nobody has asked for anything.</p>
           )}
+
+          {/* QUESTIONS AND CORRECTIONS, above the repeat requests because a
+              person is waiting on a reply to each and a reply takes longer
+              to write than a repeat takes to answer.
+
+              A correction shows what it would REPLACE beside what is
+              proposed. Applying one is the only path in this system by which
+              the app can change a patient's address or number, and it is
+              reached from here, by a person. */}
+          {data?.messages.map((row) => (
+            <div key={`m${row.id}`} className="wl-row">
+              <span className="wl-row-top">
+                <span className="wl-patient">{row.patient}</span>
+                <span className="wl-tag">
+                  {row.kind === "detail" ? row.field_said : "Question"}
+                </span>
+              </span>
+              {row.kind === "detail" ? (
+                <span className="wl-row-mid">
+                  {row.current ? `${row.current} → ` : ""}{row.proposed}
+                </span>
+              ) : (
+                <span className="wl-row-mid">{row.body}</span>
+              )}
+              <span className="wl-row-foot">
+                {row.phone
+                  ? <a href={`tel:${row.phone}`} className="wl-call">
+                      <Phone size={11} weight="fill" /> {row.phone}
+                    </a>
+                  : null}
+                <button className="wl-go" onClick={() => answerSaid(row, true)}>
+                  {row.kind === "detail" ? "Change it" : "Reply"}
+                </button>
+                <button
+                  className="wl-go wl-go-quiet"
+                  onClick={() => answerSaid(row, false)}
+                >
+                  {row.kind === "detail" ? "Leave it" : "Cannot answer"}
+                </button>
+              </span>
+            </div>
+          ))}
           {data?.requests.map((row) => (
             <div key={row.id} className="wl-row">
               <span className="wl-row-top">

@@ -73,6 +73,10 @@ export default function Layout() {
                 />
                 <Stack.Screen name="ask" options={{ title: "Ask for it" }} />
                 <Stack.Screen
+                  name="pharmacist"
+                  options={{ title: "Ask a pharmacist" }}
+                />
+                <Stack.Screen
                   name="requests"
                   options={{ title: "What I asked for" }}
                 />

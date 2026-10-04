@@ -36,8 +36,8 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..models import Branch, PatientAccount, Pharmacy
-from ..services import (app_otp, messaging, patient_app, phone_number, push,
-                        repeat_requests)
+from ..services import (app_otp, messaging, patient_app, patient_messages,
+                        phone_number, push, repeat_requests)
 from ..services import portal_tokens
 from .. import tenancy
 
@@ -71,6 +71,25 @@ class NameIn(BaseModel):
 class HandsetIn(BaseModel):
     token: str
     platform: str = ""
+
+
+class SayIn(BaseModel):
+    pharmacy_id: int
+    body: str = ""
+
+
+class ProposeIn(BaseModel):
+    pharmacy_id: int
+    field: str
+    value: str
+    body: str = ""
+
+
+class RateIn(BaseModel):
+    pharmacy_id: int
+    ids: list[int] = []
+    rating: int
+    note: str = ""
 
 
 class AskIn(BaseModel):
@@ -401,3 +420,110 @@ def unask(request_id: int, pharmacy_id: int,
             status_code=404,
             detail="That request has already been answered.")
     return {"cancelled": True}
+
+
+# ------------------------------------------------- saying something to the shop
+@router.post("/messages")
+def say_something(body: SayIn,
+                  account: PatientAccount = Depends(current_account),
+                  db: Session = Depends(get_db)) -> dict:
+    """A question for the pharmacy.
+
+    A message to a shop, read when the shop is open. Not an emergency line,
+    and the app says so where it is written rather than in terms nobody reads.
+    """
+    link = _link_at(db, account, body.pharmacy_id)
+    tenancy.set_current_pharmacy(link.pharmacy_id)
+    tenancy.stamp(db)
+    try:
+        row = patient_messages.ask(db, link=link, body=body.body)
+    except patient_messages.CannotSay as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    return {"message": patient_messages._said(row)}
+
+
+@router.post("/details")
+def propose_a_correction(body: ProposeIn,
+                         account: PatientAccount = Depends(current_account),
+                         db: Session = Depends(get_db)) -> dict:
+    """Tell the pharmacy something on their record is wrong.
+
+    Nothing changes here. The patient proposes and a person at the pharmacy
+    applies; see services/patient_messages.py for why a handset does not edit
+    a clinical record.
+    """
+    link = _link_at(db, account, body.pharmacy_id)
+    tenancy.set_current_pharmacy(link.pharmacy_id)
+    tenancy.stamp(db)
+    try:
+        row = patient_messages.propose(db, link=link, field=body.field,
+                                       value=body.value, body=body.body)
+    except patient_messages.CannotSay as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    return {"message": patient_messages._said(row)}
+
+
+@router.get("/messages")
+def my_messages(account: PatientAccount = Depends(current_account),
+                db: Session = Depends(get_db)) -> dict:
+    before = tenancy.current_pharmacy_id()
+    out = []
+    try:
+        for link in patient_app.live_links(db, account):
+            tenancy.set_current_pharmacy(link.pharmacy_id)
+            name = patient_app._shop_name(db, link.pharmacy_id)
+            for said in patient_messages.mine(db, link=link):
+                out.append({**said, "pharmacy": name,
+                            "pharmacy_id": link.pharmacy_id})
+    finally:
+        tenancy.set_current_pharmacy(before)
+    out.sort(key=lambda r: r["asked_at"], reverse=True)
+    return {"messages": out}
+
+
+@router.delete("/messages/{message_id}")
+def unsay(message_id: int, pharmacy_id: int,
+          account: PatientAccount = Depends(current_account),
+          db: Session = Depends(get_db)) -> dict:
+    link = _link_at(db, account, pharmacy_id)
+    tenancy.set_current_pharmacy(link.pharmacy_id)
+    if not patient_messages.withdraw(db, link=link, message_id=message_id):
+        raise HTTPException(status_code=404,
+                            detail="That has already been answered.")
+    return {"withdrawn": True}
+
+
+# --------------------------------------------------------------- what they thought
+@router.post("/rate")
+def rate(body: RateIn, account: PatientAccount = Depends(current_account),
+         db: Session = Depends(get_db)) -> dict:
+    """A rating, against one handover rather than one medicine.
+
+    The ids come from the handset, so they are checked against THIS patient's
+    own dispensings rather than trusted. Same rule the web portal's review
+    endpoint follows, and for the same reason.
+    """
+    from ..models import Dispensing, Prescription, PrescriptionItem
+
+    if not 1 <= body.rating <= 5:
+        raise HTTPException(status_code=400, detail="Give it one to five.")
+    link = _link_at(db, account, body.pharmacy_id)
+    tenancy.set_current_pharmacy(link.pharmacy_id)
+    tenancy.stamp(db)
+
+    rows = (db.query(Dispensing)
+            .join(PrescriptionItem,
+                  PrescriptionItem.id == Dispensing.prescription_item_id)
+            .join(Prescription,
+                  Prescription.id == PrescriptionItem.prescription_id)
+            .filter(Dispensing.id.in_(body.ids or []),
+                    Prescription.patient_id == link.patient_id).all())
+    if not rows:
+        raise HTTPException(status_code=404,
+                            detail="There is nothing there to rate.")
+    for row in rows:
+        row.rating = body.rating
+        row.review_note = (body.note or "").strip()[:400]
+        row.reviewed_at = datetime.utcnow()
+    db.commit()
+    return {"rated": len(rows)}

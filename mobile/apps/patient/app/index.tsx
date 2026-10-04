@@ -24,6 +24,7 @@ import {
   Row,
   Section,
   Small,
+  Stars,
   Title,
   Trouble,
   Waiting,
@@ -41,6 +42,7 @@ export default function Home() {
   const [mine, setMine] = useState<Mine | null>(null);
   const [trouble, setTrouble] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [rated, setRated] = useState(0);
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -89,6 +91,12 @@ export default function Home() {
     })),
   );
   const waiting = across((r) => r.waiting);
+  // The one handover worth an opinion, if there is one. The server picks it
+  // and picks ONE: a screen that opens with six rating prompts is one nobody
+  // answers. See patient_portal._worth_asking_about.
+  const askAbout = shops
+    .map((s) => ({ shop: s, review: s.record?.to_review }))
+    .find((x) => x.review);
   const quiet =
     shops.length > 0 && !deliveries.length && !due.length && !waiting.length;
 
@@ -173,10 +181,51 @@ export default function Home() {
         </View>
       ) : null}
 
+      {askAbout?.review ? (
+        <Card>
+          <Body>{`How was ${askAbout.review.what.slice(0, 2).join(" and ")}?`}</Body>
+          <Small>
+            {`${askAbout.review.how || "Dispensed"} · ${askAbout.shop.pharmacy}`}
+          </Small>
+          <Stars
+            value={rated}
+            onPick={async (n) => {
+              setRated(n);
+              if (!token || !askAbout.review) return;
+              try {
+                await patient.rate(token, {
+                  pharmacy_id: askAbout.shop.pharmacy_id,
+                  ids: askAbout.review.ids,
+                  rating: n,
+                });
+                load();
+              } catch {
+                // Their opinion is a courtesy to us, not a task for them. A
+                // failure here is not something to put in front of anybody.
+              }
+            }}
+          />
+        </Card>
+      ) : null}
+
       {quiet ? <Nothing says="Nothing due, nothing waiting." /> : null}
 
       <View style={{ gap: space.snug, paddingTop: space.step }}>
         <Row title="What I asked for" onPress={() => router.push("/requests")} />
+        {shops[0] ? (
+          <Row
+            title="Ask a pharmacist"
+            onPress={() =>
+              router.push({
+                pathname: "/pharmacist",
+                params: {
+                  pharmacy: String(shops[0]!.pharmacy_id),
+                  pharmacyName: shops[0]!.pharmacy,
+                },
+              })
+            }
+          />
+        ) : null}
         <Row title="My record" onPress={() => router.push("/record")} />
         <Row
           title="Pharmacies"
