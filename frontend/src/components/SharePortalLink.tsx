@@ -78,13 +78,17 @@ export default function SharePortalLink(
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <h2>Send {link.patient} their link</h2>
+        <h2>Send {link.patient} their link and code</h2>
         <p className="muted">
-          It opens their prescriptions, what is ready and what is due. Good for{" "}
-          {link.expires_in_days} days.
+          The link opens their prescriptions, what is ready and what is due,
+          and is good for {link.expires_in_days} days. The code also signs
+          them into the RX5000 app on their phone, with this number, and does
+          not expire.
         </p>
 
-        {/* The code, large enough to read out over a counter or a telephone. */}
+        {/* The code, large enough to read out over a counter or a telephone.
+            It is the app's front door as well as the link's gate now, so it
+            is the thing on this screen the patient keeps. */}
         <div className="share-code">
           <span className="muted small">Their four-digit code</span>
           <b>{link.code || "none"}</b>
@@ -100,7 +104,8 @@ export default function SharePortalLink(
         </div>
         <p className="hint">
           A new code stops the old one working immediately, which is what you
-          want when a patient has lost their phone.
+          want when a patient has lost their phone. It also signs them out of
+          the app, so only issue one when they ask.
         </p>
 
         <label className="check">
