@@ -41,6 +41,11 @@ const config: ExpoConfig = {
     "expo-notifications",
   ],
   experiments: { typedRoutes: true },
+  // The EAS project this builds under. Written here rather than left to
+  // `eas init` so the build is reproducible from the repository alone: a
+  // checkout on another machine builds the same project without anybody
+  // remembering to re-link it.
+  extra: { eas: { projectId: "d100f97a-c123-4281-93fc-a6203844ef30" } },
 };
 
 export default config;
