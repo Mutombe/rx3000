@@ -209,7 +209,13 @@ def directory(db: Session = Depends(get_db)) -> dict:
     hidden the one customer and kept nothing out.
     """
     with tenancy.unscoped():
-        shops = db.query(Pharmacy).filter(Pharmacy.active.is_(True)).all()
+        shops = (db.query(Pharmacy)
+                 .filter(Pharmacy.active.is_(True),
+                         # A prospect's practice shop is not somewhere a
+                         # patient collects medicine. Asked of the row rather
+                         # than worked out from the name, which demo_tenant
+                         # rewrites when a demo ends.
+                         Pharmacy.is_demo.isnot(True)).all())
         branches = [b for b in db.query(Branch).all() if a_door(b)]
 
     by_shop: dict[int, list] = {}

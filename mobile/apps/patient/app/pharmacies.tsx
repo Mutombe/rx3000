@@ -36,7 +36,7 @@ import {
 } from "@rx5000/ui";
 
 import { useSession } from "./_layout";
-import { askToBeTold } from "./notify";
+import { askToBeTold } from "../lib/notify";
 
 export default function Pharmacies() {
   const { token } = useSession();

@@ -33,7 +33,7 @@ import {
 } from "@rx5000/ui";
 
 import { useSession } from "./_layout";
-import { stopBeingTold } from "./notify";
+import { stopBeingTold } from "../lib/notify";
 
 /**
  * A line out of `patient_portal.record`.

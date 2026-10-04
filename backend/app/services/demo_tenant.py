@@ -82,6 +82,10 @@ def get(db: Session) -> Pharmacy:
             trading_name="RX5000 Demo",
             city="Harare",
             active=True,
+            # The row says what it is. Readers that need to leave the demo out
+            # ask the column rather than matching this name, which is renamed
+            # the moment a demo is abandoned. See Pharmacy.is_demo.
+            is_demo=True,
         )
         db.add(made)
         db.commit()
@@ -146,6 +150,9 @@ def set_aside(db: Session) -> str:
         stamp = datetime.utcnow().strftime("%Y-%m-%d %H%M")
         existing.name = f"{DEMO_PHARMACY} (abandoned {stamp})"
         existing.active = False
+        # Said on the row rather than left to be guessed from the name, which
+        # this line is in the middle of changing. See Pharmacy.is_demo.
+        existing.is_demo = True
         db.commit()
         log.info("Set aside the old demonstration pharmacy as %r",
                  existing.name)

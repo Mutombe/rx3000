@@ -27,6 +27,8 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         "hours": "VARCHAR(20) DEFAULT ''",
         "days": "VARCHAR(7) DEFAULT ''",
     },
+    # Which tenants are demonstrations rather than pharmacies.
+    "pharmacies": {"is_demo": "BOOLEAN DEFAULT 0"},
     # A branch head office can stop dead, and where it sits on a map.
     "branches": {
         "frozen": "BOOLEAN DEFAULT 0",
@@ -1955,6 +1957,32 @@ def _imported_dispensings_are_not_on_the_shelf(conn, existing_tables: set[str]) 
     return 1 if cleared else 0
 
 
+def _demos_say_so(conn) -> int:
+    """Mark the demonstration tenants, which until now were known by name.
+
+    demo_tenant.py calls the demo "RX5000 Demonstration Pharmacy" and renames
+    it to "... (abandoned <when>)" when a demo ends, so anything wanting to
+    exclude it was matching a string somebody else owned. The patient app's
+    directory is the first screen in this product that lists the estate, and a
+    prospect's practice shop turning up in a real patient's pharmacy picker is
+    exactly what a name match stops catching the day the name changes.
+
+    Advisory: the column exists either way, and until this runs the directory
+    simply shows one row it should not.
+    """
+    done = conn.execute(text(
+        "SELECT COUNT(*) FROM pharmacies WHERE is_demo = TRUE")).scalar()
+    if done:
+        return 0
+    result = conn.execute(text(
+        "UPDATE pharmacies SET is_demo = TRUE "
+        "WHERE name LIKE 'RX5000 Demonstration Pharmacy%'"))
+    marked = result.rowcount or 0
+    if marked:
+        log.info("Marked %s demonstration tenant(s)", marked)
+    return 1 if marked else 0
+
+
 def run_migrations(engine: Engine) -> int:
     inspector = inspect(engine)
     applied = 0
@@ -2030,6 +2058,7 @@ def run_migrations(engine: Engine) -> int:
          lambda conn, _f=_departments_that_dispense: _f(conn, existing_tables)),
         ("taking imported dispensings off the shelf", "dispensings",
          lambda conn, _f=_imported_dispensings_are_not_on_the_shelf: _f(conn, existing_tables)),
+        ("marking the demonstration tenants", "pharmacies", _demos_say_so),
     ]:
         if needs not in existing_tables:
             continue

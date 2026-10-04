@@ -14,6 +14,14 @@
  * WHAT ARRIVES is fixed on the server in services/push.py and never names a
  * medicine, because a notification is read off a locked screen by whoever is
  * near the phone. Nothing here can change the wording, and that is deliberate.
+ *
+ * WHY THIS LIVES IN lib/ AND NOT IN app/
+ *
+ * expo-router treats EVERY file under app/ as a route and expects a default
+ * export of a React component. This one exports two functions, so the router
+ * built a route out of it, found no component, and the app died on launch
+ * with "RX5000 keeps stopping" and nothing else. It typechecked, it bundled,
+ * and it installed. Only app/ is routes; everything else goes here.
  */
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";

@@ -3506,6 +3506,16 @@ class Pharmacy(Base):
     #: a pharmacy that stops paying still owns its patients' histories, and the
     #: regulator requires those be kept.
     active = Column(Boolean, default=True, index=True)
+    #: A demonstration tenant rather than a pharmacy.
+    #:
+    #: Explicit, rather than worked out from the name. demo_tenant.py names it
+    #: "RX5000 Demonstration Pharmacy" and renames it again when a demo is
+    #: abandoned, so every reader that wanted to exclude it was matching on a
+    #: string somebody else owned. The patient app's directory is the first
+    #: screen in the product that lists the estate, and a prospect's practice
+    #: shop appearing in a real patient's pharmacy picker is the kind of thing
+    #: a name match stops catching the day the name changes.
+    is_demo = Column(Boolean, default=False, index=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     branches = relationship("Branch", back_populates="pharmacy")
