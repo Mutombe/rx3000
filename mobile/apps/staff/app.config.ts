@@ -67,6 +67,10 @@ const config: ExpoConfig = {
     ],
   ],
   experiments: { typedRoutes: true },
+  // Its own EAS project, because two apps are two listings and two sets of
+  // credentials. Written here rather than left to `eas init`, which cannot
+  // write to a dynamic config at all and says so after creating the project.
+  extra: { eas: { projectId: "3e7e36cd-d9ad-47dc-a9d2-196213784f68" } },
 };
 
 export default config;
