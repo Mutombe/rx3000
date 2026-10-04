@@ -11,7 +11,11 @@ import type { ExpoConfig } from "expo/config";
  */
 const config: ExpoConfig = {
   name: "RX5000",
-  slug: "rx5000-patient",
+  // Matches the EAS project this builds under, which eas requires. The
+  // patient app IS RX5000 as far as anybody outside the pharmacy is
+  // concerned, so it takes the plain slug; the staff app gets its own
+  // project and its own, because two apps are two listings.
+  slug: "rx5000",
   scheme: "rx5000",
   version: "1.0.0",
   icon: "./assets/icon.png",
