@@ -167,6 +167,17 @@ def set_name(body: NameIn, account: PatientAccount = Depends(current_account),
 
 
 # ------------------------------------------------------------- the pharmacies
+def a_door(branch: Branch) -> bool:
+    """Whether this branch is somewhere a patient could actually be sent.
+
+    One named test rather than a filter inside the query, for two reasons.
+    It is the rule the directory is built on and it deserves a name; and a
+    guard can replace it, which a WHERE clause compiled into a route cannot
+    be. qa/the-app-lists-only-real-pharmacies.py does exactly that.
+    """
+    return bool(branch.active and (branch.address or "").strip())
+
+
 @router.get("/pharmacies")
 def directory(db: Session = Depends(get_db)) -> dict:
     """Every pharmacy on the system, with its branches and where they are.
@@ -176,10 +187,30 @@ def directory(db: Session = Depends(get_db)) -> dict:
     `longitude` are already here because head office pins them for its map,
     which is what lets the app offer "the branch nearest you" without anybody
     typing a thing.
+
+    ONLY PHARMACIES SOMEBODY COULD WALK INTO.
+
+    The estate is not only shops. It carries demonstration tenants, which are
+    renamed and deactivated when a demo is abandoned, and fixtures left by
+    guards. Listed to a patient they read as pharmacies: the first version of
+    this screen offered "RX5000 Demonstration Pharmacy (abandoned 2026-09-20
+    1704)" and "Leak Sweep (test fixture)" among the real ones, which is how a
+    product looks unfinished to the only people who see it.
+
+    So a pharmacy appears here if it is active and has at least one active
+    branch WITH AN ADDRESS. The address is the test that works, and it is the
+    directory's own question rather than a trick: this screen exists to tell
+    somebody where to go, and a branch nobody can be sent to is not an entry.
+
+    Measured against the real estate before choosing it. Every fixture and
+    every demonstration tenant has no address on any branch; both actual
+    pharmacies have one. The obvious alternative, a registration number, was
+    wrong: the client's own pharmacy has not filled one in, so it would have
+    hidden the one customer and kept nothing out.
     """
     with tenancy.unscoped():
-        shops = db.query(Pharmacy).all()
-        branches = db.query(Branch).all()
+        shops = db.query(Pharmacy).filter(Pharmacy.active.is_(True)).all()
+        branches = [b for b in db.query(Branch).all() if a_door(b)]
 
     by_shop: dict[int, list] = {}
     for branch in branches:
@@ -196,6 +227,8 @@ def directory(db: Session = Depends(get_db)) -> dict:
         {"id": shop.id, "name": shop.name,
          "branches": by_shop.get(shop.id, [])}
         for shop in sorted(shops, key=lambda s: (s.name or "").lower())
+        # No branch anybody could be sent to, no entry. See the note above.
+        if by_shop.get(shop.id)
     ]}
 
 
