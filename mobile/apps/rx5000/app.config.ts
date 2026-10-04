@@ -23,8 +23,11 @@ import type { ExpoConfig } from "expo/config";
  * patient's handset. That is the moment to split the driver out, and not
  * before.
  *
- * The compartments are in lib/who.tsx: three credentials, three lifetimes,
- * and no shared key.
+ * The compartments are in lib/who.tsx: four credentials, four lifetimes, and
+ * no shared key. A patient and a driver each prove a number with the four
+ * digits their pharmacy issued; the counter scanner claims a pairing code off
+ * a till's screen and has no account at all; dispensary staff sign in with
+ * the username and password they already use on the real screens.
  */
 const config: ExpoConfig = {
   name: "RX5000",
@@ -34,7 +37,7 @@ const config: ExpoConfig = {
   // project and its own, because two apps are two listings.
   slug: "rx5000",
   scheme: "rx5000",
-  version: "1.0.0",
+  version: "1.0.1",
   icon: "./assets/icon.png",
   orientation: "portrait",
   userInterfaceStyle: "automatic",
@@ -44,8 +47,6 @@ const config: ExpoConfig = {
       foregroundImage: "./assets/adaptive-icon.png",
       backgroundColor: "#f7f8fb",
     },
-    // Notifications only. Everything else a pharmacy app could want is in
-    // the staff app, which is a different binary for this reason.
     // Only what no plugin declares for us. The camera and location arrive
     // from their own plugins below; naming them here as well put each in the
     // manifest twice.

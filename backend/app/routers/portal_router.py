@@ -86,13 +86,17 @@ def issue_patient_link(patient_id: int, db: Session = Depends(get_db)):
         # Written to be sent as it stands. A pharmacy that has to compose the
         # message itself sends a bare URL with no explanation, and the patient
         # does not open it.
+        # The code opens two things now, and the message says so, because a
+        # patient told only about a link will not think to try the app, and a
+        # pharmacy that has to compose that sentence itself will not send it.
         "share_text": (
             f"Hello {patient.first_name}, here is your {{pharmacy}} record: "
             f"{{link}}\n\nYour code is {code}. Please keep it to yourself. "
-            f"It opens your prescriptions."),
+            f"It opens your prescriptions, and it signs you into the RX5000 "
+            f"app with this number."),
         "message": ("Link and code created. Send them to the patient's own "
                     "number, not a shared one. Together they open their "
-                    "record."),
+                    "record, and the code signs them into the app."),
     }
 
 
