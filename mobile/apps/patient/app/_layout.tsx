@@ -50,7 +50,28 @@ export default function Layout() {
         ) : (
           <SessionProvider>
             <Gate>
-              <Stack screenOptions={{ headerShown: false }} />
+              {/*
+                HEADERS ON THE INNER SCREENS, AND THAT IS NOT DECORATION.
+                Every screen had headerShown false, so Record and Pharmacies
+                opened with no back arrow and no title. On a phone with
+                gesture navigation and no visible buttons that is a room with
+                the door painted over: the system gesture still works, and
+                nothing on the screen says so. The header carries the way out
+                and names where you are, which is two things the screens were
+                each repeating in their own words anyway.
+              */}
+              <Stack>
+                <Stack.Screen name="index" options={{ headerShown: false }} />
+                <Stack.Screen
+                  name="sign-in"
+                  options={{ headerShown: false, gestureEnabled: false }}
+                />
+                <Stack.Screen name="record" options={{ title: "My record" }} />
+                <Stack.Screen
+                  name="pharmacies"
+                  options={{ title: "Pharmacies" }}
+                />
+              </Stack>
             </Gate>
           </SessionProvider>
         )}

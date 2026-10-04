@@ -9,7 +9,10 @@
 import React, { createContext, useContext } from "react";
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -53,14 +56,35 @@ export function Skin({ children }: { children: React.ReactNode }) {
 
 export const useColours = () => useContext(Palette);
 
-/** The page. Owns the side gutter so that nothing inside it has to. */
+/**
+ * The page. Owns the side gutter, the safe areas and the keyboard.
+ *
+ * BOTH EDGES, not just the top. The first version took only the top inset, so
+ * on a phone with gesture navigation the last row of every list sat under the
+ * bar you swipe from, and the last thing on a screen is usually the button.
+ *
+ * AND IT GETS OUT OF THE KEYBOARD'S WAY. A centred sign-in form with the
+ * keyboard up is a form behind a keyboard. `KeyboardAvoidingView` costs
+ * nothing on a screen with no input on it.
+ *
+ * `onRefresh` makes the page pull-to-refresh. Every screen here reads
+ * something that changes at a counter the person is not standing at, so every
+ * screen that reads wants it; passing a handler is the whole of it.
+ */
 export function Page({
   children,
   scroll = true,
+  busy,
+  onRefresh,
+  headered,
   style,
 }: {
   children: React.ReactNode;
   scroll?: boolean;
+  busy?: boolean;
+  onRefresh?: () => void;
+  /** This screen sits under a navigation header, which owns the top inset. */
+  headered?: boolean;
   style?: ViewStyle;
 }) {
   const c = useColours();
@@ -70,17 +94,37 @@ export function Page({
     </View>
   );
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: c.page }} edges={["top"]}>
-      {scroll ? (
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingBottom: space.room }}
-        >
-          {inner}
-        </ScrollView>
-      ) : (
-        inner
-      )}
+    <SafeAreaView
+      style={{ flex: 1, backgroundColor: c.page }}
+      // A screen with a header must NOT take the top inset as well: the
+      // header has already taken it, and claiming it twice leaves a band of
+      // empty page under the title that looks like a bug and is one.
+      edges={headered ? ["bottom"] : ["top", "bottom"]}
+    >
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        {scroll ? (
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ paddingBottom: space.room, flexGrow: 1 }}
+            refreshControl={
+              onRefresh ? (
+                <RefreshControl
+                  refreshing={!!busy}
+                  onRefresh={onRefresh}
+                  tintColor={c.navy}
+                />
+              ) : undefined
+            }
+          >
+            {inner}
+          </ScrollView>
+        ) : (
+          inner
+        )}
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

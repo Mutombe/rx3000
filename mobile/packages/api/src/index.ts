@@ -129,28 +129,89 @@ export type Link = {
 /**
  * One pharmacy's record of this person, as `patient_portal.record` returns it.
  *
- * Loosely typed below the fields the app actually reads, on purpose: the web
- * portal and the app share that function, and pinning every key here would
- * mean this file had to change whenever the portal gained a line.
+ * WRITTEN OUT RATHER THAN LOOSELY TYPED, after the loose version cost a build.
+ *
+ * The first version declared a handful of fields and an index signature, and
+ * the screens then read `script.what`, `script.date_prescribed`, `fill.when`
+ * and `patient.chronic_conditions`. Not one of those exists. The real names
+ * are below. Because the type permitted anything, TypeScript had no opinion,
+ * and the record screen would have shown "A script" over a blank date for
+ * every line, forever, without one error anywhere.
+ *
+ * So these are read off the live response, and when the portal gains a field
+ * this file is where it is added. That is a smaller cost than a screen that
+ * renders placeholders and says nothing.
  */
-export type PharmacyRecord = {
-  allergies?: string;
-  chronic_conditions?: string;
-  owed?: number;
-  waiting?: unknown[];
-  due?: unknown[];
-  scripts?: unknown[];
-  history?: unknown[];
-  deliveries?: Delivery[];
-  [key: string]: unknown;
+export type Script = {
+  rx_number: string;
+  date: string;
+  status: string;
+  doctor: string;
+  items: {
+    product: string;
+    instructions: string;
+    quantity: number;
+    repeats_left: number;
+    repeats_allowed: number;
+    next_repeat?: string | null;
+  }[];
+};
+
+export type Fill = {
+  product: string;
+  quantity: number;
+  /** When it was dispensed. */
+  on: string;
+  collected: string | null;
+  is_repeat: boolean;
+  /** "Collected later", "Delivered", and so on: already a sentence. */
+  how: string;
+  paid: string;
+  signed: boolean;
+  rating: number;
+};
+
+export type Due = {
+  product: string;
+  /** The date it is due. */
+  on: string;
+  /** Days until it is due, negative once it is late. */
+  days: number;
+  overdue: boolean;
+  /** Repeats left on the script. */
+  left: number;
+};
+
+export type Waiting = {
+  product: string;
+  quantity: number;
+  since: string;
+  days: number;
 };
 
 export type Delivery = {
-  waybill_number?: string;
-  status?: string;
-  address?: string;
-  when?: string;
-  to_collect?: number;
+  number: string;
+  status: string;
+  address: string;
+  when: string;
+  to_collect: number;
+};
+
+export type PharmacyRecord = {
+  first_name: string;
+  allergies: string;
+  /** Not `chronic_conditions`, which is what the model calls it. */
+  conditions: string;
+  medical_aid: string;
+  member_number: string;
+  owed: number;
+  loyalty_points: number;
+  scripts: Script[];
+  history: Fill[];
+  due: Due[];
+  waiting: Waiting[];
+  deliveries: Delivery[];
+  to_review: unknown;
 };
 
 export type Mine = {

@@ -28,7 +28,6 @@ import {
   Page,
   Row,
   Small,
-  Title,
   Trouble,
   Waiting,
   space,
@@ -38,7 +37,7 @@ import { askToBeTold } from "../lib/notify";
 import { useSession } from "../lib/session";
 
 export default function Pharmacies() {
-  const { token } = useSession();
+  const { token, signOut } = useSession();
   const [holding, setHolding] = useState<Holding[]>([]);
   const [links, setLinks] = useState<Link[]>([]);
   const [all, setAll] = useState<PharmacyListing[]>([]);
@@ -48,6 +47,7 @@ export default function Pharmacies() {
 
   const load = useCallback(async () => {
     if (!token) return;
+    setBusy(true);
     try {
       const [held, mine, directory] = await Promise.all([
         patient.holding(token),
@@ -58,11 +58,12 @@ export default function Pharmacies() {
       setLinks(mine.links);
       setAll(directory.pharmacies);
     } catch (e) {
+      if (e instanceof ApiError && e.status === 401) return void signOut();
       setTrouble(e instanceof ApiError ? e.message : String(e));
     } finally {
       setBusy(false);
     }
-  }, [token]);
+  }, [token, signOut]);
 
   useEffect(() => {
     load();
@@ -98,7 +99,7 @@ export default function Pharmacies() {
     }
   };
 
-  if (busy) return <Waiting says="One moment" />;
+  if (busy && !all.length) return <Waiting says="One moment" />;
 
   const linkedIds = new Set(links.map((l) => l.pharmacy_id));
   const knowsMe = new Set(holding.map((h) => h.pharmacy_id));
@@ -111,8 +112,7 @@ export default function Pharmacies() {
   });
 
   return (
-    <Page>
-      <Title>Pharmacies</Title>
+    <Page headered busy={busy} onRefresh={load}>
       <Trouble says={trouble} />
       {said ? (
         <Card tinted>
