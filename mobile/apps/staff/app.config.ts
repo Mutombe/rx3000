@@ -20,7 +20,6 @@ const config: ExpoConfig = {
   icon: "./assets/icon.png",
   orientation: "portrait",
   userInterfaceStyle: "automatic",
-  newArchEnabled: true,
   android: {
     package: "zw.co.rx5000.staff",
     adaptiveIcon: {
@@ -32,12 +31,17 @@ const config: ExpoConfig = {
     permissions: ["CAMERA", "POST_NOTIFICATIONS"],
   },
   ios: { bundleIdentifier: "zw.co.rx5000.staff", supportsTablet: true },
-  splash: {
-    image: "./assets/splash-icon.png",
-    resizeMode: "contain",
-    backgroundColor: "#f7f8fb",
-  },
   plugins: [
+    // The splash moved out of a top-level `splash` key in SDK 57 and into
+    // this plugin. Same picture, same ground; it is configured here now.
+    [
+      "expo-splash-screen",
+      {
+        image: "./assets/splash-icon.png",
+        resizeMode: "contain",
+        backgroundColor: "#f7f8fb",
+      },
+    ],
     "expo-router",
     "expo-secure-store",
     "expo-font",
