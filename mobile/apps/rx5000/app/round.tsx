@@ -14,9 +14,16 @@
  * stops when it is not. A driver's round is drawn while they are driving it
  * with the app in front of them; following a person's handset after they have
  * shut the app is a different thing to ask for.
+ *
+ * THE TOKEN IS NOT IN THE URL ANY MORE. This was `round/[token]` and the
+ * driver got here by pasting a signed link out of a WhatsApp group, which put
+ * a live credential into the navigation history of a shared phone. They sign
+ * in with their number and four digits now, like everybody else, and the
+ * credential lives in the keystore where the other three live. See
+ * lib/who.tsx.
  */
 import * as Location from "expo-location";
-import { useLocalSearchParams } from "expo-router";
+import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 
@@ -43,7 +50,8 @@ import { MapPin, MapTrifold, NavigationArrow, Phone } from "phosphor-react-nativ
 // native dependency and only this app declares one. See packages/ui/src/index.
 import { Map, type Pin } from "@rx5000/ui/Map";
 
-import { useLoad } from "../../lib/useLoad";
+import { useLoad } from "../lib/useLoad";
+import { useDriver } from "../lib/who";
 
 /** How often to take a fix. Thirty seconds is a street at delivery speed. */
 const EVERY_MS = 30_000;
@@ -51,8 +59,11 @@ const EVERY_MS = 30_000;
 const EVERY_M = 40;
 
 export default function Round() {
-  const { token } = useLocalSearchParams<{ token: string }>();
+  const { keys, ready, signOut } = useDriver();
+  const router = useRouter();
   const c = useColours();
+  const token = keys?.token ?? null;
+  const pass = keys?.pass ?? null;
   const [said, setSaid] = useState<string | null>(null);
   const [tracking, setTracking] = useState(false);
   const [held, setHeld] = useState(0);
@@ -69,8 +80,14 @@ export default function Round() {
     error,
     refresh,
     reload,
-  } = useLoad<RoundMap>(() => driver.map(token!), [token], {
+  } = useLoad<RoundMap>(() => driver.map(token!, pass), [token, pass], {
     enabled: !!token,
+    // Sixteen hours, and then the shift is over. Said by sending them back to
+    // the door rather than by a refusal they can do nothing with.
+    onExpired: () => {
+      signOut();
+      router.replace("/work");
+    },
   });
 
   /** Hand over whatever is queued. Keeps it on failure rather than dropping. */
@@ -78,7 +95,7 @@ export default function Round() {
     if (!token || queue.current.length === 0) return;
     const sending = queue.current.slice();
     try {
-      await driver.pings(token, sending);
+      await driver.pings(token, sending, pass);
       queue.current = queue.current.slice(sending.length);
       setHeld(queue.current.length);
       // Quiet: the line on the map grows, and the screen does not blink
@@ -88,7 +105,7 @@ export default function Round() {
       // Still no signal. They stay in the queue; that is what it is for.
       setHeld(queue.current.length);
     }
-  }, [token, reload]);
+  }, [token, pass, reload]);
 
   const start = async () => {
     const { granted } = await Location.requestForegroundPermissionsAsync();
@@ -140,6 +157,25 @@ export default function Round() {
     }));
 
   const left = (round?.drops ?? []).filter((d) => d.status !== "delivered");
+
+  // The keystore read. Nothing is drawn against it for the reason the home
+  // screen gives: until it lands we do not know whether this is a round or a
+  // door back to the sign in screen.
+  if (!ready) {
+    return (
+      <Page headered>
+        <View />
+      </Page>
+    );
+  }
+  if (!token) {
+    return (
+      <Page headered>
+        <Nothing says="Your shift has ended. Sign in again to open today's round." />
+        <Button onPress={() => router.replace("/work")}>Sign in</Button>
+      </Page>
+    );
+  }
 
   return (
     <Page headered refreshing={refreshing} onRefresh={refresh}>

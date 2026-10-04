@@ -25,13 +25,16 @@ import {
   Title,
   Trouble,
   space,
+  useColours,
 } from "@rx5000/ui";
+import { MapPin, Pill, Storefront, Truck } from "phosphor-react-native";
 
 import { usePatient } from "../lib/who";
 
 export default function Ask() {
   const { token } = usePatient();
   const router = useRouter();
+  const c = useColours();
   const { item, product, pharmacy, pharmacyName, address } =
     useLocalSearchParams<{
       item: string;
@@ -69,9 +72,23 @@ export default function Ask() {
 
   return (
     <Page headered>
+      {/* Everything on this card came off the row that was tapped, so it is
+          all drawn at once: this screen waits on nothing. */}
       <Card tinted>
-        <Title>{product}</Title>
-        <Small>{pharmacyName}</Small>
+        <View
+          style={{ flexDirection: "row", alignItems: "center", gap: space.step }}
+        >
+          <Pill size={24} weight="fill" color={c.navy} />
+          <View style={{ flex: 1 }}>
+            <Title>{product}</Title>
+            <View
+              style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
+            >
+              <Storefront size={13} color={c.faint} />
+              <Small>{pharmacyName}</Small>
+            </View>
+          </View>
+        </View>
       </Card>
 
       <View style={{ flexDirection: "row", gap: space.snug }}>
@@ -88,6 +105,13 @@ export default function Ask() {
       </View>
 
       {want === "deliver" ? (
+        <View style={{ gap: space.tight }}>
+          <View
+            style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
+          >
+            <MapPin size={14} weight="fill" color={c.navy} />
+            <Small>Where the driver should bring it.</Small>
+          </View>
         <Input
           label="Deliver to"
           value={to}
@@ -95,6 +119,7 @@ export default function Ask() {
           placeholder="Where to bring it"
           multiline
         />
+        </View>
       ) : null}
 
       <Input

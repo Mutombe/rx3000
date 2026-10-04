@@ -1,102 +1,70 @@
 /**
- * A person's mark, drawn from their own name and nothing else.
+ * The drawn face everybody in this product has, on the phone as on the laptop.
  *
- * WHY IT IS GENERATED HERE RATHER THAN FETCHED
+ * THE SAME FACE, WHICH IS THE WHOLE POINT
  *
- * Every hosted avatar service is a request to somebody else's server, made
- * from a pharmacy's connection, carrying the one thing that identifies the
- * person it is about. That is a privacy leak dressed as a picture: a third
- * party learns which patients opened an app and when. It is also a blank
- * circle on a dead line, which is most of this country's connections some of
- * the time.
+ * The first version of this file hand rolled its own blobs: a hash, a noise
+ * function and some quadratic curves, which looked perfectly good on its own
+ * and was a different person from the one the dispensary's screens draw for
+ * the same name. An avatar that is one thing in the app and another in the
+ * till is worse than no avatar, because it reads as two different people.
  *
- * So the mark is computed from a seed, on the handset, in about a
- * millisecond. The same person always gets the same mark on every device,
- * because the seed is their own identifier and the arithmetic is fixed.
+ * So it is the same library, with the same seed and the same options as
+ * `frontend/src/components/Blobatar.tsx`: `blobatar` has no dependencies and
+ * returns a string of SVG, and `react-native-svg` renders a string of SVG.
+ * Nothing had to be ported and nothing can drift.
  *
- * WHY BLOBS AND NOT INITIALS
+ * NOTHING TO STORE, UPLOAD OR MODERATE. A pharmacy is not a social network.
+ * Every person is drawn from a string, the same face for ever, and two people
+ * with the same initials look nothing alike. See that file's note.
  *
- * Initials collide constantly in a pharmacy's book: two Tendai Moyos is a
- * Tuesday. A shape and a colour pair are recognised without being read, which
- * is what an avatar is for, and they carry no meaning somebody could take
- * offence at or read as a face.
+ * The seed is the person's own display name, matching `defaultSeed` there, so
+ * somebody who has never opened a profile page still has a face of their own
+ * the first time they sign in, and the same one on every device.
  */
+import { blobatar } from "blobatar";
 import React, { useMemo } from "react";
 import { View } from "react-native";
-import Svg, { Path, Circle } from "react-native-svg";
+import { SvgXml } from "react-native-svg";
 
 import { useColours } from "./index";
 
-/** A small, fast, stable hash. Same seed, same mark, on every handset. */
-function hashed(seed: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < seed.length; i++) {
-    h ^= seed.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
-
-/** A blob: a closed path of points pushed out from a centre by varying radii. */
-function blob(rng: () => number, size: number, wobble: number): string {
-  const points = 6;
-  const middle = size / 2;
-  const base = size * 0.38;
-  const at: [number, number][] = [];
-  for (let i = 0; i < points; i++) {
-    const angle = (i / points) * Math.PI * 2;
-    const r = base * (1 - wobble / 2 + rng() * wobble);
-    at.push([middle + Math.cos(angle) * r, middle + Math.sin(angle) * r]);
-  }
-  // Closed and smoothed through the midpoints, so it reads as a shape rather
-  // than as a polygon somebody forgot to round.
-  let d = "";
-  for (let i = 0; i < at.length; i++) {
-    const now = at[i]!;
-    const next = at[(i + 1) % at.length]!;
-    const mid: [number, number] = [
-      (now[0] + next[0]) / 2,
-      (now[1] + next[1]) / 2,
-    ];
-    d += i === 0 ? `M${mid[0]},${mid[1]}` : "";
-    const after = at[(i + 2) % at.length]!;
-    const nextMid: [number, number] = [
-      (next[0] + after[0]) / 2,
-      (next[1] + after[1]) / 2,
-    ];
-    d += `Q${next[0]},${next[1]} ${nextMid[0]},${nextMid[1]}`;
-  }
-  return d + "Z";
+/** What a person is drawn from when they have not picked a seed.
+ *
+ *  Kept identical to the web's `defaultSeed`, including the fallbacks, so one
+ *  person is one face whichever screen they are looked at on.
+ */
+export function defaultSeed(
+  name?: string | null,
+  id?: number | string,
+): string {
+  const said = (name ?? "").trim();
+  if (said) return said;
+  // Somebody with no name on record still gets a face rather than a hole.
+  return id != null ? `user-${id}` : "somebody";
 }
 
 export function Avatar({
   seed,
+  name,
+  id,
   size = 44,
 }: {
-  seed: string;
+  /** The chosen seed. Empty or missing falls back to the name. */
+  seed?: string | null;
+  name?: string | null;
+  id?: number | string;
   size?: number;
 }) {
   const c = useColours();
+  const use = (seed ?? "").trim() || defaultSeed(name, id);
 
-  const { front, back, shapes } = useMemo(() => {
-    let state = hashed(seed || "rx5000") || 1;
-    const rng = () => {
-      // xorshift. Deterministic, and nothing here needs more than that.
-      state ^= state << 13;
-      state ^= state >>> 17;
-      state ^= state << 5;
-      return ((state >>> 0) % 10000) / 10000;
-    };
-    // Hues taken around the wordmark's navy rather than the whole wheel: a
-    // set of avatars should look like one product, not like a paint chart.
-    // The logo's red is excluded, because red in this product means stop.
-    const hue = 196 + Math.floor(rng() * 80);        // blue through indigo
-    return {
-      back: `hsl(${hue}, 46%, 92%)`,
-      front: `hsl(${hue}, 54%, 38%)`,
-      shapes: [blob(rng, size, 0.5), blob(rng, size, 0.75)],
-    };
-  }, [seed, size]);
+  // Drawn once per seed. It is a few hundred bytes of SVG and the seed does
+  // not change while the screen is open.
+  const svg = useMemo(
+    () => blobatar(use, { background: "circle" }),
+    [use],
+  );
 
   return (
     <View
@@ -105,14 +73,17 @@ export function Avatar({
         height: size,
         borderRadius: size / 2,
         overflow: "hidden",
+        // Behind the face, for the moment before the SVG paints and for the
+        // circle's own antialiased edge.
         backgroundColor: c.tint,
       }}
+      // The face carries nothing a screen reader needs that the name beside
+      // it does not already give, and reading out "avatar" before every row
+      // is noise.
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
     >
-      <Svg width={size} height={size}>
-        <Circle cx={size / 2} cy={size / 2} r={size / 2} fill={back} />
-        <Path d={shapes[0]!} fill={front} opacity={0.45} />
-        <Path d={shapes[1]!} fill={front} opacity={0.9} />
-      </Svg>
+      <SvgXml xml={svg} width={size} height={size} />
     </View>
   );
 }

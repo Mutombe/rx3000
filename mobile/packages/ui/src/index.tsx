@@ -30,6 +30,7 @@ import { TAP, colours, radius, space, type, type Colours } from "./theme";
 
 export * from "./theme";
 export * from "./Avatar";
+export * from "./Pin";
 
 // `Map` is NOT re-exported here, and that is not an oversight.
 //

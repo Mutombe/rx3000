@@ -16,12 +16,13 @@
  * it" rather than "save", which is what actually happens.
  */
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { Linking, View } from "react-native";
 
 import { ApiError, patient, type PharmacyListing } from "@rx5000/api";
 import {
   Body,
+  Bone,
   Button,
   Card,
   Input,
@@ -30,8 +31,16 @@ import {
   Small,
   Trouble,
   space,
+  useColours,
 } from "@rx5000/ui";
+import {
+  ChatCircleText,
+  MapPin,
+  Phone,
+  Storefront,
+} from "phosphor-react-native";
 
+import { useLoad } from "../lib/useLoad";
 import { usePatient } from "../lib/who";
 
 type Doing = "ask" | "address" | "phone";
@@ -44,23 +53,27 @@ export default function Pharmacist() {
     pharmacyName: string;
   }>();
 
+  const c = useColours();
   const [doing, setDoing] = useState<Doing>("ask");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState<string | null>(null);
-  const [ring, setRing] = useState("");
 
-  useEffect(() => {
-    // The number to ring, off the public directory. Shown because "we will
-    // get back to you" is the wrong answer to some of what gets typed here.
-    patient
-      .pharmacies()
-      .then(({ pharmacies }: { pharmacies: PharmacyListing[] }) => {
-        const shop = pharmacies.find((p) => p.id === Number(pharmacy));
-        setRing(shop?.branches.find((b) => b.phone)?.phone ?? "");
-      })
-      .catch(() => {});
-  }, [pharmacy]);
+  // The number to ring, off the public directory. Shown because "we will get
+  // back to you" is the wrong answer to some of what gets typed here.
+  //
+  // Its own hook, not a bare effect with a swallowed catch: the swallow meant
+  // that a failed read and a pharmacy with no number on file were the same
+  // state, and the button appeared late and shoved the rest of the card down.
+  // The row now holds its height while it waits.
+  const { data: shops, loading: ringing } = useLoad<PharmacyListing[]>(
+    async () => (await patient.pharmacies()).pharmacies,
+    [pharmacy],
+  );
+  const ring =
+    (shops ?? [])
+      .find((p) => p.id === Number(pharmacy))
+      ?.branches.find((b) => b.phone)?.phone ?? "";
 
   const send = async () => {
     if (!token) return;
@@ -87,20 +100,32 @@ export default function Pharmacist() {
   return (
     <Page headered>
       <Card tinted>
-        <Body>{pharmacyName}</Body>
+        <View
+          style={{ flexDirection: "row", alignItems: "center", gap: space.tight }}
+        >
+          <Storefront size={18} weight="bold" color={c.navy} />
+          <Body>{pharmacyName}</Body>
+        </View>
         <Small>
           Messages are read while the pharmacy is open. Nobody is watching
           this out of hours.
         </Small>
-        {ring ? (
+        {/* The number is fetched, so its spot waits at the height of the
+            button that lands in it. The sentence above never waited. */}
+        {ringing ? (
+          <Bone h={48} round={10} />
+        ) : ring ? (
           <Button quiet onPress={() => Linking.openURL(`tel:${ring}`)}>
             {`Ring them instead  ${ring}`}
           </Button>
-        ) : null}
+        ) : (
+          <Small>They have no telephone number on the directory.</Small>
+        )}
       </Card>
 
       <View style={{ gap: space.snug }}>
         <Row
+          icon={<ChatCircleText size={22} color={c.navy} />}
           title="Ask a pharmacist"
           tick={doing === "ask"}
           onPress={() => {
@@ -109,6 +134,7 @@ export default function Pharmacist() {
           }}
         />
         <Row
+          icon={<MapPin size={22} color={c.navy} />}
           title="My address is wrong"
           tick={doing === "address"}
           onPress={() => {
@@ -117,6 +143,7 @@ export default function Pharmacist() {
           }}
         />
         <Row
+          icon={<Phone size={22} color={c.navy} />}
           title="My number is wrong"
           tick={doing === "phone"}
           onPress={() => {

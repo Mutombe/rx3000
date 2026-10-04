@@ -231,7 +231,19 @@ export type Mine = {
 export type Session = {
   token: string;
   account: { phone: string; display_name: string };
+  /** How many pharmacies this account holds, after signing in. */
   linked: number;
+  /** How many this sign in itself added, which is one the first time. */
+  linked_now: number;
+};
+
+/** What a driver's four digits open: their round, for this shift. */
+export type DriverSession = {
+  token: string;
+  /** The second half of the portal's gate, proved by the same four digits. */
+  pass: string;
+  driver: string;
+  pharmacy: string;
 };
 
 /* ------------------------------------------------------- the patient's app */
@@ -276,13 +288,14 @@ export type ToReview = {
 };
 
 export const patient = {
-  /** Ask for a code. Answers the same way whatever is typed; see the router. */
-  askForCode: (phone: string) =>
-    call<{ sent: boolean }>("/api/app/otp", {
-      method: "POST",
-      body: { phone },
-    }),
-
+  /**
+   * The number, and the four digits the pharmacy gave them.
+   *
+   * ONE STEP. There is nothing to wait for: the code is not sent anywhere,
+   * it is the code the counter already issued, which is also the code their
+   * web portal takes. Every refusal is the same sentence, deliberately; see
+   * backend/app/services/app_door.py.
+   */
   signIn: (phone: string, code: string) =>
     call<Session>("/api/app/session", {
       method: "POST",
@@ -426,6 +439,20 @@ export type Fix = {
 };
 
 export const driver = {
+  /**
+   * The same door, for the person doing the driving.
+   *
+   * It replaces pasting a signed link out of a WhatsApp group into a field,
+   * which on a phone in the rain is a URL somebody retypes wrong twice. What
+   * comes back is the SAME token the link carried, so everything below is
+   * unchanged.
+   */
+  signIn: (phone: string, code: string) =>
+    call<DriverSession>("/api/app/driver/session", {
+      method: "POST",
+      body: { phone, code },
+    }),
+
   round: (token: string, pass?: string | null) =>
     call<{
       driver: string;
@@ -578,4 +605,81 @@ export const scanner = {
       pass,
       { code, source },
     ),
+};
+
+/* ------------------------------------------------------- the dispensary's own */
+
+/**
+ * What the owner's first screen of the morning says, on a phone.
+ *
+ * ONE ENDPOINT, AND IT ALREADY EXISTED. `/api/reports/command-centre` is what
+ * the laptop's command centre reads: every figure is money or leads to money,
+ * each is compared with the same period before it so it can be read as good
+ * or bad, and `actions` is already ranked by what it is worth. A second
+ * dashboard computing its own numbers is how a pharmacy comes to trust
+ * neither, so the phone shows a narrower view of the same answer and
+ * calculates nothing.
+ */
+export type Trend = {
+  /** Up or down against what `compared_with` names, as a percentage. */
+  change: number | null;
+  direction?: string;
+};
+
+export type Glance = {
+  as_at: string;
+  days: number;
+  today: Trend & {
+    value: number;
+    sales: number;
+    compared_with: string;
+  };
+  period: Trend & { value: number; compared_with: string };
+  repeats: {
+    due: number;
+    due_value: number;
+    due_today: number;
+    due_today_value: number;
+    lost: number;
+    lost_value: number;
+  };
+  money: { owed_to_us: number; owed_to_us_count: number };
+  shelf: {
+    short_lines: number;
+    reorder_cost: number;
+    expiring_batches: number;
+    expiring_value: number;
+  };
+  branches: {
+    branch_id: number;
+    branch: string;
+    value: number;
+    count: number;
+  }[];
+  /** Already ranked by money, already worded. Shown, never rewritten. */
+  actions: { title?: string; says?: string; worth?: number }[];
+};
+
+export type StaffSession = {
+  access_token: string;
+  user: { id: number; username: string; full_name?: string; role?: string };
+};
+
+export const staff = {
+  /**
+   * The username and password they already use on the dispensary's screens.
+   *
+   * NOT A SECOND CREDENTIAL. A PIN here would be another secret for the same
+   * person guarding the same system, and `/api/auth/login` answers a wrong
+   * username and a wrong password with one sentence for a stated reason: a
+   * pharmacy's usernames are its staff list.
+   */
+  signIn: (username: string, password: string) =>
+    call<StaffSession>("/api/auth/login", {
+      method: "POST",
+      body: { username, password },
+    }),
+
+  glance: (token: string, days = 14) =>
+    call<Glance>(`/api/reports/command-centre?days=${days}`, { token }),
 };

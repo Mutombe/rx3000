@@ -95,9 +95,10 @@ export default function Layout() {
               <Stack.Screen name="work" options={{ title: "I work here" }} />
               <Stack.Screen name="scanner" options={{ title: "Scanner" }} />
               <Stack.Screen
-                name="round/[token]"
-                options={{ title: "My round" }}
+                name="today"
+                options={{ title: "Today at a glance" }}
               />
+              <Stack.Screen name="round" options={{ title: "My round" }} />
             </Stack>
           </WhoProvider>
         )}

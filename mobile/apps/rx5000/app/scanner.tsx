@@ -43,6 +43,12 @@ import {
   space,
   useColours,
 } from "@rx5000/ui";
+import {
+  Barcode,
+  CheckCircle,
+  Flashlight,
+  LinkBreak,
+} from "phosphor-react-native";
 
 /** The same window the web scanner uses: one box, moved past the lens, is one
  *  scan and not twenty. */
@@ -178,7 +184,16 @@ export default function Scanner() {
 
       {pairing ? (
         <Card tinted>
-          <Body>{`Sending to ${pairing.station || "the counter"}`}</Body>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: space.tight,
+            }}
+          >
+            <CheckCircle size={18} weight="fill" color={c.go} />
+            <Body>{`Sending to ${pairing.station || "the counter"}`}</Body>
+          </View>
           <Small>
             {sent === 0
               ? "Point it at a barcode."
@@ -187,7 +202,16 @@ export default function Scanner() {
         </Card>
       ) : (
         <View style={{ gap: space.step }}>
-          <Section>PAIR WITH A COUNTER</Section>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: space.tight,
+            }}
+          >
+            <Barcode size={16} weight="bold" color={c.soft} />
+            <Section>PAIR WITH A COUNTER</Section>
+          </View>
           <Small>
             Point the camera at the code on the counter's screen. Or type it.
           </Small>

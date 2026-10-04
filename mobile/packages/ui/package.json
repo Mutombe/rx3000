@@ -4,9 +4,12 @@
   "private": true,
   "main": "src/index.tsx",
   "peerDependencies": {
+    "expo-status-bar": "*",
     "react": "*",
     "react-native": "*",
-    "react-native-safe-area-context": "*",
-    "expo-status-bar": "*"
+    "react-native-safe-area-context": "*"
+  },
+  "dependencies": {
+    "blobatar": "^2.7.0"
   }
 }
