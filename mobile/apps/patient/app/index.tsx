@@ -23,6 +23,7 @@ import {
   Button,
   Card,
   Nothing,
+  Row,
   Section,
   Small,
   Title,
@@ -111,12 +112,9 @@ export default function Home() {
 
         {shops.length === 0 ? (
           <Card tinted>
-            <Body>
-              You have not added a pharmacy yet. Add the one you use and your
-              repeats and deliveries will show up here.
-            </Body>
+            <Body>Add the pharmacy you use.</Body>
             <Button onPress={() => router.push("/pharmacies")}>
-              Find my pharmacy
+              Find it
             </Button>
           </Card>
         ) : null}
@@ -129,11 +127,11 @@ export default function Home() {
                 <Body>{d.address || "Your delivery"}</Body>
                 <Small>
                   {d.status === "out"
-                    ? `Out with the driver · ${d.where}`
+                    ? `With the driver · ${d.where}`
                     : `${d.status ?? "Being prepared"} · ${d.where}`}
                 </Small>
                 {d.to_collect ? (
-                  <Small>{`The driver will collect $${d.to_collect}`}</Small>
+                  <Small>{`Driver collects $${d.to_collect}`}</Small>
                 ) : null}
               </Card>
             ))}
@@ -170,16 +168,16 @@ export default function Home() {
         deliveries.length === 0 &&
         due.length === 0 &&
         waiting.length === 0 ? (
-          <Nothing says="Nothing is due and nothing is waiting. Your scripts and what you have been dispensed are under My record." />
+          <Nothing says="Nothing due, nothing waiting." />
         ) : null}
 
         <View style={{ gap: space.snug, paddingTop: space.step }}>
-          <Button quiet onPress={() => router.push("/record")}>
-            My record
-          </Button>
-          <Button quiet onPress={() => router.push("/pharmacies")}>
-            My pharmacies
-          </Button>
+          <Row title="My record" onPress={() => router.push("/record")} />
+          <Row
+            title="Pharmacies"
+            note={`${shops.length} added`}
+            onPress={() => router.push("/pharmacies")}
+          />
           <Button
             quiet
             onPress={async () => {

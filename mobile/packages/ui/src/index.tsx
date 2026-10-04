@@ -301,3 +301,69 @@ export function Nothing({ says }: { says: string }) {
     </Card>
   );
 }
+
+
+/**
+ * A tappable row in a list.
+ *
+ * EVERYTHING IN A LIST IS TAPPABLE. The first pharmacy screen drew rows that
+ * could not be added as plain cards with a paragraph under them saying why,
+ * and a person whose number was on nobody's record saw a screen where nothing
+ * responded to touch at all. A row that cannot do the obvious thing still
+ * answers the tap and says what to do instead; a row that ignores the finger
+ * reads as broken software.
+ */
+export function Row({
+  title,
+  note,
+  tick,
+  onPress,
+}: {
+  title: string;
+  note?: string;
+  tick?: boolean;
+  onPress?: () => void;
+}) {
+  const c = useColours();
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => ({
+        minHeight: TAP + 12,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: space.step,
+        paddingVertical: space.step,
+        paddingHorizontal: space.gap,
+        borderRadius: radius.card,
+        backgroundColor: pressed ? c.tint : "transparent",
+        borderWidth: StyleSheet.hairlineWidth * 2,
+        borderColor: c.rule,
+      })}
+    >
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={[type.strong, { color: c.body }]} numberOfLines={1}>
+          {title}
+        </Text>
+        {note ? (
+          <Text style={[type.small, { color: c.soft }]} numberOfLines={1}>
+            {note}
+          </Text>
+        ) : null}
+      </View>
+      <Text style={[type.strong, { color: tick ? c.go : c.faint }]}>
+        {tick ? "✓" : "›"}
+      </Text>
+    </Pressable>
+  );
+}
+
+
+/** Centred in whatever space is left. For a door, or an empty hand. */
+export function Middle({ children }: { children: React.ReactNode }) {
+  return (
+    <View style={{ flex: 1, justifyContent: "center", gap: space.gap }}>
+      {children}
+    </View>
+  );
+}
