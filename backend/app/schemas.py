@@ -296,6 +296,16 @@ class PatientRegistration(PatientCreate):
 
 class PatientOut(ORM, PatientBase):
     id: int
+    #: Whether this patient could sign into the app right now: a number to
+    #: type and four digits to type with it.
+    #:
+    #: THE HASH ITSELF IS NEVER SENT, which is why this is a property on the
+    #: model rather than the column. The code was once kept in clear text and
+    #: returned to the staff screen, so a pharmacy's database backup carried
+    #: the working code to every patient portal in the shop. The counter sees
+    #: a code once, at the moment it is issued, and after that the only
+    #: readable fact is whether there is one.
+    app_ready: bool = False
     # Issued by the system, never accepted from a client: it is on the output
     # schema only, so a registration cannot choose its own number.
     profile_number: Optional[str] = None

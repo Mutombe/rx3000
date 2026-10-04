@@ -619,6 +619,19 @@ class Patient(Base, TenantMixin):
     medical_aid = relationship("MedicalAid", back_populates="patients")
     prescriptions = relationship("Prescription", back_populates="patient")
 
+    @property
+    def app_ready(self) -> bool:
+        """Could this patient sign into the app right now.
+
+        Both halves or neither: the four digits prove who they are and the
+        number is what they type them against, so a patient with a code and no
+        number on file cannot sign in and is not ready. Asked here rather than
+        worked out on each screen, so the patient list's filter and the
+        patient's own page cannot disagree about it.
+        """
+        return bool((self.phone or "").strip()
+                    and (self.portal_pin_hash or "").strip())
+
 
 class Supplier(Base, TenantMixin):
     __tablename__ = "suppliers"

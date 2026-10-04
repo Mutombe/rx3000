@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta
 
 from fastapi import (APIRouter, Body, Depends, File, Form, HTTPException,
                      UploadFile)
-from sqlalchemy import func, or_
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from .. import schemas
@@ -35,7 +35,8 @@ router = APIRouter(prefix="/api", tags=["patients"], dependencies=[Depends(get_c
 #: March is a conversation worth having, whether or not the reason turns out to
 #: be a move, a new doctor or a death. It is named for what is measured rather
 #: than for what it is taken to mean.
-PATIENT_FILTERS = ("aid", "private", "recent", "lapsed", "chronic", "caregiver")
+PATIENT_FILTERS = ("aid", "private", "recent", "lapsed", "chronic",
+                   "caregiver", "no_app_code", "app_ready")
 
 #: What "recently added" and "lapsed" mean, in days. Stated once here rather
 #: than spelled into three queries that can drift apart.
@@ -70,6 +71,20 @@ def _patient_search(db: Session, q: str, view: str = ""):
             func.coalesce(Patient.chronic_conditions, "") != "")
     elif view == "caregiver":
         query = query.filter(func.coalesce(Patient.caregiver_name, "") != "")
+    elif view in ("no_app_code", "app_ready"):
+        # WHO CAN USE THE APP, which became a question the shop has to be able
+        # to ask in bulk the day the app's front door became these four digits.
+        # Issuing them one patient at a time from each patient's own screen is
+        # how a rollout does not happen.
+        #
+        # A number as well as a code: the code proves who they are and the
+        # number is what they type, so a patient with one and not the other
+        # cannot sign in and is not ready.
+        has_phone = func.coalesce(Patient.phone, "") != ""
+        has_code = func.coalesce(Patient.portal_pin_hash, "") != ""
+        query = query.filter(
+            and_(has_phone, has_code) if view == "app_ready"
+            else and_(has_phone, ~has_code))
     elif view == "lapsed":
         # Nothing dispensed to them in the window. Expressed as "no dispensing
         # since" rather than "last seen before", so a patient who has never

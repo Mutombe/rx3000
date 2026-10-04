@@ -42,6 +42,11 @@ export default function Patients() {
     { key: "lapsed", label: "Not Seen in 6 Months", hint: "Nothing dispensed to them since, which is the only retention signal a pharmacy has" },
     { key: "chronic", label: "Chronic", hint: "A long term condition is recorded against them" },
     { key: "caregiver", label: "Has a Caregiver", hint: "Somebody else gets the reminder and signs for the delivery" },
+    // WHO CAN USE THE APP. The four digits a patient is given at the counter
+    // are the app's front door, so "who still needs one" is a list the shop
+    // works through rather than a fact it discovers one patient at a time.
+    { key: "no_app_code", label: "No App Code Yet", hint: "Has a number on file but no four-digit code, so they cannot sign into the app" },
+    { key: "app_ready", label: "Can Use the App", hint: "A number and a code, which is everything the app's sign in asks for" },
   ];
 
   const [view, setView] = useState("");

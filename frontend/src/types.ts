@@ -65,6 +65,9 @@ export interface Patient {
   caregiver_relationship: string;
   contact_caregiver_first: boolean;
   loyalty_points: number;
+  /** A number on file and four digits to go with it: everything the app's
+   *  sign in asks for. The code itself is a hash and is never sent. */
+  app_ready?: boolean;
   medical_aid?: MedicalAid | null;
 }
 
