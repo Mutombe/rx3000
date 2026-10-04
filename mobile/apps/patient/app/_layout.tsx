@@ -71,6 +71,11 @@ export default function Layout() {
                   name="pharmacies"
                   options={{ title: "Pharmacies" }}
                 />
+                <Stack.Screen name="ask" options={{ title: "Ask for it" }} />
+                <Stack.Screen
+                  name="requests"
+                  options={{ title: "What I asked for" }}
+                />
               </Stack>
             </Gate>
           </SessionProvider>

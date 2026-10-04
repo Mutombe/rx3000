@@ -4652,3 +4652,67 @@ class PushToken(Base):
     #: rather than deleted inline, so a single bad reply during an outage does
     #: not silently unsubscribe somebody.
     failed_at = Column(DateTime, nullable=True, index=True)
+
+
+class RepeatRequest(Base, TenantMixin):
+    """A patient has asked for a repeat. Not a dispensing, and not a script.
+
+    WHAT THIS IS AND IS NOT
+
+    It is a message with a state: somebody opened the app, saw that a repeat
+    was due, and said they would like it. It is NOT a clinical act. Nothing
+    comes off a shelf, no repeat is counted, no stock moves. A pharmacist
+    reads it, decides, and dispenses in the ordinary way, and this row records
+    that the asking happened and what came of it.
+
+    Modelling it as anything stronger would be wrong in both directions. A new
+    Prescription would invent a script no prescriber wrote. Incrementing
+    `repeats_used` would spend a repeat on an intention.
+
+    SCOPED, and the pharmacy is the one the patient is linked to. A request is
+    made TO a pharmacy; it is their queue it joins and their stock it will
+    come out of.
+    """
+
+    __tablename__ = "repeat_requests"
+
+    id = Column(Integer, primary_key=True, index=True)
+    #: The line being asked for, which is what carries the repeats.
+    prescription_item_id = Column(Integer, ForeignKey("prescription_items.id"),
+                                  nullable=False, index=True)
+    patient_id = Column(Integer, ForeignKey("patients.id"), nullable=False,
+                        index=True)
+    #: Which app account asked. Not a tenant row, so a plain column: it is who
+    #: to tell when the answer comes.
+    account_id = Column(Integer, ForeignKey("patient_accounts.id"),
+                        nullable=True, index=True)
+
+    #: "collect" or "deliver". Asked at the moment of asking, because a
+    #: patient who wants it brought is a different job to plan for and the
+    #: pharmacy would otherwise find out at the counter.
+    want = Column(String(10), nullable=False, default="collect")
+    #: Where to bring it, when they want it brought. Copied from the patient's
+    #: record at the time and editable in the app, because the address a
+    #: parcel goes to today is not always the one on file.
+    deliver_to = Column(Text, default="")
+    #: Anything they want to say, kept short on purpose: this is a request,
+    #: not a consultation, and a long note here would be clinical advice
+    #: sought in the one place nobody is watching.
+    note = Column(String(200), default="")
+
+    #: asked -> ready | declined | cancelled, and ready -> collected.
+    #:
+    #: `cancelled` is the patient's own; `declined` is the pharmacy's and
+    #: carries a reason, because "no" with no reason is a phone call.
+    status = Column(String(12), nullable=False, default="asked", index=True)
+    asked_at = Column(DateTime, default=datetime.utcnow, index=True)
+    answered_at = Column(DateTime, nullable=True)
+    answered_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    reason = Column(String(200), default="")
+
+    item = relationship("PrescriptionItem")
+    patient = relationship("Patient")
+
+    @property
+    def open(self) -> bool:
+        return self.status in ("asked", "ready")

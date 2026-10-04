@@ -164,6 +164,10 @@ def record(db: Session, patient: Patient) -> dict:
                 continue
             days = (item.next_repeat_date - today).days
             due.append({
+                # The line, so the app can ASK for this one. Without it a
+                # patient is told a repeat is due and has nothing to tap, and
+                # a notification nobody can act on is one they turn off.
+                "item_id": item.id,
                 "product": item.product.name if item.product else "",
                 "on": item.next_repeat_date,
                 "days": days,

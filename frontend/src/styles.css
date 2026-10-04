@@ -11509,6 +11509,31 @@ button.fin-ack { cursor: pointer; }
 .wl-row-cancel:focus-visible { outline: 2px solid var(--danger); outline-offset: -2px; }
 .cancel-which { margin: 0 0 var(--s2); }
 
+/* The two answers to a patient's repeat request, on the Asked rail.
+ *
+ * Styled here rather than borrowed from a form button: these sit in the foot
+ * of a row beside the patient's telephone number, so they have to read as
+ * part of the row and not as a dialog that has landed in it. Small, quiet,
+ * and the affirmative is the only one that carries any colour, because a
+ * refusal is the rarer answer and should not be the louder one. */
+.wl-go {
+  padding: 3px var(--s2); font-size: .72rem; font-weight: 600;
+  color: var(--ok); background: var(--ok-soft);
+  border: 1px solid var(--ok-line); border-radius: var(--r-sm);
+  cursor: pointer; min-height: 0; box-shadow: none;
+}
+.wl-go:hover, .wl-go:focus-visible { filter: brightness(.97); }
+.wl-go:focus-visible { outline: 2px solid var(--ok); outline-offset: 1px; }
+.wl-go-quiet {
+  color: var(--ink-soft); background: var(--surface);
+  border-color: var(--line);
+}
+.wl-go-quiet:hover, .wl-go-quiet:focus-visible {
+  color: var(--danger); background: var(--danger-soft);
+  border-color: var(--danger-line);
+}
+.wl-go-quiet:focus-visible { outline-color: var(--danger); }
+
 /* ========================================================================
    PAID BY MEDICAL AID. The card as it reads — scheme, member number, dependant
    — on one row, then whether the claim goes now, then the shortfall.

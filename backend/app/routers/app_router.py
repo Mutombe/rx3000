@@ -36,7 +36,8 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..models import Branch, PatientAccount, Pharmacy
-from ..services import app_otp, messaging, patient_app, phone_number, push
+from ..services import (app_otp, messaging, patient_app, phone_number, push,
+                        repeat_requests)
 from ..services import portal_tokens
 from .. import tenancy
 
@@ -70,6 +71,14 @@ class NameIn(BaseModel):
 class HandsetIn(BaseModel):
     token: str
     platform: str = ""
+
+
+class AskIn(BaseModel):
+    pharmacy_id: int
+    item_id: int
+    want: str = "collect"
+    deliver_to: str = ""
+    note: str = ""
 
 
 # ----------------------------------------------------------------- the session
@@ -322,3 +331,73 @@ def forget_handset(body: HandsetIn,
                    db: Session = Depends(get_db)) -> dict:
     """Turning notifications off, or signing out on this handset."""
     return {"forgotten": push.forget(db, (body.token or "").strip())}
+
+
+# ------------------------------------------------------- asking for a repeat
+def _link_at(db: Session, account: PatientAccount, pharmacy_id: int):
+    """The account's live link to one pharmacy, or 404.
+
+    Every repeat endpoint takes the link rather than the pharmacy id, so that
+    "is this account allowed to touch this pharmacy's books" is answered once,
+    here, instead of at four call sites.
+    """
+    for link in patient_app.live_links(db, account):
+        if link.pharmacy_id == pharmacy_id:
+            return link
+    raise HTTPException(status_code=404,
+                        detail="You have not added that pharmacy.")
+
+
+@router.post("/repeats")
+def ask_for_a_repeat(body: AskIn,
+                     account: PatientAccount = Depends(current_account),
+                     db: Session = Depends(get_db)) -> dict:
+    """Ask the pharmacy for one more of something already on a script.
+
+    Writes a request and nothing else. No repeat is counted and no stock
+    moves; a pharmacist reads it and dispenses in the ordinary way. See
+    services/repeat_requests.py.
+    """
+    link = _link_at(db, account, body.pharmacy_id)
+    tenancy.set_current_pharmacy(link.pharmacy_id)
+    tenancy.stamp(db)
+    try:
+        row = repeat_requests.ask(
+            db, link=link, item_id=body.item_id, want=body.want,
+            deliver_to=body.deliver_to, note=body.note)
+    except repeat_requests.CannotAsk as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    return {"request": repeat_requests._said(row)}
+
+
+@router.get("/repeats")
+def my_repeats(account: PatientAccount = Depends(current_account),
+               db: Session = Depends(get_db)) -> dict:
+    """Everything this account has asked for, at every pharmacy it has added."""
+    before = tenancy.current_pharmacy_id()
+    out = []
+    try:
+        for link in patient_app.live_links(db, account):
+            tenancy.set_current_pharmacy(link.pharmacy_id)
+            name = patient_app._shop_name(db, link.pharmacy_id)
+            for said in repeat_requests.mine(db, link=link):
+                out.append({**said, "pharmacy": name,
+                            "pharmacy_id": link.pharmacy_id})
+    finally:
+        tenancy.set_current_pharmacy(before)
+    out.sort(key=lambda r: r["asked_at"], reverse=True)
+    return {"requests": out}
+
+
+@router.delete("/repeats/{request_id}")
+def unask(request_id: int, pharmacy_id: int,
+          account: PatientAccount = Depends(current_account),
+          db: Session = Depends(get_db)) -> dict:
+    """Changing their mind, which they are allowed to do until it is answered."""
+    link = _link_at(db, account, pharmacy_id)
+    tenancy.set_current_pharmacy(link.pharmacy_id)
+    if not repeat_requests.cancel(db, link=link, request_id=request_id):
+        raise HTTPException(
+            status_code=404,
+            detail="That request has already been answered.")
+    return {"cancelled": True}

@@ -49,17 +49,35 @@ export interface ReminderRow {
   doctor_id: number | null; quantity: number; dosage_instructions: string;
   schedule: number;
 }
+/** A patient has asked for a repeat from the app. See services/repeat_requests. */
+export interface AskedRow {
+  id: number;
+  patient: string;
+  patient_id: number;
+  product: string;
+  quantity: number | null;
+  repeats_left: number;
+  want: "collect" | "deliver";
+  deliver_to: string;
+  note: string;
+  asked_at: string;
+  phone: string;
+}
+
 interface Worklist {
+  requests: AskedRow[];
   queue: QueueRow[];
   bands: Record<string, number>;
   chronics: ChronicRow[];
   reminders: ReminderRow[];
-  counts: { waiting: number; showing: number; time_critical: number;
+  counts: { asked?: number; waiting: number; showing: number;
+            time_critical: number;
             /** The whole repeat book; `reminders` is a page of it. */
             due?: number; overdue_repeats: number };
 }
 
-export type WorklistPanel = "queue" | "chronics" | "due" | "drafts";
+export type WorklistPanel =
+  | "queue" | "asked" | "chronics" | "due" | "drafts";
 type Panel = WorklistPanel;
 
 /** Band colour. Only the top band is loud — if everything is red, nothing is. */
@@ -137,6 +155,38 @@ export default function DispensaryWorklist({
     return api.get<Worklist>("/api/dispensary/worklist")
       .then((w) => { setData(w); setFailed(""); })
       .catch((e) => setFailed(errorText(e, "The worklist could not be loaded.")));
+  }, []);
+
+  /**
+   * Answer one of the app's repeat requests.
+   *
+   * The reason is asked for ONLY on a refusal, and it is required there. A
+   * patient who is told no and not told why rings the shop, which is the call
+   * this whole feature exists to save.
+   */
+  const answer = useCallback(async (row: AskedRow,
+                                    verdict: "ready" | "declined") => {
+    let reason = "";
+    if (verdict === "declined") {
+      reason = (window.prompt(
+        `Why can ${row.product} not be done for ${row.patient}?`) || "").trim();
+      if (!reason) return;
+    }
+    try {
+      await api.post(
+        `/api/dispensary/repeat-requests/${row.id}/${verdict}`,
+        verdict === "declined" ? { reason } : {});
+      // Gone from the list the moment it is answered, so two people working
+      // the same rail do not both act on it.
+      setData((was) => was && {
+        ...was,
+        requests: was.requests.filter((r) => r.id !== row.id),
+        counts: { ...was.counts,
+                  asked: Math.max(0, (was.counts.asked ?? 1) - 1) },
+      });
+    } catch (e) {
+      setFailed(errorText(e, "That answer did not go through."));
+    }
   }, []);
 
   useEffect(() => {
@@ -225,6 +275,9 @@ export default function DispensaryWorklist({
             names are drawn and the counts wait. A tab whose word is a grey bar
             is a tab nobody can decide to press. */}
         {([["queue", "Queue", counts?.waiting],
+           // What patients have asked for themselves. First after the queue
+           // because somebody is waiting on an answer to each one.
+           ["asked", "Asked", counts?.asked ?? data?.requests?.length],
            ["chronics", "Chronic", data?.chronics.length],
            // The whole repeat book, not the page of it that was sent.
            ["due", "Due", counts ? counts.due ?? data?.reminders.length : undefined],
@@ -368,6 +421,55 @@ export default function DispensaryWorklist({
               Showing the {counts.showing} most urgent of {counts.waiting}.
             </p>
           )}
+        </div>
+      )}
+
+      {/* WHAT PATIENTS HAVE ASKED FOR THEMSELVES.
+          The app lets somebody tap a repeat that is due. Nothing is dispensed
+          by that tap: it writes a request, and this is where a pharmacist
+          reads it. Two answers, and a refusal must carry a reason, because a
+          "no" with nothing after it is a phone call to the shop to find out
+          why. See backend services/repeat_requests.py. */}
+      {panel === "asked" && (
+        <div className="wl-list">
+          {data && data.requests.length === 0 && (
+            <p className="wl-empty">Nobody has asked for anything.</p>
+          )}
+          {data?.requests.map((row) => (
+            <div key={row.id} className="wl-row">
+              <span className="wl-row-top">
+                <span className="wl-patient">{row.patient}</span>
+                <span className="wl-tag">
+                  {row.want === "deliver" ? "Deliver" : "Collect"}
+                </span>
+              </span>
+              <span className="wl-row-mid">
+                {row.product}
+                {row.quantity ? ` · ${row.quantity}` : ""}
+                {` · ${row.repeats_left} repeat(s) left`}
+              </span>
+              {row.want === "deliver" && row.deliver_to && (
+                <span className="wl-row-mid">{row.deliver_to}</span>
+              )}
+              {row.note && <span className="wl-row-mid">{row.note}</span>}
+              <span className="wl-row-foot">
+                {row.phone
+                  ? <a href={`tel:${row.phone}`} className="wl-call">
+                      <Phone size={11} weight="fill" /> {row.phone}
+                    </a>
+                  : null}
+                <button className="wl-go" onClick={() => answer(row, "ready")}>
+                  It is ready
+                </button>
+                <button
+                  className="wl-go wl-go-quiet"
+                  onClick={() => answer(row, "declined")}
+                >
+                  Cannot do it
+                </button>
+              </span>
+            </div>
+          ))}
         </div>
       )}
 

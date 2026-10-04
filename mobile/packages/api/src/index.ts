@@ -172,6 +172,8 @@ export type Fill = {
 };
 
 export type Due = {
+  /** The prescription line, which is what a request is made against. */
+  item_id: number;
   product: string;
   /** The date it is due. */
   on: string;
@@ -234,6 +236,20 @@ export type Session = {
 
 /* ------------------------------------------------------- the patient's app */
 
+export type RepeatRequest = {
+  id: number;
+  product: string;
+  want: "collect" | "deliver";
+  status: "asked" | "ready" | "declined" | "cancelled" | "collected";
+  asked_at: string;
+  answered_at: string | null;
+  reason: string;
+  /** Where it has got to, already a sentence. The server owns the wording. */
+  says: string;
+  pharmacy: string;
+  pharmacy_id: number;
+};
+
 export const patient = {
   /** Ask for a code. Answers the same way whatever is typed; see the router. */
   askForCode: (phone: string) =>
@@ -272,6 +288,37 @@ export const patient = {
 
   me: (token: string, signal?: AbortSignal) =>
     call<Mine>("/api/app/me", { token, signal }),
+
+  /**
+   * Ask a pharmacy for one more of something already on a script.
+   *
+   * Writes a request and nothing else: no repeat is counted and no stock
+   * moves. A pharmacist reads it on their worklist and dispenses as usual.
+   */
+  askForRepeat: (
+    token: string,
+    body: {
+      pharmacy_id: number;
+      item_id: number;
+      want: "collect" | "deliver";
+      deliver_to?: string;
+      note?: string;
+    },
+  ) =>
+    call<{ request: RepeatRequest }>("/api/app/repeats", {
+      method: "POST",
+      body,
+      token,
+    }),
+
+  repeats: (token: string) =>
+    call<{ requests: RepeatRequest[] }>("/api/app/repeats", { token }),
+
+  unask: (token: string, id: number, pharmacy_id: number) =>
+    call<{ cancelled: boolean }>(
+      `/api/app/repeats/${id}?pharmacy_id=${pharmacy_id}`,
+      { method: "DELETE", token },
+    ),
 
   setName: (token: string, display_name: string) =>
     call<{ display_name: string }>("/api/app/me/name", {

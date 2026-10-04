@@ -78,7 +78,16 @@ export default function Home() {
   }
 
   const deliveries = across((r) => r.deliveries);
-  const due = across((r) => r.due);
+  const due = shops.flatMap((s) =>
+    (s.record?.due ?? []).map((line) => ({
+      line,
+      where: s.pharmacy,
+      // Carried so a tap can ask for THIS line at THIS pharmacy without the
+      // next screen having to work out which is which.
+      pharmacyId: s.pharmacy_id,
+      address: s.record?.deliveries?.[0]?.address ?? "",
+    })),
+  );
   const waiting = across((r) => r.waiting);
   const quiet =
     shops.length > 0 && !deliveries.length && !due.length && !waiting.length;
@@ -131,6 +140,22 @@ export default function Home() {
                       : `In ${d.line.days} days`
                 } · ${d.where}`}
               </Small>
+              <Button
+                onPress={() =>
+                  router.push({
+                    pathname: "/ask",
+                    params: {
+                      item: String(d.line.item_id),
+                      product: d.line.product,
+                      pharmacy: String(d.pharmacyId),
+                      pharmacyName: d.where,
+                      address: d.address,
+                    },
+                  })
+                }
+              >
+                Ask for it
+              </Button>
             </Card>
           ))}
         </View>
@@ -151,6 +176,7 @@ export default function Home() {
       {quiet ? <Nothing says="Nothing due, nothing waiting." /> : null}
 
       <View style={{ gap: space.snug, paddingTop: space.step }}>
+        <Row title="What I asked for" onPress={() => router.push("/requests")} />
         <Row title="My record" onPress={() => router.push("/record")} />
         <Row
           title="Pharmacies"

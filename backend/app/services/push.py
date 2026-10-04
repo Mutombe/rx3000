@@ -76,6 +76,13 @@ NOTICES: dict[str, tuple[str, str]] = {
         "Delivered",
         "Your delivery from {pharmacy} has been signed for. Thank you.",
     ),
+    # A reply to something they asked for. Says a reply exists and not what it
+    # is: "declined" on a locked screen is a refusal read by the room, and the
+    # reason is often the diagnosis.
+    "answered": (
+        "About your request",
+        "{pharmacy} has replied. Open the app to see.",
+    ),
     "new_drop": (
         "A new drop",
         "A parcel has been added to your round.",

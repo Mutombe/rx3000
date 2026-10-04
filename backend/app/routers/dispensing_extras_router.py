@@ -7,6 +7,7 @@ import io
 from datetime import date, datetime
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
+from pydantic import BaseModel, Field
 from sqlalchemy import desc, func
 from sqlalchemy.orm import Session, joinedload
 
@@ -1945,12 +1946,21 @@ def dispensary_worklist(db: Session = Depends(get_db)):
     # fewer time-critical items.
     bands = worklist.band_counts(everything)
     reminders, due_total = worklist.due_reminders(db)
+    # WHAT PATIENTS HAVE ASKED FOR THEMSELVES, on the same screen as everything
+    # else waiting. A request that arrives somewhere nobody opens is a feature
+    # that exists in the app and nowhere else, and the patient is the one who
+    # finds that out.
+    from ..services import repeat_requests
+
+    asked = repeat_requests.waiting(db)
     return {
+        "requests": asked,
         "queue": queue,
         "bands": bands,
         "chronics": worklist.chronic_patients(db),
         "reminders": reminders,
         "counts": {
+            "asked": len(asked),
             "waiting": waiting_total,
             "showing": len(queue),
             "time_critical": bands.get("Time-critical", 0),
@@ -1962,3 +1972,43 @@ def dispensary_worklist(db: Session = Depends(get_db)):
             "overdue_repeats": sum(1 for r in reminders if r["overdue"]),
         },
     }
+
+
+class AnswerRepeat(BaseModel):
+    """What the pharmacy says back."""
+    reason: str = Field(default="", max_length=200)
+
+
+@router.post("/dispensary/repeat-requests/{request_id}/ready")
+def repeat_is_ready(request_id: int, db: Session = Depends(get_db),
+                    user: User = Depends(get_current_user)):
+    """Say it is done. The patient is told; see services/repeat_requests."""
+    from ..services import repeat_requests
+
+    row = repeat_requests.answer(db, request_id=request_id, status="ready",
+                                 user_id=user.id)
+    if row is None:
+        raise HTTPException(404, "That request has already been answered.")
+    return {"ok": True}
+
+
+@router.post("/dispensary/repeat-requests/{request_id}/decline")
+def repeat_declined(request_id: int, body: AnswerRepeat,
+                    db: Session = Depends(get_db),
+                    user: User = Depends(get_current_user)):
+    """Say no, and why.
+
+    A reason is required. "No" with nothing after it is a patient ringing the
+    shop to find out, which is the phone call this feature exists to save.
+    """
+    from ..services import repeat_requests
+
+    try:
+        row = repeat_requests.answer(db, request_id=request_id,
+                                     status="declined", user_id=user.id,
+                                     reason=body.reason)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    if row is None:
+        raise HTTPException(404, "That request has already been answered.")
+    return {"ok": True}
