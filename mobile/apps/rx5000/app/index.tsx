@@ -15,14 +15,24 @@
  * ORDERED BY WHAT SOMEBODY OPENED THE APP TO FIND OUT. A repeat due this week
  * and a parcel on a van are the two reasons anybody launches this; their
  * history from March is a tap away and not on this screen.
+ *
+ * WHAT WAITS AND WHAT DOES NOT, which is the rule this screen used to break.
+ * The greeting, the counts and the three lists are read from the server, so
+ * those spots and only those spots shimmer at the size they will be. The menu
+ * at the foot is this app's own structure: it is drawn on the first frame,
+ * fully tappable, before any reply arrives, because none of it is waiting on
+ * one. The screen never greys itself out and never jumps.
  */
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { View } from "react-native";
 
-import { ApiError, patient, type Mine } from "@rx5000/api";
+import { patient, type Mine } from "@rx5000/api";
 import {
+  Avatar,
   Body,
+  Bone,
+  BoneCard,
   Button,
   Card,
   Middle,
@@ -34,11 +44,22 @@ import {
   Stars,
   Title,
   Trouble,
-  Waiting,
   space,
+  useColours,
 } from "@rx5000/ui";
+import {
+  ChatCircleText,
+  ClipboardText,
+  Heartbeat,
+  Package,
+  Pill,
+  SignOut,
+  Storefront,
+  Wrench,
+} from "phosphor-react-native";
 
 import { stopBeingTold } from "../lib/notify";
+import { useLoad } from "../lib/useLoad";
 import { useWho } from "../lib/who";
 
 type Record = NonNullable<Mine["pharmacies"][number]["record"]>;
@@ -46,38 +67,38 @@ type Record = NonNullable<Mine["pharmacies"][number]["record"]>;
 export default function Home() {
   const { held, ready, signOut } = useWho();
   const router = useRouter();
+  const c = useColours();
   const token = held.patient;
-  const [mine, setMine] = useState<Mine | null>(null);
-  const [trouble, setTrouble] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const [rated, setRated] = useState(0);
 
-  const load = useCallback(async () => {
-    if (!token) return;
-    setBusy(true);
-    try {
-      setMine(await patient.me(token));
-      setTrouble(null);
-    } catch (e) {
-      // A dead session is not an error to read, it is a sign-in to do.
-      if (e instanceof ApiError && e.status === 401) {
-        return void signOut("patient");
-      }
-      setTrouble(e instanceof ApiError ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  }, [token, signOut]);
+  const { data: mine, loading, refreshing, error, refresh, reload } =
+    useLoad<Mine>(() => patient.me(token!), [token], {
+      enabled: !!token,
+      onExpired: () => signOut("patient"),
+    });
 
+  // Read again when the screen comes back, because a repeat may have been
+  // asked for on another screen and this is where it stops being due. Quiet:
+  // what is on screen stays on screen while it happens.
   useFocusEffect(
     useCallback(() => {
-      load();
-    }, [load]),
+      if (token) reload();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [token]),
   );
 
-  if (!ready) return <Waiting says="Just a moment" />;
-
   // ------------------------------------------------------------- the door
+  // The keystore read is milliseconds and nothing is drawn against it, because
+  // until it lands we do not know WHICH screen this is: a door and a home are
+  // not the same shape and a skeleton of the wrong one would be a worse lie
+  // than a blank page.
+  if (!ready)
+    return (
+      <Page scroll={false} style={{ flex: 1 }}>
+        <View />
+      </Page>
+    );
+
   if (!token) {
     return (
       <Page scroll={false} style={{ flex: 1 }}>
@@ -100,8 +121,6 @@ export default function Home() {
   }
 
   // ------------------------------------------------------- the patient's home
-  if (!mine && busy) return <Waiting says="One moment" />;
-
   const shops = mine?.pharmacies ?? [];
   /** One flat list of a kind of line, each remembering which shop it is at. */
   function across<T>(pick: (r: Record) => T[]) {
@@ -127,18 +146,45 @@ export default function Home() {
     .map((s) => ({ shop: s, review: s.record?.to_review }))
     .find((x) => x.review);
   const quiet =
-    shops.length > 0 && !deliveries.length && !due.length && !waiting.length;
+    !loading &&
+    shops.length > 0 &&
+    !deliveries.length &&
+    !due.length &&
+    !waiting.length;
+
+  const named = mine?.account.display_name ?? "";
 
   return (
-    <Page busy={busy} onRefresh={load}>
-      <Title>
-        {mine?.account.display_name
-          ? `Hello ${mine.account.display_name}`
-          : "Your medicines"}
-      </Title>
-      <Trouble says={trouble} />
+    <Page refreshing={refreshing} onRefresh={refresh}>
+      {/* The greeting is a fetched value, so the name's spot waits and the
+          rest of the line does not. */}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space.step }}>
+        {loading ? (
+          <Bone w={44} h={44} round={22} />
+        ) : (
+          <Avatar seed={named || "rx5000"} size={44} />
+        )}
+        <View style={{ flex: 1, gap: 4 }}>
+          {loading ? (
+            <Bone w="56%" h={22} />
+          ) : (
+            <Title>{named ? `Hello ${named}` : "Your medicines"}</Title>
+          )}
+        </View>
+      </View>
 
-      {shops.length === 0 ? (
+      <Trouble says={error ?? undefined} />
+
+      {/* Three lists come back in one reply, so one shape stands in for all
+          three at the height a card actually is. */}
+      {loading ? (
+        <View style={{ gap: space.snug }}>
+          <BoneCard lines={3} />
+          <BoneCard lines={2} />
+        </View>
+      ) : null}
+
+      {!loading && shops.length === 0 ? (
         <Card tinted>
           <Body>Add the pharmacy you use.</Body>
           <Button onPress={() => router.push("/pharmacies")}>Find it</Button>
@@ -147,7 +193,9 @@ export default function Home() {
 
       {deliveries.length > 0 ? (
         <View style={{ gap: space.snug }}>
-          <Section>ON THE WAY</Section>
+          <Heading icon={<Package size={16} weight="bold" color={c.soft} />}>
+            ON THE WAY
+          </Heading>
           {deliveries.map((d, i) => (
             <Card key={`${d.line.number}-${i}`}>
               <Body>{d.line.address || "Your delivery"}</Body>
@@ -164,7 +212,9 @@ export default function Home() {
 
       {due.length > 0 ? (
         <View style={{ gap: space.snug }}>
-          <Section>REPEATS DUE</Section>
+          <Heading icon={<Pill size={16} weight="bold" color={c.soft} />}>
+            REPEATS DUE
+          </Heading>
           {due.map((d, i) => (
             <Card key={`${d.line.product}-${i}`}>
               <Body>{d.line.product}</Body>
@@ -200,7 +250,11 @@ export default function Home() {
 
       {waiting.length > 0 ? (
         <View style={{ gap: space.snug }}>
-          <Section>READY TO COLLECT</Section>
+          <Heading
+            icon={<Storefront size={16} weight="bold" color={c.soft} />}
+          >
+            READY TO COLLECT
+          </Heading>
           {waiting.map((w, i) => (
             <Card key={`${w.line.product}-${i}`} tinted>
               <Body>{`${w.line.product}  ${w.line.quantity}`}</Body>
@@ -227,7 +281,7 @@ export default function Home() {
                   ids: askAbout.review.ids,
                   rating: n,
                 });
-                load();
+                reload();
               } catch {
                 // Their opinion is a courtesy to us, not a task for them. A
                 // failure here is not something to put in front of anybody.
@@ -239,36 +293,54 @@ export default function Home() {
 
       {quiet ? <Nothing says="Nothing due, nothing waiting." /> : null}
 
+      {/* THE MENU IS NOT WAITING ON ANYTHING, so it is drawn and tappable on
+          the first frame. Only the counts in the notes are fetched, and a
+          count that is not known yet is simply not written. */}
       <View style={{ gap: space.snug, paddingTop: space.step }}>
-        <Row title="What I asked for" onPress={() => router.push("/requests")} />
-        {shops[0] ? (
-          <Row
-            title="Ask a pharmacist"
-            onPress={() =>
-              router.push({
-                pathname: "/pharmacist",
-                params: {
-                  pharmacy: String(shops[0]!.pharmacy_id),
-                  pharmacyName: shops[0]!.pharmacy,
-                },
-              })
-            }
-          />
-        ) : null}
-        <Row title="My record" onPress={() => router.push("/record")} />
         <Row
+          icon={<ClipboardText size={22} color={c.navy} />}
+          title="What I asked for"
+          onPress={() => router.push("/requests")}
+        />
+        <Row
+          icon={<ChatCircleText size={22} color={c.navy} />}
+          title="Ask a pharmacist"
+          note={shops[0] ? shops[0].pharmacy : undefined}
+          onPress={() =>
+            // Without a pharmacy there is nobody to ask, so the tap goes
+            // where it can be fixed rather than nowhere at all.
+            shops[0]
+              ? router.push({
+                  pathname: "/pharmacist",
+                  params: {
+                    pharmacy: String(shops[0].pharmacy_id),
+                    pharmacyName: shops[0].pharmacy,
+                  },
+                })
+              : router.push("/pharmacies")
+          }
+        />
+        <Row
+          icon={<Heartbeat size={22} color={c.navy} />}
+          title="My record"
+          onPress={() => router.push("/record")}
+        />
+        <Row
+          icon={<Storefront size={22} color={c.navy} />}
           title="Pharmacies"
-          note={shops.length ? `${shops.length} added` : "none yet"}
+          note={loading ? undefined : shops.length ? `${shops.length} added` : "none yet"}
           onPress={() => router.push("/pharmacies")}
         />
         {/* The staff side, at the foot, where somebody who also works at the
             pharmacy will look and nobody else will notice. */}
         <Row
+          icon={<Wrench size={22} color={c.soft} />}
           title="I work here"
           note={held.scanner ? "scanner paired" : undefined}
           onPress={() => router.push("/work")}
         />
         <Row
+          icon={<SignOut size={22} color={c.soft} />}
           title="Sign out"
           onPress={async () => {
             // The handset goes first, while the session still works, so the
@@ -281,5 +353,21 @@ export default function Home() {
         />
       </View>
     </Page>
+  );
+}
+
+/** A section label with its mark beside it. Never waits: it is a label. */
+function Heading({
+  icon,
+  children,
+}: {
+  icon: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: space.tight }}>
+      {icon}
+      <Section>{children}</Section>
+    </View>
   );
 }

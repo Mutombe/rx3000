@@ -19,12 +19,19 @@ safety argument and this router is only its front door.
 
 SAYING NOTHING ABOUT WHO EXISTS
 
-`POST /otp` answers the same way whatever is typed. A number nobody has ever
-heard of, a number on three pharmacies' books and a number that is locked out
-are indistinguishable from the outside, because the alternative turns the
+`POST /session` answers a number nobody has heard of and a number on three
+pharmacies' books with the same refusal, because the alternative turns the
 sign in screen into a way of asking whether a given person uses a pharmacy.
-The person who actually holds the handset learns the difference from the
-message, or from its absence.
+See services/app_door.py, which owns that rule and the lockout behind it.
+
+THREE DOORS, ONE APP
+
+A patient signs in with their number and the four digits their pharmacy gave
+them. A driver signs in the same way and gets their round. A member of staff
+signs in with the username and password they already have, through
+`/api/auth/login`, which is not in this file and needs nothing added to it: a
+staff session in the app is the same staff session as everywhere else, which
+is the point of not inventing a second one.
 """
 from __future__ import annotations
 
@@ -35,8 +42,8 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import Branch, PatientAccount, Pharmacy
-from ..services import (app_otp, messaging, patient_app, patient_messages,
+from ..models import Branch, Driver, PatientAccount, Pharmacy
+from ..services import (app_door, patient_app, patient_messages,
                         phone_number, push, repeat_requests)
 from ..services import portal_tokens
 from .. import tenancy
@@ -48,6 +55,9 @@ router = APIRouter(prefix="/api/app", tags=["patient app"])
 #: than forever because a lost handset should stop working by itself.
 SESSION_TTL = 30 * 24 * 3600
 KIND = "app"
+#: A driver's session is a shift, not a month. Same number the driver portal
+#: uses, and for the reason that router gives.
+DRIVER_TTL = 16 * 3600
 
 
 # --------------------------------------------------------------------- bodies
@@ -127,53 +137,23 @@ def current_account(
 
 
 # --------------------------------------------------------------- signing in
-@router.post("/otp")
-def request_code(body: PhoneIn, db: Session = Depends(get_db)) -> dict:
-    """Text a code to a handset. Answers the same way whatever is typed.
+@router.post("/session")
+def sign_in(body: CodeIn, db: Session = Depends(get_db)) -> dict:
+    """A number and four digits, and you are in.
 
-    The only refusal it will admit to is a number that is not a Zimbabwean
-    mobile at all, because that is a typing mistake the person needs told
-    about rather than a fact about anybody.
+    ONE STEP, because there is nothing to wait for. The code is not sent
+    anywhere: it is the code the pharmacy already gave this person at the
+    counter, which is also the code their web portal takes. See
+    services/app_door.py for why the texted six digit code went away.
     """
     try:
         number = phone_number.normalise(body.phone)
     except phone_number.NotAPhoneNumber as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
 
-    account = patient_app.account_for(db, number)
     try:
-        code = app_otp.issue(db, account)
-    except app_otp.OtpError:
-        # Locked out, or asking again too soon. Not said out loud: see the
-        # module note on what the sign in screen must not become.
-        return {"sent": True}
-
-    messaging.send_sms(
-        number,
-        f"{code} is your RX5000 code. It lasts "
-        f"{app_otp.TTL_MINUTES} minutes. If you did not ask for it, ignore "
-        f"this message.")
-    return {"sent": True}
-
-
-@router.post("/session")
-def sign_in(body: CodeIn, db: Session = Depends(get_db)) -> dict:
-    """Prove the handset and get a session."""
-    try:
-        number = phone_number.normalise(body.phone)
-    except phone_number.NotAPhoneNumber as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
-
-    account = (db.query(PatientAccount)
-               .filter(PatientAccount.phone == number).first())
-    if account is None:
-        # No account means no code was ever issued for this number. Worded as
-        # the code being wrong, which from the typist's side it is.
-        raise HTTPException(status_code=400,
-                            detail="That code is not right. Ask for a new one.")
-    try:
-        app_otp.check(db, account, body.code)
-    except app_otp.OtpError as exc:
+        account, made = patient_app.sign_in(db, phone=number, code=body.code)
+    except app_door.Refused as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
 
     return {
@@ -182,6 +162,60 @@ def sign_in(body: CodeIn, db: Session = Depends(get_db)) -> dict:
         "account": {"phone": account.phone,
                     "display_name": account.display_name or ""},
         "linked": len(patient_app.live_links(db, account)),
+        "linked_now": made,
+    }
+
+
+@router.post("/driver/session")
+def driver_sign_in(body: CodeIn, db: Session = Depends(get_db)) -> dict:
+    """The same door, for the person doing the driving.
+
+    WHY THIS EXISTS AT ALL, when the driver portal already works: it worked by
+    the driver pasting a signed link out of a WhatsApp group into a field. On a
+    phone, in the rain, that is a URL somebody retypes wrong twice and then
+    rings the shop about. Their four digits are already on the row, already
+    issued the same way a patient's are, so the number and the code are enough
+    and the link does not need to travel at all.
+
+    What it hands back is the SAME driver token the link carries, so every
+    route in driver_portal_router works unchanged and this added no second way
+    to be a driver. Its life is a shift, for that router's stated reason: a
+    phone left in a taxi should not still open tomorrow's round.
+
+    The pass token is minted here too. The portal gate asks for the four
+    digits separately because a link can be forwarded without them; typing
+    them at this door IS that proof, and asking for the same digits twice on
+    the same screen would be an apology for the architecture.
+    """
+    try:
+        number = phone_number.normalise(body.phone)
+    except phone_number.NotAPhoneNumber as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+    with tenancy.unscoped():
+        rows = (db.query(Driver)
+                .filter(Driver.active.is_(True),
+                        Driver.phone.isnot(None), Driver.phone != "").all())
+        candidates = [r for r in rows if phone_number.same(r.phone, number)]
+
+    try:
+        opened = app_door.open_up(db, candidates, body.code)
+    except app_door.Refused as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+    # One number, one driver, in every real case. Where a contractor drives
+    # for two pharmacies with the same code the first is taken and the app
+    # says which shop it opened, rather than guessing silently.
+    driver = opened[0]
+    with tenancy.unscoped():
+        shop = db.get(Pharmacy, driver.pharmacy_id)
+    return {
+        "token": portal_tokens.issue(kind="driver", subject_id=driver.id,
+                                     ttl=DRIVER_TTL),
+        "pass": portal_tokens.issue(kind="driver-in", subject_id=driver.id,
+                                    ttl=DRIVER_TTL),
+        "driver": driver.full_name,
+        "pharmacy": shop.name if shop else "your pharmacy",
     }
 
 

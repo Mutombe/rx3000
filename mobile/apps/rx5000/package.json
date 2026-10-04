@@ -28,7 +28,9 @@
     "expo-location": "~57.0.20",
     "react-native-webview": "13.16.1",
     "expo-camera": "~57.0.6",
-    "expo-haptics": "~57.0.3"
+    "expo-haptics": "~57.0.3",
+    "phosphor-react-native": "^3.0.1",
+    "react-native-svg": "15.15.4"
   },
   "devDependencies": {
     "@types/react": "~19.2.4",

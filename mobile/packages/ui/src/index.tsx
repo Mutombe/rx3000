@@ -6,9 +6,10 @@
  * things that would otherwise be written slightly differently on every screen
  * until the two apps stopped looking like one product.
  */
-import React, { createContext, useContext } from "react";
+import React, { createContext, useContext, useEffect, useRef } from "react";
 import {
   ActivityIndicator,
+  Animated,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -23,10 +24,12 @@ import {
   type ViewStyle,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { StatusBar } from "expo-status-bar";
 
 import { TAP, colours, radius, space, type, type Colours } from "./theme";
 
 export * from "./theme";
+export * from "./Avatar";
 
 // `Map` is NOT re-exported here, and that is not an oversight.
 //
@@ -74,14 +77,22 @@ export const useColours = () => useContext(Palette);
 export function Page({
   children,
   scroll = true,
-  busy,
+  refreshing,
   onRefresh,
   headered,
   style,
 }: {
   children: React.ReactNode;
   scroll?: boolean;
-  busy?: boolean;
+  /**
+   * TRUE ONLY WHEN SOMEBODY PULLED.
+   *
+   * It used to be the screen's whole loading flag, so on first paint the
+   * refresh control was already spinning: a stray spinner pinned at the top
+   * of a page that had not been asked to refresh anything. First load is the
+   * skeleton's job; this is the gesture's.
+   */
+  refreshing?: boolean;
   onRefresh?: () => void;
   /** This screen sits under a navigation header, which owns the top inset. */
   headered?: boolean;
@@ -94,38 +105,48 @@ export function Page({
     </View>
   );
   return (
-    <SafeAreaView
-      style={{ flex: 1, backgroundColor: c.page }}
-      // A screen with a header must NOT take the top inset as well: the
-      // header has already taken it, and claiming it twice leaves a band of
-      // empty page under the title that looks like a bug and is one.
-      edges={headered ? ["bottom"] : ["top", "bottom"]}
-    >
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+    <>
+      {/*
+        THE CLOCK AND THE BATTERY HAVE TO BE READABLE TOO, and what is behind
+        them depends on this screen: a headered screen has the navy bar up
+        there and needs white icons, a screen without one has the page's own
+        ground and should follow the theme. The app used to say "auto"
+        everywhere, which put black icons on the navy header.
+      */}
+      <StatusBar style={headered ? "light" : "auto"} />
+      <SafeAreaView
+        style={{ flex: 1, backgroundColor: c.page }}
+        // A screen with a header must NOT take the top inset as well: the
+        // header has already taken it, and claiming it twice leaves a band of
+        // empty page under the title that looks like a bug and is one.
+        edges={headered ? ["bottom"] : ["top", "bottom"]}
       >
-        {scroll ? (
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ paddingBottom: space.room, flexGrow: 1 }}
-            refreshControl={
-              onRefresh ? (
-                <RefreshControl
-                  refreshing={!!busy}
-                  onRefresh={onRefresh}
-                  tintColor={c.navy}
-                />
-              ) : undefined
-            }
-          >
-            {inner}
-          </ScrollView>
-        ) : (
-          inner
-        )}
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
+          {scroll ? (
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ paddingBottom: space.room, flexGrow: 1 }}
+              refreshControl={
+                onRefresh ? (
+                  <RefreshControl
+                    refreshing={!!refreshing}
+                    onRefresh={onRefresh}
+                    tintColor={c.navy}
+                  />
+                ) : undefined
+              }
+            >
+              {inner}
+            </ScrollView>
+          ) : (
+            inner
+          )}
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </>
   );
 }
 
@@ -174,10 +195,23 @@ export function Field({
   label,
   value,
   missing = "not given",
+  waiting,
+  wide = 54,
 }: {
   label: string;
   value?: string | number | null;
   missing?: string;
+  /**
+   * THE VALUE HAS NOT ARRIVED YET, which is a different thing from there
+   * being no value, and the field says so differently: a shimmer where the
+   * figure will be, not the words for its absence. Writing "not given" over
+   * a number that is on its way is a lie the screen then has to take back.
+   *
+   * The LABEL is drawn either way, because the label was never waiting.
+   */
+  waiting?: boolean;
+  /** How wide the waiting figure is. Set it to the width of the real one. */
+  wide?: number;
 }) {
   const c = useColours();
   const empty = value === null || value === undefined || value === "";
@@ -186,9 +220,17 @@ export function Field({
       <Text style={[type.label, { color: c.faint }]}>
         {label.toUpperCase()}
       </Text>
-      <Text style={[type.strong, { color: empty ? c.faint : c.body }]}>
-        {empty ? missing : String(value)}
-      </Text>
+      {waiting ? (
+        // Matched to the line height of type.strong so the row does not
+        // change height when the figure lands.
+        <View style={{ height: 20, justifyContent: "center" }}>
+          <Bone w={wide} h={15} />
+        </View>
+      ) : (
+        <Text style={[type.strong, { color: empty ? c.faint : c.body }]}>
+          {empty ? missing : String(value)}
+        </Text>
+      )}
     </View>
   );
 }
@@ -361,17 +403,25 @@ export function Row({
   title,
   note,
   tick,
+  icon,
+  busy,
   onPress,
 }: {
   title: string;
   note?: string;
   tick?: boolean;
+  /** Drawn on the left. A row with an icon is scanned; one without is read. */
+  icon?: React.ReactNode;
+  /** This row is doing something. Shown ON THE ROW rather than over the
+   *  screen, because the rest of the list is still usable and greying it all
+   *  out to say one row is busy is a lie about what is happening. */
+  busy?: boolean;
   onPress?: () => void;
 }) {
   const c = useColours();
   return (
     <Pressable
-      onPress={onPress}
+      onPress={busy ? undefined : onPress}
       style={({ pressed }) => ({
         minHeight: TAP + 12,
         flexDirection: "row",
@@ -385,6 +435,7 @@ export function Row({
         borderColor: c.rule,
       })}
     >
+      {icon}
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={[type.strong, { color: c.body }]} numberOfLines={1}>
           {title}
@@ -395,9 +446,13 @@ export function Row({
           </Text>
         ) : null}
       </View>
-      <Text style={[type.strong, { color: tick ? c.go : c.faint }]}>
-        {tick ? "✓" : "›"}
-      </Text>
+      {busy ? (
+        <ActivityIndicator color={c.navy} />
+      ) : (
+        <Text style={[type.strong, { color: tick ? c.go : c.faint }]}>
+          {tick ? "✓" : "›"}
+        </Text>
+      )}
     </Pressable>
   );
 }
@@ -445,6 +500,111 @@ export function Stars({
             {"★"}
           </Text>
         </Pressable>
+      ))}
+    </View>
+  );
+}
+
+
+/**
+ * A block where a fetched value will land.
+ *
+ * SCOPED, WHICH IS THE WHOLE RULE. Only the spots where fetched values land
+ * may shimmer. Labels, headings and anything the screen already knows are
+ * drawn at once, on the first frame, because they are not waiting on
+ * anything and a page that greys itself out entirely tells a person nothing
+ * except that something is happening somewhere.
+ *
+ * A full screen spinner is the opposite of this and was what every screen in
+ * this app used to do. It says "wait" and nothing else: not what is coming,
+ * not how much, not whether it will be worth it. A skeleton the shape of the
+ * answer says all three before the answer arrives, and the screen does not
+ * jump when it does.
+ */
+export function Bone({
+  w = "100%",
+  h = 14,
+  round = 6,
+}: {
+  w?: number | string;
+  h?: number;
+  round?: number;
+}) {
+  const c = useColours();
+  const pulse = useRef(new Animated.Value(0.45)).current;
+
+  useEffect(() => {
+    const beat = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, {
+          toValue: 1,
+          duration: 700,
+          useNativeDriver: true,
+        }),
+        Animated.timing(pulse, {
+          toValue: 0.45,
+          duration: 700,
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    beat.start();
+    return () => beat.stop();
+  }, [pulse]);
+
+  return (
+    <Animated.View
+      style={{
+        width: w as never,
+        height: h,
+        borderRadius: round,
+        backgroundColor: c.rule,
+        opacity: pulse,
+      }}
+    />
+  );
+}
+
+/**
+ * A card's worth of skeleton: a line of title and a line under it.
+ *
+ * Sized to what actually goes there, so the page does not jump when the
+ * values land. A skeleton of the wrong height is a worse lie than a spinner,
+ * because it promises a shape it does not keep.
+ */
+export function BoneCard({ lines = 2 }: { lines?: number }) {
+  const c = useColours();
+  return (
+    <View
+      style={{
+        backgroundColor: c.page,
+        borderColor: c.rule,
+        borderWidth: StyleSheet.hairlineWidth * 2,
+        borderRadius: radius.card,
+        padding: space.gap,
+        gap: space.snug,
+      }}
+    >
+      <Bone w="62%" h={16} />
+      {Array.from({ length: Math.max(0, lines - 1) }).map((_, n) => (
+        <Bone key={n} w={n % 2 ? "48%" : "80%"} h={12} />
+      ))}
+    </View>
+  );
+}
+
+/** A list of rows, waiting. Same height as the rows that replace it. */
+export function BoneRows({ rows = 4 }: { rows?: number }) {
+  return (
+    <View style={{ gap: space.snug }}>
+      {Array.from({ length: rows }).map((_, n) => (
+        <View
+          key={n}
+          style={{ height: TAP + 12, justifyContent: "center", gap: 6 }}
+        >
+          <Bone w={`${70 - n * 7}%`} h={15} />
+          <Bone w="34%" h={11} />
+        </View>
       ))}
     </View>
   );

@@ -23,9 +23,10 @@ import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import React from "react";
+import { View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
-import { Skin, Waiting, fonts } from "@rx5000/ui";
+import { Skin, fonts, useColours } from "@rx5000/ui";
 
 import { WhoProvider } from "../lib/who";
 
@@ -36,11 +37,40 @@ export default function Layout() {
     <SafeAreaProvider>
       <Skin>
         <StatusBar style="auto" />
+        {/*
+          NO SPINNER HERE EITHER. The typeface takes a few frames off the
+          bundle and nothing is drawn against it, because everything this app
+          would draw is set in that typeface: drawing it in the platform's
+          default and reflowing a moment later is a flash of the wrong product.
+          So the brand's own ground, and then the app. A spinner over 80ms is
+          a worse thing to look at than 80ms of nothing.
+        */}
         {!loaded ? (
-          <Waiting says="Just a moment" />
+          <Ground />
         ) : (
           <WhoProvider>
-            <Stack>
+            {/*
+              THE HEADER IS THE BRAND'S, NOT THE PLATFORM'S.
+              It was the stack's default: a white bar with black text, which
+              is Android's chrome sitting on top of our product and reads as
+              an app somebody has not finished. It is the wordmark's own ink
+              now, with white on it, which is the one combination in this
+              palette that is unambiguous on both themes. See brand.py: the
+              red in the logo is never used in an interface, because red here
+              means stop.
+            */}
+            <Stack
+              screenOptions={{
+                headerStyle: { backgroundColor: "#032153" },
+                headerTintColor: "#ffffff",
+                headerTitleStyle: {
+                  fontFamily: "Manrope-Bold",
+                  fontSize: 17,
+                  color: "#ffffff",
+                },
+                headerShadowVisible: false,
+              }}
+            >
               <Stack.Screen name="index" options={{ headerShown: false }} />
               <Stack.Screen
                 name="sign-in"
@@ -74,4 +104,11 @@ export default function Layout() {
       </Skin>
     </SafeAreaProvider>
   );
+}
+
+/** The brand's ground, and nothing on it. Used for the few frames the
+ *  typeface takes, where there is genuinely nothing honest to say yet. */
+function Ground() {
+  const c = useColours();
+  return <View style={{ flex: 1, backgroundColor: c.page }} />;
 }

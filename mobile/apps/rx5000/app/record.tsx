@@ -9,12 +9,15 @@
  * ALLERGIES FIRST. It is the one line here that matters in an emergency and
  * the one a person is most often asked to recite.
  */
-import React, { useCallback, useEffect, useState } from "react";
+import React from "react";
 import { View } from "react-native";
 
-import { ApiError, patient, type Mine } from "@rx5000/api";
+import { patient, type Mine } from "@rx5000/api";
 import {
+  Avatar,
   Body,
+  Bone,
+  BoneCard,
   Card,
   Field,
   Nothing,
@@ -22,10 +25,17 @@ import {
   Section,
   Small,
   Trouble,
-  Waiting,
   space,
+  useColours,
 } from "@rx5000/ui";
+import {
+  Pill,
+  Prescription,
+  Storefront,
+  Warning,
+} from "phosphor-react-native";
 
+import { useLoad } from "../lib/useLoad";
 import { usePatient } from "../lib/who";
 
 /** "2026-09-17 09:41:00" or "2026-09-18" as somebody would say it. */
@@ -42,35 +52,54 @@ function when(value?: string | null): string {
 
 export default function RecordScreen() {
   const { token, signOut } = usePatient();
-  const [mine, setMine] = useState<Mine | null>(null);
-  const [busy, setBusy] = useState(true);
-  const [trouble, setTrouble] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    if (!token) return;
-    setBusy(true);
-    try {
-      setMine(await patient.me(token));
-      setTrouble(null);
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) return void signOut();
-      setTrouble(e instanceof ApiError ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  }, [token, signOut]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  if (busy && !mine) return <Waiting says="Fetching your record" />;
+  const c = useColours();
+  const { data: mine, loading, refreshing, error, refresh } = useLoad<Mine>(
+    () => patient.me(token!),
+    [token],
+    { enabled: !!token, onExpired: signOut },
+  );
 
   const shops = mine?.pharmacies ?? [];
+  const named = mine?.account.display_name ?? "";
 
   return (
-    <Page headered busy={busy} onRefresh={load}>
-      <Trouble says={trouble} />
+    <Page headered refreshing={refreshing} onRefresh={refresh}>
+      {/* WHOSE RECORD THIS IS, said once at the top. A record screen that
+          does not name the person it belongs to is a screen somebody has to
+          take on trust, and more than one person uses a handset here. The
+          name is fetched, so the name's spot waits; the avatar is drawn from
+          the name, so it waits with it. */}
+      <View
+        style={{ flexDirection: "row", alignItems: "center", gap: space.step }}
+      >
+        {loading ? (
+          <Bone w={40} h={40} round={20} />
+        ) : (
+          <Avatar seed={named || "rx5000"} size={40} />
+        )}
+        <View style={{ flex: 1 }}>
+          {loading ? <Bone w="52%" h={16} /> : <Body>{named || "Your record"}</Body>}
+          <Small>
+            {loading
+              ? "Reading what each pharmacy holds"
+              : shops.length === 1
+                ? "Held by one pharmacy"
+                : `Held by ${shops.length} pharmacies`}
+          </Small>
+        </View>
+      </View>
+
+      <Trouble says={error ?? undefined} />
+
+      {/* The heading of each pharmacy's block is not drawn here because it
+          is not known yet either; what IS known is that there will be
+          blocks, and roughly how tall. */}
+      {loading ? (
+        <>
+          <BoneCard lines={3} />
+          <BoneCard lines={4} />
+        </>
+      ) : null}
 
       {shops.length === 0 ? (
         <Nothing says="Add a pharmacy to see what they hold." />
@@ -80,7 +109,7 @@ export default function RecordScreen() {
         if (shop.unavailable) {
           return (
             <Card key={shop.link_id} tinted>
-              <Section>{shop.pharmacy}</Section>
+              <Shop name={shop.pharmacy} colour={c.soft} />
               <Body soft>{shop.unavailable}</Body>
             </Card>
           );
@@ -89,9 +118,21 @@ export default function RecordScreen() {
         if (!r) return null;
         return (
           <View key={shop.link_id} style={{ gap: space.step }}>
-            <Section>{shop.pharmacy}</Section>
+            <Shop name={shop.pharmacy} colour={c.navy} />
 
             <Card tinted>
+              {r.allergies ? (
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: space.tight,
+                  }}
+                >
+                  <Warning size={16} weight="fill" color={c.stop} />
+                  <Section>ALLERGIES</Section>
+                </View>
+              ) : null}
               <Field label="Allergies" value={r.allergies} missing="none" />
               <Field label="Conditions" value={r.conditions} missing="none" />
               {r.medical_aid ? (
@@ -107,7 +148,16 @@ export default function RecordScreen() {
 
             {r.scripts.length > 0 ? (
               <Card>
-                <Field label="Scripts" value={r.scripts.length} />
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: space.tight,
+                  }}
+                >
+                  <Prescription size={16} weight="bold" color={c.soft} />
+                  <Field label="Scripts" value={r.scripts.length} />
+                </View>
                 {r.scripts.slice(0, 5).map((s) => (
                   <View key={s.rx_number} style={{ gap: 2 }}>
                     <Body>
@@ -128,7 +178,16 @@ export default function RecordScreen() {
 
             {r.history.length > 0 ? (
               <Card>
-                <Field label="Dispensed" value={r.history.length} />
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: space.tight,
+                  }}
+                >
+                  <Pill size={16} weight="bold" color={c.soft} />
+                  <Field label="Dispensed" value={r.history.length} />
+                </View>
                 {r.history.slice(0, 8).map((h, i) => (
                   <View key={`${h.product}-${i}`} style={{ gap: 2 }}>
                     <Body>{`${h.product}  ${h.quantity}`}</Body>
@@ -141,5 +200,17 @@ export default function RecordScreen() {
         );
       })}
     </Page>
+  );
+}
+
+/** A pharmacy's name as the heading of its own block. */
+function Shop({ name, colour }: { name: string; colour: string }) {
+  return (
+    <View
+      style={{ flexDirection: "row", alignItems: "center", gap: space.tight }}
+    >
+      <Storefront size={16} weight="bold" color={colour} />
+      <Section>{name}</Section>
+    </View>
   );
 }

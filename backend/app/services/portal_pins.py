@@ -138,11 +138,93 @@ def clear(db: Session, subject) -> None:
     db.commit()
 
 
+def matches(subject, code: str) -> tuple[bool, bool]:
+    """Whether the code is this subject's. Counts nothing and writes nothing.
+
+    SEPARATED OUT FOR THE DOOR THAT HAS SEVERAL SUBJECTS.
+
+    A portal link names one row, so `check` below can verify and count in one
+    breath. The app's sign in screen does not: a phone number may be on three
+    pharmacies' patient records and the person types the code ONE of them gave
+    them. Counting a failure while trying the other two would lock a patient
+    out of two pharmacies for typing the right code at the third, and after two
+    honest sign ins they would be locked out of all three.
+
+    So the app's door asks every candidate this question first, and only counts
+    a failure when the answer was no everywhere. See services/app_door.py.
+
+    Returns (matched, stale) exactly as `pins.verify_pin` does, so a code
+    written under an older scheme can still be rewritten by the caller.
+    """
+    if not has_pin(subject):
+        return False, False
+    return pins.verify_pin((code or "").strip(), getattr(subject, HASH))
+
+
+def note_failure(db: Session, subject, code: str = "") -> None:
+    """Count one wrong try, locking the subject out at the limit.
+
+    Raises the sentence to show, because every caller's next move is to stop,
+    and a function that returned a boolean here would be one a caller could
+    ignore. `code` is unused and accepted so the two halves of this module
+    read the same way at their call sites.
+    """
+    now = datetime.utcnow()
+    tried = (getattr(subject, FAILED, 0) or 0) + 1
+    setattr(subject, FAILED, tried)
+    left = MAX_TRIES - tried
+    if left <= 0:
+        setattr(subject, LOCKED, now + timedelta(minutes=LOCK_MINUTES))
+        setattr(subject, FAILED, 0)
+        db.commit()
+        raise PortalPinError(
+            f"That code is wrong, and this link is now closed for "
+            f"{LOCK_MINUTES} minutes. Ring the pharmacy if you need it "
+            f"sooner.")
+    db.commit()
+    # Said as a count rather than "invalid code", because a person who can
+    # see how many tries are left stops guessing and rings; one who cannot
+    # keeps guessing until the link closes and then rings anyway, crosser.
+    raise PortalPinError(
+        f"That code is not right. {left} more "
+        f"{'try' if left == 1 else 'tries'} before the link closes for a "
+        f"while.")
+
+
+def note_success(db: Session, subject, code: str = "", *,
+                 stale: bool = False) -> None:
+    """Clear the counter and stamp the visit.
+
+    Only written when there is something to write. The happy path is the one
+    somebody is standing there waiting on.
+    """
+    now = datetime.utcnow()
+    changed = False
+    if getattr(subject, FAILED, 0):
+        setattr(subject, FAILED, 0)
+        changed = True
+    if getattr(subject, LOCKED, None) is not None:
+        setattr(subject, LOCKED, None)
+        changed = True
+    if stale and code:
+        # A code written before this scheme, rewritten now that the only thing
+        # that cannot be recovered from the database is in hand.
+        setattr(subject, HASH, pins.hash_pin(code.strip()))
+        changed = True
+    if hasattr(subject, SEEN):
+        setattr(subject, SEEN, now)
+        changed = True
+    if changed:
+        db.commit()
+
+
 def check(db: Session, subject, code: str) -> None:
     """Verify a code, counting failures. Raises rather than returning False,
-    so a caller cannot forget to look at the answer."""
-    now = datetime.utcnow()
+    so a caller cannot forget to look at the answer.
 
+    For ONE subject, which is what a portal link names. A door that has to try
+    several candidates uses `matches` and the two counters above instead.
+    """
     waiting = locked_for(subject)
     if waiting:
         raise PortalPinError(
@@ -154,45 +236,8 @@ def check(db: Session, subject, code: str) -> None:
             "There is no code on this link yet. Ring the pharmacy and they "
             "will give you one.")
 
-    matched, stale = pins.verify_pin((code or "").strip(),
-                                     getattr(subject, HASH))
+    matched, stale = matches(subject, code)
     if not matched:
-        tried = (getattr(subject, FAILED, 0) or 0) + 1
-        setattr(subject, FAILED, tried)
-        left = MAX_TRIES - tried
-        if left <= 0:
-            setattr(subject, LOCKED, now + timedelta(minutes=LOCK_MINUTES))
-            setattr(subject, FAILED, 0)
-            db.commit()
-            raise PortalPinError(
-                f"That code is wrong, and this link is now closed for "
-                f"{LOCK_MINUTES} minutes. Ring the pharmacy if you need it "
-                f"sooner.")
-        db.commit()
-        # Said as a count rather than "invalid code", because a person who can
-        # see how many tries are left stops guessing and rings; one who cannot
-        # keeps guessing until the link closes and then rings anyway, crosser.
-        raise PortalPinError(
-            f"That code is not right. {left} more "
-            f"{'try' if left == 1 else 'tries'} before the link closes for a "
-            f"while.")
-
-    # Only written when there is something to write. The happy path is the one
-    # somebody is standing there waiting on.
-    changed = False
-    if getattr(subject, FAILED, 0):
-        setattr(subject, FAILED, 0)
-        changed = True
-    if getattr(subject, LOCKED, None) is not None:
-        setattr(subject, LOCKED, None)
-        changed = True
-    if stale:
-        # A code written before this scheme, rewritten now that the only thing
-        # that cannot be recovered from the database is in hand.
-        setattr(subject, HASH, pins.hash_pin((code or "").strip()))
-        changed = True
-    if hasattr(subject, SEEN):
-        setattr(subject, SEEN, now)
-        changed = True
-    if changed:
-        db.commit()
+        note_failure(db, subject)
+        return                                 # unreachable: note_failure raises
+    note_success(db, subject, code, stale=stale)

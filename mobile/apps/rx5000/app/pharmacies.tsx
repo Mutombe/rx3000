@@ -1,18 +1,21 @@
 /**
  * Pharmacies: one list, every row tappable.
  *
- * WHAT THIS REPLACED, AND WHY
- *
- * Two lists with a paragraph over each: the ones that could be added, and
- * under them the rest as inert cards explaining why not. For anybody whose
- * number is on nobody's books that is a screen where NOTHING answers a tap,
+ * ONE LIST, NOT TWO. It drew the ones that could be added with a button each,
+ * and under them the rest as inert cards explaining why not. For anybody whose
+ * number is on nobody's books that is a screen where nothing answers a tap,
  * which does not read as a rule. It reads as broken software.
  *
- * So: one list. Tapping a pharmacy that has your number adds it. Tapping one
- * that does not says so, in a sentence, at the moment you asked, which is the
- * only moment it is worth saying. Nothing is explained before it matters.
+ * So: tapping one that has your number adds it; tapping one that does not says
+ * so at the moment you asked, which is the only moment it is worth saying. The
+ * sort order carries what two headings and two paragraphs used to.
+ *
+ * THE SKELETON IS THE LIST'S SHAPE. The heading is drawn on the first frame
+ * because it is not waiting on anything; only the rows shimmer, and at the
+ * height the rows will be, so nothing jumps when they land.
  */
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useState } from "react";
+import { Buildings, CheckCircle } from "phosphor-react-native";
 import { View } from "react-native";
 
 import {
@@ -24,123 +27,132 @@ import {
 } from "@rx5000/api";
 import {
   Body,
+  BoneRows,
   Card,
   Page,
   Row,
   Small,
   Trouble,
-  Waiting,
   space,
+  useColours,
 } from "@rx5000/ui";
 
 import { askToBeTold } from "../lib/notify";
+import { useLoad } from "../lib/useLoad";
 import { usePatient } from "../lib/who";
+
+type Everything = {
+  holding: Holding[];
+  links: Link[];
+  all: PharmacyListing[];
+};
 
 export default function Pharmacies() {
   const { token, signOut } = usePatient();
-  const [holding, setHolding] = useState<Holding[]>([]);
-  const [links, setLinks] = useState<Link[]>([]);
-  const [all, setAll] = useState<PharmacyListing[]>([]);
-  const [busy, setBusy] = useState(true);
-  const [trouble, setTrouble] = useState<string | null>(null);
+  const c = useColours();
   const [said, setSaid] = useState<string | null>(null);
+  const [working, setWorking] = useState<number | null>(null);
 
-  const load = useCallback(async () => {
-    if (!token) return;
-    setBusy(true);
-    try {
-      const [held, mine, directory] = await Promise.all([
-        patient.holding(token),
-        patient.links(token),
-        patient.pharmacies(),
-      ]);
-      setHolding(held.pharmacies);
-      setLinks(mine.links);
-      setAll(directory.pharmacies);
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) return void signOut();
-      setTrouble(e instanceof ApiError ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  }, [token, signOut]);
+  const { data, loading, refreshing, error, refresh, reload } =
+    useLoad<Everything>(
+      async () => {
+        const [holding, links, all] = await Promise.all([
+          patient.holding(token!),
+          patient.links(token!),
+          patient.pharmacies(),
+        ]);
+        return {
+          holding: holding.pharmacies,
+          links: links.links,
+          all: all.pharmacies,
+        };
+      },
+      [token],
+      { enabled: !!token, onExpired: signOut },
+    );
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  const tap = useCallback(
+    async (shop: PharmacyListing) => {
+      if (!token) return;
+      setSaid(null);
+      setWorking(shop.id);
+      const linked = data?.links.find((l) => l.pharmacy_id === shop.id);
+      try {
+        if (linked) {
+          await patient.unlink(token, linked.id);
+        } else {
+          await patient.link(token, shop.id);
+          const how = await askToBeTold(token);
+          if (how === "on") setSaid("We will tell you when something is ready.");
+        }
+        reload();
+      } catch (e) {
+        // The commonest answer, said when it was asked for rather than as a
+        // standing paragraph over a list nobody has touched yet.
+        setSaid(
+          e instanceof ApiError && e.status === 404
+            ? `${shop.name} does not have your number. Ask them to add it.`
+            : e instanceof ApiError
+              ? e.message
+              : String(e),
+        );
+      } finally {
+        setWorking(null);
+      }
+    },
+    [token, data, reload],
+  );
 
-  const tap = async (shop: PharmacyListing) => {
-    if (!token) return;
-    setSaid(null);
-    setTrouble(null);
-
-    const linked = links.find((l) => l.pharmacy_id === shop.id);
-    if (linked) {
-      await patient.unlink(token, linked.id).catch(() => {});
-      await load();
-      return;
-    }
-    try {
-      await patient.link(token, shop.id);
-      await load();
-      const how = await askToBeTold(token);
-      if (how === "on") setSaid("We will tell you when something is ready.");
-    } catch (e) {
-      // The commonest answer, and the one worth saying well: they do not have
-      // this number on a record. Said when it was asked for, rather than as a
-      // standing paragraph over a list nobody has touched yet.
-      setSaid(
-        e instanceof ApiError && e.status === 404
-          ? `${shop.name} does not have your number. Ask them to add it.`
-          : e instanceof ApiError
-            ? e.message
-            : String(e),
-      );
-    }
-  };
-
-  if (busy && !all.length) return <Waiting says="One moment" />;
-
-  const linkedIds = new Set(links.map((l) => l.pharmacy_id));
-  const knowsMe = new Set(holding.map((h) => h.pharmacy_id));
-  // Mine first, then the ones that know me, then the rest. The order carries
-  // what two headings and two paragraphs used to.
-  const sorted = [...all].sort((a, b) => {
+  const linked = new Set((data?.links ?? []).map((l) => l.pharmacy_id));
+  const knowsMe = new Set((data?.holding ?? []).map((h) => h.pharmacy_id));
+  // Mine first, then the ones that know me, then the rest.
+  const sorted = [...(data?.all ?? [])].sort((a, b) => {
     const rank = (p: PharmacyListing) =>
-      linkedIds.has(p.id) ? 0 : knowsMe.has(p.id) ? 1 : 2;
+      linked.has(p.id) ? 0 : knowsMe.has(p.id) ? 1 : 2;
     return rank(a) - rank(b) || a.name.localeCompare(b.name);
   });
 
   return (
-    <Page headered busy={busy} onRefresh={load}>
-      <Trouble says={trouble} />
+    <Page headered refreshing={refreshing} onRefresh={refresh}>
+      <Trouble says={error ?? undefined} />
       {said ? (
         <Card tinted>
           <Small>{said}</Small>
         </Card>
       ) : null}
 
-      <View style={{ gap: space.snug }}>
-        {sorted.map((shop) => (
-          <Row
-            key={shop.id}
-            title={shop.name}
-            note={
-              linkedIds.has(shop.id)
-                ? "Added"
-                : shop.branches[0]?.city || shop.branches[0]?.address || ""
-            }
-            tick={linkedIds.has(shop.id)}
-            onPress={() => tap(shop)}
-          />
-        ))}
-      </View>
-
-      {sorted.length === 0 ? (
-        <Body soft>No pharmacies listed yet.</Body>
+      {loading ? (
+        <BoneRows rows={5} />
       ) : (
-        <Small>Tap to add. Tap again to remove.</Small>
+        <View style={{ gap: space.snug }}>
+          {sorted.map((shop) => (
+            <Row
+              key={shop.id}
+              icon={
+                linked.has(shop.id) ? (
+                  <CheckCircle size={22} weight="fill" color={c.go} />
+                ) : (
+                  <Buildings size={22} color={c.faint} />
+                )
+              }
+              title={shop.name}
+              note={
+                linked.has(shop.id)
+                  ? "Added"
+                  : shop.branches[0]?.city || shop.branches[0]?.address || ""
+              }
+              busy={working === shop.id}
+              onPress={() => tap(shop)}
+            />
+          ))}
+        </View>
       )}
+
+      {!loading && sorted.length === 0 ? (
+        <Body soft>No pharmacies listed yet.</Body>
+      ) : !loading ? (
+        <Small>Tap to add. Tap again to remove.</Small>
+      ) : null}
     </Page>
   );
 }

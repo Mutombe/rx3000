@@ -20,9 +20,11 @@ import { useLocalSearchParams } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 
-import { ApiError, driver, type Fix, type RoundMap } from "@rx5000/api";
+import { driver, type Fix, type RoundMap } from "@rx5000/api";
 import {
   Body,
+  Bone,
+  BoneCard,
   Button,
   Card,
   Field,
@@ -32,12 +34,16 @@ import {
   Small,
   Title,
   Trouble,
-  Waiting,
+  radius,
   space,
+  useColours,
 } from "@rx5000/ui";
+import { MapPin, MapTrifold, NavigationArrow, Phone } from "phosphor-react-native";
 // Straight from its own module, not the shared entry point: it carries a
 // native dependency and only this app declares one. See packages/ui/src/index.
 import { Map, type Pin } from "@rx5000/ui/Map";
+
+import { useLoad } from "../../lib/useLoad";
 
 /** How often to take a fix. Thirty seconds is a street at delivery speed. */
 const EVERY_MS = 30_000;
@@ -46,9 +52,8 @@ const EVERY_M = 40;
 
 export default function Round() {
   const { token } = useLocalSearchParams<{ token: string }>();
-  const [round, setRound] = useState<RoundMap | null>(null);
-  const [trouble, setTrouble] = useState<string | null>(null);
-  const [busy, setBusy] = useState(true);
+  const c = useColours();
+  const [said, setSaid] = useState<string | null>(null);
   const [tracking, setTracking] = useState(false);
   const [held, setHeld] = useState(0);
 
@@ -57,21 +62,16 @@ export default function Round() {
   const queue = useRef<Fix[]>([]);
   const watcher = useRef<Location.LocationSubscription | null>(null);
 
-  const load = useCallback(async () => {
-    if (!token) return;
-    try {
-      setRound(await driver.map(token));
-      setTrouble(null);
-    } catch (e) {
-      setTrouble(e instanceof ApiError ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  }, [token]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
+  const {
+    data: round,
+    loading,
+    refreshing,
+    error,
+    refresh,
+    reload,
+  } = useLoad<RoundMap>(() => driver.map(token!), [token], {
+    enabled: !!token,
+  });
 
   /** Hand over whatever is queued. Keeps it on failure rather than dropping. */
   const flush = useCallback(async () => {
@@ -81,17 +81,19 @@ export default function Round() {
       await driver.pings(token, sending);
       queue.current = queue.current.slice(sending.length);
       setHeld(queue.current.length);
-      load();
+      // Quiet: the line on the map grows, and the screen does not blink
+      // while a driver is looking at it.
+      reload();
     } catch {
       // Still no signal. They stay in the queue; that is what it is for.
       setHeld(queue.current.length);
     }
-  }, [token, load]);
+  }, [token, reload]);
 
   const start = async () => {
     const { granted } = await Location.requestForegroundPermissionsAsync();
     if (!granted) {
-      setTrouble(
+      setSaid(
         "Without location the shop cannot tell a patient where their parcel " +
           "is. You can still deliver and sign off as normal.",
       );
@@ -128,8 +130,6 @@ export default function Round() {
   // can leave a handset reporting its position to a screen nobody is on.
   useEffect(() => () => void watcher.current?.remove(), []);
 
-  if (busy) return <Waiting says="Opening your round" />;
-
   const pins: Pin[] = (round?.drops ?? [])
     .filter((d) => d.lat !== null && d.lng !== null)
     .map((d) => ({
@@ -142,17 +142,51 @@ export default function Round() {
   const left = (round?.drops ?? []).filter((d) => d.status !== "delivered");
 
   return (
-    <Page>
-      <Title>{round?.driver ?? "Your round"}</Title>
-      <Trouble says={trouble} />
+    <Page headered refreshing={refreshing} onRefresh={refresh}>
+      {/* The driver's own name comes back with the round, so its spot waits
+          and nothing else on the screen does. */}
+      {loading ? <Bone w="54%" h={22} /> : <Title>{round?.driver ?? "Your round"}</Title>}
+      <Trouble says={error ?? said ?? undefined} />
 
-      <Map path={round?.path ?? []} pins={pins} />
+      {/* THE MAP WAITS AT ITS OWN HEIGHT. A map that appears late and pushes
+          the figures down the screen is the jump a skeleton exists to stop,
+          so the placeholder is the size the map will be. */}
+      {loading ? (
+        <View
+          style={{
+            height: 240,
+            borderRadius: radius.card,
+            overflow: "hidden",
+            justifyContent: "center",
+            alignItems: "center",
+            backgroundColor: c.tint,
+            gap: space.snug,
+          }}
+        >
+          <MapTrifold size={28} color={c.faint} />
+          <Bone w="40%" h={12} />
+        </View>
+      ) : (
+        <Map path={round?.path ?? []} pins={pins} />
+      )}
 
       <Card tinted>
+        {/* The three labels are ours and are written at once; only the figures
+            beside them are read from the server. */}
         <View style={{ flexDirection: "row", gap: space.wide }}>
-          <Field label="Travelled" value={`${round?.travelled_km ?? 0} km`} />
-          <Field label="Still out" value={left.length} />
-          <Field label="Fixes" value={round?.fixes ?? 0} />
+          {loading ? (
+            <>
+              <Field label="Travelled" waiting wide={54} />
+              <Field label="Still out" waiting wide={26} />
+              <Field label="Fixes" waiting wide={26} />
+            </>
+          ) : (
+            <>
+              <Field label="Travelled" value={`${round?.travelled_km ?? 0} km`} />
+              <Field label="Still out" value={left.length} />
+              <Field label="Fixes" value={round?.fixes ?? 0} />
+            </>
+          )}
         </View>
         {held > 0 ? (
           <Small>
@@ -161,21 +195,42 @@ export default function Round() {
         ) : null}
       </Card>
 
+      {/* Recording does not need the round to have arrived, so the button is
+          live on the first frame. A driver pulling away should not be made to
+          wait for a list to load before the line starts being drawn. */}
       <Button onPress={tracking ? stop : start} quiet={tracking}>
         {tracking ? "Stop recording my round" : "Start recording my round"}
       </Button>
 
-      <Section>DROPS</Section>
-      {left.length === 0 ? (
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space.tight }}>
+        <NavigationArrow size={16} weight="bold" color={c.soft} />
+        <Section>DROPS</Section>
+      </View>
+      {loading ? (
+        <View style={{ gap: space.snug }}>
+          <BoneCard lines={3} />
+          <BoneCard lines={3} />
+        </View>
+      ) : left.length === 0 ? (
         <Nothing says="Nothing left out. Everything on this round has been signed for." />
       ) : (
         left.map((d) => (
           <Card key={d.id}>
             <Body>{d.recipient || d.waybill_number}</Body>
-            <Small>{d.address}</Small>
-            <Small>
-              {d.status === "out" ? "Out with you" : "Waiting at the shop"}
-            </Small>
+            <View
+              style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
+            >
+              <MapPin size={14} color={c.faint} />
+              <Small>{d.address}</Small>
+            </View>
+            <View
+              style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
+            >
+              <Phone size={14} color={c.faint} />
+              <Small>
+                {d.status === "out" ? "Out with you" : "Waiting at the shop"}
+              </Small>
+            </View>
           </Card>
         ))
       )}

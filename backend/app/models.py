@@ -4549,10 +4549,22 @@ class PatientLink(Base):
     #: The pharmacy's own row for this person.
     patient_id = Column(Integer, ForeignKey("patients.id"),
                         nullable=False, index=True)
-    #: "otp"   the phone on the pharmacy's record received the code;
-    #: "code"  the counter issued a one time code and the person typed it;
+    #: How this link was proved, which is the only thing standing between
+    #: somebody who knows a name and somebody else's record:
+    #:
+    #: "code"  the counter issued this person four digits and they typed
+    #:         them, which is the app's own front door and the strongest of
+    #:         these: the pharmacy identified the person face to face.
+    #: "phone" the number this account had already proved is on the
+    #:         pharmacy's patient record, and the patient added that pharmacy
+    #:         themselves. The pharmacy wrote the number down; the handset
+    #:         answered for it.
     #: "staff" a member of staff linked it with the person in front of them.
-    proved_by = Column(String(12), nullable=False, default="otp")
+    #: "otp"   historical. A code texted to the handset, from before the app
+    #:         used the four digits the pharmacy already issues. Nothing
+    #:         writes this any more; rows carrying it are real links and are
+    #:         left alone. See services/app_door.py.
+    proved_by = Column(String(12), nullable=False, default="code")
     linked_at = Column(DateTime, default=datetime.utcnow, index=True)
     #: Set when the patient unlinks, or the pharmacy does. Kept, not deleted:
     #: "who could see this record in March" is a question with an answer.
