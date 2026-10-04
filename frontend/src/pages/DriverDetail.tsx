@@ -17,6 +17,7 @@ import { ArrowLeft, PencilSimple, Warning } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, fmtDateTime, money, prefetchRoute } from "../api";
 import { EntityLink } from "../components/Filters";
 import RowLink from "../components/RowLink";
+import DriverRounds from "../components/DriverRounds";
 import { Refreshable, TableSkeleton } from "../components/Skeleton";
 import BusyButton from "../components/BusyButton";
 import { useToast } from "../components/Toast";
@@ -385,6 +386,12 @@ export default function DriverDetail() {
           </div>
         </div>
       )}
+
+      {/* Where they have been, under the money and the parcels. A driver's
+          record answered "what do they owe" and "what are they carrying" and
+          not "where did they go", which is the question that settles a
+          disputed delivery and a fuel claim both. */}
+      <DriverRounds driverId={Number(id)} />
     </RecordPage>
   );
 }

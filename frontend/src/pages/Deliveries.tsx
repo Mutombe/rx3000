@@ -16,6 +16,7 @@ import BulkBar, { SelectAll, SelectRow } from "../components/BulkBar";
 import { useSelection } from "../hooks/useSelection";
 import PageTabs, { TabDef, usePageTabs } from "../components/PageTabs";
 import RowLink, { RowActions } from "../components/RowLink";
+import DriversOnTheRoad from "../components/DriversOnTheRoad";
 import { Figure, Refreshable, TableSkeleton } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 import { useConfirm } from "../components/Confirm";
@@ -45,7 +46,7 @@ interface DriverOption {
   licence_expired: boolean; over_cod_limit: boolean; cash_holding: number;
 }
 
-type Tab = "pending" | "out" | "delivered" | "failed";
+type Tab = "pending" | "out" | "delivered" | "failed" | "road";
 
 export default function Deliveries() {
   const [rows, setRows] = useState<Record<string, Waybill[]>>({});
@@ -75,6 +76,11 @@ export default function Deliveries() {
     { key: "delivered", label: "Delivered", count: rows.delivered?.length ?? null },
     { key: "failed", label: "Failed", count: rows.failed?.length ?? null,
       hint: "The medicine is still the pharmacy's" },
+    // Where the vans actually are. Last, because it is looked at when
+    // somebody rings rather than worked down like the others, and it has no
+    // count of its own: the number that matters is on the panel.
+    { key: "road", label: "On the road", count: null,
+      hint: "Where each driver is now" },
   ];
   const [tab, setTab] = usePageTabs<Tab>(TABS, "pending");
 
@@ -253,6 +259,12 @@ export default function Deliveries() {
 
       <PageTabs tabs={TABS} tab={tab} setTab={setTab} />
 
+      {/* The road is a map and a list of drivers, not a table of waybills, so
+          it replaces the rest of the page rather than sitting under a search
+          box that has nothing to search. */}
+      {tab === "road" && <DriversOnTheRoad />}
+
+      {tab !== "road" && (<>
       {/* The search comes before the ghost table rather than inside
           it: the field and its placeholder are the same on every visit
           and can be typed into before a row has landed. Only the count
@@ -432,6 +444,7 @@ export default function Deliveries() {
           </table>
         </div>
       </Refreshable>
+      </>)}
 
       {signing && (
         <div className="modal-backdrop" onClick={() => setSigning(null)}>

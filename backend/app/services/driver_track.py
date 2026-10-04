@@ -218,3 +218,143 @@ def round_map(db: Session, driver, day: date | None = None) -> dict:
             "lng": w.delivered_longitude,
         } for w in drops],
     }
+
+
+def everyone(db: Session, day: date | None = None) -> dict:
+    """Every driver who has been out today, for the shop to look at.
+
+    THE OTHER HALF OF THE ROUND, and the one that was missing. A driver can
+    see their own line on their own phone; nobody at the shop could see any of
+    it, which is the half that answers a patient ringing to ask where their
+    parcel is. That question is the reason the tracking exists.
+
+    Built per driver rather than as one list of fixes, because a map of every
+    position in one colour is a scribble: the eye needs to follow ONE van.
+    """
+    from ..models import Driver
+
+    day = day or date.today()
+    start = datetime.combine(day, datetime.min.time())
+
+    #: Who has reported a position today. A driver with no fixes is not on the
+    #: map, which is the honest answer: the shop does not know where they are.
+    out_today = {
+        row[0] for row in
+        db.query(DriverPing.driver_profile_id)
+        .filter(DriverPing.at >= start,
+                DriverPing.at < start + timedelta(days=1)).distinct()
+    }
+    #: And anybody carrying a parcel, who belongs on the list even with no
+    #: fixes, because "out with no signal" and "not out" are different answers
+    #: and only one of them is a reason to ring them.
+    carrying = {
+        row[0] for row in
+        db.query(Waybill.driver_profile_id)
+        .filter(Waybill.status == "out",
+                Waybill.driver_profile_id.isnot(None)).distinct()
+    }
+
+    rounds = []
+    for driver in (db.query(Driver)
+                   .filter(Driver.id.in_(out_today | carrying)).all()):
+        said = round_map(db, driver, day)
+        last = said["path"][-1] if said["path"] else None
+        rounds.append({
+            "driver_id": driver.id,
+            "driver": driver.full_name,
+            "phone": driver.phone or "",
+            "vehicle": driver.vehicle_type or "",
+            "registration": driver.vehicle_registration or "",
+            "travelled_km": said["travelled_km"],
+            "fixes": said["fixes"],
+            "last_seen": said["last_seen"],
+            # How stale the position is, in minutes. The number that decides
+            # whether "he is in Epworth" is worth repeating to a patient.
+            "minutes_ago": (
+                int((datetime.utcnow() - said["last_seen"]).total_seconds() // 60)
+                if said["last_seen"] else None),
+            "at": last,
+            "path": said["path"],
+            "drops": said["drops"],
+            "still_out": sum(1 for d in said["drops"]
+                             if d["status"] not in ("delivered", "failed",
+                                                    "cancelled")),
+        })
+    rounds.sort(key=lambda r: (-r["still_out"], r["driver"].lower()))
+    return {
+        "day": day.isoformat(),
+        "rounds": rounds,
+        "on_the_road": len(rounds),
+        "parcels_out": sum(r["still_out"] for r in rounds),
+    }
+
+
+def history(db: Session, driver, days: int = 30) -> dict:
+    """What this driver has actually done, a day at a time.
+
+    WHY A DAY IS THE UNIT
+
+    A round is a day. Not a shift, which nothing in this system records, and
+    not a waybill, which is one parcel out of thirty. "How was Tuesday" is the
+    question a manager asks and the one a driver is asked back.
+
+    WHAT IT DOES NOT PRETEND TO KNOW. Distance is only ever the distance that
+    was RECORDED: a driver who did not open the app, or whose handset sat in a
+    pocket with no signal all afternoon, has fewer fixes and a smaller number.
+    That is said in `fixes` beside every figure rather than left for somebody
+    to assume the number is the fuel bill.
+    """
+    from ..models import Driver                            # noqa: F401
+
+    today = date.today()
+    since = today - timedelta(days=max(1, days) - 1)
+    start = datetime.combine(since, datetime.min.time())
+
+    fixes = (db.query(DriverPing)
+             .filter(DriverPing.driver_profile_id == driver.id,
+                     DriverPing.at >= start)
+             .order_by(DriverPing.at.asc()).all())
+    by_day: dict[str, list[DriverPing]] = {}
+    for ping in fixes:
+        by_day.setdefault(ping.at.date().isoformat(), []).append(ping)
+
+    drops = (db.query(Waybill)
+             .filter(Waybill.driver_profile_id == driver.id,
+                     Waybill.created_at >= start).all())
+    drops_by_day: dict[str, list[Waybill]] = {}
+    for drop in drops:
+        when = drop.delivered_at or drop.dispatched_at or drop.created_at
+        if when:
+            drops_by_day.setdefault(when.date().isoformat(), []).append(drop)
+
+    rows = []
+    for n in range((today - since).days + 1):
+        day = (since + timedelta(days=n)).isoformat()
+        pings, parcels = by_day.get(day, []), drops_by_day.get(day, [])
+        if not pings and not parcels:
+            continue                      # a day off is not a row of zeros
+        delivered = [w for w in parcels if w.status == "delivered"]
+        rows.append({
+            "day": day,
+            "travelled_km": round(travelled_m(pings) / 1000.0, 2),
+            "fixes": len(pings),
+            "drops": len(parcels),
+            "delivered": len(delivered),
+            "failed": sum(1 for w in parcels if w.status == "failed"),
+            "signed": sum(1 for w in delivered if (w.signature or "")),
+            "collected": round(sum(w.cod_collected or 0.0 for w in parcels), 2),
+            "first": min((p.at for p in pings), default=None),
+            "last": max((p.at for p in pings), default=None),
+        })
+    rows.sort(key=lambda r: r["day"], reverse=True)
+    return {
+        "driver": driver.full_name,
+        "driver_id": driver.id,
+        "days": rows,
+        "totals": {
+            "travelled_km": round(sum(r["travelled_km"] for r in rows), 2),
+            "delivered": sum(r["delivered"] for r in rows),
+            "failed": sum(r["failed"] for r in rows),
+            "days_out": len(rows),
+        },
+    }

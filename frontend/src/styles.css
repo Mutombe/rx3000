@@ -15121,3 +15121,86 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
   align-items: flex-start;
 }
 .ix-clear.is-unchecked b { color: inherit; }
+
+/* ==========================================================================
+   WHERE THE VANS ARE, AND WHERE THEY HAVE BEEN
+   ==========================================================================
+   Two panels on one pattern: a list that picks and a map that shows. The list
+   is the index and the map is the answer, so on a narrow screen the list sits
+   above the map rather than beside it, and the map keeps its height, because
+   a map shorter than about 240px shows a street and not a journey. */
+
+.road, .rounds {
+  display: grid; gap: var(--s3);
+  margin-top: var(--s4);
+}
+.road-head, .rounds-head {
+  display: flex; align-items: baseline; gap: var(--s3); flex-wrap: wrap;
+}
+.road-head h2, .rounds-head h3 { margin: 0; }
+.road-counts, .rounds-totals {
+  color: var(--ink-soft); font-size: .82rem;
+  /* The counts change and the words do not, so the digits are tabular and
+     the line does not jiggle every minute when it refreshes. */
+  font-variant-numeric: tabular-nums;
+}
+.road-refresh {
+  margin-left: auto; padding: 3px var(--s2); font-size: .74rem;
+  color: var(--ink-soft); background: var(--surface);
+  border: 1px solid var(--line); border-radius: var(--r-sm); cursor: pointer;
+  min-height: 0; box-shadow: none;
+}
+.road-refresh:hover, .road-refresh:focus-visible { color: var(--ink); }
+
+.road-bad { color: var(--danger); margin: 0; }
+.road-empty, .rounds-empty { color: var(--ink-soft); margin: 0; }
+
+.road-body { display: grid; gap: var(--s3); }
+@media (min-width: 60rem) {
+  /* The list is an index and wants to be read in one glance, so it takes a
+     fixed column and the map takes everything else. */
+  .road-body { grid-template-columns: 17rem 1fr; align-items: start; }
+}
+
+.road-list, .rounds-list { list-style: none; margin: 0; padding: 0;
+                           display: grid; gap: var(--s2); }
+.road-list button, .rounds-list button {
+  width: 100%; display: grid; gap: 2px; text-align: left;
+  padding: var(--s2) var(--s3);
+  color: var(--ink); background: var(--surface);
+  border: 1px solid var(--line); border-radius: var(--r-md);
+  cursor: pointer; min-height: 0; box-shadow: none;
+}
+.road-list button:hover, .rounds-list button:hover,
+.road-list button:focus-visible, .rounds-list button:focus-visible {
+  border-color: var(--accent-line); background: var(--accent-soft);
+}
+.road-list button.on, .rounds-list button.on {
+  border-color: var(--accent); background: var(--accent-soft);
+}
+.road-who, .rounds-when { font-weight: 600; }
+.road-meta, .rounds-meta {
+  color: var(--ink-soft); font-size: .78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.road-map, .rounds-map { display: grid; gap: var(--s2); }
+.rounds-map { margin-top: var(--s2); }
+/* The map itself. A border rather than a shadow: it is a window onto
+   somewhere, not a card sitting on the page. */
+.round-map {
+  width: 100%; border: 1px solid var(--line); border-radius: var(--r-md);
+  /* Leaflet draws its own panes absolutely, and without this the tiles spill
+     past the rounded corner on every browser that honours one. */
+  overflow: hidden;
+  background: var(--surface-2);
+}
+.road-foot {
+  margin: 0; display: flex; gap: var(--s3); flex-wrap: wrap;
+  align-items: center; color: var(--ink-soft); font-size: .78rem;
+}
+.road-call {
+  display: inline-flex; align-items: center; gap: 4px;
+  color: var(--accent); text-decoration: none; font-weight: 600;
+}
+.road-call:hover, .road-call:focus-visible { text-decoration: underline; }

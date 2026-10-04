@@ -2052,3 +2052,44 @@ def reply_to_patient(message_id: int, body: ReplyToPatient,
     if done is None:
         raise HTTPException(404, "That has already been answered.")
     return {"ok": True}
+
+
+@router.get("/deliveries/live")
+def deliveries_live(db: Session = Depends(get_db)):
+    """Where every driver is, how far they have gone, and what they still have.
+
+    The question this answers is the one a counter is actually asked: a
+    patient rings to say where is my parcel. Until now the driver could see
+    their own round on their own handset and the shop could see none of it.
+    """
+    from ..services import driver_track
+
+    return driver_track.everyone(db)
+
+
+@router.get("/drivers/{driver_id}/history")
+def driver_history(driver_id: int, days: int = Query(default=30, ge=1, le=120),
+                   db: Session = Depends(get_db)):
+    """A driver's rounds, a day at a time, newest first."""
+    from ..services import driver_track
+
+    driver = db.get(Driver, driver_id)
+    if driver is None:
+        raise HTTPException(404, "No such driver.")
+    return driver_track.history(db, driver, days=days)
+
+
+@router.get("/drivers/{driver_id}/round")
+def driver_round(driver_id: int, day: str = Query(default=""),
+                 db: Session = Depends(get_db)):
+    """One driver's line and drops for one day, for the map."""
+    from ..services import driver_track
+
+    driver = db.get(Driver, driver_id)
+    if driver is None:
+        raise HTTPException(404, "No such driver.")
+    try:
+        when = date.fromisoformat(day) if day else date.today()
+    except ValueError:
+        raise HTTPException(400, "That is not a date.") from None
+    return driver_track.round_map(db, driver, when)
