@@ -24,7 +24,22 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { TAP, colours, radius, space, type, type Colours } from "./theme";
 
 export * from "./theme";
-export * from "./Map";
+
+// `Map` is NOT re-exported here, and that is not an oversight.
+//
+// It imports react-native-webview, which is a NATIVE module. Anything this
+// file touches is touched by every app that imports @rx5000/ui, so
+// re-exporting it quietly required the patient app to contain a native module
+// it has no use for. It did not contain one, and the app installed, showed
+// its icon and died on launch with "RX5000 keeps stopping".
+//
+// Nothing caught it earlier because npm workspaces hoist the staff app's copy
+// to the root node_modules, so Metro resolved it happily and bundled a 2.97 MB
+// JavaScript file that referenced a module the binary did not have.
+//
+// So the rule for this file: the shared entry point imports only what EVERY
+// app already depends on. Anything native lives in its own module and is
+// imported by the app that declares it, as `@rx5000/ui/Map`.
 
 const Palette = createContext<Colours>(colours("light"));
 

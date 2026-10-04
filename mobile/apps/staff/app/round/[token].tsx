@@ -26,7 +26,6 @@ import {
   Button,
   Card,
   Field,
-  Map,
   Nothing,
   Page,
   Section,
@@ -35,8 +34,10 @@ import {
   Trouble,
   Waiting,
   space,
-  type Pin,
 } from "@rx5000/ui";
+// Straight from its own module, not the shared entry point: it carries a
+// native dependency and only this app declares one. See packages/ui/src/index.
+import { Map, type Pin } from "@rx5000/ui/Map";
 
 /** How often to take a fix. Thirty seconds is a street at delivery speed. */
 const EVERY_MS = 30_000;
