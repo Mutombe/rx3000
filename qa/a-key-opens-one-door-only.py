@@ -142,6 +142,19 @@ def faults() -> list[str]:
             bad.append("the driver's round opened with NO code at all, so a "
                        "forwarded token is enough")
 
+        # And the MAP, which is the route the app actually calls: the round
+        # screen draws the line and the drops off this one, and a screen that
+        # 401s on its own first read is a screen that looks broken.
+        r = client.get(f"/api/portal/driver/{driver_token}/map",
+                       headers={"X-Portal-Pass": driver_pass})
+        if r.status_code != 200:
+            bad.append(f"the driver's MAP answered {r.status_code} to the "
+                       f"driver's own pass: {r.text[:140]}  --  this is the "
+                       f"route the app's round screen reads")
+        if client.get(f"/api/portal/driver/{driver_token}/map"
+                      ).status_code == 200:
+            bad.append("the driver's map opened with no code at all")
+
         # ---- and now the crossings, each way round -----------------------
         def as_(who: str) -> dict:
             return {"Authorization": f"Bearer {who}"}
