@@ -25,6 +25,28 @@
  * is the skeleton's job and a pull is the refresh control's. Driving the
  * control off the loading flag is what pinned a stray spinner at the top of
  * every screen on its first frame.
+ *
+ * WHAT THE CALLBACKS ARE NOT ALLOWED TO DO, which this hook got wrong once
+ * and which is worse than the bug it was written to fix.
+ *
+ * `fetch` and `onExpired` are written at the call site as arrow functions:
+ *
+ *     useLoad(() => patient.me(token!), [token], {
+ *       onExpired: () => signOut("patient"),
+ *     })
+ *
+ * Both are therefore a NEW FUNCTION on every single render. The first version
+ * of this file listed `onExpired` in the effect's dependencies, which made the
+ * effect fire on every render: fetch, set state, re-render, new arrow, fetch
+ * again, for as long as the screen was open. A screen that looked fine and
+ * hammered the API for ever, on a country's mobile data.
+ *
+ * So NEITHER is a dependency. They are held in refs, kept current on every
+ * render, and read when they are needed. The only things that decide WHEN to
+ * fetch are `enabled` and the explicit `deps` the screen passes, which is a
+ * list of values like a token or an id. That is the whole rule:
+ *
+ *   A FUNCTION IS NEVER A REASON TO FETCH AGAIN. A VALUE IS.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -64,6 +86,16 @@ export function useLoad<T>(
   //: second one.
   const alive = useRef(true);
   const run = useRef(0);
+  //: Whether anything has landed yet, read inside the fetch rather than off
+  //: `data`, which would put `data` in the effect's dependencies and make
+  //: every successful fetch the reason for the next one.
+  const landed = useRef(false);
+
+  //: The two callbacks, current but never a dependency. See the module note.
+  const doFetch = useRef(fetch);
+  const expired = useRef(onExpired);
+  doFetch.current = fetch;
+  expired.current = onExpired;
 
   useEffect(() => {
     alive.current = true;
@@ -85,14 +117,15 @@ export function useLoad<T>(
       if (how === "first") setLoading(true);
       if (how === "pull") setRefreshing(true);
       try {
-        const got = await fetch();
+        const got = await doFetch.current();
         if (!alive.current || mine !== run.current) return;
+        landed.current = true;
         setData(got);
         setError(null);
       } catch (e) {
         if (!alive.current || mine !== run.current) return;
         if (e instanceof ApiError && e.status === 401) {
-          onExpired?.();
+          expired.current?.();
           return;
         }
         setError(e instanceof ApiError ? e.message : String(e));
@@ -105,21 +138,18 @@ export function useLoad<T>(
         }
       }
     },
+    // ONLY VALUES. `fetch` and `onExpired` are deliberately absent; see the
+    // module note on the loop that put them here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [enabled, onExpired, ...deps],
+    [enabled, ...deps],
   );
 
   useEffect(() => {
-    go(data === null ? "first" : "quiet");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    go(landed.current ? "quiet" : "first");
   }, [go]);
 
-  return {
-    data,
-    loading,
-    refreshing,
-    error,
-    refresh: () => go("pull"),
-    reload: () => go("quiet"),
-  };
+  const refresh = useCallback(() => void go("pull"), [go]);
+  const reload = useCallback(() => void go("quiet"), [go]);
+
+  return { data, loading, refreshing, error, refresh, reload };
 }
