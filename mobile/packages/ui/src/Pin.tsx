@@ -29,7 +29,7 @@
 import React, { useRef, useState } from "react";
 import { Platform, Pressable, Text, TextInput, View } from "react-native";
 
-import { useColours } from "./index";
+import { useColours } from "./palette";
 import { radius, space, type } from "./theme";
 
 /** How many digits. Four, everywhere in this product. See portal_pins.py. */

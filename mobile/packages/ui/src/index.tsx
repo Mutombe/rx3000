@@ -6,7 +6,7 @@
  * things that would otherwise be written slightly differently on every screen
  * until the two apps stopped looking like one product.
  */
-import React, { createContext, useContext, useEffect, useRef } from "react";
+import React, { useEffect, useRef } from "react";
 import {
   ActivityIndicator,
   Animated,
@@ -19,16 +19,17 @@ import {
   Text,
   TextInput,
   View,
-  useColorScheme,
   type TextInputProps,
   type ViewStyle,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 
-import { TAP, colours, radius, space, type, type Colours } from "./theme";
+import { useColours } from "./palette";
+import { TAP, radius, space, type } from "./theme";
 
 export * from "./theme";
+export * from "./palette";
 export * from "./Avatar";
 export * from "./Pin";
 
@@ -48,17 +49,6 @@ export * from "./Pin";
 // app already depends on. Anything native lives in its own module and is
 // imported by the app that declares it, as `@rx5000/ui/Map`.
 
-const Palette = createContext<Colours>(colours("light"));
-
-/** Wraps an app so everything under it reads the same palette. */
-export function Skin({ children }: { children: React.ReactNode }) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  return (
-    <Palette.Provider value={colours(scheme)}>{children}</Palette.Provider>
-  );
-}
-
-export const useColours = () => useContext(Palette);
 
 /**
  * The page. Owns the side gutter, the safe areas and the keyboard.

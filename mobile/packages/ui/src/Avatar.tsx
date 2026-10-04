@@ -27,7 +27,7 @@ import React, { useMemo } from "react";
 import { View } from "react-native";
 import { SvgXml } from "react-native-svg";
 
-import { useColours } from "./index";
+import { useColours } from "./palette";
 
 /** What a person is drawn from when they have not picked a seed.
  *
