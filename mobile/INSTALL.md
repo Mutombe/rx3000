@@ -58,14 +58,21 @@ download link; open it on the phone and install it like any other APK. You
 will have to allow "install from unknown sources" once, which Android prompts
 for by itself.
 
-**You have to sign in first**, because it builds under your account and
-nobody else should be handling your password:
+**Run these in an ordinary terminal window, not through me.** `login` asks for
+your email and password at the keyboard, which is interactive, and which
+nobody else should be handling anyway.
 
-    cd mobile
+**From the app's own folder, not from `mobile/`.** This is a monorepo with two
+apps in it, and eas reads the `eas.json` and `app.config.ts` that sit beside
+each other. So run it in `mobile\apps\patient` for the patient app and
+`mobile\apps\staff` for the staff one. Each gets its own EAS project, which is
+right: they are two apps.
+
+    cd C:\Users\PC\documents\rx3000\mobile\apps\patient
     npx eas-cli login          # a free Expo account; make one if you have none
     npx eas-cli init           # once, to create the project
 
-Then the build:
+Then the build, which I can run for you once you are logged in:
 
     npx eas-cli build --profile lan --platform android
 
