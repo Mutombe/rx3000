@@ -28,7 +28,7 @@ import {
   space,
 } from "@rx5000/ui";
 
-import { useSession } from "./_layout";
+import { useSession } from "../lib/session";
 
 export default function RecordScreen() {
   const { token } = useSession();

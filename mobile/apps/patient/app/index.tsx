@@ -32,7 +32,7 @@ import {
   useColours,
 } from "@rx5000/ui";
 
-import { useSession } from "./_layout";
+import { useSession } from "../lib/session";
 import { stopBeingTold } from "../lib/notify";
 
 /**

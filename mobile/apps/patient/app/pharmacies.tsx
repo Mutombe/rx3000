@@ -35,7 +35,7 @@ import {
   space,
 } from "@rx5000/ui";
 
-import { useSession } from "./_layout";
+import { useSession } from "../lib/session";
 import { askToBeTold } from "../lib/notify";
 
 export default function Pharmacies() {

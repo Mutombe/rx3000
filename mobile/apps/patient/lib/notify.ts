@@ -23,20 +23,42 @@
  * with "RX5000 keeps stopping" and nothing else. It typechecked, it bundled,
  * and it installed. Only app/ is routes; everything else goes here.
  */
-import * as Device from "expo-device";
-import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 
 import { notifications } from "@rx5000/api";
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
-});
+/**
+ * expo-notifications is loaded WHEN IT IS USED, never at module load.
+ *
+ * Importing it at the top of this file throws outright inside Expo Go:
+ *
+ *     expo-notifications: Android Push notifications functionality was
+ *     removed from Expo Go with the release of SDK 53.
+ *
+ * An uncaught throw while a module is being evaluated takes the screen that
+ * imported it with it, and no try/catch inside the functions below can help,
+ * because none of them has run yet. app/index.tsx imports this file, so the
+ * home screen died before it drew.
+ *
+ * A dynamic import moves the throw inside the try/catch that was always meant
+ * to cover it, so Expo Go quietly has no notifications and a real build has
+ * them.
+ */
+async function load() {
+  const [Notifications, Device] = await Promise.all([
+    import("expo-notifications"),
+    import("expo-device"),
+  ]);
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowBanner: true,
+      shouldShowList: true,
+      shouldPlaySound: true,
+      shouldSetBadge: false,
+    }),
+  });
+  return { Notifications, Device };
+}
 
 /**
  * Ask, and tell the server. Returns what happened, for a screen to show.
@@ -49,8 +71,9 @@ export async function askToBeTold(
   session: string,
 ): Promise<"on" | "declined" | "unavailable"> {
   try {
-    // A simulator has no push service, and asking produces an error rather
-    // than a prompt. Said plainly rather than reported as a failure.
+    const { Notifications, Device } = await load();
+    // A simulator, or Expo Go, has no push service. Said plainly rather than
+    // reported as a failure.
     if (!Device.isDevice) return "unavailable";
 
     if (Platform.OS === "android") {
@@ -82,6 +105,7 @@ export async function askToBeTold(
  *  about somebody else's pharmacy. */
 export async function stopBeingTold(session: string): Promise<void> {
   try {
+    const { Notifications, Device } = await load();
     if (!Device.isDevice) return;
     const handset = (await Notifications.getExpoPushTokenAsync()).data;
     await notifications.forget(session, handset);
