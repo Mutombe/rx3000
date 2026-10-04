@@ -35,10 +35,10 @@ import {
   space,
 } from "@rx5000/ui";
 
-import { useSession } from "../lib/session";
+import { useWho } from "../lib/who";
 
 export default function SignIn() {
-  const { signIn } = useSession();
+  const { signIn } = useWho();
   const router = useRouter();
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
@@ -87,7 +87,7 @@ export default function SignIn() {
               onPress={() =>
                 run(async () => {
                   const session = await patient.signIn(phone, code);
-                  await signIn(session.token);
+                  await signIn("patient", session.token);
                   // Nothing linked yet means an empty home screen, which is a
                   // dead end. Straight to the list instead.
                   router.replace(session.linked ? "/" : "/pharmacies");

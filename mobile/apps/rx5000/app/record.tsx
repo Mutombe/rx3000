@@ -26,7 +26,7 @@ import {
   space,
 } from "@rx5000/ui";
 
-import { useSession } from "../lib/session";
+import { usePatient } from "../lib/who";
 
 /** "2026-09-17 09:41:00" or "2026-09-18" as somebody would say it. */
 function when(value?: string | null): string {
@@ -41,7 +41,7 @@ function when(value?: string | null): string {
 }
 
 export default function RecordScreen() {
-  const { token, signOut } = useSession();
+  const { token, signOut } = usePatient();
   const [mine, setMine] = useState<Mine | null>(null);
   const [busy, setBusy] = useState(true);
   const [trouble, setTrouble] = useState<string | null>(null);

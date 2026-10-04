@@ -7,8 +7,7 @@
     "packages/*"
   ],
   "scripts": {
-    "patient": "npm run start --workspace @rx5000/patient",
-    "staff": "npm run start --workspace @rx5000/staff",
+    "start": "npm run start --workspace @rx5000/app",
     "typecheck": "tsc --build --force"
   },
   "devDependencies": {

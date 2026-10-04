@@ -32,12 +32,12 @@ import {
   space,
 } from "@rx5000/ui";
 
-import { useSession } from "../lib/session";
+import { usePatient } from "../lib/who";
 
 type Doing = "ask" | "address" | "phone";
 
 export default function Pharmacist() {
-  const { token } = useSession();
+  const { token } = usePatient();
   const router = useRouter();
   const { pharmacy, pharmacyName } = useLocalSearchParams<{
     pharmacy: string;

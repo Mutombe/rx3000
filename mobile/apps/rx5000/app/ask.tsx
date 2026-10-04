@@ -27,10 +27,10 @@ import {
   space,
 } from "@rx5000/ui";
 
-import { useSession } from "../lib/session";
+import { usePatient } from "../lib/who";
 
 export default function Ask() {
-  const { token } = useSession();
+  const { token } = usePatient();
   const router = useRouter();
   const { item, product, pharmacy, pharmacyName, address } =
     useLocalSearchParams<{

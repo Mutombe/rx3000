@@ -1,14 +1,20 @@
 /**
- * Home: what is due, what is waiting, where the parcel is.
+ * The front door, and the patient's home behind it.
+ *
+ * ONE APP, SEVERAL KINDS OF PERSON, AND NO ROLE PICKER
+ *
+ * There is no "I am a patient / I am staff" screen, because almost everybody
+ * opening this is a patient and asking them to classify themselves first is a
+ * question they should never have been shown. A patient signs in and is home.
+ * Work is a row at the FOOT of that home, which is where somebody who also
+ * works at the pharmacy will look for it and where nobody else will notice it.
+ *
+ * Somebody holding both is signed in to both, and neither signs the other out.
+ * See lib/who.tsx: three credentials, three compartments, three lifetimes.
  *
  * ORDERED BY WHAT SOMEBODY OPENED THE APP TO FIND OUT. A repeat due this week
- * and a parcel on a van are the two reasons anybody launches this. Their
- * dispensing history from March is something they go looking for, so it is a
- * tap away and not on this screen.
- *
- * SEVERAL PHARMACIES, ONE LIST. A person on two pharmacies' books does not
- * care which one a repeat is at until they go to collect it, so the pharmacy
- * is said on the line rather than being what the screen is divided by.
+ * and a parcel on a van are the two reasons anybody launches this; their
+ * history from March is a tap away and not on this screen.
  */
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
@@ -19,6 +25,7 @@ import {
   Body,
   Button,
   Card,
+  Middle,
   Nothing,
   Page,
   Row,
@@ -32,13 +39,14 @@ import {
 } from "@rx5000/ui";
 
 import { stopBeingTold } from "../lib/notify";
-import { useSession } from "../lib/session";
+import { useWho } from "../lib/who";
 
 type Record = NonNullable<Mine["pharmacies"][number]["record"]>;
 
 export default function Home() {
-  const { token, signOut } = useSession();
+  const { held, ready, signOut } = useWho();
   const router = useRouter();
+  const token = held.patient;
   const [mine, setMine] = useState<Mine | null>(null);
   const [trouble, setTrouble] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -51,9 +59,10 @@ export default function Home() {
       setMine(await patient.me(token));
       setTrouble(null);
     } catch (e) {
-      // A dead session is not an error to read, it is a sign-in to do. The
-      // gate in _layout sends them to the door the moment the token goes.
-      if (e instanceof ApiError && e.status === 401) return void signOut();
+      // A dead session is not an error to read, it is a sign-in to do.
+      if (e instanceof ApiError && e.status === 401) {
+        return void signOut("patient");
+      }
       setTrouble(e instanceof ApiError ? e.message : String(e));
     } finally {
       setBusy(false);
@@ -66,6 +75,31 @@ export default function Home() {
     }, [load]),
   );
 
+  if (!ready) return <Waiting says="Just a moment" />;
+
+  // ------------------------------------------------------------- the door
+  if (!token) {
+    return (
+      <Page scroll={false} style={{ flex: 1 }}>
+        <Middle>
+          <View style={{ gap: space.tight, alignItems: "center" }}>
+            <Title>RX5000</Title>
+            <Body soft>Your repeats, scripts and deliveries.</Body>
+          </View>
+          <View style={{ gap: space.step }}>
+            <Button onPress={() => router.push("/sign-in")}>Sign in</Button>
+            {/* Quiet, and at the bottom. The people who need it know they
+                need it; everybody else should not have to read past it. */}
+            <Button quiet onPress={() => router.push("/work")}>
+              I work here
+            </Button>
+          </View>
+        </Middle>
+      </Page>
+    );
+  }
+
+  // ------------------------------------------------------- the patient's home
   if (!mine && busy) return <Waiting says="One moment" />;
 
   const shops = mine?.pharmacies ?? [];
@@ -84,16 +118,11 @@ export default function Home() {
     (s.record?.due ?? []).map((line) => ({
       line,
       where: s.pharmacy,
-      // Carried so a tap can ask for THIS line at THIS pharmacy without the
-      // next screen having to work out which is which.
       pharmacyId: s.pharmacy_id,
       address: s.record?.deliveries?.[0]?.address ?? "",
     })),
   );
   const waiting = across((r) => r.waiting);
-  // The one handover worth an opinion, if there is one. The server picks it
-  // and picks ONE: a screen that opens with six rating prompts is one nobody
-  // answers. See patient_portal._worth_asking_about.
   const askAbout = shops
     .map((s) => ({ shop: s, review: s.record?.to_review }))
     .find((x) => x.review);
@@ -232,14 +261,22 @@ export default function Home() {
           note={shops.length ? `${shops.length} added` : "none yet"}
           onPress={() => router.push("/pharmacies")}
         />
+        {/* The staff side, at the foot, where somebody who also works at the
+            pharmacy will look and nobody else will notice. */}
+        <Row
+          title="I work here"
+          note={held.scanner ? "scanner paired" : undefined}
+          onPress={() => router.push("/work")}
+        />
         <Row
           title="Sign out"
           onPress={async () => {
             // The handset goes first, while the session still works, so the
             // next person signing in here is not told about this one's
-            // pharmacy.
+            // pharmacy. Only the patient compartment: a counter pairing on
+            // this phone is the pharmacy's and is not ours to drop.
             if (token) await stopBeingTold(token);
-            await signOut();
+            await signOut("patient");
           }}
         />
       </View>

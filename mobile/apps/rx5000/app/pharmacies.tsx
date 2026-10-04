@@ -34,10 +34,10 @@ import {
 } from "@rx5000/ui";
 
 import { askToBeTold } from "../lib/notify";
-import { useSession } from "../lib/session";
+import { usePatient } from "../lib/who";
 
 export default function Pharmacies() {
-  const { token, signOut } = useSession();
+  const { token, signOut } = usePatient();
   const [holding, setHolding] = useState<Holding[]>([]);
   const [links, setLinks] = useState<Link[]>([]);
   const [all, setAll] = useState<PharmacyListing[]>([]);

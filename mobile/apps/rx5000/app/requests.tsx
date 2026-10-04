@@ -29,10 +29,10 @@ import {
   space,
 } from "@rx5000/ui";
 
-import { useSession } from "../lib/session";
+import { usePatient } from "../lib/who";
 
 export default function Requests() {
-  const { token, signOut } = useSession();
+  const { token, signOut } = usePatient();
   const [rows, setRows] = useState<RepeatRequest[] | null>(null);
   const [said, setSaid] = useState<PatientMessage[]>([]);
   const [busy, setBusy] = useState(false);
