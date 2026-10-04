@@ -46,6 +46,15 @@ const config: ExpoConfig = {
     "expo-secure-store",
     "expo-font",
     [
+      "expo-camera",
+      {
+        // Said in the words a member of staff would use, because this is the
+        // prompt they see at a counter with a queue behind them.
+        cameraPermission:
+          "RX5000 uses the camera to read barcodes at the counter.",
+      },
+    ],
+    [
       "expo-location",
       {
         // WHILE IN USE, not always. A driver's round is drawn while they are

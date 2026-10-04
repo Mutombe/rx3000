@@ -497,3 +497,85 @@ export const notifications = {
       token,
     }),
 };
+
+/* ---------------------------------------------------------- the scanner */
+
+/**
+ * A phone borrowed as a barcode scanner for one counter.
+ *
+ * ITS OWN HEADER AND NOBODY'S ACCOUNT. A paired phone is not a signed-in
+ * member of staff: the pairing code shown on the counter's screen is the
+ * whole credential, single use and three minutes long, and what it buys is a
+ * token that can do exactly one thing. So these calls carry `X-Scanner` and
+ * never an Authorization header.
+ *
+ * Staff do not type a password into a phone at a counter with a queue behind
+ * them. They would type it where somebody can watch, which is a worse trade
+ * than a code that expires.
+ */
+export type Pairing = {
+  id: number;
+  station: string;
+  token: string;
+  message: string;
+  [key: string]: unknown;
+};
+
+async function scannerCall<T>(
+  path: string,
+  pass: string | null,
+  body?: unknown,
+): Promise<T> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (pass) headers["X-Scanner"] = pass;
+  let response: Response;
+  try {
+    response = await fetch(`${API}${path}`, {
+      method: body === undefined ? "GET" : "POST",
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError("Could not reach the counter. Check your signal.", 0);
+  }
+  const text = await response.text();
+  let payload: unknown = null;
+  try {
+    payload = text ? JSON.parse(text) : null;
+  } catch {
+    payload = null;
+  }
+  if (!response.ok) {
+    const detail =
+      payload && typeof payload === "object" && "detail" in payload
+        ? String((payload as { detail: unknown }).detail)
+        : "";
+    throw new ApiError(detail || "That did not go through.", response.status);
+  }
+  return payload as T;
+}
+
+export const scanner = {
+  /** Take a pairing with the code off the counter's screen. */
+  pair: (code: string, device: string) =>
+    scannerCall<Pairing>("/api/scanner/claim", null, { code, device }),
+
+  /** What this phone is attached to. Also how a stale token is found out. */
+  paired: (pass: string) =>
+    scannerCall<Pairing>("/api/scanner/paired", pass),
+
+  /**
+   * Send what was read, and learn only that it arrived.
+   *
+   * The phone never finds out what the code resolved to: not the patient, not
+   * the medicine, not the script. It is an input device, and the counter is
+   * what knows and has a pharmacist in front of it.
+   */
+  send: (pass: string, code: string, source: "barcode" | "ocr" = "barcode") =>
+    scannerCall<{ ok: boolean; id: number; station: string }>(
+      "/api/scanner/scan",
+      pass,
+      { code, source },
+    ),
+};

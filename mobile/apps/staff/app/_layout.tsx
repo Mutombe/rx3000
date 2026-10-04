@@ -22,7 +22,14 @@ export default function Layout() {
       <Skin>
         <StatusBar style="auto" />
         {loaded ? (
-          <Stack screenOptions={{ headerShown: false }} />
+          <Stack>
+            <Stack.Screen name="index" options={{ headerShown: false }} />
+            <Stack.Screen name="scanner" options={{ title: "Scanner" }} />
+            <Stack.Screen
+              name="round/[token]"
+              options={{ title: "My round" }}
+            />
+          </Stack>
         ) : (
           <Waiting />
         )}

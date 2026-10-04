@@ -49,10 +49,19 @@ export default function Front() {
         </Button>
       </Card>
 
+      <Card>
+        <Body>At the counter</Body>
+        <Small>
+          Use this phone as a barcode scanner. Pair it by pointing the camera
+          at the code on the counter's screen.
+        </Small>
+        <Button onPress={() => router.push("/scanner")}>Open the scanner</Button>
+      </Card>
+
       <Card tinted>
         <Body soft>
-          The till, the scanner and head office come next. They sign in as
-          staff, not by link, and that is a different door.
+          The till and head office come next. A till needs a drawer, a printer
+          and a fiscal device, which a phone has none of.
         </Body>
       </Card>
     </Page>

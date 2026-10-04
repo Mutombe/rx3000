@@ -24,7 +24,9 @@
     "react-native-webview": "13.16.1",
     "expo-splash-screen": "~57.0.9",
     "expo-constants": "~57.0.20",
-    "expo-linking": "~57.0.9"
+    "expo-linking": "~57.0.9",
+    "expo-camera": "~57.0.6",
+    "expo-haptics": "~57.0.3"
   },
   "devDependencies": {
     "@types/react": "~19.2.4",
