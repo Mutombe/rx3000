@@ -43,9 +43,9 @@ const PAGES = join(SRC, "pages");
  * out loud and cannot fix it when it turns out to be wrong.
  */
 const BACKLOG = new Set([
-  "AccountDetail.tsx", "BranchDetail.tsx", "CaseDetail.tsx",
-  "DealDetail.tsx", "JournalDetail.tsx", "OrderDetail.tsx",
-  "SaleDetail.tsx",
+  // Empty, and that is the point of keeping it: a detail page added tomorrow
+  // that ships identifiers nobody can correct has to be written in here on
+  // purpose, which is the moment somebody asks whether it should be.
 ]);
 
 function faults({ plantFrame } = {}) {
@@ -103,9 +103,13 @@ if (process.argv.includes("--plant")) {
 
 const bad = faults();
 if (!bad.length) {
-  console.log(`ok  the record frame carries its editor, and ${BACKLOG.size} `
-    + `page(s) remain where an identifier cannot yet be corrected where it is `
-    + `read (a number that may shrink and must not grow)`);
+  console.log(BACKLOG.size === 0
+    ? "ok  the record frame carries its editor, and every record page either "
+      + "lets its identifiers be corrected where they are read or says why "
+      + "one cannot be"
+    : `ok  the record frame carries its editor, and ${BACKLOG.size} page(s) `
+      + `remain where an identifier cannot yet be corrected where it is read `
+      + `(a number that may shrink and must not grow)`);
   process.exit(0);
 }
 console.log(`\nFAIL  ${bad.length} fault(s)\n`);

@@ -110,8 +110,23 @@ export default function CaseDetail() {
       eyebrow="Case"
       title={ticket ? ticket.subject : null}
       meta={[
-        { label: "Case number", value: ticket?.ticket_number ?? "", mono: true },
-        { label: "Opened", value: ticket ? fmtDateTime(ticket.created_at) : "" },
+        // TWO THAT ARE FINISHED, AND SAY SO WHEN ASKED.
+        // A case number is issued by the register and quoted back by the
+        // customer; an opened time is when something happened. Neither is a
+        // mistake somebody can correct, and leaving them looking like every
+        // other value — editable until you try — is worse than saying it.
+        { label: "Case number", value: ticket?.ticket_number ?? "", mono: true,
+          edit: ticket && {
+            label: "Case number", current: ticket.ticket_number,
+            refuse: "The case number is issued when the case is opened and is "
+                    + "quoted back by the customer, so it cannot change.",
+          } || undefined },
+        { label: "Opened", value: ticket ? fmtDateTime(ticket.created_at) : "",
+          edit: ticket && {
+            label: "Opened", current: ticket.created_at,
+            refuse: "This is when the case was opened. It is a record of "
+                    + "something that happened rather than a detail about it.",
+          } || undefined },
         { label: "Account",
           value: !ticket ? ""
             : ticket.company

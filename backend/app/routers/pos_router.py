@@ -9,7 +9,7 @@ from .. import auth, helpers, schedule_policy, schemas
 from ..auth import get_current_user
 from ..database import get_db
 from .periods_router import require_step_up
-from ..models import (BatchAllocation, Claim, Patient, Prescription,
+from ..models import (AuditLog, BatchAllocation, Claim, Patient, Prescription,
                       PrescriptionItem, Product, Sale, SaleItem,
                       SaleTender, User, PriceOverride,
 )
@@ -865,6 +865,55 @@ def return_lines(sale_id: int,
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     db.commit()
     return result
+
+
+@router.put("/sales/{sale_id}/customer", response_model=schemas.SaleOut)
+def set_customer(sale_id: int, patient_id: int | None = Body(None, embed=True),
+                 db: Session = Depends(get_db),
+                 user: User = Depends(get_current_user)):
+    """Say who a sale was for, after the fact.
+
+    A walk-in rung up at a busy counter is a sale with nobody attached. Five
+    minutes later the customer produces a loyalty card, or asks for the slip to
+    go on their account, or the pharmacist realises the person they have just
+    served is the patient whose repeat is on the screen behind them. Until now
+    the sale stayed anonymous for ever: the money is right, the stock is right,
+    and the one fact that connects it to a person is missing from the loyalty
+    balance, the history and the statement.
+
+    WHAT IT DOES NOT TOUCH. The money, the lines, the claim, the shift. This
+    changes who the sale was FOR, which is a fact about the customer and not a
+    fact about the transaction — so nothing is recalculated and nothing moves
+    between drawers. Repricing a settled sale against a scheme is a different
+    operation with different consequences, and it is not this one.
+
+    A sale already on somebody's ACCOUNT keeps its customer, because the debt
+    is theirs and moving it would move the money with it.
+    """
+    sale = db.get(Sale, sale_id)
+    if sale is None:
+        raise HTTPException(404, "That sale does not exist.")
+    if sale.transferred_at:
+        raise HTTPException(
+            400, "This sale has been moved onto a customer's account, so it "
+                 "belongs to them. Reverse the transfer first if it is on the "
+                 "wrong account.")
+    if patient_id is not None:
+        patient = db.get(Patient, patient_id)
+        if patient is None:
+            raise HTTPException(404, "That patient does not exist.")
+
+    was = sale.patient_id
+    sale.patient_id = patient_id
+    if was != patient_id:
+        # Who a sale was for decides a loyalty balance and appears on a
+        # statement, so a change to it is worth being able to find later.
+        db.add(AuditLog(user_id=user.id, action="sale.customer",
+                        entity_type="sale", entity_id=sale.id,
+                        detail=f"{was or 'walk in'} -> {patient_id or 'walk in'}"))
+    db.commit()
+    db.refresh(sale)
+    return sale
 
 
 @router.post("/sales/{sale_id}/transfer-to-account")

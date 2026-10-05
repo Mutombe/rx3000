@@ -46,6 +46,29 @@ export default function AccountDetail() {
    * all three tables. None of that is an answer about this account: it is the
    * shape every account page has. Drawn at once now, with the values alone
    * waiting. */
+  /** What kind of customer this is. Written here rather than imported from
+   *  the list screen so the two cannot be edited apart; the values are the
+   *  ones the column stores. */
+  const ACCOUNT_TYPES = [
+    { value: "clinic", label: "Clinic / practice" },
+    { value: "old_age_home", label: "Old-age home" },
+    { value: "employer", label: "Employer / occupational health" },
+    { value: "wholesale", label: "Wholesale buyer" },
+    { value: "business", label: "Other business" },
+  ];
+
+  /** Keep one changed fact about this account, from the header showing it.
+   *
+   *  `PUT /api/companies/{id}` replaces every field it is given, so the company
+   *  goes back as it arrived with the one field swapped. */
+  async function saveOne(field: string, value: unknown) {
+    if (!data?.company) return;
+    const saved = await api.put<CompanyOverview["company"]>(
+      `/api/companies/${data.company.id}`,
+      { ...data.company, [field]: value });
+    setData((d) => (d ? { ...d, company: saved } : d));
+  }
+
   const c = data?.company;
 
   const contactCols: Column<Row<"contacts">>[] = [
@@ -90,7 +113,17 @@ export default function AccountDetail() {
       eyebrow="Account"
       title={c ? c.name : null}
       meta={[
-        { label: "Type", value: c ? c.account_type.replace(/_/g, " ") : "" },
+        // The kind of account decides the terms it is billed on and which
+        // reports it appears in, and it is set once at creation from whatever
+        // was known then — which is exactly the sort of guess that turns out
+        // wrong on the page that shows it.
+        { label: "Type", value: c ? c.account_type.replace(/_/g, " ") : "",
+          edit: c && {
+            label: "Account type", kind: "select" as const,
+            current: c.account_type,
+            options: ACCOUNT_TYPES,
+            save: (v: string) => saveOne("account_type", v),
+          } || undefined },
         { label: "Owner",
           value: !c ? "" : c.owner ?? <span className="muted">Unassigned</span> },
       ]}

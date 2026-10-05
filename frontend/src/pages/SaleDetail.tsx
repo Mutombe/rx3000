@@ -1,5 +1,5 @@
 import { howItWasPaid } from "../howPaid";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Figure } from "../components/Skeleton";
 import RecordPage from "../components/RecordPage";
 import { Link, useParams } from "react-router-dom";
@@ -8,7 +8,7 @@ import DataTable, { Column } from "../components/DataTable";
 import { EntityLink } from "../components/Filters";
 import { Highlights } from "../components/record";
 import { printReceipt } from "../print";
-import { Sale, SaleItem } from "../types";
+import { Patient, Sale, SaleItem } from "../types";
 import { usePharmacy } from "../hooks/usePharmacy";
 import { ArrowLeft, ArrowUUpLeft, Receipt, UserCircle } from "@phosphor-icons/react";
 import { useStepUp, CANCELLED } from "../components/StepUp";
@@ -27,6 +27,15 @@ export default function SaleDetail() {
   const pharmacy = usePharmacy();
   const { id } = useParams();
   const [sale, setSale] = useState<Sale | null>(null);
+  /** Who the sale could have been for, asked for only when somebody opens the
+   *  customer to change it. A till's patient list is long and almost no visit
+   *  to a sale touches it. */
+  const [patients, setPatients] = useState<Patient[]>([]);
+  const loadPatients = useCallback(() => {
+    if (patients.length) return;
+    api.get<Patient[]>("/api/patients?limit=500").then(setPatients)
+      .catch(() => undefined);
+  }, [patients.length]);
   const [error, setError] = useState("");
   const [receipts, setReceipts] = useState<FiscalReceipt[]>([]);
   /** Whether the filing could not be read. An empty list means "never filed",
@@ -205,15 +214,57 @@ export default function SaleDetail() {
       eyebrow="Sale"
       title={sale ? <span className="mono">{sale.sale_number}</span> : null}
       meta={[
-        { label: "Taken", value: sale ? fmtDateTime(sale.created_at) : "" },
-        { label: "Paid by", value: tender },
+        // THE MONEY IS FINISHED; WHO IT WAS FOR IS NOT.
+        //
+        // When a sale was taken, and what it was paid with, are records of
+        // money that has already changed hands — the second is read off the
+        // tenders rather than stored as a word, so there is nothing to edit
+        // even in principle. Both say so when asked.
+        { label: "Taken", value: sale ? fmtDateTime(sale.created_at) : "",
+          edit: sale && {
+            label: "Taken", current: sale.created_at,
+            refuse: "This is when the money changed hands. Correcting a sale "
+                    + "that was rung up wrongly is a void and a re-ring, so "
+                    + "that both halves are on the record.",
+          } || undefined },
+        { label: "Paid by", value: tender,
+          edit: sale && {
+            label: "Paid by", current: tender,
+            refuse: "This is read from the payments actually taken against "
+                    + "this sale, so it follows them rather than being set.",
+          } || undefined },
+        // AND THE ONE THAT IS. A walk-in rung up at a busy counter has nobody
+        // attached; five minutes later the customer produces a loyalty card
+        // or asks for it to go on their account. Until now the sale stayed
+        // anonymous for ever — the money right, the stock right, and the one
+        // fact connecting it to a person missing from their balance, their
+        // history and their statement.
         { label: "Customer",
           value: !sale ? ""
             : sale.patient
             ? <EntityLink to={`/patients/${sale.patient_id}`}>
                 {sale.patient.first_name} {sale.patient.last_name}
               </EntityLink>
-            : <span className="muted">Walk in</span> },
+            : <span className="muted">Walk in</span>,
+          edit: sale && {
+            label: "Customer", kind: "select" as const,
+            current: sale.patient_id ? String(sale.patient_id) : "",
+            onOpen: loadPatients,
+            options: [
+              { value: "", label: "Walk in", hint: "Nobody attached" },
+              ...patients.map((x) => ({
+                value: String(x.id),
+                label: `${x.first_name} ${x.last_name}`,
+                hint: x.profile_number || undefined,
+              })),
+            ],
+            save: async (v: string) => {
+              const saved = await api.put<Sale>(
+                `/api/pos/sales/${sale.id}/customer`,
+                { patient_id: v === "" ? null : Number(v) });
+              setSale(saved);
+            },
+          } || undefined },
       ]}
       actions={
         <>

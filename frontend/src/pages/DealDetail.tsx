@@ -296,10 +296,27 @@ export default function DealDetail() {
                value: deal?.contact
                  ? `${deal.contact.first_name} ${deal.contact.last_name}` : "" }]
           : []),
+        // Who is chasing this. The roster is already loaded on this page for
+        // the full edit form, so naming an owner here costs nothing and saves
+        // the trip that form exists for.
         { label: "Owner",
           value: !deal ? ""
             : deal.owner?.full_name
-              ?? <span className="muted">Unassigned</span> },
+              ?? <span className="muted">Unassigned</span>,
+          edit: deal && {
+            label: "Owner", kind: "select" as const,
+            current: deal.owner?.id ? String(deal.owner.id) : "",
+            options: [
+              { value: "", label: "Unassigned",
+                hint: "Nobody is chasing it yet" },
+              ...staff.map((s) => ({ value: String(s.id), label: s.full_name })),
+            ],
+            save: async (v: string) => {
+              const saved = await api.put<Deal>(`/api/deals/${deal.id}`,
+                { ...deal, owner_id: v === "" ? null : Number(v) });
+              setDeal(saved);
+            },
+          } || undefined },
       ]}
     >
 

@@ -116,6 +116,62 @@ def unfreeze(branch_id: int, db: Session = Depends(get_db),
     return result
 
 
+@router.put("/branches/{branch_id}")
+def update_branch(branch_id: int, body: dict = Body(...),
+                  db: Session = Depends(get_db),
+                  user: User = Depends(require_role("admin", "manager"))):
+    """Correct a branch's own details, from the page that is showing them.
+
+    There was no way to change a branch's code or town at all. Not a hard way
+    — none: the only writes a branch had were freeze, unfreeze and a map pin,
+    so a shop opened with a typo in its code kept it, and that code is on every
+    transfer note and every report that groups by branch.
+
+    DELIBERATELY NOT A FULL REPLACE. The patient and product endpoints rewrite
+    every field they are given, which is fine for a record that has one form
+    behind it. A branch does not: `active`, `is_default` and the freeze state
+    are set by their own operations, which log who did it and why, and a body
+    that happened to carry a stale `active: true` would quietly reopen a shop
+    somebody closed. So only the fields named here move, and the rest are not
+    the business of this endpoint.
+    """
+    branch = db.get(Branch, branch_id)
+    if branch is None:
+        raise HTTPException(404, "That branch does not exist.")
+
+    #: What a person can correct about a branch, as against what is DECIDED
+    #: about it by an operation that leaves a trail.
+    MINE = ("code", "name", "registration_no", "phone", "email", "address",
+            "city", "responsible_pharmacist")
+    changed = {}
+    for field in MINE:
+        if field not in body:
+            continue
+        value = (body[field] or "").strip() if isinstance(body.get(field), str)             else body[field]
+        if field in ("code", "name") and not value:
+            raise HTTPException(
+                400, f"A branch cannot have an empty {field}. It is how every "
+                     f"transfer note and every report that groups by branch "
+                     f"names this shop.")
+        if getattr(branch, field) != value:
+            changed[field] = value
+            setattr(branch, field, value)
+
+    if changed:
+        # A branch's code appears on documents that have already been printed,
+        # so a change to it is worth being able to find later.
+        db.add(AuditLog(user_id=user.id, action="branch.update",
+                        entity_type="branch", entity_id=branch.id,
+                        detail=", ".join(f"{k} -> {v}" for k, v in changed.items())))
+        db.commit()
+        db.refresh(branch)
+    return {"id": branch.id, "code": branch.code, "name": branch.name,
+            "registration_no": branch.registration_no, "phone": branch.phone,
+            "email": branch.email, "address": branch.address,
+            "city": branch.city,
+            "responsible_pharmacist": branch.responsible_pharmacist}
+
+
 @router.put("/branches/{branch_id}/location")
 def set_location(branch_id: int, latitude: float = Body(...),
                  longitude: float = Body(...),

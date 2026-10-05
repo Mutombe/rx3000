@@ -166,9 +166,30 @@ export default function BranchDetail() {
         </>
       }
       meta={[
+        // A SHOP'S CODE COULD NOT BE CHANGED AT ALL. Not by a hard route — by
+        // none: a branch's only writes were freeze, unfreeze and a map pin, so
+        // a shop opened with a typo in its code kept it, and that code is on
+        // every transfer note and every report that groups by branch.
         ...(branch?.code
-          ? [{ label: "Code", value: branch.code, mono: true }] : []),
-        ...(branch?.city ? [{ label: "Town", value: branch.city }] : []),
+          ? [{ label: "Code", value: branch.code, mono: true,
+               edit: {
+                 label: "Branch code", current: branch.code,
+                 save: async (v: string) => {
+                   const saved = await api.put<Branch>(
+                     `/api/branches/${branch.id}`, { code: v });
+                   setBranch((b) => (b ? { ...b, ...saved } : b));
+                 },
+               } }] : []),
+        ...(branch?.city
+          ? [{ label: "Town", value: branch.city,
+               edit: {
+                 label: "Town", current: branch.city,
+                 save: async (v: string) => {
+                   const saved = await api.put<Branch>(
+                     `/api/branches/${branch.id}`, { city: v });
+                   setBranch((b) => (b ? { ...b, ...saved } : b));
+                 },
+               } }] : []),
       ]}
       actions={
         <Link className="btn secondary" to={`/branches/${id}/performance`}>

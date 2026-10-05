@@ -47,8 +47,12 @@ export interface Editable {
   options?: Option[];
   /** For `terms` — "allergy", "condition". */
   vocabulary?: string;
-  /** Keep it. Throwing reports a failure; the old value stays on screen. */
-  save: (value: string) => Promise<void>;
+  /** Keep it. Throwing reports a failure; the old value stays on screen.
+   *
+   *  Left out where `refuse` is given: a fact that cannot be changed has no
+   *  save, and requiring one meant six pages carrying a function written only
+   *  to satisfy a type and guaranteed never to run. */
+  save?: (value: string) => Promise<void>;
   /** Called the moment somebody starts editing, before the control is shown.
    *
    *  For the lists that back a choice. A scheme list, a prescriber list, a
@@ -91,6 +95,7 @@ export default function JitValue({ edit, children, mono }: {
   async function keep(value: string) {
     setOpen(false);
     if (value === edit!.current) return;
+    if (!edit!.save) return;
     setSaving(true);
     try {
       await edit!.save(value);

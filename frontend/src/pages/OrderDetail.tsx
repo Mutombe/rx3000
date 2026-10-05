@@ -153,8 +153,22 @@ export default function OrderDetail() {
                 {order.supplier.name}
               </EntityLink>
             : <span className="muted">None recorded</span> },
-        { label: "Raised", value: order ? fmtDateTime(order.created_at) : "" },
-        { label: "Lines", value: order ? order.items.length : "" },
+        // Both are findings about the order rather than details of it: when
+        // it was raised is a record of an event, and the number of lines is
+        // counted from the lines. Editing either would mean the header and
+        // the order disagreeing.
+        { label: "Raised", value: order ? fmtDateTime(order.created_at) : "",
+          edit: order && {
+            label: "Raised", current: order.created_at,
+            refuse: "This is when the order was raised. It is a record of "
+                    + "something that happened rather than a detail about it.",
+          } || undefined },
+        { label: "Lines", value: order ? order.items.length : "",
+          edit: order && {
+            label: "Lines", current: String(order.items.length),
+            refuse: "This counts the lines on the order. Add or remove a line "
+                    + "below and it follows.",
+          } || undefined },
       ]}
       actions={
         <Link to="/rfqs" className="btn secondary">Quotes</Link>

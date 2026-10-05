@@ -79,8 +79,29 @@ export default function JournalDetail() {
       title={<span className="mono">{entry.reference}</span>}
       subtitle={entry.description}
       meta={[
-        { label: "Entry date", value: fmtDate(entry.entry_date) },
-        { label: "Period", value: entry.period_code, mono: true },
+        // A POSTED ENTRY IS NOT EDITED. It is reversed, which is what the
+        // button in the corner does, and that is not a limitation of this
+        // screen — it is the whole of double entry: an entry that can be
+        // changed after posting is a ledger that cannot be relied on, and
+        // every period close and every audit downstream assumes it cannot.
+        //
+        // Said out loud rather than left as a value that looks like all the
+        // others and refuses when you reach for it.
+        { label: "Entry date", value: fmtDate(entry.entry_date),
+          edit: {
+            label: "Entry date", current: entry.entry_date,
+            refuse: entry.status === "posted"
+              ? "This entry is posted. A posted entry is reversed rather than "
+                + "changed, which is what the Reverse button does."
+              : "The date an entry falls on is set when it is drafted, from "
+                + "the journal it belongs to.",
+          } },
+        { label: "Period", value: entry.period_code, mono: true,
+          edit: {
+            label: "Period", current: entry.period_code,
+            refuse: "The period follows the entry date, so that every entry "
+                    + "dated in a month lands in that month's accounts.",
+          } },
         { label: "Standing",
           value: entry.status === "posted"
             ? <span className="badge ok">posted</span>
