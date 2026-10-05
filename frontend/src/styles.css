@@ -10604,8 +10604,56 @@ button.fin-ack { cursor: pointer; }
 /* And the field itself answers in its family's colour when the cursor is in
    it, so the whole band says which of the three you are working in without
    anybody reading a label. */
-.lane-field:focus-within:has(.tone-person) { border-color: var(--e-person-line); }
-.lane-field:focus-within:has(.tone-medicine) { border-color: var(--e-medicine-line); }
+/* EVERY FIELD IN THE LANE WEARS ITS SUBJECT, AT REST AND NOT ONLY FOCUSED.
+   The mark went grey until somebody put a cursor in the field, which is the
+   wrong way round: the colour is there to be SCANNED, and a dispenser glancing
+   at the lane to see which box to aim at is not focused in any of them yet.
+   Three marks, three colours, visible from across the counter. */
+.lane-field > .lane-icon.tone-person   { color: var(--e-person); }
+.lane-field > .lane-icon.tone-medicine { color: var(--e-medicine); }
+.lane-field > .lane-icon.tone-money    { color: var(--e-money); }
+
+/* AND THE FIELD ANSWERS IN THE SAME COLOUR WHEN THE CURSOR IS IN IT.
+   This was written against `.lane-field`, which has no border of its own — the
+   border is on the input inside it — so it set a colour on a rule 0px wide and
+   nothing ever showed. Measured in a browser, not read: border-color came back
+   as the family's navy with border-width 0. It goes on the input, with enough
+   classes to beat the global `input:focus { border-color: var(--accent) }`,
+   and with the soft ring the rest of the product uses for focus so the field
+   says which lane you are in without a label and without moving anything. */
+.disp-dense .lane-field:focus-within:has(.tone-person) > input {
+  border-color: var(--e-person);
+  box-shadow: 0 0 0 3px var(--e-person-soft);
+}
+.disp-dense .lane-field:focus-within:has(.tone-medicine) > input {
+  border-color: var(--e-medicine);
+  box-shadow: 0 0 0 3px var(--e-medicine-soft);
+}
+.disp-dense .lane-field:focus-within:has(.tone-money) > input {
+  border-color: var(--e-money);
+  box-shadow: 0 0 0 3px var(--e-money-soft);
+}
+
+/* A PICKED PATIENT OR PRESCRIBER KEEPS THE COLOUR THE SEARCH HAD.
+   The box that replaces the search is the same subject; losing the colour at
+   the moment the choice is made is losing it at the moment it is worth
+   remembering. The left edge only, because the box is already bordered and a
+   second full border in a strong colour is a box shouting. */
+.disp-dense .lane-field.is-picked:has(.tone-person)   { border-left: 2px solid var(--e-person); }
+.disp-dense .lane-field.is-picked:has(.tone-medicine) { border-left: 2px solid var(--e-medicine); }
+.disp-dense .lane-field.is-picked:has(.tone-money)    { border-left: 2px solid var(--e-money); }
+
+/* AND THE BASKET, WHICH IS A TABLE OF MEDICINES.
+   The first attempt put a medicine edge on every row. Measured, it was 0px
+   wide: in the dense dispensary `.disp-dense .rx-item` sets `border: 0` and
+   separates rows with a hairline instead, so the rows are not boxes and an
+   edge per row would have been stripes even if it had won.
+   The right answer was already in the product. A medicine ANYWHERE else in
+   this system is an `entity-link tone-medicine` and reads raspberry — in the
+   repeats table, on a claim, in the stock list. So the name in the basket
+   wears the same class, and the table says what it is a table of in the same
+   word the rest of the product uses. Nothing new to learn. */
+.disp-dense .rx-item-name.tone-medicine { color: var(--e-medicine); }
 
 /* A picked patient or prescriber sits in a box the size of the search it
    replaced, with the way to change it in the same icon slot. */

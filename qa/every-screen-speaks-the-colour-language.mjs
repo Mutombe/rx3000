@@ -133,6 +133,40 @@ async function faults() {
              + "one kind of thing, and a colour there is a fifth meaning");
   }
 
+  // THE DISPENSARY'S OWN FIELDS, which is where the colour earns its keep:
+  // four boxes side by side, and the mark on each says which is which before
+  // anybody reads a label. The classes are checked rather than the colours;
+  // the colours are measured in a browser, because a rule that sets a colour
+  // on a border 0px wide passes every source check there is and shows nothing.
+  const disp = readSource(join(SRC, "pages", "Dispense.tsx"));
+  const lanes = [
+    ["UserCircle", "tone-person", "the patient"],
+    ["Stethoscope", "tone-person", "the prescriber"],
+    ["Pill", "tone-medicine", "the medicine"],
+    ["ShieldCheck", "tone-money", "the medical aid, which is a funder"],
+  ];
+  for (const [mark, want, what] of lanes) {
+    const re = new RegExp("<" + mark + " className=.lane-icon([^\"]*).");
+    const m = disp.match(re);
+    if (!m) {
+      bad.push(`the lane's mark for ${what} (${mark}) is gone, so that field `
+               + `no longer says what it holds`);
+    } else if (!m[1].includes(want)) {
+      bad.push(`the lane's mark for ${what} does not wear ${want}, so the one `
+               + `place in this product where four subjects sit side by side `
+               + `shows them all in the same grey`);
+    }
+  }
+
+  // And the basket is a table of medicines, in the same class a medicine link
+  // wears everywhere else, so there is nothing new to learn.
+  if (!disp.includes("rx-item-name tone-medicine")) {
+
+    bad.push("the names in the dispensing basket no longer wear tone-medicine, "
+             + "so the one table whose every row IS a medicine is the only "
+             + "place in the product where a medicine reads grey");
+  }
+
   // The head has to actually wear it.
   const head = readSource(join(SRC, "components", "PageHead.tsx"));
   if (!/pathTone\(/.test(head)) {

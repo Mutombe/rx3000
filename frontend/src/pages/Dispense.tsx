@@ -3900,7 +3900,7 @@ export default function Dispense() {
                       )}
                     </span>
                   </button>
-                  <ShieldCheck className="lane-icon" size={15}
+                  <ShieldCheck className="lane-icon tone-money" size={15}
                                weight={patient.medical_aid ? "fill" : "regular"}
                                aria-hidden="true" />
                 </div>
@@ -4505,7 +4505,7 @@ export default function Dispense() {
                          }}>
                       {/* Double-click to edit in place; hover to read what the
                           column cuts off. The line editor is still the pencil. */}
-                      <span className={`rx-item-name${editingCell(it, "medicine") ? " is-editing" : ""}`}
+                      <span className={`rx-item-name tone-medicine${editingCell(it, "medicine") ? " is-editing" : ""}`}
                             onDoubleClick={() => startCellEdit(it, idx, "medicine")}
                             onMouseEnter={(e) => showTip(e, lineName(it.product), true)}
                             onMouseLeave={() => setTip(null)}>
@@ -4717,7 +4717,7 @@ ${d.action}`}
               {newLine && (
                 <div className="rx-item rx-item-new">
                   <div className="rx-item-head">
-                    <span className="rx-item-name is-editing">
+                    <span className="rx-item-name tone-medicine is-editing">
                       <CellMedicineSearch
                         adding
                         route=""
@@ -4747,7 +4747,7 @@ ${d.action}`}
                 <div key={`waiting-${i}`} className="rx-item rx-item-waiting"
                      aria-hidden="true">
                   <div className="rx-item-head">
-                    <span className="rx-item-name">
+                    <span className="rx-item-name tone-medicine">
                       {i === 0 && items.length === 0 && !newLine && (
                         <em className="rx-item-hint">Double-click here to start, or press F3</em>
                       )}
