@@ -47,6 +47,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 APP = ROOT / "mobile" / "apps" / "rx5000"
 PLUGIN = APP / "plugins" / "only-the-chips-phones-have.js"
+#: The other one the build cannot do without. A crash inside Android Lint,
+#: analysing a dependency's Java, stopped the APK existing at all; this turns
+#: that gate off and gives the JVM the metaspace lint needs.
+LINT = APP / "plugins" / "lint-does-not-decide-whether-this-ships.js"
 CONFIG = APP / "app.config.ts"
 
 #: The processors a phone in this market actually has. Both, deliberately.
@@ -87,6 +91,30 @@ def the_build() -> list[str]:
         bad.append("the plugin no longer sets reactNativeArchitectures, which "
                    "is what decides WHAT IS BUILT: 59 MB of native code "
                    "compiled and then thrown away")
+
+    # ---- and the one that keeps lint from stopping the build ------------
+    if not LINT.exists():
+        bad.append(f"{LINT.name} is gone. A crash inside Android Lint, "
+                   f"analysing react-native-svg, stopped the APK being built "
+                   f"at all; without this the build fails on a library's "
+                   f"warnings")
+    else:
+        lint = LINT.read_text(encoding="utf-8")
+        if LINT.name not in CONFIG.read_text(encoding="utf-8"):
+            bad.append(f"{LINT.name} exists but app.config.ts does not list "
+                       f"it, so it never runs")
+        if "MaxMetaspaceSize" not in lint:
+            bad.append("the lint plugin no longer raises MaxMetaspaceSize. "
+                       "That is the exhaustion that actually failed, and it "
+                       "is not the heap: raising -Xmx does not help it")
+        if "checkReleaseBuilds" not in lint:
+            bad.append("the lint plugin no longer turns off release lint, so "
+                       "a warning in a dependency can again decide whether "
+                       "this app can be built")
+        if "allprojects" not in lint and "subprojects" not in lint:
+            bad.append("the lint plugin only reaches the app's own module. "
+                       "The task that failed belongs to react-native-svg, so "
+                       "that was the obvious fix and it changes nothing")
     return bad
 
 
