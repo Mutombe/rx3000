@@ -1530,14 +1530,26 @@ export default function POS() {
               the middle of an empty box. It scrolls inside itself, so a trolley
               of forty items never pushes the total off the screen. */}
           <div className="card sec till-basket">
-            <div className="till-row till-row-head" aria-hidden="true">
-              <span>Item</span>
-              <span className="num">Qty</span>
-              <span className="num">Price</span>
-              <span className="num">Total</span>
-              <span />
-            </div>
+            {/* THE HEAD LIVES INSIDE THE SCROLLER, WITH THE ROWS IT LABELS.
+                It used to be a sibling of the list, and the two then measured
+                themselves against different widths: the moment the basket had
+                enough in it to scroll, the list lost fifteen pixels to the
+                scrollbar and the head did not. Every column after the first
+                slid left under a head that had not moved — which is why this
+                looked right on an empty till and went wrong the instant a
+                cashier scanned something.
+                Inside, there is one width and one scrollbar for both. It also
+                makes `position: sticky` mean something: outside the scroller
+                there was nothing for the head to stick to, so the rule was
+                inert and the head simply sat where it was put. */}
             <div className="till-lines">
+              <div className="till-row till-row-head" aria-hidden="true">
+                <span>Item</span>
+                <span className="num">Qty</span>
+                <span className="num">Price</span>
+                <span className="num">Total</span>
+                <span />
+              </div>
               {cart.map((l) => (
                 <div key={l.product.id} className="till-row">
                   <span className="till-name">
