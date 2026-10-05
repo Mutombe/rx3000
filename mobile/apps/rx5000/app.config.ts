@@ -54,6 +54,10 @@ const config: ExpoConfig = {
   },
   ios: { bundleIdentifier: "zw.co.rx5000.patient", supportsTablet: false },
   plugins: [
+    // Drops the Intel builds of the native runtime, which no phone has and
+    // which were 43% of a 138 MB download that kept truncating on a mobile
+    // connection. The file says what was measured.
+    "./plugins/only-the-chips-phones-have.js",
     // The splash moved out of a top-level `splash` key in SDK 57 and into
     // this plugin. Same picture, same ground; it is configured here now.
     [
