@@ -26,6 +26,9 @@
  *  fifty. Given as a `count`, it sits against the title as a chip.
  */
 import { ReactNode } from "react";
+import { useLocation } from "react-router-dom";
+
+import { pathTone } from "../entityTone";
 
 export default function PageHead({
   title, sub, count, eyebrow, bring, take, also, primary,
@@ -92,8 +95,18 @@ export default function PageHead({
    * escape hatch. */
 }) {
   const slots = [bring, take, also, primary].filter(Boolean);
+  /* THE PAGE WEARS ITS SUBJECT'S COLOUR, AND IT IS THE SAME COLOUR THE
+     SIDEBAR ENTRY HAD.
+     Both come from `entityTone`, keyed on the route, so the mark somebody just
+     clicked and the heading they land on cannot disagree — which is the whole
+     point of a colour language and is exactly what sixty-one hand-rolled page
+     heads could never promise. A screen with no single subject, like the
+     dashboard, resolves to nothing and stays grey, which is the honest answer
+     rather than a fifth meaning. */
+  const tone = pathTone(useLocation().pathname);
+
   return (
-    <header className="page-head">
+    <header className={`page-head ${tone}`.trim()}>
       <div className="page-head-said">
         {eyebrow ? <div className="page-eyebrow">{eyebrow}</div> : null}
         <h1>

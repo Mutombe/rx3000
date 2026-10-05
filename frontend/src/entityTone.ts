@@ -43,7 +43,7 @@
  *  one, because this is the kind of thing that is only wrong on somebody
  *  else's monitor.
  */
-import type { EntityKind } from "./entityRoutes";
+import { ENTITY_ROUTES, type EntityKind, type Id } from "./entityRoutes";
 
 export type Family = "person" | "script" | "medicine" | "money";
 
@@ -203,6 +203,28 @@ export const ROUTE_FAMILY: Record<string, Family> = {
   // the delivery round, which is the waybill, which is money.
   "/suppliers": "medicine", "/rfqs": "medicine",
   "/dispensary/operations": "money",
+
+  // ELEVEN SCREENS THE LANGUAGE HAD NOT REACHED. They are routed, they have a
+  // page head, and every one of them had a subject: it had simply never been
+  // written down, so they opened grey after a coloured sidebar mark.
+  //
+  // The stock axis. A bin is where a medicine sits, a movement is a medicine
+  // going somewhere, a return is one going back, a stock take is counting
+  // them, and the scanner exists to read one off a shelf.
+  "/bins": "medicine", "/movements": "medicine", "/returns": "medicine",
+  "/stock-takes": "medicine", "/scanner": "medicine",
+
+  // The money axis. An authorisation is a funder's promise with a balance on
+  // it — the model's own note calls it "a promise with an expiry date and a
+  // balance" — and a held claim and the claiming calendar are both about when
+  // a funder pays.
+  "/authorisations": "money", "/claims-held": "money",
+  "/claiming-calendar": "money",
+
+  // The person axis. `person` means "who it is for, or who did it", and an
+  // audit entry is the second of those exactly: the question it answers is
+  // always "who voided this sale". A profile is the first.
+  "/audit": "person", "/profile": "person",
 };
 
 /** The class for a named record type, or nothing where it has no single
@@ -214,5 +236,66 @@ export function labelTone(label: string | undefined): string {
 
 export function routeTone(to: string | undefined): string {
   const f = to ? ROUTE_FAMILY[to] : undefined;
+  return f ? `tone-${f}` : "";
+}
+
+/**
+ * The family for ANY path in the product, not only the ones in the sidebar.
+ *
+ * WHY THE SIDEBAR'S MAP IS NOT ENOUGH
+ *
+ * `ROUTE_FAMILY` holds the nineteen destinations the sidebar offers. The
+ * product has fifty-six list pages and eighty record pages, and a screen you
+ * reached by clicking a row has exactly as much right to its colour as one you
+ * reached from the sidebar — more, arguably, because by then you have stopped
+ * looking at the sidebar.
+ *
+ * So: the exact route if it is one the sidebar knows; otherwise the longest
+ * route it does know that this path sits under, which is how `/patients/12`
+ * and `/patients/12/history` come out person without either being listed; and
+ * otherwise the record type whose own route this is, taken from ENTITY_ROUTES
+ * so the two maps cannot disagree.
+ *
+ * Nothing, for a screen with no single subject. A dashboard is about the shop
+ * rather than about one kind of thing, and colouring it would be inventing a
+ * meaning rather than carrying one.
+ */
+export function familyForPath(path: string | undefined): Family | undefined {
+  if (!path) return undefined;
+  const clean = path.split("?")[0].replace(/\/+$/, "") || "/";
+
+  const exact = ROUTE_FAMILY[clean];
+  if (exact) return exact;
+
+  // The longest sidebar route this path sits under. Longest, so `/compliance`
+  // does not answer for `/compliance/documents` when both are listed.
+  let best: { at: string; family: Family } | undefined;
+  for (const [at, family] of Object.entries(ROUTE_FAMILY)) {
+    if (clean === at || clean.startsWith(at + "/")) {
+      if (!best || at.length > best.at.length) best = { at, family };
+    }
+  }
+  if (best) return best.family;
+
+  // A record's own route. `ENTITY_ROUTES.patient(1)` is "/patients/1", so the
+  // part before the id is the prefix to match on, and the kind it came from
+  // already has a family.
+  let fromRecord: { at: string; family: Family } | undefined;
+  for (const [kind, to] of Object.entries(ENTITY_ROUTES)) {
+    const sample = (to as (id: Id) => string)(1);
+    const prefix = sample.slice(0, sample.lastIndexOf("/"));
+    if (!prefix) continue;
+    if (clean === prefix || clean.startsWith(prefix + "/")) {
+      if (!fromRecord || prefix.length > fromRecord.at.length) {
+        fromRecord = { at: prefix, family: FAMILY[kind as EntityKind] };
+      }
+    }
+  }
+  return fromRecord?.family;
+}
+
+/** The class for any path, for a page that wants to wear its own subject. */
+export function pathTone(path: string | undefined): string {
+  const f = familyForPath(path);
   return f ? `tone-${f}` : "";
 }

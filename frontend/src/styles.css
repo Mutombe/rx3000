@@ -640,6 +640,45 @@ a:hover { opacity: 0.75; }
   margin-bottom: var(--s6); gap: var(--s4); flex-wrap: wrap;
   padding-bottom: var(--s5); border-bottom: 1px solid var(--line);
 }
+/* WHAT THIS PAGE IS ABOUT, SAID IN THE COLOUR IT IS ALWAYS SAID IN.
+ *
+ * The rule under the head takes the subject's hue instead of the plain line,
+ * and the count chip takes its tint. Two small things on purpose: the
+ * stylesheet's own instruction is that the tint is the faintest thing and only
+ * a small heading carries the hue at full strength, and a page title in
+ * raspberry would be a product shouting its own filing system at somebody
+ * trying to work.
+ *
+ * It is enough. The sidebar mark that opened the page was this colour, the
+ * links in the table below it are this colour, and now the line between them
+ * is too, so the association is made three times on one screen without a word
+ * being spent on it. */
+.page-head.tone-person   { border-bottom-color: var(--e-person-line); }
+.page-head.tone-script   { border-bottom-color: var(--e-script-line); }
+.page-head.tone-medicine { border-bottom-color: var(--e-medicine-line); }
+.page-head.tone-money    { border-bottom-color: var(--e-money-line); }
+
+.page-head.tone-person   > .page-head-said > .page-eyebrow { color: var(--e-person); }
+.page-head.tone-script   > .page-head-said > .page-eyebrow { color: var(--e-script); }
+.page-head.tone-medicine > .page-head-said > .page-eyebrow { color: var(--e-medicine); }
+.page-head.tone-money    > .page-head-said > .page-eyebrow { color: var(--e-money); }
+
+.page-head.tone-person   .page-count {
+  background: var(--e-person-soft); border-color: var(--e-person-line);
+  color: var(--e-person);
+}
+.page-head.tone-script   .page-count {
+  background: var(--e-script-soft); border-color: var(--e-script-line);
+  color: var(--e-script);
+}
+.page-head.tone-medicine .page-count {
+  background: var(--e-medicine-soft); border-color: var(--e-medicine-line);
+  color: var(--e-medicine);
+}
+.page-head.tone-money    .page-count {
+  background: var(--e-money-soft); border-color: var(--e-money-line);
+  color: var(--e-money);
+}
 .page-head .sub { color: var(--ink-soft); margin-top: var(--s1); font-size: var(--t-base); }
 /* The half of the head that says what the page is. Its own box so the title
    and subtitle stay together when the actions wrap beneath them on a narrow

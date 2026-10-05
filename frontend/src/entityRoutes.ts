@@ -48,7 +48,7 @@ export const ENTITY_ROUTES = {
   supplier: (id: Id) => `/suppliers/${id}`,
 } as const;
 
-type Id = string | number;
+export type Id = string | number;
 export type EntityKind = keyof typeof ENTITY_ROUTES;
 
 export function entityHref(kind: EntityKind, id: Id): string {
