@@ -60,7 +60,16 @@ PAIRS = (
     ("stop", "page", 3.0, "something refused"),
     ("go", "page", 3.0, "something done"),
     ("faint", "page", 3.0, "a field label"),
+    # The logo's red is decoration, never text, so it is held to the graphic
+    # floor. It still has to be VISIBLE on the page it is drawn on, or the
+    # brand is being stated to nobody.
+    ("brand", "page", 3.0, "the brand rule beside a heading"),
+    ("brand", "tint", 3.0, "the brand rule on a tinted card"),
 )
+
+#: The two reds do different jobs and must stay far enough apart to tell at a
+#: glance. See theme.ts: `brand` is decoration, `stop` is state.
+REDS_APART = 1.6
 
 
 def read_palettes() -> dict[str, dict[str, str]]:
@@ -114,6 +123,17 @@ def the_palette() -> list[str]:
                     f"{scheme}: {what} is {palette[fg]} on {palette[bg]}, "
                     f"contrast {ratio:.2f} against a floor of {floor}. "
                     f"That is text somebody cannot read")
+
+        # THE TWO REDS. One is the logo and one means stop. If they converge,
+        # a decorative rule starts reading as a warning, which is the whole
+        # risk taken on when the brand red was let into the palette.
+        if "brand" in palette and "stop" in palette:
+            apart = contrast(palette["brand"], palette["stop"])
+            if apart < REDS_APART:
+                bad.append(
+                    f"{scheme}: the brand red {palette['brand']} and the stop "
+                    f"red {palette['stop']} are only {apart:.2f} apart. A "
+                    f"decorative rule will read as a warning")
     return bad
 
 

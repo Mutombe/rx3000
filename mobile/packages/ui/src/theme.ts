@@ -23,13 +23,27 @@
  * a colour that sits on top of something are different jobs, and one token
  * cannot do both across two schemes.
  *
- * THE RED IN THE LOGO IS NOT HERE, AND THAT IS DELIBERATE
+ * THE RED IN THE LOGO IS HERE NOW, AND IT IS NOT THE RED THAT MEANS STOP
  *
- * The mark is navy and red. Red in this product means stop: an expired batch,
- * a refused claim, a schedule 5 badge. A brand red on a heading would be the
- * one place the colour language contradicts itself, so the logo carries the
- * red and the interface does not. Same rule as the printed documents, said in
- * the same words, so the two cannot drift.
+ * It was kept out, on the argument that red in this product means stop: an
+ * expired batch, a refused claim, a schedule 5 badge. That argument was about
+ * TEXT AND STATE, and it was applied to the whole colour, which left the app
+ * entirely navy and looking like somebody else's product. The mark is navy
+ * AND red; half a mark is not the brand.
+ *
+ * So both are here, and they are kept apart by JOB rather than by hue:
+ *
+ *   `brand` (#ed3d30, sampled from the artwork) is DECORATION. A rule beside
+ *   a heading, the rail under the bar, a rating. It is never the only thing
+ *   saying something, so it cannot be misread as an alarm: nothing anywhere
+ *   is in trouble because a 3pt rule is red.
+ *
+ *   `stop` (#9e3226) is STATE, and it is a darker, browner red that never
+ *   appears without an icon and a sentence beside it. A person reads the
+ *   words; the colour only has to agree with them.
+ *
+ * The two are far enough apart to tell at a glance and are never adjacent,
+ * which is checked: see qa/a-filled-control-can-be-read.py.
  *
  * THE TYPEFACE
  *
@@ -65,7 +79,9 @@ const ink = {
    *  there is one place the brand's navy lives. */
   bar: "#032153",
   onBar: "#ffffff",
-  /** State, kept outside the brand palette on purpose. See the note above. */
+  /** The logo's red, sampled from the artwork. DECORATION ONLY: see above. */
+  brand: "#ed3d30",
+  /** State, and a different red on purpose. See the note above. */
   stop: "#9e3226",
   go: "#1f6b4f",
 } as const;
@@ -90,7 +106,18 @@ const night = {
   // dark room and in sunlight both.
   bar: "#032153",
   onBar: "#ffffff",
-  stop: "#e0806f",
+  // THE SAME RED, UNCHANGED. A brand's red is not a theme setting: #ed3d30
+  // is 4.77 against this page, which clears the graphic floor comfortably, so
+  // there is nothing to fix and lifting it would have made the mark on the
+  // phone a different red from the mark on the paper.
+  //
+  // It was lifted to #ff6a5c first, and the guard caught what that did: it
+  // landed on top of the stop red, 1.00 apart, two corals nobody could tell
+  // apart. So the STOP red moved instead, which is the one with no identity
+  // to protect, and it is now a paler pink that reads as text rather than as
+  // a mark.
+  brand: "#ed3d30",
+  stop: "#ef9a8a",
   go: "#6fc39d",
 } as const;
 

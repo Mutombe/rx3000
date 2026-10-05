@@ -106,6 +106,15 @@ export function Page({
         everywhere, which put black icons on the navy header.
       */}
       <StatusBar style={headered ? "light" : "auto"} />
+      {/*
+        THE RAIL. The navigation bar is the wordmark's navy and the lockup
+        puts red against it, so every screen under a bar gets the same hairline
+        the logo does. It is two points of the screen and it is the difference
+        between a navy app and this one.
+      */}
+      {headered ? (
+        <View style={{ height: 3, backgroundColor: c.brand }} />
+      ) : null}
       <SafeAreaView
         style={{ flex: 1, backgroundColor: c.page }}
         // A screen with a header must NOT take the top inset as well: the
@@ -147,12 +156,31 @@ export function Title({ children }: { children: React.ReactNode }) {
   return <Text style={[type.title, { color: c.ink }]}>{children}</Text>;
 }
 
+/**
+ * A section heading, with the brand's own rule beside it.
+ *
+ * THE RULE IS THE BRAND, SAID ON EVERY SCREEN. The mark is navy and red; the
+ * app was all navy and read as somebody else's product. A 3pt red rule before
+ * a heading is the lockup's own device, costs no room, and cannot be mistaken
+ * for a warning because it carries no words and never stands alone.
+ */
 export function Section({ children }: { children: React.ReactNode }) {
   const c = useColours();
   return (
-    <Text style={[type.section, { color: c.navy, letterSpacing: 0.4 }]}>
-      {children}
-    </Text>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: space.snug }}>
+      <View
+        style={{
+          width: 3,
+          alignSelf: "stretch",
+          minHeight: 14,
+          borderRadius: 2,
+          backgroundColor: c.brand,
+        }}
+      />
+      <Text style={[type.section, { color: c.navy, letterSpacing: 0.4 }]}>
+        {children}
+      </Text>
+    </View>
   );
 }
 
@@ -488,7 +516,11 @@ export function Stars({
             justifyContent: "center",
           }}
         >
-          <Text style={{ fontSize: 28, color: n <= value ? c.navy : c.rule }}>
+          {/* The brand's red, because a rating is the one warm thing a
+              person is asked for here and navy stars read as a form. It is
+              decoration by the palette's own rule: nothing is wrong because a
+              star is red. */}
+          <Text style={{ fontSize: 28, color: n <= value ? c.brand : c.rule }}>
             {"★"}
           </Text>
         </Pressable>
