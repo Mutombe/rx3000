@@ -48,10 +48,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 APP = ROOT / "mobile" / "apps" / "rx5000"
 PLUGIN = APP / "plugins" / "only-the-chips-phones-have.js"
-#: The other one the build cannot do without. A crash inside Android Lint,
-#: analysing a dependency's Java, stopped the APK existing at all; this turns
-#: that gate off and gives the JVM the metaspace lint needs.
-LINT = APP / "plugins" / "lint-does-not-decide-whether-this-ships.js"
+#: The other one the build cannot do without. Android Lint ran out of
+#: Metaspace analysing a dependency's Java and took the whole build with it;
+#: this gives the JVM the class metadata space lint needs.
+LINT = APP / "plugins" / "lint-needs-more-room-than-the-default.js"
 CONFIG = APP / "app.config.ts"
 
 #: The processors a phone in this market actually has. Both, deliberately.
@@ -117,26 +117,15 @@ def the_build() -> list[str]:
         if "MaxMetaspaceSize" not in lint:
             bad.append("the lint plugin no longer raises MaxMetaspaceSize. "
                        "That is the exhaustion that actually failed, and it "
-                       "is not the heap: raising -Xmx does not help it")
-        if "checkReleaseBuilds" not in lint:
-            bad.append("the lint plugin no longer turns off release lint, so "
-                       "a warning in a dependency can again decide whether "
-                       "this app can be built")
-        if "subprojects" not in lint:
-            bad.append("the lint plugin only reaches the app's own module. "
-                       "The task that failed belongs to react-native-svg, so "
-                       "that was the obvious fix and it changes nothing")
-        if "allprojects" in lint:
-            bad.append("the lint plugin is back on `allprojects`, which "
-                       "includes the ROOT project. A block appended to the "
-                       "root build.gradle runs after the root is evaluated, "
-                       "and registering an afterEvaluate callback then is an "
-                       "error that fails the build outright")
-        if "afterEvaluate" in lint:
-            bad.append("the lint plugin is registering an afterEvaluate "
-                       "callback again. `plugins.withId` fires during the "
-                       "subproject's own evaluation and has no ordering to "
-                       "get wrong; afterEvaluate broke the build once")
+                       "is not the heap: raising -Xmx does nothing for it")
+        if "afterEvaluate" in lint or "allprojects" in lint:
+            bad.append("the lint plugin is editing build.gradle again. Two "
+                       "ways of turning release lint off were tried and both "
+                       "broke the build: allprojects hit 'cannot run "
+                       "afterEvaluate when the project is already evaluated', "
+                       "and plugins.withId hit 'it is too late to set "
+                       "checkReleaseBuilds'. The error said Metaspace; this "
+                       "answers Metaspace")
     return bad
 
 

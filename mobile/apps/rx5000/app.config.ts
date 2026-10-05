@@ -58,10 +58,9 @@ const config: ExpoConfig = {
     // which were 43% of a 138 MB download that kept truncating on a mobile
     // connection. The file says what was measured.
     "./plugins/only-the-chips-phones-have.js",
-    // A crash inside Android Lint, analysing react-native-svg's Java, stopped
-    // the APK being built at all. Lint is not a gate on whether a build
-    // exists, and the JVM's metaspace default is too small to run it.
-    "./plugins/lint-does-not-decide-whether-this-ships.js",
+    // Android Lint ran out of Metaspace analysing react-native-svg and took
+    // the whole build with it. 512m is the template's default; this is 2048m.
+    "./plugins/lint-needs-more-room-than-the-default.js",
     // The splash moved out of a top-level `splash` key in SDK 57 and into
     // this plugin. Same picture, same ground; it is configured here now.
     [
