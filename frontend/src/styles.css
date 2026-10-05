@@ -9154,28 +9154,22 @@ table.dt.sub th { font-size: var(--t-xs); }
    begin on the same line as every other input on the screen — the search used
    to have no label at all and started 170px further left than the prescriber
    directly beneath it. */
-/* THE LANE FILLS THE WIDTH, AND SHARES IT OUT AMONG WHATEVER IS ON IT.
+/* THE MEASURE IS NOT DECIDED HERE, and saying it twice is what cost the time.
  *
- * It declared TWO columns and the rules below place children in one, two,
- * three and four. Columns three and four were therefore IMPLICIT, and an
- * implicit column is sized to its content: the three search fields huddled
- * against the left edge with a third of the band empty beside them, which is
- * what the arrow in the screenshot was pointing at.
+ * Six rules in this file set `grid-template-columns` on this band. The one
+ * that wins is `.disp-dense .card.sec-patient` near the end: it carries a
+ * third class, so it outranks every `.disp-dense .sec-patient` however far
+ * down the file they sit. Changing the figure here does nothing at all, which
+ * an earlier comment at the fifth of them already warns about and which
+ * happened again anyway.
  *
- * Three equal columns, so patient, prescriber and medicine each take a third
- * of the measure. The medical aid field only exists once a patient is chosen —
- * a scheme belongs to a person — so the band asks whether it is there and
- * moves to four equal columns when it is. The three fields narrow to make room
- * rather than the fourth being squeezed in beside them.
- */
+ * So this sets the band up as a grid and leaves the measure to the rule that
+ * decides it. qa/a-lane-has-a-column-for-each-field.py now says which one that
+ * is, rather than leaving it to be rediscovered. */
 .disp-dense .sec-patient {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
   column-gap: var(--s5);
   align-items: start;
-}
-.disp-dense .sec-patient:has(> .disp-aid) {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .disp-dense .sec-patient > h3 { grid-column: 1 / -1; }
 /* The search and everything it can open — the results, the "nobody matches"
@@ -11070,7 +11064,28 @@ button.fin-ack { cursor: pointer; }
 .fin-grid.is-three { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr); }
 .fin-grid.is-three > .fin-compliance { padding-left: var(--s5); border-left: 1px solid var(--line); }
 .fin-side .finish-sec + .finish-sec { margin-top: 0; }
-.disp-finish .fin-panel.is-form { max-height: 19rem; overflow-y: auto; }
+/* THE PANEL TAKES THE ROOM THAT IS THERE, RATHER THAN A FIGURE.
+ *
+ * 19rem was a guess, and in a dialog 42rem tall it meant the scheme's column
+ * scrolled inside itself — clipping the sentence that explains what typing a
+ * code does — while a hand's breadth of empty white sat underneath it. Two
+ * scrollbars on one dialog, one of them unnecessary.
+ *
+ * The grid above is `align-items: start`, so its columns were only ever as
+ * tall as what was in them. Stretched, each column is the dialog's height, and
+ * the panel simply fills what it is given: it scrolls only when the content
+ * genuinely exceeds the window, which is the only time a scrollbar is honest.
+ *
+ * `flex: 0 1 auto` rather than `1 1 auto` on purpose. It may SHRINK to fit and
+ * scroll; it must not GROW, or a two line panel would be stretched to 34rem of
+ * empty box, which is the same ugliness the other way round. */
+.disp-finish > .fin-grid { align-items: stretch; }
+.disp-finish > .fin-grid > * {
+  display: flex; flex-direction: column; min-height: 0;
+}
+.disp-finish .fin-panel.is-form {
+  flex: 0 1 auto; min-height: 0; max-height: none; overflow-y: auto;
+}
 .disp-finish #finish-warnings .fin-list { max-height: 21rem; overflow-y: auto; }
 
 /* The schedule's name can be long ("Prescription preparation - tenth schedule"),
@@ -11402,6 +11417,22 @@ button.fin-ack { cursor: pointer; }
      fields: .97 stays with the medicine, 1.78 with the patient, 1.02 with the
      prescriber. At 1366 that is 180, 330 and 189 exactly as before. Nothing
      resized; the band was re-ordered, not re-measured. */
+     THE FOURTH COLUMN ONLY EXISTS WHEN THE FOURTH FIELD DOES.
+     This declared four unconditionally, and the medical aid field is only
+     rendered once a patient is chosen, because a scheme belongs to a person.
+     So on an empty script the band reserved 1.2 of 4.97 — very nearly a
+     quarter of its width — for a field that was not there, and the three
+     fields somebody actually types into stopped a quarter short of the right
+     hand edge.
+
+     Three columns carrying their own three factors, which keeps every measured
+     width above exactly as it was relative to the others. The band asks
+     whether the aid field is present and adds the fourth when it is: the
+     three narrow to make room, rather than the fourth being squeezed into
+     space that was being held empty for it all along. */
+  grid-template-columns: minmax(0, 1.78fr) minmax(0, 1.02fr) minmax(0, .97fr);
+}
+.disp-dense .card.sec-patient:has(> .disp-aid) {
   grid-template-columns: minmax(0, 1.78fr) minmax(0, 1.02fr) minmax(0, .97fr) minmax(0, 1.2fr);
 }
 /* Every field on the lane is one height, and it is a big one. */
