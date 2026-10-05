@@ -23,13 +23,15 @@
 # why nobody would notice it happening.
 name: Phone update
 
+# THE RUNTIME IS NOT AN INPUT. It is read out of app.config.ts, because it is
+# already written there and a second place to say it is a second place to get
+# it wrong. Typed in, publishing against a runtime the binaries are not on
+# means the update silently reaches nobody; the only way to find that out is
+# that nothing happens.
 on:
   workflow_dispatch:
-    inputs:
-      runtime:
-        description: "Runtime version, matching app.config.ts"
-        required: true
-        default: "1"
+  push:
+    tags: ["ota-v*"]
 
 permissions:
   contents: write        # upload the release assets, and commit the manifest
@@ -57,11 +59,25 @@ jobs:
       - name: Install the workspace
         working-directory: mobile
         run: npm ci
+      - name: Read the runtime version out of the app
+        id: runtime
+        working-directory: mobile/apps/rx5000
+        # ONE PLACE SAYS IT. Typed in by hand, publishing against a runtime
+        # the binaries are not on means the update silently reaches nobody,
+        # and the only symptom is that nothing happens.
+        run: |
+          RUNTIME=$(sed -n 's/.*runtimeVersion: "\([^"]*\)".*/\1/p' app.config.ts | head -1)
+          if [ -z "$RUNTIME" ]; then
+            echo "::error::app.config.ts declares no runtimeVersion, so there is nothing to publish against."
+            exit 1
+          fi
+          echo "runtime=$RUNTIME" >> "$GITHUB_OUTPUT"
+          echo "publishing for runtime $RUNTIME"
 
       - name: Check the runtime version is the one the app declares
         working-directory: mobile/apps/rx5000
         env:
-          WANT: ${{ inputs.runtime }}
+          WANT: ${{ steps.runtime.outputs.runtime }}
         # The single most dangerous thing here. Publish against a runtime the
         # binaries do not have and every handset silently ignores the update
         # for ever; publish against one they DO have when the bundle needs
@@ -88,7 +104,7 @@ jobs:
           # Flat names, because a release has no folders. Each name is the
           # file's own MD5, so re-uploading an unchanged asset is a no-op and
           # two bundles never collide.
-          python ../../../tools/publish_update.py --dist dist --runtime "${{ inputs.runtime }}" \
+          python ../../../tools/publish_update.py --dist dist --runtime "${{ steps.runtime.outputs.runtime }}" \
             --base-url https://example.invalid --list-files > files.tsv
           mkdir -p upload
           while IFS=$'\t' read -r src name; do
@@ -103,7 +119,7 @@ jobs:
         run: |
           python tools/publish_update.py \
             --dist mobile/apps/rx5000/dist \
-            --runtime "${{ inputs.runtime }}" \
+            --runtime "${{ steps.runtime.outputs.runtime }}" \
             --base-url "https://github.com/${{ github.repository }}/releases/download/$TAG" \
             --out backend/app/updates/published.json
 
@@ -116,7 +132,7 @@ jobs:
             echo "the bundle is unchanged, so there is nothing to publish"
             exit 0
           fi
-          git commit -m "Publish the phone app's JavaScript, runtime ${{ inputs.runtime }}
+          git commit -m "Publish the phone app's JavaScript, runtime ${{ steps.runtime.outputs.runtime }}
 
           The bundle and its assets are on the ota-android release; this is the
           manifest that points at them. Written by .github/workflows/phone-update.yml."
