@@ -11416,7 +11416,8 @@ button.fin-ack { cursor: pointer; }
      The three factors are the same three numbers, carried with their own
      fields: .97 stays with the medicine, 1.78 with the patient, 1.02 with the
      prescriber. At 1366 that is 180, 330 and 189 exactly as before. Nothing
-     resized; the band was re-ordered, not re-measured. */
+     resized; the band was re-ordered, not re-measured.
+
      THE FOURTH COLUMN ONLY EXISTS WHEN THE FOURTH FIELD DOES.
      This declared four unconditionally, and the medical aid field is only
      rendered once a patient is chosen, because a scheme belongs to a person.
