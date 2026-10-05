@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
-import { PaperPlaneTilt, Phone, SignIn, Warning } from "@phosphor-icons/react";
+import { ArrowRight, PaperPlaneTilt, Phone, Prohibit, SignIn, Warning } from "@phosphor-icons/react";
 import { api, errorText, fmtDateTime } from "../api";
 import { EntityLink } from "../components/Filters";
 import RecordPage, { Panel } from "../components/RecordPage";
@@ -164,15 +164,15 @@ export default function WaybillDetail() {
           )}
           {(w.status === "pending" || w.status === "out") && (
             <BusyButton className="btn secondary" onClick={() => act("fail")}
-                        busyLabel="Recording…">Did not deliver</BusyButton>
+                        busyLabel="Recording…"><Prohibit size={14} weight="bold" /> Did not deliver</BusyButton>
           )}
           {w.driver_profile_id && (
-            <Link className="btn secondary" to={`/drivers/${w.driver_profile_id}`}>
+            <Link className="btn secondary" to={`/drivers/${w.driver_profile_id}`}><ArrowRight size={14} weight="bold" /> 
               The driver
             </Link>
           )}
           {w.patient_id && (
-            <Link className="btn secondary" to={`/patients/${w.patient_id}`}>
+            <Link className="btn secondary" to={`/patients/${w.patient_id}`}><ArrowRight size={14} weight="bold" /> 
               The patient
             </Link>
           )}

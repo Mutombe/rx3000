@@ -29,6 +29,7 @@
  *  `ask()` is the same dialog with a field in it. It can require a value,
  *  which is the whole point on the handover.
  */
+import { Check, X } from "@phosphor-icons/react";
 import {
   createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState,
 } from "react";
@@ -171,7 +172,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
               </label>
             )}
             <div className="cf-actions">
-              <button ref={cancelRef} className="btn secondary" onClick={() => close(false)}>
+              <button ref={cancelRef} className="btn secondary" onClick={() => close(false)}><X size={14} weight="bold" /> 
                 {ask.cancelLabel ?? "Cancel"}
               </button>
               <button
@@ -181,7 +182,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                 disabled={(!!ask.field || !!ask.choices)
                           && !!ask.required && !value.trim()}
                 onClick={() => close(true)}
-              >
+              ><Check size={14} weight="bold" /> 
                 {ask.confirmLabel ?? "Confirm"}
               </button>
             </div>

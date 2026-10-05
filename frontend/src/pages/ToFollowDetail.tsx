@@ -10,7 +10,7 @@
  *  is cancelled, which is a real decision with a reason, not a tidy-up.
  */
 import { useCallback, useEffect, useState } from "react";
-import { Phone, Warning, X } from "@phosphor-icons/react";
+import { Check, Phone, Warning, X } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, fmtDateTime } from "../api";
 import BusyButton from "../components/BusyButton";
 import { EntityLink } from "../components/Filters";
@@ -221,7 +221,7 @@ export default function ToFollowDetail() {
                     />
                   </label>
                   <div className="modal-actions">
-                    <button className="btn ghost" onClick={() => setCancelling(false)}>
+                    <button className="btn ghost" onClick={() => setCancelling(false)}><Check size={14} weight="bold" /> 
                       Keep it
                     </button>
                     <BusyButton disabled={!reason.trim()} onClick={cancel}>

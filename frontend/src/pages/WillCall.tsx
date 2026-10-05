@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useScheduleCodes } from "../schedules";
 import { Link } from "react-router-dom";
-import { Eye, Phone } from "@phosphor-icons/react";
+import { Eye, Pause, Phone } from "@phosphor-icons/react";
 import { api, errorText, fmtDateTime, money, prefetchRoute } from "../api";
 import BusyButton from "../components/BusyButton";
 import RowLink, { RowActions } from "../components/RowLink";
@@ -430,7 +430,7 @@ export default function WillCall() {
                           <Link className="btn small ghost"
                                 to={`/sales/${b.sale_id}`}
                                 onClick={(e) => e.stopPropagation()}
-                                title="Voiding the sale puts the stock back and reverses the claim">
+                                title="Voiding the sale puts the stock back and reverses the claim"><Pause size={14} weight="bold" /> 
                             Put it back
                           </Link>
                         )}

@@ -29,6 +29,7 @@ import RowLink from "../components/RowLink";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
+import { ArrowRight } from "@phosphor-icons/react";
 
 interface FiscalReceipt {
   id: number; sale_id: number; receipt_type: string; global_counter: number;
@@ -434,7 +435,7 @@ export default function Fiscal() {
                       <td className="actions">
                         {r.sale_id && (
                           <EntityLink to={`/sales/${r.sale_id}`}>
-                            <button className="btn small secondary">The sale</button>
+                            <button className="btn small secondary"><ArrowRight size={14} weight="bold" /> The sale</button>
                           </EntityLink>
                         )}
                       </td>

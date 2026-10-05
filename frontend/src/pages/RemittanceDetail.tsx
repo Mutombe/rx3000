@@ -12,7 +12,7 @@
  *  looking is one paying its patients' levies for them.
  */
 import { useCallback, useEffect, useState } from "react";
-import { FileText, PencilSimple, Warning, X } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, FileText, PencilSimple, Warning, X } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, money } from "../api";
 import BusyButton from "../components/BusyButton";
 import { EntityLink } from "../components/Filters";
@@ -288,7 +288,7 @@ export default function RemittanceDetail() {
                         ) : settled ? (
                           <BusyButton className="btn small ghost"
                                       disabled={busy === l.id}
-                                      onClick={() => resolve(l, "reopen")}>
+                                      onClick={() => resolve(l, "reopen")}><ArrowCounterClockwise size={14} weight="bold" /> 
                             Reopen
                           </BusyButton>
                         ) : null}

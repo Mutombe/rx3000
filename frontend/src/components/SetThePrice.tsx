@@ -18,7 +18,7 @@
  *  one checkbox, not a second dialog.
  */
 import { useEffect, useMemo, useState } from "react";
-import { Tag, Warning } from "@phosphor-icons/react";
+import { Tag, Warning, X } from "@phosphor-icons/react";
 import { money } from "../api";
 import BusyButton from "./BusyButton";
 import Checkbox from "./Checkbox";
@@ -197,7 +197,7 @@ export default function SetThePrice({
         </p>
 
         <div className="modal-actions">
-          <button type="button" className="btn ghost" onClick={onCancel}>Never mind</button>
+          <button type="button" className="btn ghost" onClick={onCancel}><X size={14} weight="bold" /> Never mind</button>
           <BusyButton type="submit" className="btn primary" busyLabel="Authorising…"
                       disabled={!valid || !changed}
                       onClick={() => {

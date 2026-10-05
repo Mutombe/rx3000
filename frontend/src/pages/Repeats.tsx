@@ -15,7 +15,7 @@ import { useNavigate } from "react-router-dom";
 import { api, fmtDate, money, prefetchRoute, errorText  , sentence} from "../api";
 import Churn from "../components/Churn";
 import PageTabs, { TabDef, usePageTabs } from "../components/PageTabs";
-import { ChatCircleText, PencilSimpleLine, X } from "@phosphor-icons/react";
+import { Bell, ChatCircleText, PencilSimpleLine, X } from "@phosphor-icons/react";
 import RowLink, { RowActions } from "../components/RowLink";
 import RepeatValue from "../components/RepeatValue";
 import BulkBar, { SelectAll, SelectRow } from "../components/BulkBar";
@@ -1066,7 +1066,7 @@ export default function Repeats() {
       )}
       <BulkBar count={picked.count} noun="repeat" onClear={picked.clear}>
         <BusyButton className="btn primary sm" onClick={remindAll}
-                    busyLabel="Sending…">
+                    busyLabel="Sending…"><Bell size={14} weight="bold" /> 
           Remind them all
         </BusyButton>
         {/* What the selection is worth, beside the action that chases it.

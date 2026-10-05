@@ -30,6 +30,7 @@ import BusyButton from "./BusyButton";
 import { useToast } from "./Toast";
 import { useCan } from "../session";
 import Th from "./Th";
+import { ArrowUDownLeft, LockOpen } from "@phosphor-icons/react";
 
 interface Held {
   batch_id: number;
@@ -235,14 +236,14 @@ export default function Quarantine() {
                       <BusyButton className="btn small ghost"
                                   onClick={() => sendBack(l)}
                                   busyLabel="Raising it…"
-                                  title={`Raise a return to ${l.supplier}. The goods stay held until it is approved.`}>
+                                  title={`Raise a return to ${l.supplier}. The goods stay held until it is approved.`}><ArrowUDownLeft size={14} weight="bold" /> 
                         Return to supplier
                       </BusyButton>
                     )}
                     {mayRelease && (
                       <BusyButton className="btn small ghost"
                                   onClick={() => release(l)}
-                                  title="Put this batch back on the shelf. It can be dispensed again.">
+                                  title="Put this batch back on the shelf. It can be dispensed again."><LockOpen size={14} weight="bold" /> 
                         Release
                       </BusyButton>
                     )}

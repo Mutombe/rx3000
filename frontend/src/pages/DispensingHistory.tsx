@@ -12,7 +12,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { useScheduleCodes } from "../schedules";
-import { ArrowClockwise, Pill, Printer } from "@phosphor-icons/react";
+import { ArrowClockwise, Pill, Printer, X } from "@phosphor-icons/react";
 import { prefetchRoute, api, errorText, fmtDate, fmtDateTime, money,
   sentence } from "../api";
 import { EntityLink } from "../components/Filters";
@@ -220,7 +220,7 @@ export default function DispensingHistory() {
             />
           </span>
           <button className={`btn small ${unpaid ? "" : "ghost"}`}
-                  onClick={() => setUnpaid(!unpaid)}>
+                  onClick={() => setUnpaid(!unpaid)}><X size={14} weight="bold" /> 
             Not paid for
           </button>
           <span className="filter-dim">
@@ -232,7 +232,7 @@ export default function DispensingHistory() {
                     options={PAYMENTS.map(([v, l]) => ({ value: v, label: l }))} />
           </span>
           <button className={`btn small ${uncollected ? "" : "ghost"}`}
-                  onClick={() => setUncollected(!uncollected)}>
+                  onClick={() => setUncollected(!uncollected)}><X size={14} weight="bold" /> 
             Not collected
           </button>
           {/* Three out of five or worse. The ones worth a telephone call,

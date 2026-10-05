@@ -25,7 +25,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { Eye, Snowflake, Warning } from "@phosphor-icons/react";
+import { Eye, LockOpen, Snowflake, Warning } from "@phosphor-icons/react";
 import { api, errorText, getToken, money, setToken } from "../api";
 import BusyButton from "../components/BusyButton";
 import PageTabs, { TabDef, TabStrip, usePageTabs } from "../components/PageTabs";
@@ -327,7 +327,7 @@ export default function HeadOffice() {
                       <td className="actions">
                         {b.frozen
                           ? <BusyButton className="btn primary sm"
-                              onClick={() => unfreeze(b)} busyLabel="Releasing…">
+                              onClick={() => unfreeze(b)} busyLabel="Releasing…"><LockOpen size={14} weight="bold" /> 
                               Release
                             </BusyButton>
                           : <BusyButton className="btn ghost sm"

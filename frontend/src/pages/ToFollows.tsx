@@ -25,7 +25,7 @@ import Pagination from "../components/Pagination";
 import { useClientPage } from "../hooks/useClientPage";
 import NewToFollow from "../components/NewToFollow";
 import MessageThese from "../components/MessageThese";
-import { PencilSimple, Phone, Plus, X } from "@phosphor-icons/react";
+import { Check, PencilSimple, Phone, Plus, X } from "@phosphor-icons/react";
 import Person from "../components/Person";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
@@ -407,7 +407,7 @@ export default function ToFollows() {
               />
             </label>
             <div className="modal-actions">
-              <button className="btn ghost" onClick={() => setCancelling(null)}>
+              <button className="btn ghost" onClick={() => setCancelling(null)}><Check size={14} weight="bold" /> 
                 Keep it
               </button>
               <button className="btn danger" disabled={!reason.trim()} onClick={cancel}><PencilSimple size={14} weight="bold" /> 

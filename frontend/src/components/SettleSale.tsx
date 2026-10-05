@@ -21,7 +21,7 @@ import { money } from "../api";
 import BusyButton from "./BusyButton";
 import InsuranceStanding from "./InsuranceStanding";
 import Tenders, { TenderLine, blankLine, inBase } from "./Tenders";
-import { X } from "@phosphor-icons/react";
+import { HandArrowDown, X } from "@phosphor-icons/react";
 
 export interface SettleChoice {
   tenders: { method: string; currency_code: string; amount: number; reference: string }[];
@@ -145,7 +145,7 @@ export default function SettleSale({
                     .filter(Boolean).join(" "),
                 })),
             })}
-          >
+          ><HandArrowDown size={14} weight="bold" /> 
             Take {money(taken || owed)}
           </BusyButton>
         </div>

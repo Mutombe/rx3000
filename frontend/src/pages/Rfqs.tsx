@@ -11,7 +11,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { PaperPlaneTilt, Plus, Robot, X } from "@phosphor-icons/react";
+import { Bell, PaperPlaneTilt, Plus, Robot, X } from "@phosphor-icons/react";
 
 import { api, errorText, fmtDate, money , sentence} from "../api";
 import BusyButton from "../components/BusyButton";
@@ -254,7 +254,7 @@ export default function Rfqs() {
                         {r.status === "sent" && r.waiting_on > 0 && (
                           <BusyButton className="btn secondary sm"
                                       busyLabel="Chasing…"
-                                      onClick={() => sendOut(r)}>
+                                      onClick={() => sendOut(r)}><Bell size={14} weight="bold" /> 
                             Chase {r.waiting_on}
                           </BusyButton>
                         )}

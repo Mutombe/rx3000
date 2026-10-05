@@ -147,7 +147,7 @@ export default function LayByDetail() {
         <div className="page-actions">
           {d.status !== "cancelled" && d.balance > 0.005 && (
             <BusyButton className="btn primary" onClick={pay}
-                        busyLabel="Taking…">
+                        busyLabel="Taking…"><HandArrowDown size={14} weight="bold" /> 
               Take a payment
             </BusyButton>
           )}

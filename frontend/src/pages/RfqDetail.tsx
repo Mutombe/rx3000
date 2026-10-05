@@ -24,7 +24,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Check, Eye, PaperPlaneTilt, PencilSimple, Plus, Prohibit, X } from "@phosphor-icons/react";
+import { ArrowLeft, Check, Eye, HandArrowDown, PaperPlaneTilt, PencilSimple, Plus, Prohibit, SealCheck, X } from "@phosphor-icons/react";
 
 import { api, errorText, fmtDate, fmtDateTime, money , sentence} from "../api";
 import BusyButton from "../components/BusyButton";
@@ -410,7 +410,7 @@ export default function RfqDetail() {
                 <PaperPlaneTilt size={14} /> Send the request
               </BusyButton>
             : <button type="button" className="btn secondary small"
-                      onClick={takeCheapest}>
+                      onClick={takeCheapest}><HandArrowDown size={14} weight="bold" /> 
                 Take the cheapest of each
               </button>
         }
@@ -554,7 +554,7 @@ export default function RfqDetail() {
                 </div>
               ) : (
                 <BusyButton className="btn primary" onClick={proposeAward}
-                            disabled={chosenCount === 0} busyLabel="Awarding…">
+                            disabled={chosenCount === 0} busyLabel="Awarding…"><SealCheck size={14} weight="bold" /> 
                   Award these suppliers
                 </BusyButton>
               )}

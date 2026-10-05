@@ -74,6 +74,32 @@ ICONS: dict[str, str] = {
     "check": "ShieldCheck", "verify": "ShieldCheck",
     "lock": "Lock", "unlock": "LockOpen",
     "call": "Phone", "ring": "Phone",
+
+    # ---- the long tail, read off what is actually written -----------------
+    #
+    # Added after the first pass, from the verbs the remaining buttons use
+    # rather than from the verbs a table of actions usually has. These are the
+    # words this pharmacy's screens are written in: "Take off the shelf",
+    # "Work the shortfall", "Post the reversal", "Did not deliver".
+    "take": "HandArrowDown", "give": "HandArrowDown",
+    "keep": "Check", "grant": "Check", "allow": "Check",
+    # Posting is committing a figure to the ledger, which is a book.
+    "post": "BookOpen", "reconcile": "Scales", "balance": "Scales",
+    "release": "LockOpen", "unhold": "LockOpen",
+    "put": "Pause",
+    # "Work out where they go", "Work the shortfall": a calculation, not a job.
+    "work": "Calculator", "calculate": "Calculator",
+    "reopen": "ArrowCounterClockwise", "reverse": "ArrowUDownLeft",
+    "return": "ArrowUDownLeft",
+    "credit": "CurrencyDollar", "bank": "CurrencyDollar",
+    "remind": "Bell", "chase": "Bell", "notify": "Bell",
+    "award": "SealCheck",
+    # A refusal, and the three ways this product writes one.
+    "leave": "X", "not": "X", "never": "X", "skip": "X",
+    "did": "Prohibit", "fail": "Prohibit", "refuse": "Prohibit",
+    # "The batches it created", "The stock it received": these do not act, they
+    # go somewhere. An arrow says so without pretending to be a verb.
+    "the": "ArrowRight", "go": "ArrowRight", "to": "ArrowRight",
 }
 
 

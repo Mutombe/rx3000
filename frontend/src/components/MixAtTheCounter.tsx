@@ -16,7 +16,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useScheduleCodes } from "../schedules";
-import { MagnifyingGlass, Trash, Warning } from "@phosphor-icons/react";
+import { MagnifyingGlass, Trash, Warning, X } from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
 import BusyButton from "./BusyButton";
 import Checkbox from "./Checkbox";
@@ -252,7 +252,7 @@ export default function MixAtTheCounter(
           <p className="disp-blocked"><Warning size={14} weight="fill" /><span>{why}</span></p>
         )}
         <div className="modal-actions">
-          <button type="button" className="btn ghost" onClick={onClose}>Never mind</button>
+          <button type="button" className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Never mind</button>
           <BusyButton className="btn primary" busyLabel="Making it up…"
                       disabled={!!why} onClick={makeItUp}>
             Make it up

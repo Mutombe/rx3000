@@ -13,7 +13,7 @@ import RecordPage from "../components/RecordPage";
  */
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Check, PencilSimple, Warning, X } from "@phosphor-icons/react";
+import { ArrowLeft, Check, HandArrowDown, PencilSimple, Warning, X } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, fmtDateTime, money, prefetchRoute } from "../api";
 import { EntityLink } from "../components/Filters";
 import RowLink from "../components/RowLink";
@@ -137,7 +137,7 @@ export default function DriverDetail() {
       ]}
       actions={<>
           {driver.cash_holding > 0 && (
-            <button className="btn primary" onClick={() => setHandingIn(true)}>
+            <button className="btn primary" onClick={() => setHandingIn(true)}><HandArrowDown size={14} weight="bold" /> 
               Hand in {money(driver.cash_holding)}
             </button>
           )}

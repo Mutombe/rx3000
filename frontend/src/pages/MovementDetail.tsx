@@ -22,7 +22,7 @@
 import { useEffect, useState } from "react";
 import { useScheduleCodes } from "../schedules";
 import { Link, useParams } from "react-router-dom";
-import { ArrowSquareOut, Warning } from "@phosphor-icons/react";
+import { ArrowRight, ArrowSquareOut, Warning } from "@phosphor-icons/react";
 
 import { api, errorText, fmtDateTime } from "../api";
 import { EntityLink } from "../components/Filters";
@@ -124,7 +124,7 @@ export default function MovementDetail() {
           {/* The breadcrumb carries the way back, from the trail. What
               belongs here is the record this movement is about. */}
           {row?.product_id ? (
-            <Link to={`/products/${row.product_id}`} className="btn secondary">
+            <Link to={`/products/${row.product_id}`} className="btn secondary"><ArrowRight size={14} weight="bold" /> 
               The medicine
             </Link>
           ) : null}

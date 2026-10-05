@@ -16,7 +16,7 @@
  */
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { SignIn, Warning } from "@phosphor-icons/react";
+import { ArrowRight, SignIn, Warning } from "@phosphor-icons/react";
 
 import { api, errorText, fmtDate, fmtDateTime, money } from "../api";
 import { EntityLink } from "../components/Filters";
@@ -188,7 +188,7 @@ export default function GoodsReceiptDetail() {
             </button>
           )}
           {row?.order_id ? (
-            <Link to={`/orders/${row.order_id}`} className="btn secondary">
+            <Link to={`/orders/${row.order_id}`} className="btn secondary"><ArrowRight size={14} weight="bold" /> 
               The order
             </Link>
           ) : null}
@@ -197,7 +197,7 @@ export default function GoodsReceiptDetail() {
               the tab now named in that trail it points at the right place.
               Two identical back links in one header is one too many. */}
           {row?.supplier_id ? (
-            <Link to={`/suppliers/${row.supplier_id}`} className="btn secondary">
+            <Link to={`/suppliers/${row.supplier_id}`} className="btn secondary"><ArrowRight size={14} weight="bold" /> 
               The supplier
             </Link>
           ) : null}

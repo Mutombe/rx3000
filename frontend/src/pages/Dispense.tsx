@@ -56,7 +56,7 @@ import Select from "../components/Select";
 import IconButton from "../components/IconButton";
 import ClaudeIcon from "../components/ClaudeIcon";
 import BusyButton from "../components/BusyButton";
-import { ArrowLeft, ArrowRight, Barcode, CalendarBlank, CaretRight, Check, CircleNotch, ClockCounterClockwise, FileText, FirstAidKit, IdentificationCard, Info, MagnifyingGlass, PencilSimple, Pill, Plus, Printer, ShieldCheck, ShieldWarning, Signature, Stethoscope, Sticker, Tag, Trash, Truck, Warning, X } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, Barcode, CalendarBlank, CaretRight, Check, CircleNotch, ClockCounterClockwise, FileText, FirstAidKit, IdentificationCard, Info, LockOpen, MagnifyingGlass, Pause, PencilSimple, Pill, Plus, Printer, ShieldCheck, ShieldWarning, Signature, Stethoscope, Sticker, Tag, Trash, Truck, Warning, X } from "@phosphor-icons/react";
 import { EntityLink } from "../components/Filters";
 import PageHead from "../components/PageHead";
 import InsuranceStanding from "../components/InsuranceStanding";
@@ -3388,7 +3388,7 @@ export default function Dispense() {
             If you came here to serve somebody at the counter, the till is on
             the Point of Sale screen.
           </p>
-          <Link className="btn secondary" to="/pos">Go to Point of Sale</Link>
+          <Link className="btn secondary" to="/pos"><ArrowRight size={14} weight="bold" /> Go to Point of Sale</Link>
         </div>
       </>
     );
@@ -4942,7 +4942,7 @@ ${d.action}`}
                               title={mayReleaseHold
                                 ? "Release this script so it can be dispensed"
                                 : "A pharmacist or a manager releases a hold"}
-                              onClick={releaseHold}>
+                              onClick={releaseHold}><LockOpen size={14} weight="bold" /> 
                     Release hold
                   </BusyButton>
                 ) : (
@@ -4957,7 +4957,7 @@ ${d.action}`}
                             ? "Whether this script is on hold could not be read. "
                               + "Reload before dispensing if you were expecting one."
                             : "Put this script down, with the reason, until it can go out"}
-                          onClick={openHoldDialog}>
+                          onClick={openHoldDialog}><Pause size={14} weight="bold" /> 
                     {holdUnknown ? "Hold not known" : "Hold"}
                   </button>
                 ))}
@@ -4966,7 +4966,7 @@ ${d.action}`}
                 {!quoting && (
                   <BusyButton className="btn secondary" busyLabel="Saving…"
                               disabled={!patient || items.length === 0}
-                              onClick={saveDraft}>
+                              onClick={saveDraft}><Check size={14} weight="bold" /> 
                     {fromRx?.draft ? "Save the draft" : "Save for later"}
                   </BusyButton>
                 )}
@@ -6028,7 +6028,7 @@ ${d.action}`}
                     </p>
                   )}
                   <div className="modal-actions">
-                    <button type="button" className="btn ghost" onClick={() => setNewDoctor(null)}>
+                    <button type="button" className="btn ghost" onClick={() => setNewDoctor(null)}><X size={14} weight="bold" /> 
                       Never mind
                     </button>
                     <BusyButton className="btn primary" busyLabel="Saving…"
@@ -6153,7 +6153,7 @@ ${d.action}`}
                            placeholder="Pick one above, or say it in your own words" />
                   </div>
                   <div className="modal-actions">
-                    <button type="button" className="btn ghost" onClick={() => setCancelTarget(null)}>
+                    <button type="button" className="btn ghost" onClick={() => setCancelTarget(null)}><Check size={14} weight="bold" /> 
                       Keep the script
                     </button>
                     <BusyButton className="btn danger" busyLabel="Cancelling…"
@@ -6197,7 +6197,7 @@ ${d.action}`}
                       Cancel
                     </button>
                     <BusyButton className="btn primary" busyLabel="Holding…"
-                                disabled={!holdReason} onClick={placeHold}>
+                                disabled={!holdReason} onClick={placeHold}><Pause size={14} weight="bold" /> 
                       Put on hold
                     </BusyButton>
                   </div>

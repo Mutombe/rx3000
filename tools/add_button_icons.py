@@ -93,6 +93,38 @@ def wants_icon(opening: str) -> bool:
     return bool(cls) and "btn" in (cls.group(1) or cls.group(2) or "")
 
 
+QUOTED = re.compile(r"""\"([^\"]*)\"|'([^']*)'|`([^`]*)`""")
+BRACED = re.compile(r"\{[^{}]*\}")
+
+
+def icon_for_body(body: str) -> str | None:
+    """The mark for a button whose words may be decided while it runs.
+
+    A LABEL CAN BE AN EXPRESSION; A MARK DOES NOT HAVE TO BE.
+
+    A third of what was left said something like
+    `{editing ? "Save patient" : "Add patient"}`. Both branches are the same
+    ACT — a form footer confirming — so the mark is the same whichever way the
+    ternary goes, and putting it beside the expression is correct and needs no
+    new state.
+
+    So every string the expression could produce is read, and the mark is only
+    taken when they all agree. `{open ? "Close" : "Choose another"}` produces
+    two different acts and is left bare, which is the right answer: a mark that
+    contradicts the word under it is worse than no mark.
+    """
+    if "{" not in body:
+        label = " ".join(body.split())
+        return icon_for(label) if label else None
+    words = [a or b or c for a, b, c in QUOTED.findall(body)]
+    # Any bare text outside the braces too, as in `{n} selected`.
+    outside = " ".join(BRACED.sub(" ", body).split())
+    if outside:
+        words.append(outside)
+    names = {icon_for(w) for w in words if w.strip()}
+    return names.pop() if len(names) == 1 else None
+
+
 def run(write: bool) -> int:
     touched = 0
     files = 0
@@ -106,12 +138,9 @@ def run(write: bool) -> int:
             if not wants_icon(opening):
                 continue
             body = src[open_end:close]
-            if HAS_ICON.search(body) or "{" in body or "<" in body:
+            if HAS_ICON.search(body) or "<" in body:
                 continue
-            label = " ".join(body.split())
-            if not label:
-                continue
-            name = icon_for(label)
+            name = icon_for_body(body)
             if not name:
                 continue
             edits.append((open_end, f'<{name} size={{14}} weight="bold" /> '))
@@ -143,11 +172,15 @@ def add_imports(src: str, icons: set[str]) -> str:
         return (src[:m.start()]
                 + "import { " + ", ".join(need) + ' } from "@phosphor-icons/react";'
                 + src[m.end():])
-    # No icon import yet: put one after the last import in the file.
-    lines = src.split("\n")
-    last = max((i for i, l in enumerate(lines) if l.startswith("import ")),
-               default=-1)
-    lines.insert(last + 1,
+    # No icon import yet. BEFORE THE FIRST IMPORT, not after the last one:
+    # an import may span several lines, and a bare `import {` on its own
+    # line is how this product writes a long one, so "after the last line
+    # starting with import" landed INSIDE one and broke the file. The top of
+    # the import block is always a safe place to stand.
+    lines = src.split(chr(10))
+    first = next((i for i, l in enumerate(lines) if l.startswith("import ")),
+                 len(lines))
+    lines.insert(first,
                  "import { " + ", ".join(sorted(icons))
                  + ' } from "@phosphor-icons/react";')
     return "\n".join(lines)

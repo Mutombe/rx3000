@@ -16,7 +16,7 @@
  *  hours and days, and when it dies.
  */
 import { useCallback, useEffect, useState } from "react";
-import { Info, X } from "@phosphor-icons/react";
+import { Check, Info, X } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, money } from "../api";
 import BusyButton from "./BusyButton";
 import Checkbox from "./Checkbox";
@@ -123,7 +123,7 @@ export default function HqPermissions() {
         </div>
         <div className="field span-6" style={{ alignSelf: "end" }}>
           <button className="btn primary" onClick={() => setAdding(true)}
-                  disabled={!who}>
+                  disabled={!who}><Check size={14} weight="bold" /> 
             Grant something
           </button>
         </div>

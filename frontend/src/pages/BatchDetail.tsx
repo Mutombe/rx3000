@@ -6,7 +6,7 @@
  *  screen and search for it again to find out where it went.
  */
 import { useCallback, useEffect, useState } from "react";
-import { Warning } from "@phosphor-icons/react";
+import { ArrowRight, PencilSimple, Warning } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, fmtDateTime, money } from "../api";
 import { EntityLink } from "../components/Filters";
 import RecordPage, { Panel } from "../components/RecordPage";
@@ -116,11 +116,11 @@ export default function BatchDetail() {
         <div className="page-actions">
           {d.quantity_remaining > 0 && (
             <BusyButton className="btn danger" onClick={writeOff}
-                        busyLabel="Writing off…">
+                        busyLabel="Writing off…"><PencilSimple size={14} weight="bold" /> 
               Write off {d.quantity_remaining}
             </BusyButton>
           )}
-          <Link className="btn secondary" to={`/products/${d.product_id}`}>
+          <Link className="btn secondary" to={`/products/${d.product_id}`}><ArrowRight size={14} weight="bold" /> 
             The product
           </Link>
         </div>

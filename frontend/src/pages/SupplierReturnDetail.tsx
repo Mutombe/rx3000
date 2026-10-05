@@ -12,7 +12,7 @@
  */
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Check, Phone, Warning } from "@phosphor-icons/react";
+import { ArrowRight, Check, CurrencyDollar, Phone, Warning } from "@phosphor-icons/react";
 
 import { api, errorText, fmtDate, fmtDateTime, money } from "../api";
 import { EntityLink } from "../components/Filters";
@@ -173,7 +173,7 @@ export default function SupplierReturnDetail() {
             </button>
           )}
           {row?.status === "approved" && !credited && mayRaise && (
-            <button type="button" className="btn primary" onClick={() => void credit()}>
+            <button type="button" className="btn primary" onClick={() => void credit()}><CurrencyDollar size={14} weight="bold" /> 
               Credit received
             </button>
           )}
@@ -185,7 +185,7 @@ export default function SupplierReturnDetail() {
           )}
           {/* The breadcrumb renders the back link from the trail. */}
           {row?.supplier_id ? (
-            <Link to={`/suppliers/${row.supplier_id}`} className="btn secondary">
+            <Link to={`/suppliers/${row.supplier_id}`} className="btn secondary"><ArrowRight size={14} weight="bold" /> 
               The supplier
             </Link>
           ) : null}

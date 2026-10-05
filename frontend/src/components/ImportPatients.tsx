@@ -164,7 +164,7 @@ export default function ImportPatients({ onClose, onDone }: {
             </div>
 
             <div className="modal-actions">
-              <button className="btn ghost" onClick={onClose}>Not now</button>
+              <button className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Not now</button>
               <BusyButton className="btn primary" onClick={write}
                           disabled={!plan.new} busyLabel="Adding them…">
                 Add {plan.new} patient{plan.new === 1 ? "" : "s"}

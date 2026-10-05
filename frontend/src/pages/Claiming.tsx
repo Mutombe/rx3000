@@ -30,7 +30,7 @@ import { CLAIMING_TABS } from "../reconTabs";
 import Checkbox from "../components/Checkbox";
 import Select from "../components/Select";
 import BusyButton from "../components/BusyButton";
-import { PencilSimple, Plus, Stack, X } from "@phosphor-icons/react";
+import { Calculator, PencilSimple, Plus, Stack, X } from "@phosphor-icons/react";
 import { EntityLink } from "../components/Filters";
 import { TabStrip } from "../components/PageTabs";
 import PageHead from "../components/PageHead";
@@ -1080,7 +1080,7 @@ export default function Claiming() {
                   placeholder="40.00"
                 />
                 <button className="btn small secondary" onClick={() => quoteFee(m)}
-                        disabled={!(Number(tryBase[m.id]) > 0)}>
+                        disabled={!(Number(tryBase[m.id]) > 0)}><Calculator size={14} weight="bold" /> 
                   Work it out
                 </button>
                 {quoted[m.id] && (

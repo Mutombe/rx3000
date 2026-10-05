@@ -19,7 +19,7 @@
 import { useCallback, useEffect, useState } from "react";
 import RepeatValue from "../components/RepeatValue";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowSquareOut, CheckCircle, Warning } from "@phosphor-icons/react";
+import { ArrowSquareOut, Bell, CheckCircle, Pill, Warning } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, fmtDateTime, money } from "../api";
 import { EntityLink } from "../components/Filters";
 import RecordPage, { Panel } from "../components/RecordPage";
@@ -164,7 +164,7 @@ export default function RepeatDetail() {
         <div className="page-actions">
           {!r.exhausted && r.can_supply && (
             <BusyButton className="btn primary" onClick={supply}
-                        busyLabel="Dispensing…">
+                        busyLabel="Dispensing…"><Pill size={14} weight="bold" /> 
               Dispense {money(r.value_per_fill)}
             </BusyButton>
           )}
@@ -182,7 +182,7 @@ export default function RepeatDetail() {
           )}
           {r.patient.phone && (r.overdue_days > 0 || dueSoon) && (
             <BusyButton className="btn secondary" onClick={remind}
-                        busyLabel="Sending…">
+                        busyLabel="Sending…"><Bell size={14} weight="bold" /> 
               Remind them
             </BusyButton>
           )}

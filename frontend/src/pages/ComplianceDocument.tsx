@@ -22,8 +22,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowCounterClockwise, CloudArrowUp, DownloadSimple, Warning }
-  from "@phosphor-icons/react";
+import { ArrowCounterClockwise, CloudArrowUp, DownloadSimple, HandArrowDown, Warning } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, fmtDateTime, money } from "../api";
 import RecordPage, { Fact, Panel } from "../components/RecordPage";
 import { Figure, GhostRows } from "../components/Skeleton";
@@ -217,7 +216,7 @@ export default function ComplianceDocument() {
           </Link>
           {doc.active && (
             <BusyButton className="btn ghost" onClick={retire}
-                        busyLabel="Taking it off…">
+                        busyLabel="Taking it off…"><HandArrowDown size={14} weight="bold" /> 
               Take off the register
             </BusyButton>
           )}

@@ -16,7 +16,7 @@
 import { useCallback, useEffect, useState } from "react";
 import RepeatValue from "../components/RepeatValue";
 import { Link, useParams } from "react-router-dom";
-import { ArrowSquareOut, CheckCircle, HandArrowDown, Warning, XCircle } from "@phosphor-icons/react";
+import { ArrowRight, ArrowSquareOut, CheckCircle, HandArrowDown, Warning, XCircle } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, fmtDateTime, money } from "../api";
 import { EntityLink } from "../components/Filters";
 import RecordPage, { Panel } from "../components/RecordPage";
@@ -153,13 +153,13 @@ export default function DispensingDetail() {
             </BusyButton>
           )}
           {d.sale && (
-            <Link className="btn secondary" to={`/sales/${d.sale.id}`}>
+            <Link className="btn secondary" to={`/sales/${d.sale.id}`}><ArrowRight size={14} weight="bold" /> 
               The sale
             </Link>
           )}
           {d.prescription && (
             <Link className="btn secondary"
-                  to={`/prescriptions/${d.prescription.id}`}>
+                  to={`/prescriptions/${d.prescription.id}`}><ArrowRight size={14} weight="bold" /> 
               The script
             </Link>
           )}

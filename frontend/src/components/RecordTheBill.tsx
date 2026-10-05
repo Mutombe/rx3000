@@ -161,7 +161,7 @@ export default function RecordTheBill({ against, onClose, onRecorded }: {
         </label>
 
         <div className="modal-actions">
-          <button className="btn ghost" onClick={onClose}>Not now</button>
+          <button className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Not now</button>
           <BusyButton className="btn primary" onClick={save}
                       disabled={!number.trim()} busyLabel="Recording it…"><Check size={14} weight="bold" /> 
             Record it

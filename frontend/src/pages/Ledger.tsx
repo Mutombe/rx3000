@@ -26,7 +26,7 @@ import ChartOfAccounts from "../components/ChartOfAccounts";
 import PastelExport from "../components/PastelExport";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
-import { Plus } from "@phosphor-icons/react";
+import { BookOpen, Plus } from "@phosphor-icons/react";
 import { useRowPicker } from "../hooks/useRowPicker";
 
 interface TbLine {
@@ -395,7 +395,7 @@ export default function Ledger() {
                   <td className="mono"><EntityLink kind="sale" id={s.sale_id}>{s.sale_number}</EntityLink></td>
                   <td className="num">{money(s.total)}</td>
                   <RowActions>
-                    <BusyButton className="btn secondary sm" onClick={() => postSale(s.sale_id)}>
+                    <BusyButton className="btn secondary sm" onClick={() => postSale(s.sale_id)}><BookOpen size={14} weight="bold" /> 
                       Post
                     </BusyButton>
                   </RowActions>
@@ -436,7 +436,7 @@ export default function Ledger() {
                   <td>{o.received_at ? fmtDate(o.received_at) : "No date"}</td>
                   <td className="num">{money(o.value)}</td>
                   <RowActions>
-                    <BusyButton className="btn secondary sm" onClick={() => postReceipt(o.order_id)}>
+                    <BusyButton className="btn secondary sm" onClick={() => postReceipt(o.order_id)}><BookOpen size={14} weight="bold" /> 
                       Post
                     </BusyButton>
                   </RowActions>

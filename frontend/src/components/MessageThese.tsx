@@ -114,10 +114,10 @@ export default function MessageThese({
         </label>
 
         <div className="modal-actions">
-          <button className="btn ghost" onClick={onClose}>Not now</button>
+          <button className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Not now</button>
           <BusyButton className="btn primary" onClick={send}
                       disabled={!reachable.length || !body.trim()}
-                      icon={PaperPlaneTilt} busyLabel="Sending…">
+                      icon={PaperPlaneTilt} busyLabel="Sending…"><PaperPlaneTilt size={14} weight="bold" /> 
             Send {reachable.length}
           </BusyButton>
         </div>

@@ -18,7 +18,7 @@
  *  the operator expects.
  */
 import { useState } from "react";
-import { ArrowUUpLeft, Eye, Warning } from "@phosphor-icons/react";
+import { ArrowUDownLeft, ArrowUUpLeft, Eye, Warning, X } from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
 import BusyButton from "./BusyButton";
 import Checkbox from "./Checkbox";
@@ -222,14 +222,14 @@ export default function ReturnLines(
         )}
 
         <div className="modal-actions">
-          <button className="btn ghost" onClick={onClose}>
+          <button className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> 
             {plan?.applied ? "Close" : "Cancel"}
           </button>
           {!plan?.applied && (
             plan
               ? <BusyButton className="btn primary" onClick={apply}
                   disabled={!plan.lines.length || plan.is_whole_sale}
-                  icon={ArrowUUpLeft} busyLabel="Recording…">
+                  icon={ArrowUUpLeft} busyLabel="Recording…"><ArrowUDownLeft size={14} weight="bold" /> 
                   Return {money(plan.refund)}
                 </BusyButton>
               : <BusyButton className="btn primary" onClick={preview}

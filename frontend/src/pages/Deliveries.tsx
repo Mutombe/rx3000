@@ -22,7 +22,7 @@ import { useToast } from "../components/Toast";
 import { useConfirm } from "../components/Confirm";
 import BusyButton from "../components/BusyButton";
 import NewDelivery from "../components/NewDelivery";
-import { Check, PaperPlaneTilt, Plus, SignIn, X } from "@phosphor-icons/react";
+import { Check, PaperPlaneTilt, Plus, Prohibit, SignIn, X } from "@phosphor-icons/react";
 import Person from "../components/Person";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
@@ -420,7 +420,7 @@ export default function Deliveries() {
                       </button>
                     )}
                     {(w.status === "pending" || w.status === "out") && (
-                      <button className="btn ghost sm" onClick={() => setFailing(w)}>
+                      <button className="btn ghost sm" onClick={() => setFailing(w)}><Prohibit size={14} weight="bold" /> 
                         Did not deliver
                       </button>
                     )}

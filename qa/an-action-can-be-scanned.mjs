@@ -55,7 +55,7 @@ const ROOT = join(HERE, "..");
 const SRC = join(ROOT, "frontend", "src");
 
 /** How many labelled buttons may still be bare. Measured, and it comes down. */
-const BACKLOG = 200;
+const BACKLOG = 77;
 
 const TAGS = ["button", "Link", "BusyButton"];
 const HAS_ICON = /<[A-Z][A-Za-z0-9]*[\s/]/;

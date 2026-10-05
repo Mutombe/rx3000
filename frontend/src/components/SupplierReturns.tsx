@@ -32,7 +32,7 @@ import { useToast } from "./Toast";
 import { useCan } from "../session";
 import { useAsk } from "./Confirm";
 import Th from "./Th";
-import { Check, Eye, PaperPlaneTilt, X } from "@phosphor-icons/react";
+import { Check, CurrencyDollar, Eye, PaperPlaneTilt, X } from "@phosphor-icons/react";
 
 interface Line {
   product_id: number; product: string; batch: string; expiry: string;
@@ -356,7 +356,7 @@ export default function SupplierReturns() {
                           which is what Cancel is beside Approve. */}
                       {r.status === "approved" && mayRaise && (
                         <button type="button" className="btn small secondary"
-                                onClick={() => credit(r)}>
+                                onClick={() => credit(r)}><CurrencyDollar size={14} weight="bold" /> 
                           Credit received
                         </button>
                       )}

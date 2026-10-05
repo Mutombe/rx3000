@@ -15,7 +15,7 @@
  *  into the wrong place is worse than one that files none.
  */
 import { useState } from "react";
-import { CheckCircle, Eye, Tag } from "@phosphor-icons/react";
+import { Calculator, CheckCircle, Eye, Tag } from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
 import BusyButton from "./BusyButton";
 import { EntityLink , TableSearch, useSearch } from "./Filters";
@@ -89,7 +89,7 @@ export default function TagProducts({ onDone }: { onDone?: () => void }) {
           </span>
         </div>
         <BusyButton className="btn secondary" onClick={preview} icon={Tag}
-                    busyLabel="Working it out…">
+                    busyLabel="Working it out…"><Calculator size={14} weight="bold" /> 
           Work out where they go
         </BusyButton>
       </div>

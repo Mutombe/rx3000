@@ -29,6 +29,7 @@ import BusyButton from "../components/BusyButton";
 import { useAsk, useConfirm } from "../components/Confirm";
 import { useToast } from "../components/Toast";
 import Th from "../components/Th";
+import { Calculator, PaperPlaneTilt } from "@phosphor-icons/react";
 
 interface Line {
   id: number; claim_number: string; status: string;
@@ -129,14 +130,14 @@ export default function ClaimBatchDetail() {
         <div className="page-actions">
           {d.batch.status === "draft" && d.batch.claim_count > 0 && (
             <BusyButton className="btn primary" onClick={submit}
-                        busyLabel="Submitting…">
+                        busyLabel="Submitting…"><PaperPlaneTilt size={14} weight="bold" /> 
               Submit {d.batch.claim_count} claim(s)
             </BusyButton>
           )}
           {d.shortfall > 0.005 && (
             // Where the money went. A batch page that shows a shortfall and
             // no way to work it is the report shape again.
-            <Link className="btn secondary" to="/remittances">
+            <Link className="btn secondary" to="/remittances"><Calculator size={14} weight="bold" /> 
               Work the {money(d.shortfall)} shortfall
             </Link>
           )}

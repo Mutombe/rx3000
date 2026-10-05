@@ -16,7 +16,7 @@
  */
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { CheckCircle, DownloadSimple, Eye, UploadSimple, Warning } from "@phosphor-icons/react";
+import { ArrowRight, CheckCircle, DownloadSimple, Eye, UploadSimple, Warning } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, money } from "../api";
 import BusyButton from "./BusyButton";
 import FileDrop from "./FileDrop";
@@ -423,12 +423,12 @@ export default function StockUpload({ onDone }: { onDone?: () => void }) {
                   See the products
                 </Link>
                 {(result.batches ?? 0) > 0 && (
-                  <Link to="/stock?tab=batches" className="btn secondary">
+                  <Link to="/stock?tab=batches" className="btn secondary"><ArrowRight size={14} weight="bold" /> 
                     The batches it created
                   </Link>
                 )}
                 {(result.batches ?? 0) > 0 && (
-                  <Link to="/stock?tab=movements" className="btn secondary">
+                  <Link to="/stock?tab=movements" className="btn secondary"><ArrowRight size={14} weight="bold" /> 
                     The stock it received
                   </Link>
                 )}

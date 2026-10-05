@@ -15,7 +15,7 @@
  *  thing on the screen where packs are actually handled.
  */
 import { useEffect, useRef, useState } from "react";
-import { Barcode, MagnifyingGlass, Warning } from "@phosphor-icons/react";
+import { Barcode, Check, MagnifyingGlass, Warning, X } from "@phosphor-icons/react";
 import { api, errorText } from "../api";
 import BusyButton from "./BusyButton";
 import { useToast } from "./Toast";
@@ -130,9 +130,9 @@ export default function AttachBarcode({
         </p>
 
         <div className="modal-actions">
-          <button type="button" className="btn ghost" onClick={onClose}>Never mind</button>
+          <button type="button" className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Never mind</button>
           <BusyButton className="btn primary" busyLabel="Keeping it…"
-                      disabled={!picked} onClick={attach}>
+                      disabled={!picked} onClick={attach}><Check size={14} weight="bold" /> 
             Keep this code
           </BusyButton>
         </div>

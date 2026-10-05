@@ -21,7 +21,7 @@ import { Refreshable, TableSkeleton } from "../components/Skeleton";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
 import { EmptyRow } from "../components/Empty";
-import { ArrowSquareOut, Lock, X } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, ArrowSquareOut, Lock, X } from "@phosphor-icons/react";
 import { useRowPicker } from "../hooks/useRowPicker";
 
 interface VatReturn {
@@ -309,7 +309,7 @@ export default function Periods() {
                   </button>
                   {p.status === "closed" && (
                     <>
-                      <button className="btn ghost sm" onClick={() => setReopening(p)}>
+                      <button className="btn ghost sm" onClick={() => setReopening(p)}><ArrowCounterClockwise size={14} weight="bold" /> 
                         Reopen
                       </button>
                       <BusyButton className="btn secondary sm" onClick={() => act(p, "lock")}><Lock size={14} weight="bold" /> 
@@ -353,7 +353,7 @@ export default function Periods() {
               </span>
             </label>
             <div className="modal-actions">
-              <button className="btn ghost" onClick={() => setOpening(false)}>
+              <button className="btn ghost" onClick={() => setOpening(false)}><X size={14} weight="bold" /> 
                 Not now
               </button>
               <BusyButton className="btn primary" onClick={openMonth}
@@ -385,14 +385,14 @@ export default function Periods() {
               />
             </label>
             <div className="modal-actions">
-              <button className="btn ghost" onClick={() => setReopening(null)}>
+              <button className="btn ghost" onClick={() => setReopening(null)}><X size={14} weight="bold" /> 
                 Leave it closed
               </button>
               <button
                 className="btn danger"
                 disabled={!reason.trim()}
                 onClick={reopen}
-              >
+              ><ArrowCounterClockwise size={14} weight="bold" /> 
                 Reopen
               </button>
             </div>

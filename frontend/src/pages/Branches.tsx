@@ -30,7 +30,7 @@ import { Link } from "react-router-dom";
 import SectionNav from "../components/SectionNav";
 import { BRANCH_TABS } from "../branchTabs";
 import { useSearchParams } from "react-router-dom";
-import { ArrowsLeftRight, Check, PencilSimple, Plus, X } from "@phosphor-icons/react";
+import { ArrowsLeftRight, Check, PencilSimple, Plus, Prohibit, X } from "@phosphor-icons/react";
 import BusyButton from "../components/BusyButton";
 import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
@@ -447,7 +447,7 @@ export default function Branches() {
                       </BusyButton>
                       <BusyButton className="btn sm ghost"
                                   busyLabel="Refusing…"
-                                  onClick={() => decide(a, "refuse")}>
+                                  onClick={() => decide(a, "refuse")}><Prohibit size={14} weight="bold" /> 
                         Refuse
                       </BusyButton>
                     </td>

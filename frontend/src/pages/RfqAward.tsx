@@ -28,7 +28,7 @@ import { errorText, fmtDateTime, money } from "../api";
 import BusyButton from "../components/BusyButton";
 import { EmptyRow } from "../components/Empty";
 import Th from "../components/Th";
-import { Check, PaperPlaneTilt, X } from "@phosphor-icons/react";
+import { Check, PaperPlaneTilt, SealCheck, X } from "@phosphor-icons/react";
 import { useRowPicker } from "../hooks/useRowPicker";
 
 export interface DearerLine {
@@ -255,7 +255,7 @@ export function WhyNotCheapest({ dearer, onClose, onSaid }: {
         <div className="modal-foot">
           <button className="btn secondary" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className="btn primary" disabled={!reason.trim()}
-                      onClick={() => onSaid(reason)} busyLabel="Awarding…">
+                      onClick={() => onSaid(reason)} busyLabel="Awarding…"><SealCheck size={14} weight="bold" /> 
             Award them anyway
           </BusyButton>
         </div>

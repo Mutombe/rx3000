@@ -31,7 +31,7 @@ import BusyButton from "./BusyButton";
 import Checkbox from "./Checkbox";
 import Th from "./Th";
 import { EmptyRow } from "./Empty";
-import { ArrowLeft, ArrowsLeftRight, PencilSimple, Trash, X } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowsLeftRight, HandArrowDown, PencilSimple, Trash, X } from "@phosphor-icons/react";
 
 interface Bin {
   bin: string;
@@ -213,7 +213,7 @@ export default function Bins() {
             {open !== "?" && (
               <button type="button" className="btn small ghost"
                       onClick={() => move(true)}
-                      title="Take these off the shelf. They join the list of stock with no bin.">
+                      title="Take these off the shelf. They join the list of stock with no bin."><HandArrowDown size={14} weight="bold" /> 
                 Take off the shelf
               </button>
             )}
