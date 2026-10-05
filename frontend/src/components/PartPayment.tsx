@@ -101,7 +101,7 @@ export default function PartPayment({
       // remembering it for next time, and saying so is better than a silent
       // revert that makes the cashier choose it again on the next visit.
       setScheme(chosen);
-      toast.warn(errorText(e, "Claiming against it now, but it could not be saved to the patient."));
+      toast.warn(errorText(e, "Claiming now, but not saved to the patient"));
     }
   }
 

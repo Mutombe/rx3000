@@ -64,7 +64,7 @@ export default function CurrencyRates() {
       await api.post("/api/currency/rates", {
         currency_code: code, units_per_base: units, source: "manual", note: note.trim(),
       });
-      toast.ok(`1 ${state?.base} is now ${units} ${code}. Earlier sales keep the rate they were settled at.`);
+      toast.ok(`1 ${state?.base} = ${units} ${code}`);
       setValue(""); setNote("");
       load();
     } catch (e: any) {

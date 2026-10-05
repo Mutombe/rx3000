@@ -55,7 +55,7 @@ export default function Reminders() {
     setBusy(true);
     try {
       const res = await api.post<any>("/api/messages/run-jobs");
-      toast.ok(`Queued ${res.repeat_reminders_queued} repeat + ${res.birthday_messages_queued} birthday reminders; delivered ${res.messages_sent} message(s).`);
+      toast.ok(`${res.repeat_reminders_queued + res.birthday_messages_queued} queued, ${res.messages_sent} sent`);
       load();
     } catch (e: any) {
       toast.error(errorText(e));

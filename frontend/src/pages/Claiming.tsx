@@ -313,7 +313,7 @@ export default function Claiming() {
       const made = await api.post<Batch>("/api/claiming/batches",
         { pay_office_id: row.pay_office_id,
           ...(period ? { date_from: period.from, date_to: period.to } : {}) });
-      toast.ok(`Batch ${made.batch_number} created with ${made.claim_count} claim(s).`);
+      toast.ok(`Batch ${made.batch_number}, ${made.claim_count} claim(s)`);
       load();
     } catch (e) {
       toast.error(errorText(e));

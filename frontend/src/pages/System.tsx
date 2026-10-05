@@ -81,7 +81,7 @@ export default function System() {
     try {
       const res = await api.post<{ name: string; size_mb: number; tables: number }>(
         "/api/system/backups", { note });
-      toast.ok(`${res.name} taken and verified. ${res.size_mb} MB, ${res.tables} tables.`);
+      toast.ok(`${res.name} verified, ${res.size_mb} MB`);
       setNote("");
       load();
     } catch (e: any) {

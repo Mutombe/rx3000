@@ -416,7 +416,7 @@ export default function Admin() {
         csv_text: csv, apply, update_cost: updateCost, update_selling: updateSelling,
       });
       setResult(res);
-      if (apply) toast.ok(`Applied ${res.updated} price change(s) across ${res.matched} matched product(s).`);
+      if (apply) toast.ok(`${res.updated} price(s) changed of ${res.matched} matched`);
     } catch (e: any) { toast.error(errorText(e)); } finally { setBusy(false); }
   }
 

@@ -147,7 +147,7 @@ export default function ToFollows() {
     setSaving(new Set([...saving, owed.id]));
         try {
       await api.post(`/api/to-follows/${owed.id}/settle`, { quantity: amount });
-      toast.ok(`${amount} of ${owed.product_name} handed to ${owed.patient_name}.`);
+      toast.ok(`${amount} ${owed.product_name} handed over`);
       load();
     } catch (e: any) {
       // Snap back and say why, rather than leaving a lie on the screen.

@@ -55,7 +55,7 @@ export default function ToFollowDetail() {
       await api.post(`/api/to-follows/${owed.id}/settle`, {
         quantity: quantity ?? owed.quantity_outstanding,
       });
-      toast.ok(`${quantity ?? owed.quantity_outstanding} handed to ${owed.patient_name}.`);
+      toast.ok(`${quantity ?? owed.quantity_outstanding} handed over`);
       load();
     } catch (e) {
       toast.error(errorText(e, "That could not be recorded. Nothing was saved."));

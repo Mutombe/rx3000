@@ -216,7 +216,7 @@ export default function PatientForm({
   async function useExisting(id: number) {
     try {
       const existing = await api.get<Patient>(`/api/patients/${id}`);
-      toast.ok(`Using ${existing.first_name} ${existing.last_name}, already on file.`);
+      toast.ok(`Using ${existing.first_name} ${existing.last_name}`);
       onSaved(existing);
       onClose();
     } catch (err) {

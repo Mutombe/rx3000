@@ -169,7 +169,7 @@ export default function MoneyOwed() {
                  + failedFor.slice(0, 3).join(", ")
                  + (failedFor.length > 3 ? ` and ${failedFor.length - 3} more.` : "."));
     } else {
-      toast.ok(`${sent} ${sent === 1 ? "person has" : "people have"} been reminded.`);
+      toast.ok(`${sent} reminded`);
     }
   }
 

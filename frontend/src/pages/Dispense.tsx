@@ -643,7 +643,7 @@ export default function Dispense() {
       .then(setDoctors)
       .catch(() => { setDoctors([]); setDoctorsUnknown(true); });
     api.get<User[]>("/api/auth/roster").then(setUsers)
-      .catch((e) => toast.error(errorText(e, "The list of colleagues could not be loaded.")));
+      .catch((e) => toast.error(errorText(e, "Could not load colleagues")));
   }, []);
 
   /* `loadLists` is gone, and with it four round trips.
@@ -1159,7 +1159,7 @@ export default function Dispense() {
       try {
         setHoldReasons(await api.get<{ code: string; label: string }[]>("/api/prescriptions/holds/reasons"));
       } catch (e) {
-        toast.error(errorText(e, "The hold reasons could not be loaded."));
+        toast.error(errorText(e, "Could not load hold reasons"));
         return;
       }
     }
@@ -1244,7 +1244,7 @@ export default function Dispense() {
           return;
         }
         if (!rx.patient_id) {
-          toast.warn(`${rx.rx_number} has no patient attached, so it cannot be opened here.`);
+          toast.warn(`${rx.rx_number} has no patient`);
           return;
         }
         await openQueued({ patient_id: rx.patient_id,
@@ -1277,7 +1277,7 @@ export default function Dispense() {
         return;
       }
       if (fromRx && !fromRx.draft) {
-        toast.error(`${res.product.name} is not on this script. Check the pack against what was prescribed.`);
+        toast.error(`${res.product.name} is not on this script`);
         return;
       }
       // NO LANE CHECK. A scanned medicine goes on the script if this person
@@ -1646,7 +1646,7 @@ export default function Dispense() {
     const line = marginFor(it.product.id);
     const before = Number(line?.claim ?? 0);
     if (!Number.isFinite(amount) || amount < 0) {
-      toast.warn("What a scheme is asked for has to be a number, and not a negative one.");
+      toast.warn("The scheme's share must be a positive number");
       return false;
     }
     if (Math.abs(amount - before) < 0.005) return false;
@@ -1692,7 +1692,7 @@ export default function Dispense() {
     if (!it || it.claim === undefined) return;
     setItems((list) => list.map((x, j) => (
       j === idx ? { ...x, claim: undefined, claimOverrideId: undefined } : x)));
-    toast.ok(`${it.product.name} is back on what ${schemeName} normally covers.`);
+    toast.ok(`${it.product.name}: back to ${schemeName} cover`);
   }
 
   /** Put the line back on the catalogue's price. Free — nobody needs approval
@@ -1703,7 +1703,7 @@ export default function Dispense() {
     if (!it || it.price === undefined) return;
     setItems((list) => list.map((x, j) => (
       j === idx ? { ...x, price: undefined, priceOverrideId: undefined } : x)));
-    toast.ok(`${it.product.name} is back on the shelf price, ${money(perUnit(it.product))} each.`);
+    toast.ok(`${it.product.name}: shelf price, ${money(perUnit(it.product))}`);
   }
 
   // ---- editing in the table ---------------------------------------------
@@ -2515,7 +2515,7 @@ export default function Dispense() {
   async function openQueued(row: { patient_id: number | null; prescription_id: number;
                                    schedule: number }) {
     if (!row.patient_id) {
-      toast.warn("That line has no patient attached, so it cannot be opened from here.");
+      toast.warn("That line has no patient");
       return;
     }
     try {
@@ -2589,7 +2589,7 @@ export default function Dispense() {
           auto_refill: false,
           icd10_code: r.icd10_code,
         }]);
-        toast.ok(`${r.product} added: ${money(r.value)} of theirs that was waiting.`);
+        toast.ok(`${r.product} added, ${money(r.value)} was waiting`);
       })
       .catch(() => toast.error("That repeat could not be added to the script."));
   }
@@ -2636,7 +2636,7 @@ export default function Dispense() {
    */
   async function saveDraft() {
     if (!patient) {
-      toast.error("A draft still needs to be against a patient, or nobody can find it again.");
+      toast.error("A draft needs a patient");
       return;
     }
     setBusy(true);
@@ -2656,7 +2656,7 @@ export default function Dispense() {
         setFromRx({ id: rx.id, date: (rx as any).date_prescribed, number: rx.rx_number || rx.draft_ref || `#${rx.id}`,
                     draft: true });
         adoptIds(rx);
-        toast.ok(`Saved for later. It is on the worklist as a ${DRAFT_SCRIPT.toLowerCase()}.`);
+        toast.ok(`Saved as a ${DRAFT_SCRIPT.toLowerCase()}`);
         setWorklistNonce((n) => n + 1);
       }
     } catch (e) {
@@ -2817,7 +2817,7 @@ export default function Dispense() {
 
     doing.run({
       label: `Dispensing ${said}`,
-      said: `${said}. Dispensed.`,
+      said: "Dispensed.",
       run: () => dispenseTheScript(before, already, (made) => { already = made; }),
       // WHETHER THE SCHEME LEFT A SHORTFALL, EVERY TIME, EITHER WAY.
       //
@@ -2837,12 +2837,11 @@ export default function Dispense() {
         if (before.payHow !== "aid" || !made?.id) return;
         const owed = patientPortion(made);
         if (owed > 0.005) {
-          toast.warn(
-            `${made.sale_number}: ${before.patient?.medical_aid?.name ?? "The scheme"} `
-            + `left ${money(owed)} of ${money(made.total)}. `
-            + "It is on the till, under this script's number.");
+          // The scheme's name and the total are both on the screen behind
+          // this. What is new is the number to collect and where.
+          toast.warn(`${money(owed)} to pay · ${made.sale_number}`);
         } else {
-          toast.ok(`${made.sale_number}: covered in full. Nothing to pay.`);
+          toast.ok(`Covered in full · ${made.sale_number}`);
         }
       },
       // Where it goes next is the answer to "how it is paid", which was decided
@@ -2861,7 +2860,7 @@ export default function Dispense() {
         if (before.payHow === "aid" && sale?.id) {
           const owed = patientPortion(sale);
           return owed > 0.005
-            ? { label: `Take the ${money(owed)} shortfall at the till →`,
+            ? { label: `${money(owed)} at the till →`,
                 go: () => navigate(`/pos?settle=${sale.id}&tab=pending`) }
             : null;
         }
@@ -2872,7 +2871,7 @@ export default function Dispense() {
           // alone, this is how they finish it — and the sale then records that
           // they took the money, so nobody at the till answers for a drawer
           // they never touched.
-          return { label: "Nobody at the till? Take it yourself →",
+          return { label: "Take it at the till →",
                    go: () => navigate(`/pos?settle=${sale.id}&tab=pending`) };
         }
         if (before.payHow === "delivery") {
@@ -3493,10 +3492,9 @@ export default function Dispense() {
           once, plainly, at the top. A mode you cannot see is a mode somebody
           forgets they are in. */}
       {quoting && (
-        <div className="alert warn no-print">
+        <div className="alert warn no-print quote-note">
           <span>
-            <b>This is a quote.</b> Nothing will be dispensed, no stock moves
-            and no claim is raised. Price it, print it, and the patient decides.
+            <b>Quote.</b> Nothing is dispensed, no stock moves, no claim.
           </span>
           <button className="btn ghost small" onClick={() => setQuoting(false)}>
             Turn it into a script
@@ -6322,6 +6320,25 @@ ${d.action}`}
           filter it by date or schedule, or print it.
         </p>
       )}
+      {/* THE FUNCTION KEYS, AT THE FOOT OF THE WORK COLUMN.
+
+          Inside this column rather than beside it. As a sibling of the whole
+          row it was a strip under BOTH columns, which caused two faults at
+          once: it could not fill its own width without running under the
+          worklist, so it huddled at the left in a third of the space; and the
+          worklist, sitting in the row above it, stopped short of the bottom of
+          the window and left a band of empty page under the queue.
+
+          The stylesheet already called it "the work column's footer". It
+          simply was not one. Now it is: the keys spread across the column they
+          belong to, and the queue reaches the floor.
+
+          They began at the bottom of the safety band, inside a region that
+          scrolls, so the strip was wherever the warnings had pushed it. The
+          system this competes with runs F1 to F12 along the bottom and it does
+          not move; a key strip that moves is one nobody learns. The numbers
+          are theirs: Mix, WayBill, Auth, Repts, Hist, Finish. */}
+      <KeyBar keys={hotkeys} />
       </div>
 
       {/* Created here, selected here, dispensed to here. A dialog that closes
@@ -6416,7 +6433,7 @@ ${d.action}`}
           if (row.doctor_id) setDoctorId(row.doctor_id);
           api.get<Patient>(`/api/patients/${row.patient_id}`)
             .then((p) => { setPatient(p); setPatientQ(""); })
-            .catch(() => toast.warn("That patient's record could not be opened."));
+            .catch(() => toast.warn("Could not open that patient"));
           // The detail endpoint answers with an envelope — {product, batches,
           // movements, …} — not a bare product. Declaring `api.get<Product>`
           // made TypeScript agree with the wrong shape, and the item went into
@@ -6434,9 +6451,9 @@ ${d.action}`}
                       repeats_allowed: 0, repeat_interval_days: 30,
                       auto_refill: false, icd10_code: DEFAULT_DIAGNOSIS,
                     }]);
-              toast.ok(`${product.name} loaded. Check it and record your initials to dispense.`);
+              toast.ok(`${product.name} loaded`);
             })
-            .catch(() => toast.warn("That medicine could not be loaded."));
+            .catch(() => toast.warn("Could not load that medicine"));
           window.scrollTo({ top: 0, behavior: "smooth" });
         }}
         onPick={(row) => openQueued(row)}
@@ -6449,16 +6466,6 @@ ${d.action}`}
         }}
       />
       </div>
-      {/* The function keys, along the foot of the window.
-
-          They were at the bottom of the safety band, inside a region that
-          scrolls. So the strip a dispenser looks down at was wherever the
-          warnings had pushed it, or off the screen entirely. The system this
-          competes with runs F1 to F12 across the bottom of the window and it
-          does not move; a key strip that moves is one nobody learns.
-
-          The numbers are theirs: Mix, WayBill, Auth, Repts, Hist, Finish. */}
-      <KeyBar keys={hotkeys} />
 
       {/* THE PASSWORD PROMPT, AT THE TOP LEVEL, FOR EVERY ROUTE.
           It lived inside the prescription route's own subtree, which does not
