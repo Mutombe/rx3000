@@ -9,6 +9,20 @@
  * form, a statement and this screen are then the same product rather than
  * three things made by the same company.
  *
+ * A FILL NAMES ITS OWN INK, WHICH IS THE BUG THIS PALETTE SHIPPED WITH
+ *
+ * `ink` is the wordmark's navy, and on a light page it is both the heading
+ * colour and a good button. In DARK mode `ink` becomes a pale blue, because a
+ * heading on a near black page has to be light. A button that filled itself
+ * with `ink` and wrote white on it was therefore white on pale blue: the text
+ * all but disappeared, which is exactly what was reported from a handset in
+ * dark mode.
+ *
+ * So anything filled uses `action` and writes in `onAction`, and those two are
+ * defined TOGETHER in each scheme. A colour that something sits on top of and
+ * a colour that sits on top of something are different jobs, and one token
+ * cannot do both across two schemes.
+ *
  * THE RED IN THE LOGO IS NOT HERE, AND THAT IS DELIBERATE
  *
  * The mark is navy and red. Red in this product means stop: an expired batch,
@@ -42,6 +56,15 @@ const ink = {
   rule: "#d5dae6",
   tint: "#f2f4f9",
   page: "#ffffff",
+  /** What a filled control is filled with, and what is written on it.
+   *  Always as a pair. See the note above. */
+  action: "#032153",
+  onAction: "#ffffff",
+  /** The navigation bar, which carries the identity at the top of every
+   *  screen. Named here rather than typed into the layout as a literal, so
+   *  there is one place the brand's navy lives. */
+  bar: "#032153",
+  onBar: "#ffffff",
   /** State, kept outside the brand palette on purpose. See the note above. */
   stop: "#9e3226",
   go: "#1f6b4f",
@@ -56,6 +79,17 @@ const night = {
   rule: "#2a2d3d",
   tint: "#181b26",
   page: "#0f1118",
+  // Lifted off the wordmark's navy rather than picked: #032153 on a near
+  // black page is a button you cannot see, and the pale `ink` above is a
+  // button you cannot read white on. This is the same hue, carried up to
+  // where it holds white text at arm's length in a dark room.
+  action: "#2f62c4",
+  onAction: "#ffffff",
+  // The bar stays the wordmark's own navy in both schemes. It is the one
+  // place the brand is stated outright, and it is dark enough for white in a
+  // dark room and in sunlight both.
+  bar: "#032153",
+  onBar: "#ffffff",
   stop: "#e0806f",
   go: "#6fc39d",
 } as const;

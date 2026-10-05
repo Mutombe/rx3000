@@ -75,7 +75,7 @@ export default function Today() {
   if (!token) {
     return (
       <Page headered>
-        <Nothing says="Sign in with your dispensary username to see today's figures." />
+        <Nothing says="Sign in on the work screen." />
       </Page>
     );
   }
@@ -102,7 +102,7 @@ export default function Today() {
         {loading ? (
           <Bone w="62%" h={12} />
         ) : data?.today.change === null || data?.today.change === undefined ? (
-          <Small>No figures for the same day last week to compare with.</Small>
+          <Small>Nothing last week to compare with.</Small>
         ) : (
           <View
             style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
@@ -196,7 +196,7 @@ export default function Today() {
       {loading ? (
         <BoneCard lines={3} />
       ) : (data?.branches ?? []).length === 0 ? (
-        <Nothing says="No takings at any branch in this window." />
+        <Nothing says="No takings in this window." />
       ) : (
         <View style={{ gap: space.snug }}>
           {(data?.branches ?? []).slice(0, 6).map((b) => (
@@ -222,7 +222,7 @@ export default function Today() {
           <BoneCard lines={2} />
         </>
       ) : (data?.actions ?? []).length === 0 ? (
-        <Nothing says="Nothing is waiting. The shop is straight." />
+        <Nothing says="The shop is straight." />
       ) : (
         (data?.actions ?? []).slice(0, 5).map((a, i) => (
           <Card key={i}>

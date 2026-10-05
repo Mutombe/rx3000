@@ -106,10 +106,7 @@ export default function Pharmacist() {
           <Storefront size={18} weight="bold" color={c.navy} />
           <Body>{pharmacyName}</Body>
         </View>
-        <Small>
-          Messages are read while the pharmacy is open. Nobody is watching
-          this out of hours.
-        </Small>
+        <Small>Read when the pharmacy is open.</Small>
         {/* The number is fetched, so its spot waits at the height of the
             button that lands in it. The sentence above never waited. */}
         {ringing ? (
@@ -119,7 +116,7 @@ export default function Pharmacist() {
             {`Ring them instead  ${ring}`}
           </Button>
         ) : (
-          <Small>They have no telephone number on the directory.</Small>
+          <Small>No number listed.</Small>
         )}
       </Card>
 
@@ -175,9 +172,7 @@ export default function Pharmacist() {
       </Button>
 
       {doing !== "ask" ? (
-        <Small>
-          Nothing changes until the pharmacy agrees it.
-        </Small>
+        <Small>Nothing changes until they agree it.</Small>
       ) : null}
     </Page>
   );

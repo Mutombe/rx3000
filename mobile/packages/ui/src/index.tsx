@@ -32,6 +32,7 @@ export * from "./theme";
 export * from "./palette";
 export * from "./Avatar";
 export * from "./Pin";
+export * from "./Switch";
 
 // `Map` is NOT re-exported here, and that is not an oversight.
 //
@@ -275,17 +276,17 @@ export function Button({
         alignItems: "center",
         paddingHorizontal: space.gap,
         borderRadius: radius.snug,
-        backgroundColor: quiet ? "transparent" : c.ink,
+        backgroundColor: quiet ? "transparent" : c.action,
         borderWidth: quiet ? StyleSheet.hairlineWidth * 2 : 0,
         borderColor: c.rule,
         opacity: dead ? 0.5 : pressed ? 0.85 : 1,
       })}
     >
       {busy ? (
-        <ActivityIndicator color={quiet ? c.ink : c.page} />
+        <ActivityIndicator color={quiet ? c.ink : c.onAction} />
       ) : (
         <Text
-          style={[type.strong, { color: quiet ? c.ink : "#ffffff" }]}
+          style={[type.strong, { color: quiet ? c.ink : c.onAction }]}
         >
           {children}
         </Text>

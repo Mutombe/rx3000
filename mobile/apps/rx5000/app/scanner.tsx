@@ -212,9 +212,7 @@ export default function Scanner() {
             <Barcode size={16} weight="bold" color={c.soft} />
             <Section>PAIR WITH A COUNTER</Section>
           </View>
-          <Small>
-            Point the camera at the code on the counter's screen. Or type it.
-          </Small>
+          <Small>Point at the counter's code, or type it.</Small>
           <Input
             label="Pairing code"
             value={typed}

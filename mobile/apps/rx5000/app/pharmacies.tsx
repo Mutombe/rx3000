@@ -151,7 +151,7 @@ export default function Pharmacies() {
       {!loading && sorted.length === 0 ? (
         <Body soft>No pharmacies listed yet.</Body>
       ) : !loading ? (
-        <Small>Tap to add. Tap again to remove.</Small>
+        <Small>Tap to add or remove.</Small>
       ) : null}
     </Page>
   );

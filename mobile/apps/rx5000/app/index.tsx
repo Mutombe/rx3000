@@ -58,6 +58,7 @@ import {
   Wrench,
 } from "phosphor-react-native";
 
+import { Wordmark } from "../lib/Wordmark";
 import { stopBeingTold } from "../lib/notify";
 import { useLoad } from "../lib/useLoad";
 import { useWho } from "../lib/who";
@@ -103,8 +104,8 @@ export default function Home() {
     return (
       <Page scroll={false} style={{ flex: 1 }}>
         <Middle>
-          <View style={{ gap: space.tight, alignItems: "center" }}>
-            <Title>RX5000</Title>
+          <View style={{ gap: space.step, alignItems: "center" }}>
+            <Wordmark />
             <Body soft>Your repeats, scripts and deliveries.</Body>
           </View>
           <View style={{ gap: space.step }}>
@@ -186,8 +187,9 @@ export default function Home() {
 
       {!loading && shops.length === 0 ? (
         <Card tinted>
-          <Body>Add the pharmacy you use.</Body>
-          <Button onPress={() => router.push("/pharmacies")}>Find it</Button>
+          <Button onPress={() => router.push("/pharmacies")}>
+            Add your pharmacy
+          </Button>
         </Card>
       ) : null}
 
@@ -291,7 +293,7 @@ export default function Home() {
         </Card>
       ) : null}
 
-      {quiet ? <Nothing says="Nothing due, nothing waiting." /> : null}
+      {quiet ? <Nothing says="Nothing due." /> : null}
 
       {/* THE MENU IS NOT WAITING ON ANYTHING, so it is drawn and tappable on
           the first frame. Only the counts in the notes are fetched, and a

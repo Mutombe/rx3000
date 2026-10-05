@@ -47,6 +47,7 @@ import {
   space,
 } from "@rx5000/ui";
 
+import { Wordmark } from "../lib/Wordmark";
 import { useWho } from "../lib/who";
 
 export default function SignIn() {
@@ -87,9 +88,8 @@ export default function SignIn() {
   return (
     <Page scroll={false} style={{ flex: 1 }}>
       <Middle>
-        <View style={{ gap: space.tight, alignItems: "center" }}>
-          <Title>RX5000</Title>
-          <Body soft>Your repeats, scripts and deliveries.</Body>
+        <View style={{ gap: space.step, alignItems: "center" }}>
+          <Wordmark />
         </View>
 
         <View style={{ gap: space.step }}>

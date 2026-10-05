@@ -138,9 +138,7 @@ export default function Ask() {
       >
         Ask the pharmacy
       </Button>
-      <Body soft>
-        Nothing is dispensed yet. A pharmacist will check it and reply.
-      </Body>
+      <Small>A pharmacist will check it and reply.</Small>
     </Page>
   );
 }

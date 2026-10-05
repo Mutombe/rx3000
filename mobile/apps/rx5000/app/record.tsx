@@ -81,10 +81,10 @@ export default function RecordScreen() {
           {loading ? <Bone w="52%" h={16} /> : <Body>{named || "Your record"}</Body>}
           <Small>
             {loading
-              ? "Reading what each pharmacy holds"
+              ? ""
               : shops.length === 1
-                ? "Held by one pharmacy"
-                : `Held by ${shops.length} pharmacies`}
+                ? "One pharmacy"
+                : `${shops.length} pharmacies`}
           </Small>
         </View>
       </View>
@@ -102,7 +102,7 @@ export default function RecordScreen() {
       ) : null}
 
       {shops.length === 0 ? (
-        <Nothing says="Add a pharmacy to see what they hold." />
+        <Nothing says="Add a pharmacy." />
       ) : null}
 
       {shops.map((shop) => {

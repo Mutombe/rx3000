@@ -171,7 +171,7 @@ export default function Round() {
   if (!token) {
     return (
       <Page headered>
-        <Nothing says="Your shift has ended. Sign in again to open today's round." />
+        <Nothing says="Your shift has ended." />
         <Button onPress={() => router.replace("/work")}>Sign in</Button>
       </Page>
     );
@@ -225,9 +225,7 @@ export default function Round() {
           )}
         </View>
         {held > 0 ? (
-          <Small>
-            {`${held} position(s) waiting for signal. They are not lost; they go up when you have bars.`}
-          </Small>
+          <Small>{`${held} held until you have signal`}</Small>
         ) : null}
       </Card>
 
@@ -248,7 +246,7 @@ export default function Round() {
           <BoneCard lines={3} />
         </View>
       ) : left.length === 0 ? (
-        <Nothing says="Nothing left out. Everything on this round has been signed for." />
+        <Nothing says="Nothing left out." />
       ) : (
         left.map((d) => (
           <Card key={d.id}>

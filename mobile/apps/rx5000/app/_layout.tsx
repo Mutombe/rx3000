@@ -49,28 +49,48 @@ export default function Layout() {
           <Ground />
         ) : (
           <WhoProvider>
-            {/*
-              THE HEADER IS THE BRAND'S, NOT THE PLATFORM'S.
-              It was the stack's default: a white bar with black text, which
-              is Android's chrome sitting on top of our product and reads as
-              an app somebody has not finished. It is the wordmark's own ink
-              now, with white on it, which is the one combination in this
-              palette that is unambiguous on both themes. See brand.py: the
-              red in the logo is never used in an interface, because red here
-              means stop.
-            */}
-            <Stack
-              screenOptions={{
-                headerStyle: { backgroundColor: "#032153" },
-                headerTintColor: "#ffffff",
-                headerTitleStyle: {
-                  fontFamily: "Manrope-Bold",
-                  fontSize: 17,
-                  color: "#ffffff",
-                },
-                headerShadowVisible: false,
-              }}
-            >
+            <Routes />
+          </WhoProvider>
+        )}
+      </Skin>
+    </SafeAreaProvider>
+  );
+}
+
+/** The brand's ground, and nothing on it. Used for the few frames the
+ *  typeface takes, where there is genuinely nothing honest to say yet. */
+function Ground() {
+  const c = useColours();
+  return <View style={{ flex: 1, backgroundColor: c.page }} />;
+}
+
+/**
+ * The screens, and the one bar they all sit under.
+ *
+ * ITS OWN COMPONENT so it can read the palette. `useColours` only answers
+ * inside `Skin`, and `Skin` is rendered BY the layout, so the layout itself is
+ * outside its own provider. Typing the navy in as a literal was the way round
+ * that, and a literal is exactly what this app had to stop doing: see
+ * theme.ts, where a fill and the ink on it are now defined together.
+ */
+function Routes() {
+  const c = useColours();
+  return (
+    <Stack
+      screenOptions={{
+        // The bar is the brand, stated outright, at the top of every screen.
+        // It was the stack's default: a white bar with black text, which is
+        // Android's chrome sitting on top of our product.
+        headerStyle: { backgroundColor: c.bar },
+        headerTintColor: c.onBar,
+        headerTitleStyle: {
+          fontFamily: "Manrope-Bold",
+          fontSize: 17,
+          color: c.onBar,
+        },
+        headerShadowVisible: false,
+      }}
+    >
               <Stack.Screen name="index" options={{ headerShown: false }} />
               <Stack.Screen
                 name="sign-in"
@@ -99,17 +119,6 @@ export default function Layout() {
                 options={{ title: "Today at a glance" }}
               />
               <Stack.Screen name="round" options={{ title: "My round" }} />
-            </Stack>
-          </WhoProvider>
-        )}
-      </Skin>
-    </SafeAreaProvider>
+    </Stack>
   );
-}
-
-/** The brand's ground, and nothing on it. Used for the few frames the
- *  typeface takes, where there is genuinely nothing honest to say yet. */
-function Ground() {
-  const c = useColours();
-  return <View style={{ flex: 1, backgroundColor: c.page }} />;
 }
