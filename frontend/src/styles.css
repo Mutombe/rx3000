@@ -11908,8 +11908,14 @@ button.fin-ack { cursor: pointer; }
      15px on the leading side against 12 on the trailing one, because the state
      rail below is 3px wide and sits INSIDE the padding. Twelve each side
      measured twelve and nine, and the whole chip sat visibly off centre. */
-  padding: 8px 12px 8px 15px; border-radius: var(--r-sm);
-  min-height: 38px;
+  /* THE SAME HEIGHT AS A TOAST, because it is the same kind of message.
+     Measured side by side it was 55px against the toast's 37 — half again as
+     tall, in the corner where this product says everything else in one line.
+     Most of that was the action inside it, which came out 38px high: the chip
+     stretched it, and nothing had asked it not to. The height is stated now
+     rather than left to the layout. */
+  padding: 6px 10px 6px 13px; border-radius: var(--r-sm);
+  min-height: 34px;
   background: var(--doing-bg, #23262e);
   color: var(--doing-ink, #f2f3f5);
   border: 1px solid var(--doing-edge);
@@ -11960,7 +11966,9 @@ button.fin-ack { cursor: pointer; }
   flex: 0 0 auto; white-space: nowrap;
   border: 1px solid var(--doing-line); border-radius: var(--r-sm);
   background: var(--doing-fill); cursor: pointer;
-  min-height: 26px; padding: 0 10px;
+  /* Stated, not minimum. `min-height` alone let the chip stretch it to 38px,
+     which is what made the chip taller than every other message on screen. */
+  height: 24px; min-height: 0; align-self: center; padding: 0 9px;
   font-size: var(--t-sm); font-weight: 600; color: var(--doing-ink);
 }
 .doing-act:hover { background: var(--doing-fill-hi); border-color: var(--doing-line-hi); }
@@ -11969,7 +11977,9 @@ button.fin-ack { cursor: pointer; }
    the same measure it begins with. */
 .doing-act.is-quiet {
   border-color: transparent; background: none; color: var(--doing-soft);
-  width: 26px; padding: 0;
+  /* Follows the action: it was 26 against the action'''s 26 and stayed 26 when
+     the action came down to 24, which is how a pair stops being a pair. */
+  width: 24px; padding: 0;
 }
 .doing-act.is-quiet:hover { background: var(--doing-fill); color: var(--doing-ink); }
 /* One block, following this stylesheet's own rule: the device preference is
