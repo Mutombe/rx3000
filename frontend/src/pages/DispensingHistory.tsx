@@ -27,6 +27,7 @@ import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
 import { Link } from "react-router-dom";
 import Th from "../components/Th";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 interface Row {
   id: number;
@@ -151,6 +152,29 @@ export default function DispensingHistory() {
 
   const rows = data?.items ?? [];
   const owing = rows.reduce((sum, r) => sum + r.outstanding, 0);
+  /* THE DISPENSING LOG IS WHAT A CLAIM, AN AUDIT OR A QUERY IS ARGUED FROM,
+     and each of those is about a window, a scheme or one patient rather than
+     the whole history. Ticking the lines that answer the question and taking
+     those is the difference between an answer and a database. */
+  const pick = useRowPicker(rows, (r) => r.id, {
+    noun: "dispensing",
+    columns: [
+      { header: "When", value: (r) => r.dispensed_at },
+      { header: "Script", value: (r) => r.rx_number },
+      { header: "Repeat", value: (r) => (r.is_repeat ? "yes" : "no") },
+      { header: "Patient", value: (r) => r.patient },
+      { header: "Medicine", value: (r) => r.product },
+      { header: "Schedule", value: (r) => r.schedule },
+      { header: "Qty", value: (r) => r.quantity },
+      { header: "Prescriber", value: (r) => r.prescriber },
+      { header: "Dispensed by", value: (r) => r.dispensed_by },
+      { header: "Checked by", value: (r) => r.pharmacist_initial },
+      { header: "Sale", value: (r) => r.sale_number },
+      { header: "Sale status", value: (r) => r.sale_status },
+      { header: "Collected", value: (r) => r.collected_at ?? "" },
+      { header: "Collected by", value: (r) => r.collected_name },
+    ],
+  });
 
   return (
     <>
@@ -271,6 +295,7 @@ export default function DispensingHistory() {
             <table className="dt dt-widest">
               <thead>
                 <tr>
+                  {pick.head}
                   <Th>When</Th><Th>Script</Th><Th>Patient</Th><Th>Medicine</Th>
                   <Th className="num">Qty</Th><Th>Checked by</Th>
                   <Th>Money</Th><Th>Collected</Th><th className="actions" />
@@ -280,6 +305,7 @@ export default function DispensingHistory() {
                 {rows.map((r) => (
                   <RowLink key={r.id} to={`/dispensings/${r.id}`}
                            prefetch={prefetchRoute}>
+                    {pick.cell(r)}
                     <td>{fmtDateTime(r.dispensed_at)}</td>
                     <td className="mono">
                       <EntityLink kind="prescription" id={r.prescription_id}>

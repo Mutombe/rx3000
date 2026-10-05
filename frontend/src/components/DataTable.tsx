@@ -9,9 +9,10 @@ import { ReactNode, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Select from "./Select";
 import { readStored, writeStored } from "../storage";
-import { CaretDown, CaretUp, CaretUpDown } from "@phosphor-icons/react";
+import { CaretDown, CaretUp, CaretUpDown, DownloadSimple } from "@phosphor-icons/react";
 import { TableSkeleton } from "./Skeleton";
 import BulkBar, { SelectAll, SelectRow } from "./BulkBar";
+import { exportRows } from "../exportRows";
 import { useSelection } from "../hooks/useSelection";
 
 export interface Column<T> {
@@ -152,7 +153,7 @@ function defaultValue<T>(row: T, key: string) {
 export default function DataTable<T>({
   columns, rows, rowKey, rowHref, onRowClick, empty = "Nothing to show",
   toolbar, totals = false, initialSort, pageSize: initialPageSize = 25, dense, server,
-  loading = false, select,
+  loading = false, select, exportName,
 }: {
   /** True until the first answer lands.
    *
@@ -188,11 +189,13 @@ export default function DataTable<T>({
    *  leave the list — which is the part every hand-rolled version forgets,
    *  and the one that matters, because an action reaching a row the operator
    *  can no longer see is the worst way for this to fail. */
-  select?: {
-    id: (row: T) => number;
-    noun: string;
-    actions: (ids: number[], clear: () => void) => ReactNode;
+  select?: false | {
+    id?: (row: T) => number;
+    noun?: string;
+    actions?: (ids: number[], clear: () => void, rows: T[]) => ReactNode;
   };
+  /** What the exported file is called. Defaults to the table's noun. */
+  exportName?: string;
   totals?: boolean;
   initialSort?: { key: string; dir: "asc" | "desc" };
   pageSize?: number;
@@ -299,7 +302,23 @@ export default function DataTable<T>({
   // Held against the rows on screen, so a filter or a page turn drops the
   // ticks for anything that left. `useSelection` does that, and doing it here
   // rather than in nine pages is the whole reason this lives in the component.
-  const picked = useSelection(view, select?.id ?? (() => 0));
+  // TICKING IS ON UNLESS A TABLE TURNS IT OFF.
+  //
+  // It used to be opt in, on the argument that most tables are a list to read
+  // rather than a list to act on and a tick with nothing behind it is a wasted
+  // column. That argument was wrong about one thing: there is ALWAYS something
+  // behind it. Whatever else a list can or cannot do, the rows somebody ticked
+  // can be taken away as a spreadsheet, and which rows those are is the
+  // operator's business rather than the endpoint's.
+  //
+  // So nine tables had ticks and the rest did not, for no reason anybody using
+  // them could see. `select={false}` is for the few places where a row is not
+  // a thing — a two line summary, a breakdown that is really a paragraph.
+  const selecting = select !== false;
+  // A table that does not name an id is ticked by its own row key, which it
+  // already has to provide and which is already unique.
+  const idOf = (select && select.id) || ((row: T) => Number(rowKey(row)));
+  const picked = useSelection(view, idOf);
   const clickable = Boolean(rowHref || onRowClick);
 
   return (
@@ -342,7 +361,7 @@ export default function DataTable<T>({
         >
           <thead>
             <tr>
-              {select && (
+              {selecting && (
                 <SelectAll checked={picked.allChosen} onChange={picked.all} />
               )}
               {columns.map((c) => (
@@ -382,9 +401,9 @@ export default function DataTable<T>({
                 className={clickable ? "row-click" : undefined}
                 onClick={clickable ? () => open(row) : undefined}
               >
-                {select && (
-                  <SelectRow checked={picked.has(select.id(row))}
-                             onChange={() => picked.toggle(select.id(row))} />
+                {selecting && (
+                  <SelectRow checked={picked.has(idOf(row))}
+                             onChange={() => picked.toggle(idOf(row))} />
                 )}
                 {columns.map((c) => {
                   const raw = c.render
@@ -439,9 +458,30 @@ export default function DataTable<T>({
       {/* The bar appears when something is ticked and not before. A bulk
           action that lives in a menu is one nobody finds, and tick boxes with
           nothing visible to do are decoration. */}
-      {select && (
-        <BulkBar count={picked.count} noun={select.noun} onClear={picked.clear}>
-          {select.actions(picked.ids, picked.clear)}
+      {selecting && (
+        <BulkBar count={picked.count} noun={(select && select.noun) || "row"}
+                 onClear={picked.clear}>
+          {/* The table's own actions first, because they are what this list is
+              for; the export last, because it is what EVERY list is for and a
+              constant in the same place is one nobody has to look for. */}
+          {select && select.actions
+            ? select.actions(picked.ids, picked.clear, picked.rows)
+            : null}
+          <button type="button" className="btn ghost sm"
+                  onClick={() => {
+                    const n = exportRows(
+                      picked.rows,
+                      columns.map((c) => ({
+                        header: c.header,
+                        value: (row: T) => (c.value
+                          ? c.value(row)
+                          : defaultValue(row, c.key)),
+                      })),
+                      exportName || (select && select.noun) || "rows");
+                    if (n) picked.clear();
+                  }}>
+            <DownloadSimple size={14} weight="bold" /> Export
+          </button>
         </BulkBar>
       )}
 

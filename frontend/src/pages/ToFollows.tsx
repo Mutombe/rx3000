@@ -29,6 +29,7 @@ import { Phone, Plus } from "@phosphor-icons/react";
 import Person from "../components/Person";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 interface Owed {
   id: number;
@@ -124,6 +125,24 @@ export default function ToFollows() {
   const { q, setQ, shown } = useSearch(rows, (o) =>
     [o.patient_name, o.patient_phone, o.product_name, o.reference]);
   const page = useClientPage(shown, 25);
+  /* THE ROWS ON SCREEN, so a tab change or a search drops the ticks for
+     anything that left. The columns are what the table shows, as plain facts:
+     a promise is chased in a spreadsheet against a supplier's delivery note,
+     so what leaves here has to be the reference, the person and the count. */
+  const pick = useRowPicker(page.items, (o) => o.id, {
+    noun: "promise",
+    columns: [
+      { header: "Reference", value: (o) => o.reference },
+      { header: "Patient", value: (o) => o.patient_name },
+      { header: "Phone", value: (o) => o.patient_phone },
+      { header: "Medicine", value: (o) => o.product_name },
+      { header: "Owed", value: (o) => o.quantity_outstanding },
+      { header: "In stock", value: (o) => o.quantity_on_hand },
+      { header: "Promised", value: (o) => o.promised_for ?? "" },
+      { header: "Overdue", value: (o) => (o.overdue ? "yes" : "no") },
+      { header: "Status", value: (o) => o.status },
+    ],
+  });
 
   async function settle(owed: Owed, quantity?: number) {
     const amount = quantity ?? owed.quantity_outstanding;
@@ -265,6 +284,7 @@ export default function ToFollows() {
         <table className="dt dt-wider">
           <thead>
             <tr>
+              {pick.head}
               <Th>Reference</Th>
               <Th className="col-name">Patient</Th>
               <Th className="col-med">Medicine</Th>
@@ -291,6 +311,7 @@ export default function ToFollows() {
                 className={[o.overdue ? "row-flag" : "",
                             saving.has(o.id) ? "row-saving" : ""].filter(Boolean).join(" ")}
               >
+                {pick.cell(o)}
                 <td className="mono"><Link to={`/to-follows/${o.id}`}>{o.reference}</Link></td>
                 <td>
                   {o.patient_id ? (
@@ -347,7 +368,7 @@ export default function ToFollows() {
             ))}
             {!rows.length && tab !== "ready" && (
               <tr>
-                <td colSpan={7} className="muted pad">
+                <td colSpan={8} className="muted pad">
                   {sideUnknown
                     ? "This list could not be read, so it is not a statement "
                       + "that nobody is owed anything. Reload the page."
@@ -363,6 +384,7 @@ export default function ToFollows() {
         </table>
         <Pagination meta={page.meta} onPage={page.setPage} />
       </div>
+      {pick.bar}
       </Refreshable>
 
       {cancelling && (

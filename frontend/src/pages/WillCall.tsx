@@ -28,6 +28,7 @@ import { Figure, TableSkeleton } from "../components/Skeleton";
 import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 interface Bag {
   dispensing_id: number;
@@ -106,6 +107,22 @@ export default function WillCall() {
     b.patient, b.phone, b.product, b.rx_number, b.dispensed_by,
   ]);
   const page = useClientPage(rows, 25);
+  /* A bag waiting at the counter is chased by telephone, so what leaves here
+     has to carry the number to ring as well as the name. */
+  const pick = useRowPicker(page.items, (b) => b.dispensing_id, {
+    noun: "bag",
+    columns: [
+      { header: "Patient", value: (b) => b.patient },
+      { header: "Phone", value: (b) => b.phone },
+      { header: "Medicine", value: (b) => b.product },
+      { header: "Directions", value: (b) => b.directions },
+      { header: "Qty", value: (b) => b.quantity },
+      { header: "Script", value: (b) => b.rx_number },
+      { header: "Bagged", value: (b) => b.dispensed_at },
+      { header: "Bagged by", value: (b) => b.dispensed_by },
+      { header: "Outstanding", value: (b) => b.outstanding },
+    ],
+  });
 
   async function collect(bag: Bag) {
     /* ONE PROMPT, WHERE THE LAW WANTS ONE.
@@ -335,6 +352,7 @@ export default function WillCall() {
               <table className="dt dt-wide">
                 <thead>
                   <tr>
+                    {pick.head}
                     <Th className="col-name">Patient</Th><Th className="col-med">Medicine</Th><Th className="num">Qty</Th>
                     <Th>Bagged</Th><Th>Waiting</Th><th className="actions" />
                   </tr>
@@ -349,6 +367,7 @@ export default function WillCall() {
                     // button keep their own destinations.
                     <RowLink key={b.dispensing_id} to={`/will-call/${b.dispensing_id}`}
                              prefetch={prefetchRoute}>
+                      {pick.cell(b)}
                       <td>
                         {b.patient_id
                           ? <Link to={`/patients/${b.patient_id}`}>{b.patient}</Link>

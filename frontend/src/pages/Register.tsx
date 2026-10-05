@@ -15,6 +15,7 @@ import { Printer } from "@phosphor-icons/react";
 import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 /** One label or script printed a second time. */
 interface Reprint {
@@ -29,6 +30,26 @@ export default function Register() {
      box and the inspector all say PP10. */
   const sched = useScheduleCodes();
   const [entries, setEntries] = useState<RegisterEntry[]>([]);
+  /* THE CONTROLLED REGISTER IS THE ONE AN INSPECTOR ASKS FOR, and they ask for
+     a date range or one substance, not the lot. Ticking the rows that answer
+     the question and taking those is the difference between handing over a
+     page and handing over a year. */
+  const pick = useRowPicker(entries, (e) => e.id, {
+    noun: "register entry",
+    columns: [
+      { header: "Date & time", value: (e) => e.created_at },
+      { header: "Substance", value: (e) => [e.product?.name, e.product?.strength]
+          .filter(Boolean).join(" ") },
+      { header: "Schedule", value: (e) => e.schedule },
+      { header: "Entry", value: (e) => e.entry_type },
+      { header: "Qty", value: (e) => e.quantity_delta },
+      { header: "Balance", value: (e) => e.balance_after },
+      { header: "Patient", value: (e) => (e.patient
+          ? `${e.patient.first_name} ${e.patient.last_name}` : "") },
+      { header: "Prescriber", value: (e) => e.doctor?.name ?? "" },
+      { header: "Reference", value: (e) => e.reference ?? "" },
+    ],
+  });
   const [schedule, setSchedule] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -211,6 +232,7 @@ export default function Register() {
         <table className="reg-table">
           <thead>
             <tr>
+              {pick.head}
               <Th>Date &amp; time</Th>
               <Th>Substance</Th>
               <Th className="reg-sched">Sched.</Th>
@@ -225,6 +247,7 @@ export default function Register() {
           <tbody>
             {entries.map((e) => (
               <tr key={e.id}>
+                {pick.cell(e)}
                 <td>{fmtDateTime(e.created_at)}</td>
                 <td><EntityLink kind="product" id={e.product?.id}><b>{e.product?.name}</b> {e.product?.strength}</EntityLink></td>
                 <td><span className="badge sched">{sched(e.schedule)}</span></td>
@@ -251,6 +274,7 @@ export default function Register() {
             onPerPage={(n) => { setPerPage(n); setPage(1); }}
           />
         )}
+        {pick.bar}
         {entries.length === 0 && !loading && (
           <div className="empty">
             <b>No register entries for this filter</b>
