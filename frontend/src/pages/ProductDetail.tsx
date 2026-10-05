@@ -134,6 +134,19 @@ export default function ProductDetail() {
    * the server tells us; they are written below and are the same for every
    * product in the shop. The render runs with `data` null now, and only the
    * figures pulse. */
+  /** Keep one changed fact about this product, from the header that shows it.
+   *
+   *  `PUT /api/products/{id}` REPLACES: it rewrites every field whether or not
+   *  it moved, so the whole product goes with the one field swapped. Extra
+   *  keys on the body are ignored, which is what lets the record be sent back
+   *  as it arrived rather than rebuilt field by field here. */
+  async function saveOne(field: string, value: unknown) {
+    if (!data?.product) return;
+    const saved = await api.put<Product>(`/api/products/${data.product.id}`,
+      { ...data.product, [field]: value });
+    setData((d) => (d ? { ...d, product: saved } : d));
+  }
+
   const p = data?.product;
   // Absent from an older server, and the page still renders: the figures
   // below fall back to what the record itself holds.
@@ -248,11 +261,17 @@ export default function ProductDetail() {
          sort of thing that has a stock code is not. */
       meta={[
         ...(!p || p.stock_code
-          ? [{ label: "Stock code", value: p?.stock_code ?? "", mono: true }] : []),
+          ? [{ label: "Stock code", value: p?.stock_code ?? "", mono: true,
+               edit: p && { label: "Stock code", current: p.stock_code ?? "",
+                            save: (v: string) => saveOne("stock_code", v) } || undefined }] : []),
         ...(!p || p.nappi_code
-          ? [{ label: "AHFoZ code", value: p?.nappi_code ?? "", mono: true }] : []),
+          ? [{ label: "AHFoZ code", value: p?.nappi_code ?? "", mono: true,
+               edit: p && { label: "AHFoZ code", current: p.nappi_code ?? "",
+                            save: (v: string) => saveOne("nappi_code", v) } || undefined }] : []),
         ...(!p || p.barcode
-          ? [{ label: "Barcode", value: p?.barcode ?? "", mono: true }] : []),
+          ? [{ label: "Barcode", value: p?.barcode ?? "", mono: true,
+               edit: p && { label: "Barcode", current: p.barcode ?? "",
+                            save: (v: string) => saveOne("barcode", v) } || undefined }] : []),
         { label: "Pack size", value: p ? p.pack_size || "Not recorded" : "" },
         { label: "Department",
           value: !p ? ""

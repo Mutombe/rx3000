@@ -126,9 +126,21 @@ export default function DriverDetail() {
       meta={[
         { label: "Vehicle",
           value: VEHICLE[driver.vehicle_type] || driver.vehicle_type },
+        // A number plate read off a vehicle in the yard, by somebody standing
+        // at this screen. It was six steps from here to change it.
         ...(driver.vehicle_registration
           ? [{ label: "Registration", value: driver.vehicle_registration,
-               mono: true }] : []),
+               mono: true,
+               edit: {
+                 label: "Registration",
+                 current: driver.vehicle_registration,
+                 save: async (v: string) => {
+                   const saved = await api.put<Detail>(
+                     `/api/drivers/${driver.id}`,
+                     { ...driver, vehicle_registration: v });
+                   setDriver(saved);
+                 },
+               } }] : []),
         ...(driver.branch ? [{ label: "Branch", value: driver.branch }] : []),
         { label: "Standing",
           value: driver.active

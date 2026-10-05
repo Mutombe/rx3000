@@ -70,9 +70,22 @@ export default function ContactDetail() {
       eyebrow="Contact"
       title={contact ? `${contact.first_name} ${contact.last_name}` : null}
       meta={[
+        // A job title is the fact most likely to be wrong on a contact and the
+        // least likely to be worth a trip to a form: people are promoted and
+        // somebody is told so on the telephone.
         { label: "Job title",
           value: !contact ? ""
-            : contact.job_title || <span className="muted">Not recorded</span> },
+            : contact.job_title || <span className="muted">Not recorded</span>,
+          edit: contact && {
+            label: "Job title", current: contact.job_title ?? "",
+            save: async (v: string) => {
+              // PUT replaces, so the contact goes back as it arrived with the
+              // one field swapped; extra keys are ignored.
+              const saved = await api.put<Contact>(
+                `/api/contacts/${contact.id}`, { ...contact, job_title: v });
+              setContact(saved);
+            },
+          } || undefined },
         { label: "Account",
           value: !contact ? ""
             : contact.company

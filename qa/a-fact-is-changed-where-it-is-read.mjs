@@ -44,8 +44,7 @@ const PAGES = join(SRC, "pages");
  */
 const BACKLOG = new Set([
   "AccountDetail.tsx", "BranchDetail.tsx", "CaseDetail.tsx",
-  "ContactDetail.tsx", "DealDetail.tsx", "DriverDetail.tsx",
-  "JournalDetail.tsx", "OrderDetail.tsx", "ProductDetail.tsx",
+  "DealDetail.tsx", "JournalDetail.tsx", "OrderDetail.tsx",
   "SaleDetail.tsx",
 ]);
 
