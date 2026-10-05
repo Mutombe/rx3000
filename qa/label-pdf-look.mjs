@@ -64,6 +64,10 @@ const esbuild = await import(
 await (esbuild.default ?? esbuild).build({
   entryPoints: [join(ROOT, "frontend", "src", "labelPdf.ts")],
   bundle: true, format: "esm", platform: "browser", outfile: bundle, logLevel: "silent",
+  // Vite's own, which nothing defines outside Vite. Without them lockGate
+  // throws at module scope and this guard crashes instead of looking at a
+  // label. See label-barcode-reads.mjs, which had the same fault.
+  define: { "import.meta.env.DEV": "false", "import.meta.env.VITE_API_BASE": '""' },
 });
 
 const browser = await chromium.launch({

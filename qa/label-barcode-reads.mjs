@@ -67,6 +67,12 @@ const esbuild = await import(pathToFileURL(
 await (esbuild.default ?? esbuild).build({
   entryPoints: [join(ROOT, "frontend", "src", "labelPdf.ts")],
   bundle: true, format: "esm", platform: "browser", outfile: bundle, logLevel: "silent",
+  // Vite's own, which nothing defines outside Vite. labelPdf reaches the api
+  // module, which reaches lockGate, which asks `import.meta.env.DEV` at module
+  // scope. Undefined there is a TypeError before a single label is drawn, so
+  // this guard has been CRASHING rather than checking, which is the worst
+  // state a guard can be in: nobody has known whether a label scans.
+  define: { "import.meta.env.DEV": "false", "import.meta.env.VITE_API_BASE": '""' },
 });
 
 const browser = await chromium.launch({

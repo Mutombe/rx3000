@@ -34,6 +34,7 @@ import { ApiError, apiBase, errorText } from "../api";
 import { Check, Copy, Keyboard, Warning } from "@phosphor-icons/react";
 import { ScanCamera, beep, cameraSupported } from "../components/Scanner";
 import { readStored, writeStored } from "../storage";
+import { OneScan, PAIRING_SHAPE, notAPairingCode } from "../utils/oneScan";
 
 /** This phone's own client.
  *
@@ -78,14 +79,9 @@ async function ask<T>(path: string, body?: unknown, token?: string): Promise<T> 
 /** The pairing, kept so a phone that locks its screen comes back to work. */
 const HELD = "scanner_pairing";
 
-/** What a pairing code looks like: six characters of the server's alphabet.
- *
- *  Kept in step with `ALPHABET` in `services/scanner_link.py`, which leaves
- *  out O, 0, I, 1, B, S and Z because somebody has to read this aloud across
- *  a counter. Checked here only to tell a pairing code apart from the other
- *  things a camera can see; the server decides whether it is a real one.
- */
-const PAIRING_SHAPE = /^[ACDEFGHJKLMNPQRTUVWXY2345679]{6}$/;
+// The pairing code's shape and the one box one scan rule both live in
+// utils/oneScan.ts now, which the app's scanner shares. See that file: the
+// window this used to send on was a clock rather than the lens.
 
 interface Pairing { token: string; station: string; id: number }
 
@@ -158,16 +154,16 @@ export default function PhoneScanner() {
    *  unpairing: an accidental tap should not cost somebody the pairing and a
    *  walk back to the counter. */
   const [scanning, setScanning] = useState(true);
-  /** Codes already sent in this burst, so one pack held in front of the lens
-   *  does not send forty times. The camera de-dupes over 1.8s; a person
-   *  lingering over a box exceeds that. */
-  const recent = useRef<Map<string, number>>(new Map());
+  /** One box, moved past the lens, is one scan. See utils/oneScan.ts: this
+   *  was a 2.5 second window, which sent a pack held still four times and
+   *  swallowed the second of two identical boxes. */
+  const boxes = useRef(new OneScan());
 
   const forget = useCallback(() => {
     writeStored(HELD, null);
     setPairing(null);
     setShots([]);
-    recent.current.clear();
+    boxes.current.clear();
   }, []);
 
   // Check the pairing is still live when the page opens. A phone left in a
@@ -196,16 +192,17 @@ export default function PhoneScanner() {
     // wrong moment, and it deserves to be told which.
     const seen = code.trim().toUpperCase();
     if (!PAIRING_SHAPE.test(seen)) {
-      setProblem(
-        seen.length > 8
-          ? "That looks like a label, not a pairing code. The phone is not "
-            + "paired to a counter yet: on the counter screen press \"Use a "
-            + "phone as a scanner\", then point this at the code it shows."
-          : "That is not a pairing code. The code on the counter screen is "
-            + "six characters long.");
+      // ONCE, not on every frame. The camera offers this again twenty times a
+      // second for as long as the label is in shot, and buzzing each one is a
+      // device that vibrates without stopping.
+      if (boxes.current.refusedFor(seen)) return;
+      if (!boxes.current.offer(seen)) return;
+      boxes.current.refuse(seen, "not a pairing code");
+      setProblem(notAPairingCode(seen));
       if (navigator.vibrate) navigator.vibrate([90, 70, 90]);
       return;
     }
+    if (boxes.current.refusedFor(seen)) return;
     setBusy(true);
     setProblem("");
     try {
@@ -227,9 +224,7 @@ export default function PhoneScanner() {
   async function send(code: string, format = "") {
     if (!pairing) return;
     const now = Date.now();
-    const when = recent.current.get(code);
-    if (when && now - when < 2500) return;
-    recent.current.set(code, now);
+    if (!boxes.current.offer(code, now)) return;
 
     setProblem("");
     try {
