@@ -56,7 +56,7 @@ import Select from "../components/Select";
 import IconButton from "../components/IconButton";
 import ClaudeIcon from "../components/ClaudeIcon";
 import BusyButton from "../components/BusyButton";
-import { ArrowLeft, ArrowRight, Barcode, CalendarBlank, CaretRight, Check, CircleNotch, ClockCounterClockwise, FileText, FirstAidKit, IdentificationCard, Info, MagnifyingGlass, PencilSimple, Plus, Printer, ShieldCheck, ShieldWarning, Signature, Sticker, Tag, Trash, Truck, Warning, X } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, Barcode, CalendarBlank, CaretRight, Check, CircleNotch, ClockCounterClockwise, FileText, FirstAidKit, IdentificationCard, Info, MagnifyingGlass, PencilSimple, Pill, Plus, Printer, ShieldCheck, ShieldWarning, Signature, Stethoscope, Sticker, Tag, Trash, Truck, Warning, X } from "@phosphor-icons/react";
 import { EntityLink } from "../components/Filters";
 import PageHead from "../components/PageHead";
 import InsuranceStanding from "../components/InsuranceStanding";
@@ -2854,12 +2854,20 @@ export default function Dispense() {
       // half way through the next patient, and moving their screen then is the
       // very thing that made them wait for a spinner in the first place.
       next: (sale: any) => {
-        // A shortfall goes to the front shop for the same reason a "send to
-        // till" does, so it is offered the same way.
+        // A shortfall is ALREADY at the front shop. Every dispensing raises
+        // its sale `status="pending"`, unconditionally, because no money is
+        // taken at a dispensary — see prescriptions_router. So this button
+        // does not send it anywhere and must not say that it does: it offers
+        // the dispenser a walk to the till, and the patient's money is waiting
+        // there whether they take the walk or not.
+        //
+        // The old label, "Take the $0.08 shortfall at the till", read as the
+        // instruction that made it happen. A dispenser who dismissed the toast
+        // had every reason to think they had dropped the money.
         if (before.payHow === "aid" && sale?.id) {
           const owed = patientPortion(sale);
           return owed > 0.005
-            ? { label: `${money(owed)} at the till →`,
+            ? { label: "Go to till",
                 go: () => navigate(`/pos?settle=${sale.id}&tab=pending`) }
             : null;
         }
@@ -2870,7 +2878,7 @@ export default function Dispense() {
           // alone, this is how they finish it — and the sale then records that
           // they took the money, so nobody at the till answers for a drawer
           // they never touched.
-          return { label: "Take it at the till →",
+          return { label: "Go to till",
                    go: () => navigate(`/pos?settle=${sale.id}&tab=pending`) };
         }
         if (before.payHow === "delivery") {
@@ -3647,7 +3655,7 @@ export default function Dispense() {
                       onFocus={() => setLaneFocus("patient")}
                       onBlur={() => setLaneFocus(null)}
                       onChange={(e) => setPatientQ(e.target.value)} />
-                    <MagnifyingGlass className="lane-icon" size={15} weight="bold" aria-hidden="true" />
+                    <UserCircle className="lane-icon tone-person" size={15} weight="bold" aria-hidden="true" />
                   </div>
                   {/* The end of the search is the beginning of the work.
                       "No match" used to be where this screen stopped: the
@@ -3744,7 +3752,7 @@ export default function Dispense() {
                       onFocus={() => setLaneFocus("doctor")}
                       onBlur={() => setLaneFocus(null)}
                       onChange={(e) => setDoctorQ(e.target.value)} />
-                    <MagnifyingGlass className="lane-icon" size={15} weight="bold" aria-hidden="true" />
+                    <Stethoscope className="lane-icon tone-person" size={15} weight="bold" aria-hidden="true" />
                   </div>
                 );
               })()}
@@ -3854,7 +3862,7 @@ export default function Dispense() {
                     <Camera size={16} />
                   </button>
                 )}
-                <MagnifyingGlass className="lane-icon" size={15} weight="bold" aria-hidden="true" />
+                <Pill className="lane-icon tone-medicine" size={15} weight="bold" aria-hidden="true" />
               </div>
               {/* FOURTH. WHO IS PAYING.
                   Asked for as a field of its own, beside the other three, and

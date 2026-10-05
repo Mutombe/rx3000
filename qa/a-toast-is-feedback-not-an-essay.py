@@ -25,9 +25,13 @@ carrying a product's name is longer at runtime than it reads here, and that is
 the point: a line with no room to spare in the source has none at all on the
 screen.
 
-And the SHAPE: a toast and the dispensing chip are square. Rounded corners make
-a notice read as an object that belongs on the page and could be kept. These
-pass through.
+And the SHAPE: a toast and the dispensing chip share ONE radius, and it is the
+small one. They were made square for a while, on the argument that a notice
+passing through should not read as an object that belongs on the page. That was
+overruled for a better reason: nothing else in this product has a hard corner,
+so a square toast read as a different product rather than as a different kind of
+thing. What the check is really for is that the two agree with each other and
+with the rest of the product, whatever the radius is.
 
 It cannot check whether the words are the right ones. That is a judgement, and
 the limit exists to force it to be made.
@@ -190,10 +194,12 @@ def the_shape() -> list[str]:
         radius = re.search(r"border-radius:\s*([^;]+);", m.group(1))
         if not radius:
             bad.append(f"{what} sets no border-radius, so it inherits one")
-        elif radius.group(1).strip() not in ("0", "0px"):
-            bad.append(f"{what} has border-radius {radius.group(1).strip()}. "
-                       f"Rounded makes a notice read as an object that belongs "
-                       f"on the page; this one is passing through")
+        elif radius.group(1).strip() != "var(--r-sm)":
+            bad.append(f"{what} has border-radius {radius.group(1).strip()}, "
+                       f"not var(--r-sm). The toast and the chip appear in the "
+                       f"same corner of the same screen and must agree; a "
+                       f"literal here is also a radius that stops following "
+                       f"the scale")
     return bad
 
 
@@ -237,7 +243,7 @@ def report() -> int:
     total = len(messages())
     if not bad:
         print(f"ok  all {total} toast and chip messages fit a line, and both "
-              f"kinds of notice are square")
+              f"kinds of notice share one radius")
         return 0
     print(f"\nFAIL  {len(bad)} thing(s) too long for a glance, of {total}\n")
     for line in bad:

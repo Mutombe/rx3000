@@ -30,6 +30,7 @@ import { Refreshable, TableSkeleton } from "../components/Skeleton";
 import SettleSale from "../components/SettleSale";
 import { useDoing } from "../components/Doing";
 import Th from "../components/Th";
+import { somethingArrived } from "../chime";
 
 type Tab = "till" | "pending" | "history";
 
@@ -148,7 +149,32 @@ export default function POS() {
   const scanRef = useRef<HTMLInputElement>(null);
   const { online } = useConnection();
 
+  /* WHAT IS ALREADY ON THE LIST, so an arrival can be told from a reload.
+     A ref rather than state: comparing against state would make the effect
+     that sets it depend on itself. */
+  const known = useRef<Set<number> | null>(null);
+
   useEffect(() => { loadPending(); }, []);
+
+  /* THE LIST IS FILLED BY SOMEBODY IN ANOTHER ROOM.
+     A dispenser hands medicine over, the scheme leaves a shortfall, and the
+     sale is on this list from that moment — while the cashier is facing a
+     customer rather than a tab. Nothing told them, because this page only
+     loaded once, when it opened.
+
+     Twenty seconds. A patient walking from the dispensary to the front shop
+     takes longer than that, which is the only deadline this has to meet, and
+     it is three requests a minute rather than the one-second poll that would
+     make the till the noisiest thing on the network.
+
+     It stops while a search is being typed: the list is then answering a
+     question rather than reporting the shop, and a sale scrolling out of a
+     filtered view is not an arrival. */
+  useEffect(() => {
+    if (pendingQ.trim()) return;
+    const id = window.setInterval(loadPending, 20_000);
+    return () => window.clearInterval(id);
+  }, [pendingQ]);
   // Searched on the server, because the twenty newest is not where a bag from
   // Tuesday is. Debounced, or a scanned number fires a request per character as
   // the wedge types it.
@@ -203,7 +229,21 @@ export default function POS() {
     // else. A shortfall settled in two goes is an ordinary afternoon.
     api.get<Sale[]>("/api/pos/sales?status=pending,part_paid&limit=20"
       + (pendingQ.trim() ? `&q=${encodeURIComponent(pendingQ.trim())}` : ""))
-      .then((r) => { setPending(r); setPendingUnknown(false); })
+      .then((r) => {
+        setPending(r);
+        setPendingUnknown(false);
+        // ARRIVALS, NOT CONTENTS. The first answer teaches the page what is
+        // already there and says nothing: everything is "new" to a page that
+        // has just opened, and a till that chimes five times on load is a till
+        // whose speakers get turned off.
+        const now = new Set(r.map((s) => s.id));
+        const before = known.current;
+        known.current = now;
+        if (before && !pendingQ.trim()) {
+          const arrived = [...now].some((id) => !before.has(id));
+          if (arrived) somethingArrived();
+        }
+      })
       // A `.finally` is not a `.catch`. This one turned the spinner off and
       // left an empty list behind, which on a till reads as "nothing is
       // waiting to be paid for" — and the sale sits unsettled all day.

@@ -2730,22 +2730,22 @@ tr.row-link:focus-visible { outline: 2px solid var(--accent); outline-offset: -2
   max-width: min(32rem, calc(100vw - var(--s8)));
   pointer-events: none;
 }
-/* SQUARE, AND AS WIDE AS IT NEEDS.
+/* A SMALL RADIUS, NOT A SQUARE ONE.
  *
- * A toast is feedback, not a card. Rounded corners make it read as an object
- * that belongs on the page and could be kept; square says it is a notice that
- * is passing through. It is also the shape the till's own strip uses, and
- * these two sit on the same screen.
+ * These were made square on the argument that a notice passing through should
+ * not read as an object that belongs on the page. Overruled, and the reason is
+ * better than the argument: nothing else in this product has a hard corner, so
+ * the square toast read as a different product rather than as a different kind
+ * of thing. A small radius is still quieter than a card's and it belongs.
  *
- * The width went from a fixed 420px to a cap, so a short sentence makes a
- * short toast instead of a 420px box with four words in it, and so the
- * occasional longer one gets a second line rather than a fourth. */
+ * The width stays a cap rather than a fixed 420px, so a short sentence makes a
+ * short toast instead of a box with four words in it. */
 .toast {
   pointer-events: auto;
   position: relative; overflow: hidden;
   display: flex; align-items: center; gap: var(--s2);
   border: 1px solid var(--line);
-  border-radius: 0;
+  border-radius: var(--r-sm);
   padding: var(--s2) var(--s3);
   background: var(--surface);
   /* One edge. This carried a 1px border and a 1px ring of the same colour in
@@ -10551,7 +10551,22 @@ button.fin-ack { cursor: pointer; }
   position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
   color: var(--ink-soft); pointer-events: none;
 }
-.lane-field > input:focus ~ .lane-icon { color: var(--ink); }
+/* THE MARK KEEPS ITS FAMILY'S COLOUR, EVEN FOCUSED.
+   It went to plain ink on focus, which was right when all three marks were the
+   same magnifying glass and the colour said nothing. Now the mark IS what the
+   field holds — a person, a prescriber, a medicine — and the colour is the
+   same one that thing wears in a link, a badge and the sidebar. Dropping it on
+   focus would unlearn the association at the exact moment somebody is looking
+   at the field. */
+.lane-field > input:focus ~ .lane-icon.tone-person { color: var(--e-person); }
+.lane-field > input:focus ~ .lane-icon.tone-medicine { color: var(--e-medicine); }
+.lane-field > input:focus ~ .lane-icon:not([class*="tone-"]) { color: var(--ink); }
+
+/* And the field itself answers in its family's colour when the cursor is in
+   it, so the whole band says which of the three you are working in without
+   anybody reading a label. */
+.lane-field:focus-within:has(.tone-person) { border-color: var(--e-person-line); }
+.lane-field:focus-within:has(.tone-medicine) { border-color: var(--e-medicine-line); }
 
 /* A picked patient or prescriber sits in a box the size of the search it
    replaced, with the way to change it in the same icon slot. */
@@ -11454,10 +11469,16 @@ button.fin-ack { cursor: pointer; }
    ID: the patient takes a larger share of the lane and the tools go back to
    the size they are everywhere else. */
 .disp-dense .sec-patient > .disp-patient-picked .dpp-who { font-size: var(--t-md); }
-/* What a search opens sits on the well's ground, inset from its edge. */
+/* What a search opens sits on the well's ground, inset from its edge, AND
+   CLEAR OF THE FIELD IT CAME FROM.
+   It had side margins and no top one, so the list of patients butted straight
+   against the bottom edge of the box that found them: two panels sharing one
+   line, which reads as a rendering fault rather than as a result. 4px is the
+   smallest step on the scale and twice the well's own 2px inset, so the
+   results read as a thing the field opened rather than part of its frame. */
 .disp-dense .sec-patient > .product-pick,
 .disp-dense .sec-patient > .pick-none,
-.disp-dense .sec-patient > .doc-pick { margin: 0 2px; }
+.disp-dense .sec-patient > .doc-pick { margin: var(--s1) 2px 0; }
 
 /* ========================================================================
    POSSIBLE DUPLICATES — shown in the registration form before saving.
@@ -11756,13 +11777,13 @@ button.fin-ack { cursor: pointer; }
 .doing-chip {
   position: relative; overflow: hidden;
   display: flex; align-items: center; gap: 10px;
-  /* Square, for the reason given on `.toast`: this is the same kind of thing
-     said in the same corner of the same screen.
+  /* The same small radius as `.toast`: this is the same kind of thing said in
+     the same corner of the same screen.
 
      15px on the leading side against 12 on the trailing one, because the state
      rail below is 3px wide and sits INSIDE the padding. Twelve each side
      measured twelve and nine, and the whole chip sat visibly off centre. */
-  padding: 8px 12px 8px 15px; border-radius: 0;
+  padding: 8px 12px 8px 15px; border-radius: var(--r-sm);
   min-height: 38px;
   background: var(--doing-bg, #23262e);
   color: var(--doing-ink, #f2f3f5);
@@ -11807,12 +11828,12 @@ button.fin-ack { cursor: pointer; }
   animation: doing-sweep 1100ms ease-in-out infinite;
 }
 @keyframes doing-sweep { from { transform: translateX(-100%); } to { transform: translateX(350%); } }
-/* Square like the chip it sits on, and never wrapped: an offered action is one
-   line or it is the wrong words. */
+/* Rounded like the chip it sits on, and never wrapped: an offered action is
+   one line or it is the wrong words. */
 .doing-act {
   display: inline-flex; align-items: center; justify-content: center; gap: 4px;
   flex: 0 0 auto; white-space: nowrap;
-  border: 1px solid var(--doing-line); border-radius: 0;
+  border: 1px solid var(--doing-line); border-radius: var(--r-sm);
   background: var(--doing-fill); cursor: pointer;
   min-height: 26px; padding: 0 10px;
   font-size: var(--t-sm); font-weight: 600; color: var(--doing-ink);
