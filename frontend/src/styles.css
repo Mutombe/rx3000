@@ -673,11 +673,27 @@ a:hover { opacity: 0.75; }
    the tables and not the paragraphs. */
 .main .sub, .main .lede, .main .empty p { max-width: 90ch; }
 @media (max-width: 640px) { .topbar { padding: var(--s2) var(--s4); } }
+/* THE FIRST ROW OF DATA IS THE POINT OF THE PAGE.
+   Everything above it is the cost of finding out what you are looking at
+   before you can look at it, and on a list screen that question is mostly
+   answered by the sidebar before the page even opens. Measured, the head cost
+   89px and put the first patient 177px down a 900px screen — a fifth of the
+   view spent on a title somebody already knew.
+   Trimmed rather than removed: the title, the count and the sentence under it
+   all still say what they said. They sit closer together. */
 .page-head {
   display: flex; align-items: flex-end; justify-content: space-between;
-  margin-bottom: var(--s6); gap: var(--s4); flex-wrap: wrap;
-  padding-bottom: var(--s5); border-bottom: 1px solid var(--line);
+  margin-bottom: var(--s3); gap: var(--s4); flex-wrap: wrap;
+  padding-bottom: var(--s3); border-bottom: 1px solid var(--line);
 }
+/* A STEP DOWN FROM THE GLOBAL h1, ON THESE HEADS ONLY.
+   28px is a size for a page somebody arrives at and reads. A list screen is
+   one somebody arrives at already knowing what it is — they clicked Patients
+   in the sidebar — so the title is a confirmation rather than an
+   announcement, and seven pixels of it are better spent on the first row.
+   Scoped to the head so an h1 anywhere else keeps the size it was designed
+   at. */
+.page-head h1 { font-size: var(--t-xl); line-height: 1.2; }
 /* WHAT THIS PAGE IS ABOUT, SAID IN THE COLOUR IT IS ALWAYS SAID IN.
  *
  * The rule under the head takes the subject's hue instead of the plain line,
@@ -723,7 +739,14 @@ a:hover { opacity: 0.75; }
   background: var(--e-prescriber-soft); border-color: var(--e-prescriber-line);
   color: var(--e-prescriber);
 }
-.page-head .sub { color: var(--ink-soft); margin-top: var(--s1); font-size: var(--t-base); }
+/* Smaller and quieter, which is what this file says a subtitle is everywhere
+   else — the note on PageHead already complained that these rendered at body
+   size "on a screen where every other subtitle is smaller and quieter". It
+   reads as a caption now and costs four pixels less. */
+.page-head .sub {
+  color: var(--ink-soft); margin-top: 2px; font-size: var(--t-sm);
+  line-height: 1.45;
+}
 /* The half of the head that says what the page is. Its own box so the title
    and subtitle stay together when the actions wrap beneath them on a narrow
    screen, instead of the subtitle being orphaned across the row. */
@@ -2996,11 +3019,11 @@ tr.is-leaving { animation: row-out 140ms ease-in forwards; pointer-events: none;
 }
 .card-title svg { color: var(--ink-faint); flex: 0 0 auto; }
 
-.page-head {
-  border-bottom: 1px solid var(--line);
-  padding-bottom: var(--s4);
-  margin-bottom: var(--s5);
-}
+/* The border only. The padding and margin that used to be repeated here were
+   silently overriding the ones in the rule that defines this element, three
+   hundred lines above — two places to change one measurement, and the one
+   that looked authoritative was not the one in effect. */
+.page-head { border-bottom: 1px solid var(--line); }
 
 input, select, textarea { border: 1px solid var(--line); }
 input:focus, select:focus, textarea:focus {
@@ -5162,8 +5185,16 @@ td.lb-actions {
 /* Aligned with the name, not the last line of the identifiers. Bottom
    alignment put the buttons level with the fifth row of metadata on a
    patient and level with the title on an order, which is the same header
-   looking like two. */
-.rp-head > .page-actions { padding-top: 1.55rem; }
+   looking like two.
+
+   THE NUMBER FOLLOWS THE TITLE'S SIZE. It was 1.55rem against a 28px title;
+   when the title came down to 22px the buttons stayed where they were and sat
+   13px below the name — measured, not noticed, which is the point of
+   measuring. It is derived now rather than typed, so the next change to the
+   title carries it along. */
+.rp-head > .page-actions {
+  padding-top: calc(var(--t-xs) + 2px + (var(--t-xl) * 1.2 / 2) - 0.95rem);
+}
 
 /* IDENTIFIERS, LABELLED.
    These were a single grey line with dots between the values, so nothing
