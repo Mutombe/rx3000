@@ -97,6 +97,40 @@ const config: ExpoConfig = {
       },
     ],
   ],
+  /**
+   * OVER THE AIR, WHICH IS HOW A REACT NATIVE APP IS ACTUALLY KEPT CURRENT.
+   *
+   * A sideloaded APK is frozen on the version it was installed as. Everything
+   * about this product that has actually needed fixing so far is JavaScript:
+   * the scanner's counting, the colours, the screens, what it says. The
+   * bundle is 8 MB against a 78 MB APK, so shipping a fix as a binary is ten
+   * times the download, a transfer to the handset, and an install, for a
+   * change that did not touch a line of native code.
+   *
+   * So the JavaScript comes down on launch and a new binary is needed only
+   * when the native shell genuinely changes: a module added, a permission, an
+   * SDK upgrade, the architecture filter.
+   *
+   * RUNTIME VERSION IS WRITTEN OUT, NOT DERIVED. The `appVersion` policy ties
+   * it to `version` above, which is a marketing number that gets bumped for
+   * reasons that have nothing to do with the native shell. This is the shell's
+   * own number and it goes up ONLY when a binary stops being able to run a
+   * newer bundle. Get this wrong in the lax direction and a handset downloads
+   * a bundle calling native code it does not have, which is a crash on launch
+   * with no way back except a reinstall.
+   */
+  runtimeVersion: "1",
+  updates: {
+    url: "https://rx3000-api.onrender.com/api/updates/manifest",
+    enabled: true,
+    // Checked on launch, applied on the NEXT one. Swapping the bundle under
+    // somebody mid-scan is not a thing to do to a person at a counter.
+    checkAutomatically: "ON_LOAD",
+    // Never hold the splash screen waiting for a server. On this network that
+    // is a product that will not open.
+    fallbackToCacheTimeout: 0,
+  },
+
   experiments: { typedRoutes: true },
   // The EAS project this builds under. Written here rather than left to
   // `eas init` so the build is reproducible from the repository alone: a

@@ -108,6 +108,17 @@ jobs:
             echo "::warning::No ANDROID_KEYSTORE_BASE64 secret, so this APK is signed with a throwaway key. UNINSTALL any existing RX5000 before installing it, or Android will refuse the signature."
           fi
 
+      - name: Prove the key opens before spending forty minutes on a build
+        working-directory: mobile/apps/rx5000/android/app
+        env:
+          PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || 'throwaway' }}
+          ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'rx5000' }}
+        # A wrong password or a mistyped alias is otherwise found at the
+        # signing step, at the END of the build, and the whole thing is spent.
+        # keytool is on the runner because the JDK is.
+        run: |
+          keytool -list -keystore release.keystore -storepass "$PASS" -alias "$ALIAS"             || { echo "::error::The keystore will not open with that password and alias. Check ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS."; exit 1; }
+
       - name: Build the APK
         working-directory: mobile/apps/rx5000/android
         env:

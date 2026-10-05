@@ -1,0 +1,134 @@
+# Send the phone app's JavaScript out, without building anything.
+#
+# WHAT THIS REPLACES
+#
+# Building a 78 MB APK, downloading it, moving it to a handset and installing
+# it, in order to change what a screen says. Everything about this app that has
+# actually needed fixing has been JavaScript: how the scanner counts a box,
+# what colour a button is, what the words are. The bundle is about 8 MB, it
+# comes down on launch, and it needs no build at all.
+#
+# A NEW BINARY IS STILL NEEDED when the native shell changes: a module added,
+# a permission, an SDK upgrade, the architecture filter. That is what
+# `runtimeVersion` in app.config.ts is for, and bumping it is the signal that
+# this workflow can no longer reach the handsets already out there. Phone APK
+# is the workflow for those.
+#
+# ORDER MATTERS AND IS THE WHOLE DESIGN
+#
+# The files go up FIRST, and only then is the manifest naming them committed.
+# The other way round there is a window, however short, in which every handset
+# that opens the app is told to fetch files that are not there yet. It fails
+# quietly and keeps the bundle it has, which is the right behaviour and exactly
+# why nobody would notice it happening.
+name: Phone update
+
+on:
+  workflow_dispatch:
+    inputs:
+      runtime:
+        description: "Runtime version, matching app.config.ts"
+        required: true
+        default: "1"
+
+permissions:
+  contents: write        # upload the release assets, and commit the manifest
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The manifest is committed back at the end, so this needs a token
+          # that can push rather than the detached checkout.
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install the workspace
+        working-directory: mobile
+        run: npm ci
+
+      - name: Check the runtime version is the one the app declares
+        working-directory: mobile/apps/rx5000
+        env:
+          WANT: ${{ inputs.runtime }}
+        # The single most dangerous thing here. Publish against a runtime the
+        # binaries do not have and every handset silently ignores the update
+        # for ever; publish against one they DO have when the bundle needs
+        # native code they do not, and they crash on launch.
+        run: |
+          grep -q "runtimeVersion: \"$WANT\"" app.config.ts \
+            || { echo "::error::app.config.ts does not declare runtimeVersion \"$WANT\". Publishing against a runtime the binaries are not on means nothing reaches any handset."; exit 1; }
+
+      - name: Build the bundle
+        working-directory: mobile/apps/rx5000
+        env:
+          EXPO_PUBLIC_API_URL: https://rx3000-api.onrender.com
+        run: npx expo export --platform android --output-dir dist --clear
+
+      - name: Put the files where the manifest will say they are
+        working-directory: mobile/apps/rx5000
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ota-android
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 \
+            || gh release create "$TAG" --title "Phone app bundles" \
+                 --notes "Served to the app by /api/updates/manifest. Managed by the Phone update workflow; not something to download by hand."
+          # Flat names, because a release has no folders. Each name is the
+          # file's own MD5, so re-uploading an unchanged asset is a no-op and
+          # two bundles never collide.
+          python ../../../tools/publish_update.py --dist dist --runtime "${{ inputs.runtime }}" \
+            --base-url https://example.invalid --list-files > files.tsv
+          mkdir -p upload
+          while IFS=$'\t' read -r src name; do
+            cp "$src" "upload/$name"
+          done < files.tsv
+          gh release upload "$TAG" upload/* --clobber
+          echo "uploaded $(wc -l < files.tsv) file(s)"
+
+      - name: Write the manifest
+        env:
+          TAG: ota-android
+        run: |
+          python tools/publish_update.py \
+            --dist mobile/apps/rx5000/dist \
+            --runtime "${{ inputs.runtime }}" \
+            --base-url "https://github.com/${{ github.repository }}/releases/download/$TAG" \
+            --out backend/app/updates/published.json
+
+      - name: Commit it, which is what puts it live
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add backend/app/updates/published.json
+          if git diff --cached --quiet; then
+            echo "the bundle is unchanged, so there is nothing to publish"
+            exit 0
+          fi
+          git commit -m "Publish the phone app's JavaScript, runtime ${{ inputs.runtime }}
+
+          The bundle and its assets are on the ota-android release; this is the
+          manifest that points at them. Written by .github/workflows/phone-update.yml."
+          git push
+
+      - name: Say what a handset will now be given
+        run: |
+          python - <<'PY'
+          import json, pathlib
+          p = pathlib.Path("backend/app/updates/published.json")
+          for u in json.loads(p.read_text())["updates"]:
+              print(f"{u['platform']} runtime {u['runtimeVersion']}: "
+                    f"{len(u['assets'])} asset(s), id {u['id']}")
+          PY
+          echo "It reaches handsets once Render has redeployed the API."
