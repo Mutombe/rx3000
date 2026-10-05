@@ -30,7 +30,7 @@ import { Link } from "react-router-dom";
 import SectionNav from "../components/SectionNav";
 import { BRANCH_TABS } from "../branchTabs";
 import { useSearchParams } from "react-router-dom";
-import { Plus } from "@phosphor-icons/react";
+import { ArrowsLeftRight, Check, PencilSimple, Plus, X } from "@phosphor-icons/react";
 import BusyButton from "../components/BusyButton";
 import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
@@ -379,7 +379,7 @@ export default function Branches() {
           <button className="btn primary" onClick={() => {
             setMoving(true);
             setFromId(branches?.find((b) => b.is_default)?.id ?? "");
-          }}>
+          }}><ArrowsLeftRight size={14} weight="bold" /> 
             Transfer stock
           </button>
         }
@@ -435,7 +435,7 @@ export default function Branches() {
                     <td className="actions">
                       <BusyButton className="btn sm primary"
                                   busyLabel="Sending it…"
-                                  onClick={() => decide(a, "approve")}>
+                                  onClick={() => decide(a, "approve")}><Check size={14} weight="bold" /> 
                         Agree and send
                       </BusyButton>
                       <BusyButton className="btn sm ghost"
@@ -717,7 +717,7 @@ export default function Branches() {
                 onChange={(e) => setForm({ ...form, address: e.target.value })} />
             </label>
             <div className="modal-actions">
-              <button type="button" className="btn ghost" onClick={() => setEditing(null)}>
+              <button type="button" className="btn ghost" onClick={() => setEditing(null)}><X size={14} weight="bold" /> 
                 Cancel
               </button>
               <button type="submit" className="btn primary" disabled={busy === "save"}>
@@ -761,7 +761,7 @@ export default function Branches() {
                 <div className="st-picked">
                   <b>{product.name}</b>
                   <button type="button" className="btn ghost small"
-                    onClick={() => { setProduct(null); setProductQ(""); }}>Change</button>
+                    onClick={() => { setProduct(null); setProductQ(""); }}><PencilSimple size={14} weight="bold" /> Change</button>
                 </div>
               ) : (
                 <input value={productQ} onChange={(e) => setProductQ(e.target.value)}
@@ -794,7 +794,7 @@ export default function Branches() {
             </div>
 
             <div className="modal-actions">
-              <button type="button" className="btn ghost" onClick={() => setMoving(false)}>
+              <button type="button" className="btn ghost" onClick={() => setMoving(false)}><X size={14} weight="bold" /> 
                 Cancel
               </button>
               <button type="submit" className="btn primary"

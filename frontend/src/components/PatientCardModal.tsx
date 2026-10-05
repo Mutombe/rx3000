@@ -22,7 +22,7 @@
  */
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowSquareOut, PencilSimpleLine, Warning } from "@phosphor-icons/react";
+import { ArrowSquareOut, Check, PencilSimpleLine, Warning } from "@phosphor-icons/react";
 import { api, errorText, fmtDate } from "../api";
 import { draftOf, payloadOf } from "./PatientForm";
 import { useToast } from "./Toast";
@@ -253,7 +253,7 @@ export default function PatientCardModal({ patient, onClose, onEdit, onSaved }: 
                   onClick={() => navigate(`/patients/${patient.id}`)}>
             <ArrowSquareOut size={14} /> Open full record
           </button>
-          <button type="button" className="btn primary" onClick={onClose}>Done</button>
+          <button type="button" className="btn primary" onClick={onClose}><Check size={14} weight="bold" /> Done</button>
         </div>
       </div>
     </div>

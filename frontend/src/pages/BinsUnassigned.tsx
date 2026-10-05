@@ -23,7 +23,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, MapPin } from "@phosphor-icons/react";
+import { ArrowLeft, MapPin, Trash } from "@phosphor-icons/react";
 
 import { api, errorText, money } from "../api";
 import BusyButton from "../components/BusyButton";
@@ -223,7 +223,7 @@ export default function BinsUnassigned() {
                        placeholder="Shelf, e.g. A14"
                        onChange={(e) => setBin(e.target.value)} />
                 <button type="button" className="btn secondary"
-                        onClick={() => setPicked(new Set())}>
+                        onClick={() => setPicked(new Set())}><Trash size={14} weight="bold" /> 
                   Clear
                 </button>
                 <BusyButton className="btn primary" onClick={place}

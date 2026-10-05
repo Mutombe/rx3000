@@ -22,7 +22,7 @@
  *  is a worse problem than a till a fortnight out of date.
  */
 import { useState } from "react";
-import { ArrowClockwise, Check, Warning } from "@phosphor-icons/react";
+import { ArrowClockwise, Check, DownloadSimple, Warning } from "@phosphor-icons/react";
 import Markdown from "./Markdown";
 import { inDesktopApp, useAppUpdate } from "../hooks/useAppUpdate";
 
@@ -89,12 +89,12 @@ export default function UpdateChip() {
             </p>
 
             <div className="modal-actions">
-              <button className="btn" onClick={() => setOpen(false)}>
+              <button className="btn secondary" onClick={() => setOpen(false)}>
                 {update.stage === "ready" ? "Not now" : "Close"}
               </button>
               {update.stage === "available" && (
                 <button className="btn primary"
-                        onClick={() => { update.download(); }}>
+                        onClick={() => { update.download(); }}><DownloadSimple size={14} weight="bold" /> 
                   Download it
                 </button>
               )}
@@ -105,7 +105,7 @@ export default function UpdateChip() {
                 </button>
               )}
               {update.stage === "failed" && (
-                <button className="btn primary" onClick={() => update.check()}>
+                <button className="btn primary" onClick={() => update.check()}><ArrowClockwise size={14} weight="bold" /> 
                   Try again
                 </button>
               )}

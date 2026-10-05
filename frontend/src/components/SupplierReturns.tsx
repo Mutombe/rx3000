@@ -32,6 +32,7 @@ import { useToast } from "./Toast";
 import { useCan } from "../session";
 import { useAsk } from "./Confirm";
 import Th from "./Th";
+import { Check, Eye, PaperPlaneTilt, X } from "@phosphor-icons/react";
 
 interface Line {
   product_id: number; product: string; batch: string; expiry: string;
@@ -217,7 +218,7 @@ export default function SupplierReturns() {
       {mayRaise && rows.length > 0 && (
         <p className="muted small sr-say">
           {rows.length} return{rows.length === 1 ? "" : "s"} on file.{" "}
-          <Link to="/stock?tab=quarantine" className="btn-link">
+          <Link to="/stock?tab=quarantine" className="btn-link"><PaperPlaneTilt size={14} weight="bold" /> 
             Send something back
           </Link>{" "}
           from held stock, where the damaged, expired and recalled lots wait.
@@ -337,14 +338,14 @@ export default function SupplierReturns() {
                     </td>
                     <td className="actions">
                       {r.status === "raised" && mayApprove && (
-                        <button type="button" className="btn small"
-                                onClick={() => act(r, "approve", "approved")}>
+                        <button type="button" className="btn secondary small"
+                                onClick={() => act(r, "approve", "approved")}><Check size={14} weight="bold" /> 
                           Approve
                         </button>
                       )}
                       {r.status === "raised" && mayRaise && (
                         <button type="button" className="btn small ghost"
-                                onClick={() => act(r, "cancel", "cancelled")}>
+                                onClick={() => act(r, "cancel", "cancelled")}><X size={14} weight="bold" /> 
                           Cancel
                         </button>
                       )}
@@ -401,7 +402,7 @@ export default function SupplierReturns() {
               Widen the search or clear the filters to see them.
             </p>
             <button type="button" className="btn secondary"
-                    onClick={() => only({})}>
+                    onClick={() => only({})}><Eye size={14} weight="bold" /> 
               Show every return
             </button>
           </div>

@@ -12,7 +12,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { useScheduleCodes } from "../schedules";
-import { CaretDown, CaretRight, Plus, Warning } from "@phosphor-icons/react";
+import { CaretDown, CaretRight, Check, Plus, Warning } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, fmtDateTime } from "../api";
 import { useOptimisticList, rowClass } from "../hooks/useOptimisticList";
 import BusyButton from "../components/BusyButton";
@@ -441,7 +441,7 @@ export default function Samples() {
                                      onChange={(e) => setMove({ ...move, reason: e.target.value })} />
                             </label>
                           </div>
-                          <BusyButton className="btn small" onClick={() => record(r)}>
+                          <BusyButton className="btn secondary small" onClick={() => record(r)}><Check size={14} weight="bold" /> 
                             Record movement
                           </BusyButton>
                         </td>

@@ -11,7 +11,7 @@
  *  is "who is still out and holding how much of my money".
  */
 import { useEffect, useState } from "react";
-import { Plus, Warning } from "@phosphor-icons/react";
+import { Archive, Plus, Warning } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, money, prefetchRoute } from "../api";
 import { EntityLink } from "../components/Filters";
 import PageTabs, { TabDef, usePageTabs } from "../components/PageTabs";
@@ -265,7 +265,7 @@ export default function Drivers() {
                     <RowActions>
                       {d.active && (
                         <button className="btn ghost sm"
-                          onClick={() => retire(d)}>Retire</button>
+                          onClick={() => retire(d)}><Archive size={14} weight="bold" /> Retire</button>
                       )}
                     </RowActions>
                   </RowLink>

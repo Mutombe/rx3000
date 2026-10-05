@@ -20,9 +20,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  ArrowDown, ArrowRight, ArrowUp, ArrowClockwise, Minus,
-} from "@phosphor-icons/react";
+import { ArrowClockwise, ArrowDown, ArrowRight, ArrowUp, Minus, Plus } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, money } from "../api";
 import { ColumnChart, Donut, Legend, useSeries } from "../components/charts";
 import { EntityLink } from "../components/Filters";
@@ -128,7 +126,7 @@ export default function Dashboard() {
             <ArrowClockwise size={15} className={spinning ? "spin" : ""} /> Refresh
           </button>
         }
-        primary={<Link to="/pos" className="btn primary">New sale</Link>}
+        primary={<Link to="/pos" className="btn primary"><Plus size={14} weight="bold" /> New sale</Link>}
       />
 
       {/* SCOPED LOADING.

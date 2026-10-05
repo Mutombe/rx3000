@@ -25,6 +25,7 @@ import { ZIM_BANKS } from "./Tenders";
 import { WALLETS, walletForNumber } from "./MobileMoney";
 import { useToast } from "./Toast";
 import Th from "./Th";
+import { UserPlus, X } from "@phosphor-icons/react";
 
 export interface PayableInvoice {
   invoice_id: number; invoice_number: string; invoice_date: string;
@@ -199,7 +200,7 @@ export default function PaySupplier({
 
         <div className="card-head" style={{ marginTop: 14 }}>
           <h3>What it settles</h3>
-          <button className="btn ghost small" disabled={paying <= 0} onClick={spread}>
+          <button className="btn ghost small" disabled={paying <= 0} onClick={spread}><UserPlus size={14} weight="bold" /> 
             Allocate oldest first
           </button>
         </div>
@@ -265,7 +266,7 @@ export default function PaySupplier({
         </div>
 
         <div className="modal-actions">
-          <button className="btn ghost" onClick={onClose}>Cancel</button>
+          <button className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton disabled={paying <= 0.005 || overAllocated || incomplete}
                       onClick={pay}>
             Pay {paying > 0 ? money(paying) : ""}

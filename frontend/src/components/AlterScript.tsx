@@ -29,7 +29,7 @@
  *  have to be right about.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CalendarBlank, MagnifyingGlass, Warning } from "@phosphor-icons/react";
+import { CalendarBlank, MagnifyingGlass, PencilSimple, Warning, X } from "@phosphor-icons/react";
 
 import { api, errorText } from "../api";
 import BusyButton from "./BusyButton";
@@ -330,9 +330,9 @@ export default function AlterScript({ onClose, onAltered }: {
         </div>
 
         <div className="modal-actions">
-          <button className="btn ghost" onClick={onClose}>Cancel</button>
+          <button className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className="btn primary" disabled={!ready} onClick={save}
-                      busyLabel="Correcting…">
+                      busyLabel="Correcting…"><PencilSimple size={14} weight="bold" /> 
             Correct it
           </BusyButton>
         </div>

@@ -21,7 +21,7 @@
  *    NOT counted against the counter's till, because it is on a motorbike.
  */
 import { useEffect, useState } from "react";
-import { Plus } from "@phosphor-icons/react";
+import { Plus, X } from "@phosphor-icons/react";
 import { api, errorText } from "../api";
 import BusyButton from "./BusyButton";
 import Select from "./Select";
@@ -100,7 +100,7 @@ export default function PaymentInstruments() {
             two cannot disagree about what the columns are.
           </span>
         </div>
-        <button className="btn" onClick={() => setAdding(true)}>
+        <button className="btn secondary" onClick={() => setAdding(true)}>
           <Plus size={14} weight="bold" /> Add one
         </button>
       </div>
@@ -148,8 +148,8 @@ export default function PaymentInstruments() {
           <div className="field span-12">
             <BusyButton className="btn primary" onClick={create}
               disabled={!form.name.trim() || !form.code.trim()}
-              busyLabel="Adding…">Add</BusyButton>{" "}
-            <button className="btn ghost" onClick={() => setAdding(false)}>Cancel</button>
+              busyLabel="Adding…"><Plus size={14} weight="bold" /> Add</BusyButton>{" "}
+            <button className="btn ghost" onClick={() => setAdding(false)}><X size={14} weight="bold" /> Cancel</button>
           </div>
         </div>
       )}

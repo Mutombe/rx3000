@@ -16,6 +16,7 @@ import { useToast } from "../components/Toast";
 import { useParams } from "react-router-dom";
 import Person from "../components/Person";
 import Th from "../components/Th";
+import { Archive } from "@phosphor-icons/react";
 
 interface Script {
   id: number; rx_number: string | null; status: string;
@@ -109,21 +110,21 @@ export default function PrescriberDetail() {
       error={error}
       actions={d && (
         <div className="page-actions">
-          <BusyButton className="btn"
+          <BusyButton className="btn secondary"
             onClick={() => editField("practice_number", "Practice number",
                                      d.practice_number)}
             busyLabel="Saving…">
             {d.practice_number ? "Practice number" : "Add a practice number"}
           </BusyButton>
-          <BusyButton className="btn" busyLabel="Saving…"
+          <BusyButton className="btn secondary" busyLabel="Saving…"
             onClick={() => editField("ahfoz_number", "AHFoZ number", d.ahfoz_number)}>
             {d.ahfoz_number ? "AHFoZ number" : "Add an AHFoZ number"}
           </BusyButton>
-          <BusyButton className="btn" busyLabel="Saving…"
+          <BusyButton className="btn secondary" busyLabel="Saving…"
             onClick={() => editField("phone", "Phone", d.phone)}>
             Phone
           </BusyButton>
-          <BusyButton className="btn ghost" onClick={retire} busyLabel="Retiring…">
+          <BusyButton className="btn ghost" onClick={retire} busyLabel="Retiring…"><Archive size={14} weight="bold" /> 
             Retire
           </BusyButton>
         </div>

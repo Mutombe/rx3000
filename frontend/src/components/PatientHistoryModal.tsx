@@ -17,6 +17,7 @@ import { useEffect, useState } from "react";
 import { api, fmtDate } from "../api";
 import type { Patient, Prescription } from "../types";
 import Th from "./Th";
+import { Check } from "@phosphor-icons/react";
 
 interface HistoryLine {
   id: number;
@@ -200,7 +201,7 @@ export default function PatientHistoryModal({ patient, onClose }: {
 
         <div className="disp-edit-actions">
           <span className="finish-spacer" />
-          <button type="button" className="btn primary" onClick={onClose}>Done</button>
+          <button type="button" className="btn primary" onClick={onClose}><Check size={14} weight="bold" /> Done</button>
         </div>
       </div>
     </div>

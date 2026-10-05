@@ -197,7 +197,7 @@ export default function RepeatsDue({ patientId, onAdd, alreadyOn, variant = "lis
                 </span>
               )}
             </div>
-            <button className="btn small" onClick={() => onAdd(r)}
+            <button className="btn secondary small" onClick={() => onAdd(r)}
                     title="Put it on this script">
               <Plus size={13} weight="bold" /> Add
             </button>

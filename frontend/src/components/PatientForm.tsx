@@ -29,6 +29,7 @@ import Select from "./Select";
 import TermSelect from "./TermSelect";
 import { MedicalAid, Patient } from "../types";
 import { useToast } from "./Toast";
+import { X } from "@phosphor-icons/react";
 
 export const EMPTY_PATIENT = {
   first_name: "", last_name: "", id_number: "", date_of_birth: "",
@@ -392,7 +393,7 @@ export default function PatientForm({
         </div>
 
         <div className="modal-actions">
-          <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           {matches && matches.length > 0 ? (
             // Registering past a match is allowed — namesakes exist — but it is
             // a stated choice, not the same button pressed a second time.

@@ -21,6 +21,7 @@ import BusyButton from "../components/BusyButton";
 import { EntityLink } from "../components/Filters";
 import { useToast } from "../components/Toast";
 import Th from "../components/Th";
+import { Check, Copy, X } from "@phosphor-icons/react";
 
 export interface QuoteAnswer {
   rfq_supplier_id: number;
@@ -108,7 +109,7 @@ export default function SupplierCard({ rfqId, invited, lines, closed, onRecorded
 
       {!closed && (
         <div className="rfq-who-acts">
-          <button type="button" className="btn secondary small" onClick={copyLink}>
+          <button type="button" className="btn secondary small" onClick={copyLink}><Copy size={14} weight="bold" /> 
             Copy their link
           </button>
           <button type="button" className="btn secondary small"
@@ -262,12 +263,12 @@ function RecordAnswer({ rfqId, invited, lines, onClose, onSaved }: {
         </div>
 
         <div className="modal-foot">
-          <button className="btn secondary" onClick={onClose}>Cancel</button>
+          <button className="btn secondary" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <button className="btn secondary" onClick={() => save(true)}>
             They cannot supply any of it
           </button>
           <BusyButton className="btn primary" onClick={() => save(false)}
-                      busyLabel="Saving…">
+                      busyLabel="Saving…"><Check size={14} weight="bold" /> 
             Save what they said
           </BusyButton>
         </div>

@@ -18,7 +18,7 @@
  *  the operator expects.
  */
 import { useState } from "react";
-import { ArrowUUpLeft, Warning } from "@phosphor-icons/react";
+import { ArrowUUpLeft, Eye, Warning } from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
 import BusyButton from "./BusyButton";
 import Checkbox from "./Checkbox";
@@ -233,7 +233,7 @@ export default function ReturnLines(
                   Return {money(plan.refund)}
                 </BusyButton>
               : <BusyButton className="btn primary" onClick={preview}
-                  disabled={!chosen} busyLabel="Working it out…">
+                  disabled={!chosen} busyLabel="Working it out…"><Eye size={14} weight="bold" /> 
                   Show what this does
                 </BusyButton>
           )}

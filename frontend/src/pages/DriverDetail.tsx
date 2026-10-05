@@ -13,7 +13,7 @@ import RecordPage from "../components/RecordPage";
  */
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, PencilSimple, Warning } from "@phosphor-icons/react";
+import { ArrowLeft, Check, PencilSimple, Warning, X } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, fmtDateTime, money, prefetchRoute } from "../api";
 import { EntityLink } from "../components/Filters";
 import RowLink from "../components/RowLink";
@@ -141,7 +141,7 @@ export default function DriverDetail() {
               Hand in {money(driver.cash_holding)}
             </button>
           )}
-          <button className="btn" onClick={() => setEditing(true)}>
+          <button className="btn secondary" onClick={() => setEditing(true)}>
             <PencilSimple size={14} weight="bold" /> Edit
           </button>
         </>}
@@ -378,8 +378,8 @@ export default function DriverDetail() {
               produces that is worth keeping.
             </p>
             <div className="modal-actions">
-              <button className="btn ghost" onClick={() => setHandingIn(false)}>Cancel</button>
-              <BusyButton className="btn primary" onClick={handIn} busyLabel="Recording…">
+              <button className="btn ghost" onClick={() => setHandingIn(false)}><X size={14} weight="bold" /> Cancel</button>
+              <BusyButton className="btn primary" onClick={handIn} busyLabel="Recording…"><Check size={14} weight="bold" /> 
                 Record the hand-in
               </BusyButton>
             </div>

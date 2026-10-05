@@ -12,6 +12,7 @@ import IconButton from "../components/IconButton";
 import ClaudeIcon from "../components/ClaudeIcon";
 import PageHead from "../components/PageHead";
 import { Figure } from "../components/Skeleton";
+import { Plus } from "@phosphor-icons/react";
 
 type Tab = "companies" | "contacts";
 
@@ -245,11 +246,11 @@ export default function Accounts() {
           ? (
             <button className="btn primary" onClick={() => {
               setEditingCo(null); setCoForm({ ...EMPTY_CO }); setShowCo(true);
-            }}>
+            }}><Plus size={14} weight="bold" /> 
               New account
             </button>
           ) : (
-            <button className="btn primary" onClick={() => setShowCt(true)}>
+            <button className="btn primary" onClick={() => setShowCt(true)}><Plus size={14} weight="bold" /> 
               New contact
             </button>
           )}

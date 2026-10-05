@@ -28,6 +28,7 @@ import { errorText, fmtDateTime, money } from "../api";
 import BusyButton from "../components/BusyButton";
 import { EmptyRow } from "../components/Empty";
 import Th from "../components/Th";
+import { Check, PaperPlaneTilt, X } from "@phosphor-icons/react";
 
 export interface DearerLine {
   rfq_line_id: number;
@@ -152,23 +153,23 @@ export function AwaitingApproval({ award, onApprove, onSendBack }: {
           </div>
           <div className="rfq-approval-acts">
             <button className="btn secondary"
-                    onClick={() => { setSendingBack(false); setReason(""); }}>
+                    onClick={() => { setSendingBack(false); setReason(""); }}><X size={14} weight="bold" /> 
               Cancel
             </button>
             <BusyButton className="btn danger" disabled={!reason.trim()}
                         onClick={() => onSendBack(reason)}
-                        busyLabel="Sending back…">
+                        busyLabel="Sending back…"><PaperPlaneTilt size={14} weight="bold" /> 
               Send it back
             </BusyButton>
           </div>
         </div>
       ) : (
         <div className="rfq-approval-acts">
-          <button className="btn secondary" onClick={() => setSendingBack(true)}>
+          <button className="btn secondary" onClick={() => setSendingBack(true)}><PaperPlaneTilt size={14} weight="bold" /> 
             Send it back
           </button>
           <BusyButton className="btn primary" onClick={onApprove}
-                      busyLabel="Approving…">
+                      busyLabel="Approving…"><Check size={14} weight="bold" /> 
             Approve this award
           </BusyButton>
         </div>
@@ -244,7 +245,7 @@ export function WhyNotCheapest({ dearer, onClose, onSaid }: {
         </div>
 
         <div className="modal-foot">
-          <button className="btn secondary" onClick={onClose}>Cancel</button>
+          <button className="btn secondary" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className="btn primary" disabled={!reason.trim()}
                       onClick={() => onSaid(reason)} busyLabel="Awarding…">
             Award them anyway

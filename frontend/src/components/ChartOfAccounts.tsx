@@ -16,7 +16,7 @@
  *  until sundry is the largest expense in the business and means nothing.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowClockwise, PencilSimple, Plus, Printer } from "@phosphor-icons/react";
+import { Archive, ArrowClockwise, Check, PencilSimple, Plus, Printer, X } from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
 import { printDocument } from "../document";
 import { letterhead } from "../letterhead";
@@ -502,9 +502,9 @@ function NewAccount({ sections, onClose, onSubmit }: {
         </div>
 
         <div className="modal-foot">
-          <button className="btn secondary" onClick={onClose}>Cancel</button>
+          <button className="btn secondary" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className="btn primary" disabled={!ready} onClick={save}
-                      busyLabel="Adding…">
+                      busyLabel="Adding…"><Plus size={14} weight="bold" /> 
             Add account
           </BusyButton>
         </div>
@@ -607,15 +607,15 @@ function EditAccount({ account, sections, onClose, onSaved }: {
         </div>
 
         <div className="modal-foot">
-          <button className="btn secondary" onClick={onClose}>Cancel</button>
+          <button className="btn secondary" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           {!locked && account.active && (
             <BusyButton className="btn secondary" onClick={retire}
-                        busyLabel="Retiring…">
+                        busyLabel="Retiring…"><Archive size={14} weight="bold" /> 
               Retire
             </BusyButton>
           )}
           <BusyButton className="btn primary" onClick={save}
-                      disabled={name.trim().length < 2} busyLabel="Saving…">
+                      disabled={name.trim().length < 2} busyLabel="Saving…"><Check size={14} weight="bold" /> 
             Save
           </BusyButton>
         </div>

@@ -11,6 +11,7 @@ import BusyButton from "../components/BusyButton";
 import { Block, Figure, TableSkeleton } from "../components/Skeleton";
 import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
+import { Plus } from "@phosphor-icons/react";
 
 const SOURCES = [
   ["referral", "Referral"], ["event", "Event / expo"], ["campaign", "Campaign"],
@@ -245,7 +246,7 @@ export default function Leads() {
         count={<><Figure ready={!loading} w="3ch">{!loading && stats.open}</Figure>{" "}open</>}
         take={<ExportButton dataset="leads" />}
         primary={
-          <button className="btn primary" onClick={() => setShowForm(true)}>
+          <button className="btn primary" onClick={() => setShowForm(true)}><Plus size={14} weight="bold" /> 
             New lead
           </button>
         }

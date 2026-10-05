@@ -15,7 +15,7 @@
  *  into the wrong place is worse than one that files none.
  */
 import { useState } from "react";
-import { CheckCircle, Tag } from "@phosphor-icons/react";
+import { CheckCircle, Eye, Tag } from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
 import BusyButton from "./BusyButton";
 import { EntityLink , TableSearch, useSearch } from "./Filters";
@@ -88,7 +88,7 @@ export default function TagProducts({ onDone }: { onDone?: () => void }) {
             written until you have read where it would go.
           </span>
         </div>
-        <BusyButton className="btn" onClick={preview} icon={Tag}
+        <BusyButton className="btn secondary" onClick={preview} icon={Tag}
                     busyLabel="Working it out…">
           Work out where they go
         </BusyButton>
@@ -155,7 +155,7 @@ export default function TagProducts({ onDone }: { onDone?: () => void }) {
                 schedule, and sweeping them into a catch-all department would
                 put unrelated things on the same report and hide that it had
                 happened.{" "}
-                <button className="btn-link" onClick={showLeftovers}>
+                <button className="btn-link" onClick={showLeftovers}><Eye size={14} weight="bold" /> 
                   Show them, most valuable first
                 </button>
               </span>

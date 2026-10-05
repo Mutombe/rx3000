@@ -13,7 +13,7 @@
  *  the feature asked for, and only one of those is true.
  */
 import { useCallback, useEffect, useState } from "react";
-import { ArrowClockwise, Info, Warning } from "@phosphor-icons/react";
+import { ArrowClockwise, ArrowSquareOut, Info, Warning } from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
 import { EntityLink } from "../components/Filters";
 import Select from "../components/Select";
@@ -228,7 +228,7 @@ export default function Scorecard() {
                     </div>
                   </div>
                   <EntityLink to={`/branches/${b.branch_id}/performance?days=${days}`}>
-                    <button className="btn small secondary">Open</button>
+                    <button className="btn small secondary"><ArrowSquareOut size={14} weight="bold" /> Open</button>
                   </EntityLink>
                 </header>
 

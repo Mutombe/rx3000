@@ -10,7 +10,7 @@
  *  is cancelled, which is a real decision with a reason, not a tidy-up.
  */
 import { useCallback, useEffect, useState } from "react";
-import { Phone, Warning } from "@phosphor-icons/react";
+import { Phone, Warning, X } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, fmtDateTime } from "../api";
 import BusyButton from "../components/BusyButton";
 import { EntityLink } from "../components/Filters";
@@ -249,7 +249,7 @@ export default function ToFollowDetail() {
                     </BusyButton>
                   )}
                   <p style={{ marginTop: 12 }}>
-                    <button className="btn ghost small" onClick={() => setCancelling(true)}>
+                    <button className="btn ghost small" onClick={() => setCancelling(true)}><X size={14} weight="bold" /> 
                       Cancel. Not coming
                     </button>
                   </p>

@@ -16,6 +16,7 @@ import BusyButton from "./BusyButton";
 import Select from "./Select";
 import { useToast } from "./Toast";
 import type { Driver } from "../pages/Drivers";
+import { X } from "@phosphor-icons/react";
 
 const VEHICLES = [
   { value: "motorbike", label: "Motorbike" },
@@ -170,7 +171,7 @@ export default function DriverForm(
         </div>
 
         <div className="modal-actions">
-          <button className="btn ghost" onClick={onClose}>Cancel</button>
+          <button className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className="btn primary" onClick={save} disabled={!ready}
             busyLabel="Saving…">
             {driver ? "Save changes" : "Add driver"}

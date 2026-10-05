@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useToast } from "../components/Toast";
 import RowLink, { RowActions } from "../components/RowLink";
-import { X } from "@phosphor-icons/react";
+import { ListNumbers, X } from "@phosphor-icons/react";
 import PettyCash from "../components/PettyCash";
 import CashUp from "../components/CashUp";
 import { api, fmtDateTime, money, errorText, prefetchRoute } from "../api";
@@ -393,9 +393,9 @@ export default function Shifts() {
                        screen simply never passed anything but its own. */
                     <span className="row-actions">
                       <span className="badge">Open</span>
-                      <button className="btn sm" onClick={(e) => {
+                      <button className="btn secondary sm" onClick={(e) => {
                         e.preventDefault(); e.stopPropagation(); setCounting(s);
-                      }}>
+                      }}><ListNumbers size={14} weight="bold" /> 
                         Count it
                       </button>
                     </span>

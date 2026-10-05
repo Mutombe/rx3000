@@ -1,4 +1,4 @@
-import { ArrowsClockwise } from "@phosphor-icons/react";
+import { ArrowClockwise, ArrowsClockwise, X } from "@phosphor-icons/react";
 import { scheduleRange, useScheduleCodes } from "../schedules";
 /** Whether the server is reachable, and what that means for what you may do.
  *
@@ -223,7 +223,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
           <span>
             {flushed} sale{flushed === 1 ? "" : "s"} taken offline {flushed === 1 ? "has" : "have"} now been sent.
           </span>
-          <button className="btn ghost small" onClick={() => setFlushed(0)}>Dismiss</button>
+          <button className="btn ghost small" onClick={() => setFlushed(0)}><X size={14} weight="bold" /> Dismiss</button>
         </div>
       )}
       {children}
@@ -261,7 +261,7 @@ function OfflineBanner({ onRetry, held, waking }: {
         the server. Dispensing is closed.
         {held > 0 && <> <b>{held} sale{held === 1 ? "" : "s"} waiting.</b></>}
       </span>
-      <BusyButton className="btn ghost small" onClick={onRetry} icon={ArrowsClockwise} busyLabel="Trying…">
+      <BusyButton className="btn ghost small" onClick={onRetry} icon={ArrowsClockwise} busyLabel="Trying…"><ArrowClockwise size={14} weight="bold" /> 
         Try again
       </BusyButton>
     </div>

@@ -171,7 +171,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
               </label>
             )}
             <div className="cf-actions">
-              <button ref={cancelRef} className="btn" onClick={() => close(false)}>
+              <button ref={cancelRef} className="btn secondary" onClick={() => close(false)}>
                 {ask.cancelLabel ?? "Cancel"}
               </button>
               <button

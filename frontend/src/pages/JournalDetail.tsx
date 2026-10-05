@@ -16,6 +16,7 @@ import { EntityLink } from "../components/Filters";
 import { FormSkeleton, TableSkeleton } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 import Th from "../components/Th";
+import { X } from "@phosphor-icons/react";
 
 interface Line {
   account_code: string; debit: number; credit: number;
@@ -169,7 +170,7 @@ export default function JournalDetail() {
               />
             </label>
             <div className="modal-actions">
-              <button className="btn ghost" onClick={() => setReversing(false)}>
+              <button className="btn ghost" onClick={() => setReversing(false)}><X size={14} weight="bold" /> 
                 Cancel
               </button>
               <button className="btn danger" onClick={reverse}>

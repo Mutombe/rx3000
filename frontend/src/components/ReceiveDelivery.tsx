@@ -35,6 +35,7 @@ import { useMemo, useState } from "react";
 import { api, errorText, money } from "../api";
 import { useToast } from "./Toast";
 import { PurchaseOrder } from "../types";
+import { Trash } from "@phosphor-icons/react";
 
 interface Lot {
   batch_number: string;
@@ -346,7 +347,7 @@ export default function ReceiveDelivery({
                           onClick={() => edit(idx, (line) => ({
                             ...line,
                             lots: line.lots.filter((_x, i) => i !== li),
-                          }))}>
+                          }))}><Trash size={14} weight="bold" /> 
                     Remove
                   </button>
                 )}

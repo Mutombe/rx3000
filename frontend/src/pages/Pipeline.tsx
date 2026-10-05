@@ -6,7 +6,7 @@ import { api, fmtDate, money, currentCurrency, errorText  } from "../api";
 import { Avatar } from "../components/record";
 import { Company, Contact, CrmDashboard, Deal } from "../types";
 import Select from "../components/Select";
-import { XCircle } from "@phosphor-icons/react";
+import { Plus, XCircle } from "@phosphor-icons/react";
 import { Block, Figure } from "../components/Skeleton";
 import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
@@ -130,7 +130,7 @@ export default function Pipeline() {
         // The forecast, in the spreadsheet it is actually argued over.
         take={<ExportButton dataset="deals" />}
         primary={
-          <button className="btn primary" onClick={() => setShowForm(true)}>
+          <button className="btn primary" onClick={() => setShowForm(true)}><Plus size={14} weight="bold" /> 
             New deal
           </button>
         }

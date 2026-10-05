@@ -22,6 +22,7 @@ import Tenders, { Scheme, TenderLine, blankLine, inBase } from "./Tenders";
 import { api, errorText } from "../api";
 import { useToast } from "./Toast";
 import InsuranceStanding from "./InsuranceStanding";
+import { X } from "@phosphor-icons/react";
 
 export interface PartPaymentChoice {
   /** Set when a medical aid line is being held rather than sent. */
@@ -192,7 +193,7 @@ export default function PartPayment({
         )}
 
         <div className="modal-actions">
-          <button className="btn ghost" onClick={onCancel}>Cancel</button>
+          <button className="btn ghost" onClick={onCancel}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton
             disabled={nothing || tooMuch || !!incomplete}
             onClick={() => onConfirm({

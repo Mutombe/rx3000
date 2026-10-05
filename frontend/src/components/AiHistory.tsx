@@ -143,7 +143,7 @@ export default function AiHistory({
 
         {items.length > 0 && (
           <footer className="drawer-foot">
-            <BusyButton className="btn ghost small" onClick={clearAll} icon={Trash} busyLabel="Clearing…">
+            <BusyButton className="btn ghost small" onClick={clearAll} icon={Trash} busyLabel="Clearing…"><Trash size={14} weight="bold" /> 
               Clear my history
             </BusyButton>
           </footer>

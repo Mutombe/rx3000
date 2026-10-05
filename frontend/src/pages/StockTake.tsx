@@ -40,6 +40,7 @@ import { Block, Figure, TableSkeleton } from "../components/Skeleton";
 import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
+import { PencilSimple } from "@phosphor-icons/react";
 
 interface Scope { category: string; bin: string }
 interface Take {
@@ -689,7 +690,7 @@ export default function StockTake() {
                     {picked.bin_location ? ` · bin ${picked.bin_location}` : ""}
                   </span>
                   <button type="button" className="btn ghost small"
-                    onClick={() => { setPicked(null); setCounted(""); }}>
+                    onClick={() => { setPicked(null); setCounted(""); }}><PencilSimple size={14} weight="bold" /> 
                     Change
                   </button>
                 </div>

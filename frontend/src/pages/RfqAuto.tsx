@@ -23,6 +23,7 @@ import BusyButton from "../components/BusyButton";
 import { useToast } from "../components/Toast";
 import Th from "../components/Th";
 import { EmptyRow } from "../components/Empty";
+import { Plus, X } from "@phosphor-icons/react";
 
 interface Waiting {
   product_id: number;
@@ -188,11 +189,11 @@ export default function RfqAuto({ onClose, onRaised }: {
         )}
 
         <div className="modal-foot">
-          <button className="btn secondary" onClick={onClose}>Close</button>
+          <button className="btn secondary" onClick={onClose}><X size={14} weight="bold" /> Close</button>
           {auto && auto.trigger !== "off" && (
             <BusyButton className="btn primary" onClick={raiseNow}
                         disabled={auto.waiting.length === 0}
-                        busyLabel="Raising…">
+                        busyLabel="Raising…"><Plus size={14} weight="bold" /> 
               Raise it now instead of waiting
             </BusyButton>
           )}

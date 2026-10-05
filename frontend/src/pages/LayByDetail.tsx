@@ -14,6 +14,7 @@ import { useAsk, useConfirm } from "../components/Confirm";
 import { useToast } from "../components/Toast";
 import { useParams } from "react-router-dom";
 import Th from "../components/Th";
+import { HandArrowDown, X } from "@phosphor-icons/react";
 
 interface Item {
   product_id: number; product: string; quantity: number; unit_price: number;
@@ -152,12 +153,12 @@ export default function LayByDetail() {
           )}
           {d.status === "active" && d.balance <= 0.005 && (
             <BusyButton className="btn primary" onClick={complete}
-                        busyLabel="Handing over…">
+                        busyLabel="Handing over…"><HandArrowDown size={14} weight="bold" /> 
               Hand it over
             </BusyButton>
           )}
           {d.status === "active" && (
-            <BusyButton className="btn" onClick={cancel} busyLabel="Cancelling…">
+            <BusyButton className="btn secondary" onClick={cancel} busyLabel="Cancelling…"><X size={14} weight="bold" /> 
               Cancel it
             </BusyButton>
           )}

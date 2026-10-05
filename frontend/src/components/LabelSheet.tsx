@@ -23,6 +23,7 @@ import type { AgentStatus } from "../deviceAgent";
 import type { Label } from "../types";
 import { useToast } from "./Toast";
 import IconButton from "./IconButton";
+import { X } from "@phosphor-icons/react";
 
 export default function LabelSheet({
   rxId, onClose,
@@ -98,7 +99,7 @@ export default function LabelSheet({
             This script has no dispensed items, so there are no labels for it yet.
           </p>
           <div className="modal-actions">
-            <button className="btn primary" onClick={onClose}>Close</button>
+            <button className="btn primary" onClick={onClose}><X size={14} weight="bold" /> Close</button>
           </div>
         </div>
       </div>
@@ -322,7 +323,7 @@ export default function LabelSheet({
               ? `To the label roll on this till${rollName ? ` (${rollName})` : ""}`
               : "No label roll on this till. The print dialog will ask"}
           </span>
-          <button className="btn ghost" onClick={onClose}>Cancel</button>
+          <button className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <IconButton action="print" onClick={send} />
         </div>
       </div>

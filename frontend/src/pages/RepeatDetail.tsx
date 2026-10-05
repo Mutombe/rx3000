@@ -19,7 +19,7 @@
 import { useCallback, useEffect, useState } from "react";
 import RepeatValue from "../components/RepeatValue";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { CheckCircle, Warning } from "@phosphor-icons/react";
+import { ArrowSquareOut, CheckCircle, Warning } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, fmtDateTime, money } from "../api";
 import { EntityLink } from "../components/Filters";
 import RecordPage, { Panel } from "../components/RecordPage";
@@ -174,7 +174,7 @@ export default function RepeatDetail() {
               dispensary with the script already loaded rather than making
               somebody abandon the repeat and start again. */}
           {r.prescription && (
-            <button className="btn"
+            <button className="btn secondary"
               onClick={() => navigate(`/dispense?rx=${r.prescription!.id}`
                                       + `&item=${r.item_id}`)}>
               Alter in the dispensary
@@ -466,7 +466,7 @@ export default function RepeatDetail() {
                         : <span className="badge warn">On the shelf</span>}
                     </td>
                     <td className="actions">
-                      <Link className="btn ghost sm" to={`/dispensings/${f.id}`}>
+                      <Link className="btn ghost sm" to={`/dispensings/${f.id}`}><ArrowSquareOut size={14} weight="bold" /> 
                         Open
                       </Link>
                     </td>

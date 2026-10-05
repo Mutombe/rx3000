@@ -30,7 +30,7 @@ import { CLAIMING_TABS } from "../reconTabs";
 import Checkbox from "../components/Checkbox";
 import Select from "../components/Select";
 import BusyButton from "../components/BusyButton";
-import { Stack } from "@phosphor-icons/react";
+import { PencilSimple, Plus, Stack, X } from "@phosphor-icons/react";
 import { EntityLink } from "../components/Filters";
 import { TabStrip } from "../components/PageTabs";
 import PageHead from "../components/PageHead";
@@ -727,7 +727,7 @@ export default function Claiming() {
               </p>
             )}
             <div className="modal-actions">
-              <button type="button" className="btn ghost" onClick={() => setSettling(null)}>
+              <button type="button" className="btn ghost" onClick={() => setSettling(null)}><X size={14} weight="bold" /> 
                 Cancel
               </button>
               <button type="submit" className="btn primary" disabled={busy.startsWith("settle")}>
@@ -747,8 +747,8 @@ export default function Claiming() {
           <div className="card">
             <div className="card-head">
               <h3>Formularies</h3>
-              <button className="btn" onClick={() => setNewFormulary(
-                { code: "", name: "", default_rule: "covered", notes: "" })}>
+              <button className="btn secondary" onClick={() => setNewFormulary(
+                { code: "", name: "", default_rule: "covered", notes: "" })}><Plus size={14} weight="bold" /> 
                 New formulary
               </button>
             </div>
@@ -816,7 +816,7 @@ export default function Claiming() {
             <div className="card">
               <div className="card-head">
                 <h3>{openFormulary.name}</h3>
-                <button className="btn" onClick={() => setAddingEntry(true)}>
+                <button className="btn secondary" onClick={() => setAddingEntry(true)}>
                   List a product
                 </button>
               </div>
@@ -927,7 +927,7 @@ export default function Claiming() {
                      placeholder="optional" />
             </div>
             <div className="modal-actions">
-              <button className="btn ghost" onClick={() => setNewFormulary(null)}>Cancel</button>
+              <button className="btn ghost" onClick={() => setNewFormulary(null)}><X size={14} weight="bold" /> Cancel</button>
               <BusyButton
                 disabled={newFormulary.name.trim().length < 2 || !newFormulary.code.trim()}
                 onClick={createFormulary}>
@@ -948,7 +948,7 @@ export default function Claiming() {
                 <div className="product-pick">
                   <span>{entryForm.product_name}</span>
                   <button type="button" className="btn ghost small"
-                          onClick={() => setEntryForm({ ...entryForm, product_id: 0, product_name: "" })}>
+                          onClick={() => setEntryForm({ ...entryForm, product_id: 0, product_name: "" })}><PencilSimple size={14} weight="bold" /> 
                     Change
                   </button>
                 </div>
@@ -1001,7 +1001,7 @@ export default function Claiming() {
                      placeholder="e.g. chronic only, per the March memorandum" />
             </div>
             <div className="modal-actions">
-              <button className="btn ghost" onClick={() => setAddingEntry(false)}>Cancel</button>
+              <button className="btn ghost" onClick={() => setAddingEntry(false)}><X size={14} weight="bold" /> Cancel</button>
               <BusyButton disabled={!entryForm.product_id} onClick={saveEntry}>
                 File it
               </BusyButton>

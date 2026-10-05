@@ -9,7 +9,7 @@ import { EntityLink } from "../components/Filters";
 import { Highlights, Path } from "../components/record";
 import ReceiveByScan from "../components/ReceiveByScan";
 import { POItem, PurchaseOrder } from "../types";
-import { ArrowLeft } from "@phosphor-icons/react";
+import { ArrowLeft, Eye, Printer, X } from "@phosphor-icons/react";
 import BusyButton from "../components/BusyButton";
 
 const PATH_STAGES = [
@@ -226,7 +226,7 @@ export default function OrderDetail() {
                 </BusyButton>
               )}
               <button type="button" className="btn-link small"
-                      onClick={() => void preview()}>
+                      onClick={() => void preview()}><Eye size={14} weight="bold" /> 
                 See what will be sent
               </button>
             </>
@@ -258,10 +258,10 @@ export default function OrderDetail() {
             <h2>What the supplier will get</h2>
             <pre className="od-doc">{preview_}</pre>
             <div className="modal-foot">
-              <button className="btn secondary" onClick={() => setPreview(null)}>
+              <button className="btn secondary" onClick={() => setPreview(null)}><X size={14} weight="bold" /> 
                 Close
               </button>
-              <button className="btn" onClick={() => window.print()}>Print it</button>
+              <button className="btn secondary" onClick={() => window.print()}><Printer size={14} weight="bold" /> Print it</button>
             </div>
           </div>
         </div>

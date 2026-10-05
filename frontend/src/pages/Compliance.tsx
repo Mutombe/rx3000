@@ -27,7 +27,7 @@
  *  reason is how the whole screen gets disbelieved.
  */
 import { useCallback, useEffect, useState } from "react";
-import { CloudArrowUp, FileText, Warning } from "@phosphor-icons/react";
+import { Check, CloudArrowUp, FileText, Trash, Warning, X } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, money , sentence} from "../api";
 import BusyButton from "../components/BusyButton";
 import Select from "../components/Select";
@@ -371,10 +371,10 @@ export default function Compliance() {
                       ?? ({} as Doc)),
                   id: null,
                 })}
-                busyLabel="">
+                busyLabel=""><Check size={14} weight="bold" /> 
                 Record a document
               </BusyButton>
-              <button className="btn ghost" onClick={() => { setOpen(null); setRegister(null); }}>
+              <button className="btn ghost" onClick={() => { setOpen(null); setRegister(null); }}><X size={14} weight="bold" /> 
                 Close
               </button>
             </div>
@@ -501,7 +501,7 @@ export default function Compliance() {
                           {d.id ? "Renew" : "Record it"}
                         </button>
                         {d.id && (
-                          <button className="btn ghost sm" onClick={() => remove(d)}>
+                          <button className="btn ghost sm" onClick={() => remove(d)}><Trash size={14} weight="bold" /> 
                             Remove
                           </button>
                         )}
@@ -711,9 +711,9 @@ function RecordDocument({ branchId, kinds, starting, onClose, onSubmit }: {
         </div>
 
         <div className="modal-actions">
-          <button className="btn ghost" onClick={onClose}>Cancel</button>
+          <button className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className="btn primary" onClick={save}
-            disabled={!kind} busyLabel="Recording…">
+            disabled={!kind} busyLabel="Recording…"><Check size={14} weight="bold" /> 
             Record it
           </BusyButton>
         </div>

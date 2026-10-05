@@ -37,6 +37,7 @@ import { api, errorText } from "../api";
 import { Product } from "../types";
 import { useToast } from "./Toast";
 import Select from "./Select";
+import { X } from "@phosphor-icons/react";
 
 /** The classifications a dispenser picks from, in the words on the label.
  *
@@ -261,7 +262,7 @@ export default function NewMedicine({ draft, onClose, onAdded, onRefused }: {
 
         <div className="modal-actions adj-actions">
           {problem && <span className="adj-problem">{problem}</span>}
-          <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <button type="submit" className="btn primary"
                   disabled={!!problem || busy}>
             {busy ? "Adding…"

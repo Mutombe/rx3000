@@ -9,9 +9,7 @@
  *  demo, not further down a page.
  */
 import { Link } from "react-router-dom";
-import {
-  ArrowRight, ClipboardText, Coins, Prescription, Package, Receipt, ShieldCheck,
-} from "@phosphor-icons/react";
+import { ArrowRight, ClipboardText, Coins, Package, Prescription, Receipt, ShieldCheck, SignIn } from "@phosphor-icons/react";
 
 const WORK = [
   {
@@ -60,7 +58,7 @@ export default function Welcome() {
           <span className="brand-lockup" role="img"
                aria-label="RX5000, pharmacy operating system" />
         </div>
-        <Link to="/login" className="btn small">Sign in</Link>
+        <Link to="/login" className="btn secondary small"><SignIn size={14} weight="bold" /> Sign in</Link>
       </header>
 
       <section className="pub-hero">

@@ -31,7 +31,7 @@
  *  behind it with everything they had typed.
  */
 import { useEffect, useRef, useState } from "react";
-import { Key, Warning } from "@phosphor-icons/react";
+import { ArrowLeft, Key, Warning, X } from "@phosphor-icons/react";
 import { api } from "../api";
 import { useSession } from "../session";
 import BusyButton from "./BusyButton";
@@ -337,7 +337,7 @@ export default function StepUp({ action, context = "", onGranted, onCancel }: Pr
 
           <div className="modal-actions">
             <button type="button" className="btn ghost"
-                    onClick={() => { setMaking(false); setError(""); setPassword(""); }}>
+                    onClick={() => { setMaking(false); setError(""); setPassword(""); }}><ArrowLeft size={14} weight="bold" /> 
               Back
             </button>
             <BusyButton type="submit" className="btn primary" busyLabel="Setting it…"
@@ -498,7 +498,7 @@ export default function StepUp({ action, context = "", onGranted, onCancel }: Pr
         )}
 
         <div className="modal-actions">
-          <button type="button" className="btn ghost" onClick={onCancel}>
+          <button type="button" className="btn ghost" onClick={onCancel}><X size={14} weight="bold" /> 
             Cancel
           </button>
           <BusyButton

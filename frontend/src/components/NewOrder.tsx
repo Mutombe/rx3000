@@ -13,7 +13,7 @@
  *  the reason for raising an order by hand is often that the price has moved.
  */
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Trash } from "@phosphor-icons/react";
+import { Plus, Trash, X } from "@phosphor-icons/react";
 import { closeThenSave } from "../hooks/useOptimisticList";
 import { api, errorText, money } from "../api";
 import BusyButton from "./BusyButton";
@@ -215,9 +215,9 @@ export default function NewOrder({ onClose, onCreated }: {
         )}
 
         <div className="modal-actions">
-          <button className="btn ghost" onClick={onClose}>Cancel</button>
+          <button className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className="btn primary" onClick={raise} disabled={!ready}
-                      icon={Plus} busyLabel="Raising…">
+                      icon={Plus} busyLabel="Raising…"><Plus size={14} weight="bold" /> 
             Raise the order
           </BusyButton>
         </div>

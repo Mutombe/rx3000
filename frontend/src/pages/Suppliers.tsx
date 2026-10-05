@@ -20,7 +20,7 @@
  *  stops appearing on the ageing is a debt nobody pays.
  */
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Warning } from "@phosphor-icons/react";
+import { Archive, ArrowCounterClockwise, PencilSimple, Plus, Warning, X } from "@phosphor-icons/react";
 
 import { api, errorText } from "../api";
 import { useConfirm } from "../components/Confirm";
@@ -222,19 +222,19 @@ export default function Suppliers() {
                       <td className="actions">
                         <button className="btn ghost small"
                                 disabled={list.isPending(s)}
-                                onClick={() => setEditing(s)}>
+                                onClick={() => setEditing(s)}><PencilSimple size={14} weight="bold" /> 
                           Edit
                         </button>
                         {s.active === false ? (
                           <button className="btn ghost small"
                                   disabled={list.isPending(s)}
-                                  onClick={() => void restore(s)}>
+                                  onClick={() => void restore(s)}><ArrowCounterClockwise size={14} weight="bold" /> 
                             Restore
                           </button>
                         ) : (
                           <button className="btn ghost small"
                                   disabled={list.isPending(s)}
-                                  onClick={() => void retire(s)}>
+                                  onClick={() => void retire(s)}><Archive size={14} weight="bold" /> 
                             Retire
                           </button>
                         )}
@@ -376,7 +376,7 @@ function SupplierForm({ supplier, onClose, onSaved }: {
         </div>
 
         <div className="modal-foot">
-          <button className="btn secondary" onClick={onClose}>Cancel</button>
+          <button className="btn secondary" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className="btn primary" onClick={save}
                       disabled={form.name.trim().length < 2}
                       busyLabel="Saving…">

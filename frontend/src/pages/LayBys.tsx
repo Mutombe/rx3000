@@ -31,6 +31,7 @@ import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
 import { useRowWork } from "../hooks/useRowWork";
+import { ArrowLeft, ArrowRight, PencilSimple, Plus, X } from "@phosphor-icons/react";
 
 type Status = "open" | "completed" | "cancelled";
 
@@ -217,7 +218,7 @@ export default function LayBys() {
         // list a manager works through before a lay-by goes stale.
         take={<ExportButton dataset="lay-bys" />}
         primary={
-          <button className="btn primary" onClick={() => setRaising(true)}>
+          <button className="btn primary" onClick={() => setRaising(true)}><Plus size={14} weight="bold" /> 
             Raise a lay-by
           </button>
         }
@@ -373,7 +374,7 @@ export default function LayBys() {
                 <div className="st-picked">
                   <b>{patient.first_name} {patient.last_name}</b>
                   <button type="button" className="btn ghost small"
-                    onClick={() => { setPatient(null); setPatientQ(""); }}>Change</button>
+                    onClick={() => { setPatient(null); setPatientQ(""); }}><PencilSimple size={14} weight="bold" /> Change</button>
                 </div>
               ) : (
                 <input value={patientQ} onChange={(e) => setPatientQ(e.target.value)}
@@ -478,7 +479,7 @@ export default function LayBys() {
             )}
 
             <div className="modal-actions">
-              <button type="button" className="btn ghost" onClick={() => setRaising(false)}>
+              <button type="button" className="btn ghost" onClick={() => setRaising(false)}><X size={14} weight="bold" /> 
                 Cancel
               </button>
               <button type="submit" className="btn primary"
@@ -511,7 +512,7 @@ export default function LayBys() {
               />
             </label>
             <div className="modal-actions">
-              <button type="button" className="btn ghost" onClick={() => setPaying(null)}>Cancel</button>
+              <button type="button" className="btn ghost" onClick={() => setPaying(null)}><X size={14} weight="bold" /> Cancel</button>
               <button type="submit" className="btn primary" disabled={busy === "pay"}>
                 {busy === "pay" ? "Saving…" : "Take the payment"}
               </button>
@@ -539,11 +540,11 @@ export default function LayBys() {
             <div className="modal-actions">
               <button className="btn ghost" onClick={() => {
                 feeResolve?.(null); setFeeFor(null); setFeeResolve(null);
-              }}>Back</button>
+              }}><ArrowLeft size={14} weight="bold" /> Back</button>
               <button className="btn primary" onClick={() => {
                 const n = Math.max(0, Math.min(Number(feeValue) || 0, feeFor.paid));
                 feeResolve?.(n); setFeeFor(null); setFeeResolve(null);
-              }}>Continue</button>
+              }}><ArrowRight size={14} weight="bold" /> Continue</button>
             </div>
           </div>
         </div>

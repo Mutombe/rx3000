@@ -22,7 +22,7 @@
  *  they are handing over, and leaves the choice with them.
  */
 import { useEffect, useState } from "react";
-import { Info, ShieldCheck, ShieldWarning, Warning } from "@phosphor-icons/react";
+import { Info, Plus, ShieldCheck, ShieldWarning, Warning } from "@phosphor-icons/react";
 import { api, money } from "../api";
 
 export interface Standing {
@@ -158,7 +158,7 @@ export default function InsuranceStanding({ patientId, compact = false, variant 
         </p>
         {onAddCover && (
           <div className="ins-acts">
-            <button type="button" className="btn secondary" onClick={onAddCover}>
+            <button type="button" className="btn secondary" onClick={onAddCover}><Plus size={14} weight="bold" /> 
               Add a medical aid
             </button>
           </div>

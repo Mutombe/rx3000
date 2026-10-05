@@ -12,7 +12,7 @@
  */
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Warning } from "@phosphor-icons/react";
+import { Check, Phone, Warning } from "@phosphor-icons/react";
 
 import { api, errorText, fmtDate, fmtDateTime, money } from "../api";
 import { EntityLink } from "../components/Filters";
@@ -168,7 +168,7 @@ export default function SupplierReturnDetail() {
               one thing to do is the first thing in reach. */}
           {row?.status === "raised" && mayApprove && (
             <button type="button" className="btn primary"
-                    onClick={() => void act("approve", "approved")}>
+                    onClick={() => void act("approve", "approved")}><Check size={14} weight="bold" /> 
               Approve, the goods leave
             </button>
           )}
@@ -179,7 +179,7 @@ export default function SupplierReturnDetail() {
           )}
           {row?.status === "raised" && mayRaise && (
             <button type="button" className="btn secondary"
-                    onClick={() => void act("cancel", "cancelled")}>
+                    onClick={() => void act("cancel", "cancelled")}><Phone size={14} weight="bold" /> 
               Call it off
             </button>
           )}

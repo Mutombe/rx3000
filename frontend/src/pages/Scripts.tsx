@@ -16,7 +16,7 @@
  *  before this the only way to find it was a report.
  */
 import { useCallback, useEffect, useState } from "react";
-import { ArrowClockwise, PencilSimpleLine } from "@phosphor-icons/react";
+import { ArrowClockwise, PencilSimpleLine, Plus } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, prefetchRoute } from "../api";
 import { EntityLink } from "../components/Filters";
 import RowLink from "../components/RowLink";
@@ -166,7 +166,7 @@ export default function Scripts() {
         // number, and the other half of that job — putting a new one on file —
         // lived on a different screen with no way to reach it from this one.
         primary={
-          <Link className="btn primary" to="/dispense">Capture a script</Link>
+          <Link className="btn primary" to="/dispense"><Plus size={14} weight="bold" /> Capture a script</Link>
         }
       />
 

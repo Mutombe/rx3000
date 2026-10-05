@@ -14,6 +14,7 @@ import BusyButton from "../components/BusyButton";
 import { useAsk, useConfirm } from "../components/Confirm";
 import { useToast } from "../components/Toast";
 import { useParams } from "react-router-dom";
+import { Check } from "@phosphor-icons/react";
 
 interface Data {
   id: number; first_name: string; last_name: string;
@@ -123,8 +124,8 @@ export default function LeadDetail() {
                           busyLabel="Converting…">
                 Convert
               </BusyButton>
-              <BusyButton className="btn" busyLabel="Saving…"
-                          onClick={() => setStatus("contacted")}>
+              <BusyButton className="btn secondary" busyLabel="Saving…"
+                          onClick={() => setStatus("contacted")}><Check size={14} weight="bold" /> 
                 Mark contacted
               </BusyButton>
               <BusyButton className="btn ghost" busyLabel="Saving…"

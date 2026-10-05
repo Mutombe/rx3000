@@ -26,7 +26,7 @@
  *  the approval already lives on the invoice's own panel.
  */
 import { useState } from "react";
-import { X } from "@phosphor-icons/react";
+import { Check, X } from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
 import BusyButton from "./BusyButton";
 import { useToast } from "./Toast";
@@ -163,7 +163,7 @@ export default function RecordTheBill({ against, onClose, onRecorded }: {
         <div className="modal-actions">
           <button className="btn ghost" onClick={onClose}>Not now</button>
           <BusyButton className="btn primary" onClick={save}
-                      disabled={!number.trim()} busyLabel="Recording it…">
+                      disabled={!number.trim()} busyLabel="Recording it…"><Check size={14} weight="bold" /> 
             Record it
           </BusyButton>
         </div>

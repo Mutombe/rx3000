@@ -21,7 +21,7 @@
  *  and the tooltip, one tap away.
  */
 import { useEffect, useRef, useState } from "react";
-import { DeviceMobileCamera, X } from "@phosphor-icons/react";
+import { DeviceMobileCamera, Prohibit, X } from "@phosphor-icons/react";
 
 import { qrSvg } from "../qr";
 
@@ -166,7 +166,7 @@ export default function ScannerChip() {
                 into this machine.
               </p>
               <button type="button" className="btn secondary sc-pop-go"
-                      onClick={() => { void stop(); setOpen(false); }}>
+                      onClick={() => { void stop(); setOpen(false); }}><Prohibit size={14} weight="bold" /> 
                 Stop using the phone
               </button>
             </>
@@ -182,7 +182,7 @@ export default function ScannerChip() {
               <p className="sc-pop-code">{link.code}</p>
               <p className="muted small sc-pop-or">or type it on the phone</p>
               <button type="button" className="btn ghost sc-pop-go"
-                      onClick={() => { void stop(); setOpen(false); }}>
+                      onClick={() => { void stop(); setOpen(false); }}><X size={14} weight="bold" /> 
                 Cancel
               </button>
             </>

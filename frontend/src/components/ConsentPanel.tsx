@@ -149,7 +149,7 @@ export default function ConsentPanel({
                  onChange={(e) => setNote(e.target.value)} />
         </label>
         <div className="consent-actions">
-          <BusyButton className="btn small" onClick={() => record("granted")}>
+          <BusyButton className="btn secondary small" onClick={() => record("granted")}>
             They agreed
           </BusyButton>
           <BusyButton className="btn small danger" onClick={() => record("withdrawn")}>

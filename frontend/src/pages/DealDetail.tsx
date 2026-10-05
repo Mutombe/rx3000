@@ -12,13 +12,7 @@ import { Highlights, Path } from "../components/record";
 import { Deal, Product, Quote, TimelineEntry } from "../types";
 import IconButton from "../components/IconButton";
 import Select from "../components/Select";
-import {
-  ArrowLeft,
-  CalendarBlank,
-  CheckSquare,
-  PencilSimpleLine,
-  PhoneCall,
-} from "@phosphor-icons/react";
+import { ArrowLeft, CalendarBlank, Check, CheckSquare, PencilSimpleLine, PhoneCall } from "@phosphor-icons/react";
 import BusyButton from "../components/BusyButton";
 import Th from "../components/Th";
 
@@ -361,7 +355,7 @@ export default function DealDetail() {
               <button type="button" className="btn ghost"
                       onClick={() => setEditing(false)}>Leave it</button>
               <BusyButton className="btn primary" onClick={saveDeal}
-                          busyLabel="Saving…">Save it</BusyButton>
+                          busyLabel="Saving…"><Check size={14} weight="bold" /> Save it</BusyButton>
             </div>
           </form>
         </div>

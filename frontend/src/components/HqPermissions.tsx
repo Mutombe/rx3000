@@ -16,7 +16,7 @@
  *  hours and days, and when it dies.
  */
 import { useCallback, useEffect, useState } from "react";
-import { Info } from "@phosphor-icons/react";
+import { Info, X } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, money } from "../api";
 import BusyButton from "./BusyButton";
 import Checkbox from "./Checkbox";
@@ -442,7 +442,7 @@ function GrantForm({ userId, caps, branches, onClose, onSubmit }: {
         </div>
 
         <div className="modal-actions">
-          <button className="btn ghost" onClick={onClose}>Cancel</button>
+          <button className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className={`btn ${f.allow ? "primary" : "danger"}`}
             onClick={save} disabled={!f.capability || !f.reason.trim()}
             busyLabel="Saving…">

@@ -16,7 +16,7 @@
 import { useCallback, useEffect, useState } from "react";
 import RepeatValue from "../components/RepeatValue";
 import { Link, useParams } from "react-router-dom";
-import { CheckCircle, Warning, XCircle } from "@phosphor-icons/react";
+import { ArrowSquareOut, CheckCircle, HandArrowDown, Warning, XCircle } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, fmtDateTime, money } from "../api";
 import { EntityLink } from "../components/Filters";
 import RecordPage, { Panel } from "../components/RecordPage";
@@ -148,7 +148,7 @@ export default function DispensingDetail() {
         <div className="page-actions">
           {!d.collected_at && (
             <BusyButton className="btn primary" onClick={collect}
-                        busyLabel="Recording…">
+                        busyLabel="Recording…"><HandArrowDown size={14} weight="bold" /> 
               Hand it over
             </BusyButton>
           )}
@@ -441,7 +441,7 @@ export default function DispensingDetail() {
         <Panel
           title="Where this sits in the repeat"
           aside={<Link className="btn ghost sm"
-                       to={`/repeats/${d.repeat.item_id}`}>
+                       to={`/repeats/${d.repeat.item_id}`}><ArrowSquareOut size={14} weight="bold" /> 
             Open the repeat
           </Link>}
         >

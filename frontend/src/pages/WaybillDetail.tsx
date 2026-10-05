@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Phone, Warning } from "@phosphor-icons/react";
+import { PaperPlaneTilt, Phone, SignIn, Warning } from "@phosphor-icons/react";
 import { api, errorText, fmtDateTime } from "../api";
 import { EntityLink } from "../components/Filters";
 import RecordPage, { Panel } from "../components/RecordPage";
@@ -156,14 +156,14 @@ export default function WaybillDetail() {
         <div className="page-actions">
           {w.status === "pending" && (
             <BusyButton className="btn primary" onClick={() => act("dispatch")}
-                        busyLabel="Sending…">Send it out</BusyButton>
+                        busyLabel="Sending…"><PaperPlaneTilt size={14} weight="bold" /> Send it out</BusyButton>
           )}
           {w.status === "out" && (
             <BusyButton className="btn primary" onClick={() => act("deliver")}
-                        busyLabel="Recording…">Sign for it</BusyButton>
+                        busyLabel="Recording…"><SignIn size={14} weight="bold" /> Sign for it</BusyButton>
           )}
           {(w.status === "pending" || w.status === "out") && (
-            <BusyButton className="btn" onClick={() => act("fail")}
+            <BusyButton className="btn secondary" onClick={() => act("fail")}
                         busyLabel="Recording…">Did not deliver</BusyButton>
           )}
           {w.driver_profile_id && (

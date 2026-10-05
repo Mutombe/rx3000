@@ -271,7 +271,7 @@ export default function PastelExport({ onFixMapping }: {
                 {summary && missing.length > 0 && !nothing && (
                   <BusyButton className="btn secondary"
                               onClick={() => download(true)}
-                              busyLabel="Exporting…">
+                              busyLabel="Exporting…"><DownloadSimple size={14} weight="bold" /> 
                     Export anyway
                   </BusyButton>
                 )}

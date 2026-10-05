@@ -14,7 +14,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useScheduleCodes } from "../schedules";
-import { MagnifyingGlass, Phone, Prohibit, Warning } from "@phosphor-icons/react";
+import { Copy, MagnifyingGlass, Phone, Prohibit, Warning } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, fmtDateTime, money, prefetchRoute } from "../api";
 import { useToast } from "../components/Toast";
 import BusyButton from "../components/BusyButton";
@@ -302,7 +302,7 @@ export default function Recall() {
                     {h.quantity_remaining} <span className="muted">of {h.quantity_received}</span>
                   </td>
                   <RowActions>
-                    <button className="btn small" onClick={() => open(h)}
+                    <button className="btn secondary small" onClick={() => open(h)}
                             disabled={tracing !== null}>
                       {tracing === h.batch_id ? "Tracing…" : "Trace it"}
                     </button>
@@ -417,7 +417,7 @@ export default function Recall() {
                 <h3>Who to telephone</h3>
                 {trace.to_call > 0 && (
                   <div className="page-actions">
-                    <button className="btn secondary small" onClick={copyCallList}>
+                    <button className="btn secondary small" onClick={copyCallList}><Copy size={14} weight="bold" /> 
                       Copy the call list
                     </button>
                     {/* Loudest control on the screen, because reaching these

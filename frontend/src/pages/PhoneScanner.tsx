@@ -31,7 +31,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError, apiBase, errorText } from "../api";
-import { Check, Copy, Keyboard, Warning } from "@phosphor-icons/react";
+import { Check, Copy, Keyboard, PaperPlaneTilt, Prohibit, Warning } from "@phosphor-icons/react";
 import { ScanCamera, beep, cameraSupported } from "../components/Scanner";
 import { readStored, writeStored } from "../storage";
 import { OneScan, PAIRING_SHAPE, notAPairingCode } from "../utils/oneScan";
@@ -409,7 +409,7 @@ export default function PhoneScanner() {
                    spellCheck={false} placeholder="e.g. RX260900015"
                    onChange={(e) => setTyped(e.target.value.toUpperCase())} />
             <button type="submit" className="btn primary"
-                    disabled={!typed.trim()}>
+                    disabled={!typed.trim()}><PaperPlaneTilt size={14} weight="bold" /> 
               Send
             </button>
           </div>
@@ -428,12 +428,12 @@ export default function PhoneScanner() {
           </div>
         </div>
         {tally}
-        <button type="button" className="btn" onClick={() => setScanning(true)}>
+        <button type="button" className="btn secondary" onClick={() => setScanning(true)}>
           Scan
         </button>
         {/* Below the one they want, because unpairing means walking back to
             the counter for a new code. */}
-        <button type="button" className="btn secondary" onClick={forget}>
+        <button type="button" className="btn secondary" onClick={forget}><Prohibit size={14} weight="bold" /> 
           Stop using this phone as a scanner
         </button>
       </div>

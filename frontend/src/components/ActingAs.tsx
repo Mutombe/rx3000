@@ -99,7 +99,7 @@ export default function ActingAs() {
           ? `${minutes} minute${minutes === 1 ? "" : "s"} left`
           : "This has run out"}
       </span>
-      <button className="btn sm" onClick={comeBack}>
+      <button className="btn secondary sm" onClick={comeBack}>
         <ArrowUUpLeft size={13} weight="bold" /> Be yourself again
       </button>
     </div>

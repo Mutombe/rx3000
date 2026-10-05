@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useScheduleCodes } from "../schedules";
 import { Link } from "react-router-dom";
-import { Phone } from "@phosphor-icons/react";
+import { Eye, Phone } from "@phosphor-icons/react";
 import { api, errorText, fmtDateTime, money, prefetchRoute } from "../api";
 import BusyButton from "../components/BusyButton";
 import RowLink, { RowActions } from "../components/RowLink";
@@ -311,7 +311,7 @@ export default function WillCall() {
                 ? `${shelf.total} bag${shelf.total === 1 ? " is" : "s are"} waiting in other bands.`
                 : "The shelf is empty altogether."}
             </p>
-            <button className="btn secondary small" onClick={() => setBand("")}>
+            <button className="btn secondary small" onClick={() => setBand("")}><Eye size={14} weight="bold" /> 
               Show the whole shelf
             </button>
           </div>
@@ -408,7 +408,7 @@ export default function WillCall() {
                         </span>
                       </td>
                       <RowActions>
-                        <BusyButton className="btn small" onClick={() => collect(b)}>
+                        <BusyButton className="btn secondary small" onClick={() => collect(b)}>
                           Handed over
                         </BusyButton>
                         {/* "OVER A MONTH. RETURN IT TO STOCK AND REVERSE THE

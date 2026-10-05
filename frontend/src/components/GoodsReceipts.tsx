@@ -32,6 +32,7 @@ import { useAsk } from "./Confirm";
 import { useCan } from "../session";
 import MatchToBill, { Candidate } from "./MatchToBill";
 import Th from "./Th";
+import { Eye, SignIn } from "@phosphor-icons/react";
 
 interface Item {
   product_id: number; product: string; batch_id: number | null; batch: string;
@@ -374,8 +375,8 @@ export default function GoodsReceipts() {
                     </td>
                     <td className="actions">
                       {r.status === "open" && mayReceive && (
-                        <button type="button" className="btn small"
-                                onClick={() => sign(r)}>
+                        <button type="button" className="btn secondary small"
+                                onClick={() => sign(r)}><SignIn size={14} weight="bold" /> 
                           Sign for it
                         </button>
                       )}
@@ -429,7 +430,7 @@ export default function GoodsReceipts() {
               file. Widen the search or clear the filters to see them.
             </p>
             <button type="button" className="btn secondary"
-                    onClick={() => only({})}>
+                    onClick={() => only({})}><Eye size={14} weight="bold" /> 
               Show every delivery
             </button>
           </div>

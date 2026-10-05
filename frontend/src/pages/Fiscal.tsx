@@ -318,7 +318,7 @@ export default function Fiscal() {
             </p>
             <div className="cu-actions">
               <button
-                className="btn" disabled={busy === "flush"}
+                className="btn secondary" disabled={busy === "flush"}
                 onClick={() => act("flush", "/api/fiscal/flush", "Queued receipts re-filed.")}
               >
                 {busy === "flush" ? "Filing…" : "File the queue now"}

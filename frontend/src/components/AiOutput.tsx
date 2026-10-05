@@ -22,6 +22,7 @@ import { useState } from "react";
 import Markdown, { markdownToHtml } from "./Markdown";
 import { printView } from "../printView";
 import { useToast } from "./Toast";
+import { Copy, DownloadSimple } from "@phosphor-icons/react";
 
 interface Props {
   text: string;
@@ -114,12 +115,12 @@ export default function AiOutput({ text, title = "AI note", context = "", classN
                     navigator.clipboard?.writeText(text)
                       .then(() => toast.ok("Copied."))
                       .catch(() => toast.error("Could not copy to the clipboard."));
-                  }}>
+                  }}><Copy size={14} weight="bold" /> 
             Copy
           </button>
           <div className="ai-out-menu">
             <button type="button" className="btn ghost small" onClick={() => setOpen((o) => !o)}
-                    aria-expanded={open} aria-haspopup="menu">
+                    aria-expanded={open} aria-haspopup="menu"><DownloadSimple size={14} weight="bold" /> 
               Download ▾
             </button>
             {open && (

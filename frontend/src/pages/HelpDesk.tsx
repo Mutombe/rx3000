@@ -18,6 +18,7 @@ import ExportButton from "../components/ExportButton";
 import { Figure } from "../components/Skeleton";
 import { useRowWork } from "../hooks/useRowWork";
 import BusyButton from "../components/BusyButton";
+import { Plus } from "@phosphor-icons/react";
 
 const CATEGORIES = [
   ["query", "General query"], ["complaint", "Complaint"], ["refund", "Refund"],
@@ -255,7 +256,7 @@ export default function HelpDesk() {
         // argued from.
         take={<ExportButton dataset="tickets" />}
         primary={
-          <button className="btn primary" onClick={() => setShowNew(true)}>
+          <button className="btn primary" onClick={() => setShowNew(true)}><Plus size={14} weight="bold" /> 
             New case
           </button>
         }

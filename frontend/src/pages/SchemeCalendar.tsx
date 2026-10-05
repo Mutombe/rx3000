@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useState } from "react";
 import SectionNav from "../components/SectionNav";
 import { CLAIMING_TABS } from "../reconTabs";
-import { ArrowClockwise, Warning } from "@phosphor-icons/react";
+import { ArrowClockwise, Warning, X } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, money } from "../api";
 import BusyButton from "../components/BusyButton";
 import { EntityLink } from "../components/Filters";
@@ -459,7 +459,7 @@ export default function SchemeCalendar() {
               </span>
             </label>
             <div className="modal-actions">
-              <button className="btn ghost" onClick={() => setEditing(null)}>Cancel</button>
+              <button className="btn ghost" onClick={() => setEditing(null)}><X size={14} weight="bold" /> Cancel</button>
               <BusyButton onClick={save}>Save the agreement</BusyButton>
             </div>
           </div>

@@ -38,6 +38,7 @@ import type { ReactNode } from "react";
 import BulkBar, { SelectAll, SelectRow } from "../components/BulkBar";
 import { useSelection } from "./useSelection";
 import { exportRows, type ExportColumn } from "../exportRows";
+import { DownloadSimple } from "@phosphor-icons/react";
 
 export interface RowPicker<T> {
   /** The header tick. Goes first in the `<tr>`. */
@@ -88,7 +89,7 @@ export function useRowPicker<T>(
                   if (exportRows(picked.rows, options.columns, options.noun)) {
                     picked.clear();
                   }
-                }}>
+                }}><DownloadSimple size={14} weight="bold" /> 
           Export
         </button>
       </BulkBar>

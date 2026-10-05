@@ -21,6 +21,7 @@ import { money } from "../api";
 import BusyButton from "./BusyButton";
 import InsuranceStanding from "./InsuranceStanding";
 import Tenders, { TenderLine, blankLine, inBase } from "./Tenders";
+import { X } from "@phosphor-icons/react";
 
 export interface SettleChoice {
   tenders: { method: string; currency_code: string; amount: number; reference: string }[];
@@ -125,7 +126,7 @@ export default function SettleSale({
         )}
 
         <div className="modal-actions">
-          <button className="btn ghost" onClick={onCancel}>Cancel</button>
+          <button className="btn ghost" onClick={onCancel}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton
             className="btn primary"
             disabled={taken <= 0.005 || short > 0.005 || !!incomplete}

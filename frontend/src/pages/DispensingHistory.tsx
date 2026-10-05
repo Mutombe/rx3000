@@ -12,7 +12,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { useScheduleCodes } from "../schedules";
-import { ArrowClockwise, Printer } from "@phosphor-icons/react";
+import { ArrowClockwise, Pill, Printer } from "@phosphor-icons/react";
 import { prefetchRoute, api, errorText, fmtDate, fmtDateTime, money,
   sentence } from "../api";
 import { EntityLink } from "../components/Filters";
@@ -196,7 +196,7 @@ export default function DispensingHistory() {
         }
         // Somebody reading history is usually about to dispense: they came to
         // check what this patient had last time.
-        primary={<Link className="btn primary" to="/dispense">Dispense a script</Link>}
+        primary={<Link className="btn primary" to="/dispense"><Pill size={14} weight="bold" /> Dispense a script</Link>}
       />
 
       <div className="card">

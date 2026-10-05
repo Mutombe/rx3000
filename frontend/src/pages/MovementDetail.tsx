@@ -22,7 +22,7 @@
 import { useEffect, useState } from "react";
 import { useScheduleCodes } from "../schedules";
 import { Link, useParams } from "react-router-dom";
-import { Warning } from "@phosphor-icons/react";
+import { ArrowSquareOut, Warning } from "@phosphor-icons/react";
 
 import { api, errorText, fmtDateTime } from "../api";
 import { EntityLink } from "../components/Filters";
@@ -103,7 +103,7 @@ export default function MovementDetail() {
       <td className="actions">
         {isThis
           ? <span className="badge">this one</span>
-          : <Link className="btn-link small" to={`/movements/${m.id}`}>Open</Link>}
+          : <Link className="btn-link small" to={`/movements/${m.id}`}><ArrowSquareOut size={14} weight="bold" /> Open</Link>}
       </td>
     </tr>
   );

@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, ArrowsClockwise } from "@phosphor-icons/react";
+import { ArrowRight, ArrowsClockwise, Pill } from "@phosphor-icons/react";
 import { api, errorText } from "../api";
 import { ColumnChart, useSeries } from "../components/charts";
 import { Block, Figure, GhostRows } from "../components/Skeleton";
@@ -148,7 +148,7 @@ export default function DispensaryOperations() {
           </button>
         }
         // Somebody watching the day usually arrives because of a queue.
-        primary={<Link className="btn primary" to="/dispense">Dispense a script</Link>}
+        primary={<Link className="btn primary" to="/dispense"><Pill size={14} weight="bold" /> Dispense a script</Link>}
       />
 
       {/* SCOPED LOADING.

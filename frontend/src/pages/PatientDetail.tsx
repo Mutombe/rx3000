@@ -16,7 +16,7 @@ import { DRAFT_SCRIPT } from "../terms";
 import Select from "../components/Select";
 import { useToast } from "../components/Toast";
 import ClaudeIcon from "../components/ClaudeIcon";
-import { CalendarBlank, CheckSquare, PencilSimpleLine, PhoneCall } from "@phosphor-icons/react";
+import { CalendarBlank, Check, CheckSquare, Eye, PaperPlaneTilt, PencilSimple, PencilSimpleLine, PhoneCall, Plus, X } from "@phosphor-icons/react";
 
 import { EntityLink } from "../components/Filters";
 import RowLink from "../components/RowLink";
@@ -324,13 +324,13 @@ export default function PatientDetail() {
               and the first thing you did was search for the person you had
               just been reading about. */}
           <Link to={patient ? `/dispense?patient=${patient.id}` : "/dispense"}
-                className="btn primary">
+                className="btn primary"><Plus size={14} weight="bold" /> 
             New script
           </Link>
-          <button className="btn secondary" onClick={viewAsPatient}>
+          <button className="btn secondary" onClick={viewAsPatient}><Eye size={14} weight="bold" /> 
             See it as they do
           </button>
-          <button className="btn secondary" onClick={sendPortalLink}>
+          <button className="btn secondary" onClick={sendPortalLink}><PaperPlaneTilt size={14} weight="bold" /> 
             Send portal link
           </button>
         </>
@@ -363,12 +363,12 @@ export default function PatientDetail() {
         <div className="error-banner">
           {patient.allergies && <>⚠ Allergies: <b>{patient.allergies}</b>&nbsp;&nbsp;</>}
           {patient.chronic_conditions && <>· Chronic: {patient.chronic_conditions}</>}
-          <button className="btn ghost small" onClick={openClinical}>Change</button>
+          <button className="btn ghost small" onClick={openClinical}><PencilSimple size={14} weight="bold" /> Change</button>
         </div>
       ) : (
         <p className="muted">
           No allergies or chronic conditions recorded.{" "}
-          <button className="btn ghost small" onClick={openClinical}>Record them</button>
+          <button className="btn ghost small" onClick={openClinical}><Check size={14} weight="bold" /> Record them</button>
         </p>
       )}
 
@@ -402,7 +402,7 @@ export default function PatientDetail() {
               />
             </label>
             <div className="modal-actions">
-              <button className="btn ghost" onClick={() => setClinical(null)}>Cancel</button>
+              <button className="btn ghost" onClick={() => setClinical(null)}><X size={14} weight="bold" /> Cancel</button>
               <BusyButton onClick={saveClinical}>Save</BusyButton>
             </div>
           </div>
@@ -754,7 +754,7 @@ export default function PatientDetail() {
                           <BusyButton className="btn small secondary" onClick={async () => {
                             await api.post(`/api/crm/activities/${t.id}/complete`, {});
                             loadLog();
-                          }}>Mark done</BusyButton>
+                          }}><Check size={14} weight="bold" /> Mark done</BusyButton>
                         </>
                       )}
                     </td>

@@ -17,8 +17,7 @@
  *  their decision to make with a patient in front of them.
  */
 import { useState } from "react";
-import { Copy, Envelope, Link as LinkIcon, WhatsappLogo, ChatText }
-  from "@phosphor-icons/react";
+import { ChatText, Check, Copy, Envelope, Link as LinkIcon, Plus, WhatsappLogo } from "@phosphor-icons/react";
 import { api, errorText } from "../api";
 import BusyButton from "./BusyButton";
 import { useToast } from "./Toast";
@@ -97,7 +96,7 @@ export default function SharePortalLink(
               onClick={() => copy(link.code, "Code copied.")}>
               <Copy size={13} /> Copy code
             </button>
-            <button className="btn ghost sm" onClick={newCode}>
+            <button className="btn ghost sm" onClick={newCode}><Plus size={14} weight="bold" /> 
               New code
             </button>
           </div>
@@ -135,19 +134,19 @@ export default function SharePortalLink(
           {/* `sms:` with a body works on both phone platforms and is ignored
               on a desktop, which is the right failure. The button is simply
               inert rather than opening something wrong. */}
-          <a className="btn"
+          <a className="btn secondary"
              href={`sms:${link.send_to}?&body=${encodeURIComponent(text)}`}>
             <ChatText size={16} weight="fill" /> SMS
           </a>
-          <a className="btn"
+          <a className="btn secondary"
              href={`mailto:?subject=${encodeURIComponent("Your pharmacy record")}`
                    + `&body=${encodeURIComponent(text)}`}>
             <Envelope size={16} weight="fill" /> Email
           </a>
-          <button className="btn" onClick={() => copy(url, "Link copied.")}>
+          <button className="btn secondary" onClick={() => copy(url, "Link copied.")}>
             <LinkIcon size={16} weight="bold" /> Copy link
           </button>
-          <button className="btn" onClick={() => copy(text, "Message copied.")}>
+          <button className="btn secondary" onClick={() => copy(text, "Message copied.")}>
             <Copy size={16} weight="bold" /> Copy message
           </button>
         </div>
@@ -158,7 +157,7 @@ export default function SharePortalLink(
         </p>
 
         <div className="modal-actions">
-          <button className="btn ghost" onClick={onClose}>Done</button>
+          <button className="btn ghost" onClick={onClose}><Check size={14} weight="bold" /> Done</button>
         </div>
       </div>
     </div>

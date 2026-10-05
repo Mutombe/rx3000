@@ -11,16 +11,7 @@
  *  client can be wrong about.
  */
 import { FormEvent, useEffect, useState } from "react";
-import {
-  Buildings,
-  FloppyDisk,
-  Image as ImageIcon,
-  Key,
-  Password,
-  Printer,
-  Trash,
-  UserCircle,
-} from "@phosphor-icons/react";
+import { Buildings, FloppyDisk, Image as ImageIcon, Key, Password, PencilSimple, Printer, Trash, UserCircle } from "@phosphor-icons/react";
 import { api, errorText  } from "../api";
 import { printDocument } from "../document";
 import { forgetLetterhead, letterhead } from "../letterhead";
@@ -338,7 +329,7 @@ export default function Profile() {
             At least 8 characters. You must enter the current password, otherwise an
             unattended till would be a password reset for anyone who walked up to it.
           </p>
-          <div><button className="btn">Change password</button></div>
+          <div><button className="btn secondary"><PencilSimple size={14} weight="bold" /> Change password</button></div>
         </form>
       </section>
 
@@ -390,7 +381,7 @@ export default function Profile() {
             somebody else chose records the wrong person against an action.
           </p>
           <div>
-            <button className="btn" disabled={pinBusy}>
+            <button className="btn secondary" disabled={pinBusy}>
               {pinBusy ? "Saving…" : pinState?.pin_set ? "Replace PIN" : "Set PIN"}
             </button>
           </div>

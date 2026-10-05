@@ -16,6 +16,7 @@ import { useToast } from "../components/Toast";
 import { useParams } from "react-router-dom";
 import Person from "../components/Person";
 import Th from "../components/Th";
+import { PaperPlaneTilt } from "@phosphor-icons/react";
 
 interface Sent {
   id: number; status: string; channel: string;
@@ -89,7 +90,7 @@ export default function CampaignDetail() {
         <div className="page-actions">
           {d.status !== "sent" && (
             <BusyButton className="btn primary" onClick={send}
-                        busyLabel="Sending…">
+                        busyLabel="Sending…"><PaperPlaneTilt size={14} weight="bold" /> 
               Send it
             </BusyButton>
           )}

@@ -18,7 +18,7 @@
  *  table is finite and a pharmacist who learns that a green shield means safe
  *  has been taught something false by the software.
  */
-import { CircleNotch, PencilSimple, ShieldCheck, Warning } from "@phosphor-icons/react";
+import { Check, CircleNotch, PencilSimple, ShieldCheck, Warning } from "@phosphor-icons/react";
 import type { CoverageLine } from "../types";
 import type { DoseFinding, Finding, Screen } from "./InteractionPanel";
 import type { useAiStream } from "../hooks/useAiStream";
@@ -252,14 +252,14 @@ export default function LineCheckModal({
 
         <div className="disp-edit-actions">
           <button type="button" className="btn secondary" onClick={onRecheck}
-                  disabled={loading}>
+                  disabled={loading}><ShieldCheck size={14} weight="bold" /> 
             Check again
           </button>
           <button type="button" className="btn secondary" onClick={onEdit}>
             <PencilSimple size={14} /> Edit this line
           </button>
           <span className="finish-spacer" />
-          <button type="button" className="btn primary" onClick={onClose}>Done</button>
+          <button type="button" className="btn primary" onClick={onClose}><Check size={14} weight="bold" /> Done</button>
         </div>
       </div>
     </div>

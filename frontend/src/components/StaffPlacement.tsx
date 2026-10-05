@@ -25,6 +25,7 @@ import { useSession } from "../session";
 import { closeThenSave } from "../hooks/useOptimisticList";
 import { EmptyRow } from "./Empty";
 import Th from "./Th";
+import { Check, Plus, X } from "@phosphor-icons/react";
 
 interface BranchRow { id: number; name: string; code: string }
 
@@ -202,13 +203,13 @@ export default function StaffPlacement({ userId, name, onChanged }: {
       title="Where they work"
       aside={
         <div className="row-actions">
-          <button className="btn" onClick={() => { setMoving(true); setCovering(false); }}>
+          <button className="btn secondary" onClick={() => { setMoving(true); setCovering(false); }}>
             {p?.branch ? "Transfer" : "Place in a branch"}
           </button>
-          <button className="btn" onClick={() => { setCovering(true); setMoving(false); }}>
+          <button className="btn secondary" onClick={() => { setCovering(true); setMoving(false); }}><Plus size={14} weight="bold" /> 
             Add cover
           </button>
-          <button className="btn" onClick={toggleReach}>
+          <button className="btn secondary" onClick={toggleReach}>
             {p?.all_branches ? "Limit to one branch" : "Show every branch"}
           </button>
         </div>
@@ -260,10 +261,10 @@ export default function StaffPlacement({ userId, name, onChanged }: {
                 <input value={reason} onChange={(e) => setReason(e.target.value)}
                        placeholder="Promoted, covering a resignation, opening a new shop" />
               </label>
-              <BusyButton className="btn primary" onClick={move} busyLabel="Moving…">
+              <BusyButton className="btn primary" onClick={move} busyLabel="Moving…"><Check size={14} weight="bold" /> 
                 Record the move
               </BusyButton>
-              <button type="button" className="btn" onClick={() => setMoving(false)}>
+              <button type="button" className="btn secondary" onClick={() => setMoving(false)}><X size={14} weight="bold" /> 
                 Cancel
               </button>
             </form>
@@ -293,10 +294,10 @@ export default function StaffPlacement({ userId, name, onChanged }: {
                 <input value={reason} onChange={(e) => setReason(e.target.value)}
                        placeholder="Thursday relief, maternity cover" />
               </label>
-              <BusyButton className="btn primary" onClick={cover} busyLabel="Adding…">
+              <BusyButton className="btn primary" onClick={cover} busyLabel="Adding…"><Plus size={14} weight="bold" /> 
                 Add the cover
               </BusyButton>
-              <button type="button" className="btn" onClick={() => setCovering(false)}>
+              <button type="button" className="btn secondary" onClick={() => setCovering(false)}><X size={14} weight="bold" /> 
                 Cancel
               </button>
             </form>

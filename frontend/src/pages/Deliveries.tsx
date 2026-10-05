@@ -22,7 +22,7 @@ import { useToast } from "../components/Toast";
 import { useConfirm } from "../components/Confirm";
 import BusyButton from "../components/BusyButton";
 import NewDelivery from "../components/NewDelivery";
-import { Plus } from "@phosphor-icons/react";
+import { Check, PaperPlaneTilt, Plus, SignIn, X } from "@phosphor-icons/react";
 import Person from "../components/Person";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
@@ -415,7 +415,7 @@ export default function Deliveries() {
                               onClick={() => {
                                 setSigning(w);
                                 setReceivedBy(w.recipient ?? "");
-                              }}>
+                              }}><SignIn size={14} weight="bold" /> 
                         Sign for
                       </button>
                     )}
@@ -491,7 +491,7 @@ export default function Deliveries() {
               </>
             )}
             <div className="modal-actions">
-              <button className="btn ghost" onClick={() => setSigning(null)}>Cancel</button>
+              <button className="btn ghost" onClick={() => setSigning(null)}><X size={14} weight="bold" /> Cancel</button>
               <button className="btn primary"
                 disabled={!receivedBy.trim() ||
                           (signing.requires_id_check && !idSeen.trim())}
@@ -542,9 +542,9 @@ export default function Deliveries() {
               </p>
             )}
             <div className="modal-actions">
-              <button className="btn ghost" onClick={() => setSending(null)}>Cancel</button>
+              <button className="btn ghost" onClick={() => setSending(null)}><X size={14} weight="bold" /> Cancel</button>
               <BusyButton className="btn primary" onClick={dispatch}
-                busyLabel="Sending…">
+                busyLabel="Sending…"><PaperPlaneTilt size={14} weight="bold" /> 
                 Send out
               </BusyButton>
             </div>
@@ -566,8 +566,8 @@ export default function Deliveries() {
                 placeholder="Nobody home, gate locked" />
             </label>
             <div className="modal-actions">
-              <button className="btn ghost" onClick={() => setFailing(null)}>Cancel</button>
-              <button className="btn danger" disabled={!reason.trim()} onClick={markFailed}>
+              <button className="btn ghost" onClick={() => setFailing(null)}><X size={14} weight="bold" /> Cancel</button>
+              <button className="btn danger" disabled={!reason.trim()} onClick={markFailed}><Check size={14} weight="bold" /> 
                 Record the failure
               </button>
             </div>
@@ -592,7 +592,7 @@ export default function Deliveries() {
         <BusyButton className="btn primary sm" onClick={dispatchAll}
                     disabled={!bulkDriver
                       || !picked.rows.some((w) => w.status === "pending")}
-                    busyLabel="Sending…">
+                    busyLabel="Sending…"><PaperPlaneTilt size={14} weight="bold" /> 
           Send the round out
         </BusyButton>
         {/* What the round is carrying. A supervisor deciding who to send

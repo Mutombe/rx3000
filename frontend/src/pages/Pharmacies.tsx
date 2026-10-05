@@ -14,7 +14,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { useOptimisticList, rowClass } from "../hooks/useOptimisticList";
-import { ArrowClockwise, Buildings, Warning } from "@phosphor-icons/react";
+import { ArrowClockwise, Buildings, Warning, X } from "@phosphor-icons/react";
 import { api, errorText, fmtDate } from "../api";
 import BusyButton from "../components/BusyButton";
 import Select from "../components/Select";
@@ -331,7 +331,7 @@ export default function Pharmacies() {
             </label>
 
             <div className="modal-actions">
-              <button className="btn ghost" onClick={() => setAdding(false)}>Cancel</button>
+              <button className="btn ghost" onClick={() => setAdding(false)}><X size={14} weight="bold" /> Cancel</button>
               <BusyButton
                 disabled={form.name.trim().length < 2
                           || form.admin_username.trim().length < 3
@@ -409,7 +409,7 @@ export default function Pharmacies() {
             )}
 
             <div className="modal-actions">
-              <button className="btn ghost" onClick={() => setOpen(null)}>Close</button>
+              <button className="btn ghost" onClick={() => setOpen(null)}><X size={14} weight="bold" /> Close</button>
             </div>
           </div>
         </div>

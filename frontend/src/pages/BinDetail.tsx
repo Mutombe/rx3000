@@ -19,9 +19,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import {
-  ArrowLeft, ArrowsLeftRight, Eraser, PencilSimple, Printer,
-} from "@phosphor-icons/react";
+import { ArrowLeft, ArrowsLeftRight, Eraser, PencilSimple, Printer, Trash, X } from "@phosphor-icons/react";
 
 import { api, errorText, money } from "../api";
 import BusyButton from "../components/BusyButton";
@@ -293,7 +291,7 @@ export default function BinDetail() {
           </div>
           <div className="bin-foot-acts">
             <button type="button" className="btn secondary"
-                    onClick={() => setPicked(new Set())}>
+                    onClick={() => setPicked(new Set())}><Trash size={14} weight="bold" /> 
               Clear the choice
             </button>
             <button type="button" className="btn primary"
@@ -376,9 +374,9 @@ function MoveLines({ from, ids, onClose, onDone }: {
         </div>
 
         <div className="modal-foot">
-          <button className="btn secondary" onClick={onClose}>Cancel</button>
+          <button className="btn secondary" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className="btn primary" onClick={go} disabled={!to.trim()}
-                      busyLabel="Moving…">
+                      busyLabel="Moving…"><ArrowsLeftRight size={14} weight="bold" /> 
             Move them
           </BusyButton>
         </div>
@@ -423,10 +421,10 @@ function RenameShelf({ bin, onClose, onDone }: {
                  onChange={(e) => setTo(e.target.value)} />
         </div>
         <div className="modal-foot">
-          <button className="btn secondary" onClick={onClose}>Cancel</button>
+          <button className="btn secondary" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className="btn primary" onClick={go}
                       disabled={!to.trim() || to.trim() === bin}
-                      busyLabel="Renaming…">
+                      busyLabel="Renaming…"><PencilSimple size={14} weight="bold" /> 
             Rename it
           </BusyButton>
         </div>

@@ -12,7 +12,7 @@
  *  looking is one paying its patients' levies for them.
  */
 import { useCallback, useEffect, useState } from "react";
-import { Warning } from "@phosphor-icons/react";
+import { FileText, PencilSimple, Warning, X } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, money } from "../api";
 import BusyButton from "../components/BusyButton";
 import { EntityLink } from "../components/Filters";
@@ -276,12 +276,12 @@ export default function RemittanceDetail() {
                       <td className="actions">
                         {owed ? (
                           <>
-                            <button className="btn small"
-                                    onClick={() => { setWhy(""); setAsking({ line: l, action: "bill_patient" }); }}>
+                            <button className="btn secondary small"
+                                    onClick={() => { setWhy(""); setAsking({ line: l, action: "bill_patient" }); }}><FileText size={14} weight="bold" /> 
                               Bill patient
                             </button>
                             <button className="btn small ghost"
-                                    onClick={() => { setWhy(""); setAsking({ line: l, action: "write_off" }); }}>
+                                    onClick={() => { setWhy(""); setAsking({ line: l, action: "write_off" }); }}><PencilSimple size={14} weight="bold" /> 
                               Write off
                             </button>
                           </>
@@ -338,7 +338,7 @@ export default function RemittanceDetail() {
                      autoFocus />
             </label>
             <div className="modal-actions">
-              <button className="btn ghost" onClick={() => setAsking(null)}>
+              <button className="btn ghost" onClick={() => setAsking(null)}><X size={14} weight="bold" /> 
                 Cancel
               </button>
               <BusyButton

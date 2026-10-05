@@ -31,6 +31,7 @@ import BusyButton from "./BusyButton";
 import Checkbox from "./Checkbox";
 import Th from "./Th";
 import { EmptyRow } from "./Empty";
+import { ArrowLeft, ArrowsLeftRight, PencilSimple, Trash, X } from "@phosphor-icons/react";
 
 interface Bin {
   bin: string;
@@ -170,7 +171,7 @@ export default function Bins() {
         <div className="bins-head">
           <div>
             <button type="button" className="btn small ghost"
-                    onClick={() => { setOpen(""); setPicked(new Set()); }}>
+                    onClick={() => { setOpen(""); setPicked(new Set()); }}><ArrowLeft size={14} weight="bold" /> 
               Back to all bins
             </button>
             <h3 className="bins-title">
@@ -206,7 +207,7 @@ export default function Bins() {
             <input value={why} onChange={(e) => setWhy(e.target.value)}
                    placeholder="Why, if there is a reason" maxLength={200}
                    className="bins-move-why" />
-            <button type="button" className="btn small" onClick={() => move(false)}>
+            <button type="button" className="btn secondary small" onClick={() => move(false)}><ArrowsLeftRight size={14} weight="bold" /> 
               Move them
             </button>
             {open !== "?" && (
@@ -217,7 +218,7 @@ export default function Bins() {
               </button>
             )}
             <button type="button" className="btn small ghost"
-                    onClick={() => setPicked(new Set())}>
+                    onClick={() => setPicked(new Set())}><Trash size={14} weight="bold" /> 
               Clear
             </button>
           </div>
@@ -377,7 +378,7 @@ export default function Bins() {
                 It is also the answer to the "Spelt N ways" badge, which this
                 screen has always shown and never offered to fix. */}
             <button type="button" className="btn-link small bins-card-edit"
-                    onClick={() => setRenaming(b.bin)}>
+                    onClick={() => setRenaming(b.bin)}><PencilSimple size={14} weight="bold" /> 
               Rename or merge
             </button>
             </div>
@@ -464,7 +465,7 @@ function RenameBin({ bin, onClose, onDone }: {
         </div>
 
         <div className="modal-foot">
-          <button className="btn secondary" onClick={onClose}>Cancel</button>
+          <button className="btn secondary" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className="btn primary" onClick={go} disabled={!ready}
                       busyLabel="Moving…">
             {clear ? "Empty it" : "Move them"}

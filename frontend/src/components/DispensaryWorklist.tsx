@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, errorText } from "../api";
 import { useToast } from "./Toast";
-import { ArrowsClockwise, Phone, XCircle } from "@phosphor-icons/react";
+import { ArrowClockwise, ArrowsClockwise, Phone, XCircle } from "@phosphor-icons/react";
 import BusyButton from "./BusyButton";
 import RepeatValue from "./RepeatValue";
 import { DRAFT_SCRIPT_PLURAL } from "../terms";
@@ -252,7 +252,7 @@ export default function DispensaryWorklist({
       <aside className="wl">
         <div className="wl-head"><span>Worklist</span></div>
         <p className="wl-empty">{failed}</p>
-        <BusyButton className="btn ghost small" onClick={load} icon={ArrowsClockwise} busyLabel="Trying…">
+        <BusyButton className="btn ghost small" onClick={load} icon={ArrowsClockwise} busyLabel="Trying…"><ArrowClockwise size={14} weight="bold" /> 
           Try again
         </BusyButton>
       </aside>

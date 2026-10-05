@@ -23,6 +23,7 @@ import { closeThenSave } from "../hooks/useOptimisticList";
 import { api, errorText, fmtDate, money } from "../api";
 import BusyButton from "./BusyButton";
 import { useToast } from "./Toast";
+import { PencilSimple, Plus, X } from "@phosphor-icons/react";
 
 interface Sale {
   id: number; sale_number: string; total: number; created_at: string;
@@ -114,7 +115,7 @@ export default function NewDelivery({ onClose, onRaised }: {
                 {patient.phone && <span className="muted"> · {patient.phone}</span>}
               </span>
               <button type="button" className="btn ghost small"
-                      onClick={() => { setPatient(null); setSales([]); setSaleId(0); }}>
+                      onClick={() => { setPatient(null); setSales([]); setSaleId(0); }}><PencilSimple size={14} weight="bold" /> 
                 Change
               </button>
             </div>
@@ -190,9 +191,9 @@ export default function NewDelivery({ onClose, onRaised }: {
         </div>
 
         <div className="modal-actions">
-          <button className="btn ghost" onClick={onClose}>Cancel</button>
+          <button className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className="btn primary" disabled={!ready} onClick={raise}
-                      busyLabel="Raising…">
+                      busyLabel="Raising…"><Plus size={14} weight="bold" /> 
             Raise the delivery
           </BusyButton>
         </div>

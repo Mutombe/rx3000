@@ -24,7 +24,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Check, PaperPlaneTilt, Plus, Prohibit } from "@phosphor-icons/react";
+import { ArrowLeft, Check, Eye, PaperPlaneTilt, PencilSimple, Plus, Prohibit, X } from "@phosphor-icons/react";
 
 import { api, errorText, fmtDate, fmtDateTime, money , sentence} from "../api";
 import BusyButton from "../components/BusyButton";
@@ -353,7 +353,7 @@ export default function RfqDetail() {
               + `${row.asked} have already answered. `
             : "Nothing has been asked yet. "}
           <button type="button" className="btn-link"
-                  onClick={() => setShowDoc(true)}>
+                  onClick={() => setShowDoc(true)}><Eye size={14} weight="bold" /> 
             See what will be sent
           </button>
         </div>
@@ -406,7 +406,7 @@ export default function RfqDetail() {
         empty={row ? "Nothing is on this request." : undefined}
         aside={!row ? undefined
           : row.status === "draft"
-            ? <BusyButton className="btn small" onClick={send} busyLabel="Sending…">
+            ? <BusyButton className="btn secondary small" onClick={send} busyLabel="Sending…">
                 <PaperPlaneTilt size={14} /> Send the request
               </BusyButton>
             : <button type="button" className="btn secondary small"
@@ -544,11 +544,11 @@ export default function RfqDetail() {
                   {/* Re-awarding stays available so a choice can be
                       changed before the orders are raised. */}
                   <button type="button" className="btn secondary"
-                          onClick={proposeAward} disabled={chosenCount === 0}>
+                          onClick={proposeAward} disabled={chosenCount === 0}><PencilSimple size={14} weight="bold" /> 
                     Change the award
                   </button>
                   <BusyButton className="btn primary" onClick={convert}
-                              disabled={chosenCount === 0} busyLabel="Raising…">
+                              disabled={chosenCount === 0} busyLabel="Raising…"><Plus size={14} weight="bold" /> 
                     Raise the orders
                   </BusyButton>
                 </div>
@@ -581,7 +581,7 @@ export default function RfqDetail() {
             <h2>What each wholesaler will get</h2>
             <pre className="od-doc">{row.document}</pre>
             <div className="modal-foot">
-              <button className="btn secondary" onClick={() => setShowDoc(false)}>
+              <button className="btn secondary" onClick={() => setShowDoc(false)}><X size={14} weight="bold" /> 
                 Close
               </button>
             </div>

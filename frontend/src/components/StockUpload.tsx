@@ -16,9 +16,7 @@
  */
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  CheckCircle, DownloadSimple, UploadSimple, Warning,
-} from "@phosphor-icons/react";
+import { CheckCircle, DownloadSimple, Eye, UploadSimple, Warning } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, money } from "../api";
 import BusyButton from "./BusyButton";
 import FileDrop from "./FileDrop";
@@ -421,7 +419,7 @@ export default function StockUpload({ onDone }: { onDone?: () => void }) {
                   "did that land the way I meant", had no answer on it. These
                   are the three screens that hold what the file just made. */}
               <div className="su-after">
-                <Link to="/stock?tab=products" className="btn secondary">
+                <Link to="/stock?tab=products" className="btn secondary"><Eye size={14} weight="bold" /> 
                   See the products
                 </Link>
                 {(result.batches ?? 0) > 0 && (

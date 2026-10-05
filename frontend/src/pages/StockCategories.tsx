@@ -15,7 +15,7 @@
  *  how a product quietly stops being counted.
  */
 import { useCallback, useEffect, useState } from "react";
-import { ArrowClockwise, Warning } from "@phosphor-icons/react";
+import { ArrowClockwise, Eye, Plus, Warning, X } from "@phosphor-icons/react";
 import { api, money } from "../api";
 import BusyButton from "../components/BusyButton";
 import Checkbox from "../components/Checkbox";
@@ -112,7 +112,7 @@ export default function StockCategories() {
           </button>
         }
         primary={
-          <button className="btn primary" onClick={() => setAdding(true)}>
+          <button className="btn primary" onClick={() => setAdding(true)}><Plus size={14} weight="bold" /> 
             New department
           </button>
         }
@@ -305,7 +305,7 @@ export default function StockCategories() {
                       filter the catalogue by a number that does not exist. */}
                   {!list.isPending(c) && (
                     <EntityLink to={`/stock?category_id=${c.id}`}>
-                      <button className="btn small secondary">See the lines</button>
+                      <button className="btn small secondary"><Eye size={14} weight="bold" /> See the lines</button>
                     </EntityLink>
                   )}
                 </td>
@@ -348,7 +348,7 @@ export default function StockCategories() {
               </div>
             </div>
             <div className="modal-actions">
-              <button className="btn ghost" onClick={() => setAdding(false)}>Cancel</button>
+              <button className="btn ghost" onClick={() => setAdding(false)}><X size={14} weight="bold" /> Cancel</button>
               <BusyButton disabled={form.name.trim().length < 2} onClick={create}>
                 Add it
               </BusyButton>

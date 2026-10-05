@@ -17,6 +17,7 @@ import { useStepUp, CANCELLED } from "./StepUp";
 import { Block } from "./Skeleton";
 import { useToast } from "./Toast";
 import Select from "./Select";
+import { Check } from "@phosphor-icons/react";
 
 interface Row {
   key: string; label: string; kind: string; unit: string; effect: string;
@@ -123,7 +124,7 @@ export default function GlobalSettings() {
             </div>
           )}
           <button
-            className="btn small"
+            className="btn secondary small"
             disabled={!dirty || busy === row.key}
             onClick={() => save(row.key)}
           >
@@ -162,7 +163,7 @@ export default function GlobalSettings() {
                   <div className="gs-input">
                     <input disabled aria-label="A setting still being read" />
                   </div>
-                  <button className="btn small" disabled>Save</button>
+                  <button className="btn secondary small" disabled><Check size={14} weight="bold" /> Save</button>
                 </div>
               </div>
             ))}

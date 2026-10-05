@@ -25,7 +25,7 @@ import Pagination from "../components/Pagination";
 import { useClientPage } from "../hooks/useClientPage";
 import NewToFollow from "../components/NewToFollow";
 import MessageThese from "../components/MessageThese";
-import { Phone, Plus } from "@phosphor-icons/react";
+import { PencilSimple, Phone, Plus, X } from "@phosphor-icons/react";
 import Person from "../components/Person";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
@@ -346,7 +346,7 @@ export default function ToFollows() {
                     </BusyButton>
                   )}
                   {o.status === "outstanding" && o.can_settle_partially && (
-                    <BusyButton className="btn sm" onClick={() => settle(o, o.quantity_on_hand)}>
+                    <BusyButton className="btn secondary sm" onClick={() => settle(o, o.quantity_on_hand)}>
                       Give what came in
                       {/* A part-settlement says what it is against what is owed,
                           which is the whole reason to offer it. */}
@@ -356,7 +356,7 @@ export default function ToFollows() {
                     </BusyButton>
                   )}
                   {o.status === "outstanding" && (
-                    <button className="btn ghost sm" onClick={() => setCancelling(o)}>
+                    <button className="btn ghost sm" onClick={() => setCancelling(o)}><X size={14} weight="bold" /> 
                       Cancel. Not coming
                     </button>
                   )}
@@ -410,7 +410,7 @@ export default function ToFollows() {
               <button className="btn ghost" onClick={() => setCancelling(null)}>
                 Keep it
               </button>
-              <button className="btn danger" disabled={!reason.trim()} onClick={cancel}>
+              <button className="btn danger" disabled={!reason.trim()} onClick={cancel}><PencilSimple size={14} weight="bold" /> 
                 Write off
               </button>
             </div>

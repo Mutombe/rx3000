@@ -19,7 +19,7 @@
  *  the only period in which the group total on a product record is wrong.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowRight, Package, Truck, Warning } from "@phosphor-icons/react";
+import { ArrowRight, Package, PaperPlaneTilt, Truck, Warning } from "@phosphor-icons/react";
 
 import { api, errorText } from "../api";
 import BusyButton from "./BusyButton";
@@ -264,7 +264,7 @@ export default function EstateStock() {
                        placeholder="optional" />
               </label>
               <BusyButton className="btn primary" disabled={!ready || looking}
-                          onClick={send} busyLabel="Sending…">
+                          onClick={send} busyLabel="Sending…"><PaperPlaneTilt size={14} weight="bold" /> 
                 Send it
               </BusyButton>
             </div>
@@ -336,7 +336,7 @@ export default function EstateStock() {
                       {t.days_in_transit}
                     </td>
                     <td className="actions">
-                      <BusyButton className="btn small" onClick={() => receive(t)}
+                      <BusyButton className="btn secondary small" onClick={() => receive(t)}
                                   busyLabel="Booking in…">
                         It has arrived
                       </BusyButton>

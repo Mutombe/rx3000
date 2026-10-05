@@ -36,7 +36,7 @@ import React, {
 import { api, errorText  } from "../api";
 import * as catalogue from "../offline/catalogue";
 import { useConnection } from "./Connection";
-import { Flashlight } from "@phosphor-icons/react";
+import { Check, Flashlight, X } from "@phosphor-icons/react";
 import { useToast } from "./Toast";
 import BusyButton from "./BusyButton";
 
@@ -513,7 +513,7 @@ export function ScanCamera({
               <Flashlight size={22} weight={lamp ? "fill" : "regular"} />
             </button>
           )}
-          <button className="btn ghost" onClick={onClose} aria-label="Close the scanner">
+          <button className="btn ghost" onClick={onClose} aria-label="Close the scanner"><Check size={14} weight="bold" /> 
             Done
           </button>
         </div>
@@ -912,7 +912,7 @@ export function ScanBar({
               type="button"
               className="btn ghost small"
               onClick={() => { setMiss(null); setHunt(""); setHits([]); }}
-            >
+            ><X size={14} weight="bold" /> 
               Dismiss
             </button>
           </div>

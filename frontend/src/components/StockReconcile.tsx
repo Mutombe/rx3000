@@ -18,7 +18,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowClockwise, ClipboardText, Warning } from "@phosphor-icons/react";
+import { ArrowClockwise, ClipboardText, ListNumbers, Warning } from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
 import { EntityLink, FilterToggle } from "./Filters";
 import { Figure, GhostRows } from "./Skeleton";
@@ -300,7 +300,7 @@ export default function StockReconcile() {
                               question is the line being counted. */}
                           <td className="actions">
                             <Link className="btn small secondary"
-                                  to={`/stock-take?product=${l.product_id}`}>
+                                  to={`/stock-take?product=${l.product_id}`}><ListNumbers size={14} weight="bold" /> 
                               Count it
                             </Link>
                           </td>

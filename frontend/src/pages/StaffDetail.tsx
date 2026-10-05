@@ -19,6 +19,7 @@ import { useToast } from "../components/Toast";
 import { useParams } from "react-router-dom";
 import Person from "../components/Person";
 import Th from "../components/Th";
+import { PencilSimple, Prohibit } from "@phosphor-icons/react";
 
 interface Dispensed {
   id: number; dispensed_at: string; quantity: number; schedule: number;
@@ -166,12 +167,12 @@ export default function StaffDetail() {
       error={error}
       actions={d && !d.is_demo && (
         <div className="page-actions">
-          <BusyButton className="btn" onClick={changeRole} busyLabel="Saving…">
+          <BusyButton className="btn secondary" onClick={changeRole} busyLabel="Saving…"><PencilSimple size={14} weight="bold" /> 
             Change role
           </BusyButton>
           {d.active ? (
             <BusyButton className="btn danger" onClick={deactivate}
-                        busyLabel="Stopping…">
+                        busyLabel="Stopping…"><Prohibit size={14} weight="bold" /> 
               Stop the login
             </BusyButton>
           ) : (

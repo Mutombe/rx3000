@@ -16,7 +16,7 @@
  */
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Warning } from "@phosphor-icons/react";
+import { SignIn, Warning } from "@phosphor-icons/react";
 
 import { api, errorText, fmtDate, fmtDateTime, money } from "../api";
 import { EntityLink } from "../components/Filters";
@@ -176,7 +176,7 @@ export default function GoodsReceiptDetail() {
       actions={
         <>
           {row?.status === "open" && mayReceive && (
-            <button type="button" className="btn primary" onClick={() => void sign()}>
+            <button type="button" className="btn primary" onClick={() => void sign()}><SignIn size={14} weight="bold" /> 
               Sign for it
             </button>
           )}

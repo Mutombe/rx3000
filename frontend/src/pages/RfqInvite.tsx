@@ -21,6 +21,7 @@ import { useEffect, useState } from "react";
 import { api, errorText } from "../api";
 import BusyButton from "../components/BusyButton";
 import { useToast } from "../components/Toast";
+import { X } from "@phosphor-icons/react";
 
 interface Suggested {
   supplier_id: number;
@@ -147,7 +148,7 @@ export default function InviteSupplier({ rfqId, already, onClose, onInvited }: {
         </div>
 
         <div className="modal-foot">
-          <button className="btn secondary" onClick={onClose}>Cancel</button>
+          <button className="btn secondary" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className="btn primary" onClick={invite}
                       disabled={chosen.size === 0} busyLabel="Adding…">
             Add {chosen.size || "no"} supplier(s)

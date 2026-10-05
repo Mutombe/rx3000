@@ -122,7 +122,7 @@ export default function PettyCash() {
       {prompt}
       <div className="cu-head">
         <h3 style={{ margin: 0 }}>Petty cash</h3>
-        <button className="btn small" onClick={() => setOpen((o) => !o)}>
+        <button className="btn secondary small" onClick={() => setOpen((o) => !o)}>
           {open ? "Close" : "Record a movement"}
         </button>
       </div>

@@ -16,7 +16,7 @@ import { CurrencyState, Patient, Product, Sale } from "../types";
 import Select from "../components/Select";
 import IconButton from "../components/IconButton";
 import MobileMoney from "../components/MobileMoney";
-import { ClockCounterClockwise, Printer, Truck, Warning } from "@phosphor-icons/react";
+import { ClockCounterClockwise, Eye, Printer, Truck, Warning } from "@phosphor-icons/react";
 import { KeyBar } from "../components/KeyMap";
 import * as roll from "../shellPrinter";
 import BusyButton from "../components/BusyButton";
@@ -1162,7 +1162,7 @@ export default function POS() {
           how many are waiting is the reason to press it. */}
       {tab !== "history" && (
         <div className="till-switch">
-          <button className="btn"
+          <button className="btn secondary"
                   onClick={() => setTab(tab === "till" ? "pending" : "till")}>
             {tab === "till" ? (
               <>Awaiting payment{pending.length > 0 && <span className="btn-count">{pending.length}</span>}</>
@@ -1196,7 +1196,7 @@ export default function POS() {
                    onChange={(e) => setPendingQ(e.target.value)} />
             {pendingQ.trim() !== "" && (
               <button type="button" className="btn secondary"
-                      onClick={() => setPendingQ("")}>Show everything</button>
+                      onClick={() => setPendingQ("")}><Eye size={14} weight="bold" /> Show everything</button>
             )}
           </div>
           <Refreshable
@@ -1280,7 +1280,7 @@ export default function POS() {
                       </span>
                     ) : (
                       <>
-                    <button className="btn small"
+                    <button className="btn secondary small"
                             onClick={() => setSettling({ sale: s, method: "cash" })}>Cash</button>{" "}
                     <button className="btn small secondary"
                             onClick={() => setSettling({ sale: s, method: "card" })}>Card</button>{" "}

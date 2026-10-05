@@ -221,7 +221,7 @@ export default function DeferredClaims() {
                   </td>
                   <RowActions>
                     <button
-                      className="btn sm"
+                      className="btn secondary sm"
                       disabled={busy !== null}
                       onClick={() => submit(c)}
                     >

@@ -15,7 +15,7 @@
  *  press a button to find out whether this one does.
  */
 import { useMemo, useState } from "react";
-import { Plus, Trash } from "@phosphor-icons/react";
+import { Plus, Trash, X } from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
 import BusyButton from "./BusyButton";
 import Select from "./Select";
@@ -191,7 +191,7 @@ export default function NewJournal({ accounts, onClose, onPosted }: {
         </div>
 
         <div className="modal-actions">
-          <button className="btn ghost" onClick={onClose}>Cancel</button>
+          <button className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className="btn primary" disabled={!ready} onClick={post}
                       busyLabel="Posting…">
             Post {balanced ? money(debits) : ""}

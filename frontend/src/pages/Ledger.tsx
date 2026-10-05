@@ -26,6 +26,7 @@ import ChartOfAccounts from "../components/ChartOfAccounts";
 import PastelExport from "../components/PastelExport";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
+import { Plus } from "@phosphor-icons/react";
 
 interface TbLine {
   code: string; name: string; type: string; subledger: string;
@@ -206,7 +207,7 @@ export default function Ledger() {
            drawing all need a hand. The endpoint has existed since the ledger
            was written and the only way to reach it was curl. */
         primary={
-          <button className="btn primary" onClick={() => setJournalling(true)}>
+          <button className="btn primary" onClick={() => setJournalling(true)}><Plus size={14} weight="bold" /> 
             New journal
           </button>
         }
@@ -386,7 +387,7 @@ export default function Ledger() {
                   <td className="mono"><EntityLink kind="sale" id={s.sale_id}>{s.sale_number}</EntityLink></td>
                   <td className="num">{money(s.total)}</td>
                   <RowActions>
-                    <BusyButton className="btn sm" onClick={() => postSale(s.sale_id)}>
+                    <BusyButton className="btn secondary sm" onClick={() => postSale(s.sale_id)}>
                       Post
                     </BusyButton>
                   </RowActions>
@@ -427,7 +428,7 @@ export default function Ledger() {
                   <td>{o.received_at ? fmtDate(o.received_at) : "No date"}</td>
                   <td className="num">{money(o.value)}</td>
                   <RowActions>
-                    <BusyButton className="btn sm" onClick={() => postReceipt(o.order_id)}>
+                    <BusyButton className="btn secondary sm" onClick={() => postReceipt(o.order_id)}>
                       Post
                     </BusyButton>
                   </RowActions>

@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Select from "../components/Select";
-import { ArrowClockwise, CheckCircle, Printer, Question, Receipt, Warning } from "@phosphor-icons/react";
+import { ArrowClockwise, ArrowSquareOut, Check, CheckCircle, CurrencyDollar, Printer, Question, Receipt, Warning, X } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, money, prefetchRoute } from "../api";
 import { printDocument } from "../document";
 import { letterhead } from "../letterhead";
@@ -483,8 +483,8 @@ export default function Payables() {
                             }}>
                       <Printer size={14} />
                     </button>
-                    <button className="btn small"
-                            onClick={(e) => { e.preventDefault(); e.stopPropagation(); setPaying(s); }}>
+                    <button className="btn secondary small"
+                            onClick={(e) => { e.preventDefault(); e.stopPropagation(); setPaying(s); }}><CurrencyDollar size={14} weight="bold" /> 
                       Pay
                     </button>
                   </td>
@@ -558,7 +558,7 @@ export default function Payables() {
                         : <span className="muted">Settled</span>}
                     </td>
                     <td className="actions">
-                      <button className="btn small" onClick={() => show(i.id)}>
+                      <button className="btn secondary small" onClick={() => show(i.id)}><ArrowSquareOut size={14} weight="bold" /> 
                         Open
                       </button>
                     </td>
@@ -617,8 +617,8 @@ export default function Payables() {
                       {i.status === "queried" && (
                         <span className="badge"><Question size={11} /> queried</span>
                       )}
-                      <button className="btn small"
-                              onClick={() => show(i.invoice_id)}>
+                      <button className="btn secondary small"
+                              onClick={() => show(i.invoice_id)}><ArrowSquareOut size={14} weight="bold" /> 
                         Open
                       </button>
                     </td>
@@ -733,7 +733,7 @@ export default function Payables() {
                       figure that was expected is beside the box where the
                       billed one is typed. */}
                   <RowActions>
-                    <button className="btn sm" onClick={() => setBilling(w)}>
+                    <button className="btn secondary sm" onClick={() => setBilling(w)}><Check size={14} weight="bold" /> 
                       Record the bill
                     </button>
                   </RowActions>
@@ -776,7 +776,7 @@ export default function Payables() {
         <div className="card">
           <div className="card-head">
             <h3><Receipt size={16} /> Invoice {open.invoice_number}</h3>
-            <button className="btn secondary small" onClick={() => setOpen(null)}>
+            <button className="btn secondary small" onClick={() => setOpen(null)}><X size={14} weight="bold" /> 
               Close
             </button>
           </div>
@@ -871,12 +871,12 @@ export default function Payables() {
               </label>
               <div className="row-actions">
                 <button className="btn secondary"
-                        onClick={() => { setQuerying(false); setQueryNote(""); }}>
+                        onClick={() => { setQuerying(false); setQueryNote(""); }}><X size={14} weight="bold" /> 
                   Cancel
                 </button>
                 <BusyButton className="btn primary" onClick={raiseQuery}
                             disabled={queryNote.trim().length < 4}
-                            busyLabel="Marking…">
+                            busyLabel="Marking…"><Check size={14} weight="bold" /> 
                   Mark it queried
                 </BusyButton>
               </div>

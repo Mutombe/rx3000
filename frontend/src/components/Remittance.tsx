@@ -12,6 +12,7 @@ import { fmtDate, money } from "../api";
 import { printDocument } from "../document";
 import { letterhead } from "../letterhead";
 import Th from "./Th";
+import { Printer, X } from "@phosphor-icons/react";
 
 export interface RemittanceData {
   payment_id: number; supplier: string; paid_on: string; amount: number;
@@ -104,8 +105,8 @@ export default function Remittance({ data, onClose }: {
         )}
 
         <div className="modal-actions no-print">
-          <button className="btn ghost" onClick={onClose}>Close</button>
-          <button className="btn" onClick={print}>Print it</button>
+          <button className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Close</button>
+          <button className="btn secondary" onClick={print}><Printer size={14} weight="bold" /> Print it</button>
         </div>
       </div>
     </div>

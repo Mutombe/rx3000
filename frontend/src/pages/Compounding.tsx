@@ -27,7 +27,7 @@ import { Product } from "../types";
 import Select from "../components/Select";
 import IconButton from "../components/IconButton";
 import { useScheduleCodes } from "../schedules";
-import { Plus } from "@phosphor-icons/react";
+import { Plus, X } from "@phosphor-icons/react";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
 
@@ -627,7 +627,7 @@ export default function Compounding() {
             </label>
 
             <div className="modal-actions">
-              <button type="button" className="btn ghost" onClick={() => setAdding(false)}>
+              <button type="button" className="btn ghost" onClick={() => setAdding(false)}><X size={14} weight="bold" /> 
                 Cancel
               </button>
               <button type="submit" className="btn primary"

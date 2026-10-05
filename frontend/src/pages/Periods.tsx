@@ -21,6 +21,7 @@ import { Refreshable, TableSkeleton } from "../components/Skeleton";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
 import { EmptyRow } from "../components/Empty";
+import { ArrowSquareOut, Lock, X } from "@phosphor-icons/react";
 
 interface VatReturn {
   period_code: string; period_name: string; period_status: string;
@@ -187,7 +188,7 @@ export default function Periods() {
     <div className="page">
       <PageHead
         primary={
-          <button className="btn primary" onClick={() => setOpening(true)}>
+          <button className="btn primary" onClick={() => setOpening(true)}><ArrowSquareOut size={14} weight="bold" /> 
             Open a month
           </button>
         }
@@ -279,7 +280,7 @@ export default function Periods() {
                 </td>
                 <td className="actions">
                   {p.status === "open" && (
-                    <BusyButton className="btn sm" onClick={() => act(p, "close")}>
+                    <BusyButton className="btn secondary sm" onClick={() => act(p, "close")}><X size={14} weight="bold" /> 
                       Close
                     </BusyButton>
                   )}
@@ -304,7 +305,7 @@ export default function Periods() {
                       <button className="btn ghost sm" onClick={() => setReopening(p)}>
                         Reopen
                       </button>
-                      <BusyButton className="btn sm" onClick={() => act(p, "lock")}>
+                      <BusyButton className="btn secondary sm" onClick={() => act(p, "lock")}><Lock size={14} weight="bold" /> 
                         Lock
                       </BusyButton>
                     </>
@@ -348,7 +349,7 @@ export default function Periods() {
                 Not now
               </button>
               <BusyButton className="btn primary" onClick={openMonth}
-                          disabled={!month} busyLabel="Opening it…">
+                          disabled={!month} busyLabel="Opening it…"><ArrowSquareOut size={14} weight="bold" /> 
                 Open it
               </BusyButton>
             </div>
@@ -441,7 +442,7 @@ export default function Periods() {
 
             <div className="modal-actions">
               <IconButton action="print" onClick={printVat} />
-              <button className="btn primary" onClick={() => setVat(null)}>Close</button>
+              <button className="btn primary" onClick={() => setVat(null)}><X size={14} weight="bold" /> Close</button>
             </div>
           </div>
         </div>

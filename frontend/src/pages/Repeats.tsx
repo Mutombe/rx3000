@@ -15,7 +15,7 @@ import { useNavigate } from "react-router-dom";
 import { api, fmtDate, money, prefetchRoute, errorText  , sentence} from "../api";
 import Churn from "../components/Churn";
 import PageTabs, { TabDef, usePageTabs } from "../components/PageTabs";
-import { ChatCircleText, PencilSimpleLine } from "@phosphor-icons/react";
+import { ChatCircleText, PencilSimpleLine, X } from "@phosphor-icons/react";
 import RowLink, { RowActions } from "../components/RowLink";
 import RepeatValue from "../components/RepeatValue";
 import BulkBar, { SelectAll, SelectRow } from "../components/BulkBar";
@@ -1046,7 +1046,7 @@ export default function Repeats() {
               The script this repeats has been sighted
             </Checkbox>
             <div className="modal-actions">
-              <button className="btn ghost" onClick={() => setSupplying(null)}>
+              <button className="btn ghost" onClick={() => setSupplying(null)}><X size={14} weight="bold" /> 
                 Cancel
               </button>
               <BusyButton

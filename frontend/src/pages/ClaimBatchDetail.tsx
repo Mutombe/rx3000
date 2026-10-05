@@ -136,7 +136,7 @@ export default function ClaimBatchDetail() {
           {d.shortfall > 0.005 && (
             // Where the money went. A batch page that shows a shortfall and
             // no way to work it is the report shape again.
-            <Link className="btn" to="/remittances">
+            <Link className="btn secondary" to="/remittances">
               Work the {money(d.shortfall)} shortfall
             </Link>
           )}

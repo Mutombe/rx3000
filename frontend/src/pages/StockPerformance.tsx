@@ -26,7 +26,7 @@
  *  version of this priced them anyway and reported a 1.9 million loss.
  */
 import { useEffect, useState } from "react";
-import { Info, Warning } from "@phosphor-icons/react";
+import { ArrowsLeftRight, Info, Warning } from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
 import { EntityLink, TableSearch, useSearch } from "../components/Filters";
 import PageTabs, { TabDef, usePageTabs } from "../components/PageTabs";
@@ -314,7 +314,7 @@ export default function StockPerformance() {
                       <td className="actions">
                         <Link className="btn sm ghost"
                               to={`/branches?move=${p.product_id}`}
-                              title="Open the transfer form on this line, with every branch's holding">
+                              title="Open the transfer form on this line, with every branch's holding"><ArrowsLeftRight size={14} weight="bold" /> 
                           Move it
                         </Link>
                       </td>

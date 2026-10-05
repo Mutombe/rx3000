@@ -22,7 +22,7 @@
  *  order rather than by whoever is correcting the count.
  */
 import { useEffect, useState } from "react";
-import { ArrowRight, Warning } from "@phosphor-icons/react";
+import { ArrowRight, Warning, X } from "@phosphor-icons/react";
 
 import { api, errorText, money } from "../api";
 import type { Product } from "../types";
@@ -386,7 +386,7 @@ export default function AdjustStock({ product, onClose, onAdjusted, prescription
           {/* Why the button is off, said beside it. On the button itself it
               read as a control that had been renamed to an apology. */}
           {problem && <span className="adj-problem">{problem}</span>}
-          <button className="btn ghost" onClick={onClose}>Cancel</button>
+          <button className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className="btn primary" disabled={!!problem} onClick={save}
                       busyLabel="Correcting…">
             {delta > 0 ? `Add ${delta}` : delta < 0 ? `Remove ${-delta}`

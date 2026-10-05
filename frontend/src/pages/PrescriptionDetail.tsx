@@ -23,7 +23,7 @@
  */
 import { useEffect, useState } from "react";
 import { useScheduleCodes } from "../schedules";
-import { ArrowsClockwise, PencilSimpleLine } from "@phosphor-icons/react";
+import { ArrowsClockwise, PencilSimple, PencilSimpleLine, Pill, Printer, User } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, fmtDateTime, money , sentence} from "../api";
 import { EntityLink } from "../components/Filters";
 import RepeatValue from "../components/RepeatValue";
@@ -144,20 +144,27 @@ export default function PrescriptionDetail() {
           {d.status !== "cancelled" && repeatsLeft >= 0 && (
             <button className="btn primary"
               onClick={() => navigate(`/dispense?rx=${d.id}`)}>
-              {d.status === "draft" ? "Finish capturing it" : "Dispense it"}
+              {/* The conditional label is why the codemod left this one alone:
+                  two sentences, two verbs, one mark each. */}
+              {d.status === "draft"
+                ? <><PencilSimple size={14} weight="bold" /> Finish capturing it</>
+                : <><Pill size={14} weight="bold" /> Dispense it</>}
             </button>
           )}
           {/* Labels are asked for again far more often than they are printed
               the first time: a bag re-bagged, a label that smudged. */}
           {d.status !== "draft" && (
-            <button className="btn"
-              onClick={() => navigate(`/dispense?reprint=${d.id}`)}>
+            <button className="btn secondary"
+              onClick={() => navigate(`/dispense?reprint=${d.id}`)}><Printer size={14} weight="bold" /> 
               Reprint labels
             </button>
           )}
+          {/* GOING SOMEWHERE IS NOT DOING SOMETHING. Three buttons of equal
+              weight made a reader work out which one was the point; this is a
+              link to a record, so it reads as one. */}
           {d.patient?.id && (
-            <Link className="btn secondary" to={`/patients/${d.patient.id}`}>
-              The patient
+            <Link className="btn ghost" to={`/patients/${d.patient.id}`}>
+              <User size={14} weight="bold" /> The patient
             </Link>
           )}
         </div>

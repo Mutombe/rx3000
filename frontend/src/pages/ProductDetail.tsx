@@ -19,6 +19,7 @@ import ProductBarcodes from "../components/ProductBarcodes";
 import AdjustStock from "../components/AdjustStock";
 import Usage from "../components/Usage";
 import Th from "../components/Th";
+import { ListNumbers, PencilSimple } from "@phosphor-icons/react";
 
 type Tab = "batches" | "movements" | "usage" | "dispensings" | "pricing" | "buying";
 
@@ -267,7 +268,7 @@ export default function ProductDetail() {
          department as a fact like the others. */
       actions={
         <>
-          <Link to={`/stock-take?product=${pid}`} className="btn secondary">
+          <Link to={`/stock-take?product=${pid}`} className="btn secondary"><ListNumbers size={14} weight="bold" /> 
             Count it
           </Link>
           <Link to={`/stock?tab=movements&product=${pid}`} className="btn secondary">
@@ -356,7 +357,7 @@ export default function ProductDetail() {
             counter are the same act with the same record behind it. */}
         <div className="pd-shelf-act">
           <button type="button" className="btn secondary" disabled={!p}
-                  onClick={() => p && setAdjusting(p)}>
+                  onClick={() => p && setAdjusting(p)}><PencilSimple size={14} weight="bold" /> 
             Adjust the count
           </button>
           {shelf && (shelf.here + shelf.here_undated) <= shelf.reorder_level && (

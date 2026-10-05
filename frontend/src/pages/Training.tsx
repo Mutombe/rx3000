@@ -12,7 +12,7 @@
  *  will read it later" and reading it now.
  */
 import { Link } from "react-router-dom";
-import { Clock, Play } from "@phosphor-icons/react";
+import { Clock, Play, SignIn } from "@phosphor-icons/react";
 
 interface Lesson { title: string; minutes: number; body: string }
 
@@ -77,7 +77,7 @@ export default function Training() {
           <span className="brand-lockup" role="img"
                aria-label="RX5000, pharmacy operating system" />
         </div>
-        <Link to="/login" className="btn small">Sign in</Link>
+        <Link to="/login" className="btn secondary small"><SignIn size={14} weight="bold" /> Sign in</Link>
       </header>
 
       <section className="pub-hero">

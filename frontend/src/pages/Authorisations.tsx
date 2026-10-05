@@ -30,6 +30,7 @@ import { useDebounced } from "../hooks/useDebounced";
 import { Patient, Product } from "../types";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
+import { PencilSimple, X } from "@phosphor-icons/react";
 
 interface Use {
   // `created_at`, not `at`. The field was declared as `at` here and the server
@@ -570,7 +571,7 @@ export default function Authorisations() {
                 <div className="st-picked">
                   <b>{patient.first_name} {patient.last_name}</b>
                   <button type="button" className="btn ghost small"
-                    onClick={() => { setPatient(null); setPatientQ(""); }}>Change</button>
+                    onClick={() => { setPatient(null); setPatientQ(""); }}><PencilSimple size={14} weight="bold" /> Change</button>
                 </div>
               ) : (
                 <input value={patientQ} onChange={(e) => setPatientQ(e.target.value)}
@@ -601,7 +602,7 @@ export default function Authorisations() {
                 <div className="st-picked">
                   <b>{product.name}</b>
                   <button type="button" className="btn ghost small"
-                    onClick={() => { setProduct(null); setProductQ(""); }}>Change</button>
+                    onClick={() => { setProduct(null); setProductQ(""); }}><PencilSimple size={14} weight="bold" /> Change</button>
                 </div>
               ) : (
                 <input value={productQ} onChange={(e) => setProductQ(e.target.value)}
@@ -659,7 +660,7 @@ export default function Authorisations() {
             </label>
 
             <div className="modal-actions">
-              <button type="button" className="btn ghost" onClick={() => setAsking(false)}>
+              <button type="button" className="btn ghost" onClick={() => setAsking(false)}><X size={14} weight="bold" /> 
                 Cancel
               </button>
               <button type="submit" className="btn primary" disabled={busy === "request"}>
@@ -696,7 +697,7 @@ export default function Authorisations() {
               </div>
             </div>
             <div className="modal-actions">
-              <button type="button" className="btn ghost" onClick={() => setUsing(null)}>Cancel</button>
+              <button type="button" className="btn ghost" onClick={() => setUsing(null)}><X size={14} weight="bold" /> Cancel</button>
               <button type="submit" className="btn primary" disabled={busy === "use"}>
                 {busy === "use" ? "Recording…" : "Record the draw"}
               </button>

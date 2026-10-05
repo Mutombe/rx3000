@@ -11,7 +11,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Robot } from "@phosphor-icons/react";
+import { PaperPlaneTilt, Plus, Robot, X } from "@phosphor-icons/react";
 
 import { api, errorText, fmtDate, money , sentence} from "../api";
 import BusyButton from "../components/BusyButton";
@@ -247,12 +247,12 @@ export default function Rfqs() {
                         {r.status === "draft" && (
                           <BusyButton className="btn sm primary"
                                       busyLabel="Sending…"
-                                      onClick={() => sendOut(r)}>
+                                      onClick={() => sendOut(r)}><PaperPlaneTilt size={14} weight="bold" /> 
                             Send it
                           </BusyButton>
                         )}
                         {r.status === "sent" && r.waiting_on > 0 && (
-                          <BusyButton className="btn sm"
+                          <BusyButton className="btn secondary sm"
                                       busyLabel="Chasing…"
                                       onClick={() => sendOut(r)}>
                             Chase {r.waiting_on}
@@ -504,7 +504,7 @@ function NewRfq({ onClose, onRaised }: { onClose: () => void; onRaised: () => vo
         </div>
 
         <div className="modal-foot">
-          <button className="btn secondary" onClick={onClose}>Cancel</button>
+          <button className="btn secondary" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className="btn primary" onClick={raise}
                       disabled={chosen.length === 0 || asking.size === 0}
                       busyLabel="Raising…">

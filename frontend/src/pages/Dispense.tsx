@@ -56,8 +56,7 @@ import Select from "../components/Select";
 import IconButton from "../components/IconButton";
 import ClaudeIcon from "../components/ClaudeIcon";
 import BusyButton from "../components/BusyButton";
-import { ArrowRight, CaretRight, CircleNotch, ClockCounterClockwise, PencilSimple, Printer,
-  ShieldCheck, ShieldWarning, Trash, Warning, X, Check, Info, MagnifyingGlass, IdentificationCard, FirstAidKit, Tag, Truck, FileText, Sticker, Signature, Barcode, CalendarBlank } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, Barcode, CalendarBlank, CaretRight, Check, CircleNotch, ClockCounterClockwise, FileText, FirstAidKit, IdentificationCard, Info, MagnifyingGlass, PencilSimple, Plus, Printer, ShieldCheck, ShieldWarning, Signature, Sticker, Tag, Trash, Truck, Warning, X } from "@phosphor-icons/react";
 import { EntityLink } from "../components/Filters";
 import PageHead from "../components/PageHead";
 import InsuranceStanding from "../components/InsuranceStanding";
@@ -70,7 +69,7 @@ import MarginTag, { shelfMargin } from "../components/MarginTag";
 import { TableSkeleton } from "../components/Skeleton";
 import AdjustStock from "../components/AdjustStock";
 import AlterScript from "../components/AlterScript";
-import { ArrowUUpLeft, Camera, CaretDown, EyeSlash, Plus, Receipt, PencilSimpleLine, UserCircle, XCircle } from "@phosphor-icons/react";
+import { ArrowUUpLeft, Camera, CaretDown, EyeSlash, Receipt, PencilSimpleLine, UserCircle, XCircle } from "@phosphor-icons/react";
 import { DRAFT_SCRIPT, TERMS } from "../terms";
 import { routeForSchedule, scheduleCode, useScheduleCodes } from "../schedules";
 import DriverForm from "../components/DriverForm";
@@ -3381,7 +3380,7 @@ export default function Dispense() {
             If you came here to serve somebody at the counter, the till is on
             the Point of Sale screen.
           </p>
-          <Link className="btn" to="/pos">Go to Point of Sale</Link>
+          <Link className="btn secondary" to="/pos">Go to Point of Sale</Link>
         </div>
       </>
     );
@@ -3432,7 +3431,7 @@ export default function Dispense() {
         </div>
         <span className="spacer" />
         <div className="page-actions">
-          <button className="btn" onClick={newScript}>
+          <button className="btn secondary" onClick={newScript}>
             <Plus size={14} weight="bold" /> New script
           </button>
           <button className="btn secondary" onClick={() => { newScript(); setQuoting(true); }}>
@@ -3672,8 +3671,8 @@ export default function Dispense() {
                   {!patientsFailed && patientQ.trim().length >= 2 && patients.length === 0 && (
                     <div className="pick-none">
                       <span>Nobody on file matches &ldquo;{patientQ.trim()}&rdquo;.</span>
-                      <button type="button" className="btn small"
-                              onClick={() => setNewPatient(true)}>
+                      <button type="button" className="btn secondary small"
+                              onClick={() => setNewPatient(true)}><Plus size={14} weight="bold" /> 
                         Add them
                       </button>
                     </div>
@@ -3961,12 +3960,12 @@ export default function Dispense() {
               {productQ.trim().length >= 2 && productResults.length === 0 && (
                 <div className="pick-none">
                   <span>No medicine on file matches &ldquo;{productQ.trim()}&rdquo;.</span>
-                  <button type="button" className="btn small"
+                  <button type="button" className="btn secondary small"
                           onClick={() => setNewMedicine({
                             name: productQ.trim(), strength: "",
                             dosage_form: "Tablet", schedule: "3", pack_size: "",
                             units_per_pack: 1, unit_price: 0, cost_price: 0,
-                            quantity: "", batch: "", expiry: "" })}>
+                            quantity: "", batch: "", expiry: "" })}><Plus size={14} weight="bold" /> 
                     Add it
                   </button>
                 </div>
@@ -4418,7 +4417,7 @@ export default function Dispense() {
                           ‹ Previous line
                         </button>
                         <button type="button" className="btn secondary"
-                                disabled={idx >= items.length - 1} onClick={() => go(idx + 1)}>
+                                disabled={idx >= items.length - 1} onClick={() => go(idx + 1)}><ArrowRight size={14} weight="bold" /> 
                           Next line ›
                         </button>
                         <span className="finish-spacer" />
@@ -4426,7 +4425,7 @@ export default function Dispense() {
                                 onClick={() => removeLine(idx)}>
                           <Trash size={14} /> Delete line
                         </button>
-                        <button type="button" className="btn primary" onClick={() => setEditing(null)}>
+                        <button type="button" className="btn primary" onClick={() => setEditing(null)}><Check size={14} weight="bold" /> 
                           Done
                         </button>
                       </div>
@@ -4967,13 +4966,13 @@ ${d.action}`}
                     than the same one in a different mood. */}
                 {quoting ? (
                   <button type="button" className="btn primary disp-go"
-                          disabled={items.length === 0} onClick={printQuote}>
+                          disabled={items.length === 0} onClick={printQuote}><Printer size={14} weight="bold" /> 
                     Print the quote
                   </button>
                 ) : fromRx?.draft ? (
                   <BusyButton className="btn primary disp-go" busyLabel="Finishing…"
                     disabled={!patient || items.length === 0 || doctorId === ""}
-                    onClick={finaliseDraft}>
+                    onClick={finaliseDraft}><Check size={14} weight="bold" /> 
                     Finish capturing
                   </BusyButton>
                 ) : (
@@ -5913,7 +5912,7 @@ ${d.action}`}
                           </p>
                         )}
                         <span className="finish-spacer" />
-                        <button type="button" className="btn secondary" onClick={() => setFinishing(null)}>
+                        <button type="button" className="btn secondary" onClick={() => setFinishing(null)}><ArrowLeft size={14} weight="bold" /> 
                           Back to the script
                         </button>
                         <button type="button" className="btn primary"
@@ -5943,7 +5942,7 @@ ${d.action}`}
                           </p>
                         )}
                         <span className="finish-spacer" />
-                        <button type="button" className="btn secondary" onClick={() => setFinishing(null)}>
+                        <button type="button" className="btn secondary" onClick={() => setFinishing(null)}><ArrowLeft size={14} weight="bold" /> 
                           Back to the script
                         </button>
                         {/* One press: dispense, and print what is lit above. And it
@@ -6025,7 +6024,7 @@ ${d.action}`}
                       Never mind
                     </button>
                     <BusyButton className="btn primary" busyLabel="Saving…"
-                                disabled={newDoctor.name.trim().length < 2} onClick={saveDoctor}>
+                                disabled={newDoctor.name.trim().length < 2} onClick={saveDoctor}><Plus size={14} weight="bold" /> 
                       Add prescriber
                     </BusyButton>
                   </div>
@@ -6150,7 +6149,7 @@ ${d.action}`}
                       Keep the script
                     </button>
                     <BusyButton className="btn danger" busyLabel="Cancelling…"
-                                disabled={cancelReason.trim().length < 3} onClick={cancelScript}>
+                                disabled={cancelReason.trim().length < 3} onClick={cancelScript}><X size={14} weight="bold" /> 
                       Cancel script
                     </BusyButton>
                   </div>
@@ -6186,7 +6185,7 @@ ${d.action}`}
                            placeholder="e.g. Calling Dr Moyo about the dose" />
                   </div>
                   <div className="modal-actions">
-                    <button type="button" className="btn ghost" onClick={() => setHolding(false)}>
+                    <button type="button" className="btn ghost" onClick={() => setHolding(false)}><X size={14} weight="bold" /> 
                       Cancel
                     </button>
                     <BusyButton className="btn primary" busyLabel="Holding…"
@@ -6276,7 +6275,7 @@ ${d.action}`}
                   )}
                   <div className="disp-edit-actions">
                     <span className="finish-spacer" />
-                    <button type="button" className="btn primary" onClick={() => setLaneOpen(null)}>
+                    <button type="button" className="btn primary" onClick={() => setLaneOpen(null)}><Check size={14} weight="bold" /> 
                       Done
                     </button>
                   </div>

@@ -20,7 +20,7 @@
  */
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, UserSwitch, Warning } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowSquareOut, UserSwitch, Warning } from "@phosphor-icons/react";
 
 import { api, errorText, fmtDateTime } from "../api";
 import RecordPage, { Panel } from "../components/RecordPage";
@@ -76,7 +76,7 @@ export default function AuditDetail() {
       <td className="actions">
         {isThis
           ? <span className="badge">this one</span>
-          : <Link className="btn-link small" to={`/audit/${e.id}`}>Open</Link>}
+          : <Link className="btn-link small" to={`/audit/${e.id}`}><ArrowSquareOut size={14} weight="bold" /> Open</Link>}
       </td>
     </tr>
   );

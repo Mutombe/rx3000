@@ -17,6 +17,7 @@ import { closeThenSave } from "../hooks/useOptimisticList";
 import { api, errorText, money } from "../api";
 import BusyButton from "./BusyButton";
 import { useToast } from "./Toast";
+import { Check, PencilSimple, X } from "@phosphor-icons/react";
 
 export default function NewToFollow({ onClose, onPromised }: {
   onClose: () => void;
@@ -98,7 +99,7 @@ export default function NewToFollow({ onClose, onPromised }: {
                 <span className="muted"> · {product.here ?? product.quantity_on_hand ?? 0} on the shelf</span>
               </span>
               <button type="button" className="btn ghost small"
-                      onClick={() => setProduct(null)}>Change</button>
+                      onClick={() => setProduct(null)}><PencilSimple size={14} weight="bold" /> Change</button>
             </div>
           ) : (
             <>
@@ -140,7 +141,7 @@ export default function NewToFollow({ onClose, onPromised }: {
               <div className="product-pick">
                 <span>{patient.first_name} {patient.last_name}</span>
                 <button type="button" className="btn ghost small"
-                        onClick={() => setPatient(null)}>Change</button>
+                        onClick={() => setPatient(null)}><PencilSimple size={14} weight="bold" /> Change</button>
               </div>
             ) : (
               <>
@@ -177,9 +178,9 @@ export default function NewToFollow({ onClose, onPromised }: {
         </div>
 
         <div className="modal-actions">
-          <button className="btn ghost" onClick={onClose}>Cancel</button>
+          <button className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className="btn primary" disabled={!ready} onClick={save}
-                      busyLabel="Recording…">
+                      busyLabel="Recording…"><Check size={14} weight="bold" /> 
             Record it
           </BusyButton>
         </div>

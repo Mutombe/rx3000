@@ -1,5 +1,5 @@
 import { ChangeEvent, useEffect, useMemo, useState } from "react";
-import { Trash } from "@phosphor-icons/react";
+import { Archive, ArrowSquareOut, Check, Plus, Trash } from "@phosphor-icons/react";
 import { useToast } from "../components/Toast";
 import FileDrop from "../components/FileDrop";
 import CurrencyRates from "../components/CurrencyRates";
@@ -868,7 +868,7 @@ export default function Admin() {
                     ))}
                   </td>
                   <td className="actions">
-                    <BusyButton className="btn primary small" onClick={() => acceptScript(r.id)}>
+                    <BusyButton className="btn primary small" onClick={() => acceptScript(r.id)}><Check size={14} weight="bold" /> 
                       Accept
                     </BusyButton>
                   </td>
@@ -1007,7 +1007,7 @@ export default function Admin() {
               </div>
               <BusyButton className="btn primary" onClick={raiseNotice}
                           disabled={notice.body.trim().length < 4}
-                          busyLabel="Raising…">
+                          busyLabel="Raising…"><Plus size={14} weight="bold" /> 
                 Raise it
               </BusyButton>
             </div>
@@ -1046,7 +1046,7 @@ export default function Admin() {
                     {n.active === false ? (
                       <span className="badge muted">Retired</span>
                     ) : (
-                      <button className="btn small ghost" onClick={() => retireNotice(n)}>
+                      <button className="btn small ghost" onClick={() => retireNotice(n)}><Archive size={14} weight="bold" /> 
                         Retire
                       </button>
                     )}
@@ -1203,7 +1203,7 @@ export default function Admin() {
                   </td>
                   <td className="mono muted">{a.ip_address}</td>
                   <td className="actions">
-                    <Link className="btn-link small" to={`/audit/${a.id}`}>Open</Link>
+                    <Link className="btn-link small" to={`/audit/${a.id}`}><ArrowSquareOut size={14} weight="bold" /> Open</Link>
                   </td>
                 </tr>
               ))}
