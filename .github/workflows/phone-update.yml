@@ -44,8 +44,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # The manifest is committed back at the end, so this needs a token
-          # that can push rather than the detached checkout.
+          # ON THE BRANCH, NOT THE TAG. A tag triggered run checks out the tag
+          # ref, which is a DETACHED HEAD, and the commit at the end then has
+          # no branch to push to: "you are not currently on a branch", after
+          # the bundle has already been built and uploaded. The tag is only a
+          # way of starting this; what gets published is main.
+          ref: main
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - uses: actions/setup-node@v4
@@ -136,7 +140,9 @@ jobs:
 
           The bundle and its assets are on the ota-android release; this is the
           manifest that points at them. Written by .github/workflows/phone-update.yml."
-          git push
+          # Explicit, so this cannot quietly depend on what HEAD happens to
+          # be tracking.
+          git push origin HEAD:main
 
       - name: Say what a handset will now be given
         run: |
