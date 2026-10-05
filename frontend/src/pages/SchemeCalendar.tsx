@@ -24,6 +24,7 @@ import { Link } from "react-router-dom";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
 import { EmptyRow } from "../components/Empty";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 interface Scheme {
   id: number; name: string; scheme_code: string; currency_code: string;
@@ -164,6 +165,10 @@ export default function SchemeCalendar() {
   const schemes = data?.schemes ?? [];
   const dueSoon = schemes.filter((s) => s.days_to_cutoff !== null && s.days_to_cutoff <= 3);
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(schemes ?? [], (s) => s.id, { noun: "scheme calendar" });
   return (
     <>
       <PageHead
@@ -249,6 +254,7 @@ export default function SchemeCalendar() {
         <table className="dt">
           <thead>
             <tr>
+              {pick.head}
               <Th>Funder</Th><Th>Claims in by</Th><Th>Next cut-off</Th>
               <Th>Pays on</Th><Th>Next payment</Th>
               <Th className="num">Awaiting</Th><Th className="num">Held</Th>
@@ -265,6 +271,7 @@ export default function SchemeCalendar() {
                   <tr key={s.id}
                       className={s.days_to_cutoff !== null && s.days_to_cutoff <= 3
                         ? "row-flag" : ""}>
+                {pick.cell(s)}
                     <td>
                       <b>{s.name}</b>
                       <div className="muted small">
@@ -326,7 +333,8 @@ export default function SchemeCalendar() {
                 )}
               </tbody>
           )}
-        </table>
+              {pick.bar}
+      </table>
       </div>
 
       {stepUpPrompt}

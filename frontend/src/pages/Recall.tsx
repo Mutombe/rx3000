@@ -25,6 +25,7 @@ import { TableSkeleton } from "../components/Skeleton";
 import Person from "../components/Person";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 interface Hit {
   batch_id: number; batch_number: string; product: string;
@@ -243,6 +244,10 @@ export default function Recall() {
 
   const qty = trace?.quantities;
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(hits ?? [], (h) => h.batch_id, { noun: "recall" });
   return (
     <>
       <PageHead title="Recall" sub="Trace a batch to who received it, and to where it came from" />
@@ -283,6 +288,7 @@ export default function Recall() {
           <table className="dt">
             <thead>
               <tr>
+              {pick.head}
                 <Th>Batch</Th><Th>Medicine</Th><Th>Expiry</Th>
                 <Th className="num">On shelf</Th><th className="actions" />
               </tr>
@@ -291,6 +297,7 @@ export default function Recall() {
               {hits.map((h) => (
                 <RowLink key={h.batch_id} to={`/batches/${h.batch_id}`}
                          prefetch={prefetchRoute}>
+                {pick.cell(h)}
                   <td className="mono">
                     <EntityLink kind="batch" id={h.batch_id}>
                       {h.batch_number || "none"}
@@ -310,7 +317,8 @@ export default function Recall() {
                 </RowLink>
               ))}
             </tbody>
-          </table>
+                {pick.bar}
+      </table>
         )}
       </div>
 

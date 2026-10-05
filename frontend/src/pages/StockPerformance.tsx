@@ -37,6 +37,7 @@ import { Link } from "react-router-dom";
 import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 interface Row {
   product_id: number; product: string; department: string; schedule: number;
@@ -123,6 +124,10 @@ export default function StockPerformance() {
       .finally(() => setLoading(false));
   }, [days]);
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(shown ?? [], (p) => p.product_id, { noun: "stock performance" });
   return (
     <div className="page">
       <PageHead
@@ -191,6 +196,7 @@ export default function StockPerformance() {
               <table className="dt">
                 <thead>
                   <tr>
+              {pick.head}
                     <Th className="col-med">Line</Th>
                     <Th className="num">Out</Th>
                     <Th className="num">A month</Th>
@@ -204,6 +210,7 @@ export default function StockPerformance() {
                 <tbody>
                   {shown.map((p) => (
                     <tr key={p.product_id}>
+                {pick.cell(p)}
                       <td>
                         <EntityLink kind="product" id={p.product_id}>
                           {p.product}
@@ -264,7 +271,8 @@ export default function StockPerformance() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+                    {pick.bar}
+      </table>
             </div>
           </>
         )}

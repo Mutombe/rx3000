@@ -29,6 +29,7 @@ import BusyButton from "../components/BusyButton";
 import { EmptyRow } from "../components/Empty";
 import Th from "../components/Th";
 import { Check, PaperPlaneTilt, X } from "@phosphor-icons/react";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 export interface DearerLine {
   rfq_line_id: number;
@@ -70,6 +71,10 @@ export function AwaitingApproval({ award, onApprove, onSendBack }: {
   const [sendingBack, setSendingBack] = useState(false);
   const [reason, setReason] = useState("");
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(award?.dearer_lines ?? [], (d) => d.rfq_line_id, { noun: "rfq award" });
   return (
     <div className="card rfq-approval">
       <div className="rfq-approval-head">
@@ -106,6 +111,7 @@ export function AwaitingApproval({ award, onApprove, onSendBack }: {
             <table className="dt">
               <thead>
                 <tr>
+              {pick.head}
                   <Th>Medicine</Th><Th>Chosen</Th><Th>Cheapest</Th>
                   <Th className="num">Costs more</Th>
                 </tr>
@@ -113,6 +119,7 @@ export function AwaitingApproval({ award, onApprove, onSendBack }: {
               <tbody>
                 {award.dearer_lines.map((d) => (
                   <tr key={d.rfq_line_id}>
+                {pick.cell(d)}
                     <td>{d.product}</td>
                     <td>
                       {d.chosen}
@@ -134,7 +141,8 @@ export function AwaitingApproval({ award, onApprove, onSendBack }: {
                   </tr>
                 ))}
               </tbody>
-            </table>
+                  {pick.bar}
+      </table>
           </div>
         </>
       )}

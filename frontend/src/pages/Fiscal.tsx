@@ -28,6 +28,7 @@ import { EntityLink } from "../components/Filters";
 import RowLink from "../components/RowLink";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 interface FiscalReceipt {
   id: number; sale_id: number; receipt_type: string; global_counter: number;
@@ -199,6 +200,10 @@ export default function Fiscal() {
     ? status.queued_receipts + status.rejected_receipts
     : null;
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(receipts?.items ?? [], (r) => r.id, { noun: "fiscal" });
   return (
     <>
       <PageHead title="Fiscalisation" sub="The trading day, the receipts filed with the authority, and proof that none has been altered" />
@@ -390,6 +395,7 @@ export default function Fiscal() {
               <table className="dt">
                 <thead>
                   <tr>
+              {pick.head}
                     <Th>No.</Th><Th>Type</Th><Th className="col-stamp">Filed</Th>
                     <Th className="num">Total</Th><Th className="num">VAT</Th>
                     <Th>Status</Th><th className="actions" />
@@ -398,6 +404,7 @@ export default function Fiscal() {
                 <tbody>
                   {receipts.items.map((r) => (
                     <tr key={r.id} className={r.status === "rejected" ? "row-flag" : ""}>
+                {pick.cell(r)}
                       <td className="mono">
                         {r.global_counter}
                         {r.reverses_receipt_id && (
@@ -434,7 +441,8 @@ export default function Fiscal() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+                    {pick.bar}
+      </table>
             </div>
             <Pagination meta={receipts} onPage={setPage} noun="receipts" />
           </>

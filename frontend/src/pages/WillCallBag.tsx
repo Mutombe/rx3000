@@ -23,6 +23,7 @@ import { useToast } from "../components/Toast";
 import { useNavigate, useParams } from "react-router-dom";
 import Person from "../components/Person";
 import Th from "../components/Th";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 interface Alongside {
   dispensing_id: number; product: string; quantity: number; dispensed_at: string;
@@ -112,6 +113,10 @@ export default function WillCallBag() {
     }
   }
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(bag?.alongside ?? [], (a) => a.dispensing_id, { noun: "will call bag" });
   return (
     <RecordPage
       trail={[{ label: "Dashboard", to: "/" },
@@ -318,7 +323,8 @@ export default function WillCallBag() {
              empty={bag ? "Nothing else of theirs is on the shelf." : undefined}>
         <table className="dt">
           <thead>
-            <tr><Th>Medicine</Th><Th className="num">Qty</Th><Th>Dispensed</Th></tr>
+            <tr>
+              {pick.head}<Th>Medicine</Th><Th className="num">Qty</Th><Th>Dispensed</Th></tr>
           </thead>
           {!bag ? (
             <GhostRows cols={3} rows={3} widths={["80%", "30%", "70%"]} />
@@ -326,6 +332,7 @@ export default function WillCallBag() {
             <tbody>
               {bag.alongside.map((a) => (
                 <tr key={a.dispensing_id}>
+                {pick.cell(a)}
                   <td>
                     <EntityLink to={`/will-call/${a.dispensing_id}`}>
                       {a.product}
@@ -337,7 +344,8 @@ export default function WillCallBag() {
               ))}
             </tbody>
           )}
-        </table>
+              {pick.bar}
+      </table>
       </Panel>
 
       {bag?.patient.phone && (

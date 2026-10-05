@@ -14,6 +14,7 @@ import { TabStrip } from "../components/PageTabs";
 import Person from "../components/Person";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 export default function Reminders() {
   const [messages, setMessages] = useState<Message[]>([]);
@@ -84,6 +85,10 @@ export default function Reminders() {
 
   const badge = (s: string) => (s === "sent" ? "ok" : s === "failed" ? "danger" : "warn");
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(messages ?? [], (m) => m.id, { noun: "reminder" });
   return (
     <>
       <PageHead
@@ -119,11 +124,13 @@ export default function Reminders() {
             widths={["18ch", "10ch", "8ch", "26ch", "10ch", "12ch"]} />}
         >
         <table>
-          <thead><tr><Th>Patient</Th><Th>Type</Th><Th>Channel</Th><Th>Message</Th><Th>Status</Th><Th>When</Th></tr></thead>
+          <thead><tr>
+              {pick.head}<Th>Patient</Th><Th>Type</Th><Th>Channel</Th><Th>Message</Th><Th>Status</Th><Th>When</Th></tr></thead>
           <tbody>
             {messages.map((m) => (
               <RowLink key={m.id} to={`/messages/${m.id}`}
                        prefetch={prefetchRoute}>
+                {pick.cell(m)}
                 <td><EntityLink kind="patient" id={m.patient_id}>
                   <Person className="strong"
                           name={m.patient ? `${m.patient.first_name} ${m.patient.last_name}` : ""}
@@ -150,7 +157,8 @@ export default function Reminders() {
               </RowLink>
             ))}
           </tbody>
-        </table>
+              {pick.bar}
+      </table>
         {meta && <Pagination meta={meta} onPage={setPage} noun="reminders" />}
         </Refreshable>
         {!loading && messages.length === 0 && (

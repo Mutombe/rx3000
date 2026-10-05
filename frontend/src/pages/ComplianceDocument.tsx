@@ -31,6 +31,7 @@ import BusyButton from "../components/BusyButton";
 import { useConfirm } from "../components/Confirm";
 import { useToast } from "../components/Toast";
 import Th from "../components/Th";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 interface Row {
   id: number | null;
@@ -179,6 +180,10 @@ export default function ComplianceDocument() {
       </Figure> },
   ];
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(doc?.replaced ?? [], (r) => r.id ?? 0, { noun: "compliance document" });
   return (
     <RecordPage
       trail={[{ to: "/branches", label: "Branches" },
@@ -365,6 +370,7 @@ export default function ComplianceDocument() {
         <table className="dt">
           <thead>
             <tr>
+              {pick.head}
               <Th>Reference</Th><Th>Issued</Th><Th>Expired</Th>
               <Th>Recorded by</Th><Th className="num">Cost</Th><th />
             </tr>
@@ -376,6 +382,7 @@ export default function ComplianceDocument() {
             <tbody>
               {doc.replaced.map((r) => (
                 <tr key={r.id}>
+                {pick.cell(r)}
                   <td className="mono">{r.reference || "none"}</td>
                   <td>{r.issued_on ? fmtDate(r.issued_on) : "No date"}</td>
                   <td>{r.expires_on ? fmtDate(r.expires_on) : "No date"}</td>
@@ -391,7 +398,8 @@ export default function ComplianceDocument() {
               ))}
             </tbody>
           )}
-        </table>
+              {pick.bar}
+      </table>
       </Panel>
     </RecordPage>
   );

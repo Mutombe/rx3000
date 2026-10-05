@@ -31,6 +31,7 @@ import SettleSale from "../components/SettleSale";
 import { useDoing } from "../components/Doing";
 import Th from "../components/Th";
 import { somethingArrived } from "../chime";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 type Tab = "till" | "pending" | "history";
 
@@ -1171,6 +1172,10 @@ export default function POS() {
     printReceipt(paid, pharmacy.name, pharmacy.regNo);
   }
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(pending ?? [], (s) => s.id, { noun: "p o " });
   return (
     <>
       {/* One line, not a masthead. A till is looked at all day by somebody who
@@ -1247,7 +1252,8 @@ export default function POS() {
               widths={["14ch", "20ch", "16ch", "10ch", "12ch"]} />}
           >
           <table>
-            <thead><tr><Th>Sale</Th><Th>Customer</Th><Th>Raised</Th><Th className="num">Due</Th><th className="actions" /></tr></thead>
+            <thead><tr>
+              {pick.head}<Th>Sale</Th><Th>Customer</Th><Th>Raised</Th><Th className="num">Due</Th><th className="actions" /></tr></thead>
             <tbody>
               {pending.map((s) => (
                 <tr key={s.id}
@@ -1255,6 +1261,7 @@ export default function POS() {
                                 settleId === s.id ? "row-flag"
                                   : outWith[String(s.id)] ? "row-muted" : ""]
                                .filter(Boolean).join(" ")}>
+                {pick.cell(s)}
                   <td className="mono">
                     <EntityLink kind="sale" id={s.id}>{s.sale_number}</EntityLink>
                     {settleId === s.id && <span className="muted small"> · just dispensed</span>}
@@ -1338,7 +1345,8 @@ export default function POS() {
                 </tr>
               ))}
             </tbody>
-          </table>
+                {pick.bar}
+      </table>
           {pendingUnknown && !pendingLoading && (
             <div className="empty">
               <b>This list could not be read</b>

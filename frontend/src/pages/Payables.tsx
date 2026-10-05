@@ -30,6 +30,7 @@ import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
 import RecordTheBill, { AwaitingBill } from "../components/RecordTheBill";
 import Th from "../components/Th";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 interface AgeInvoice {
   invoice_id: number; invoice_number: string; invoice_date: string;
@@ -298,6 +299,10 @@ export default function Payables() {
         .reduce((sum, [, value]) => sum + value, 0)
     : 0;
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(ageing?.suppliers ?? [], (s) => s.supplier_id, { noun: "payable" });
   return (
     <>
       <PageHead
@@ -421,6 +426,7 @@ export default function Payables() {
           <table className="dt">
             <thead>
               <tr>
+              {pick.head}
                 <Th className="pay-supplier">Supplier</Th>
                 {/* No Total column. It is the five bands added up, the
                     tile above already states the grand total, and it was
@@ -458,6 +464,7 @@ export default function Payables() {
                 // columns were dead space in a table people read across.
                 <RowLink key={s.supplier_id} to={`/suppliers/${s.supplier_id}`}
                          prefetch={prefetchRoute}>
+                {pick.cell(s)}
                   <td className="pay-name" title={s.supplier}>
                     <EntityLink kind="supplier" id={s.supplier_id}>
                       <b>{s.supplier}</b>
@@ -492,7 +499,8 @@ export default function Payables() {
               ))}
             </tbody>
             )}
-          </table>
+                {pick.bar}
+      </table>
           </div>
         )}
       </div>

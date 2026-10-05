@@ -25,6 +25,7 @@ import { Figure, Refreshable, TableSkeleton } from "../components/Skeleton";
 import TagProducts from "../components/TagProducts";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 interface Category {
   id: number; code: string; name: string; target_margin: number;
@@ -98,6 +99,10 @@ export default function StockCategories() {
      reads as the page breaking. */
   const known = !list.loading || rows.length > 0;
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(rows ?? [], (c) => c.id, { noun: "stock category" });
   return (
     <>
       <PageHead
@@ -174,6 +179,7 @@ export default function StockCategories() {
         <table className="dt dt-wider">
           <thead>
             <tr>
+              {pick.head}
               <Th className="col-med">Department</Th>
               <Th className="num">Lines</Th>
               <Th className="num">With stock</Th>
@@ -191,6 +197,7 @@ export default function StockCategories() {
           <tbody>
             {rows.map((c) => (
               <tr key={c.id} className={rowClass(list.stateOf(c))}>
+                {pick.cell(c)}
                 <td>
                   <b>{c.name}</b>
                   {c.code && <div className="muted small mono">{c.code}</div>}
@@ -312,7 +319,8 @@ export default function StockCategories() {
               </tr>
             ))}
           </tbody>
-        </table>
+              {pick.bar}
+      </table>
         </Refreshable>
         {rows.length === 0 && !list.loading && (
           <div className="empty">

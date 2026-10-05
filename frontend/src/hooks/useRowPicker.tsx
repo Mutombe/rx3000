@@ -36,8 +36,8 @@
 import type { ReactNode } from "react";
 
 import BulkBar, { SelectAll, SelectRow } from "../components/BulkBar";
-import { useSelection } from "./useSelection";
-import { exportRows, type ExportColumn } from "../exportRows";
+import { useSelection, type RowKey } from "./useSelection";
+import { exportRows, fieldsOf, type ExportColumn } from "../exportRows";
 import { DownloadSimple } from "@phosphor-icons/react";
 
 export interface RowPicker<T> {
@@ -49,21 +49,28 @@ export interface RowPicker<T> {
   bar: ReactNode;
   /** The ticked rows, for a page that wants to do its own thing with them. */
   rows: T[];
-  ids: number[];
+  ids: RowKey[];
   count: number;
   clear: () => void;
 }
 
 export function useRowPicker<T>(
   rows: T[],
-  id: (row: T) => number,
+  id: (row: T) => RowKey,
   options: {
     /** What one row is: "promise", "script", "driver". Pluralised by the bar. */
     noun: string;
-    /** What the exported file holds. The header is what the column says on
-     *  screen; the value is the plain fact under it, never the rendered cell,
-     *  because a badge is not a thing a spreadsheet can add up. */
-    columns: ExportColumn<T>[];
+    /** What the exported file holds.
+     *
+     *  Given explicitly, the header is what the column says on screen and the
+     *  value is the plain fact under it, never the rendered cell, because a
+     *  badge is not a thing a spreadsheet can add up.
+     *
+     *  Left out, every plain field on the row is taken, named from its own
+     *  key. That is deliberately the DEFAULT rather than a fallback: a
+     *  spreadsheet is opened to do what the screen could not, and the fields
+     *  the screen left out are often the ones that question needs. */
+    columns?: ExportColumn<T>[];
     /** Anything this list can do to many rows at once, beyond taking them
      *  away. Delete, message, assign — whatever the screen is for. */
     actions?: (picked: T[], clear: () => void) => ReactNode;
@@ -86,7 +93,10 @@ export function useRowPicker<T>(
         {options.actions ? options.actions(picked.rows, picked.clear) : null}
         <button type="button" className="btn ghost sm"
                 onClick={() => {
-                  if (exportRows(picked.rows, options.columns, options.noun)) {
+                  const columns = options.columns
+                    ?? fieldsOf(picked.rows as Record<string, unknown>[]);
+                  if (exportRows(picked.rows, columns as ExportColumn<T>[],
+                                 options.noun)) {
                     picked.clear();
                   }
                 }}><DownloadSimple size={14} weight="bold" /> 

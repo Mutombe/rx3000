@@ -23,6 +23,7 @@ import { EntityLink } from "../components/Filters";
 import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 interface Receipt {
   product_id: number;
@@ -195,6 +196,10 @@ export default function Samples() {
     }
   }
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(list?.items ?? [], (r) => r.id, { noun: "sample" });
   return (
     <>
       <PageHead
@@ -318,6 +323,7 @@ export default function Samples() {
             <table className="dt">
               <thead>
                 <tr>
+              {pick.head}
                   <th /><Th>Reference</Th><Th>Medicine</Th><Th>From</Th>
                   <Th>Expiry</Th><Th className="num">Left</Th>
                 </tr>
@@ -328,6 +334,7 @@ export default function Samples() {
                     <tr key={r.id}
                         className={`row-click ${rowClass(list.stateOf(r))}`.trim()}
                         onClick={() => !list.isPending(r) && openRow(r)}>
+                {pick.cell(r)}
                       <td>{expanded === r.id ? <CaretDown size={13} /> : <CaretRight size={13} />}</td>
                       <td className="mono">{r.reference}</td>
                       <td>
@@ -379,7 +386,8 @@ export default function Samples() {
                                   </tr>
                                 ))}
                               </tbody>
-                            </table>
+                                  {pick.bar}
+      </table>
                           ) : (
                             <p className="muted">Nothing has moved against this receipt yet.</p>
                           )}

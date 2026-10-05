@@ -42,6 +42,7 @@ import EstateStock from "../components/EstateStock";
 import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 interface BranchRow {
   branch_id: number; branch: string; code: string; city: string;
@@ -210,6 +211,10 @@ export default function HeadOffice() {
     }
   }
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(estate?.branches ?? [], (b) => b.branch_id, { noun: "head office" });
   return (
     <div className="page">
       <PageHead
@@ -279,6 +284,7 @@ export default function HeadOffice() {
               <table className="dt">
                 <thead>
                   <tr>
+              {pick.head}
                     <Th className="col-name">Branch</Th><Th className="num">Taken</Th>
                     <Th className="num">Sales</Th>
                     <Th className="num">On the period before</Th>
@@ -289,6 +295,7 @@ export default function HeadOffice() {
                   {estate.branches.map((b) => (
                     <tr key={b.branch_id}
                         className={b.frozen ? "row-danger" : undefined}>
+                {pick.cell(b)}
                       <td>
                         <b>{b.branch}</b>
                         <div className="muted small">
@@ -336,7 +343,8 @@ export default function HeadOffice() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+                    {pick.bar}
+      </table>
             </div>
           </>
         )}

@@ -14,6 +14,7 @@ import { ChartBar, Printer, Table } from "@phosphor-icons/react";
 import { TableSkeleton } from "../components/Skeleton";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 type Tab = "all" | "daily" | "vat" | "valuation" | "tax";
 
@@ -168,6 +169,10 @@ export default function Reports() {
     toast.warn("There is nothing on this tab to print yet.");
   }
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(daily ?? [], (d) => d.day, { noun: "report" });
   return (
     <>
       <PageHead
@@ -244,11 +249,13 @@ export default function Reports() {
         <div className="card">
           <table>
             <thead>
-              <tr><Th>Day</Th><Th className="num">Transactions</Th><Th className="num">Cash</Th><Th className="num">Card</Th><Th className="num">Medical aid</Th><Th className="num">VAT</Th><Th className="num">Total</Th></tr>
+              <tr>
+              {pick.head}<Th>Day</Th><Th className="num">Transactions</Th><Th className="num">Cash</Th><Th className="num">Card</Th><Th className="num">Medical aid</Th><Th className="num">VAT</Th><Th className="num">Total</Th></tr>
             </thead>
             <tbody>
               {daily.map((d) => (
                 <tr key={d.day}>
+                {pick.cell(d)}
                   <td><b>{d.day}</b></td>
                   <td className="num">{d.transactions}</td>
                   <td className="num">{money(d.by_method.cash ?? 0)}</td>
@@ -259,7 +266,8 @@ export default function Reports() {
                 </tr>
               ))}
             </tbody>
-          </table>
+                {pick.bar}
+      </table>
           {/* A takings report that says "no paid sales" while it is still
               fetching them is a report somebody acts on. */}
           {loading && daily.length === 0 && <TableSkeleton cols={5} rows={5} />}

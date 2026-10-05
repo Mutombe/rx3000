@@ -16,11 +16,21 @@
  *  screen is dropped. Without that, an action silently applies to rows the
  *  operator can no longer see, which is the worst possible behaviour for
  *  something irreversible.
+ *
+ *  A KEY IS WHATEVER THE ROW IS ALREADY KEYED BY, number or string. It was
+ *  numbers only, which is fine for the tables that have an `id` and wrong for
+ *  the ones keyed by a code — a formulary rule, a lay-by reference. Forcing
+ *  those through `Number()` makes every one of them NaN, and NaN matches NaN
+ *  in a Set, so ticking one row ticked the lot. React already requires a
+ *  unique key for a list; this takes the same one rather than inventing a
+ *  second rule about what an identity is.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-export function useSelection<T>(rows: T[], key: (row: T) => number) {
-  const [chosen, setChosen] = useState<Set<number>>(new Set());
+export type RowKey = number | string;
+
+export function useSelection<T>(rows: T[], key: (row: T) => RowKey) {
+  const [chosen, setChosen] = useState<Set<RowKey>>(new Set());
 
   const present = useMemo(() => new Set(rows.map(key)), [rows, key]);
 
@@ -33,7 +43,7 @@ export function useSelection<T>(rows: T[], key: (row: T) => number) {
     });
   }, [present]);
 
-  const toggle = useCallback((id: number) => {
+  const toggle = useCallback((id: RowKey) => {
     setChosen((current) => {
       const next = new Set(current);
       if (next.has(id)) next.delete(id);
@@ -53,7 +63,7 @@ export function useSelection<T>(rows: T[], key: (row: T) => number) {
     chosen,
     ids: useMemo(() => [...chosen], [chosen]),
     count: chosen.size,
-    has: useCallback((id: number) => chosen.has(id), [chosen]),
+    has: useCallback((id: RowKey) => chosen.has(id), [chosen]),
     toggle,
     all,
     clear,

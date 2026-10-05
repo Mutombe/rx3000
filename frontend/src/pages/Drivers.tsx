@@ -24,6 +24,7 @@ import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
 import { useRowWork } from "../hooks/useRowWork";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 export interface Driver {
   id: number; code: string; full_name: string; phone: string;
@@ -100,6 +101,10 @@ export default function Drivers() {
 
   const holding = rows.reduce((s, d) => s + d.cash_holding, 0);
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(road?.drivers ?? [], (d) => d.driver_id ?? "none", { noun: "driver" });
   return (
     <div className="page">
       <PageHead
@@ -159,6 +164,7 @@ export default function Drivers() {
                 <table className="dt">
                   <thead>
                     <tr>
+              {pick.head}
                       <Th>Driver</Th><Th className="num">Out</Th>
                       <Th className="num">To collect</Th>
                       <Th className="num">Holding</Th>
@@ -168,6 +174,7 @@ export default function Drivers() {
                   <tbody>
                     {road.drivers.map((d) => (
                       <tr key={d.driver_id ?? "none"}>
+                {pick.cell(d)}
                         <td>
                           {d.driver_id
                             ? <EntityLink kind="driver" id={d.driver_id}><Person name={d.driver} /></EntityLink>
@@ -186,7 +193,8 @@ export default function Drivers() {
                       </td></tr>
                     )}
                   </tbody>
-                </table>
+                      {pick.bar}
+      </table>
               </div>
             </>
           )}

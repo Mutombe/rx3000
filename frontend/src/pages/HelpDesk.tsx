@@ -187,8 +187,8 @@ export default function HelpDesk() {
    *  What failed is named. "Some cases could not be closed" is the message
    *  that makes somebody re-tick all twelve to find out which.
    */
-  async function closeMany(ids: number[], clear: () => void) {
-    const failed: number[] = [];
+  async function closeMany(ids: (number | string)[], clear: () => void) {
+    const failed: (number | string)[] = [];
     for (const id of ids) {
       try {
         await api.put<Ticket>(`/api/helpdesk/tickets/${id}`, { status: "closed" });

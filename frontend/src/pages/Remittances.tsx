@@ -33,6 +33,7 @@ import BusyButton from "../components/BusyButton";
 import { TabStrip } from "../components/PageTabs";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
+import { useRowPicker } from "../hooks/useRowPicker";
 type Tab = "outstanding" | "advices" | "import";
 
 interface Line {
@@ -216,6 +217,10 @@ export default function Remittances() {
     }
   }
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(open?.lines ?? [], (l) => l.id, { noun: "remittance" });
   return (
     <>
       <PageHead
@@ -272,6 +277,7 @@ export default function Remittances() {
                 <table>
                   <thead>
                     <tr>
+              {pick.head}
                       {/* Member folded into the claim cell. It was a column of
                           em-dashes taking 130px from the scheme's reason, which
                           was being clipped to "Reduced by…". The one column on
@@ -288,6 +294,7 @@ export default function Remittances() {
                   <tbody>
                     {open.lines.map((l) => (
                       <tr key={l.id}>
+                {pick.cell(l)}
                         <td>
                           <EntityLink kind="claim" id={l.claim_id}>
                             <span className="clip mono" title={l.claim_reference}>
@@ -342,7 +349,8 @@ export default function Remittances() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                      {pick.bar}
+      </table>
               </div>
               <Pagination meta={open} onPage={setOpenPage} noun="shortfalls" />
             </>

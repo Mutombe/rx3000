@@ -12,6 +12,7 @@ import Person from "../components/Person";
 import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 /** The words a teller uses, not the words the database uses. */
 const METHOD_LABEL: Record<string, string> = {
@@ -91,6 +92,10 @@ export default function Shifts() {
     } catch (err: any) { toast.error(errorText(err)); } finally { setBusy(false); }
   }
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(takings?.currencies ?? [], (c) => c.currency, { noun: "shift" });
   return (
     <>
       <PageHead
@@ -205,7 +210,8 @@ export default function Shifts() {
             ) : (
               <table>
                 <thead>
-                  <tr><Th>Currency</Th><Th className="num">Opening float</Th><Th className="num">Cash (net)</Th>
+                  <tr>
+              {pick.head}<Th>Currency</Th><Th className="num">Opening float</Th><Th className="num">Cash (net)</Th>
                     <Th className="num">Card</Th><Th className="num">Mobile money</Th>
 </tr>
                 </thead>
@@ -216,6 +222,7 @@ export default function Shifts() {
                 <tbody>
                   {takings.currencies.map((c) => (
                     <tr key={c.currency}>
+                {pick.cell(c)}
                       <td>
                         <b>{c.currency}</b>
                         {c.is_base && <span className="badge muted" style={{ marginLeft: 8 }}>base</span>}
@@ -228,7 +235,8 @@ export default function Shifts() {
                   ))}
                 </tbody>
                 )}
-              </table>
+                    {pick.bar}
+      </table>
             )}
           </div>
 

@@ -32,6 +32,7 @@ import RecordPage, { Panel } from "../components/RecordPage";
 import { Figure, Refreshable, TableSkeleton } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 import Th from "../components/Th";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 interface Loose {
   product_id: number;
@@ -103,6 +104,10 @@ export default function BinsUnassigned() {
     .filter((r) => picked.has(r.product_id))
     .reduce((sum, r) => sum + r.value, 0);
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(shown ?? [], (r) => r.product_id, { noun: "bins unassigned" });
   return (
     <RecordPage
       trail={[{ label: "Dashboard", to: "/" },
@@ -169,6 +174,7 @@ export default function BinsUnassigned() {
                 <table className="dt dt-wide">
                   <thead>
                     <tr>
+              {pick.head}
                       <th className="bulk-tick" />
                       <Th className="col-med">Line</Th>
                       <Th className="mono col-code">Code</Th>
@@ -179,6 +185,7 @@ export default function BinsUnassigned() {
                   <tbody>
                     {shown.map((r) => (
                       <tr key={r.product_id}>
+                {pick.cell(r)}
                         <td className="bulk-tick">
                           <input type="checkbox" checked={picked.has(r.product_id)}
                                  aria-label={`Choose ${r.name}`}
@@ -197,7 +204,8 @@ export default function BinsUnassigned() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                      {pick.bar}
+      </table>
               </div>
             </Refreshable>
           </Panel>

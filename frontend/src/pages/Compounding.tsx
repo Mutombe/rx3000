@@ -30,6 +30,7 @@ import { useScheduleCodes } from "../schedules";
 import { Plus, X } from "@phosphor-icons/react";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 interface Ingredient {
   product_id: number; quantity: number; unit: string; note: string;
@@ -210,6 +211,10 @@ export default function Compounding() {
     }
   }
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(mixtures ?? [], (m) => m.id, { noun: "compounding" });
   return (
     <>
       <PageHead
@@ -257,6 +262,7 @@ export default function Compounding() {
           <table>
             <thead>
               <tr>
+              {pick.head}
                 {/* Same shape: the code, the form, the yield, the fee, the
                     ingredient count and the shelf life all know their size.
                     "Calamine lotion, fortified" does not, and it is what the
@@ -274,6 +280,7 @@ export default function Compounding() {
               {mixtures.map((m) => (
                 <tr key={m.id}
                     className={`${openId === m.id ? "is-open" : ""} ${rowClass(list.stateOf(m))}`.trim()}>
+                {pick.cell(m)}
                   <td>
                     <button className="btn ghost small mono" onClick={() => open(m)}>
                       {m.code}
@@ -288,7 +295,8 @@ export default function Compounding() {
                 </tr>
               ))}
             </tbody>
-          </table>
+                {pick.bar}
+      </table>
         )}
       </div>
       )}

@@ -21,6 +21,7 @@ import { useToast } from "../components/Toast";
 import Person from "../components/Person";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 interface Operations {
   as_of: string;
@@ -136,6 +137,10 @@ export default function DispensaryOperations() {
     };
   }, [data, series]);
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(day?.dispensers ?? [], (d) => d.name, { noun: "dispensary operation" });
   return (
     <>
       <PageHead
@@ -261,7 +266,8 @@ export default function DispensaryOperations() {
           {!day || day.dispensers.length ? (
             <table className="ops-table">
               <thead>
-                <tr><Th>Dispenser</Th><Th className="num">Scripts</Th><Th className="num">Lines</Th></tr>
+                <tr>
+              {pick.head}<Th>Dispenser</Th><Th className="num">Scripts</Th><Th className="num">Lines</Th></tr>
               </thead>
               {!day ? (
                 <GhostRows cols={3} rows={4} widths={["60%", "30%", "30%"]} />
@@ -269,6 +275,7 @@ export default function DispensaryOperations() {
                 <tbody>
                   {day.dispensers.map((d) => (
                     <tr key={d.name}>
+                {pick.cell(d)}
                       <td>{d.name}</td>
                       <td className="num">{d.scripts}</td>
                       <td className="num">{d.lines}</td>
@@ -276,7 +283,8 @@ export default function DispensaryOperations() {
                   ))}
                 </tbody>
               )}
-            </table>
+                  {pick.bar}
+      </table>
           ) : (
             <p className="muted ops-empty">Nobody has dispensed yet today.</p>
           )}

@@ -36,6 +36,7 @@ import { useToast } from "../components/Toast";
 import PageHead from "../components/PageHead";
 import { EmptyRow } from "../components/Empty";
 import Th from "../components/Th";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
                 "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -110,6 +111,10 @@ export default function Seasons() {
       .finally(() => setLoading(false));
   }, [days]);
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(basket?.branches ?? [], (b) => b.branch_id ?? "none", { noun: "season" });
   return (
     <div className="page">
       <PageHead
@@ -167,6 +172,7 @@ export default function Seasons() {
                   <table className="dt">
                     <thead>
                       <tr>
+              {pick.head}
                         <Th>Branch</Th>
                         <Th className="num">Repeats</Th>
                         <Th className="num">Line</Th>
@@ -185,6 +191,7 @@ export default function Seasons() {
                       )}
                       {basket.branches.map((b) => (
                         <tr key={b.branch_id ?? "none"}>
+                {pick.cell(b)}
                           <td><b>{b.branch}</b></td>
                           <td className="num">{b.repeats.toLocaleString()}</td>
                           <td className="num mono">{money(b.average_repeat)}</td>
@@ -201,7 +208,8 @@ export default function Seasons() {
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                        {pick.bar}
+      </table>
                 </div>
               </>
             )}

@@ -34,6 +34,7 @@ import Person from "../components/Person";
 import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 interface Supplier {
   id: number;
@@ -127,6 +128,10 @@ export default function Suppliers() {
       `${s.name} is back on the list.`);
   }
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(shown ?? [], (s) => s.id, { noun: "supplier" });
   return (
     <>
       <PageHead
@@ -175,6 +180,7 @@ export default function Suppliers() {
               <table className="dt sup-table">
                 <thead>
                   <tr>
+              {pick.head}
                     <Th className="sup-col-who">Supplier</Th><Th className="sup-col-contact">Contact</Th>
                     {/* The column a buyer renewing terms argues from. It was
                         in the purchase orders all along and had no screen. */}
@@ -189,6 +195,7 @@ export default function Suppliers() {
                         className={[s.active === false ? "is-muted" : "",
                                     rowClass(list.stateOf(s))]
                           .filter(Boolean).join(" ") || undefined}>
+                {pick.cell(s)}
                       <td>
                         <EntityLink to={`/suppliers/${s.id}`}>{s.name}</EntityLink>
                         {s.active === false && <span className="badge">Retired</span>}
@@ -242,7 +249,8 @@ export default function Suppliers() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+                    {pick.bar}
+      </table>
             </div>
           )}
         </Refreshable>

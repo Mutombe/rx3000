@@ -24,6 +24,7 @@ import { useToast } from "../components/Toast";
 import Th from "../components/Th";
 import { EmptyRow } from "../components/Empty";
 import { Plus, X } from "@phosphor-icons/react";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 interface Waiting {
   product_id: number;
@@ -110,6 +111,10 @@ export default function RfqAuto({ onClose, onRaised }: {
     }
   }
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(auto?.waiting ?? [], (w) => w.product_id, { noun: "rfq auto" });
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal rfq-auto" onClick={(e) => e.stopPropagation()}>
@@ -151,6 +156,7 @@ export default function RfqAuto({ onClose, onRaised }: {
                       <table className="dt">
                         <thead>
                           <tr>
+              {pick.head}
                             <Th>Medicine</Th>
                             <Th className="num">On hand</Th>
                             <Th className="num">Reorder at</Th>
@@ -160,6 +166,7 @@ export default function RfqAuto({ onClose, onRaised }: {
                         <tbody>
                           {auto.waiting.map((w) => (
                             <tr key={w.product_id}>
+                {pick.cell(w)}
                               <td>{w.product}</td>
                               <td className="num">{w.on_hand}</td>
                               <td className="num">{w.reorder_level}</td>
@@ -173,7 +180,8 @@ export default function RfqAuto({ onClose, onRaised }: {
                 </EmptyRow>
               )}
             </tbody>
-                      </table>
+                            {pick.bar}
+      </table>
                     </div>
                     {auto.waiting.length >= auto.most_lines && (
                       <p className="hint">

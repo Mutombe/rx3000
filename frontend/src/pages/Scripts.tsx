@@ -29,6 +29,7 @@ import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
 import { Link } from "react-router-dom";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 interface Row {
   id: number;
@@ -139,6 +140,10 @@ export default function Scripts() {
 
   const rows = data?.items ?? [];
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(rows ?? [], (r) => r.id, { noun: "script" });
   return (
     <div className="page">
       <PageHead
@@ -227,6 +232,7 @@ export default function Scripts() {
             <table className="dt">
               <thead>
                 <tr>
+              {pick.head}
                   <Th>Script</Th>
                   <Th>State</Th>
                   <Th>Patient</Th>
@@ -239,6 +245,7 @@ export default function Scripts() {
               <tbody>
                 {rows.map((r) => (
                   <RowLink key={r.id} to={`/prescriptions/${r.id}`}>
+                {pick.cell(r)}
                     <td>
                       <b className="script-id">{r.script_id}</b>
                       {/* An alteration is the fact somebody came here to
@@ -295,7 +302,8 @@ export default function Scripts() {
                   </RowLink>
                 ))}
               </tbody>
-            </table>
+                  {pick.bar}
+      </table>
           </Refreshable>
         )}
 

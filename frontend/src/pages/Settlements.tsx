@@ -34,6 +34,7 @@ import { EntityLink } from "../components/Filters";
 import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 interface Funder {
   funder_id: string; funder: string;
@@ -89,6 +90,10 @@ export default function Settlements() {
       .finally(() => setLoading(false));
   }, [days]);
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(report?.funders ?? [], (f) => f.funder_id, { noun: "settlement" });
   return (
     <div className="page">
       <PageHead
@@ -150,6 +155,7 @@ export default function Settlements() {
               <table className="dt">
                 <thead>
                   <tr>
+              {pick.head}
                     <Th>Funder</Th>
                     <Th className="num">Claimed</Th>
                     <Th className="num">Settled</Th>
@@ -164,6 +170,7 @@ export default function Settlements() {
                     <tr key={f.funder_id}
                         className={(f.paying_rate ?? 100) < 85
                           || (f.late_by ?? 0) > 14 ? "row-flag" : undefined}>
+                {pick.cell(f)}
                       <td>
                         <b>{f.funder}</b>
                         <div className="muted small mono">{f.funder_id}</div>
@@ -211,7 +218,8 @@ export default function Settlements() {
                     </td></tr>
                   )}
                 </tbody>
-              </table>
+                    {pick.bar}
+      </table>
             </div>
           </>
         )}

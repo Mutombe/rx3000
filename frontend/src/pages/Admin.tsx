@@ -20,6 +20,7 @@ import { TabStrip } from "../components/PageTabs";
 import { FilterToggle } from "../components/Filters";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 const RULE_TYPES = [
   ["lead_assignment", "Lead assignment"],
@@ -469,6 +470,10 @@ export default function Admin() {
     URL.revokeObjectURL(url);
   }
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(rules ?? [], (r) => r.id, { noun: "admin" });
   return (
     <>
       <PageHead title="Control Panel" sub="Global settings, supplier price files, user activity audit, database backups, CRM automation rules and message templates" />
@@ -492,10 +497,12 @@ export default function Admin() {
               <span className="muted">Also runs automatically with the reminder jobs</span>
             </div>
             <table>
-              <thead><tr><Th>Rule</Th><Th>Type</Th><Th>When</Th><Th>Then</Th><Th className="num">Fired</Th><Th>Active</Th><th className="actions" /></tr></thead>
+              <thead><tr>
+              {pick.head}<Th>Rule</Th><Th>Type</Th><Th>When</Th><Th>Then</Th><Th className="num">Fired</Th><Th>Active</Th><th className="actions" /></tr></thead>
               <tbody>
                 {rules.map((r) => (
                   <tr key={r.id}>
+                {pick.cell(r)}
                     <td><b>{r.name}</b><div className="muted">order {r.sort_order}</div></td>
                     <td><span className="badge muted">{r.rule_type.replace(/_/g, " ")}</span></td>
                     <td className="muted">
@@ -514,7 +521,8 @@ export default function Admin() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+                  {pick.bar}
+      </table>
             {tabLoading && rules.length === 0
               ? <TableSkeleton cols={7} rows={6}
                   widths={["18ch", "12ch", "16ch", "16ch", "5ch", "6ch", "6ch"]} />

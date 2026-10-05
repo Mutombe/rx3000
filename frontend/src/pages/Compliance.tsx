@@ -42,6 +42,7 @@ import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
 import { EmptyRow } from "../components/Empty";
 import Th from "../components/Th";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 interface Doc {
   id: number | null; kind: string; name: string; expected_issuer: string;
@@ -203,6 +204,10 @@ export default function Compliance() {
     load();
   }
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(overview?.branches ?? [], (b) => b.branch_id, { noun: "compliance" });
   return (
     <div className="page">
       <PageHead
@@ -275,6 +280,7 @@ export default function Compliance() {
               <table className="dt dt-wide">
                 <thead>
                   <tr>
+              {pick.head}
                     <Th>Branch</Th><Th>Standing</Th>
                     <Th className="num">Expired</Th>
                     <Th className="num">Not on file</Th>
@@ -303,6 +309,7 @@ export default function Compliance() {
                       style={{ cursor: "pointer" }}
                       className={b.verdict === "cannot trade" ? "row-danger"
                         : b.expired || b.urgent ? "row-flag" : undefined}>
+                {pick.cell(b)}
                       <td className="br-name">
                         <b>{b.branch}</b>
                         <div className="muted small mono">{b.code}</div>
@@ -344,7 +351,8 @@ export default function Compliance() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+                    {pick.bar}
+      </table>
             </div>
           </>
         )}

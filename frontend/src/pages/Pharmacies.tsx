@@ -22,6 +22,7 @@ import { useToast } from "../components/Toast";
 import { Figure, Refreshable, TableSkeleton } from "../components/Skeleton";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 interface Pharmacy {
   id: number; name: string; trading_name: string; registration_no: string;
@@ -169,6 +170,10 @@ export default function Pharmacies() {
     );
   }
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(rows ?? [], (p) => p.id, { noun: "pharmacy" });
   return (
     <>
       <PageHead
@@ -217,6 +222,7 @@ export default function Pharmacies() {
         <table className="dt dt-wide">
           <thead>
             <tr>
+              {pick.head}
               <Th className="col-who-two">Pharmacy</Th><Th>City</Th><Th className="num">Branches</Th>
               <Th className="num">People</Th><Th>Since</Th><Th>State</Th>
               <th className="actions" />
@@ -226,6 +232,7 @@ export default function Pharmacies() {
             {rows.map((p) => (
               <tr key={p.id}
                   className={`${p.active ? "" : "row-flag"} ${rowClass(list.stateOf(p))}`.trim()}>
+                {pick.cell(p)}
                 <td>
                   <b>{p.name}</b>
                   <div className="muted small">
@@ -253,7 +260,8 @@ export default function Pharmacies() {
               </tr>
             ))}
           </tbody>
-        </table>
+              {pick.bar}
+      </table>
         {rows.length === 0 && !list.loading && (
           <div className="empty">
             <b>No pharmacies yet</b>

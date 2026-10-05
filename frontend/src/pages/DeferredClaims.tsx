@@ -22,6 +22,7 @@ import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
 import { EmptyRow } from "../components/Empty";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 interface Deferred {
   id: number;
@@ -122,6 +123,10 @@ export default function DeferredClaims() {
     return summary.message;
   }, [summary, summaryUnknown]);
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(shown ?? [], (c) => c.id, { noun: "deferred claim" });
   return (
     <div className="page">
       <PageHead
@@ -185,6 +190,7 @@ export default function DeferredClaims() {
           <table className="dt dt-wider">
             <thead>
               <tr>
+              {pick.head}
                 <Th>Claim</Th>
                 <Th>Sale</Th>
                 <Th>Patient</Th>
@@ -198,6 +204,7 @@ export default function DeferredClaims() {
               {shown.map((c) => (
                 <RowLink key={c.id} to={`/claims/${c.id}`}
                          prefetch={prefetchRoute}>
+                {pick.cell(c)}
                   <td className="mono"><EntityLink kind="claim" id={c.id}>{c.claim_number}</EntityLink></td>
                   <td>
                     <EntityLink to={`/sales/${c.sale_id}`}>{c.sale_number}</EntityLink>
@@ -237,7 +244,8 @@ export default function DeferredClaims() {
                 </EmptyRow>
               )}
             </tbody>
-          </table>
+                {pick.bar}
+      </table>
           </Refreshable>
         </div>
       )}

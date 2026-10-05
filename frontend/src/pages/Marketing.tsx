@@ -17,6 +17,7 @@ import Person from "../components/Person";
 import { Link } from "react-router-dom";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 type Tab = "compose" | "history";
 
@@ -115,6 +116,10 @@ export default function Marketing() {
     setSentMessages(msgs);
   }
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(shown ?? [], (c) => c.id, { noun: "marketing" });
   return (
     <>
       <PageHead title="Campaigns" sub="Segment your patient base and run SMS or email campaigns, consent-aware" />
@@ -216,12 +221,14 @@ export default function Marketing() {
                      shown={shown.length} total={campaigns.length} />
         <table>
           <thead>
-            <tr><Th>Campaign</Th><Th>Channel</Th><Th>Segment</Th><Th className="num">Audience</Th>
+            <tr>
+              {pick.head}<Th>Campaign</Th><Th>Channel</Th><Th>Segment</Th><Th className="num">Audience</Th>
               <Th className="num">Sent</Th><Th className="num">Failed</Th><Th>Status</Th><Th>When</Th><th className="actions" /></tr>
           </thead>
           <tbody>
             {shown.map((c) => (
               <tr key={c.id}>
+                {pick.cell(c)}
                 <td><EntityLink kind="campaign" id={c.id}><b>{c.name}</b></EntityLink><div className="muted" style={{ maxWidth: 340 }}>{c.body.slice(0, 90)}…</div></td>
                 <td>{c.channel.toUpperCase()}</td>
                 <td className="muted">{c.segment.replace(/_/g, " ")}</td>
@@ -236,7 +243,8 @@ export default function Marketing() {
               </tr>
             ))}
           </tbody>
-        </table>
+              {pick.bar}
+      </table>
             {campaignMeta && <Pagination meta={campaignMeta} onPage={setCampaignPage} noun="campaigns" />}
         {loading && campaigns.length === 0 && (
           <TableSkeleton cols={9} rows={4} />

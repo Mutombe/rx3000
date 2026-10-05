@@ -86,3 +86,54 @@ export function exportRows<T>(
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   return rows.length;
 }
+
+/** A column name a person will recognise, from the field it came from.
+ *
+ *  `quantity_outstanding` becomes "Quantity outstanding". Not as good as a
+ *  hand-written header and much better than nothing, which is what the
+ *  alternative was: forty-six tables left without an export because each one
+ *  needed somebody to sit down and name its columns.
+ */
+function humanise(key: string): string {
+  const words = key.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2")
+    .trim().toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/**
+ * Every plain fact on a row, as columns, in the order the row declares them.
+ *
+ * WHY A TABLE'S OWN COLUMNS ARE NOT ALWAYS THE RIGHT ANSWER
+ *
+ * A screen shows what somebody needs at a glance. A spreadsheet is opened to
+ * do something the screen could not: reconcile against a delivery note, send a
+ * broker a list, work out why a month is short. The fields the screen left out
+ * are often exactly the ones that question needs, and the row already carries
+ * them.
+ *
+ * So this takes everything scalar and leaves out what cannot survive the trip:
+ * nested objects, arrays, and functions. An id stays, because the one thing
+ * somebody does with an exported row is come back and find it.
+ */
+export function fieldsOf<T extends Record<string, unknown>>(
+  rows: T[],
+): ExportColumn<T>[] {
+  const first = rows.find((r) => r && typeof r === "object");
+  if (!first) return [];
+  return Object.keys(first)
+    .filter((key) => {
+      const v = first[key];
+      return v === null || v === undefined
+        || ["string", "number", "boolean"].includes(typeof v);
+    })
+    .map((key) => ({
+      header: humanise(key),
+      value: (row: T) => {
+        const v = row[key];
+        // A boolean is "yes" or "no" in a spreadsheet; TRUE and FALSE are
+        // what a formula produces, not what a person reads.
+        if (typeof v === "boolean") return v ? "yes" : "no";
+        return v as unknown;
+      },
+    }));
+}

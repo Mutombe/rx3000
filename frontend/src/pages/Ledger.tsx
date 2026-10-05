@@ -27,6 +27,7 @@ import PastelExport from "../components/PastelExport";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
 import { Plus } from "@phosphor-icons/react";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 interface TbLine {
   code: string; name: string; type: string; subledger: string;
@@ -183,6 +184,10 @@ export default function Ledger() {
     load();
   }
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(tb?.lines ?? [], (l) => l.code, { noun: "ledger" });
   return (
     <div className="page">
       <PageHead
@@ -245,6 +250,7 @@ export default function Ledger() {
             <table className="dt">
               <thead>
                 <tr>
+              {pick.head}
                   <Th>Code</Th><Th>Account</Th><Th>Type</Th>
                   <Th className="num">Debit</Th><Th className="num">Credit</Th>
                   <Th className="num">Balance</Th>
@@ -253,6 +259,7 @@ export default function Ledger() {
               <tbody>
                 {tb?.lines.map((l) => (
                   <RowLink key={l.code} to={`/ledger/accounts/${l.code}`}>
+                {pick.cell(l)}
                     <td className="mono">{l.code}</td>
                     <td>
                       {l.name}
@@ -280,7 +287,8 @@ export default function Ledger() {
                   </tr>
                 )}
               </tbody>
-            </table>
+                  {pick.bar}
+      </table>
           </div>
         </Refreshable>
       )}

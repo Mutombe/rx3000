@@ -17,6 +17,7 @@ import { Figure, GhostRows, Refreshable, TableSkeleton } from "../components/Ske
 import { useAppUpdate } from "../hooks/useAppUpdate";
 import PrinterRoutes from "../components/PrinterRoutes";
 import Th from "../components/Th";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 interface Licence {
   state: string; licensed_to: string; expires_on: string | null;
@@ -95,6 +96,10 @@ export default function System() {
 
   const lic = info?.licence;
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(backups?.files ?? [], (f) => f.name, { noun: "system" });
   return (
     <div className="page">
       <header className="page-head">
@@ -209,11 +214,13 @@ export default function System() {
           <div className="dt-scroll">
             <table className="dt">
               <thead>
-                <tr><Th>File</Th><Th className="num">Size</Th><Th>Taken</Th></tr>
+                <tr>
+              {pick.head}<Th>File</Th><Th className="num">Size</Th><Th>Taken</Th></tr>
               </thead>
               <tbody>
                 {backups?.files.map((f) => (
                   <tr key={f.name}>
+                {pick.cell(f)}
                     <td className="mono">
                       {f.name}
                       {f.note && <div className="muted small">{f.note}</div>}
@@ -228,7 +235,8 @@ export default function System() {
                   </td></tr>
                 )}
               </tbody>
-            </table>
+                  {pick.bar}
+      </table>
           </div>
         </Refreshable>
       </section>

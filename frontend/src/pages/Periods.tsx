@@ -22,6 +22,7 @@ import PageHead from "../components/PageHead";
 import Th from "../components/Th";
 import { EmptyRow } from "../components/Empty";
 import { ArrowSquareOut, Lock, X } from "@phosphor-icons/react";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 interface VatReturn {
   period_code: string; period_name: string; period_status: string;
@@ -184,6 +185,10 @@ export default function Periods() {
     });
   }
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(periods ?? [], (p) => p.code, { noun: "period" });
   return (
     <div className="page">
       <PageHead
@@ -212,6 +217,7 @@ export default function Periods() {
         <table className="dt">
           <thead>
             <tr>
+              {pick.head}
               <Th className="pe-code">Period</Th>
               <Th className="col-range">Runs</Th>
               <Th>Status</Th>
@@ -230,6 +236,7 @@ export default function Periods() {
           <tbody>
             {periods.map((p) => (
               <tr key={p.code} className={p.drift ? "row-flag" : undefined}>
+                {pick.cell(p)}
                 <td className="mono">
                   {p.code}
                   <div className="muted small">{p.name}</div>
@@ -321,7 +328,8 @@ export default function Periods() {
                 </EmptyRow>
               )}
             </tbody>
-        </table>
+              {pick.bar}
+      </table>
         </Refreshable>
       </div>
 

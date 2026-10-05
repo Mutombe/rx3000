@@ -35,6 +35,7 @@ import BusyButton from "../components/BusyButton";
 import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
+import { useRowPicker } from "../hooks/useRowPicker";
 
 /** A verdict, in the badge tone it deserves. Only two of the four are alarms:
  *  a shop that may not trade, and one that cannot prove it may. */
@@ -359,6 +360,10 @@ export default function Branches() {
     }
   }
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(asked ?? [], (a) => a.id, { noun: "branch" });
   return (
     <>
       <PageHead
@@ -413,6 +418,7 @@ export default function Branches() {
             <table>
               <thead>
                 <tr>
+              {pick.head}
                   <Th className="mono">Reference</Th><Th>Item</Th>
                   <Th className="num">Quantity</Th><Th className="num">Worth</Th>
                   <Th>From</Th><Th>To</Th><th className="actions" />
@@ -421,6 +427,7 @@ export default function Branches() {
               <tbody>
                 {asked.map((a) => (
                   <tr key={a.id}>
+                {pick.cell(a)}
                     <td className="mono">{a.reference}</td>
                     <td>
                       <EntityLink kind="product" id={a.product_id}>
@@ -447,7 +454,8 @@ export default function Branches() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+                  {pick.bar}
+      </table>
           </div>
         </div>
       )}

@@ -13,7 +13,7 @@ import { CaretDown, CaretUp, CaretUpDown, DownloadSimple } from "@phosphor-icons
 import { TableSkeleton } from "./Skeleton";
 import BulkBar, { SelectAll, SelectRow } from "./BulkBar";
 import { exportRows } from "../exportRows";
-import { useSelection } from "../hooks/useSelection";
+import { useSelection, type RowKey } from "../hooks/useSelection";
 
 export interface Column<T> {
   key: string;
@@ -190,9 +190,9 @@ export default function DataTable<T>({
    *  and the one that matters, because an action reaching a row the operator
    *  can no longer see is the worst way for this to fail. */
   select?: false | {
-    id?: (row: T) => number;
+    id?: (row: T) => RowKey;
     noun?: string;
-    actions?: (ids: number[], clear: () => void, rows: T[]) => ReactNode;
+    actions?: (ids: RowKey[], clear: () => void, rows: T[]) => ReactNode;
   };
   /** What the exported file is called. Defaults to the table's noun. */
   exportName?: string;

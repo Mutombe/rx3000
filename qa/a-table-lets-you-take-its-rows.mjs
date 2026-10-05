@@ -66,19 +66,14 @@ const NOT_A_LIST = [
  * see hooks/useRowPicker.tsx.
  */
 const BACKLOG = new Set([
-  "AccountLedger.tsx", "Admin.tsx", "Authorisations.tsx",
-  "BinsUnassigned.tsx", "Branches.tsx", "BranchPerformance.tsx",
-  "Claiming.tsx", "Compliance.tsx", "ComplianceDocument.tsx",
-  "Compounding.tsx", "CrmReports.tsx", "DeferredClaims.tsx",
-  "DispensaryOperations.tsx", "Drivers.tsx", "Fiscal.tsx",
-  "HeadOffice.tsx", "LayBys.tsx", "Ledger.tsx", "Marketing.tsx",
-  "MoneyOwed.tsx", "Orders.tsx", "Payables.tsx", "Periods.tsx",
-  "Pharmacies.tsx", "POS.tsx", "Recall.tsx", "Reminders.tsx",
-  "Remittances.tsx", "Reports.tsx", "RfqAuto.tsx", "RfqAward.tsx",
-  "Rfqs.tsx", "RfqSuppliers.tsx", "Samples.tsx", "SchemeCalendar.tsx",
-  "Scorecard.tsx", "Scripts.tsx", "Seasons.tsx", "Settlements.tsx",
-  "Shifts.tsx", "StockCategories.tsx", "StockPerformance.tsx",
-  "StockTake.tsx", "Suppliers.tsx", "System.tsx", "WillCallBag.tsx"
+  // Twelve the codemod could not read, each for a stated reason: a table fed
+  // by something other than a plain `.map`, a row with no `key` to take an
+  // identity from, a header built elsewhere. They are a person's work, and
+  // they are named so the number left is a number.
+  "AccountLedger.tsx", "Authorisations.tsx", "BranchPerformance.tsx",
+  "Claiming.tsx", "CrmReports.tsx", "LayBys.tsx", "MoneyOwed.tsx",
+  "Orders.tsx", "Rfqs.tsx", "RfqSuppliers.tsx", "Scorecard.tsx",
+  "StockTake.tsx",
 ]);
 
 function pages(dir) {
