@@ -13,19 +13,48 @@ import { api } from "../api";
  *  for it on each sale.
  */
 export interface PharmacyIdentity {
+  /** The trading name: what is over the door, and what the patient knows. */
   name: string;
+  /** The registered company, printed under it. A real till slip carries both:
+   *  the licence is held by one and the customer recognises the other. */
+  registeredName: string;
   regNo: string;
+  address: string;
+  city: string;
+  phone: string;
+  /** What makes a slip a TAX invoice rather than a till roll. Empty until the
+   *  pharmacy fills them in, and left empty rather than defaulted: a blank
+   *  line is a gap somebody notices, a plausible wrong number is not. */
+  vatNo: string;
+  tin: string;
 }
 
-const FALLBACK: PharmacyIdentity = { name: "", regNo: "" };
+const FALLBACK: PharmacyIdentity = {
+  name: "", registeredName: "", regNo: "", address: "", city: "", phone: "",
+  vatNo: "", tin: "",
+};
 
 let cached: Promise<PharmacyIdentity> | null = null;
 
 export function pharmacyIdentity(): Promise<PharmacyIdentity> {
   if (!cached) {
     cached = api
-      .get<{ pharmacy_name?: string; pharmacy_reg_no?: string }>("/api/jurisdiction")
-      .then((d) => ({ name: d.pharmacy_name ?? "", regNo: d.pharmacy_reg_no ?? "" }))
+      .get<{
+        pharmacy_name?: string; pharmacy_reg_no?: string;
+        pharmacy_registered_name?: string; pharmacy_address?: string;
+        pharmacy_city?: string; pharmacy_phone?: string;
+        pharmacy_vat_no?: string; pharmacy_tin?: string;
+      }>("/api/jurisdiction")
+      .then((d) => ({
+        name: d.pharmacy_name ?? "",
+        registeredName: d.pharmacy_registered_name ?? "",
+        regNo: d.pharmacy_reg_no ?? "",
+        address: d.pharmacy_address ?? "",
+        city: d.pharmacy_city ?? "",
+        phone: d.pharmacy_phone ?? "",
+        vatNo: d.pharmacy_vat_no ?? "",
+        tin: d.pharmacy_tin ?? "",
+      }))
       .catch(() => {
         // A failed lookup must not be remembered as "this pharmacy has no name" —
         // the next receipt should try again rather than print a blank header.

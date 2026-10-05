@@ -1,4 +1,7 @@
 import { Label, Sale } from "./types";
+import type { PharmacyIdentity } from "./hooks/usePharmacy";
+import { customerTenders, howItWasPaid, methodWords, schemePaid }
+  from "./howPaid";
 import { money } from "./api";
 import { toast } from "./components/Toast";
 import { printView } from "./printView";
@@ -56,17 +59,28 @@ const RECEIPT_CSS = `
   .tot { font-weight: bold; font-size: 13px; }
   .foot { font-size: 10px; margin-top: 8px; text-align: center; }
   .logo { width: 13mm; height: 13mm; object-fit: contain; margin-bottom: 1mm; }
+  /* The document's own name, the way a till slip heads itself. */
+  .doc { font-weight: bold; font-size: 12px; margin: 4px 0 6px; }
+  /* Six columns on 72mm. The description takes what is left, the numbers take
+     exactly what they need, and the code is small because nobody reads it
+     unless they are looking for it. */
+  table.items { font-size: 10.5px; }
+  table.items .hd td { border-bottom: 1px dashed #000; font-weight: bold; }
+  table.items .cd { width: 13mm; }
+  table.items .qt { width: 6mm; text-align: right; padding-right: 2mm; }
+  table.items .ds { word-break: break-word; }
 `;
 
 export function printReceipt(
   sale: Sale,
-  // No default. This used to read "RX3000 Pharmacy", which printed the name of
-  // the software on the receipt of every pharmacy that bought it.
-  pharmacyName: string,
-  regNo = "",
+  // The whole letterhead, not a name and a number. It used to take two
+  // strings, which is why the slip carried two facts: a Zimbabwean tax invoice
+  // has to name the shop, where it is, how to telephone it, and the numbers it
+  // is registered under, and none of those had anywhere to come from.
+  shop: PharmacyIdentity,
   branchName = "",
 ) {
-  const when = new Date(sale.created_at).toLocaleString("en-ZA");
+  const when = new Date(sale.created_at);
   // A receipt that must not say what the medicines were.
   //
   // A dispensing slip carries somebody's health on it, and one handed across a
@@ -79,59 +93,138 @@ export function printReceipt(
   // pharmacy can reconstruct the lines from the number when it has to.
   const discreet = !!(sale as { receipt_private?: boolean }).receipt_private;
   const itemCount = sale.items.reduce((n, i) => n + (i.quantity || 0), 0);
-  const lines = discreet
-    ? [`<tr><td>${itemCount} item${itemCount === 1 ? "" : "s"} dispensed</td>`
-       + `<td class="r">${money(sale.items.reduce((n, i) => n + (i.line_total || 0), 0))}</td></tr>`
-       + `<tr><td colspan="2" class="sub">Itemised copy on request</td></tr>`]
-    : sale.items
-    .map(
-      (i) =>
-        `<tr><td>${i.quantity} x ${i.description}</td><td class="r">${money(i.line_total)}</td></tr>`,
-    )
-    .join("");
 
-  const claim = sale.claim
-    ? `<hr><table>
-         <tr><td>Medical aid claim</td><td class="r">${sale.claim.claim_number}</td></tr>
-         <tr><td>Status</td><td class="r">${sale.claim.status.toUpperCase()}</td></tr>
-         <tr><td>Scheme paid</td><td class="r">${money(sale.claim.amount_approved)}</td></tr>
-         <tr><td>Shortfall</td><td class="r">${money(sale.claim.patient_liable)}</td></tr>
+  /** A row, only when there is something to put in it.
+   *
+   *  The house rule: a label with nothing after it is not information, and a
+   *  dash in its place is worse. A shop that has not filled in its VAT number
+   *  prints no VAT line rather than an empty one. */
+  const row = (label: string, value: unknown, cls = "") =>
+    value === null || value === undefined || value === "" || value === 0
+      ? ""
+      : `<tr><td>${label}</td><td class="r ${cls}">${value}</td></tr>`;
+
+  // THE LINES. Code, quantity, description, unit price, discount and total —
+  // the six columns a real till slip carries, because a customer querying a
+  // price needs the unit price and a bookkeeper needs the code.
+  const anyDiscount = sale.items.some(
+    (i) => Number((i as { discount_percent?: number }).discount_percent) > 0);
+  const lines = discreet
+    ? `<tr><td colspan="4">${itemCount} item${itemCount === 1 ? "" : "s"} dispensed</td>`
+      + `<td class="r">${money(sale.items.reduce((n, i) => n + (i.line_total || 0), 0))}</td></tr>`
+      + `<tr><td colspan="5" class="sub">Itemised copy on request</td></tr>`
+    : sale.items.map((i) => {
+        const code = (i as { product_code?: string }).product_code || "";
+        const disc = Number((i as { discount_percent?: number }).discount_percent) || 0;
+        return `<tr class="ln">
+            <td class="cd">${code}</td>
+            <td class="qt">${i.quantity}</td>
+            <td class="ds">${i.description}</td>
+            <td class="r">${money(i.unit_price)}</td>
+            ${anyDiscount ? `<td class="r">${disc ? disc.toFixed(0) + "%" : ""}</td>` : ""}
+            <td class="r">${money(i.line_total)}</td>
+          </tr>`;
+      }).join("");
+
+  // WHO PAID WHAT. The old block said "Shortfall", which is the pharmacy's
+  // word for the gap in its own claim, not the customer's word for their own
+  // money. On a slip handed to a patient it reads as a penalty.
+  //
+  // So the two payments are simply listed, each with who made it: the scheme
+  // by name and what it approved, then what was taken at the till and how.
+  // Nothing is labelled a shortfall and nothing is labelled a split, because
+  // between them those two words describe an ordinary payment as a problem.
+  const scheme = schemePaid(sale);
+  const paidHere = scheme
+    ? Math.max(0, Number(sale.claim?.patient_liable ?? 0))
+    : sale.total;
+  const settlement = `
+    <table>
+      ${scheme ? row(scheme.who, money(scheme.amount)) : ""}
+      ${row(`Paid at till (${howItWasPaid(sale)})`,
+            money(paidHere))}
+      ${customerTenders(sale).length > 1
+        ? customerTenders(sale).map((t) => row(
+            `   ${t.instrument?.trim() || methodWords(t.method)}`
+            + (t.currency_code && t.currency_code !== "USD"
+               ? ` ${t.currency_code}` : ""),
+            money(t.amount_in_base || t.amount))).join("")
+        : ""}
+      ${row("Tendered", sale.amount_tendered ? money(sale.amount_tendered) : "")}
+      ${row("Change", sale.change_due ? money(sale.change_due) : "")}
+    </table>`;
+
+  const claimRef = sale.claim
+    ? `<table>
+         ${row("Claim", sale.claim.claim_number)}
+         ${row("Claim status", sale.claim.status.toUpperCase())}
        </table>`
     : "";
 
   const loyalty =
     sale.loyalty_points_earned || sale.loyalty_points_redeemed
       ? `<hr><table>
-           ${sale.loyalty_points_redeemed ? `<tr><td>Points redeemed</td><td class="r">-${money(sale.loyalty_points_redeemed)}</td></tr>` : ""}
-           ${sale.loyalty_points_earned ? `<tr><td>Points earned</td><td class="r">${sale.loyalty_points_earned} pts</td></tr>` : ""}
+           ${row("Points redeemed", sale.loyalty_points_redeemed
+                 ? "-" + money(sale.loyalty_points_redeemed) : "")}
+           ${row("Points earned", sale.loyalty_points_earned
+                 ? sale.loyalty_points_earned + " pts" : "")}
          </table>`
       : "";
+
+  const customer = sale.patient as
+    { tin?: string; vat_number?: string } | null | undefined;
 
   printHtml(
     `Receipt ${sale.sale_number}`,
     RECEIPT_CSS,
     `<div class="c"><img class="logo" src="${window.location.origin}/logo.png" alt="">
-       <h1>${pharmacyName}</h1>
-       <div class="sub">${branchName ? `${branchName}<br>` : ""}${regNo ? `Reg. ${regNo}<br>` : ""}Tax Invoice</div></div>
+       <h1>${shop.name}</h1>
+       <div class="sub">
+         ${shop.registeredName && shop.registeredName !== shop.name
+           ? `${shop.registeredName}<br>` : ""}
+         ${branchName ? `${branchName}<br>` : ""}
+         ${[shop.address, shop.city].filter(Boolean).join(", ")
+           ? `${[shop.address, shop.city].filter(Boolean).join(", ")}<br>` : ""}
+         ${shop.phone ? `Tel ${shop.phone}<br>` : ""}
+         ${shop.regNo ? `Reg. ${shop.regNo}<br>` : ""}
+         ${shop.vatNo ? `VAT No. ${shop.vatNo}<br>` : ""}
+         ${shop.tin ? `TIN ${shop.tin}<br>` : ""}
+       </div>
+       <!-- The document's own name, with how it was settled, which is how
+            every till slip in this market heads itself. -->
+       <div class="doc">TAX INVOICE (${howItWasPaid(sale).toUpperCase()})</div>
+     </div>
      <table>
-       <tr><td>Invoice</td><td class="r">${sale.sale_number}</td></tr>
-       <tr><td>Date</td><td class="r">${when}</td></tr>
-       ${branchName ? `<tr><td>Branch</td><td class="r">${branchName}</td></tr>` : ""}
-       ${sale.patient ? `<tr><td>Patient</td><td class="r">${sale.patient.first_name} ${sale.patient.last_name}</td></tr>` : ""}
+       ${row("Invoice", sale.sale_number)}
+       ${row("Date", when.toLocaleString("en-ZA"))}
+       ${row("Served by", sale.settled_by_name || sale.cashier_name || "")}
+       ${row("Till", (sale as { terminal_id?: string }).terminal_id || "")}
+       ${row("Rx", sale.rx_number || "")}
+       ${sale.patient
+         ? row("Customer", `${sale.patient.first_name} ${sale.patient.last_name}`)
+         : ""}
+       ${row("Customer TIN", customer?.tin || "")}
+       ${row("Customer VAT No", customer?.vat_number || "")}
      </table>
      <hr>
-     <table>${lines}</table>
+     <table class="items">
+       <tr class="hd">
+         <td>Code</td><td>Qty</td><td>Description</td><td class="r">Price</td>
+         ${anyDiscount ? `<td class="r">Disc</td>` : ""}<td class="r">Total</td>
+       </tr>
+       ${lines}
+     </table>
      <hr>
      <table>
-       <tr><td>Subtotal (excl. VAT)</td><td class="r">${money(sale.subtotal)}</td></tr>
-       <tr><td>VAT</td><td class="r">${money(sale.vat_amount)}</td></tr>
+       ${row("Subtotal (excl. VAT)", money(sale.subtotal))}
+       ${row("VAT", money(sale.vat_amount))}
        <tr class="tot"><td>TOTAL</td><td class="r">${money(sale.total)}</td></tr>
-       <tr><td>Paid by</td><td class="r">${sale.payment_method.replace("_", " ")}</td></tr>
-       ${sale.payment_method === "cash" ? `<tr><td>Tendered</td><td class="r">${money(sale.amount_tendered)}</td></tr><tr><td>Change</td><td class="r">${money(sale.change_due)}</td></tr>` : ""}
+       ${row("Items", itemCount)}
      </table>
+     ${settlement}
      ${loyalty}
-     ${claim}
-     <div class="foot">Thank you for your business.<br>Goods remain the property of ${pharmacyName}<br>until paid in full.</div>`,
+     ${claimRef}
+     <div class="foot">Thank you for your business.<br>Goods remain the property of ${shop.name}<br>until paid in full.<br>CUSTOMER COPY</div>`,
   );
 }
 

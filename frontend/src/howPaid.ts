@@ -1,0 +1,120 @@
+/** How the money actually arrived, in words a cashier would use.
+ *
+ *  WHY "SPLIT" IS NOT ONE OF THEM
+ *
+ *  A script dispensed to a scheme member is adjudicated as it is dispensed, so
+ *  the sale reaches the till already divided: the funder's share, and what the
+ *  patient owes. The patient then pays that balance — in cash, on a card, by
+ *  EcoCash. The sale is stored with `payment_method = "split"` because two
+ *  things paid for it, and every screen printed that word.
+ *
+ *  It is the wrong word in the till, for a precise reason: the scheme's share
+ *  is not a MYSTERY to be flagged, it is a fact already stated on the same
+ *  screen, with the scheme's name and the amount it approved. Saying "split"
+ *  on top of that tells a cashier nothing they did not know and hides the one
+ *  thing they do need — whether the balance came in as cash, which is the
+ *  question asked when the drawer does not add up.
+ *
+ *  So: a sale is described by what the CUSTOMER handed over. The scheme is
+ *  reported separately, by name, because that is what it is.
+ *
+ *  WHAT THIS READS
+ *
+ *  The tenders, which the server has always sent. Each is a real payment with
+ *  a method, a currency and an instrument, so "cash and EcoCash" is two of
+ *  them and is said as two of them. Where a sale has no tenders — an older
+ *  one, or one settled before tenders were recorded — the stored method is
+ *  used, and even then "split" is never printed: a sale that says split and
+ *  cannot say more is "part paid", which is true and is not jargon.
+ */
+import type { Claim, Tender } from "./types";
+
+/** What these functions actually read.
+ *
+ *  Not `Sale`. Several screens hold a narrowed row — a shift's sale list, a
+ *  patient's history — that has the method and sometimes the claim and never
+ *  the whole record, and demanding the whole record would have meant either
+ *  widening those endpoints or leaving those screens saying "split". */
+export interface Paid {
+  payment_method: string;
+  tenders?: Tender[];
+  claim?: Claim | null;
+  total?: number;
+}
+
+/** The words for one method. */
+const SAID: Record<string, string> = {
+  cash: "Cash",
+  card: "Card",
+  mobile_money: "Mobile money",
+  medical_aid: "Medical aid",
+  account: "On account",
+  loyalty: "Points",
+  unpaid: "Not yet paid",
+  none: "Not yet paid",
+  "": "Not yet paid",
+};
+
+/** One method, in words. Unknown ones are tidied rather than guessed at. */
+export function methodWords(method: string): string {
+  const key = (method || "").toLowerCase();
+  if (SAID[key]) return SAID[key];
+  // A method this build has not heard of. Shown as it is, with its underscores
+  // removed, which is honest and readable; inventing a label for it is not.
+  const tidy = key.replace(/_/g, " ");
+  return tidy.charAt(0).toUpperCase() + tidy.slice(1);
+}
+
+/** The payments the CUSTOMER made: not change, not the scheme's share. */
+export function customerTenders(sale: Paid): Tender[] {
+  return (sale.tenders ?? []).filter(
+    (t) => !t.is_change && t.method !== "medical_aid" && Math.abs(t.amount) > 0.0001);
+}
+
+/**
+ * How this sale was paid, for a column, a chip or a receipt line.
+ *
+ * Never "split". One method is its own name; two are both named, because
+ * "cash and EcoCash" is the answer to the question somebody is actually
+ * asking, and it is no longer than the word it replaces.
+ */
+export function howItWasPaid(sale: Paid): string {
+  const mine = customerTenders(sale);
+  if (mine.length) {
+    // The instrument where there is one: a cashier reconciling EcoCash against
+    // InnBucks needs to know which wallet, and "Mobile money" does not say.
+    const words = [...new Set(mine.map(
+      (t) => t.instrument?.trim() || methodWords(t.method)))];
+    if (words.length === 1) return words[0];
+    if (words.length === 2) return `${words[0]} and ${words[1]}`;
+    return words.slice(0, -1).join(", ") + " and " + words[words.length - 1];
+  }
+  // No tenders recorded. The stored word, except the one that is not a way of
+  // paying: a sale settled by more than one thing, with nothing kept about
+  // what they were, is part paid.
+  const stored = (sale.payment_method || "").toLowerCase();
+  if (stored === "split") return "Part paid";
+  return methodWords(stored);
+}
+
+/**
+ * What the scheme paid, said separately, or nothing when no scheme was involved.
+ *
+ * Returned rather than printed so a till column, a receipt and a record page
+ * all say it the same way. A rejected or reversed claim pays nothing, and
+ * saying a scheme paid when it refused is the one error on a receipt that
+ * costs a pharmacy real money.
+ */
+export function schemePaid(sale: Paid): { who: string; amount: number } | null {
+  const claim = sale.claim;
+  if (!claim) return null;
+  if (claim.status === "rejected" || claim.status === "reversed") return null;
+  const amount = Number(claim.amount_approved ?? 0);
+  if (!(amount > 0.0001)) return null;
+  return {
+    // Named where the scheme is known. Where it is not, the claim number is
+    // the only handle anybody has, and it is better than the word "scheme".
+    who: claim.scheme_name?.trim() || `Claim ${claim.claim_number}`,
+    amount,
+  };
+}

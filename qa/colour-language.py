@@ -142,7 +142,7 @@ def main() -> int:
     # Every linkable record must have been given a family.
     kinds = set(re.findall(r'^\s{2}([a-z_]+):\s*\(id: Id\)',
                            ROUTES.read_text(encoding="utf-8"), re.M))
-    mapped = set(re.findall('^\s{2}([a-z_]+):\s*"' + ANY_FAMILY + '"',
+    mapped = set(re.findall(r'^\s{2}([a-z_]+):\s*"' + ANY_FAMILY + '"',
                             TONE.read_text(encoding="utf-8"), re.M))
     missing = kinds - mapped
     check(not missing,
@@ -237,7 +237,7 @@ def main() -> int:
         for f in failures:
             print(f"  {f}")
         return 1
-    print(f"{checked} measurement(s): four colours, two themes, and nobody "
+    print(f"{checked} measurement(s): {len(FAMILIES)} colours, two themes, and nobody "
           f"confuses them")
     return 0
 

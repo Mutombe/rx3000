@@ -1,3 +1,4 @@
+import { howItWasPaid } from "../howPaid";
 import { useEffect, useState } from "react";
 import { Figure } from "../components/Skeleton";
 import RecordPage from "../components/RecordPage";
@@ -190,7 +191,10 @@ export default function SaleDetail() {
       total: (i) => i.line_total, totalRender: (n) => money(n) },
   ];
 
-  const tender = sale ? sale.payment_method.replace("_", " ") : "";
+  // What the customer handed over, named. Never "split": the scheme's share
+  // is stated separately on this page, by name, so the word added nothing and
+  // replaced the one thing somebody opens this page to see. See howPaid.ts.
+  const tender = sale ? howItWasPaid(sale) : "";
 
   return (
     <RecordPage
@@ -214,7 +218,7 @@ export default function SaleDetail() {
       actions={
         <>
           <button className="secondary" disabled={!sale}
-                  onClick={() => sale && printReceipt(sale, pharmacy.name, pharmacy.regNo)}>🖨 Reprint</button>
+                  onClick={() => sale && printReceipt(sale, pharmacy)}>🖨 Reprint</button>
           {sale?.status === "pending" && !sale.transferred_at && (
             <button className="btn secondary" onClick={toAccount}>
               <UserCircle size={14} weight="bold" /> Put on account

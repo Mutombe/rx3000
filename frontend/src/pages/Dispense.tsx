@@ -2756,7 +2756,7 @@ export default function Dispense() {
         if (out.sale_id) {
         try {
           const sale = await api.get<Sale>(`/api/pos/sales/${out.sale_id}`);
-          printReceipt(sale, pharmacy.name, pharmacy.regNo);
+          printReceipt(sale, pharmacy);
         } catch {
           // A receipt that will not print is not a sale that did not happen.
         }
@@ -3127,9 +3127,9 @@ export default function Dispense() {
             // POS does it, so a receipt raised at the dispensary and one taken
             // at the counter come off the same roll.
             if (roll.goesStraightToPrinter("receipt")) {
-              await roll.printReceiptDirect(sale, pharmacy.name, pharmacy.regNo);
+              await roll.printReceiptDirect(sale, pharmacy);
             } else {
-              printReceipt(sale, pharmacy.name, pharmacy.regNo);
+              printReceipt(sale, pharmacy);
             }
           } catch (e) {
             // A receipt that will not print must not undo a dispensing, but it

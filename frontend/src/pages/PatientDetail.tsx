@@ -1,3 +1,4 @@
+import { howItWasPaid } from "../howPaid";
 import { useEffect, useState } from "react";
 import { Figure, GhostRows } from "../components/Skeleton";
 import BusyButton from "../components/BusyButton";
@@ -593,7 +594,7 @@ export default function PatientDetail() {
                     <EntityLink kind="sale" id={s.id}>{s.sale_number}</EntityLink>
                   </td>
                   <td>{s.items.map((i) => i.description).join(", ")}</td>
-                  <td>{s.payment_method.replace("_", " ")}</td>
+                  <td>{howItWasPaid(s)}</td>
                   <td className="num">{money(s.total)}</td>
                   <td><span className={`badge ${s.status === "paid" ? "ok" : s.status === "void" ? "danger" : "warn"}`}>{s.status}</span></td>
                 </tr>

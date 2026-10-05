@@ -161,6 +161,9 @@ export interface Prescription {
 export interface Claim {
   id: number;
   claim_number: string;
+  /** Who paid, in the words on the member's card. A receipt that says a scheme
+   *  paid and does not say which scheme cannot be argued from. */
+  scheme_name?: string;
   amount_claimed: number;
   amount_approved: number;
   patient_liable: number;
@@ -216,8 +219,30 @@ export interface Sale {
    *  door to money owed on an account, not that it has been paid. */
   transferred_at?: string | null;
   items: SaleItem[];
+  /** EVERY PAYMENT TAKEN AGAINST THIS SALE, not a single flattened word.
+   *
+   *  The server has always sent these; nothing on this side declared them, so
+   *  every screen fell back to `payment_method` — which is the string "split"
+   *  whenever more than one thing was handed over, and "split" is not a way of
+   *  paying. See `howItWasPaid`. */
+  tenders?: Tender[];
   claim?: Claim | null;
   patient?: Patient | null;
+}
+
+/** One payment against a sale: a note handed over, a card tapped, a transfer. */
+export interface Tender {
+  id: number;
+  method: string;
+  currency_code: string;
+  amount: number;
+  rate_used: number;
+  amount_in_base: number;
+  /** Change given back, held as a payment with the sign reversed. */
+  is_change: boolean;
+  reference: string;
+  /** WHICH wallet or bank, not just which kind. */
+  instrument?: string;
 }
 
 export interface StockBatch {

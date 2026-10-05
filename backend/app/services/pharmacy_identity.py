@@ -43,12 +43,22 @@ def of(db: Session) -> dict:
         # No tenancy at all: the desktop install, where the environment is the
         # only place these have ever been.
         return {"name": settings.PHARMACY_NAME, "reg_no": settings.PHARMACY_REG_NO,
-                "address": settings.PHARMACY_ADDRESS, "phone": settings.PHARMACY_PHONE}
+                "address": settings.PHARMACY_ADDRESS, "phone": settings.PHARMACY_PHONE,
+                "registered_name": "", "city": "",
+                "vat_number": "", "tin": ""}
     return {
         # The trading name is what is over the door; the registered name is what
         # is on the licence, and the patient knows the first one.
         "name": (pharmacy.trading_name or pharmacy.name or "").strip(),
         "reg_no": (pharmacy.registration_no or "").strip(),
+        # BOTH names, because a real till slip prints both: the trading name
+        # over the door on the first line and the registered company under it.
+        # The licence is held by one and the customer knows the other.
+        "registered_name": (pharmacy.name or "").strip(),
         "address": (pharmacy.address or "").strip(),
+        "city": (pharmacy.city or "").strip(),
         "phone": (pharmacy.phone or "").strip(),
+        # What makes the slip a TAX invoice rather than a till roll.
+        "vat_number": (pharmacy.vat_number or "").strip(),
+        "tin": (pharmacy.tin or "").strip(),
     }

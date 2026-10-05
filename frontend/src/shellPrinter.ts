@@ -9,6 +9,7 @@
  *  roll is plugged into this till and called whatever Windows calls it here.
  *  It is kept in local storage for that reason, and nowhere near the database.
  */
+import type { PharmacyIdentity } from "./hooks/usePharmacy";
 import { Said } from "./api";
 import { labelLines, receiptLines } from "./deviceAgent";
 import { render, type Line } from "./escpos";
@@ -382,8 +383,8 @@ export async function printBarcodeDirect(text: string, below = ""): Promise<void
   await printPage(barcodePdf(text, below, sticker()), "barcode");
 }
 
-export async function printReceiptDirect(sale: Sale, pharmacyName: string,
-                                         regNo = ""): Promise<void> {
+export async function printReceiptDirect(sale: Sale,
+                                         shop: PharmacyIdentity): Promise<void> {
   if (!printerFor("receipt")) throw noPrinter("receipt");
-  await printLines(receiptLines(sale, pharmacyName, regNo, printerWidth()), 1, "receipt");
+  await printLines(receiptLines(sale, shop, printerWidth()), 1, "receipt");
 }

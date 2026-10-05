@@ -92,7 +92,10 @@ const PAYMENTS: [string, string][] = [
   ["mobile_money", "Mobile money"],
   ["medical_aid", "Medical aid"],
   ["account", "On account"],
-  ["split", "Split payment"],
+  // The stored value is still "split" — that is what the column holds when two
+  // things paid for one sale — but nobody at a till thinks in splits. They
+  // think "the patient paid part of it", which is what this filter finds.
+  ["split", "Part paid by the patient"],
   ["unpaid", "Not yet paid"],
 ];
 

@@ -5,6 +5,8 @@
  *  optional — when it is not running every call reports unavailable and the
  *  caller falls back to browser printing and manual card capture.
  */
+import type { PharmacyIdentity } from "./hooks/usePharmacy";
+import { customerTenders, howItWasPaid, methodWords, schemePaid } from "./howPaid";
 import { Label, Sale } from "./types";
 import { money } from "./api";
 import { splitPrintable } from "./print";
@@ -133,51 +135,116 @@ type Line = { text: string; align?: "left" | "centre" | "right"; bold?: boolean;
 
 /** Lay a sale out as ESC/POS lines. Mirrors the browser receipt so a till with
  *  hardware and one without produce the same document. */
-export function receiptLines(sale: Sale, pharmacyName: string, regNo = "", width = 42): Line[] {
+export function receiptLines(sale: Sale, shop: PharmacyIdentity, width = 42): Line[] {
   const pair = (left: string, right: string): Line => {
     const gap = Math.max(1, width - left.length - right.length);
     return { text: left + " ".repeat(gap) + right };
   };
   const rule = (): Line => ({ text: "-".repeat(width) });
+  const lines: Line[] = [];
+  /** Pushed only when there is something to say. A label with nothing after it
+   *  is not information, and this roll is 42 characters wide. */
+  const say = (left: string, right: unknown) => {
+    if (right === null || right === undefined || right === "" || right === 0) return;
+    lines.push(pair(left, String(right)));
+  };
 
-  const lines: Line[] = [
-    { text: pharmacyName, align: "centre", bold: true, double: true },
-  ];
-  if (regNo) lines.push({ text: `Reg. ${regNo}`, align: "centre" });
-  lines.push({ text: "Tax Invoice", align: "centre", feed: 1 });
-  lines.push(pair("Invoice", sale.sale_number));
-  lines.push(pair("Date", new Date(sale.created_at).toLocaleString("en-ZA")));
-  if (sale.patient) pair("Patient", `${sale.patient.first_name} ${sale.patient.last_name}`);
-  lines.push(rule());
-
-  sale.items.forEach((i) => lines.push(pair(`${i.quantity} x ${i.description}`.slice(0, width - 12), money(i.line_total))));
-
-  lines.push(rule());
-  lines.push(pair("Subtotal (excl. VAT)", money(sale.subtotal)));
-  lines.push(pair("VAT", money(sale.vat_amount)));
-  lines.push({ ...pair("TOTAL", money(sale.total)), bold: true });
-  lines.push(pair("Paid by", sale.payment_method.replace("_", " ")));
-
-  if (sale.payment_method === "cash") {
-    lines.push(pair("Tendered", money(sale.amount_tendered)));
-    lines.push(pair("Change", money(sale.change_due)));
+  // THE LETTERHEAD. It was a name and a registration number, because that is
+  // all the function was given. A tax invoice has to name the shop, say where
+  // it is, say how to telephone it, and carry the numbers it is registered
+  // under — so it takes the whole letterhead now.
+  lines.push({ text: shop.name, align: "centre", bold: true, double: true });
+  if (shop.registeredName && shop.registeredName !== shop.name) {
+    lines.push({ text: shop.registeredName, align: "centre" });
   }
+  const where = [shop.address, shop.city].filter(Boolean).join(", ");
+  if (where) lines.push({ text: where, align: "centre" });
+  if (shop.phone) lines.push({ text: `Tel ${shop.phone}`, align: "centre" });
+  if (shop.regNo) lines.push({ text: `Reg. ${shop.regNo}`, align: "centre" });
+  if (shop.vatNo) lines.push({ text: `VAT No. ${shop.vatNo}`, align: "centre" });
+  if (shop.tin) lines.push({ text: `TIN ${shop.tin}`, align: "centre" });
+
+  // The document's own name, with how it was settled — the way every till slip
+  // in this market heads itself.
+  lines.push({ text: `TAX INVOICE (${howItWasPaid(sale).toUpperCase()})`,
+               align: "centre", bold: true, feed: 1 });
+
+  say("Invoice", sale.sale_number);
+  say("Date", new Date(sale.created_at).toLocaleString("en-ZA"));
+  say("Served by", sale.settled_by_name || sale.cashier_name || "");
+  say("Till", sale.terminal_id || "");
+  say("Rx", sale.rx_number || "");
+  // This line was built and thrown away: `pair(...)` with no `push`, so the
+  // customer has never once printed on a slip from this path.
+  if (sale.patient) {
+    say("Customer", `${sale.patient.first_name} ${sale.patient.last_name}`);
+  }
+  const customer = sale.patient as { tin?: string; vat_number?: string } | null;
+  say("Customer TIN", customer?.tin || "");
+  say("Customer VAT No", customer?.vat_number || "");
+  lines.push(rule());
+
+  const itemCount = sale.items.reduce((n, i) => n + (i.quantity || 0), 0);
+  sale.items.forEach((i) => {
+    lines.push(pair(`${i.quantity} x ${i.description}`.slice(0, width - 12),
+                    money(i.line_total)));
+    // The unit price on its own line when the quantity is more than one,
+    // because "3 x Amoxicillin 4.50" is the only line somebody queries and
+    // the unit price is the thing they are querying.
+    if ((i.quantity || 0) > 1) {
+      lines.push({ text: `     @ ${money(i.unit_price)} each` });
+    }
+  });
+
+  lines.push(rule());
+  say("Subtotal (excl. VAT)", money(sale.subtotal));
+  say("VAT", money(sale.vat_amount));
+  lines.push({ ...pair("TOTAL", money(sale.total)), bold: true });
+  say("Items", itemCount);
+
+  // WHO PAID WHAT. Not "shortfall", which is the pharmacy's word for the gap
+  // in its own claim and reads on a customer's slip as a penalty; and not
+  // "split", which describes an ordinary payment as a problem. The scheme is
+  // named with what it approved, then what was taken here and how.
+  const scheme = schemePaid(sale);
+  if (scheme) {
+    say(scheme.who.slice(0, width - 12), money(scheme.amount));
+    say(`Paid at till (${howItWasPaid(sale)})`,
+        money(Math.max(0, Number(sale.claim?.patient_liable ?? 0))));
+  } else {
+    say(`Paid (${howItWasPaid(sale)})`, money(sale.total));
+  }
+  for (const t of customerTenders(sale)) {
+    if (customerTenders(sale).length < 2) break;
+    say("  " + (t.instrument?.trim() || methodWords(t.method)),
+        money(t.amount_in_base || t.amount));
+  }
+  say("Tendered", sale.amount_tendered ? money(sale.amount_tendered) : "");
+  say("Change", sale.change_due ? money(sale.change_due) : "");
+
   if (sale.card_auth_code) {
     lines.push(rule());
-    lines.push(pair("Auth code", sale.card_auth_code));
-    if (sale.card_last4) lines.push(pair("Card", `**** ${sale.card_last4}`));
-    if (sale.terminal_id) lines.push(pair("Terminal", sale.terminal_id));
+    say("Auth code", sale.card_auth_code);
+    say("Card", sale.card_last4 ? `**** ${sale.card_last4}` : "");
+    say("Terminal", sale.terminal_id);
   }
-  if (sale.loyalty_points_earned) lines.push(pair("Points earned", `${sale.loyalty_points_earned} pts`));
+  if (sale.claim) {
+    lines.push(rule());
+    say("Claim", sale.claim.claim_number);
+    say("Claim status", sale.claim.status.toUpperCase());
+  }
+  say("Points earned", sale.loyalty_points_earned
+      ? `${sale.loyalty_points_earned} pts` : "");
 
   lines.push({ text: "", feed: 1 });
   lines.push({ text: "Thank you for your business.", align: "centre" });
+  lines.push({ text: "CUSTOMER COPY", align: "centre" });
   return lines;
 }
 
-export function printReceiptOnAgent(sale: Sale, pharmacyName: string, regNo = "", width = 42) {
+export function printReceiptOnAgent(sale: Sale, shop: PharmacyIdentity, width = 42) {
   return call<{ printed: boolean }>("/print", {
-    lines: receiptLines(sale, pharmacyName, regNo, width),
+    lines: receiptLines(sale, shop, width),
     cut: true,
     open_drawer: sale.payment_method === "cash",
   }, 15000);

@@ -28,7 +28,15 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         "days": "VARCHAR(7) DEFAULT ''",
     },
     # Which tenants are demonstrations rather than pharmacies.
-    "pharmacies": {"is_demo": "BOOLEAN DEFAULT 0"},
+    "pharmacies": {
+        "is_demo": "BOOLEAN DEFAULT 0",
+        # WHAT MAKES A SLIP A TAX INVOICE. Read off a real CareXpress till
+        # slip rather than a specification: it prints the shop's VAT number
+        # under the address and the customer's TIN under that. Ours printed
+        # neither, and there was nowhere to put them.
+        "vat_number": "VARCHAR(30) DEFAULT ''",
+        "tin": "VARCHAR(30) DEFAULT ''",
+    },
     # A branch head office can stop dead, and where it sits on a map.
     "branches": {
         "frozen": "BOOLEAN DEFAULT 0",
@@ -261,6 +269,12 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         # forwarded message usually reaches somebody who already knows.
         "portal_code": "VARCHAR(8) DEFAULT ''",
         "portal_code_set_at": "DATETIME",
+        # The customer's side of a tax invoice. Blank for almost every walk-in,
+        # and the reason it exists is the one that is not: a business buying
+        # from a pharmacy claims the VAT back and cannot without its own number
+        # on the invoice, so the shop is asked for a re-issue it cannot produce.
+        "tin": "VARCHAR(30) DEFAULT ''",
+        "vat_number": "VARCHAR(30) DEFAULT ''",
         # Hashed, from here on. `_hash_the_portal_codes` moves the plaintext
         # ones across; nothing writes `portal_code` any more.
         "portal_pin_hash": "VARCHAR(255) DEFAULT ''",

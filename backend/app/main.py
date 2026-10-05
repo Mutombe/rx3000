@@ -13,6 +13,7 @@ from .middleware_freeze import BranchFreezeMiddleware
 from fastapi.responses import JSONResponse
 
 from . import schedule_policy
+from .services import pharmacy_identity
 from .audit import AuditMiddleware
 from .config import settings
 from sqlalchemy.orm import Session
@@ -351,7 +352,7 @@ def nav_counts_endpoint(db: Session = Depends(get_db),
 
 
 @app.get("/api/jurisdiction")
-def jurisdiction():
+def jurisdiction(db: Session = Depends(get_db)):
     """The regulatory pack this installation runs under.
 
     The front end reads this for currency, locale and statute wording instead of
@@ -389,6 +390,34 @@ def jurisdiction():
         "fiscalisation": j.fiscalisation,
         "verified": j.verified,
         "caveat": j.caveat,
-        "pharmacy_name": settings.PHARMACY_NAME,
-        "pharmacy_reg_no": settings.PHARMACY_REG_NO,
+        # WHOSE PHARMACY THIS IS, FROM THE PHARMACY'S OWN RECORD.
+        #
+        # These two were read straight off the environment, which is right for
+        # a desktop install serving one shop and wrong for a hosted server
+        # holding several: every receipt printed the name in the server's env
+        # file. `pharmacy_identity` was written to fix exactly that and this
+        # endpoint — the one the till asks before printing — never used it.
+        #
+        # The rest is what a tax invoice has to carry, read off a real slip:
+        # the registered company under the trading name, the address and the
+        # town, the telephone number, and the VAT and taxpayer numbers.
+        **_whose_pharmacy(db),
+    }
+
+
+def _whose_pharmacy(db: Session) -> dict:
+    """The letterhead, or the environment's if there is no record to read."""
+    try:
+        me = pharmacy_identity.of(db)
+    except Exception:  # noqa: BLE001 - an unauthenticated caller has no tenant
+        me = {}
+    return {
+        "pharmacy_name": me.get("name") or settings.PHARMACY_NAME,
+        "pharmacy_reg_no": me.get("reg_no") or settings.PHARMACY_REG_NO,
+        "pharmacy_registered_name": me.get("registered_name", ""),
+        "pharmacy_address": me.get("address") or settings.PHARMACY_ADDRESS,
+        "pharmacy_city": me.get("city", ""),
+        "pharmacy_phone": me.get("phone") or settings.PHARMACY_PHONE,
+        "pharmacy_vat_no": me.get("vat_number", ""),
+        "pharmacy_tin": me.get("tin", ""),
     }

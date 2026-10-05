@@ -4,6 +4,7 @@
  *  is a question, not an answer, and the only useful next step is the sales
  *  that went through that till while it was open.
  */
+import { howItWasPaid } from "../howPaid";
 import { useEffect, useState } from "react";
 import { api, errorText, fmtDateTime, money , sentence} from "../api";
 import { EntityLink } from "../components/Filters";
@@ -159,7 +160,7 @@ export default function ShiftDetail() {
                     <td>
                       <EntityLink kind="patient" id={s.patient.id}><Person name={s.patient.name} /></EntityLink>
                     </td>
-                    <td>{s.payment_method}</td>
+                    <td>{howItWasPaid(s)}</td>
                     <td className="num">{money(s.total)}</td>
                   </tr>
                 ))}

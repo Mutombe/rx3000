@@ -1,3 +1,4 @@
+import { howItWasPaid } from "../howPaid";
 import { useEffect, useRef, useState } from "react";
 import { useScheduleCodes } from "../schedules";
 import { useToast } from "../components/Toast";
@@ -1152,24 +1153,24 @@ export default function POS() {
     // off, paused. The sale is already settled either way, so this is a
     // warning and the dialog still follows.
     if (roll.goesStraightToPrinter("receipt")) {
-      roll.printReceiptDirect(paid, pharmacy.name, pharmacy.regNo)
+      roll.printReceiptDirect(paid, pharmacy)
         .catch((e) => {
           toast.warn(errorText(e, "The receipt printer did not take it. "
                                 + "Opening the print dialogue instead."));
-          printReceipt(paid, pharmacy.name, pharmacy.regNo);
+          printReceipt(paid, pharmacy);
         });
       return;
     }
     if (agent?.printer.ready) {
-      deviceAgent.printReceiptOnAgent(paid, pharmacy.name, pharmacy.regNo)
+      deviceAgent.printReceiptOnAgent(paid, pharmacy)
         .catch((e) => {
           toast.warn(errorText(e, "The receipt roll did not answer. "
                                 + "Opening the print dialogue instead."));
-          printReceipt(paid, pharmacy.name, pharmacy.regNo);
+          printReceipt(paid, pharmacy);
         });
       return;
     }
-    printReceipt(paid, pharmacy.name, pharmacy.regNo);
+    printReceipt(paid, pharmacy);
   }
 
   /* Ticks, the bar and the export. The rows passed are the ones ON
@@ -1397,8 +1398,12 @@ export default function POS() {
                   </td>
                   <td className="muted">{fmtDateTime(h.created_at)}</td>
                   {/* How it was settled, which is the question asked when the
-                      drawer does not balance. */}
-                  <td>{h.payment_method || "none"}</td>
+                      drawer does not balance — so it names what the CUSTOMER
+                      handed over, never "split". The scheme's share is a fact
+                      already stated with the scheme's own name beside it; the
+                      word "split" on top of that hid the only thing this
+                      column is for. See howPaid.ts. */}
+                  <td>{howItWasPaid(h)}</td>
                   <td className="num"><b>{money(h.total)}</b></td>
                 </RowLink>
               ))}
@@ -1920,7 +1925,7 @@ export default function POS() {
               </div>
             )}
             <div style={{ marginTop: 10, display: "flex", gap: 8 }}>
-              <button className="small" onClick={() => printReceipt(receipt, pharmacy.name, pharmacy.regNo)}><Printer size={14} /> Print receipt</button>
+              <button className="small" onClick={() => printReceipt(receipt, pharmacy)}><Printer size={14} /> Print receipt</button>
               <button className="secondary small" onClick={() => setReceipt(null)}>Dismiss</button>
             </div>
           </div>

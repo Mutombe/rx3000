@@ -561,6 +561,12 @@ class Patient(Base, TenantMixin):
     #: database can take the column before its existing patients are numbered;
     #: every new patient gets one at flush (patient_numbers.py).
     profile_number = Column(String(20), nullable=True, index=True)
+    #: The customer's side of a tax invoice. Blank for almost every walk-in,
+    #: and the reason it exists is the one that is not: a business buying from
+    #: a pharmacy claims the VAT back and cannot without its own number on the
+    #: invoice, so the pharmacy is asked for a re-issue it cannot produce.
+    tin = Column(String(30), default="")
+    vat_number = Column(String(30), default="")
     #: Registered although they matched this patient, by somebody who said they
     #: were a different person. Kept so a merge review starts from a list.
     possible_duplicate_of_id = Column(Integer, nullable=True, index=True)
@@ -1377,6 +1383,18 @@ class Claim(Base, TenantMixin):
     patient = relationship("Patient")
     medical_aid = relationship("MedicalAid")
     batch = relationship("ClaimBatch", back_populates="claims")
+
+    @property
+    def scheme_name(self) -> str:
+        """Who paid, in the words on the member's card.
+
+        Derived rather than stored, the same way `Sale.rx_number` is: the
+        relationship has always been here and only the claim number was ever
+        sent out, so a receipt could say a scheme paid $12.40 without saying
+        which scheme — which is not a document anybody can argue a rejection
+        from, and the number means nothing to the person holding the slip.
+        """
+        return (self.medical_aid.name if self.medical_aid else "") or ""
 
 
 class StockMovement(Base, TenantMixin):
@@ -3511,6 +3529,12 @@ class Pharmacy(Base):
     trading_name = Column(String(160), default="")
     # The regulator's number for the business. Branches carry their own too.
     registration_no = Column(String(60), default="")
+    #: What a tax invoice has to carry. Read off a real till slip: it prints
+    #: the shop's VAT number under the address, above the customer's own.
+    vat_number = Column(String(30), default="")
+    #: The ZIMRA taxpayer number. Separate from the VAT number on purpose —
+    #: a shop can be registered for one and not the other.
+    tin = Column(String(30), default="")
     phone = Column(String(30), default="")
     email = Column(String(160), default="")
     address = Column(Text, default="")

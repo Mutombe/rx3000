@@ -981,6 +981,11 @@ class ClaimOut(ORM):
     patient_liable: float
     status: str
     response_message: str
+    #: WHO PAID. A receipt that says a scheme paid $12.40 and does not say
+    #: which scheme is not a document anybody can argue a rejection from, and
+    #: the claim number alone means nothing to the person holding the slip.
+    #: The relationship is already on the model; only the number was sent.
+    scheme_name: str = ""
 
 
 class SaleOut(ORM):
