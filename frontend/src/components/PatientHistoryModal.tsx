@@ -17,7 +17,9 @@ import { useEffect, useState } from "react";
 import { api, fmtDate } from "../api";
 import type { Patient, Prescription } from "../types";
 import Th from "./Th";
-import { Check } from "@phosphor-icons/react";
+import RowLink from "./RowLink";
+import { EntityLink } from "./Filters";
+import { ArrowSquareOut, Check } from "@phosphor-icons/react";
 
 interface HistoryLine {
   id: number;
@@ -30,6 +32,15 @@ interface HistoryLine {
   is_repeat: boolean;
   rx_number: string;
   dispensed_by: string;
+  /** THE WAYS OUT OF THIS ROW.
+   *
+   *  The endpoint has sent both of these all along; this interface simply did
+   *  not declare them, so the table could show a medicine and a script number
+   *  and offer no way to reach either. A row that names three records and
+   *  links to none of them is a dead end on the screen a pharmacist opens to
+   *  answer "what has this person had before". */
+  product_id: number | null;
+  prescription_id: number | null;
 }
 
 type Tab = "dispensed" | "scripts";
@@ -38,14 +49,17 @@ type Tab = "dispensed" | "scripts";
  *  size before a single row has arrived. Widths follow what each column holds. */
 const SKELETON: Record<Tab, { head: string[]; num: number[]; widths: string[] }> = {
   dispensed: {
-    head: ["When", "Medicine", "Qty", "Directions", "Type", "Rx", "By"],
+    // The last column is the way out of the row. It is in the skeleton too:
+    // a table that grows a column when the rows land is a table that moves
+    // under the hand already reaching for it.
+    head: ["When", "Medicine", "Qty", "Directions", "Type", "Rx", "By", ""],
     num: [2],
-    widths: ["70%", "85%", "35%", "90%", "55%", "80%", "60%"],
+    widths: ["70%", "85%", "35%", "90%", "55%", "80%", "60%", "40%"],
   },
   scripts: {
-    head: ["Date", "Rx", "Prescriber", "Medicines", "Repeats", "Status"],
+    head: ["Date", "Rx", "Prescriber", "Medicines", "Repeats", "Status", ""],
     num: [4],
-    widths: ["70%", "80%", "75%", "90%", "40%", "50%"],
+    widths: ["70%", "80%", "75%", "90%", "40%", "50%", "40%"],
   },
 };
 
@@ -134,15 +148,25 @@ export default function PatientHistoryModal({ patient, onClose }: {
                     <tr>
                       <Th>When</Th><Th>Medicine</Th><Th className="num">Qty</Th>
                       <Th>Directions</Th><Th>Type</Th><Th>Rx</Th><Th>By</Th>
+                      <Th className="pt-go-col"><span className="sr-only">Open</span></Th>
                     </tr>
                   </thead>
                   <tbody>
                     {lines.map((l) => {
                       const med = `${l.product} ${l.strength || ""}`.trim();
                       return (
-                        <tr key={l.id}>
+                        <RowLink key={l.id} to={`/dispensings/${l.id}`}>
                           <td className="nowrap">{fmtDate(l.date)}</td>
-                          <td className="pt-clip" title={med}><b>{med}</b></td>
+                          {/* The medicine is a door, in the colour a medicine
+                              always wears. Somebody reading this table is as
+                              often asking "what IS that" as "when did they
+                              have it", and the answer was one click away the
+                              whole time with nothing to click. */}
+                          <td className="pt-clip" title={med}>
+                            <EntityLink kind="product" id={l.product_id}>
+                              <b>{med}</b>
+                            </EntityLink>
+                          </td>
                           <td className="num">{l.quantity}</td>
                           <td className="pt-clip" title={l.dosage}>{l.dosage || <span className="muted">None</span>}</td>
                           <td>
@@ -150,9 +174,21 @@ export default function PatientHistoryModal({ patient, onClose }: {
                               {l.is_repeat ? "Repeat" : "New"}
                             </span>
                           </td>
-                          <td className="mono nowrap">{l.rx_number || "none"}</td>
+                          <td className="mono nowrap">
+                            {l.rx_number
+                              ? <EntityLink kind="prescription" id={l.prescription_id}>
+                                  {l.rx_number}
+                                </EntityLink>
+                              : <span className="muted">none</span>}
+                          </td>
                           <td className="pt-clip" title={l.dispensed_by}>{l.dispensed_by || "none"}</td>
-                        </tr>
+                          <td className="pt-go-col">
+                            <EntityLink kind="dispensing" id={l.id}>
+                              <ArrowSquareOut size={14} weight="bold" />
+                              <span className="sr-only">Open this dispensing</span>
+                            </EntityLink>
+                          </td>
+                        </RowLink>
                       );
                     })}
                   </tbody>
@@ -167,6 +203,7 @@ export default function PatientHistoryModal({ patient, onClose }: {
                     <tr>
                       <Th>Date</Th><Th>Rx</Th><Th>Prescriber</Th>
                       <Th>Medicines</Th><Th className="num">Repeats</Th><Th>Status</Th>
+                      <Th className="pt-go-col"><span className="sr-only">Open</span></Th>
                     </tr>
                   </thead>
                   <tbody>
@@ -177,11 +214,22 @@ export default function PatientHistoryModal({ patient, onClose }: {
                       const used = (rx.items ?? []).reduce((n: number, i: any) => n + (i.repeats_used || 0), 0);
                       const allowed = (rx.items ?? []).reduce((n: number, i: any) => n + (i.repeats_allowed || 0), 0);
                       return (
-                        <tr key={rx.id}>
+                        <RowLink key={rx.id} to={`/prescriptions/${rx.id}`}>
                           <td className="nowrap">{fmtDate((rx as any).date_prescribed)}</td>
-                          <td className="mono nowrap">{rx.rx_number || (rx as any).draft_ref || `#${rx.id}`}</td>
+                          <td className="mono nowrap">
+                            <EntityLink kind="prescription" id={rx.id}>
+                              {rx.rx_number || (rx as any).draft_ref || `#${rx.id}`}
+                            </EntityLink>
+                          </td>
+                          {/* The prescriber is a record too, and the question
+                              after "who wrote this" is almost always "what
+                              else have they written". */}
                           <td className="pt-clip" title={(rx as any).doctor?.name ?? ""}>
-                            {(rx as any).doctor?.name ?? <span className="muted">None</span>}
+                            {(rx as any).doctor
+                              ? <EntityLink kind="prescriber" id={(rx as any).doctor.id}>
+                                  {(rx as any).doctor.name}
+                                </EntityLink>
+                              : <span className="muted">None</span>}
                           </td>
                           <td className="pt-clip" title={meds}>{meds || <span className="muted">None</span>}</td>
                           <td className="num">{allowed ? `${used}/${allowed}` : "none"}</td>
@@ -190,7 +238,13 @@ export default function PatientHistoryModal({ patient, onClose }: {
                               {(rx as any).status}
                             </span>
                           </td>
-                        </tr>
+                          <td className="pt-go-col">
+                            <EntityLink kind="prescription" id={rx.id}>
+                              <ArrowSquareOut size={14} weight="bold" />
+                              <span className="sr-only">Open this script</span>
+                            </EntityLink>
+                          </td>
+                        </RowLink>
                       );
                     })}
                   </tbody>

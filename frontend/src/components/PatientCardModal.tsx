@@ -4,29 +4,41 @@
  *  the right what the counter has to act on — their cover, what they are
  *  allergic to, what they live with, and who to speak to when it is not them.
  *
- *  DOUBLE-CLICK A VALUE AND TYPE OVER IT.
+ *  DOUBLE-CLICK A VALUE AND CHANGE IT. ANY VALUE.
  *
- *  A phone number or a member number is learned at the counter, mid-script,
- *  and asked for by the person standing there. Opening a form to change one
- *  field is more ceremony than the fact deserves, so the facts are the fields:
- *  double-click, type, Enter. The same gesture the script table already uses
- *  for a quantity or an amount, for the same reason.
+ *  A phone number, a member number, a scheme, a new allergy — all of them are
+ *  learned at the counter, mid-script, from the person standing there.
+ *  Opening a form to change one fact is more ceremony than the fact deserves,
+ *  so the facts are the fields: double-click, change it, Enter.
  *
- *  Not everything. A scheme is a list, allergies are a vocabulary, and a
- *  birthday is a date — those open the full form, which knows how to ask. The
- *  rule is that a value a person would simply TYPE is typed here, and anything
- *  needing a control to choose from is not pretended otherwise.
+ *  THIS USED TO STOP AT THINGS A PERSON COULD TYPE. The note here said a
+ *  scheme is a list, allergies are a vocabulary, and those "open the full
+ *  form, which knows how to ask". That was the wrong line to draw. It is an
+ *  argument about what the SCREEN finds convenient — a text input is easy, a
+ *  searchable list is work — dressed up as an argument about the data. The
+ *  person at the counter does not care which of their facts happens to be
+ *  backed by a lookup table; they were told something about the patient and
+ *  they want it recorded before the next question.
  *
- *  Two are never editable and say so by not offering: the profile number is
- *  issued by the register and the loyalty points are earned.
+ *  So the control follows the fact instead of the fact following the control:
+ *
+ *    a phone number        an input
+ *    a scheme              a searchable list of the schemes this pharmacy bills
+ *    allergies, conditions a vocabulary that can be added to, in place
+ *
+ *  All three are the same gesture and all three save the same way. The two
+ *  that are genuinely not editable say so by not offering: the profile number
+ *  is issued by the register and the loyalty points are earned.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowSquareOut, Check, PencilSimpleLine, Warning } from "@phosphor-icons/react";
 import { api, errorText, fmtDate } from "../api";
 import { draftOf, payloadOf } from "./PatientForm";
+import Select from "./Select";
+import TermSelect from "./TermSelect";
 import { useToast } from "./Toast";
-import type { Patient } from "../types";
+import type { MedicalAid, Patient } from "../types";
 
 function ageFrom(dob: string | null): number | null {
   if (!dob) return null;
@@ -74,12 +86,32 @@ export default function PatientCardModal({ patient, onClose, onEdit, onSaved }: 
 }) {
   const navigate = useNavigate();
   const toast = useToast();
-  /** Which field is being typed over, and what has been typed. */
+  /** Which field is being changed, and what has been typed into it. */
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
+  /** The schemes this pharmacy bills, fetched the first time one is asked for.
+   *
+   *  Not on open: most times this modal is opened nobody touches the cover,
+   *  and a dispensary that fetches a list on every patient glance is a
+   *  dispensary that feels slow for a list almost nobody reads. */
+  const [schemes, setSchemes] = useState<MedicalAid[] | null>(null);
+  useEffect(() => {
+    if (editing !== "medical_aid_id" || schemes) return;
+    let live = true;
+    api.get<MedicalAid[]>("/api/medical-aids")
+      .then((all) => { if (live) setSchemes(all); })
+      .catch(() => {
+        if (!live) return;
+        // An empty list would read as "this pharmacy bills nobody", which is a
+        // different and wrong answer. Say what happened and close the editor.
+        toast.error("The schemes could not be loaded. Nothing was changed.");
+        setEditing(null);
+      });
+    return () => { live = false; };
+  }, [editing, schemes, toast]);
 
-  /** Keep what was typed into one field.
+  /** Keep one changed fact.
    *
    *  Sends the WHOLE record, because `PUT /api/patients/{id}` replaces rather
    *  than patches: anything left out of the body is cleared on the patient. So
@@ -89,17 +121,14 @@ export default function PatientCardModal({ patient, onClose, onEdit, onSaved }: 
    *  An empty value is allowed and means the field is now blank. Somebody
    *  deleting a wrong phone number is doing it on purpose.
    */
-  async function keep(field: string) {
-    const typed = draft.trim();
+  async function save(field: string, value: unknown, said: string) {
     setEditing(null);
-    const was = String((patient as unknown as Record<string, unknown>)[field] ?? "");
-    if (typed === was) return;
     setSaving(true);
     try {
       const saved = await api.put<Patient>(`/api/patients/${patient.id}`,
-        { ...payloadOf(draftOf(patient)), [field]: typed });
+        { ...payloadOf(draftOf(patient)), [field]: value });
       onSaved?.(saved);
-      toast.ok(`${TYPEABLE[field]?.label ?? "That"} saved.`);
+      toast.ok(`${said} saved.`);
     } catch (e) {
       // Said, and the old value stays on screen, because a value that silently
       // did not save is one somebody will swear they changed.
@@ -107,6 +136,15 @@ export default function PatientCardModal({ patient, onClose, onEdit, onSaved }: 
     } finally {
       setSaving(false);
     }
+  }
+
+  /** Keep what was typed into a text field, when it actually changed. */
+  async function keep(field: string) {
+    const typed = draft.trim();
+    setEditing(null);
+    const was = String((patient as unknown as Record<string, unknown>)[field] ?? "");
+    if (typed === was) return;
+    await save(field, typed, TYPEABLE[field]?.label ?? "That");
   }
 
   /** A value that can be typed over, or the plain value where it cannot. */
@@ -135,6 +173,94 @@ export default function PatientCardModal({ patient, onClose, onEdit, onSaved }: 
             }}>
         {shown}
       </span>
+    );
+  }
+
+  /** The scheme: a searchable list of the ones this pharmacy actually bills.
+   *
+   *  Private is an option rather than a separate control, because "no scheme"
+   *  is an answer to the same question and making it a different gesture is
+   *  how a patient ends up on the wrong cover.
+   */
+  function coverCell() {
+    const now = patient.medical_aid ? patient.medical_aid.name : "Private";
+    if (editing === "medical_aid_id") {
+      if (!schemes) return <span className="muted">Loading the schemes…</span>;
+      return (
+        <Select
+          value={patient.medical_aid ? String(patient.medical_aid.id) : ""}
+          ariaLabel="Medical aid"
+          searchable
+          options={[
+            { value: "", label: "Private", hint: "Pays for themselves" },
+            ...schemes.map((s) => ({
+              value: String(s.id),
+              label: s.name,
+              hint: s.scheme_code || undefined,
+            })),
+          ]}
+          onChange={(v) => {
+            const was = patient.medical_aid ? String(patient.medical_aid.id) : "";
+            if (v === was) return setEditing(null);
+            void save("medical_aid_id", v === "" ? null : Number(v),
+                      v === "" ? "Private patient" : "Medical aid");
+          }} />
+      );
+    }
+    return (
+      <span className="pt-typeable" title="Double-click to change the medical aid"
+            onDoubleClick={() => setEditing("medical_aid_id")}>
+        {now}
+      </span>
+    );
+  }
+
+  /** Allergies and conditions: the vocabulary control the full form uses.
+   *
+   *  The same control, not a copy of it. Both fields are read by CODE as well
+   *  as by people — an allergy raises a blocking warning at dispensing by
+   *  matching against product names, and the worklist decides whose repeat is
+   *  urgent by matching conditions — so a free text box here would quietly
+   *  undo the reason TermSelect exists. "Penicilin" with one L is not a typo
+   *  somebody tidies later, it is a safety check that never fires.
+   */
+  function termsSection(
+    field: "allergies" | "chronic_conditions",
+    kind: string, title: string, said: string,
+    chips: string[], chipClass: string, icon?: React.ReactNode,
+  ) {
+    const open = editing === field;
+    return (
+      <section className="ed-sec">
+        <h4>
+          {title}
+          {!open && (
+            <button type="button" className="pt-edit-chips"
+                    title={`Change the ${said.toLowerCase()}`}
+                    onClick={() => setEditing(field)}>
+              <PencilSimpleLine size={12} />
+            </button>
+          )}
+        </h4>
+        {open ? (
+          <TermSelect
+            kind={kind}
+            value={(patient[field] as string) || ""}
+            emptyLabel={`No ${said.toLowerCase()} recorded`}
+            onChange={(v) => void save(field, v, said)} />
+        ) : chips.length ? (
+          <div className="pt-chips" onDoubleClick={() => setEditing(field)}
+               title={`Double-click to change the ${said.toLowerCase()}`}>
+            {chips.map((c) => (
+              <span key={c} className={chipClass}>{icon}{icon ? " " : ""}{c}</span>
+            ))}
+          </div>
+        ) : (
+          <p className="chk-coverage pt-typeable"
+             title={`Double-click to record ${said.toLowerCase()}`}
+             onDoubleClick={() => setEditing(field)}>None recorded.</p>
+        )}
+      </section>
     );
   }
   const name = `${patient.first_name} ${patient.last_name}`;
@@ -187,31 +313,17 @@ export default function PatientCardModal({ patient, onClose, onEdit, onSaved }: 
             <section className="ed-sec">
               <h4>Cover</h4>
               <dl className="ed-facts pt-facts">
-                <dt>Medical aid</dt><dd>{patient.medical_aid ? patient.medical_aid.name : "Private"}</dd>
+                <dt>Medical aid</dt><dd>{coverCell()}</dd>
                 <dt>Member no.</dt><dd className="mono">{cell("medical_aid_number", patient.medical_aid_number || absent("Not on file"))}</dd>
                 <dt>Dependant</dt><dd>{cell("dependent_code", patient.dependent_code || absent("Not set"))}</dd>
               </dl>
             </section>
-            <section className="ed-sec">
-              <h4>Allergies</h4>
-              {allergies.length ? (
-                <div className="pt-chips">
-                  {allergies.map((a) => (
-                    <span key={a} className="ctx-chip is-allergy">
-                      <Warning size={12} weight="fill" /> {a}
-                    </span>
-                  ))}
-                </div>
-              ) : <p className="chk-coverage">None recorded.</p>}
-            </section>
-            <section className="ed-sec">
-              <h4>Chronic conditions</h4>
-              {conditions.length ? (
-                <div className="pt-chips">
-                  {conditions.map((c) => <span key={c} className="ctx-chip">{c}</span>)}
-                </div>
-              ) : <p className="chk-coverage">None recorded.</p>}
-            </section>
+            {termsSection("allergies", "allergy", "Allergies", "Allergies",
+                          allergies, "ctx-chip is-allergy",
+                          <Warning size={12} weight="fill" />)}
+            {termsSection("chronic_conditions", "condition",
+                          "Chronic conditions", "Chronic conditions",
+                          conditions, "ctx-chip")}
             {patient.caregiver_name && (
               <section className="ed-sec">
                 <h4>Caregiver</h4>

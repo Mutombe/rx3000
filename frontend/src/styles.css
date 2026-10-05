@@ -511,7 +511,29 @@ a:hover { opacity: 0.75; }
   filter: drop-shadow(0 3px 8px rgba(59, 62, 86, 0.22));
 }
 .brand small { display: block; font-size: var(--t-xs); font-weight: 500; color: var(--ink-soft); letter-spacing: 2px; }
-.nav { flex: 1; padding: var(--s2) var(--s3) var(--s6); overflow-y: auto; }
+/* WHY EVERY `overflow-y` IN THIS FILE ALSO SAYS `overflow-x`.
+ *
+ * CSS promotes `visible` to `auto` on the other axis the moment one axis is
+ * not visible. So `overflow-y: auto` on its own does not mean "scrolls
+ * vertically" — it means "scrolls vertically, AND horizontally the instant
+ * anything inside is one pixel too wide". Fifty-two rules in this stylesheet
+ * said that without meaning it.
+ *
+ * It was found in the patient card: `.pt-card > .pt-card-grid` set
+ * `overflow-y: auto`, the content came out three pixels over, and the dialog
+ * grew a horizontal scrollbar across the bottom for three pixels of nothing.
+ *
+ * `clip` rather than `hidden` on purpose: `hidden` still makes a scroll
+ * container, so the content can be scrolled by script and by a focus ring
+ * moving into it — it hides the bar and keeps the drift. `clip` does neither.
+ *
+ * A panel that genuinely needs to scroll sideways — a wide table in a fixed
+ * box — writes `overflow-x: auto` itself, and then it is a decision somebody
+ * made rather than one CSS made for them. qa/a-modal-never-scrolls-sideways
+ * holds the line.
+ */
+
+.nav { flex: 1; padding: var(--s2) var(--s3) var(--s6); overflow-y: auto; overflow-x: clip; }
 .nav-section {
   font-size: var(--t-xs); text-transform: uppercase; letter-spacing: 0.09em;
   padding: var(--s5) var(--s3) var(--s2); color: var(--ink-faint); font-weight: 600;
@@ -1659,7 +1681,7 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
   background: var(--surface);
   border: 1px solid var(--line-soft);
   border-radius: var(--radius-sm); padding: 16px 16px;
-  font-size: var(--t-base); max-height: 480px; overflow-y: auto;
+  font-size: var(--t-base); max-height: 480px; overflow-y: auto; overflow-x: clip;
   position: relative;
 }
 .ai-box::before {
@@ -1836,7 +1858,7 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
 /* ---------- CRM kanban ---------- */
 .kanban {
   display: grid; grid-template-columns: repeat(6, minmax(190px, 1fr));
-  gap: 12px; align-items: start; overflow-x: auto; padding-bottom: 8px;
+  gap: 12px; align-items: start; overflow-x: auto; overflow-y: hidden; padding-bottom: 8px;
 }
 @media (max-width: 1250px) { .kanban { grid-template-columns: repeat(3, minmax(190px, 1fr)); } }
 @media (max-width: 720px) { .kanban { grid-template-columns: 1fr; } }
@@ -1892,7 +1914,7 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
   font-variant-numeric: tabular-nums;
 }
 
-.path { display: flex; gap: 2px; margin: 12px 0; overflow-x: auto; padding-bottom: 2px; }
+.path { display: flex; gap: 2px; margin: 12px 0; overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; }
 .path-step {
   flex: 1; min-width: 92px; position: relative;
   background: var(--surface); color: var(--ink-soft);
@@ -2086,7 +2108,7 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
 .board-card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: var(--t-base); }
 .board-card-foot { display: flex; justify-content: space-between; margin-top: 6px; font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
 
-.console-detail { padding: 16px; position: sticky; top: 16px; max-height: calc(100vh - 36px); overflow-y: auto; }
+.console-detail { padding: 16px; position: sticky; top: 16px; max-height: calc(100vh - 36px); overflow-y: auto; overflow-x: clip; }
 .detail-head { display: flex; align-items: center; gap: 12px; }
 .detail-head h3 { font-size: var(--t-lg); }
 .detail-head .muted { font-size: var(--t-sm); }
@@ -2202,7 +2224,7 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
 .filter-range { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-sm); }
 .filter-range input { max-width: 150px; }
 
-.dt-scroll { overflow-x: auto; }
+.dt-scroll { overflow-x: auto; overflow-y: hidden; }
 .dt { width: 100%; border-collapse: collapse; }
 .dt th {
   position: sticky; top: 0; z-index: 1;
@@ -2426,7 +2448,7 @@ td.actions > * + * { margin-left: var(--s2); }
 @keyframes sel-in { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } }
 .sel-search { padding: var(--s2); border-bottom: 1px solid var(--line); }
 .sel-search input { height: var(--control-sm); font-size: var(--t-sm); }
-.sel-list { max-height: 264px; overflow-y: auto; padding: var(--s1); }
+.sel-list { max-height: 264px; overflow-y: auto; overflow-x: clip; padding: var(--s1); }
 .sel-group {
   font-size: var(--t-xs); text-transform: uppercase; letter-spacing: 0.06em;
   color: var(--ink-faint); font-weight: 600; padding: var(--s3) var(--s3) var(--s1);
@@ -2521,7 +2543,7 @@ select:disabled { background-color: var(--surface-sunk); opacity: 0.6; }
   position: absolute; z-index: 350; top: calc(100% + 4px); left: 0; right: 0;
   background: var(--surface); border: 1px solid var(--line-strong);
   border-radius: var(--r-md); box-shadow: var(--e3);
-  max-height: 244px; overflow-y: auto; padding: var(--s1);
+  max-height: 244px; overflow-y: auto; overflow-x: clip; padding: var(--s1);
 }
 .dx-option {
   display: flex; gap: var(--s3); align-items: baseline;
@@ -3218,7 +3240,7 @@ input:disabled, select:disabled, textarea:disabled {
 
   /* Wide tables scroll inside themselves. A body that scrolls sideways is the
      single most common way a page feels broken on a phone. */
-  .dt { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .dt { display: block; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; }
   .dt thead th { white-space: nowrap; }
 
   .page-head { flex-direction: column; align-items: flex-start; gap: var(--s3); }
@@ -3279,7 +3301,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
   .main {
     height: 100vh;
     min-height: 0;
-    overflow-y: auto;
+    overflow-y: auto; overflow-x: clip;
     overscroll-behavior: contain;
   }
 
@@ -3375,7 +3397,7 @@ img { -webkit-user-drag: none; user-select: none; }
   top: var(--s5);
   /* Capped so the glance column can never define the page height. */
   max-height: calc(100vh - var(--s12));
-  overflow-y: auto;
+  overflow-y: auto; overflow-x: clip;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
 }
@@ -3647,7 +3669,7 @@ img { -webkit-user-drag: none; user-select: none; }
 /* The running basket, under the lens. This is the whole point of keeping the
    camera open: what has been captured is checkable without looking away. */
 .scan-feed {
-  flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain;
+  flex: 1 1 auto; overflow-y: auto; overflow-x: clip; overscroll-behavior: contain;
   background: var(--surface); color: var(--ink);
   border-top-left-radius: var(--r-2xl); border-top-right-radius: var(--r-2xl);
   margin-top: calc(var(--s4) * -1); position: relative; z-index: 1;
@@ -3747,7 +3769,7 @@ img { -webkit-user-drag: none; user-select: none; }
 .age-stat-hint { display: block; font-size: var(--t-sm); color: var(--ink-soft); }
 
 /* Wide on a phone: scrolls inside itself rather than pushing the page sideways. */
-.age-scroll { overflow-x: auto; overscroll-behavior-x: contain; }
+.age-scroll { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
 .age-table { width: 100%; border-collapse: collapse; min-width: 640px; }
 .age-table th, .age-table td {
   padding: 6px var(--s3); border-bottom: 1px solid var(--line-soft);
@@ -3824,7 +3846,7 @@ img { -webkit-user-drag: none; user-select: none; }
   color: var(--ink-soft);
 }
 /* Wide reports scroll inside themselves rather than pushing the page sideways. */
-.rr-scroll { overflow-x: auto; overscroll-behavior-x: contain; }
+.rr-scroll { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
 .rr-table { width: 100%; border-collapse: collapse; }
 .rr-table th, .rr-table td {
   padding: 6px var(--s3); border-bottom: 1px solid var(--line-soft);
@@ -3892,7 +3914,7 @@ img { -webkit-user-drag: none; user-select: none; }
   display: flex; justify-content: flex-end; gap: var(--s2);
   margin-top: var(--s5); flex-wrap: wrap;
 }
-.cu-scroll { overflow-x: auto; overscroll-behavior-x: contain; }
+.cu-scroll { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
 /* Till and run, quoted back to whoever asks about this cash-up. */
 .cu-run {
   font-size: var(--t-sm); color: var(--ink-soft);
@@ -3901,7 +3923,7 @@ img { -webkit-user-drag: none; user-select: none; }
 }
 /* A run can be hundreds of documents; it scrolls inside its own box rather than
    pushing the variance and the Done button off the screen. */
-.cu-run-list { max-height: 44vh; overflow-y: auto; margin-top: var(--s3); }
+.cu-run-list { max-height: 44vh; overflow-y: auto; overflow-x: clip; margin-top: var(--s3); }
 /* "Till 7 · run 1" is one fact. Wrapped, it left the separator dangling at the
    start of the second line. */
 .sh-run { white-space: nowrap; }
@@ -3995,7 +4017,7 @@ img { -webkit-user-drag: none; user-select: none; }
 .md pre {
   background: var(--surface-sunk); border: 1px solid var(--line);
   border-radius: var(--r-sm); padding: var(--s3);
-  overflow-x: auto; overscroll-behavior-x: contain; margin: 0 0 var(--s3);
+  overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; margin: 0 0 var(--s3);
 }
 .md pre code { background: none; padding: 0; font-size: var(--t-base); }
 .md blockquote {
@@ -4006,7 +4028,7 @@ img { -webkit-user-drag: none; user-select: none; }
 .md hr { border: 0; border-top: 1px solid var(--line); margin: var(--s4) 0; }
 /* A table from a model can be wider than the column it lands in, so it scrolls
    inside itself rather than stretching the card that holds it. */
-.md-table-wrap { overflow-x: auto; overscroll-behavior-x: contain; margin: 0 0 var(--s3); }
+.md-table-wrap { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; margin: 0 0 var(--s3); }
 .md table { border-collapse: collapse; width: 100%; font-size: var(--t-md); }
 .md th, .md td {
   border: 1px solid var(--line); padding: 6px var(--s3); text-align: left;
@@ -4061,7 +4083,7 @@ img { -webkit-user-drag: none; user-select: none; }
      the room available and the rail scrolls away with the page at the very
      bottom, which is the one moment somebody is looking for the next name. */
   max-height: calc(100vh - var(--topbar-h) - var(--s12));
-  overflow-y: auto;
+  overflow-y: auto; overflow-x: clip;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
 }
@@ -4209,7 +4231,7 @@ button.wl-stat:disabled:hover {
 .wl-tabs button.on { background: var(--accent-soft); color: var(--ink); border-color: var(--accent); }
 .wl-list {
   display: flex; flex-direction: column; gap: var(--s2);
-  overflow-y: auto; overscroll-behavior: contain;
+  overflow-y: auto; overflow-x: clip; overscroll-behavior: contain;
   /* The bar rides the panel's own edge, and the cards run the full width up to
      it.
      `scrollbar-gutter: stable` plus a right pad reserved a lane for it, which
@@ -4362,7 +4384,7 @@ button.wl-stat:disabled:hover {
 .lbl-modal { max-width: 40rem; }
 .lbl-preview {
   display: flex; flex-wrap: wrap; gap: 3mm;
-  max-height: 46vh; overflow-y: auto;
+  max-height: 46vh; overflow-y: auto; overflow-x: clip;
   padding: var(--s3); margin: var(--s3) 0;
   background: var(--surface-sunk); border: 1px solid var(--line);
   border-radius: var(--r-md);
@@ -4384,7 +4406,7 @@ button.wl-stat:disabled:hover {
   margin: 0 0 3mm; padding: 2mm 3mm;
   background: #fff; color: #111;
   font-family: "Courier New", monospace; font-size: var(--t-xs); line-height: 1.28;
-  white-space: pre; overflow-x: auto;
+  white-space: pre; overflow-x: auto; overflow-y: hidden;
   box-shadow: 0 0 0 1px rgba(0,0,0,0.25);
 }
 
@@ -4506,7 +4528,7 @@ button.wl-stat:disabled:hover {
 }
 .sig-book {
   position: absolute; z-index: 40; top: calc(100% + 4px); left: 0; right: 0;
-  max-height: 16rem; overflow-y: auto;
+  max-height: 16rem; overflow-y: auto; overflow-x: clip;
   display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
   gap: var(--s3); padding: var(--s3);
   background: var(--surface); border: 1px solid var(--line-strong);
@@ -4893,7 +4915,7 @@ table.reg-table   { min-width: 76rem; }
  * wrapper existed to prevent in the first place. */
 div:has(> .dt-wide),
 div:has(> .dt-wider),
-div:has(> .dt-widest) { overflow-x: auto; max-width: 100%; }
+div:has(> .dt-widest) { overflow-x: auto; overflow-y: hidden; max-width: 100%; }
 
 /* LEFT AS FLAT MINIMUMS, DELIBERATELY, AND HERE IS THE WORKING.
    Wrapping these in `min(_, 100%)` does stop the sideways scroll: every table
@@ -5306,7 +5328,7 @@ main td, main th {
 main td.wrap, main th.wrap, main td .wrap { white-space: normal; }
 
 /* The element that directly holds a table becomes that table's scroll box. */
-main :where(div, section, form):has(> table) { overflow-x: auto; }
+main :where(div, section, form):has(> table) { overflow-x: auto; overflow-y: hidden; }
 
 /* A status chip beside a value takes its own line, and does so without undoing
    the clip on the value next to it.
@@ -6324,7 +6346,7 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
   background: var(--surface-sunk); border: 1px solid var(--line);
   border-radius: var(--r-sm);
   font-size: var(--t-sm); color: var(--ink-soft); line-height: 1.55;
-  max-height: 40vh; overflow-y: auto;
+  max-height: 40vh; overflow-y: auto; overflow-x: clip;
 }
 @media (max-width: 860px) {
   /* The bar is tight on a phone; the icon still says there is something. */
@@ -6850,7 +6872,7 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
 /* Room for a long answer without the card growing past the fold, and the scroll
    belongs to this block rather than to the page. */
 .ai-block .ai-live {
-  max-height: 46vh; overflow-y: auto; overscroll-behavior: contain;
+  max-height: 46vh; overflow-y: auto; overflow-x: clip; overscroll-behavior: contain;
   margin: var(--s2) 0 0;
 }
 
@@ -7095,7 +7117,7 @@ table.dt.sub th { font-size: var(--t-xs); }
   z-index: 400;
   background: var(--surface); border: 1px solid var(--line-strong);
   border-radius: var(--r-md); box-shadow: var(--e3);
-  max-height: 280px; overflow-y: auto; padding: var(--s1);
+  max-height: 280px; overflow-y: auto; overflow-x: clip; padding: var(--s1);
   animation: sel-in 0.1s ease-out;
 }
 .term-option {
@@ -7955,7 +7977,7 @@ table.dt.sub th { font-size: var(--t-xs); }
    the page content below the fold. */
 @media (max-width: 640px) {
   .section-nav {
-    display: flex; flex-wrap: nowrap; overflow-x: auto;
+    display: flex; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden;
     max-width: 100%; -webkit-overflow-scrolling: touch;
   }
   .section-nav::-webkit-scrollbar { display: none; }
@@ -8122,7 +8144,7 @@ table.dt.sub th { font-size: var(--t-xs); }
   /* Tall enough that a short closed set is shown whole. A row cut across the
      middle of its own sentence reads as a rendering fault; a row cut cleanly
      below a full one reads as a list that continues. */
-  max-height: 58vh; overflow-y: auto;
+  max-height: 58vh; overflow-y: auto; overflow-x: clip;
   /* Room for the scrollbar, so a description does not sit under it, and a
      hairline that says the list continues rather than letting the last row
      dissolve into the action bar. */
@@ -8635,7 +8657,7 @@ table.dt.sub th { font-size: var(--t-xs); }
 /* The portal's own page, rendered inside the frame: it scrolls within the
    phone rather than stretching it, exactly as it does in a patient's hand. */
 .preview-phone {
-  overflow-y: auto; -webkit-overflow-scrolling: touch;
+  overflow-y: auto; overflow-x: clip; -webkit-overflow-scrolling: touch;
   /* No desktop scrollbar down the side of a phone: it is not what the patient
      sees, and it takes its width out of the page being previewed. */
   scrollbar-width: none;
@@ -8889,7 +8911,7 @@ table.dt.sub th { font-size: var(--t-xs); }
 }
 .sig-suggest ul {
   list-style: none; margin: 0; padding: 0;
-  max-height: 15rem; overflow-y: auto;
+  max-height: 15rem; overflow-y: auto; overflow-x: clip;
 }
 .sig-suggest li {
   display: grid; grid-template-columns: 5.5rem 1fr; gap: var(--s2);
@@ -9103,7 +9125,7 @@ table.dt.sub th { font-size: var(--t-xs); }
 
 /* ---- the list takes what is left, and scrolls inside itself ------------- */
 .disp-items {
-  flex: 1 1 auto; min-height: 6rem; overflow-y: auto;
+  flex: 1 1 auto; min-height: 6rem; overflow-y: auto; overflow-x: clip;
   border-bottom: 1px solid var(--line);
   padding: var(--s2) 0;
 }
@@ -9163,7 +9185,7 @@ table.dt.sub th { font-size: var(--t-xs); }
 .disp-dense .card.sec-items {
   flex: 1 1 auto;
   min-height: 8rem;
-  overflow-y: auto;
+  overflow-y: auto; overflow-x: clip;
   display: flex; flex-direction: column;
 }
 /* The search stays put while the lines scroll under it. Adding a fourth item
@@ -9301,7 +9323,7 @@ table.dt.sub th { font-size: var(--t-xs); }
    below, beside the band it competes with. */
 /* The worklist scrolls on its own rather than stretching the row it is in. */
 .disp-dense .disp-with-worklist > :not(:first-child) {
-  min-height: 0; overflow-y: auto;
+  min-height: 0; overflow-y: auto; overflow-x: clip;
 }
 /* THE QUEUE REACHES THE FLOOR.
    `.wl` sticks itself below the top bar and caps its own height against the
@@ -9360,7 +9382,7 @@ table.dt.sub th { font-size: var(--t-xs); }
 /* And the list gets a real floor, so it is always showing lines rather than a
    sliver of one. */
 .disp-dense .card.sec-items { min-height: 11rem; }
-.disp-dense .sec-go { overflow-y: auto; }
+.disp-dense .sec-go { overflow-y: auto; overflow-x: clip; }
 /* The row that actually dispenses sticks to the bottom of the band while the
    warnings above it scroll under it. Sticky rather than a separate pinned
    element, because `.disp-commit` already exists and already holds exactly the
@@ -9535,7 +9557,7 @@ table.dt.sub th { font-size: var(--t-xs); }
    looking and keeps the row count independent of which row is selected. */
 .disp-dense .card.sec-items { overflow: hidden; }
 .disp-dense .disp-grid {
-  flex: 1 1 auto; min-height: 5rem; overflow-y: auto;
+  flex: 1 1 auto; min-height: 5rem; overflow-y: auto; overflow-x: clip;
 }
 /* The column headings stay visible while the rows scroll under them. A grid
    whose headings scroll away is a grid of unlabelled numbers. */
@@ -9572,7 +9594,7 @@ table.dt.sub th { font-size: var(--t-xs); }
    the screen, and the shares are chosen so they and the item list's floor
    always add up to less than one screen. Before, they could total more than the
    window and the excess was silently clipped. */
-.disp-dense .sec-patient { max-height: 22vh; overflow-y: auto; }
+.disp-dense .sec-patient { max-height: 22vh; overflow-y: auto; overflow-x: clip; }
 /* And the grid keeps a real floor — three rows — that the bands above cannot
    take from it. */
 
@@ -9910,7 +9932,7 @@ table.dt.sub th { font-size: var(--t-xs); }
   --rule: color-mix(in srgb, var(--ink) 30%, transparent);
 }
 .disp-dense .disp-grid {
-  display: flex; flex-direction: column; overflow-y: auto;
+  display: flex; flex-direction: column; overflow-y: auto; overflow-x: clip;
   border: 1px solid var(--rule); border-radius: var(--r-sm);
   background: var(--surface);
 }
@@ -10847,7 +10869,7 @@ button.fin-ack { cursor: pointer; }
    clip them. */
 .cell-menu {
   position: fixed; z-index: 500; list-style: none; margin: 0; padding: 4px;
-  max-height: 18rem; overflow-y: auto;
+  max-height: 18rem; overflow-y: auto; overflow-x: clip;
   background: var(--surface); border: 1px solid var(--line-strong);
   border-radius: var(--r-md); box-shadow: var(--e2);
 }
@@ -11008,6 +11030,30 @@ button.fin-ack { cursor: pointer; }
 .pt-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .pt-table .nowrap { white-space: nowrap; }
 .pt-clip { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* THE WAY OUT OF A ROW.
+   Narrow, last, and the same width in both tables so the two tabs do not
+   shuffle their columns when you switch between them. The row itself is a
+   link; this is the visible one, because a row that only responds to being
+   clicked somewhere in its middle is a feature nobody finds. */
+.pt-go-col { width: 2.25rem; text-align: center; }
+.pt-go-col .entity-link { border-bottom: 0; display: inline-flex; padding: 2px; }
+.pt-table tbody tr { cursor: pointer; }
+
+/* The pencil beside a section that can be changed in place. Quiet until the
+   heading is under the pointer, because a row of pencils down a card is a card
+   about editing rather than a card about a patient. */
+.pt-edit-chips {
+  border: 0; background: none; padding: 2px; margin-left: var(--s2);
+  color: var(--ink-faint, var(--ink-soft)); cursor: pointer; line-height: 0;
+  opacity: 0; transition: opacity var(--m) var(--m-ease);
+}
+.ed-sec:hover > h4 > .pt-edit-chips,
+.pt-edit-chips:focus-visible { opacity: 1; }
+.pt-edit-chips:hover { color: var(--ink); }
+/* The chips say they can be changed by saying so on hover, not by wearing a
+   control each. */
+.pt-chips[title] { cursor: pointer; }
+
 .pt-empty { margin: 0; padding: var(--s5); text-align: center; color: var(--ink-soft); }
 .pt-card-grid {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -11025,9 +11071,19 @@ button.fin-ack { cursor: pointer; }
 /* The medical aid, as a lane field rather than a chip in a toolbar. It reads
    like the picked patient and prescriber beside it, and opens the standing. */
 .lane-aid-open {
-  background: none; border: 0; padding: 0; margin: 0;
+  background: none; border: 0; margin: 0;
   font: inherit; color: inherit; text-align: left;
   min-width: 0; cursor: pointer;
+  /* ROOM FOR THE MARK, WHICH IS NOT A FLEX ITEM.
+     The picked patient and prescriber boxes end in a BUTTON, which is a flex
+     sibling and takes its own width out of the row. This one ends in the
+     lane's mark, which is positioned absolutely at `right: 8px` — so it sits
+     ON the text rather than beside it, the ellipsis is measured against the
+     full width, and the member number ran up to within three pixels of the
+     shield. Measured: number ending at 313, icon starting at 316.
+     The same 32px the search inputs in this lane already reserve for the same
+     mark, so the number truncates where it should and the mark stands alone. */
+  padding: 0 32px 0 0;
 }
 .lane-aid-open:hover .cell-text { text-decoration: underline; }
 
@@ -11224,9 +11280,9 @@ button.fin-ack { cursor: pointer; }
   display: flex; flex-direction: column; min-height: 0;
 }
 .disp-finish .fin-panel.is-form {
-  flex: 0 1 auto; min-height: 0; max-height: none; overflow-y: auto;
+  flex: 0 1 auto; min-height: 0; max-height: none; overflow-y: auto; overflow-x: clip;
 }
-.disp-finish #finish-warnings .fin-list { max-height: 21rem; overflow-y: auto; }
+.disp-finish #finish-warnings .fin-list { max-height: 21rem; overflow-y: auto; overflow-x: clip; }
 
 /* The schedule's name can be long ("Prescription preparation - tenth schedule"),
    and in the compliance column it ran off the side of the dialog. It wraps under
@@ -11277,15 +11333,15 @@ button.fin-ack { cursor: pointer; }
 .pt-card { height: min(36rem, calc(100vh - 48px)); }
 
 /* What grows, scrolls inside. */
-.disp-finish > #finish-warnings { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.disp-finish > #finish-warnings { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: clip; }
 .disp-finish #finish-warnings .fin-list { max-height: none; overflow: visible; }
 .disp-finish > .fin-grid { flex: 1 1 auto; min-height: 0; }
-.disp-edit > .ed-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.disp-edit > .ed-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: clip; }
 .pt-history > .pt-scroll { flex: 1 1 auto; min-height: 0; max-height: none; }
 .pt-history > .pt-tabs { align-self: flex-start; }
-.pt-card > .pt-card-grid { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.pt-card > .pt-card-grid { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: clip; }
 .disp-lane-modal > .rd, .disp-lane-modal > .ins, .disp-lane-modal > .pt-empty {
-  flex: 1 1 auto; min-height: 0; overflow-y: auto;
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: clip;
 }
 
 /* ========================================================================
@@ -11853,7 +11909,7 @@ button.fin-ack { cursor: pointer; }
 .mix-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mix-find { display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--line); padding-top: 6px; }
 .mix-find input { flex: 1 1 auto; border: 0; outline: 0; background: transparent; }
-.mix-hits { display: flex; flex-direction: column; max-height: 11rem; overflow-y: auto; }
+.mix-hits { display: flex; flex-direction: column; max-height: 11rem; overflow-y: auto; overflow-x: clip; }
 .mix-row { display: grid; grid-template-columns: 5rem 1fr 6rem; gap: var(--s2); }
 .mix-sum {
   display: grid; grid-template-columns: 1fr 1fr 8rem; gap: var(--s2); align-items: end;
@@ -12052,7 +12108,7 @@ button.fin-ack { cursor: pointer; }
   border: 1px solid var(--line); border-radius: var(--r-sm); padding: 0 8px;
 }
 .attach-find input { flex: 1 1 auto; border: 0; outline: 0; background: transparent; height: 34px; }
-.attach-hits { display: flex; flex-direction: column; max-height: 13rem; overflow-y: auto; }
+.attach-hits { display: flex; flex-direction: column; max-height: 13rem; overflow-y: auto; overflow-x: clip; }
 /* The rows are buttons here and divs elsewhere, and the button rules centred
    their content and let the name collapse: the medicine being chosen did not
    appear on the row offering it. */
@@ -12112,7 +12168,7 @@ button.fin-ack { cursor: pointer; }
 }
 .till-dense.pos-layout > div:last-child {
   display: flex; flex-direction: column; gap: var(--s3); min-height: 0;
-  overflow-y: auto;
+  overflow-y: auto; overflow-x: clip;
 }
 .till-dense .card { padding: var(--s3); margin: 0; }
 .till-dense .card > h3 {
@@ -12122,7 +12178,7 @@ button.fin-ack { cursor: pointer; }
 
 /* The basket: a table ruled to the floor, scrolling inside itself. */
 .till-basket { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
-.till-lines { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+.till-lines { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: clip; display: flex; flex-direction: column; }
 .till-waiting { flex: 1 1 auto; display: flex; flex-direction: column; }
 .till-row {
   display: grid;
@@ -12278,7 +12334,7 @@ button.fin-ack { cursor: pointer; }
   color: var(--ink); font-weight: 600; margin: 0 0 2px;
 }
 .dd-register > p { margin: 0 0 var(--s3); max-width: 58ch; }
-.dd-register .table-scroll { overflow-x: auto; }
+.dd-register .table-scroll { overflow-x: auto; overflow-y: hidden; }
 .dd-register table { min-width: 52rem; }
 .dd-register td { vertical-align: top; }
 
@@ -12407,7 +12463,7 @@ button.fin-ack { cursor: pointer; }
 }
 .alt-list {
   list-style: none; margin: 0; padding: 0 2px 2px 0; display: grid; gap: 2px;
-  overflow-y: auto; min-height: 0; overscroll-behavior: contain;
+  overflow-y: auto; overflow-x: clip; min-height: 0; overscroll-behavior: contain;
 }
 
 /* One script a row, readable without opening it: what it is, who it is for,
@@ -12430,7 +12486,7 @@ button.fin-ack { cursor: pointer; }
 .alt-hit-altered { color: var(--warn, var(--ink-mid)); font-weight: 600; }
 .alt-empty { margin: var(--s3) 0; }
 
-.alt-work { min-width: 0; min-height: 0; overflow-y: auto; padding-right: 2px; }
+.alt-work { min-width: 0; min-height: 0; overflow-y: auto; overflow-x: clip; padding-right: 2px; }
 /* The placeholder is a note, not a splash screen. Centred in half a modal it
    read as the dialog having failed to load something. */
 .alt-work > .alt-empty {
@@ -12461,7 +12517,7 @@ button.fin-ack { cursor: pointer; }
 
 @media (max-width: 760px) {
   .alt-split { grid-template-columns: 1fr; }
-  .alt-list { max-height: 15rem; overflow-y: auto; }
+  .alt-list { max-height: 15rem; overflow-y: auto; overflow-x: clip; }
 }
 
 /* ============================================================================
@@ -12497,7 +12553,7 @@ button.fin-ack { cursor: pointer; }
    the window. */
 .disp-dense .card.sec-items {
   display: flex; flex-direction: column;
-  min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  min-height: 0; overflow-y: auto; overflow-x: clip; overscroll-behavior: contain;
 }
 .disp-dense .disp-commit {
   margin: var(--s3) 0 0; padding-top: var(--s3);
@@ -13024,7 +13080,7 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
       position: relative; background: var(--ax-bg);
       border-radius: inherit; }
 .ax-thread {
-  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: clip; overscroll-behavior: contain;
   padding: var(--s5); display: flex; flex-direction: column; gap: var(--s6);
   scroll-behavior: smooth;
 }
@@ -13227,7 +13283,7 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 .ax-diagram-box svg { max-width: 100%; height: auto; display: block; margin: 0 auto; }
 .ax.is-compact .ax-diagram-box { max-height: 17rem; }
 .ax-diagram-fell { margin-top: var(--s2); font-size: var(--t-base); color: var(--ax-dim); }
-.ax-diagram-fell pre { overflow-x: auto; font-size: var(--t-sm); }
+.ax-diagram-fell pre { overflow-x: auto; overflow-y: hidden; font-size: var(--t-sm); }
 
 /* ---- the composer -------------------------------------------------------
    One field containing the clip, the text and the send, with the focus ring
@@ -13256,7 +13312,7 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
   border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring);
 }
 .ax-ask textarea {
-  flex: 1 1 auto; min-width: 0; resize: none; overflow-y: auto;
+  flex: 1 1 auto; min-width: 0; resize: none; overflow-y: auto; overflow-x: clip;
   border: 0; background: none; box-shadow: none; outline: none;
   padding: 6px 2px; margin: 0; height: auto; min-height: 34px;
   font: inherit; font-size: var(--t-sm); line-height: 1.45; color: var(--ax-ink);
@@ -13542,7 +13598,7 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
   list-style: none; margin: 0; padding: 4px;
   background: var(--surface); border: 1px solid var(--line-strong, var(--line));
   border-radius: var(--r-md); box-shadow: var(--e2);
-  max-height: 16rem; overflow-y: auto;
+  max-height: 16rem; overflow-y: auto; overflow-x: clip;
 }
 .es-hits button {
   width: 100%; text-align: left; height: auto; white-space: normal;
@@ -14086,7 +14142,7 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
    read from the top and usually stops there. */
 .gr-bills { list-style: none; margin: var(--s3) 0 0; padding: 0;
             display: flex; flex-direction: column; gap: 4px;
-            max-height: 46vh; overflow-y: auto; }
+            max-height: 46vh; overflow-y: auto; overflow-x: clip; }
 .gr-bill {
   display: flex; align-items: baseline; justify-content: flex-start;
   gap: var(--s2); flex-wrap: wrap; white-space: normal;
@@ -14163,7 +14219,7 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 .ph-shots {
   list-style: none; margin: 8px 0 0; padding: 0;
   display: flex; flex-direction: column; gap: 4px;
-  max-height: 34vh; overflow-y: auto;
+  max-height: 34vh; overflow-y: auto; overflow-x: clip;
 }
 .ph-shots li {
   display: flex; align-items: center; gap: 12px;
@@ -14492,7 +14548,7 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
    wrapping into a second row of chips, which reads as two groups. */
 .sw-kinds {
   margin-bottom: var(--s4); max-width: 100%;
-  overflow-x: auto; scrollbar-width: thin;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: thin;
 }
 .sw-kinds button { flex: 0 0 auto; }
 
@@ -14656,7 +14712,7 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 /* Asking why the cheapest lost, before the award is made rather than as a
    refusal afterwards. */
 .rfq-why { max-width: 46rem; }
-.rfq-why-list { max-height: 30vh; overflow-y: auto; margin-bottom: var(--s3); }
+.rfq-why-list { max-height: 30vh; overflow-y: auto; overflow-x: clip; margin-bottom: var(--s3); }
 .rfq-why-list td:first-child { white-space: normal; }
 
 /* What gets asked about by itself. The preview of what WOULD be asked sits
@@ -14675,7 +14731,7 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 .rfq-auto-choice > span { display: flex; flex-direction: column; gap: 2px; }
 /* The list scrolls rather than pushing the button that acts on it off the
    bottom of a twenty five line request. */
-.rfq-auto-list { max-height: 32vh; overflow-y: auto; }
+.rfq-auto-list { max-height: 32vh; overflow-y: auto; overflow-x: clip; }
 /* The medicine wraps rather than truncating. "Methylphenidate 1..." is not
    something anybody can check a quantity against, and a buyer reading this
    list is deciding whether to let it be sent. */
@@ -14685,7 +14741,7 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
    these lines first, everybody else under them. */
 .rfq-invite { max-width: 34rem; }
 .rfq-invite-list {
-  max-height: 30vh; overflow-y: auto; margin-bottom: var(--s3);
+  max-height: 30vh; overflow-y: auto; overflow-x: clip; margin-bottom: var(--s3);
   border: 1px solid var(--line); border-radius: var(--r-sm);
   padding: var(--s2);
 }
@@ -14709,7 +14765,7 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 /* The matches, as a short list that pushes the suggestions down rather than
    covering them: a person adding a line wants to see what is already on it. */
 .rfq-found {
-  max-height: 22vh; overflow-y: auto; margin-bottom: var(--s2);
+  max-height: 22vh; overflow-y: auto; overflow-x: clip; margin-bottom: var(--s2);
   border: 1px solid var(--line); border-radius: var(--r-sm);
   background: var(--surface-sunk);
 }
@@ -14722,7 +14778,7 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 }
 .rfq-found-line:hover { background: var(--surface); }
 .rfq-new-list {
-  max-height: 34vh; overflow-y: auto;
+  max-height: 34vh; overflow-y: auto; overflow-x: clip;
   border: 1px solid var(--line); border-radius: var(--r-sm);
   padding: var(--s2);
 }
@@ -15028,7 +15084,7 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
    They rendered as plain rows flush against their shelf header, which read as
    a paragraph of names rather than a list of four jobs. Indented so they are
    visibly INSIDE the shelf, and each one shows its own hover. */
-.st-shelf-lines { margin: 0; max-height: 40vh; overflow-y: auto;
+.st-shelf-lines { margin: 0; max-height: 40vh; overflow-y: auto; overflow-x: clip;
                   padding-left: var(--s3); }
 .st-shelf-lines li { border-bottom: 1px solid var(--line-soft); }
 .st-shelf-lines li:last-child { border-bottom: 0; }
