@@ -8,6 +8,7 @@
  *  THE FOUR
  *
  *    person    navy      who it is for, or who did it
+ *    prescriber bottle green  who wrote it
  *    script    violet    the document: a prescription, a repeat, a dispensing
  *    medicine  raspberry what is being handed over, and the stock behind it
  *    money     bronze    what is owed, taken, claimed or banked
@@ -45,7 +46,8 @@
  */
 import { ENTITY_ROUTES, type EntityKind, type Id } from "./entityRoutes";
 
-export type Family = "person" | "script" | "medicine" | "money";
+export type Family =
+  | "person" | "prescriber" | "script" | "medicine" | "money";
 
 /** Every linkable record, and which of the four it belongs to.
  *
@@ -56,7 +58,10 @@ export type Family = "person" | "script" | "medicine" | "money";
 export const FAMILY: Record<EntityKind, Family> = {
   // Who
   patient: "person",
-  prescriber: "person",
+  // The prescriber had the patient's navy until the dispensary lane made that
+  // untenable: the two sit side by side, they are the two things somebody
+  // picks in sequence, and they were the same colour. See the bottle green.
+  prescriber: "prescriber",
   staff: "person",
   contact: "person",
   lead: "person",
@@ -107,7 +112,8 @@ export function toneClass(kind: EntityKind | undefined): string {
 
 /** What each family is called, for a legend or a tooltip. */
 export const FAMILY_MEANS: Record<Family, string> = {
-  person: "someone: a patient, a prescriber, a member of staff",
+  person: "someone: a patient, a member of staff, a driver",
+  prescriber: "whoever wrote the prescription",
   script: "a record of what was prescribed or dispensed",
   medicine: "a medicine, or the stock behind it",
   money: "money owed, taken, claimed or banked",

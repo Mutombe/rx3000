@@ -51,7 +51,12 @@ ROUTES = ROOT / "frontend" / "src" / "entityRoutes.ts"
 MIN_NORMAL = 8.0
 MIN_CVD = 6.0
 
-FAMILIES = ("person", "script", "medicine", "money")
+FAMILIES = ("person", "prescriber", "script", "medicine", "money")
+#: The alternation the patterns below match on. Derived rather than written
+#: out: it was written out in two places, and adding a fifth family made both
+#: silently stop matching the new one — the guard went on passing while the
+#: thing it guards had grown.
+ANY_FAMILY = "(?:" + "|".join(FAMILIES) + ")"
 STATES = ("controlled", "ok", "warn", "danger")
 
 
@@ -137,7 +142,7 @@ def main() -> int:
     # Every linkable record must have been given a family.
     kinds = set(re.findall(r'^\s{2}([a-z_]+):\s*\(id: Id\)',
                            ROUTES.read_text(encoding="utf-8"), re.M))
-    mapped = set(re.findall(r'^\s{2}([a-z_]+):\s*"(?:person|script|medicine|money)"',
+    mapped = set(re.findall('^\s{2}([a-z_]+):\s*"' + ANY_FAMILY + '"',
                             TONE.read_text(encoding="utf-8"), re.M))
     missing = kinds - mapped
     check(not missing,
@@ -157,7 +162,7 @@ def main() -> int:
     # Anywhere on the line, not just at its start: the map puts several
     # entries per line, and anchoring found only the first of each.
     labelled = set(re.findall(
-        r'"?([A-Za-z][\w \-]*?)"?:\s*"(?:person|script|medicine|money)"',
+        rf'"?([A-Za-z][\w \-]*?)"?:\s*"{ANY_FAMILY}"',
         tone_src.split("ROUTE_FAMILY")[0]))
     unlabelled = {e for e in eyebrows if e not in labelled}
     check(not unlabelled,
@@ -169,7 +174,7 @@ def main() -> int:
     layout = (ROOT / "frontend" / "src" / "components" / "Layout.tsx"
               ).read_text(encoding="utf-8")
     routes = set(re.findall(r'\{ to: "(/[\w\-/]*)", label:', layout))
-    routed = set(re.findall(r'"(/[\w\-/]*)":\s*"(?:person|script|medicine|money)"',
+    routed = set(re.findall(rf'"(/[\w\-/]*)":\s*"{ANY_FAMILY}"',
                             tone_src))
     # A screen with no single subject takes no colour on purpose.
     NO_SUBJECT = {"/", "/admin", "/system", "/assistant"}
@@ -196,7 +201,7 @@ def main() -> int:
                 palette[name] = block[key]
 
         if len(palette) < len(FAMILIES):
-            check(False, f"{theme}: the four colours are declared",
+            check(False, f"{theme}: every family colour is declared",
                   f"{theme}: only found {sorted(palette)}")
             continue
 

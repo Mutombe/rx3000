@@ -241,6 +241,22 @@
   --e-money-soft: #f7eee6;
   --e-money-line: rgba(116, 56, 17, 0.28);
 
+  /* THE FIFTH, AND WHY IT IS A GREEN WHEN GREEN IS A STATE.
+     The prescriber shared the patient's navy for as long as there were four
+     colours, and the dispensary lane is where that stopped being tenable: the
+     two sit side by side, they are the two things somebody picks in sequence,
+     and they were the same colour.
+     The hue circle at this palette's register is close to full, and the search
+     is in the commit that added this. Teal measured 5.7 from ok-green and was
+     dropped, exactly as it was dropped for medicine before. A blue stayed in
+     the patient's own family. The one band with real room was a deep bottle
+     green, which clears ok-green by 13.7 — more than three times the floor for
+     a reader with a colour vision deficiency — because ok-green is a MID green
+     on a badge and this is a dark one on text. They do not meet. */
+  --e-prescriber: #004810;
+  --e-prescriber-soft: #e8f0e9;
+  --e-prescriber-line: rgba(0, 72, 16, 0.28);
+
   /* The dispensing sections are the same language, not a second one: a card
      about the patient is person-coloured wherever it appears. */
   --sec-patient: var(--e-person);
@@ -657,11 +673,13 @@ a:hover { opacity: 0.75; }
 .page-head.tone-script   { border-bottom-color: var(--e-script-line); }
 .page-head.tone-medicine { border-bottom-color: var(--e-medicine-line); }
 .page-head.tone-money    { border-bottom-color: var(--e-money-line); }
+.page-head.tone-prescriber { border-bottom-color: var(--e-prescriber-line); }
 
 .page-head.tone-person   > .page-head-said > .page-eyebrow { color: var(--e-person); }
 .page-head.tone-script   > .page-head-said > .page-eyebrow { color: var(--e-script); }
 .page-head.tone-medicine > .page-head-said > .page-eyebrow { color: var(--e-medicine); }
 .page-head.tone-money    > .page-head-said > .page-eyebrow { color: var(--e-money); }
+.page-head.tone-prescriber > .page-head-said > .page-eyebrow { color: var(--e-prescriber); }
 
 .page-head.tone-person   .page-count {
   background: var(--e-person-soft); border-color: var(--e-person-line);
@@ -678,6 +696,10 @@ a:hover { opacity: 0.75; }
 .page-head.tone-money    .page-count {
   background: var(--e-money-soft); border-color: var(--e-money-line);
   color: var(--e-money);
+}
+.page-head.tone-prescriber    .page-count {
+  background: var(--e-prescriber-soft); border-color: var(--e-prescriber-line);
+  color: var(--e-prescriber);
 }
 .page-head .sub { color: var(--ink-soft); margin-top: var(--s1); font-size: var(--t-base); }
 /* The half of the head that says what the page is. Its own box so the title
@@ -6707,6 +6729,12 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
   --e-money-soft: rgba(180, 120, 80, 0.15);
   --e-money-line: rgba(180, 120, 80, 0.32);
 
+  /* Lifted the way the other four are lifted: a bottle green that is legible
+     on this surface is a different colour from one that is legible on white. */
+  --e-prescriber: #0cbc50;
+  --e-prescriber-soft: rgba(12, 188, 80, 0.13);
+  --e-prescriber-line: rgba(12, 188, 80, 0.30);
+
   --sec-patient: var(--e-person);
   --sec-patient-soft: var(--e-person-soft);
   --sec-patient-line: var(--e-person-line);
@@ -8704,6 +8732,7 @@ table.dt.sub th { font-size: var(--t-xs); }
 .tone-script   { color: var(--e-script); }
 .tone-medicine { color: var(--e-medicine); }
 .tone-money    { color: var(--e-money); }
+.tone-prescriber { color: var(--e-prescriber); }
 
 /* Muted still means muted. A quiet row must not shout its family. */
 .entity-link.muted { color: var(--ink-soft); }
@@ -8719,6 +8748,7 @@ table.dt.sub th { font-size: var(--t-xs); }
 .tone-chip.tone-script   { background: var(--e-script-soft);   border-color: var(--e-script-line); }
 .tone-chip.tone-medicine { background: var(--e-medicine-soft); border-color: var(--e-medicine-line); }
 .tone-chip.tone-money    { background: var(--e-money-soft);    border-color: var(--e-money-line); }
+.tone-chip.tone-prescriber { background: var(--e-prescriber-soft); border-color: var(--e-prescriber-line); }
 
 /* The colour language on the surfaces that NAME a record rather than link to
    one. A language spoken only in the links would be spoken in half the
@@ -8729,6 +8759,7 @@ table.dt.sub th { font-size: var(--t-xs); }
 .eyebrow.tone-script   { color: var(--e-script); }
 .eyebrow.tone-medicine { color: var(--e-medicine); }
 .eyebrow.tone-money    { color: var(--e-money); }
+.eyebrow.tone-prescriber { color: var(--e-prescriber); }
 
 /* The sidebar icon. The icon only: forty-seven coloured words is a list
    nobody can scan, and the label's job is to be read, not to be identified. */
@@ -8736,6 +8767,7 @@ table.dt.sub th { font-size: var(--t-xs); }
 .nav a .icon.tone-script   { color: var(--e-script); }
 .nav a .icon.tone-medicine { color: var(--e-medicine); }
 .nav a .icon.tone-money    { color: var(--e-money); }
+.nav a .icon.tone-prescriber { color: var(--e-prescriber); }
 
 /* The active destination keeps the product's own emphasis. A row that is both
    coloured and selected should read as selected first, or the colour starts
@@ -10612,6 +10644,7 @@ button.fin-ack { cursor: pointer; }
 .lane-field > .lane-icon.tone-person   { color: var(--e-person); }
 .lane-field > .lane-icon.tone-medicine { color: var(--e-medicine); }
 .lane-field > .lane-icon.tone-money    { color: var(--e-money); }
+.lane-field > .lane-icon.tone-prescriber { color: var(--e-prescriber); }
 
 /* AND THE FIELD ANSWERS IN THE SAME COLOUR WHEN THE CURSOR IS IN IT.
    This was written against `.lane-field`, which has no border of its own — the
@@ -10633,6 +10666,10 @@ button.fin-ack { cursor: pointer; }
   border-color: var(--e-money);
   box-shadow: 0 0 0 3px var(--e-money-soft);
 }
+.disp-dense .lane-field:focus-within:has(.tone-prescriber) > input {
+  border-color: var(--e-prescriber);
+  box-shadow: 0 0 0 3px var(--e-prescriber-soft);
+}
 
 /* A PICKED PATIENT OR PRESCRIBER KEEPS THE COLOUR THE SEARCH HAD.
    The box that replaces the search is the same subject; losing the colour at
@@ -10642,6 +10679,7 @@ button.fin-ack { cursor: pointer; }
 .disp-dense .lane-field.is-picked:has(.tone-person)   { border-left: 2px solid var(--e-person); }
 .disp-dense .lane-field.is-picked:has(.tone-medicine) { border-left: 2px solid var(--e-medicine); }
 .disp-dense .lane-field.is-picked:has(.tone-money)    { border-left: 2px solid var(--e-money); }
+.disp-dense .lane-field.is-picked:has(.tone-prescriber) { border-left: 2px solid var(--e-prescriber); }
 
 /* AND THE BASKET, WHICH IS A TABLE OF MEDICINES.
    The first attempt put a medicine edge on every row. Measured, it was 0px

@@ -141,7 +141,7 @@ async function faults() {
   const disp = readSource(join(SRC, "pages", "Dispense.tsx"));
   const lanes = [
     ["UserCircle", "tone-person", "the patient"],
-    ["Stethoscope", "tone-person", "the prescriber"],
+    ["Stethoscope", "tone-prescriber", "the prescriber"],
     ["Pill", "tone-medicine", "the medicine"],
     ["ShieldCheck", "tone-money", "the medical aid, which is a funder"],
   ];

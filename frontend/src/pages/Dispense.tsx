@@ -3752,7 +3752,7 @@ export default function Dispense() {
                       onFocus={() => setLaneFocus("doctor")}
                       onBlur={() => setLaneFocus(null)}
                       onChange={(e) => setDoctorQ(e.target.value)} />
-                    <Stethoscope className="lane-icon tone-person" size={15} weight="bold" aria-hidden="true" />
+                    <Stethoscope className="lane-icon tone-prescriber" size={15} weight="bold" aria-hidden="true" />
                   </div>
                 );
               })()}
