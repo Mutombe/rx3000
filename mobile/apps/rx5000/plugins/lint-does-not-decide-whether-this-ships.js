@@ -24,6 +24,22 @@
  * SUBPROJECTS, NOT THE APP. The failing task belongs to the library module, so
  * turning lint off in the app's own `android { }` block does nothing: that was
  * the obvious fix and it would have produced an identical failure.
+ *
+ * AND NOT `allprojects { afterEvaluate { } }`, which was the second attempt
+ * and broke the build outright:
+ *
+ *     A problem occurred evaluating root project 'RX5000'.
+ *     > Cannot run Project.afterEvaluate(Closure) when the project is
+ *       already evaluated.
+ *
+ * `allprojects` includes the ROOT project, and by the time a block appended to
+ * the end of the root build.gradle runs, the root has been evaluated.
+ * Registering a callback for after an event that has happened is an error, and
+ * rightly.
+ *
+ * `plugins.withId` needs no callback. It fires at the moment the Android
+ * plugin is applied to a subproject, which is during that subproject's own
+ * evaluation, so there is no ordering to get wrong.
  */
 const {
   withGradleProperties,
@@ -41,11 +57,12 @@ const JVM_ARGS =
 const LINT_OFF = `
 // Added by plugins/lint-does-not-decide-whether-this-ships.js.
 // A crash inside the lint tool, analysing a dependency's source, used to stop
-// this app being built at all. See that file.
-allprojects {
-    afterEvaluate { project ->
-        if (project.hasProperty("android")) {
-            project.android {
+// this app being built at all. See that file, including why this is not
+// \`allprojects { afterEvaluate { } }\`.
+subprojects { sub ->
+    ["com.android.application", "com.android.library"].each { id ->
+        sub.plugins.withId(id) {
+            sub.android {
                 lint {
                     checkReleaseBuilds false
                     abortOnError false

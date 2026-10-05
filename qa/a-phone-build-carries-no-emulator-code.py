@@ -39,6 +39,7 @@ emulator and no build.
 from __future__ import annotations
 
 import os
+import re
 import struct
 import sys
 import zipfile
@@ -57,6 +58,12 @@ CONFIG = APP / "app.config.ts"
 WANTED = ("arm64-v8a", "armeabi-v7a")
 #: What must never be in a file somebody downloads over mobile data.
 EMULATOR_ONLY = ("x86", "x86_64")
+
+
+def strip_comments(src: str) -> str:
+    """What the file does, with what it says about itself taken out."""
+    src = re.sub(r"/\*.*?\*/", "", src, flags=re.S)
+    return re.sub(r"^\s*//.*$", "", src, flags=re.M)
 
 
 def the_build() -> list[str]:
@@ -99,7 +106,11 @@ def the_build() -> list[str]:
                    f"at all; without this the build fails on a library's "
                    f"warnings")
     else:
-        lint = LINT.read_text(encoding="utf-8")
+        # COMMENTS ARE NOT CODE. This file documents, at length, why it is not
+        # written with `allprojects` and `afterEvaluate`, so matching on the
+        # raw text failed the guard on its own explanation. A guard that reads
+        # source reads the source.
+        lint = strip_comments(LINT.read_text(encoding="utf-8"))
         if LINT.name not in CONFIG.read_text(encoding="utf-8"):
             bad.append(f"{LINT.name} exists but app.config.ts does not list "
                        f"it, so it never runs")
@@ -111,10 +122,21 @@ def the_build() -> list[str]:
             bad.append("the lint plugin no longer turns off release lint, so "
                        "a warning in a dependency can again decide whether "
                        "this app can be built")
-        if "allprojects" not in lint and "subprojects" not in lint:
+        if "subprojects" not in lint:
             bad.append("the lint plugin only reaches the app's own module. "
                        "The task that failed belongs to react-native-svg, so "
                        "that was the obvious fix and it changes nothing")
+        if "allprojects" in lint:
+            bad.append("the lint plugin is back on `allprojects`, which "
+                       "includes the ROOT project. A block appended to the "
+                       "root build.gradle runs after the root is evaluated, "
+                       "and registering an afterEvaluate callback then is an "
+                       "error that fails the build outright")
+        if "afterEvaluate" in lint:
+            bad.append("the lint plugin is registering an afterEvaluate "
+                       "callback again. `plugins.withId` fires during the "
+                       "subproject's own evaluation and has no ordering to "
+                       "get wrong; afterEvaluate broke the build once")
     return bad
 
 
