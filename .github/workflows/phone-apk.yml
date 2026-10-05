@@ -53,7 +53,19 @@ on:
 jobs:
   apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # A COLD GRADLE BUILD OF THIS APP DOES NOT FIT IN AN HOUR.
+    #
+    # Sixty was a guess and it cut a build off at 60.4 minutes, mid compile,
+    # with nothing to show for an hour of runner time. The new architecture
+    # compiles C++ for every autolinked module, and expo-updates added another
+    # one.
+    #
+    # And every run here IS cold. Actions scopes its caches by the ref that
+    # triggered them, so a tag triggered run cannot read a cache written by
+    # another tag; the gradle cache below only pays off for runs started by
+    # hand off main. The timeout therefore has to fit the cold case, which is
+    # the normal case.
+    timeout-minutes: 150
 
     steps:
       - uses: actions/checkout@v4
