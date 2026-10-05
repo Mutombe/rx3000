@@ -149,8 +149,9 @@ export default function WillCallBag() {
           value: <Figure ready={!!bag} w="16ch">{bag && fmtDateTime(bag.dispensed_at)}</Figure> },
       ]}
       actions={bag && !bag.collected_at
-        ? <button className="btn secondary" onClick={() => setLabels(true)}>
-            <Printer size={15} /> Labels
+        ? <button className="btn secondary" onClick={() => setLabels(true)}
+                  aria-label="Print the labels for this bag" title="Print the labels for this bag">
+            <Printer size={15} />
           </button>
         : undefined}
     >

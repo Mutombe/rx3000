@@ -4806,8 +4806,9 @@ ${d.action}`}
                       )}
                     </span>
                     {doneRxId && (
-                      <button type="button" className="linkish" onClick={() => setReprintRx(doneRxId)}>
-                        <Printer size={13} /> Reprint labels
+                      <button type="button" className="linkish" onClick={() => setReprintRx(doneRxId)}
+                  aria-label="Print these labels again" title="Print these labels again">
+                        <Printer size={13} />
                       </button>
                     )}
                     {doneRxId && (
@@ -4974,8 +4975,10 @@ ${d.action}`}
                     than the same one in a different mood. */}
                 {quoting ? (
                   <button type="button" className="btn primary disp-go"
-                          disabled={items.length === 0} onClick={printQuote}><Printer size={14} weight="bold" /> 
-                    Print the quote
+                          disabled={items.length === 0} onClick={printQuote}
+                          aria-label="Print the quote"
+                          title="Print the quote">
+                    <Printer size={14} weight="bold" />
                   </button>
                 ) : fromRx?.draft ? (
                   <BusyButton className="btn primary disp-go" busyLabel="Finishing…"

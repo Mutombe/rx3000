@@ -393,8 +393,9 @@ export default function DispensingHistory() {
                         className="btn small secondary"
                         disabled={!r.prescription_id}
                         onClick={() => r.prescription_id && setReprint(r.prescription_id)}
-                      >
-                        <Printer size={13} /> Labels
+                      
+                  aria-label="Print the labels for this dispensing" title="Print the labels for this dispensing">
+                        <Printer size={13} />
                       </button>
                     </td>
                   </RowLink>

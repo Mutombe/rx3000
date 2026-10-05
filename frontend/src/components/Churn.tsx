@@ -129,8 +129,9 @@ export default function Churn() {
           <Select value={days} onChange={setDays} options={WINDOWS}
                   ariaLabel="Comparison window" />
           <button className="btn secondary" onClick={printCallList}
-                  disabled={!data?.leaving.length}>
-            <Printer size={15} /> Call list
+                  disabled={!data?.leaving.length}
+                  aria-label="Print the call list" title="Print the call list">
+            <Printer size={15} />
           </button>
         </div>
       </div>

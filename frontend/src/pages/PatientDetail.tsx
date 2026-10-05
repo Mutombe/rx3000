@@ -555,8 +555,9 @@ export default function PatientDetail() {
                             // whole complaint this button exists to answer.
                             .catch(() => toast.error(
                               "The labels for this prescription could not be built, so "
-                              + "nothing was sent to the printer."))}>
-                          <Printer size={13} weight="bold" /> Labels
+                              + "nothing was sent to the printer."))}
+                  aria-label="Print this patient's labels" title="Print this patient's labels">
+                          <Printer size={13} weight="bold" />
                         </button>
                       </td>
                     </tr>

@@ -5,7 +5,7 @@
  *  no answer short of running three reports.
  */
 import { useEffect, useState } from "react";
-import { LinkSimple, Printer } from "@phosphor-icons/react";
+import { CircleNotch, LinkSimple, Printer } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, fmtDateTime, money , sentence} from "../api";
 import { printDocument } from "../document";
 import { letterhead } from "../letterhead";
@@ -179,8 +179,20 @@ export default function SupplierDetail() {
                       icon={LinkSimple} iconSize={15} busyLabel="Making it…">
             Their order link
           </BusyButton>
-          <button className="btn secondary" onClick={printStatement} disabled={printing}>
-            <Printer size={15} /> {printing ? "Preparing…" : "Statement"}
+          {/* The words carried the progress here: "Preparing…" was how anybody
+              knew the statement was being built. With them gone the only
+              signal left was the button going grey, which looks exactly like
+              a button that is simply disabled — so the mark spins instead,
+              the way every other busy control in this product does. */}
+          <button className="btn secondary" onClick={printStatement}
+                  disabled={printing}
+                  aria-label={printing ? "Preparing the statement"
+                                       : "Print the statement"}
+                  title={printing ? "Preparing the statement…"
+                                  : "Print the statement"}>
+            {printing
+              ? <CircleNotch size={15} weight="bold" className="spin" />
+              : <Printer size={15} />}
           </button>
         </>
       )}

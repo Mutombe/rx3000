@@ -484,8 +484,9 @@ export default function Profile() {
                 Only an administrator can change the branding.
               </span>
             )}
-            <button className="btn secondary" onClick={previewDocument}>
-              <Printer size={15} /> Preview a document
+            <button className="btn secondary" onClick={previewDocument}
+                  aria-label="Preview a printed document" title="Preview a printed document">
+              <Printer size={15} />
             </button>
             <span className="muted small">
               PNG, JPEG, SVG or WebP, under 512KB. It prints about two

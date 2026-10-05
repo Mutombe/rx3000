@@ -155,8 +155,10 @@ export default function PrescriptionDetail() {
               the first time: a bag re-bagged, a label that smudged. */}
           {d.status !== "draft" && (
             <button className="btn secondary"
-              onClick={() => navigate(`/dispense?reprint=${d.id}`)}><Printer size={14} weight="bold" /> 
-              Reprint labels
+              onClick={() => navigate(`/dispense?reprint=${d.id}`)}
+              aria-label="Print these labels again"
+              title="Print these labels again">
+              <Printer size={14} weight="bold" />
             </button>
           )}
           {/* GOING SOMEWHERE IS NOT DOING SOMETHING. Three buttons of equal
