@@ -274,7 +274,7 @@ def run_report(
 def export_report(
     key: str,
     request: Request,
-    format: str = Query("xlsx", pattern="^(xlsx|csv)$"),
+    format: str = Query("xlsx", pattern="^(xlsx|csv|pdf)$"),
     sort: str = "", desc: bool = False,
     db: Session = Depends(get_db),
 ):
@@ -301,6 +301,18 @@ def export_report(
             return Response(
                 content=body, media_type="text/csv; charset=utf-8",
                 headers={"Content-Disposition": f'attachment; filename="{safe}-{stamp}.csv"'},
+            )
+        if format == "pdf":
+            # The one of the three that is a DOCUMENT rather than data: it
+            # carries the pharmacy's letterhead, it is set in Manrope like
+            # everything else this product prints, and it looks the same on
+            # whatever machine it is opened on. That is what gets attached to
+            # an email for a funder or handed to an inspector.
+            body = report_engine.to_pdf(db, key, given, sort=sort, desc=desc)
+            return Response(
+                content=body, media_type="application/pdf",
+                headers={"Content-Disposition":
+                         f'attachment; filename="{safe}-{stamp}.pdf"'},
             )
         body = report_engine.to_xlsx(db, key, given, sort=sort, desc=desc)
         return Response(

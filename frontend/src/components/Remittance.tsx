@@ -106,7 +106,8 @@ export default function Remittance({ data, onClose }: {
 
         <div className="modal-actions no-print">
           <button className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Close</button>
-          <button className="btn secondary" onClick={print}><Printer size={14} weight="bold" /> Print it</button>
+          <button className="btn secondary" onClick={print}
+                  aria-label="Print this remittance" title="Print this remittance"><Printer size={14} weight="bold" /></button>
         </div>
       </div>
     </div>

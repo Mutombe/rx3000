@@ -275,7 +275,8 @@ export default function OrderDetail() {
               <button className="btn secondary" onClick={() => setPreview(null)}><X size={14} weight="bold" /> 
                 Close
               </button>
-              <button className="btn secondary" onClick={() => window.print()}><Printer size={14} weight="bold" /> Print it</button>
+              <button className="btn secondary" onClick={() => window.print()}
+                  aria-label="Print this order" title="Print this order"><Printer size={14} weight="bold" /></button>
             </div>
           </div>
         </div>

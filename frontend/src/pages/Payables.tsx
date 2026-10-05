@@ -483,11 +483,13 @@ export default function Payables() {
                   <td className="actions">
                     {/* Inside a RowLink, so the click has to be stopped or
                         paying a supplier navigates away from the form. */}
-                    <button className="btn small ghost" title="Statement of account"
+                    <button className="btn small ghost"
                             onClick={(e) => {
                               e.preventDefault(); e.stopPropagation();
                               printStatement(s.supplier_id);
-                            }}>
+                            }}
+                            aria-label="Print this supplier's statement"
+                            title="Print this supplier's statement">
                       <Printer size={14} />
                     </button>
                     <button className="btn secondary small"

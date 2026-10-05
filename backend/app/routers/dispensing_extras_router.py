@@ -767,6 +767,96 @@ def _csv(rows: list[dict], filename: str, db: Session | None = None) -> Response
     )
 
 
+def _pdf(rows: list[dict], filename: str, db: Session | None = None) -> Response:
+    """The same dataset as a document somebody can send to a person.
+
+    Excel is for working the numbers and CSV is for feeding another system.
+    Neither is what you attach to an email for a funder, hand to an inspector,
+    or file against a month — those want something that looks the same on every
+    machine it opens on, carries the pharmacy's own letterhead, and will not be
+    edited by accident on the way.
+
+    SET IN MANROPE like everything else this product prints, through the same
+    `brand` module the dispensing labels and the claim forms use. A report in
+    Helvetica would be the only thing leaving the building that was not in the
+    pharmacy's own face.
+
+    Landscape once there are more than six columns: a dataset of twelve columns
+    on a portrait page is four columns and a squeeze, which is worse than a
+    page somebody has to turn sideways.
+    """
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.units import mm
+    from reportlab.platypus import (BaseDocTemplate, Frame, PageTemplate,
+                                    Paragraph, Table)
+
+    from ..services import brand
+
+    styles = brand.styles()
+    headers = list(rows[0].keys()) if rows else []
+    wide = len(headers) > 6
+    size = landscape(A4) if wide else A4
+
+    branch_name = ""
+    if db is not None:
+        try:
+            branch_name = branches.default_branch(db).name
+        except Exception:      # a provenance header must never break an export
+            branch_name = ""
+
+    title = filename.rsplit(".", 1)[0]
+    stamp = " · ".join(x for x in (
+        branch_name, f"Exported {datetime.now():%Y-%m-%d %H:%M}") if x)
+
+    buffer = io.BytesIO()
+    doc = BaseDocTemplate(
+        buffer, pagesize=size,
+        leftMargin=14 * mm, rightMargin=14 * mm,
+        topMargin=34 * mm, bottomMargin=18 * mm,
+        title=title, author="RX5000",
+    )
+    frame = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height,
+                  id="body", showBoundary=0)
+    doc.addPageTemplates([PageTemplate(
+        id="data", frames=[frame],
+        onPage=lambda c, d: brand.letterhead(
+            c, d, kind="EXPORT", stamp=stamp, footer_left=title,
+            footer_right=f"{len(rows)} row(s)"))])
+
+    def text(value) -> str:
+        if value is None:
+            return ""
+        if isinstance(value, (datetime, date)):
+            return value.strftime("%Y-%m-%d")
+        return (str(value).replace("&", "&amp;").replace("<", "&lt;"))
+
+    flow = [Paragraph(title.replace("-", " "), styles["title"])]
+    if stamp:
+        flow.append(Paragraph(stamp, styles["sub"]))
+
+    if not rows:
+        # Said in words. An empty page cannot be told apart from one that
+        # failed to render, and somebody will ask which it was.
+        flow.append(Paragraph(
+            "Nothing to export. The query ran and matched no rows, which is "
+            "not the same as the export having failed.", styles["body"]))
+    else:
+        head = [Paragraph(h.replace("_", " ").title(), styles["head"])
+                for h in headers]
+        body = [[Paragraph(text(row.get(h)), styles["body"]) for h in headers]
+                for row in rows]
+        table = Table([head] + body, repeatRows=1,
+                      colWidths=[doc.width / len(headers)] * len(headers))
+        table.setStyle(brand.table_style(len(body) + 1))
+        flow.append(table)
+
+    doc.build(flow)
+    return Response(
+        content=buffer.getvalue(), media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 def _xlsx(rows: list[dict], filename: str, db: Session | None = None) -> Response:
     """The same dataset as a real spreadsheet rather than a CSV renamed.
 
@@ -831,7 +921,7 @@ def export(
     # The button used to say "Spreadsheet" and hand over a CSV, which is two
     # untruths at once: it is not a spreadsheet, and nobody was asked. Excel
     # is the default because that is what is open on the counter machine.
-    format: str = Query("xlsx", pattern="^(xlsx|csv)$"),
+    format: str = Query("xlsx", pattern="^(xlsx|csv|pdf)$"),
     db: Session = Depends(get_db),
 ):
     """Every grid leaves as a spreadsheet.
@@ -1185,8 +1275,11 @@ def export(
             status_code=404,
             detail=f"Nothing exports under the name {dataset!r}.")
     name = f"rx5000-{dataset}-{stamp}"
-    return (_csv(rows, f"{name}.csv", db) if format == "csv"
-            else _xlsx(rows, f"{name}.xlsx", db))
+    if format == "csv":
+        return _csv(rows, f"{name}.csv", db)
+    if format == "pdf":
+        return _pdf(rows, f"{name}.pdf", db)
+    return _xlsx(rows, f"{name}.xlsx", db)
 
 
 # ---------------------------------------------------------------------------

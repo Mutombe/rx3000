@@ -136,9 +136,9 @@ export default function BinDetail() {
             <PencilSimple size={13} /> Rename or merge
           </button>
           <button type="button" className="btn secondary"
-                  onClick={() => window.print()}>
-            <Printer size={13} /> Print this shelf
-          </button>
+                  onClick={() => window.print()}
+                  aria-label="Print this shelf" title="Print this shelf">
+            <Printer size={13} /></button>
           <Link to="/stock?tab=bins" className="btn secondary">
             <ArrowLeft size={13} weight="bold" /> Bins
           </Link>

@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from "react";
  *  string — writes it into every access log, proxy log and browser history it
  *  passes through.
  */
-import { CaretDown, DownloadSimple } from "@phosphor-icons/react";
+import { CaretDown, DownloadSimple, FileCsv, FilePdf, MicrosoftExcelLogo } from "@phosphor-icons/react";
 import { api, errorText } from "../api";
 import BusyButton from "./BusyButton";
 import { useToast } from "./Toast";
@@ -55,14 +55,17 @@ export default function ExportButton({
     };
   }, [open]);
 
-  async function download(format: "xlsx" | "csv") {
+  async function download(format: "xlsx" | "csv" | "pdf") {
     setOpen(false);
     try {
       const file = await api.blob(`/api/export/${dataset}?format=${format}`);
       const url = URL.createObjectURL(file.body);
       const link = document.createElement("a");
       link.href = url;
-      link.download = file.filename || `${dataset}.csv`;
+      // The server names the file; this is only for when it does not,
+      // and it followed the format rather than always saying .csv — a PDF
+      // that arrives called `patients.csv` is one Windows opens in Excel.
+      link.download = file.filename || `${dataset}.${format}`;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -80,7 +83,14 @@ export default function ExportButton({
      * This said "Spreadsheet" and handed over a CSV, which is two untruths at
      * once: a CSV is not a spreadsheet, and nobody was asked. It says Export,
      * and the format is a choice — Excel first, because that is what is open
-     * on the counter machine, and CSV for whatever has to swallow it next. */
+     * on the counter machine; PDF for what gets sent to somebody; CSV for
+     * whatever has to swallow it next.
+     *
+     * THREE WORDS, NO EXPLANATIONS. Each of these carried a line underneath
+     * saying what it was — "Formatted, with the header held in place" — which
+     * doubled the height of the menu to tell a pharmacist what Excel is. They
+     * know. A menu is a list of things you can have, and a sentence under each
+     * one makes it a page to be read before a choice that took no thought. */
     <span className="exp" ref={box}>
       <BusyButton className={className} onClick={() => setOpen((o) => !o)}
                   aria-haspopup="menu" aria-expanded={open}>
@@ -90,12 +100,13 @@ export default function ExportButton({
       {open && (
         <span className="exp-menu" role="menu">
           <button role="menuitem" onClick={() => download("xlsx")}>
-            Excel workbook
-            <small>Formatted, with the header held in place</small>
+            <MicrosoftExcelLogo size={14} weight="bold" /> Excel
+          </button>
+          <button role="menuitem" onClick={() => download("pdf")}>
+            <FilePdf size={14} weight="bold" /> PDF
           </button>
           <button role="menuitem" onClick={() => download("csv")}>
-            CSV
-            <small>Plain text, for another system to read</small>
+            <FileCsv size={14} weight="bold" /> CSV
           </button>
         </span>
       )}

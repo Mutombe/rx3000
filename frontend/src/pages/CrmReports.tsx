@@ -255,9 +255,9 @@ export default function CrmReports() {
         // The forecast, in the spreadsheet a board paper is built from.
         take={<ExportButton dataset="deals" />}
         also={
-          <button className="btn secondary" onClick={printTab}>
-            <Printer size={14} /> Print report
-          </button>
+          <button className="btn secondary" onClick={printTab}
+                  aria-label="Print this report" title="Print this report">
+            <Printer size={14} /></button>
         }
       />
 

@@ -228,9 +228,9 @@ export default function Statements({ kind }: { kind: "income" | "balance" }) {
           </span>
         )}
         <button className="btn secondary small" onClick={print} disabled={!data}
-                style={{ marginLeft: "auto" }}>
-          <Printer size={15} /> Print
-        </button>
+                style={{ marginLeft: "auto" }}
+                  aria-label="Print this statement" title="Print this statement">
+          <Printer size={15} /></button>
       </div>
 
       {problem && <div className="alert error">{problem}</div>}

@@ -12,7 +12,7 @@ import { Highlights, Path } from "../components/record";
 import { Deal, Product, Quote, TimelineEntry } from "../types";
 import IconButton from "../components/IconButton";
 import Select from "../components/Select";
-import { ArrowLeft, CalendarBlank, Check, CheckSquare, PencilSimpleLine, PhoneCall, X } from "@phosphor-icons/react";
+import { ArrowLeft, CalendarBlank, Check, CheckSquare, PencilSimpleLine, PhoneCall, Printer, X } from "@phosphor-icons/react";
 import BusyButton from "../components/BusyButton";
 import Th from "../components/Th";
 
@@ -496,7 +496,11 @@ export default function DealDetail() {
                         : qt.status === "sent" ? "warn" : "muted"}`}>{qt.status}</span>
                     </td>
                     <td className="actions">
-                      <button className="ghost small" onClick={() => printQuote(qt)}>🖨</button>
+                      <button className="ghost small" onClick={() => printQuote(qt)}
+                              aria-label="Print this quote"
+                              title="Print this quote">
+                        <Printer size={14} weight="bold" />
+                      </button>
                       {qt.status === "draft" && <BusyButton className="ghost small" onClick={() => setQuoteStatus(qt, "sent")}>Send</BusyButton>}
                       {qt.status === "sent" && (
                         <>

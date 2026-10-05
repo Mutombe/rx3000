@@ -10,7 +10,7 @@ import { Highlights } from "../components/record";
 import { printReceipt } from "../print";
 import { Patient, Sale, SaleItem } from "../types";
 import { usePharmacy } from "../hooks/usePharmacy";
-import { ArrowLeft, ArrowUUpLeft, Receipt, UserCircle } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowUUpLeft, Printer, Receipt, UserCircle } from "@phosphor-icons/react";
 import { useStepUp, CANCELLED } from "../components/StepUp";
 import { useConfirm } from "../components/Confirm";
 import ReturnLines from "../components/ReturnLines";
@@ -269,7 +269,10 @@ export default function SaleDetail() {
       actions={
         <>
           <button className="secondary" disabled={!sale}
-                  onClick={() => sale && printReceipt(sale, pharmacy)}>🖨 Reprint</button>
+                  onClick={() => sale && printReceipt(sale, pharmacy)}
+                  aria-label="Print this receipt again" title="Print this receipt again">
+            <Printer size={14} weight="bold" />
+          </button>
           {sale?.status === "pending" && !sale.transferred_at && (
             <button className="btn secondary" onClick={toAccount}>
               <UserCircle size={14} weight="bold" /> Put on account

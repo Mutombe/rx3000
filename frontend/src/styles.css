@@ -15300,21 +15300,28 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
  */
 .exp { position: relative; display: inline-flex; }
 .exp-caret { margin-left: 4px; opacity: .6; }
+/* A LIST OF THINGS YOU CAN HAVE, NOT A PAGE TO READ.
+   Each row carried a sentence under it explaining what the format was, which
+   made a three-item menu fifteen rems wide and twice as tall as it needed to
+   be — to tell a pharmacist what Excel is. The name and its mark are the whole
+   of it now, and the menu is as wide as the longest word. */
 .exp-menu {
   position: absolute; top: calc(100% + 4px); right: 0; z-index: 40;
-  display: flex; flex-direction: column; min-width: 15rem;
+  display: flex; flex-direction: column; min-width: 9rem;
   padding: var(--s1); border-radius: var(--r-md);
   background: var(--surface); border: 1px solid var(--line-strong);
   box-shadow: 0 8px 24px rgba(20, 20, 26, 0.12);
 }
 .exp-menu button {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
-  width: 100%; padding: var(--s2) var(--s3); text-align: left;
+  display: flex; align-items: center; gap: var(--s2);
+  width: 100%; padding: 7px var(--s3); text-align: left;
   background: none; border: 0; border-radius: var(--r-sm);
   font-size: var(--t-base); font-weight: 500; color: var(--ink); cursor: pointer;
 }
 .exp-menu button:hover { background: var(--hover); }
-.exp-menu small { font-size: var(--t-sm); font-weight: 400; color: var(--ink-faint); }
+/* The mark is the format's own, so the row is recognised before it is read. */
+.exp-menu button > svg { flex: 0 0 auto; color: var(--ink-soft); }
+.exp-menu button:hover > svg { color: var(--ink); }
 
 /* ------------------------------------------------- bringing a list in
  *

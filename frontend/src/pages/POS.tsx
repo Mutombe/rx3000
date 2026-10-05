@@ -1937,7 +1937,8 @@ export default function POS() {
               </div>
             )}
             <div style={{ marginTop: 10, display: "flex", gap: 8 }}>
-              <button className="small" onClick={() => printReceipt(receipt, pharmacy)}><Printer size={14} /> Print receipt</button>
+              <button className="small" onClick={() => printReceipt(receipt, pharmacy)}
+                  aria-label="Print the receipt" title="Print the receipt"><Printer size={14} /></button>
               <button className="secondary small" onClick={() => setReceipt(null)}>Dismiss</button>
             </div>
           </div>

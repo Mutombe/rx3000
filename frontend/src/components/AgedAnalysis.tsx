@@ -127,9 +127,9 @@ export default function AgedAnalysis() {
         </label>
         {active && <span className="muted">{active.blurb}</span>}
         <button className="btn secondary small" onClick={print} disabled={!data}
-                style={{ marginLeft: "auto" }}>
-          <Printer size={15} /> Print
-        </button>
+                style={{ marginLeft: "auto" }}
+                  aria-label="Print the aged analysis" title="Print the aged analysis">
+          <Printer size={15} /></button>
       </div>
 
       {/* SCOPED LOADING.

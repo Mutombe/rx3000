@@ -167,9 +167,9 @@ export default function ChartOfAccounts() {
           <button className="btn secondary" onClick={() => load()}>
             <ArrowClockwise size={15} className={spinning ? "spin" : ""} /> Refresh
           </button>
-          <button className="btn secondary" onClick={print} disabled={!chart}>
-            <Printer size={15} /> Print
-          </button>
+          <button className="btn secondary" onClick={print} disabled={!chart}
+                  aria-label="Print the chart of accounts" title="Print the chart of accounts">
+            <Printer size={15} /></button>
           <button className="btn primary" onClick={() => setAdding(true)}>
             <Plus size={15} weight="bold" /> New account
           </button>

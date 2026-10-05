@@ -175,9 +175,9 @@ export default function Register() {
            balance rather than leaving it to be added up. */
         take={<ExportButton dataset="register" />}
         also={
-          <button className="btn secondary" onClick={printRegister}>
-            <Printer size={14} /> Print register
-          </button>
+          <button className="btn secondary" onClick={printRegister}
+                  aria-label="Print the register" title="Print the register">
+            <Printer size={14} /></button>
         }
       />
 

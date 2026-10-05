@@ -18,7 +18,7 @@ import { DRAFT_SCRIPT } from "../terms";
 import Select from "../components/Select";
 import { useToast } from "../components/Toast";
 import ClaudeIcon from "../components/ClaudeIcon";
-import { CalendarBlank, Check, CheckSquare, Eye, PaperPlaneTilt, PencilSimple, PencilSimpleLine, PhoneCall, Plus, X } from "@phosphor-icons/react";
+import { CalendarBlank, Check, CheckSquare, Eye, PaperPlaneTilt, PencilSimple, PencilSimpleLine, PhoneCall, Plus, Printer, X } from "@phosphor-icons/react";
 
 import { EntityLink } from "../components/Filters";
 import RowLink from "../components/RowLink";
@@ -556,7 +556,7 @@ export default function PatientDetail() {
                             .catch(() => toast.error(
                               "The labels for this prescription could not be built, so "
                               + "nothing was sent to the printer."))}>
-                          🖨 Labels
+                          <Printer size={13} weight="bold" /> Labels
                         </button>
                       </td>
                     </tr>

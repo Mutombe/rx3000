@@ -179,9 +179,9 @@ export default function Reports() {
         title="Analytics"
         sub="Automated daily totals, VAT, stock valuation and patient tax statements"
         also={
-          <button className="btn secondary" onClick={printTab}>
-            <Printer size={14} /> Print report
-          </button>
+          <button className="btn secondary" onClick={printTab}
+                  aria-label="Print this report" title="Print this report">
+            <Printer size={14} /></button>
         }
       />
 
