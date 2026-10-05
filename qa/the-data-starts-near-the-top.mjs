@@ -7,7 +7,8 @@
  * before you can read what is on it — and on a list screen that question was
  * already answered by the sidebar before the page opened. Measured, the head
  * cost 89px and put the first patient 177px down a 900px screen: a fifth of
- * the view spent confirming something somebody already knew.
+ * the view spent confirming something somebody already knew. It is 127px now,
+ * from trimming the head and then the card around the table.
  *
  * Nothing was removed. The title, the count and the sentence under it all
  * still say what they said; they sit closer together, and the title is a
@@ -40,7 +41,7 @@ const SHELL = "C:/Users/PC/AppData/Local/ms-playwright/"
   + "chrome-headless-shell.exe";
 
 /** The furthest down the page the first row may begin, at 1440x900. */
-const CEILING = 150;
+const CEILING = 132;
 
 const LIST = `<main class="main" style="padding:24px">
   <header class="page-head tone-person">

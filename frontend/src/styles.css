@@ -784,13 +784,25 @@ a:hover { opacity: 0.75; }
   display: flex; align-items: center; gap: var(--s2); flex: 0 0 auto;
 }
 
+/* A CARD THAT IS A TABLE NEEDS LESS AIR ABOVE IT THAN ONE THAT IS PROSE.
+   A table brings its own padding: the header cells have six pixels of their
+   own and the rule under them draws the boundary the card's padding was
+   standing in for. Twenty pixels of card, then six of cell, then the words —
+   on the screen whose entire purpose is the rows underneath. */
+.card:has(> table:first-child),
+.card:has(> .dt:first-child),
+.card:has(> .dt-scroll:first-child) { padding-top: var(--s2); }
+
 /* ---------- glass cards ---------- */
 .card {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   box-shadow: var(--e1);
-  padding: var(--s5);
+  /* 16 rather than 20. A card is a boundary, and past a point more air inside
+     one stops reading as care and starts reading as a page that has not been
+     filled in. Four pixels a side, on every card on every screen. */
+  padding: var(--s4);
   margin-bottom: var(--s4);
 }
 .card h3 { margin-bottom: var(--s4); }
