@@ -11088,6 +11088,28 @@ button.fin-ack { cursor: pointer; }
 .lane-aid-open:hover .cell-text { text-decoration: underline; }
 
 .pt-typeable { border-radius: var(--r-sm); padding: 1px 3px; margin: -1px -3px; }
+
+/* CHANGING A FACT WHERE IT IS READ.
+   The pencil is the affordance; the double-click is the shortcut for people
+   who have learnt it. It is invisible until the value is under the pointer,
+   because a header with a pencil beside every identifier is a header about
+   editing rather than one about the record. */
+.jit-value { position: relative; }
+.jit-pen {
+  border: 0; background: none; padding: 0 0 0 4px; margin: 0;
+  color: var(--ink-faint, var(--ink-soft)); cursor: pointer;
+  line-height: 0; vertical-align: baseline;
+  opacity: 0; transition: opacity var(--m) var(--m-ease);
+}
+.jit-value:hover > .jit-pen, .jit-pen:focus-visible { opacity: 1; }
+.jit-pen:hover { color: var(--ink); }
+.jit-saving { color: var(--ink-soft); font-size: var(--t-sm); font-weight: 400; }
+/* A fact that cannot be changed, and says why when you ask. Not greyed: it is
+   not disabled, it is finished — a dispensed quantity has left the building. */
+.jit-fixed { cursor: help; border-bottom: 1px dotted var(--line-strong); }
+@media (prefers-reduced-motion: reduce) {
+  .jit-pen { transition: none; }
+}
 .pt-typeable:hover {
   background: var(--surface-sunk);
   box-shadow: inset 0 -1px 0 var(--ink-faint);

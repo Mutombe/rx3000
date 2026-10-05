@@ -1,8 +1,9 @@
 import { howItWasPaid } from "../howPaid";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Figure, GhostRows } from "../components/Skeleton";
 import BusyButton from "../components/BusyButton";
 import TermSelect from "../components/TermSelect";
+import { draftOf, payloadOf } from "../components/PatientForm";
 import RecordPage from "../components/RecordPage";
 import { Link, useParams } from "react-router-dom";
 import { api, fmtDate, fmtDateTime, money, errorText, prefetchRoute } from "../api";
@@ -12,7 +13,7 @@ import AiStreamBlock from "../components/AiStreamBlock";
 import ConsentPanel from "../components/ConsentPanel";
 import PageTabs, { TabDef, usePageTabs } from "../components/PageTabs";
 import { printLabels, refusedSummary } from "../print";
-import { Label, Patient, Prescription, Sale, TimelineEntry } from "../types";
+import { Label, MedicalAid, Patient, Prescription, Sale, TimelineEntry } from "../types";
 import { DRAFT_SCRIPT } from "../terms";
 import Select from "../components/Select";
 import { useToast } from "../components/Toast";
@@ -205,6 +206,34 @@ export default function PatientDetail() {
    *  answer 422 for the missing name, and worse, a partial write here would
    *  quietly blank a caregiver's phone number.
    */
+  /** Keep one changed fact, from wherever on this page it was changed.
+   *
+   *  `PUT /api/patients/{id}` REPLACES rather than patches: anything left out
+   *  of the body is cleared on the patient. So the whole record goes, with the
+   *  one field swapped, through the same two helpers the form itself uses —
+   *  which is also what stops this drifting from the form as the form grows.
+   */
+  async function saveOne(field: string, value: unknown) {
+    if (!patient) return;
+    const saved = await api.put<Patient>(`/api/patients/${patient.id}`,
+      { ...payloadOf(draftOf(patient)), [field]: value });
+    setPatient(saved);
+  }
+
+  /** The schemes this pharmacy bills, asked for the first time somebody opens
+   *  the cover for editing and not before: most visits to a record do not
+   *  touch it, and a page that fetches a list nobody reads is a page that
+   *  feels slow for no one's benefit. */
+  const [schemes, setSchemes] = useState<MedicalAid[] | null>(null);
+  const loadSchemes = useCallback(() => {
+    if (schemes) return;
+    api.get<MedicalAid[]>("/api/medical-aids").then(setSchemes).catch(() => {
+      // An empty list reads as "this pharmacy bills nobody", which is a
+      // different and wrong answer, so it stays null and says so.
+      toast.error("The schemes could not be loaded.");
+    });
+  }, [schemes, toast]);
+
   async function saveClinical() {
     if (!patient || !clinical) return;
     try {
@@ -298,23 +327,53 @@ export default function PatientDetail() {
           ? [{ label: "Profile", value: patient?.profile_number ?? "", mono: true }]
           : []),
         ...(!patient || patient.id_number
-          ? [{ label: "ID number", value: patient?.id_number ?? "", mono: true }]
+          ? [{ label: "ID number", value: patient?.id_number ?? "", mono: true,
+               edit: patient && {
+                 label: "ID number", current: patient.id_number ?? "",
+                 save: (v: string) => saveOne("id_number", v),
+               } || undefined }]
           : []),
         { label: "Date of birth",
-          value: patient ? fmtDate(patient.date_of_birth) : "" },
+          value: patient ? fmtDate(patient.date_of_birth) : "",
+          edit: patient && {
+            label: "Date of birth", kind: "date" as const,
+            current: patient.date_of_birth ?? "",
+            save: (v: string) => saveOne("date_of_birth", v || null),
+          } || undefined },
         { label: "Phone",
           value: !patient ? ""
             : patient.phone
             ? <a href={`tel:${patient.phone}`}>{patient.phone}</a>
-            : <span className="muted">Not on file</span> },
+            : <span className="muted">Not on file</span>,
+          edit: patient && {
+            label: "Phone", kind: "tel" as const, current: patient.phone ?? "",
+            save: (v: string) => saveOne("phone", v),
+          } || undefined },
         // Plain text: there is no scheme record to open. Every other kind on
         // this header has a page behind it, and inventing a link that goes
         // nowhere is worse than a name that does not pretend to be one.
+        // THE SCHEME, CHANGED HERE. A patient changing cover is the single
+        // most common correction a pharmacy makes to a record, and it was six
+        // steps and two page loads away from the screen that shows it.
         { label: "Medical aid",
           value: !patient ? ""
             : patient.medical_aid
             ? `${patient.medical_aid.name} #${patient.medical_aid_number}`
-            : <span className="muted">Private patient</span> },
+            : <span className="muted">Private patient</span>,
+          edit: patient && {
+            label: "Medical aid", kind: "select" as const,
+            onOpen: loadSchemes,
+            current: patient.medical_aid ? String(patient.medical_aid.id) : "",
+            options: [
+              { value: "", label: "Private", hint: "Pays for themselves" },
+              ...(schemes ?? []).map((s) => ({
+                value: String(s.id), label: s.name,
+                hint: s.scheme_code || undefined,
+              })),
+            ],
+            save: (v: string) =>
+              saveOne("medical_aid_id", v === "" ? null : Number(v)),
+          } || undefined },
         { label: "Loyalty",
           value: patient ? `${patient.loyalty_points} pts` : "" },
       ]}

@@ -11,6 +11,7 @@
  */
 import type { ReactNode } from "react";
 import Breadcrumbs, { Crumb } from "./Breadcrumbs";
+import JitValue, { type Editable } from "./JitValue";
 import { Block } from "./Skeleton";
 import { Highlights } from "./record";
 import { labelTone } from "../entityTone";
@@ -47,6 +48,19 @@ export interface Meta {
   /** A code, an account number, a barcode: set in the monospace face so the
    *  digits line up and a transposed pair is visible. */
   mono?: boolean;
+  /** CHANGE IT HERE, RATHER THAN GOING TO FIND A FORM.
+   *
+   *  To correct a telephone number you went back to the list, searched for the
+   *  record again, clicked Edit, found the field in a form of thirty, saved,
+   *  and navigated back to where you already were — six steps to change eleven
+   *  digits that were on the screen in front of you. An identifier is exactly
+   *  the kind of fact that turns out to be wrong while somebody is looking at
+   *  it, because it is the kind people read out and check.
+   *
+   *  Given here, the value takes a double-click and the right control for what
+   *  it is. Left out, it is read-only exactly as before, so no page changes
+   *  until it asks to. See JitValue. */
+  edit?: Editable;
 }
 
 export default function RecordPage({
@@ -125,7 +139,7 @@ export default function RecordPage({
                   <dd className={m.mono ? "mono" : undefined}>
                     {loading
                       ? <Block w="8ch" h="1em" className="sk-val" />
-                      : m.value}
+                      : <JitValue edit={m.edit}>{m.value}</JitValue>}
                   </dd>
                 </div>
               ))}
