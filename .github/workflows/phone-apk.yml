@@ -142,12 +142,37 @@ jobs:
           RX_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || 'throwaway' }}
           RX_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'rx5000' }}
           RX_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || 'throwaway' }}
+        # THE FAILURE IS PUT WHERE IT CAN BE READ. A run's logs need a token to
+        # fetch; its annotations do not. A build that fails with its reason
+        # only in the log is a build that can only be diagnosed by whoever is
+        # signed in, which during a build loop is nobody at the moment it
+        # breaks. So Gradle's own account of what went wrong is lifted out and
+        # emitted as an annotation.
         run: |
-          ./gradlew assembleRelease --no-daemon \
-            -Pandroid.injected.signing.store.file=$PWD/app/$RX_STORE_FILE \
-            -Pandroid.injected.signing.store.password=$RX_STORE_PASSWORD \
-            -Pandroid.injected.signing.key.alias=$RX_KEY_ALIAS \
-            -Pandroid.injected.signing.key.password=$RX_KEY_PASSWORD
+          set -o pipefail
+          if ./gradlew assembleRelease --no-daemon --stacktrace                -Pandroid.injected.signing.store.file=$PWD/app/$RX_STORE_FILE                -Pandroid.injected.signing.store.password=$RX_STORE_PASSWORD                -Pandroid.injected.signing.key.alias=$RX_KEY_ALIAS                -Pandroid.injected.signing.key.password=$RX_KEY_PASSWORD                2>&1 | tee gradle.log; then
+            exit 0
+          fi
+          echo "----- what Gradle said went wrong -----"
+          # The block after "What went wrong" is the part that names the task
+          # and the cause; the rest is a stack trace nobody reads.
+          sed -n '/What went wrong/,/^\* Try:/p' gradle.log | head -40 > why.txt || true
+          if [ ! -s why.txt ]; then
+            grep -iE "error:|FAILED|Caused by|Could not" gradle.log | head -20 > why.txt || true
+          fi
+          while IFS= read -r line; do
+            echo "::error::$line"
+          done < why.txt
+          exit 1
+
+      - name: Keep the build log when it fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-log
+          path: mobile/apps/rx5000/android/gradle.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Weigh it before anybody downloads it
         working-directory: mobile/apps/rx5000/android/app/build/outputs/apk/release
