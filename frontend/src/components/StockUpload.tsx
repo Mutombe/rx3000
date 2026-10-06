@@ -18,6 +18,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, CheckCircle, DownloadSimple, Eye, UploadSimple, Warning } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, money } from "../api";
+import { useDownloads } from "../downloads";
 import BusyButton from "./BusyButton";
 import FileDrop from "./FileDrop";
 import { FilterToggle } from "./Filters";
@@ -57,6 +58,7 @@ export default function StockUpload({ onDone }: { onDone?: () => void }) {
   // sits still for that long reads as one that did not accept the file.
   const [reading, setReading] = useState(false);
   const toast = useToast();
+  const { fetchFile } = useDownloads();
   /** Which rows of the preview to show. "Will not load" is the one somebody
    *  actually wants alone: four hundred rows are listed and twelve are the
    *  reason they are still reading. */
@@ -68,15 +70,9 @@ export default function StockUpload({ onDone }: { onDone?: () => void }) {
    *  every access log it passes through. Same reasoning as ExportButton. */
   async function getExample() {
     try {
-      const file = await api.blob("/api/stock/upload/example");
-      const url = URL.createObjectURL(file.body);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = file.filename || "rx5000-stock-upload-example.csv";
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      await fetchFile("/api/stock/upload/example",
+                      "The example stock sheet",
+                      "rx5000-stock-upload-example.csv");
     } catch (e) {
       toast.error(errorText(e, "The example file could not be fetched."));
     }

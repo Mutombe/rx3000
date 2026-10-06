@@ -13,9 +13,8 @@ import { useEffect, useRef, useState } from "react";
  *  passes through.
  */
 import { CaretDown, DownloadSimple, FileCsv, FilePdf, MicrosoftExcelLogo } from "@phosphor-icons/react";
-import { api, errorText } from "../api";
+import { TracingEdge, useDownloads } from "../downloads";
 import BusyButton from "./BusyButton";
-import { useToast } from "./Toast";
 
 /** The datasets the server will produce. Named here so a typo is a build
  *  error rather than a 404 somebody meets at the end of a long month. */
@@ -35,8 +34,10 @@ export default function ExportButton({
   label?: string;
   className?: string;
 }) {
-  const toast = useToast();
+  const { fetchFile } = useDownloads();
   const [open, setOpen] = useState(false);
+  /** Which format is being built, or null. The button says so on itself. */
+  const [fetching, setFetching] = useState<string | null>(null);
   const box = useRef<HTMLSpanElement>(null);
 
   // Shut when the attention goes elsewhere. A menu left hanging over a table
@@ -57,23 +58,21 @@ export default function ExportButton({
 
   async function download(format: "xlsx" | "csv" | "pdf") {
     setOpen(false);
+    // SAID ON THE BUTTON AND IN THE LIST, because this used to be awaited in
+    // silence. A spreadsheet of fourteen thousand patients takes seconds to
+    // build on the server, and for those seconds nothing moved — so the only
+    // reasonable conclusion was that the button was broken, and the
+    // reasonable response was to press it again.
+    setFetching(format);
     try {
-      const file = await api.blob(`/api/export/${dataset}?format=${format}`);
-      const url = URL.createObjectURL(file.body);
-      const link = document.createElement("a");
-      link.href = url;
-      // The server names the file; this is only for when it does not,
-      // and it followed the format rather than always saying .csv — a PDF
-      // that arrives called `patients.csv` is one Windows opens in Excel.
-      link.download = file.filename || `${dataset}.${format}`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      // Revoked on a delay: released immediately, Safari cancels the download
-      // it has not started yet.
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    } catch (e) {
-      toast.error(errorText(e, "That could not be exported."));
+      await fetchFile(`/api/export/${dataset}?format=${format}`,
+                      `${label} as ${format.toUpperCase()}`,
+                      // The extension follows the format, because a PDF that
+                      // arrives called `patients.csv` is one Windows opens in
+                      // Excel.
+                      `${dataset}.${format}`);
+    } finally {
+      setFetching(null);
     }
   }
 
@@ -92,10 +91,15 @@ export default function ExportButton({
      * know. A menu is a list of things you can have, and a sentence under each
      * one makes it a page to be read before a choice that took no thought. */
     <span className="exp" ref={box}>
-      <BusyButton className={className} onClick={() => setOpen((o) => !o)}
-                  aria-haspopup="menu" aria-expanded={open}>
+      <BusyButton className={`${className}${fetching ? " is-fetching" : ""}`}
+                  onClick={() => setOpen((o) => !o)}
+                  aria-haspopup="menu" aria-expanded={open}
+                  aria-busy={!!fetching}>
         <DownloadSimple size={14} /> {label}
         <CaretDown size={10} weight="bold" className="exp-caret" />
+        {/* The line travels the button's own edge, so what is working is the
+            thing that was pressed rather than a disc somewhere near it. */}
+        {fetching && <TracingEdge />}
       </BusyButton>
       {open && (
         <span className="exp-menu" role="menu">

@@ -33,6 +33,7 @@ import CurrencySwitch from "../components/CurrencySwitch";
 import { inCurrency } from "../money";
 import { EntityLink } from "../components/Filters";
 import { api, errorText } from "../api";
+import { useDownloads } from "../downloads";
 import BusyButton from "../components/BusyButton";
 import { BarList } from "../components/charts";
 import ExportButton from "../components/ExportButton";
@@ -92,6 +93,7 @@ const WINDOWS: [string, string][] = [
 export default function ClaimRecovery() {
   const navigate = useNavigate();
   const toast = useToast();
+  const { fetchFile } = useDownloads();
   const [data, setData] = useState<Recovery | null>(null);
   const [days, setDays] = useState("270");
   /** Which book is being read.
@@ -135,17 +137,9 @@ export default function ClaimRecovery() {
   /** Download the reconciliation workbook for what is on screen. */
   async function reconSheet() {
     try {
-      const file = await api.blob(`/api/claiming/recon-sheet?days=${days}`);
-      const url = URL.createObjectURL(file.body);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = file.filename || "claims-reconciliation.xlsx";
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      // Released on a delay: revoked at once, Safari cancels a download it
-      // has not started.
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      await fetchFile(`/api/claiming/recon-sheet?days=${days}`,
+                      "The claims reconciliation workbook",
+                      "claims-reconciliation.xlsx");
     } catch (e) {
       toast.error(errorText(e, "The workbook could not be built."));
     }

@@ -51,6 +51,7 @@ const Training = lazy(() => import("./pages/Training"));
 import { getToken } from "./api";
 import Login from "./pages/Login";
 import { PageSkeleton } from "./components/Skeleton";
+import { DownloadProvider } from "./downloads";
 import { ToastProvider } from "./components/Toast";
 import { DoingProvider } from "./components/Doing";
 import { ConfirmProvider } from "./components/Confirm";
@@ -145,6 +146,7 @@ function Protected({ children }: { children: JSX.Element }) {
 export default function Staff() {
   return (
     <ToastProvider>
+      <DownloadProvider>
     {/* Work the counter started and need not wait for. */}
     <DoingProvider>
     <ConfirmProvider>
@@ -322,6 +324,7 @@ export default function Staff() {
     </ConnectionProvider>
     </ConfirmProvider>
     </DoingProvider>
+      </DownloadProvider>
     </ToastProvider>
   );
 }

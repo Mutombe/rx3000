@@ -1,0 +1,214 @@
+/** Every file the product hands over, and what is happening to it.
+ *
+ *  WHY THIS IS SHARED RATHER THAN PER BUTTON
+ *
+ *  Ten places in this product fetch a file and every one of them did it the
+ *  same way: `await api.blob(...)`, then build a link and click it. Awaited,
+ *  silently. A spreadsheet of fourteen thousand patients takes several seconds
+ *  to build on the server, and for those seconds the screen did nothing at all
+ *  — so the only reasonable conclusion a person can draw is that the button is
+ *  broken, and the reasonable thing to do next is click it again. Which asks
+ *  the server to build it twice.
+ *
+ *  A button that cannot say "working" is a button that gets pressed twice.
+ *
+ *  WHY A LIST AND NOT A SPINNER
+ *
+ *  A month end is four or five exports in a row: the claims, the unpaid
+ *  scripts, the till readings, one spreadsheet per scheme. A spinner on each
+ *  button tells somebody the button they are looking at is busy and nothing
+ *  about the other three. The list says what is being built, what arrived, and
+ *  what failed, in the order it was asked for — and it is the same list
+ *  whoever asked.
+ *
+ *  WHAT IT DELIBERATELY DOES NOT DO
+ *
+ *  It does not show a percentage. `fetch` cannot report progress on a response
+ *  whose length the server does not declare, and these responses are built as
+ *  they are streamed, so there is no length to declare. A bar that moves at a
+ *  rate unrelated to the work is worse than no bar: it sets an expectation the
+ *  product then misses.
+ */
+import { createContext, ReactNode, useCallback, useContext, useRef,
+         useState } from "react";
+import { CheckCircle, DownloadSimple, Warning, X } from "@phosphor-icons/react";
+
+import { api, errorText } from "./api";
+
+type State = "working" | "arrived" | "failed";
+
+interface Job {
+  id: number;
+  /** What is being fetched, in the words of whoever asked for it. */
+  what: string;
+  state: State;
+  /** The file's name once the server has said what it is. */
+  filename?: string;
+  said?: string;
+  startedAt: number;
+}
+
+interface Api {
+  /** Fetch a file, telling the list about it the whole way.
+   *
+   *  Returns true when the file arrived, so a caller that wants to say
+   *  something else afterwards can. The list has already said the ordinary
+   *  things, so most callers ignore it.
+   */
+  fetchFile: (path: string, what: string, fallback?: string) => Promise<boolean>;
+  /** The jobs still worth showing. */
+  jobs: Job[];
+}
+
+const Ctx = createContext<Api | null>(null);
+
+/** How long an arrived file stays on the list.
+ *
+ *  Long enough to be read by somebody who looked away as they clicked, short
+ *  enough that four exports do not leave four notices behind. A failure is not
+ *  removed on a timer at all — it has to be dismissed, because it is the one a
+ *  person has to do something about. */
+const SETTLE_MS = 6000;
+
+export function DownloadProvider({ children }: { children: ReactNode }) {
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const seq = useRef(0);
+
+  const forget = useCallback((id: number) => {
+    setJobs((all) => all.filter((j) => j.id !== id));
+  }, []);
+
+  const fetchFile = useCallback(async (path: string, what: string,
+                                       fallback?: string) => {
+    const id = ++seq.current;
+    setJobs((all) => [...all, { id, what, state: "working",
+                                startedAt: Date.now() }]);
+    try {
+      const file = await api.blob(path);
+      const url = URL.createObjectURL(file.body);
+      const link = document.createElement("a");
+      link.href = url;
+      // THE SERVER NAMES THE FILE. This is for when it does not, and
+      // the name has to carry an extension: a file called
+      // "Export-as-XLSX" is one Windows will not open, and that is
+      // what deriving it from the label gave. The caller knows what it
+      // asked for, so the caller supplies the name.
+      link.download = file.filename || fallback
+        || what.replace(/[^\w.-]+/g, "-");
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      // Revoked on a delay: released at once, Safari cancels the download it
+      // has not started yet.
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+
+      setJobs((all) => all.map((j) => j.id === id
+        ? { ...j, state: "arrived" as State, filename: link.download } : j));
+      setTimeout(() => forget(id), SETTLE_MS);
+      return true;
+    } catch (e) {
+      setJobs((all) => all.map((j) => j.id === id
+        ? { ...j, state: "failed" as State,
+            said: errorText(e, "The server could not build it.") } : j));
+      return false;
+    }
+  }, [forget]);
+
+  return (
+    <Ctx.Provider value={{ fetchFile, jobs }}>
+      {children}
+      {jobs.length > 0 && (
+        <div className="dl-stack" role="status" aria-live="polite">
+          {jobs.map((job) => (
+            <div key={job.id} className={`dl-job is-${job.state}`}>
+              <span className="dl-mark">
+                {job.state === "working" && (
+                  // The same tracing line the buttons carry, so the notice and
+                  // the button that caused it are plainly the same event.
+                  <span className="dl-spin" />
+                )}
+                {job.state === "arrived" && (
+                  <CheckCircle size={16} weight="fill" />
+                )}
+                {job.state === "failed" && <Warning size={16} weight="fill" />}
+              </span>
+              <span className="dl-said">
+                <b>{job.what}</b>
+                <span className="muted">
+                  {job.state === "working" && "Building it on the server"}
+                  {job.state === "arrived" && (job.filename
+                    ? `Saved as ${job.filename}`
+                    : "Saved to your downloads")}
+                  {job.state === "failed" && job.said}
+                </span>
+              </span>
+              {job.state === "failed" && (
+                <button className="dl-shut" onClick={() => forget(job.id)}
+                        aria-label="Dismiss">
+                  <X size={13} weight="bold" />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </Ctx.Provider>
+  );
+}
+
+/**
+ * Fetch a file and have the product say so.
+ *
+ * Falls back to fetching without the notices rather than throwing when no
+ * provider is above it — a download that works silently is worse than one that
+ * announces itself and better than a page that will not render.
+ */
+export function useDownloads(): Api {
+  const ctx = useContext(Ctx);
+  if (ctx) return ctx;
+  return {
+    jobs: [],
+    fetchFile: async (path, what, fallback) => {
+      const file = await api.blob(path);
+      const url = URL.createObjectURL(file.body);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = file.filename || fallback
+        || what.replace(/[^\w.-]+/g, "-");
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      return true;
+    },
+  };
+}
+
+/**
+ * A line that traces the edge of whatever it is put inside.
+ *
+ * WHY AN SVG AND NOT A SPINNING DISC
+ *
+ * A disc beside the label says "something is happening somewhere". A line
+ * travelling the button's own perimeter says "this button is working", because
+ * it is drawn on the button. It takes the border radius from the element it is
+ * in, so it follows the real shape rather than an approximation of it — a
+ * rectangle traced around a pill reads as a mistake.
+ *
+ * Absolutely positioned and not hit-testable, so it changes nothing about the
+ * button underneath it.
+ */
+export function TracingEdge({ radius = 7 }: { radius?: number }) {
+  return (
+    <span className="trace" aria-hidden="true">
+      {/* `pathLength="100"` is what makes this work at any size. Without it
+          the dash lengths are in user units, so the same animation crawls on
+          a wide button and races on a narrow one, and every caller has to
+          know its own perimeter. Normalised, the dash is a percentage of the
+          way round whatever it is tracing. */}
+      <svg preserveAspectRatio="none">
+        <rect x="1" y="1" rx={radius} ry={radius} pathLength={100} />
+      </svg>
+    </span>
+  );
+}

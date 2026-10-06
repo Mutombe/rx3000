@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, fmtDate, money, errorText  } from "../api";
+import { useDownloads } from "../downloads";
 import { printDocument } from "../document";
 import { letterhead } from "../letterhead";
 import { TableSkeleton } from "./Skeleton";
@@ -91,6 +92,7 @@ export default function ReportRunner({
   report, onBack,
 }: { report: ReportDef; onBack: () => void }) {
   const toast = useToast();
+  const { fetchFile } = useDownloads();
   const navigate = useNavigate();
   const [values, setValues] = useState<Record<string, string>>({});
   const [options, setOptions] = useState<Record<string, { value: any; label: string }[]>>({});
@@ -164,17 +166,9 @@ export default function ReportRunner({
       // query string — writes it into every access log and browser history it
       // passes through. So the file is fetched, turned into a blob, and handed
       // to a synthetic link.
-      const blob = await api.blob(`/api/reports/export/${report.key}?${q}`);
-      const url = URL.createObjectURL(blob.body);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = blob.filename || `${report.key}.${format}`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      // Revoked on the next tick: released immediately, Safari cancels the
-      // download it has not started yet.
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      await fetchFile(`/api/reports/export/${report.key}?${q}`,
+                      "The report",
+                      `${report.key}.${format}`);
     } catch (e: any) {
       toast.error(errorText(e, "That export could not be produced."));
     }

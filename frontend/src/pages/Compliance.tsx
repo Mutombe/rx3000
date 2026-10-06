@@ -170,8 +170,18 @@ export default function Compliance() {
   }, [renewing, register]);
 
   /** Open a certificate with the session's credentials attached. */
+  /** Which certificate is being fetched, or null.
+   *
+   *  There was nothing at all. The file comes from the server and opens in a
+   *  tab, which takes a moment, and for that moment the screen did nothing —
+   *  so the link looked dead and the reasonable response was to click it
+   *  again. Per document rather than per page, so of forty certificates the
+   *  one being fetched is the one that says so. */
+  const [opening, setOpening] = useState<number | null>(null);
+
   async function openFile(doc: Doc) {
     if (!doc.id) return;
+    setOpening(doc.id);
     try {
       const file = await api.blob(`/api/compliance/documents/${doc.id}/file`);
       const url = URL.createObjectURL(file.body);
@@ -179,6 +189,8 @@ export default function Compliance() {
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (e) {
       toast.error(errorText(e, "That certificate could not be opened."));
+    } finally {
+      setOpening(null);
     }
   }
 
@@ -496,6 +508,8 @@ export default function Compliance() {
                           // screen whose entire purpose is producing the
                           // document when somebody asks for it.
                           <button className="linkish"
+                                  disabled={opening === d.id}
+                                  aria-busy={opening === d.id}
                                   onClick={() => openFile(d)}>
                             <FileText size={13} /> {d.file_name || "open"}
                           </button>
@@ -548,7 +562,10 @@ export default function Compliance() {
                         <td>{d.expires_on ? fmtDate(d.expires_on) : "No date"}</td>
                         <td>
                           {d.has_file && (
-                            <button className="linkish" onClick={() => openFile(d)}>
+                            <button className="linkish"
+                                    disabled={opening === d.id}
+                                    aria-busy={opening === d.id}
+                                    onClick={() => openFile(d)}>
                               open
                             </button>
                           )}

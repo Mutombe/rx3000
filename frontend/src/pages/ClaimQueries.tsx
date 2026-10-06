@@ -21,6 +21,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle, DownloadSimple, PaperPlaneTilt, Warning } from "@phosphor-icons/react";
 import CurrencySwitch from "../components/CurrencySwitch";
+import { TracingEdge, useDownloads } from "../downloads";
 import { inCurrency } from "../money";
 import { api, errorText, fmtDate } from "../api";
 import BusyButton from "../components/BusyButton";
@@ -65,6 +66,7 @@ interface SchemeGroup {
 
 export default function ClaimQueries() {
   const toast = useToast();
+  const { fetchFile } = useDownloads();
   const [data, setData] = useState<QueryList | null>(null);
   const [open, setOpen] = useState<number | null>(null);
   /** Which money. A scheme owes in one currency and the next owes in another;
@@ -92,21 +94,24 @@ export default function ClaimQueries() {
   }, [toast, currency]);
   useEffect(load, [load]);
 
+  /** Which scheme's sheet is being built, or null.
+   *
+   *  One at a time per button rather than a single page-wide flag: a month end
+   *  is one spreadsheet per scheme, asked for one after another, and a flag
+   *  would make all eleven buttons spin for whichever one was pressed. */
+  const [building, setBuilding] = useState<number | null>(null);
+
   async function download(group: SchemeGroup) {
+    // The sheet is built from every unpaid script for the scheme, which takes
+    // the server seconds. Awaited in silence it looked like nothing happened.
+    setBuilding(group.scheme_id);
     try {
-      const file = await api.blob(
-        `/api/claiming/query-list/sheet?scheme_id=${group.scheme_id}`);
-      const url = URL.createObjectURL(file.body);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = file.filename
-        || `${group.scheme.toLowerCase().replace(/\W+/g, "-")}-unpaid.xlsx`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    } catch (e) {
-      toast.error(errorText(e, "The list could not be built."));
+      await fetchFile(
+        `/api/claiming/query-list/sheet?scheme_id=${group.scheme_id}`,
+        `${group.scheme} unpaid scripts`,
+        `${group.scheme.toLowerCase().replace(/\W+/g, "-")}-unpaid.xlsx`);
+    } finally {
+      setBuilding(null);
     }
   }
 
@@ -198,10 +203,18 @@ export default function ClaimQueries() {
               )}
             </div>
             <div className="cq-acts">
-              <button className="btn secondary" onClick={() => download(group)}
-                      aria-label={`Download ${group.scheme}'s unpaid scripts`}
-                      title={`Download ${group.scheme}'s unpaid scripts`}>
+              <button
+                className={`btn secondary${
+                  building === group.scheme_id ? " is-fetching" : ""}`}
+                onClick={() => download(group)}
+                disabled={building === group.scheme_id}
+                aria-busy={building === group.scheme_id}
+                aria-label={`Download ${group.scheme}'s unpaid scripts`}
+                title={`Download ${group.scheme}'s unpaid scripts`}>
                 <DownloadSimple size={14} weight="bold" />
+                {/* The line travels this button's edge, so of eleven schemes
+                    the one being built is the one that says so. */}
+                {building === group.scheme_id && <TracingEdge />}
               </button>
               <BusyButton className="btn secondary" busyLabel="Recording…"
                           onClick={() => markAsked(group)}>

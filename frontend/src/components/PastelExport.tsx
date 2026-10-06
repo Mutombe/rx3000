@@ -16,6 +16,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { DownloadSimple, Warning } from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
+import { useDownloads } from "../downloads";
 import BusyButton from "./BusyButton";
 import { Figure } from "./Skeleton";
 import { useToast } from "./Toast";
@@ -60,6 +61,7 @@ export default function PastelExport({ onFixMapping }: {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [loading, setLoading] = useState(true);
   const toast = useToast();
+  const { fetchFile } = useDownloads();
 
   const look = useCallback(() => {
     if (!start || !end) return;
@@ -74,19 +76,10 @@ export default function PastelExport({ onFixMapping }: {
 
   async function download(force: boolean) {
     try {
-      const file = await api.blob(
-        `/api/ledger/pastel-export?start=${start}&end=${end}`
-        + (force ? "&force=true" : ""));
-      const url = URL.createObjectURL(file.body);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = file.filename || `pastel-${start}-${end}.csv`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      // Released on a delay: revoked at once, Safari cancels the download it
-      // has not started yet.
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      await fetchFile(`/api/ledger/pastel-export?start=${start}&end=${end}`
+        + (force ? "&force=true" : ""),
+                      "The Pastel export",
+                      `pastel-${start}-${end}.csv`);
       toast.ok(force
         ? "Exported. Check where the unmapped lines landed before posting it."
         : `${summary?.lines ?? 0} line(s) exported.`);

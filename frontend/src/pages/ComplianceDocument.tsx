@@ -117,8 +117,16 @@ export default function ComplianceDocument() {
    *  access log the request passes through — for a file that is, by its
    *  nature, the pharmacy's licence to trade.
    */
+  /** Whether the file is being fetched.
+   *
+   *  There was nothing: the file comes from the server and opens in a tab,
+   *  and for that moment the screen did nothing — so the button looked dead
+   *  and the reasonable response was to press it again. */
+  const [opening, setOpening] = useState(false);
+
   async function openFile() {
     if (!doc?.has_file) return;
+    setOpening(true);
     try {
       const file = await api.blob(`/api/compliance/documents/${doc.id}/file`);
       const url = URL.createObjectURL(file.body);
@@ -126,6 +134,8 @@ export default function ComplianceDocument() {
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (e) {
       toast.error(errorText(e, "That file could not be opened."));
+    } finally {
+      setOpening(false);
     }
   }
 
@@ -203,7 +213,8 @@ export default function ComplianceDocument() {
       actions={doc ? (
         <>
           {doc.has_file && (
-            <button className="btn secondary" onClick={openFile}>
+            <button className="btn secondary" onClick={openFile}
+                    disabled={opening} aria-busy={opening}>
               <DownloadSimple size={15} /> Open the certificate
             </button>
           )}
@@ -319,7 +330,8 @@ export default function ComplianceDocument() {
               <Figure ready={!!doc} w="20ch">
                 {doc && (doc.has_file ? (
                   <>
-                    <button className="linkish" onClick={openFile}>
+                    <button className="linkish" onClick={openFile}
+                            disabled={opening} aria-busy={opening}>
                       {doc.file_name || "the certificate"}
                     </button>
                     <div className="muted small">
