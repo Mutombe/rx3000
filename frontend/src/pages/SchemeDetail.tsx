@@ -100,6 +100,24 @@ export default function SchemeDetail() {
    *  The levy and the discount are deliberately NOT editable here: they
    *  reprice every future claim and sit behind a step-up, which is right. A
    *  double-click should not be able to change what a script is worth. */
+  /** Change one of the terms that decide what a line is worth.
+   *
+   *  These sat read-only behind a step-up that the tenant cannot satisfy, so a
+   *  wrong levy stayed wrong and the claim went out at the wrong value. A
+   *  control that cannot be satisfied is not a control, it is a dead end. The
+   *  server checks the figure and refuses a typing slip — 1500 where 15.00 was
+   *  meant reprices a month of claims before anybody notices. */
+  const saveTerm = (field: "levy_fixed" | "levy_percent"
+                         | "discount_percent" | "extra_markup_percent",
+                    what: string) => async (value: string) => {
+    const n = value.trim() === "" ? 0 : Number(value);
+    if (!Number.isFinite(n)) throw new Error("That needs to be a number.");
+    const r = await api.put<{ message: string }>(
+      `/api/claiming/schemes/${id}/terms`, { [field]: n });
+    setData((d) => (d ? { ...d, [field]: n } : d));
+    toast.ok(r.message || `${what} is recorded.`);
+  };
+
   const saveDay = (field: "claim_cutoff_day" | "settlement_day",
                    what: string) => async (value: string) => {
     const day = value.trim() === "" ? 0 : Number(value);
@@ -296,6 +314,11 @@ export default function SchemeDetail() {
       {data && (
         <div className="card">
           <h2>Their calendar, and their terms</h2>
+          <p className="muted">
+            Everything here is changed by double-clicking it. The terms apply
+            to claims raised from then on, never to ones already sent — a levy
+            corrected today does not rewrite last month's claims.
+          </p>
           <dl className="kv">
             <dt>Claims must be in by</dt>
             <dd>
@@ -328,22 +351,63 @@ export default function SchemeDetail() {
                   : "No settlement day has been recorded for them"}
               </JitValue>
             </dd>
-            <dt>Levy on a script</dt>
-            <dd>{data.levy_fixed || data.levy_percent
-              ? [data.levy_fixed
+            <dt>Levy, as an amount</dt>
+            <dd>
+              <JitValue edit={{
+                label: "The fixed levy",
+                current: data.levy_fixed ? String(data.levy_fixed) : "",
+                kind: "number",
+                vocabulary: "What the member pays on every script, as an "
+                  + "amount. Blank or zero where there is none.",
+                save: saveTerm("levy_fixed", "The levy"),
+              }}>
+                {data.levy_fixed
                   ? inCurrency(data.currency_code || "USD", data.levy_fixed)
-                  : null,
-                 data.levy_percent ? `${data.levy_percent}%` : null]
-                .filter(Boolean).join(" plus ")
-              : "None"}</dd>
+                  : "None"}
+              </JitValue>
+            </dd>
+            <dt>Levy, as a share</dt>
+            <dd>
+              <JitValue edit={{
+                label: "The levy percentage",
+                current: data.levy_percent ? String(data.levy_percent) : "",
+                kind: "number",
+                vocabulary: "What the member pays as a percentage of the "
+                  + "script. Between 0 and 100.",
+                save: saveTerm("levy_percent", "The levy share"),
+              }}>
+                {data.levy_percent ? `${data.levy_percent}%` : "None"}
+              </JitValue>
+            </dd>
             <dt>Their discount off the claim</dt>
-            <dd>{data.discount_percent
-              ? `${data.discount_percent}%`
-              : "None"}</dd>
+            <dd>
+              <JitValue edit={{
+                label: "The scheme discount",
+                current: data.discount_percent
+                  ? String(data.discount_percent) : "",
+                kind: "number",
+                vocabulary: "What the funder takes off the claim before "
+                  + "paying it. Between 0 and 100.",
+                save: saveTerm("discount_percent", "The discount"),
+              }}>
+                {data.discount_percent ? `${data.discount_percent}%` : "None"}
+              </JitValue>
+            </dd>
             <dt>Mark-up allowed on top</dt>
-            <dd>{data.extra_markup_percent
-              ? `${data.extra_markup_percent}%`
-              : "None"}</dd>
+            <dd>
+              <JitValue edit={{
+                label: "The mark-up allowed",
+                current: data.extra_markup_percent
+                  ? String(data.extra_markup_percent) : "",
+                kind: "number",
+                vocabulary: "What the pharmacy may add for this funder, on "
+                  + "top of the usual. Between 0 and 100.",
+                save: saveTerm("extra_markup_percent", "The mark-up"),
+              }}>
+                {data.extra_markup_percent
+                  ? `${data.extra_markup_percent}%` : "None"}
+              </JitValue>
+            </dd>
             <dt>A fingerprint at the counter</dt>
             <dd>{data.biometric_required
               ? "Required before the claim will go"

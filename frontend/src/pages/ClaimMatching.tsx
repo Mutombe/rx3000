@@ -25,7 +25,8 @@ import { api, errorText, fmtDate } from "../api";
 import BusyButton from "../components/BusyButton";
 import { EntityLink } from "../components/Filters";
 import PageHead from "../components/PageHead";
-import Pager, { windowOf } from "../components/Pager";
+import CurrencySwitch from "../components/CurrencySwitch";
+import Pager from "../components/Pager";
 import { TableSkeleton } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 
@@ -58,6 +59,23 @@ interface SheetReport {
 }
 
 interface Preview { sheets: SheetReport[]; lines: number; total_paid: number }
+
+/** What the server sends for the waiting queue, now that it pages it.
+ *
+ *  It used to send a hundred rows and a total of three and a half thousand,
+ *  and the screen paged through the hundred — so three thousand three hundred
+ *  and eighty one payments sat behind a control that looked like it worked.
+ *  `page`, `pages` and `total` come from the server and mean what they say. */
+interface Queue {
+  total: number;
+  shown: number;
+  lines: Line[];
+  page: number;
+  pages: number;
+  per_page: number;
+  currencies: string[];
+  currency: string;
+}
 
 interface Sweep {
   considered: number;
@@ -101,7 +119,7 @@ interface Candidate {
 
 export default function ClaimMatching() {
   const toast = useToast();
-  const [data, setData] = useState<{ total: number; shown: number; lines: Line[] } | null>(null);
+  const [data, setData] = useState<Queue | null>(null);
   const [failed, setFailed] = useState(false);
   /** Which line is open, and what it might belong to. */
   const [open, setOpen] = useState<number | null>(null);
@@ -114,10 +132,13 @@ export default function ClaimMatching() {
   const [preview, setPreview] = useState<{ file: File; report: Preview } | null>(null);
   /** What a sweep would do, before it does it. */
   const [sweepPlan, setSweep] = useState<Sweep | null>(null);
-  /** Which page of the waiting list. The server sends the largest hundred;
-   *  this moves through them without another request. */
+  /** Which page of the waiting list, and which money. Both are asked of the
+   *  server: the backlog is three and a half thousand payments and paging a
+   *  hundred of them in the browser is how three thousand of them became
+   *  unreachable. */
   const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(25);
+  const [perPage, setPerPage] = useState(50);
+  const [currency, setCurrency] = useState("");
 
   useEffect(() => {
     if (tab !== "done" || done) return;
@@ -223,13 +244,21 @@ export default function ClaimMatching() {
   const load = useCallback(() => {
     setData(null);
     setFailed(false);
-    api.get<{ total: number; shown: number; lines: Line[] }>("/api/claiming/unmatched")
-      .then(setData)
+    const q = new URLSearchParams({ page: String(page), limit: String(perPage) });
+    // Empty means both, which the server reads as no narrowing.
+    if (currency) q.set("currency", currency);
+    api.get<Queue>(`/api/claiming/unmatched?${q}`)
+      .then((d) => {
+        setData(d);
+        // The server clamps a page past the end to the last real one, so the
+        // control follows it rather than arguing with it.
+        if (d.page !== page) setPage(d.page);
+      })
       .catch((e) => {
         setFailed(true);
         toast.error(errorText(e, "The unmatched payments could not be read."));
       });
-  }, [toast]);
+  }, [toast, page, perPage, currency]);
   useEffect(load, [load]);
 
   function look(line: Line) {
@@ -459,6 +488,24 @@ export default function ClaimMatching() {
 
       {tab === "waiting" && (<>
 
+      {/* WHICH MONEY. The backlog holds USD and ZWG payments and the two are
+          never summed; worse, sorting a mixed list by amount puts every ZWG
+          line above every USD one because the number is bigger, so "worst
+          first" stopped meaning anything. Drawn only where there is more than
+          one currency to choose between. */}
+      {data && data.currencies.length > 1 && (
+        <div className="toolbar">
+          <CurrencySwitch currencies={data.currencies} value={currency}
+                          onChange={(c) => { setCurrency(c); setPage(1); }} />
+          <span className="muted">
+            {currency
+              ? `${data.total.toLocaleString()} ${currency} payments waiting`
+              : `${data.total.toLocaleString()} payments waiting, in `
+                + `${data.currencies.length} currencies`}
+          </span>
+        </div>
+      )}
+
       {data === null && !failed && (
         <div className="card">
           <TableSkeleton cols={4} rows={6}
@@ -486,7 +533,7 @@ export default function ClaimMatching() {
         </p>
       )}
 
-      {windowOf(data?.lines ?? [], page, perPage).rows.map((line) => (
+      {(data?.lines ?? []).map((line) => (
         <section key={line.line_id}
                  className={`card cm-line${open === line.line_id ? " is-open" : ""}`}>
           <div className="cm-head">
@@ -568,15 +615,14 @@ export default function ClaimMatching() {
           )}
         </section>
       ))}
-      {tab === "waiting" && data && data.lines.length > perPage && (() => {
-        const w = windowOf(data.lines, page, perPage);
-        return (
-          <Pager page={w.page} pageCount={w.pageCount} from={w.from} to={w.to}
-                 total={w.total} perPage={perPage} noun="payments"
-                 onPage={setPage}
-                 onPerPage={(n) => { setPerPage(n); setPage(1); }} />
-        );
-      })()}
+      {tab === "waiting" && data && (
+        <Pager page={data.page} pageCount={data.pages}
+               from={(data.page - 1) * data.per_page + (data.total ? 1 : 0)}
+               to={Math.min(data.page * data.per_page, data.total)}
+               total={data.total} perPage={data.per_page} noun="payments"
+               onPage={setPage}
+               onPerPage={(n) => { setPerPage(n); setPage(1); }} />
+      )}
       </>)}
     </>
   );

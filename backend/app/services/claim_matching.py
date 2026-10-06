@@ -505,23 +505,59 @@ def sweep(db: Session, *, days: int = 365, limit: int = 5000,
     }
 
 
-def queue(db: Session, *, limit: int = 100, days: int = 365) -> dict:
-    """Everything waiting to be matched, worst first by what it is worth."""
-    since = date.today() - timedelta(days=max(1, days))
-    rows = (db.query(RemittanceLine, Remittance)
-            .join(Remittance, RemittanceLine.remittance_id == Remittance.id)
-            .filter(RemittanceLine.claim_id.is_(None))
-            .filter(RemittanceLine.written_off.is_(False))
-            .filter(DATED_SINCE(since))
-            .order_by(RemittanceLine.amount_paid.desc())
-            .limit(max(1, limit)).all())
+def queue(db: Session, *, limit: int = 100, days: int = 365,
+          page: int = 1, currency: str = "") -> dict:
+    """Everything waiting to be matched, worst first by what it is worth.
 
-    total = (db.query(func.count(RemittanceLine.id))
-             .join(Remittance, RemittanceLine.remittance_id == Remittance.id)
+    PAGED ON THE SERVER, WHICH IT HAD TO BE. This took a `limit` of a hundred
+    and reported a total of three and a half thousand, and the screen paged
+    through the hundred it had been given — so three thousand three hundred
+    and eighty one payments were unreachable, behind a control that looked like
+    it worked. A truncated list with a pager over it is worse than an honest
+    truncation, because nothing tells the reader the rest exists.
+
+    ONE CURRENCY AT A TIME, BECAUSE THEY ARE DIFFERENT MONEY. A pharmacy here
+    claims in USD and in ZWG and the two are never summed. Sorting a mixed
+    list by amount puts every ZWG line on top of every USD one, which makes
+    "worst first" meaningless — the biggest number is not the biggest debt.
+    """
+    since = date.today() - timedelta(days=max(1, days))
+    per_page = max(1, min(limit, 250))
+
+    def narrowed(q):
+        q = (q.join(Remittance, RemittanceLine.remittance_id == Remittance.id)
              .filter(RemittanceLine.claim_id.is_(None))
              .filter(RemittanceLine.written_off.is_(False))
-             .filter(DATED_SINCE(since))
-             .scalar() or 0)
+             .filter(DATED_SINCE(since)))
+        if currency:
+            q = q.filter(func.upper(func.coalesce(Remittance.currency_code, "USD"))
+                         == currency.upper())
+        return q
+
+    total = narrowed(db.query(func.count(RemittanceLine.id))).scalar() or 0
+
+    # CLAMPED TO A PAGE THAT EXISTS. Asked for page 140 of 35 — a stale link,
+    # a narrowed currency, or a backlog that shrank since the screen loaded —
+    # this returned nothing and said "page 140 of 35", which reads as the work
+    # being finished. The last page is the honest answer.
+    pages = max(1, -(-total // per_page))
+    current = min(max(1, page), pages)
+    offset = (current - 1) * per_page
+
+    rows = (narrowed(db.query(RemittanceLine, Remittance))
+            .order_by(RemittanceLine.amount_paid.desc())
+            .offset(offset).limit(per_page).all())
+
+    # Which currencies are actually waiting, so the switch offers the ones
+    # that exist rather than a fixed pair the pharmacy may not use.
+    currencies = [c for (c,) in
+                  (db.query(func.upper(func.coalesce(Remittance.currency_code, "USD")))
+                   .join(RemittanceLine,
+                         RemittanceLine.remittance_id == Remittance.id)
+                   .filter(RemittanceLine.claim_id.is_(None))
+                   .filter(RemittanceLine.written_off.is_(False))
+                   .filter(DATED_SINCE(since))
+                   .distinct().all()) if c]
 
     out = []
     for line, remittance in rows:
@@ -539,4 +575,7 @@ def queue(db: Session, *, limit: int = 100, days: int = 365) -> dict:
                              if line.service_date else None),
             "reason": line.reason or "",
         })
-    return {"total": total, "shown": len(out), "lines": out}
+    return {"total": total, "shown": len(out), "lines": out,
+            "page": current, "per_page": per_page, "pages": pages,
+            "currencies": sorted(currencies),
+            "currency": currency.upper()}

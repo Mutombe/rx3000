@@ -109,7 +109,7 @@ def _short_lines(db: Session, *, days: int, scheme_id: int | None):
 
 
 def lines(db: Session, *, days: int = 270, scheme_id: int | None = None,
-          limit: int = 300) -> dict:
+          limit: int = 300, currency: str = "") -> dict:
     """Every short payment, biggest shortfall first.
 
     The assessment proper: one row per line, with what was asked, what came,
@@ -142,16 +142,48 @@ def lines(db: Session, *, days: int = 270, scheme_id: int | None = None,
             "reason": line.reason or "",
             "status": line.status,
         })
-    out.sort(key=lambda r: -r["short"])
+    # WHAT WAS HELD BACK, PER CURRENCY, BECAUSE IT WAS BEING ADDED UP.
+    #
+    # This summed `short` across every line and handed back one figure, and the
+    # screen labelled it with the first line's currency — so a pharmacy with
+    # USD and ZWG short payments read a total that was neither, under the name
+    # of whichever happened to sort first. The arithmetic and the label were
+    # both wrong and the number looked authoritative.
+    #
+    # Sorting had the same fault: biggest shortfall first, across currencies,
+    # puts every ZWG line above every USD one because the number is larger. The
+    # biggest number is not the biggest debt.
+    books: dict[str, dict] = {}
+    for r in out:
+        book = books.setdefault(r["currency"], {"lines": 0, "lost": 0.0})
+        book["lines"] += 1
+        book["lost"] = round(book["lost"] + r["short"], 2)
+
+    if currency:
+        out = [r for r in out if r["currency"].upper() == currency.upper()]
+
+    out.sort(key=lambda r: (r["currency"], -r["short"]))
     return {"total": len(out), "shown": min(len(out), limit),
+            # Still here, and still the sum, for one currency only — which is
+            # the only reading of it that means anything.
             "lost": round(sum(r["short"] for r in out), 2),
+            "currency": currency.upper(),
+            "currencies": sorted(books),
+            "by_currency": books,
             "lines": out[:max(1, limit)]}
 
 
 def findings(db: Session, *, days: int = 270,
-             scheme_id: int | None = None) -> list[dict]:
-    """The few things wrong, rather than the many lines they are wrong on."""
+             scheme_id: int | None = None, currency: str = "") -> list[dict]:
+    """The few things wrong, rather than the many lines they are wrong on.
+
+    Narrowed to one currency where asked, because a finding's worth is a sum
+    and a sum across two currencies is not a figure anybody can act on.
+    """
     rows = _short_lines(db, days=days, scheme_id=scheme_id)
+    if currency:
+        rows = [r for r in rows
+                if (r[1].currency_code or "USD").upper() == currency.upper()]
     if not rows:
         return []
 
@@ -243,10 +275,11 @@ def findings(db: Session, *, days: int = 270,
 
 
 def assessment(db: Session, *, days: int = 270,
-               scheme_id: int | None = None) -> dict:
+               scheme_id: int | None = None, currency: str = "") -> dict:
     """Both halves: what is wrong, and the lines it is wrong on."""
-    detail = lines(db, days=days, scheme_id=scheme_id)
+    detail = lines(db, days=days, scheme_id=scheme_id, currency=currency)
     return {
-        "findings": findings(db, days=days, scheme_id=scheme_id),
+        "findings": findings(db, days=days, scheme_id=scheme_id,
+                             currency=currency),
         **detail,
     }

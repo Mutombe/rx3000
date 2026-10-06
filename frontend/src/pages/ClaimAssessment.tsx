@@ -21,6 +21,7 @@ import { CheckCircle, Lightning, Scales } from "@phosphor-icons/react";
 import { inCurrency } from "../money";
 import { api, errorText, fmtDate } from "../api";
 import { EntityLink } from "../components/Filters";
+import CurrencySwitch from "../components/CurrencySwitch";
 import PageHead from "../components/PageHead";
 import Pager, { windowOf } from "../components/Pager";
 import { Highlights } from "../components/record";
@@ -38,6 +39,8 @@ interface Finding {
   fix: string;
   lines: number;
   lost: number;
+  /** A finding's worth is a sum, so it carries the currency it is a sum of. */
+  currency: string;
 }
 
 interface Short {
@@ -61,7 +64,13 @@ interface Assessment {
   findings: Finding[];
   total: number;
   shown: number;
+  /** The shortfall, for ONE currency — the chosen one, or all of them when
+   *  none is chosen, in which case the screen names them rather than adding
+   *  them. `by_currency` is what it names them from. */
   lost: number;
+  currency: string;
+  currencies: string[];
+  by_currency: Record<string, { lines: number; lost: number }>;
   lines: Short[];
 }
 
@@ -76,6 +85,7 @@ export default function ClaimAssessment() {
   const [days, setDays] = useState("270");
   const [failed, setFailed] = useState(false);
   /** Which page of the short payments, and how many to a page. */
+  const [currency, setCurrency] = useState("");
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(50);
 
@@ -83,7 +93,8 @@ export default function ClaimAssessment() {
     setData(null);
     setFailed(false);
     setPage(1);
-    api.get<Assessment>(`/api/claiming/assessment?days=${days}`)
+    api.get<Assessment>(`/api/claiming/assessment?days=${days}`
+      + (currency ? `&currency=${currency}` : ""))
       .then(setData)
       .catch((e) => {
         setFailed(true);
@@ -92,7 +103,16 @@ export default function ClaimAssessment() {
   }, [days, toast]);
   useEffect(load, [load]);
 
-  const currency = data?.lines[0]?.currency ?? "USD";
+  /** The currency the figures on screen belong to.
+   *
+   *  This used to be `lines[0].currency` — the first line's currency, put as a
+   *  label on a total summed across every currency. A pharmacy with USD and
+   *  ZWG short payments read a figure that was neither, under the name of
+   *  whichever sorted first. Now: the chosen one, or the only one there is,
+   *  and where there are two and neither is chosen the figures are not shown
+   *  as one total at all. */
+  const only = data?.currencies.length === 1 ? data.currencies[0] : "";
+  const shownCurrency = currency || only;
   const shown = windowOf(data?.lines ?? [], page, perPage);
 
   return (
@@ -142,14 +162,34 @@ export default function ClaimAssessment() {
               hint: "lines paid under" },
             { label: "Held back", tone: data ? "bad" : undefined,
               value: <Figure ready={!!data} w="10ch">
-                {data && inCurrency(currency, data.lost)}</Figure>,
-              hint: "across those lines" },
+                {data && (shownCurrency
+                  ? inCurrency(shownCurrency, data.lost)
+                  // TWO CURRENCIES AND NEITHER CHOSEN. Adding them is the one
+                  // thing this must not do, so it names them instead and the
+                  // switch above picks one.
+                  : data.currencies.map((c) =>
+                      inCurrency(c, data.by_currency[c]?.lost ?? 0))
+                      .join("  and  "))}</Figure>,
+              hint: shownCurrency ? "across those lines"
+                : "two currencies, never added" },
             { label: "Reasons behind it",
               value: <Figure ready={!!data} w="4ch">{data?.findings.length}</Figure>,
               hint: !data ? "reading the remittances"
                 : data.findings.length ? "worth one conversation each"
                 : "no pattern found" },
           ]} />
+        </div>
+      )}
+
+      {/* WHICH MONEY. Drawn only when there is more than one, because a
+          pharmacy claiming solely in USD should not be asked to choose. */}
+      {data && data.currencies.length > 1 && (
+        <div className="toolbar">
+          <CurrencySwitch currencies={data.currencies} value={currency}
+                          onChange={setCurrency}
+                          counts={Object.fromEntries(
+                            data.currencies.map((c) =>
+                              [c, data.by_currency[c]?.lines ?? 0]))} />
         </div>
       )}
 
@@ -177,7 +217,7 @@ export default function ClaimAssessment() {
             </div>
           </div>
           <div className="ca-finding-worth">
-            <b>{inCurrency(currency, f.lost)}</b>
+            <b>{inCurrency(f.currency || shownCurrency || "USD", f.lost)}</b>
             <span className="muted">{f.lines} lines</span>
           </div>
         </section>

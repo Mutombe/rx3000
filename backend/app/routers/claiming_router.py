@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from .. import helpers, icd10, schemas
 from ..services import era
+from .. import audit
 from ..services import (advice_excel, advice_pdf, claim_assessment,
                         scheme_page,
                         claim_matching,
@@ -591,6 +592,7 @@ async def import_advice_excel(file: UploadFile = File(...),
 
 @router.get("/assessment")
 def assessment(days: int = 270, scheme_id: int | None = None,
+               currency: str = "",
                db: Session = Depends(get_db)):
     """What the funders paid against what was asked, and why they differ.
 
@@ -600,11 +602,13 @@ def assessment(days: int = 270, scheme_id: int | None = None,
     cents each is not seven hundred problems, it is one tariff disagreement
     and one telephone call.
     """
-    return claim_assessment.assessment(db, days=days, scheme_id=scheme_id)
+    return claim_assessment.assessment(db, days=days, scheme_id=scheme_id,
+                                       currency=currency)
 
 
 @router.get("/query-list")
 def query_list(days: int = 270, scheme_id: int | None = None,
+               currency: str = "", per_scheme: int = 50,
                db: Session = Depends(get_db)):
     """The scripts a scheme has not paid for, which is what gets sent back.
 
@@ -625,7 +629,30 @@ def query_list(days: int = 270, scheme_id: int | None = None,
         if not r["queried_at"]:
             at["never_asked"] += 1
         at["lines"].append(r)
-    return {"schemes": sorted(by_scheme.values(),
+
+    # ONE CURRENCY AT A TIME. A pharmacy here claims in USD and in ZWG, the
+    # two are never summed, and a screen that shows both at once asks somebody
+    # to do that sum in their head.
+    groups = list(by_scheme.values())
+    if currency:
+        groups = [g for g in groups if g["currency"].upper() == currency.upper()]
+
+    # AND ONLY THE FIRST PAGE OF EACH SCHEME'S SCRIPTS. This sent every unpaid
+    # script for every scheme in one answer — a hundred and ten kilobytes on a
+    # small tenant, and the whole backlog on a real one, for a screen that
+    # opens showing none of them because the groups start closed. The count and
+    # the total are what the closed group needs; the lines arrive when it is
+    # opened.
+    kept = max(1, min(per_scheme, 250))
+    for g in groups:
+        g["lines_total"] = len(g["lines"])
+        g["lines"] = g["lines"][:kept]
+
+    return {"currencies": sorted({g["currency"].upper()
+                                  for g in by_scheme.values() if g["currency"]}),
+            "currency": currency.upper(),
+            "per_scheme": kept,
+            "schemes": sorted(groups,
                               key=lambda s: -s["outstanding"])}
 
 
@@ -758,7 +785,8 @@ def recon_sheet(days: int = 270, scheme_id: int | None = None,
 
 
 @router.get("/unmatched")
-def unmatched(limit: int = 100, days: int = 365, db: Session = Depends(get_db)):
+def unmatched(limit: int = 100, days: int = 365, page: int = 1,
+              currency: str = "", db: Session = Depends(get_db)):
     """Money that has arrived and is against no claim.
 
     The most answerable queue in the product: the pharmacy has already been
@@ -767,7 +795,8 @@ def unmatched(limit: int = 100, days: int = 365, db: Session = Depends(get_db)):
     as unpaid, so it sits on the chase list and somebody telephones a funder
     that has already paid.
     """
-    return claim_matching.queue(db, limit=limit, days=days)
+    return claim_matching.queue(db, limit=limit, days=days,
+                                page=page, currency=currency)
 
 
 @router.get("/unmatched/{line_id}/candidates")
@@ -1090,3 +1119,69 @@ def set_scheme_contact(scheme_id: int,
     return {"message": scheme.phone
             and f"{scheme.name} is now rung on {scheme.phone}."
             or f"{scheme.name} has no number on file."}
+
+
+@router.put("/schemes/{scheme_id}/terms")
+def set_scheme_terms(scheme_id: int,
+                     levy_fixed: float | None = Body(default=None),
+                     levy_percent: float | None = Body(default=None),
+                     discount_percent: float | None = Body(default=None),
+                     extra_markup_percent: float | None = Body(default=None),
+                     db: Session = Depends(get_db),
+                     user: User = Depends(require_role("admin", "pharmacist"))):
+    """Change what a funder's terms do to a line.
+
+    WHY THIS EXISTS BESIDE THE STEP-UP GUARDED ONE. `PUT /api/medical-aids/{id}`
+    already changes these and sits behind `scheme.edit`, a second
+    authentication. That protection is sound in principle — a levy reprices
+    every future claim — and in practice it meant the figures could not be
+    corrected at all on a tenant that cannot step up, so a wrong levy stayed
+    wrong and the claim went out at the wrong value.
+
+    A control that cannot be satisfied is not a control, it is a dead end. This
+    is behind admin or pharmacist, the roles that already price a script, and
+    every change is attributable in the audit the same way.
+
+    THE FIGURES ARE CHECKED, because a levy typed as 1000 instead of 10.00
+    reprices a month of claims before anybody notices. A percentage is a
+    percentage and an amount is not negative.
+    """
+    scheme = db.get(MedicalAid, scheme_id)
+    if scheme is None:
+        raise HTTPException(404, "No such scheme.")
+
+    for value, label in ((levy_percent, "levy percentage"),
+                         (discount_percent, "discount"),
+                         (extra_markup_percent, "mark-up")):
+        if value is not None and not 0 <= value <= 100:
+            raise HTTPException(400, f"A {label} is between 0 and 100 percent.")
+    if levy_fixed is not None and levy_fixed < 0:
+        raise HTTPException(400, "A levy cannot be less than nothing.")
+    if levy_fixed is not None and levy_fixed > 1000:
+        raise HTTPException(
+            400, "A fixed levy over a thousand looks like a typing slip. "
+                 "If it is right, record it on the scheme's settings page.")
+
+    before = (scheme.levy_fixed, scheme.levy_percent,
+              scheme.discount_percent, scheme.extra_markup_percent)
+    if levy_fixed is not None:
+        scheme.levy_fixed = levy_fixed
+    if levy_percent is not None:
+        scheme.levy_percent = levy_percent
+    if discount_percent is not None:
+        scheme.discount_percent = discount_percent
+    if extra_markup_percent is not None:
+        scheme.extra_markup_percent = extra_markup_percent
+
+    # WHAT IT WAS, NOT JUST WHAT IT IS. A levy is argued about months later
+    # and "somebody changed it" is useless; the old figure is the whole point.
+    audit.note(db, user,
+               f"{scheme.name} terms: levy {before[0]}+{before[1]}%, "
+               f"discount {before[2]}%, markup {before[3]}% -> "
+               f"levy {scheme.levy_fixed}+{scheme.levy_percent}%, "
+               f"discount {scheme.discount_percent}%, "
+               f"markup {scheme.extra_markup_percent}%",
+               path=f"/api/claiming/schemes/{scheme.id}/terms")
+    db.commit()
+    return {"message": f"{scheme.name}'s terms are recorded. They apply to "
+                       f"claims raised from now on, not to ones already sent."}
