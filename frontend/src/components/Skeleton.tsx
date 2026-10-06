@@ -428,11 +428,23 @@ export function PageSkeleton() {
  * answer still shrinks the page, which cannot be helped and is the harmless
  * direction — nobody is surprised by a screen getting quieter.
  */
-export function useFillRows(rowHeight: number, most = 40) {
+export function useFillRows(rowHeight: number, most = 40, exactly?: number) {
+  // WHEN THE COUNT IS ALREADY KNOWN, USE IT. A paged list has a page size
+  // before it has any data: fifty rows are coming, so fifty placeholders are
+  // honest and the page does not move at all when they arrive. Measured on the
+  // payments-to-match screen, filling only the viewport left a 3,564px jump —
+  // the skeleton covered the screen and the document still quadrupled.
+  //
+  // The space measurement below is for the lists that are NOT paged, where
+  // nobody can know the length until the answer lands.
   const anchor = useRef<HTMLDivElement | null>(null);
   const [rows, setRows] = useState(8);
 
   useEffect(() => {
+    if (exactly !== undefined) {
+      setRows(Math.max(1, Math.min(most, exactly)));
+      return;
+    }
     const measure = () => {
       const top = anchor.current?.getBoundingClientRect().top ?? 0;
       // A little past the fold rather than exactly to it: a row half on
@@ -443,7 +455,7 @@ export function useFillRows(rowHeight: number, most = 40) {
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [rowHeight, most]);
+  }, [rowHeight, most, exactly]);
 
   return { anchor, rows };
 }

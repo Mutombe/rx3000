@@ -227,12 +227,50 @@ export default function ClaimRecovery() {
         </div>
       ) : null}
 
+      {/* WHAT A BOOK ACTUALLY IS, which is not a bare table.
+          This stood in for a six column table and the real thing is a card
+          holding four figures, a chart of every scheme and a table of the top
+          ten — so the page grew 728px when the answer landed, measured. The
+          placeholder carries the same three compartments in the same order,
+          and the table ghosts the ten rows it is going to get. */}
       {data === null && !failed && (
-        <div className="card">
-          <TableSkeleton cols={6} rows={6}
-            headers={["Medical aid", "Scripts", "Claimed", "Paid",
-                      "Outstanding", "Standing"]} />
-        </div>
+        <section className="card cr-book">
+          <div className="card-head">
+            <h3><span className="sk" style={{ width: "4rem" }} /></h3>
+            <span className="sk" style={{ width: "11rem" }} />
+          </div>
+          <div className="cr-part">
+            <div className="sk-card-head">
+              <span className="sk sk-amount" />
+              <span className="sk sk-amount" />
+              <span className="sk sk-amount" />
+            </div>
+          </div>
+          <div className="cr-part">
+            <div className="cr-part-head">
+              <h4>Claimed against paid, by scheme</h4>
+            </div>
+            {/* The chart's own shape: a label, a track, a figure, ten times. */}
+            <div className="barlist">
+              {Array.from({ length: 10 }, (_, i) => (
+                <div className="barlist-row" key={i}>
+                  <span className="sk" style={{ width: "80%" }} />
+                  <span className="sk" style={{ height: 11 }} />
+                  <span className="sk" style={{ width: "70%" }} />
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="cr-part">
+            <div className="cr-part-head">
+              <h4>Every scheme in this book</h4>
+            </div>
+            <TableSkeleton cols={6} rows={10} rowHeight={41}
+              widths={["22ch", "9ch", "12ch", "12ch", "13ch", "12ch"]}
+              headers={["Medical aid", "Scripts", "Claimed", "Paid",
+                        "Outstanding", "Standing"]} />
+          </div>
+        </section>
       )}
 
       {data?.books.length === 0 && (

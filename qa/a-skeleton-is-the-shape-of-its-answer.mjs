@@ -29,6 +29,24 @@
  *   liked. A fixed count is allowed where the list cannot exceed it, and that
  *   has to be said out loud in the call.
  *
+ * WHAT IT WAS, MEASURED, AND WHAT IT IS NOW
+ *
+ * Document height while waiting against document height once loaded, at
+ * 1600x900 against the real dev data (3,481 waiting payments, 47 claims to
+ * check, 11 schemes). The jump is what gets dropped on the reader:
+ *
+ *   payments to match   +3564px  ->  -420px
+ *   before sending      +6095px  ->  +632px
+ *   claim recovery       +728px  ->  +543px
+ *   unpaid scripts        +14px  ->   +14px
+ *   what was paid short  -242px  ->  -242px
+ *   scheme calendar         0px  ->     0px
+ *
+ * A negative jump is the harmless direction: nobody is surprised by a screen
+ * getting quieter. The two that still grow do so because content appears that
+ * no placeholder could predict — a caveat line, a remainder sentence — rather
+ * than because the list is longer than the placeholder.
+ *
  * Run: node qa/a-skeleton-is-the-shape-of-its-answer.mjs [--plant]
  */
 import { readdirSync } from "node:fs";

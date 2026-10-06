@@ -24,6 +24,7 @@ import { api, errorText, money } from "../api";
 import { EntityLink } from "../components/Filters";
 import PageHead from "../components/PageHead";
 import { Highlights } from "../components/record";
+import Pager, { windowOf } from "../components/Pager";
 import { CardListSkeleton, Figure, useFillRows }
   from "../components/Skeleton";
 import { useToast } from "../components/Toast";
@@ -54,10 +55,20 @@ interface Report {
 
 export default function ClaimCheck() {
   const toast = useToast();
-  /** One `.cc-claim` with two findings measures 118px. */
-  const waiting = useFillRows(118);
   const [data, setData] = useState<Report | null>(null);
   const [failed, setFailed] = useState(false);
+  /** Which page of the claims being checked.
+   *
+   *  There was none, and this screen puts one card per claim down one scroll:
+   *  forty seven of them measured 7,476px, so the page grew six thousand
+   *  pixels the moment the answer landed however tall the placeholder was.
+   *  A placeholder cannot cover a list with no end; a page can. */
+  const [page, setPage] = useState(1);
+  const perPage = 25;
+  /** One `.cc-claim` with two findings measures 118px, and the page holds
+   *  twenty five of them — so the placeholder is exactly as long as the
+   *  answer and the page does not move when it lands. */
+  const waiting = useFillRows(118, 250, perPage);
 
   const load = useCallback(() => {
     setData(null);
@@ -77,6 +88,7 @@ export default function ClaimCheck() {
     if (!!b.stops.length !== !!a.stops.length) return b.stops.length ? 1 : -1;
     return b.amount - a.amount;
   });
+  const shown = windowOf(ordered, page, perPage);
 
   return (
     <>
@@ -134,7 +146,7 @@ export default function ClaimCheck() {
         </div>
       )}
 
-      {ordered.map((c) => (
+      {shown.rows.map((c) => (
         <section key={c.claim_id}
                  className={`card cc-claim${c.stops.length ? " is-stop" : ""}`}>
           <div className="cc-head">
@@ -164,6 +176,10 @@ export default function ClaimCheck() {
           </ul>
         </section>
       ))}
+
+      <Pager page={shown.page} pageCount={shown.pageCount} from={shown.from}
+             to={shown.to} total={shown.total} perPage={perPage}
+             noun="claims" onPage={setPage} />
     </>
   );
 }

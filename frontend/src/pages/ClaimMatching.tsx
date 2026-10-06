@@ -142,7 +142,9 @@ export default function ClaimMatching() {
   const [currency, setCurrency] = useState("");
   /** How many ghost cards reach the bottom of the screen. One `.cm-line` is
    *  92px measured, not guessed. */
-  const waiting = useFillRows(92);
+  // Paged: the page size is known before the data is, so the placeholder is
+  // exactly as long as the answer and the page does not move when it lands.
+  const waiting = useFillRows(92, 250, perPage);
   /** A settled match card measures 84px. */
   const settled = useFillRows(84);
 
