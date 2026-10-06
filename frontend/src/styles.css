@@ -881,6 +881,10 @@ a:hover { opacity: 0.75; }
    folded underneath. Closed, it is one row; open, it is the handful of claims
    it could be and what agrees about each. */
 .cm-more { margin: 0 0 var(--s3); font-size: var(--t-base); }
+/* A file chooser that reads as the button it is. The input itself is hidden
+   and the label carries the styling, because a bare file input is the one
+   control in a browser that cannot be made to match anything. */
+.cm-upload { cursor: pointer; }
 .cm-tabs { display: inline-grid; grid-template-columns: 1fr 1fr; min-width: 22rem; margin-bottom: var(--s3); }
 .cm-tabs button { justify-content: center; }
 /* A finding: one thing wrong, and what it is worth. The money sits on the

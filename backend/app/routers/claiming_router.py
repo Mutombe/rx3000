@@ -2,13 +2,15 @@ import logging
 from datetime import date, datetime
 from typing import Optional
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Response
+from fastapi import (APIRouter, Body, Depends, File, Form,
+                     HTTPException, Response, UploadFile)
 from pydantic import BaseModel
 from sqlalchemy import desc, func, or_
 from sqlalchemy.orm import Session, joinedload
 
 from .. import helpers, icd10, schemas
-from ..services import (claim_assessment, claim_matching,
+from ..services import era
+from ..services import (advice_pdf, claim_assessment, claim_matching,
                         claim_recon_sheet,
                         claim_recovery, claim_rules)
 from ..auth import get_current_user, require_role
@@ -473,6 +475,57 @@ def get_batch(batch_id: int, db: Session = Depends(get_db)):
         "found": len(lines),
         "claims": lines,
     }
+
+
+@router.post("/advice/pdf")
+async def import_advice_pdf(file: UploadFile = File(...),
+                            funder_id: str = Form(""),
+                            db: Session = Depends(get_db),
+                            user: User = Depends(get_current_user)):
+    """Import a remittance advice from the PDF the funder actually sent.
+
+    The ideal is a feed. What arrives is a PDF on WhatsApp, and it arrives
+    whether or not a feed exists — so a pharmacy that can only consume feeds
+    keys four hundred lines by hand every month and makes four hundred chances
+    to mistype a figure that money depends on.
+
+    REFUSED WHERE IT DOES NOT ADD UP. Every one of these advices carries its
+    own total. A parse that disagrees with the funder's own figure has dropped
+    or doubled a row, and importing it would put a number in the ledger the
+    pharmacy would have to defend later. Better to say so and be keyed by hand
+    than to be quietly a hundred and ten dollars short.
+    """
+    data = await file.read()
+    try:
+        advice = advice_pdf.read_pdf(data)
+    except Exception as exc:  # noqa: BLE001 - any malformed file lands here
+        raise HTTPException(
+            400, f"That file could not be read as a remittance advice: {exc}"
+        ) from exc
+    if not advice.lines:
+        raise HTTPException(
+            400, "No payment lines were found in that file. It may be a "
+                 "scanned image rather than a text PDF, or a layout this "
+                 "cannot read yet.")
+    if not advice.adds_up:
+        raise HTTPException(
+            400, f"The lines read add up to {advice.parsed_total:.2f} but the "
+                 f"advice says it is paying {advice.stated_total:.2f}. "
+                 f"Something was dropped or doubled, so nothing has been "
+                 f"imported.")
+    try:
+        saved = era.import_advice(
+            db, funder_id=funder_id or advice.provider_number,
+            remittance_number=advice.reference or file.filename or "advice",
+            payment_reference=advice.payment_reference,
+            payment_date=advice.payment_date,
+            lines=advice.lines, source="upload",
+            notes=f"Read from {file.filename}")
+    except era.RemittanceError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"remittance_id": saved.id, "remittance_number": saved.remittance_number,
+            "lines": len(advice.lines), "paid": advice.parsed_total,
+            "matched": sum(1 for l in saved.lines if l.claim_id)}
 
 
 @router.get("/assessment")

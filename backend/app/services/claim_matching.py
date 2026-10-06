@@ -394,6 +394,91 @@ def matched(db: Session, *, limit: int = 100, days: int = 120) -> dict:
             "lines": out[:max(1, limit)]}
 
 
+def sweep(db: Session, *, days: int = 365, limit: int = 5000,
+          apply: bool = False) -> dict:
+    """Run the matching strategies over lines that are already sitting there.
+
+    WHY A SWEEP IS NEEDED AT ALL
+
+    The strategies run on IMPORT. A line that arrived before a strategy
+    existed never gets a second look, so adding one improves every future
+    advice and nothing already on the books. On this pharmacy's data that is
+    three and a half thousand lines holding four hundred thousand dollars,
+    which is most of what the recovery screen cannot see.
+
+    IT PREVIEWS BEFORE IT WRITES, and that is not a courtesy. Attaching a
+    payment changes a claim's settled figure, takes it off the chase list and
+    puts the money on a patient's record. Doing that to three thousand rows on
+    the strength of a rule nobody has read the output of is how a reconciliation
+    becomes unrecoverable. `apply` is false by default; the caller has to look
+    first and then say so.
+
+    IT WILL NOT CROSS SCHEMES. A payment from one funder settling another's
+    claim is a real thing and a deliberate one — it takes a person saying so,
+    on one line, where they can see both names. A sweep doing it in bulk is
+    exactly the kind of quiet damage that is found months later.
+    """
+    from . import era
+
+    since = date.today() - timedelta(days=max(1, days))
+    rows = (db.query(RemittanceLine, Remittance)
+            .join(Remittance, RemittanceLine.remittance_id == Remittance.id)
+            .filter(RemittanceLine.claim_id.is_(None))
+            .filter(RemittanceLine.written_off.is_(False))
+            .filter(Remittance.payment_date >= since)
+            .limit(max(1, limit)).all())
+
+    by_rule: dict[str, dict] = {}
+    crossed = 0
+    taken: set[int] = set()
+    for line, remittance in rows:
+        claim, rule, _txn = era._match_line(db, {
+            "claim_reference": line.claim_reference or "",
+            "policy_number": line.policy_number or "",
+            "member_name": line.member_name or "",
+            "service_date": line.service_date,
+            "amount_claimed": float(line.amount_claimed or 0),
+            "amount_paid": float(line.amount_paid or 0),
+        })
+        if claim is None:
+            continue
+        # One claim cannot be settled twice by one sweep: two lines matching
+        # the same claim means the evidence is not as strong as it looked.
+        if claim.id in taken:
+            continue
+        if crosses_schemes(db, line, claim):
+            crossed += 1
+            continue
+        at = by_rule.setdefault(rule, {"rule": rule,
+                                       "how": HOW_IT_READS.get(rule, rule),
+                                       "lines": 0, "amount": 0.0})
+        at["lines"] += 1
+        at["amount"] = round(at["amount"] + float(line.amount_paid or 0), 2)
+        taken.add(claim.id)
+        if apply:
+            claimed = float(line.amount_claimed or claim.amount_claimed or 0)
+            paid = float(line.amount_paid or 0)
+            line.claim_id = claim.id
+            line.matched_by = rule
+            line.variance = round(claimed - paid, 2)
+            line.status = _status_for(claimed, paid)
+            db.flush()
+            _resettle(db, claim)
+
+    found = sorted(by_rule.values(), key=lambda r: -r["amount"])
+    return {
+        "considered": len(rows),
+        "would_match" if not apply else "matched": sum(r["lines"] for r in found),
+        "amount": round(sum(r["amount"] for r in found), 2),
+        "by_rule": found,
+        # Reported rather than hidden: these are real matches that a person has
+        # to authorise one at a time, and knowing how many there are is how
+        # somebody decides whether that afternoon is worth it.
+        "across_schemes": crossed,
+        "applied": apply,
+    }
+
+
 def queue(db: Session, *, limit: int = 100, days: int = 365) -> dict:
     """Everything waiting to be matched, worst first by what it is worth."""
     since = date.today() - timedelta(days=max(1, days))

@@ -19,7 +19,7 @@
  *  said.
  */
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, Check, CheckCircle, Link as LinkIcon, X } from "@phosphor-icons/react";
+import { ArrowRight, Check, CheckCircle, Link as LinkIcon, UploadSimple, X } from "@phosphor-icons/react";
 import { api, errorText, fmtDate } from "../api";
 import BusyButton from "../components/BusyButton";
 import { EntityLink } from "../components/Filters";
@@ -99,6 +99,23 @@ export default function ClaimMatching() {
         "The matched payments could not be read.")));
   }, [tab, done, toast]);
 
+  /** Read a funder's advice straight out of the file they sent. */
+  async function importAdvice(file: File) {
+    const form = new FormData();
+    form.append("file", file);
+    try {
+      const r = await api.post<{ lines: number; matched: number; paid: number }>(
+        "/api/claiming/advice/pdf", form);
+      toast.ok(`${r.lines} payments read, ${r.matched} matched to a claim.`);
+      setDone(null);
+      load();
+    } catch (e) {
+      // The refusal from the server is the useful sentence here — it says what
+      // did not add up — so it is shown rather than replaced.
+      toast.error(errorText(e, "That advice could not be read."));
+    }
+  }
+
   async function undo(m: Matched) {
     try {
       await api.post(`/api/claiming/matched/${m.line_id}/detach`,
@@ -153,7 +170,23 @@ export default function ClaimMatching() {
       <PageHead
         title="Payments to match"
         sub="Money that has arrived and is against no claim, so the claim still reads as unpaid"
-        count={data ? data.total : undefined} />
+        count={data ? data.total : undefined}
+        take={
+          /* THE ADVICE ARRIVES AS A PDF ON WHATSAPP. A pharmacy that can only
+             consume feeds keys four hundred lines by hand every month and
+             makes four hundred chances to mistype a figure money depends on.
+             Refused where the lines do not add up to the funder's own stated
+             total, because a short read is worse than no read. */
+          <label className="btn secondary cm-upload">
+            <UploadSimple size={14} weight="bold" /> Import an advice
+            <input type="file" accept="application/pdf" hidden
+                   onChange={(e) => {
+                     const chosen = e.target.files?.[0];
+                     e.target.value = "";
+                     if (chosen) void importAdvice(chosen);
+                   }} />
+          </label>
+        } />
 
       {failed && (
         <div className="alert error">
