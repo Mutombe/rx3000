@@ -154,7 +154,7 @@ export default function ClaimRecovery() {
             </div>
           </div>
           <button className="btn secondary"
-                  onClick={() => navigate("/remittances")}>
+                  onClick={() => navigate("/claim-matching")}>
             Match them <ArrowRight size={14} weight="bold" />
           </button>
         </div>

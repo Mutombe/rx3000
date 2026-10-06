@@ -27,7 +27,7 @@ from datetime import date, datetime
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
-from ..models import Claim, GatewayTransaction, Remittance, RemittanceLine
+from ..models import Claim, GatewayTransaction, Patient, Remittance, RemittanceLine
 
 # The standard adjustment vocabulary. Funders each phrase these differently;
 # normalising them here is what makes "why are we short this month" answerable.
@@ -207,13 +207,24 @@ def _match_line(db: Session, line: dict) -> tuple[Claim | None, str, str]:
         if txn:
             return None, "gateway_reference", txn.transaction_id
 
-    # 3. Last resort: the same member, the same money, around the same day.
-    #    Deliberately narrow: a loose match here marks the wrong claim settled.
+    # 3. Last resort: the same member, the same money.
+    #
+    #    THE MEMBER HALF OF THAT WAS NEVER CHECKED. `policy` was read, used to
+    #    decide whether to try at all, and then never compared to anything —
+    #    so this matched on AMOUNT ALONE and called it "amount_and_member". Two
+    #    patients on the same scheme with the same item on the same day is not
+    #    a rare event in a pharmacy, and the comment above it already said what
+    #    that costs: a loose match here marks the wrong claim settled, which
+    #    takes real money off a real patient's balance.
     policy = (line.get("policy_number") or "").strip()
     claimed = line.get("amount_claimed") or 0.0
     if policy and claimed:
         candidates = (db.query(Claim)
+                      .join(Patient, Claim.patient_id == Patient.id)
                       .filter(Claim.status.in_(("submitted", "approved", "partial")))
+                      .filter(func.replace(func.lower(Patient.medical_aid_number),
+                                           " ", "")
+                              == policy.lower().replace(" ", ""))
                       .order_by(Claim.created_at.desc())
                       .limit(500).all())
         near = [c for c in candidates if abs((c.amount_claimed or 0) - claimed) <= TOLERANCE]

@@ -860,6 +860,50 @@ a:hover { opacity: 0.75; }
    fault, so it is quieter and tucked under. */
 .cc-finding .muted { margin-top: 1px; }
 
+
+/* ---------- money that arrived against nothing ----------
+
+   Each line is a payment the pharmacy already has, with its possible claims
+   folded underneath. Closed, it is one row; open, it is the handful of claims
+   it could be and what agrees about each. */
+.cm-more { margin: 0 0 var(--s3); font-size: var(--t-base); }
+.cm-line { margin-bottom: var(--s2); }
+.cm-line.is-open { border-color: var(--line-strong); }
+.cm-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--s3); flex-wrap: wrap;
+}
+.cm-said { display: flex; align-items: baseline; gap: var(--s3); flex-wrap: wrap; min-width: 0; }
+/* The amount is what the row is for and what it is sorted by, so it reads as
+   the heading rather than as one more fact in the line. */
+.cm-amount { font-size: var(--t-lg); font-variant-numeric: tabular-nums; }
+
+.cm-candidates {
+  margin-top: var(--s3); padding-top: var(--s3);
+  border-top: 1px solid var(--line);
+  display: grid; gap: var(--s2);
+}
+.cm-candidate {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s2) var(--s3); align-items: start;
+  padding: var(--s3); border: 1px solid var(--line);
+  border-radius: var(--r-md); background: var(--surface-sunk);
+}
+.cm-candidate-said { display: flex; align-items: baseline; gap: var(--s2); flex-wrap: wrap; }
+.cm-candidate > .btn { grid-row: span 2; align-self: center; }
+.cm-evidence {
+  grid-column: 1; list-style: none; margin: 0; padding: 0;
+  display: grid; gap: 1px; font-size: var(--t-sm);
+}
+.cm-evidence li { display: flex; align-items: baseline; gap: var(--s2); }
+.cm-evidence li > svg { flex: 0 0 auto; }
+/* What agrees is quiet; what does not is the thing worth reading, because it
+   is the only reason not to press the button. */
+.cm-evidence .is-yes { color: var(--ink-soft); }
+.cm-evidence .is-yes > svg { color: var(--ok); }
+.cm-evidence .is-no { color: var(--ink); font-weight: 500; }
+.cm-evidence .is-no > svg { color: var(--danger); }
+
 /* ---------- glass cards ---------- */
 .card {
   background: var(--surface);

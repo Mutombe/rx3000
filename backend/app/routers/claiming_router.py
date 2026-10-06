@@ -8,12 +8,12 @@ from sqlalchemy import desc, func, or_
 from sqlalchemy.orm import Session, joinedload
 
 from .. import helpers, icd10, schemas
-from ..services import claim_recovery, claim_rules
+from ..services import claim_matching, claim_recovery, claim_rules
 from ..auth import get_current_user, require_role
 from .. import auth
 from ..database import get_db
 from ..models import (
-    Claim, ClaimBatch, DiagnosisCode, FeeModel, FeeTier, Formulary, FormularyEntry, MedicalAid, PayOffice, Product, User,
+    Claim, ClaimBatch, DiagnosisCode, FeeModel, FeeTier, Formulary, FormularyEntry, MedicalAid, PayOffice, Product, RemittanceLine, User,
 )
 from ..services import formulary as formulary_service, pricing
 from .periods_router import require_step_up
@@ -471,6 +471,57 @@ def get_batch(batch_id: int, db: Session = Depends(get_db)):
         "found": len(lines),
         "claims": lines,
     }
+
+
+@router.get("/unmatched")
+def unmatched(limit: int = 100, days: int = 365, db: Session = Depends(get_db)):
+    """Money that has arrived and is against no claim.
+
+    The most answerable queue in the product: the pharmacy has already been
+    paid, it is in the bank, and what is missing is only the sentence saying
+    which claim it settles. Until that sentence exists the claim still reads
+    as unpaid, so it sits on the chase list and somebody telephones a funder
+    that has already paid.
+    """
+    return claim_matching.queue(db, limit=limit, days=days)
+
+
+@router.get("/unmatched/{line_id}/candidates")
+def candidates(line_id: int, db: Session = Depends(get_db)):
+    """The few claims this payment could be settling, best evidence first."""
+    line = db.get(RemittanceLine, line_id)
+    if line is None:
+        raise HTTPException(404, "That payment line does not exist.")
+    found = claim_matching.candidates_for(db, line)
+    return {"line_id": line.id,
+            "candidates": [c.as_dict(db) for c in found]}
+
+
+@router.post("/unmatched/{line_id}/attach")
+def attach(line_id: int, claim_id: int = Body(..., embed=True),
+           db: Session = Depends(get_db),
+           user: User = Depends(get_current_user)):
+    """Say that this payment settles this claim.
+
+    The only write the queue makes. The line's status follows the money rather
+    than being chosen — paid in full is matched, paid short is short_paid,
+    paid nothing is rejected — because a person deciding that on a tired
+    afternoon gets it wrong, and the figure it feeds is the one the recovery
+    screen reports.
+    """
+    line = db.get(RemittanceLine, line_id)
+    if line is None:
+        raise HTTPException(404, "That payment line does not exist.")
+    claim = db.get(Claim, claim_id)
+    if claim is None:
+        raise HTTPException(404, "That claim does not exist.")
+    try:
+        claim_matching.attach(db, line, claim)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    db.commit()
+    return {"line_id": line.id, "claim_id": claim.id, "status": line.status,
+            "variance": line.variance, "claim_status": claim.status}
 
 
 @router.get("/check")

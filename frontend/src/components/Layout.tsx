@@ -44,6 +44,7 @@ import {
   List,
   X,
   Basket,
+  LinkSimple,
   SealCheck,
   ShieldCheck,
   Warning,
@@ -235,6 +236,11 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // When each funder wants its claims and when it pays. A cut-off missed
       // costs a whole cycle.
       { to: "/remittances", label: "Remittances", icon: Receipt },
+      // Money that arrived against nothing. It works what remittances
+      // brought in, so it sits under them — and it is the only queue
+      // here where the money is already the pharmacy's.
+      { to: "/claim-matching", label: "Payments to match",
+        page: "Claim matching", icon: LinkSimple },
       // The exception queue: claims that could not go, and cover that has to
       // be agreed before dispensing. Both were buried inside other screens.
       { to: "/claims-held", label: "Held claims", page: "Claims held",

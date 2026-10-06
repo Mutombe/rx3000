@@ -1,0 +1,247 @@
+"""Money that has arrived against nothing, and the claim it probably belongs to.
+
+WHY THIS IS THE MOST ANSWERABLE QUEUE IN THE PRODUCT
+
+An unmatched remittance line is money the pharmacy has ALREADY been paid. It is
+in the bank. What is missing is only the sentence saying which claim it settles
+— and until that sentence exists, the claim still reads as unpaid, so it sits
+on the chase list and somebody telephones a funder that has already paid.
+
+Every other recovery problem is somebody else's to fix: the scheme has to pay,
+the patient has to come in. This one is entirely ours, and it is arithmetic.
+
+WHY IT IS NOT DONE AUTOMATICALLY
+
+It mostly is. `era._match_line` matches on our claim number, then on the
+switch's reference, then on member-and-amount, and those three catch the great
+majority on import. What reaches this queue is what three strategies could not
+settle: a funder quoting its own reference, a member number typed differently
+on their side, an amount that moved because a levy changed after submission.
+
+Those need a person, because each one is a judgement about whether two records
+describe the same event. What this service does is make the judgement cheap:
+find the handful of claims it could be, say what matches and what does not, and
+let somebody say yes.
+
+CONFIDENCE IS NOT A SCORE OUT OF A HUNDRED
+
+A number like "84% confident" invites somebody to accept everything above a
+threshold without reading it, which is the opposite of what this queue is for.
+So a candidate carries the EVIDENCE — the member number agrees, the amount
+agrees to the cent, the date is two days apart — and the person reads that.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from ..models import (Claim, MedicalAid, Patient, Remittance, RemittanceLine,
+                      Sale)
+
+#: How far apart two amounts may be and still be the same claim. A levy
+#: changed after submission moves a line by cents, not by pounds.
+TOLERANCE = 0.05
+
+#: How many days either side of the service date to look. A funder's service
+#: date is the dispensing date, but advices are built from their own records
+#: and the two drift by a day or two across a month end.
+WINDOW = 7
+
+
+def _tidy(value: str | None) -> str:
+    """A membership number as a thing to compare, not as it was typed.
+
+    Funders punctuate these differently from us and from each other: spaces,
+    hyphens, a leading zero one side and not the other. Comparing what was
+    typed is how a line that obviously belongs to somebody stays unmatched.
+    """
+    return "".join(ch for ch in (value or "").lower() if ch.isalnum())
+
+
+@dataclass
+class Evidence:
+    """One thing that agrees, or does not, between a line and a claim."""
+    what: str
+    agrees: bool
+    said: str
+
+
+@dataclass
+class Candidate:
+    claim: Claim
+    evidence: list[Evidence] = field(default_factory=list)
+
+    @property
+    def agreeing(self) -> int:
+        return sum(1 for e in self.evidence if e.agrees)
+
+    def as_dict(self, db: Session) -> dict:
+        patient = db.get(Patient, self.claim.patient_id) if self.claim.patient_id else None
+        scheme = (db.get(MedicalAid, self.claim.medical_aid_id)
+                  if self.claim.medical_aid_id else None)
+        return {
+            "claim_id": self.claim.id,
+            "claim_number": self.claim.claim_number,
+            "patient": (f"{patient.first_name} {patient.last_name}"
+                        if patient else "not on file"),
+            "member_number": (getattr(patient, "medical_aid_number", "") or ""),
+            "scheme": scheme.name if scheme else "",
+            "amount": round(float(self.claim.amount_claimed or 0), 2),
+            "raised": (self.claim.created_at.date().isoformat()
+                       if self.claim.created_at else None),
+            "agreeing": self.agreeing,
+            "evidence": [{"what": e.what, "agrees": e.agrees, "said": e.said}
+                         for e in self.evidence],
+        }
+
+
+def candidates_for(db: Session, line: RemittanceLine, *,
+                   limit: int = 5) -> list[Candidate]:
+    """The few claims this payment could be settling, best evidence first."""
+    if line.claim_id:
+        return []
+
+    remittance = (db.get(Remittance, line.remittance_id)
+                  if line.remittance_id else None)
+    policy = _tidy(line.policy_number)
+    paid = float(line.amount_paid or 0)
+    claimed = float(line.amount_claimed or 0) or paid
+    served = line.service_date
+
+    q = (db.query(Claim)
+         .filter(~Claim.status.in_(("reversed", "rejected")))
+         .filter(Claim.id.notin_(
+             db.query(RemittanceLine.claim_id)
+             .filter(RemittanceLine.claim_id.isnot(None)))))
+
+    # Narrowed by date where the advice gives one: a pharmacy with forty
+    # thousand claims cannot have every one of them considered for every line.
+    if served:
+        q = (q.filter(Claim.created_at >= served - timedelta(days=WINDOW * 4))
+              .filter(Claim.created_at <= served + timedelta(days=WINDOW * 4)))
+
+    found: list[Candidate] = []
+    for claim in q.order_by(Claim.created_at.desc()).limit(400).all():
+        patient = db.get(Patient, claim.patient_id) if claim.patient_id else None
+        member = _tidy(getattr(patient, "medical_aid_number", ""))
+        evidence: list[Evidence] = []
+
+        if policy:
+            same = bool(member) and member == policy
+            evidence.append(Evidence(
+                "member", same,
+                "The membership number is the same."
+                if same else
+                f"The advice says {line.policy_number}; this claim is for "
+                f"{getattr(patient, 'medical_aid_number', '') or 'no number'}."))
+
+        if claimed:
+            gap = abs(float(claim.amount_claimed or 0) - claimed)
+            evidence.append(Evidence(
+                "amount", gap <= TOLERANCE,
+                "The amount agrees to the cent." if gap <= 0.004
+                else f"The amounts differ by {gap:.2f}."))
+
+        if served and claim.created_at:
+            days = abs((claim.created_at.date() - served).days)
+            evidence.append(Evidence(
+                "date", days <= WINDOW,
+                "Dispensed the same day." if days == 0
+                else f"Dispensed {days} day{'' if days == 1 else 's'} "
+                     f"{'before' if claim.created_at.date() < served else 'after'} "
+                     f"the service date."))
+
+        if remittance is not None and remittance.funder_id:
+            scheme = (db.get(MedicalAid, claim.medical_aid_id)
+                      if claim.medical_aid_id else None)
+            same = bool(scheme) and _tidy(scheme.scheme_code) == _tidy(remittance.funder_id)
+            evidence.append(Evidence(
+                "scheme", same,
+                f"Both are {scheme.name}." if same and scheme
+                else "The advice is from a different funder to this claim."))
+
+        # Nothing agreeing is not a candidate, it is a row in the database.
+        if not any(e.agrees for e in evidence):
+            continue
+        found.append(Candidate(claim=claim, evidence=evidence))
+
+    # Most agreeing first; where two agree equally, the nearer amount wins.
+    found.sort(key=lambda c: (
+        -c.agreeing,
+        abs(float(c.claim.amount_claimed or 0) - claimed),
+    ))
+    return found[:limit]
+
+
+def attach(db: Session, line: RemittanceLine, claim: Claim) -> RemittanceLine:
+    """Say that this payment settles this claim.
+
+    The whole point of the queue, and the only write it makes. The line's
+    status follows the money rather than being chosen: paid in full is matched,
+    paid short is short_paid, paid nothing is rejected. A person deciding that
+    themselves would get it wrong on a tired afternoon and the figure it feeds
+    is the one the recovery screen reports.
+    """
+    if line.claim_id:
+        raise ValueError("That payment is already against a claim.")
+    claimed = float(line.amount_claimed or claim.amount_claimed or 0)
+    paid = float(line.amount_paid or 0)
+
+    line.claim_id = claim.id
+    line.variance = round(claimed - paid, 2)
+    if paid <= 0.004:
+        line.status = "rejected"
+    elif line.variance > 0.004:
+        line.status = "short_paid"
+    elif line.variance < -0.004:
+        line.status = "overpaid"
+    else:
+        line.status = "matched"
+
+    # And the claim follows the money too. A claim settled in full is settled;
+    # one paid short stays partial, because the rest is still somebody's.
+    if paid > 0.004:
+        claim.amount_approved = round(float(claim.amount_approved or 0) + paid, 2)
+        claim.status = "paid" if line.status == "matched" else "partial"
+    db.flush()
+    return line
+
+
+def queue(db: Session, *, limit: int = 100, days: int = 365) -> dict:
+    """Everything waiting to be matched, worst first by what it is worth."""
+    since = date.today() - timedelta(days=max(1, days))
+    rows = (db.query(RemittanceLine, Remittance)
+            .join(Remittance, RemittanceLine.remittance_id == Remittance.id)
+            .filter(RemittanceLine.claim_id.is_(None))
+            .filter(RemittanceLine.written_off.is_(False))
+            .filter(Remittance.payment_date >= since)
+            .order_by(RemittanceLine.amount_paid.desc())
+            .limit(max(1, limit)).all())
+
+    total = (db.query(func.count(RemittanceLine.id))
+             .join(Remittance, RemittanceLine.remittance_id == Remittance.id)
+             .filter(RemittanceLine.claim_id.is_(None))
+             .filter(RemittanceLine.written_off.is_(False))
+             .filter(Remittance.payment_date >= since)
+             .scalar() or 0)
+
+    out = []
+    for line, remittance in rows:
+        out.append({
+            "line_id": line.id,
+            "remittance_id": remittance.id,
+            "remittance_number": remittance.remittance_number,
+            "currency": (remittance.currency_code or "USD").upper(),
+            "paid": round(float(line.amount_paid or 0), 2),
+            "claimed": round(float(line.amount_claimed or 0), 2),
+            "reference": line.claim_reference or "",
+            "member_number": line.policy_number or "",
+            "member_name": line.member_name or "",
+            "service_date": (line.service_date.isoformat()
+                             if line.service_date else None),
+            "reason": line.reason or "",
+        })
+    return {"total": total, "shown": len(out), "lines": out}
