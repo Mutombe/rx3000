@@ -23,10 +23,11 @@
  *  will ask why the one they expected did not.
  */
 import { useCallback, useEffect, useState } from "react";
-import { Plus, Tag, Users } from "@phosphor-icons/react";
+import { Plus, Users } from "@phosphor-icons/react";
 
 import { api, errorText } from "../api";
 import { EntityLink } from "../components/Filters";
+import NewPriceRule from "../components/NewPriceRule";
 import PageHead from "../components/PageHead";
 import Pager, { windowOf } from "../components/Pager";
 import { Figure, TableSkeleton } from "../components/Skeleton";
@@ -66,6 +67,10 @@ export default function PriceRules() {
   const [groups, setGroups] = useState<{ groups: Group[] } | null>(null);
   const [failed, setFailed] = useState(false);
   const [page, setPage] = useState(1);
+  const [writing, setWriting] = useState(false);
+  /** The group being named, or null. A whole screen for one field is a screen
+   *  nobody goes to; the field appears where the groups are listed. */
+  const [newGroup, setNewGroup] = useState<string | null>(null);
   const toast = useToast();
 
   const load = useCallback(() => {
@@ -82,6 +87,20 @@ export default function PriceRules() {
       .catch(() => { /* the rules are the page; groups are beside it */ });
   }, [toast]);
   useEffect(load, [load]);
+
+  async function makeGroup() {
+    const name = (newGroup || "").trim();
+    if (!name) return;
+    try {
+      await api.post("/api/pricing/groups", { name, note: "" });
+      toast.ok(`${name} exists. Put customers in it, then write its terms as `
+        + `a rule aimed at it.`);
+      setNewGroup(null);
+      load();
+    } catch (e) {
+      toast.error(errorText(e, "That group could not be made."));
+    }
+  }
 
   async function flip(rule: Rule) {
     try {
@@ -100,7 +119,16 @@ export default function PriceRules() {
       <PageHead
         title="Price rules"
         sub="What a customer pays when it is not the shelf price, and who decided"
+        primary={
+          <button className="btn" onClick={() => setWriting(true)}>
+            <Plus size={15} weight="bold" /> Write a rule
+          </button>
+        }
       />
+
+      {writing && (
+        <NewPriceRule onClose={() => setWriting(false)} onSaved={load} />
+      )}
 
       {/* Drawn at once: these three labels are written here and never change,
           so only the counts wait. */}
@@ -155,6 +183,9 @@ export default function PriceRules() {
             one-off and wrong for an agreement that applies every time. Write
             the standing ones here.
           </p>
+          <button className="btn" onClick={() => setWriting(true)}>
+            <Plus size={15} weight="bold" /> Write the first one
+          </button>
         </div>
       )}
 
@@ -217,14 +248,45 @@ export default function PriceRules() {
         </div>
       )}
 
-      {groups && groups.groups.length > 0 && (
+      {groups && (
         <div className="card">
-          <h2><Users size={16} weight="bold" /> Customer groups</h2>
+          <div className="card-head">
+            <h2><Users size={16} weight="bold" /> Customer groups</h2>
+            {newGroup === null ? (
+              <button className="btn secondary small"
+                      onClick={() => setNewGroup("")}>
+                <Plus size={14} weight="bold" /> New group
+              </button>
+            ) : (
+              /* THE FIELD WHERE THE GROUPS ARE, not a screen of its own. A
+                 whole page for one text box is a page nobody visits. */
+              <span className="inline-form">
+                <input value={newGroup} autoFocus
+                       placeholder="Pensioners, Staff, St Anne's clinic"
+                       onChange={(e) => setNewGroup(e.target.value)}
+                       onKeyDown={(e) => {
+                         if (e.key === "Enter") makeGroup();
+                         if (e.key === "Escape") setNewGroup(null);
+                       }} />
+                <button className="btn small" onClick={makeGroup}
+                        disabled={!newGroup.trim()}>Make it</button>
+                <button className="btn ghost small"
+                        onClick={() => setNewGroup(null)}>Leave it</button>
+              </span>
+            )}
+          </div>
           <p className="muted">
             The group is what the pharmacy negotiated with, so the terms change
             once and apply to everybody in it.
           </p>
-          <table className="dt">
+
+          {groups.groups.length === 0 && (
+            <p className="muted">
+              None yet. A group is how a pensioner or staff discount stops
+              depending on a cashier remembering it.
+            </p>
+          )}
+          {groups.groups.length > 0 && <table className="dt">
             <thead>
               <tr>
                 <Th>Group</Th>
@@ -247,7 +309,7 @@ export default function PriceRules() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table>}
         </div>
       )}
     </>

@@ -15893,3 +15893,18 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 /* A drawer that does not balance. The only thing on this sheet anybody acts
    on immediately, so it is the only thing that carries the colour. */
 .tr-off { color: var(--danger); font-weight: 600; }
+
+/* A FIELD WHERE THE THING IT MAKES IS LISTED.
+   Naming a customer group is one text box, and a whole screen for one text box
+   is a screen nobody visits — so the box appears in the head of the card that
+   lists the groups, beside them, and goes away again. */
+.inline-form { display: inline-flex; align-items: center; gap: var(--s2); }
+.inline-form input {
+  width: 22ch;
+  height: var(--control-sm);
+  font-size: var(--t-sm);
+}
+@media (max-width: 640px) {
+  .inline-form { flex-wrap: wrap; }
+  .inline-form input { width: 100%; }
+}
