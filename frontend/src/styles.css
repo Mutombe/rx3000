@@ -15908,3 +15908,10 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
   .inline-form { flex-wrap: wrap; }
   .inline-form input { width: 100%; }
 }
+
+/* WHY THE MATCHING QUEUE IS WAITING, inside the notice that says so. A table
+   rather than a sentence per reason: the counts and the money are columns
+   somebody compares, and four of them in prose cannot be compared at all. */
+.cm-why { margin-top: var(--s3); }
+.cm-why td { padding-top: var(--s2); padding-bottom: var(--s2); }
+.cm-why td:first-child { font-weight: 600; width: 7ch; }

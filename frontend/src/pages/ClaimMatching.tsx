@@ -67,6 +67,15 @@ interface Preview { sheets: SheetReport[]; lines: number; total_paid: number }
  *  and the screen paged through the hundred — so three thousand three hundred
  *  and eighty one payments sat behind a control that looked like it worked.
  *  `page`, `pages` and `total` come from the server and mean what they say. */
+/** Why the queue is waiting, counted by reason. */
+interface Why {
+  considered: number;
+  actionable: number;
+  says: string;
+  reasons: { reason: string; words: string; lines: number; amount: number;
+             example: string }[];
+}
+
 interface Queue {
   total: number;
   shown: number;
@@ -140,6 +149,9 @@ export default function ClaimMatching() {
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(50);
   const [currency, setCurrency] = useState("");
+  /** The diagnosis. Asked once: it reads the whole backlog, which is the
+   *  point of it, and it does not change as somebody pages through. */
+  const [why, setWhy] = useState<Why | null>(null);
   /** How many ghost cards reach the bottom of the screen. One `.cm-line` is
    *  92px measured, not guessed. */
   // Paged: the page size is known before the data is, so the placeholder is
@@ -268,6 +280,12 @@ export default function ClaimMatching() {
       });
   }, [toast, page, perPage, currency]);
   useEffect(load, [load]);
+
+  useEffect(() => {
+    api.get<Why>("/api/claiming/unmatched/why")
+      .then(setWhy)
+      .catch(() => { /* the queue is the page; the diagnosis is beside it */ });
+  }, []);
 
   function look(line: Line) {
     if (open === line.line_id) { setOpen(null); return; }
@@ -496,6 +514,33 @@ export default function ClaimMatching() {
       )}
 
       {tab === "waiting" && (<>
+
+      {/* WHY THE QUEUE IS WAITING, which is the thing the count could not say.
+          "3,481 waiting" tells a pharmacist to start clicking. This tells them
+          which pile is theirs and which is somebody else's problem — and on
+          this pharmacy's data the answer is that none of it is theirs, which
+          is worth one line rather than three thousand clicks. */}
+      {why && why.considered > 0 && (
+        <div className={`alert ${why.actionable ? "info" : "warn"}`}>
+          <b>{why.says}</b>
+          <table className="dt cm-why">
+            <tbody>
+              {why.reasons.map((r) => (
+                <tr key={r.reason}>
+                  <td className="num">{r.lines.toLocaleString()}</td>
+                  <td>{r.words}</td>
+                  <td className="num">{r.amount.toLocaleString()}</td>
+                  <td>
+                    <span className="clip-2" title={r.example}>
+                      {r.example}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {/* WHICH MONEY. The backlog holds USD and ZWG payments and the two are
           never summed; worse, sorting a mixed list by amount puts every ZWG

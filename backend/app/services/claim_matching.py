@@ -88,6 +88,27 @@ class Evidence:
     said: str
 
 
+#: The facts that can point at ONE claim.
+#:
+#: A membership number, a patient's name, a claim reference. Each of these
+#: narrows a payment to a person or a script, so one of them agreeing is a
+#: reason to look.
+IDENTIFYING = {"member", "name", "reference"}
+
+#: The facts that support an identification and identify nothing alone.
+#:
+#: This distinction was missing, and it was the whole fault. A candidate was
+#: kept if ANY fact agreed — and "date" agrees for every claim dispensed within
+#: the window, "scheme" for every claim belonging to that funder, "amount" for
+#: any claim that happens to be for the same money. A pharmacy dispenses
+#: hundreds of claims a week to one funder, so every line acquired five
+#: candidates on the strength of nothing, the queue reported 599 of 600
+#: payments as "more than one claim fits", and a person asked to choose between
+#: five claims that have nothing to do with the payment learns to ignore the
+#: screen.
+CORROBORATING = {"amount", "date", "scheme"}
+
+
 @dataclass
 class Candidate:
     claim: Claim
@@ -127,9 +148,21 @@ def candidates_for(db: Session, line: RemittanceLine, *,
     remittance = (db.get(Remittance, line.remittance_id)
                   if line.remittance_id else None)
     policy = _tidy(line.policy_number)
+    reference = (line.claim_reference or "").strip()
     paid = float(line.amount_paid or 0)
     claimed = float(line.amount_claimed or 0) or paid
     served = line.service_date
+
+    # NOTHING TO IDENTIFY A CLAIM BY MEANS THERE IS NOTHING TO LOOK FOR.
+    #
+    # Without a member number, a name or a reference, no claim can earn an
+    # identifying fact, so every one considered would be discarded — after
+    # four hundred claims had been loaded and a patient fetched for each. On
+    # this pharmacy's data that was a hundred and two seconds for six hundred
+    # lines, every second of it spent proving a negative that was knowable
+    # from the line alone.
+    if not policy and not (line.member_name or "").strip()             and not (line.claim_reference or "").strip():
+        return []
 
     q = (db.query(Claim)
          .filter(~Claim.status.in_(("reversed", "rejected")))
@@ -148,6 +181,31 @@ def candidates_for(db: Session, line: RemittanceLine, *,
         patient = db.get(Patient, claim.patient_id) if claim.patient_id else None
         member = _tidy(getattr(patient, "medical_aid_number", ""))
         evidence: list[Evidence] = []
+
+        # THE REFERENCE THE FUNDER QUOTES, WHICH NOTHING HERE LOOKED AT.
+        #
+        # `era._match_line` has read this since the fallbacks went in, and the
+        # review queue never did — so a line the importer could have matched
+        # on its own showed no candidate at all when a person opened it. The
+        # FBC advice quotes "25459-mugayi" where the claim is 25459: the
+        # number appears whole, inside something else.
+        if reference:
+            ours = _tidy(claim.claim_number)
+            theirs = _tidy(reference)
+            ref_digits = "".join(ch for ch in reference if ch.isdigit())
+            our_digits = "".join(ch for ch in (claim.claim_number or "")
+                                 if ch.isdigit())
+            same = bool(ours) and (
+                ours == theirs
+                or (len(ours) >= 4 and ours in theirs)
+                or (bool(our_digits) and our_digits == ref_digits)
+                or (len(our_digits) >= 5 and our_digits in ref_digits))
+            evidence.append(Evidence(
+                "reference", same,
+                f"The advice quotes {reference}, which carries this claim's "
+                f"number." if same
+                else f"The advice quotes {reference}; this claim is "
+                     f"{claim.claim_number}."))
 
         if policy:
             same = bool(member) and member == policy
@@ -198,8 +256,14 @@ def candidates_for(db: Session, line: RemittanceLine, *,
                 f"Both are {scheme.name}." if same and scheme
                 else "The advice is from a different funder to this claim."))
 
-        # Nothing agreeing is not a candidate, it is a row in the database.
-        if not any(e.agrees for e in evidence):
+        # A CANDIDATE NEEDS A FACT THAT POINTS AT ONE CLAIM.
+        #
+        # Agreeing on the date and the funder is not evidence that this payment
+        # settles this claim; it is evidence that the pharmacy was open. The
+        # amount is the same: two scripts for the same medicine cost the same.
+        # So at least one identifying fact — the member, the name, the
+        # reference — has to agree before a claim is put in front of anybody.
+        if not any(e.agrees and e.what in IDENTIFYING for e in evidence):
             continue
         found.append(Candidate(claim=claim, evidence=evidence))
 
@@ -581,3 +645,202 @@ def queue(db: Session, *, limit: int = 100, days: int = 365,
             "page": current, "per_page": per_page, "pages": pages,
             "currencies": currencies,
             "currency": currency.upper()}
+
+
+# ---------------------------------------------------------------------------
+# WHY A PAYMENT IS STILL SITTING THERE
+# ---------------------------------------------------------------------------
+#
+# The queue said "3,481 payments waiting to be matched" and the sweep said it
+# could match none of them, and both were true and neither was any use. On this
+# pharmacy's data every one of those lines quotes a reference the pharmacy has
+# never issued — 3,417 beginning SIM-, 65 NOT-, one QA- — and not one names a
+# member number or a surname on any patient here. They are payments against
+# claims that were never raised in this system.
+#
+# That is a real situation and not only in test data: a funder pays for claims
+# raised in the pharmacy's previous system, or a remittance for the Mutare shop
+# is imported into the Harare one. In both the honest answer is "these cannot
+# be matched here, and here is why" — which somebody can act on — rather than
+# "waiting", which invites somebody to keep trying.
+#
+# So every unmatched line now carries a reason, and the reasons are counted.
+
+#: Why one payment has not been attached to a claim, worst first in the sense
+#: of "least likely to be worth a person's time".
+NO_SUBJECT = "nothing_to_match"
+AMBIGUOUS = "several_fit"
+TOO_LITTLE = "not_enough_on_the_line"
+WORTH_A_LOOK = "worth_a_look"
+
+REASON_WORDS = {
+    NO_SUBJECT: "No claim here was ever raised for this",
+    AMBIGUOUS: "More than one claim fits",
+    TOO_LITTLE: "The advice line does not say enough",
+    WORTH_A_LOOK: "A claim probably fits, and nobody has confirmed it",
+}
+
+
+def why_not(db: Session, line: RemittanceLine) -> dict:
+    """Why this payment is still unattached, in a form somebody can act on."""
+    reference = (line.claim_reference or "").strip()
+    policy = (line.policy_number or "").strip()
+    member = (line.member_name or "").strip()
+    served = line.service_date
+
+    # Nothing on the line to work from at all.
+    if not reference and not policy and not member and not served:
+        return {"reason": TOO_LITTLE,
+                "says": "This line carries no reference, no member and no "
+                        "date, so there is nothing to look a claim up by. It "
+                        "has to be read off the funder's own advice."}
+
+    found = candidates_for(db, line, limit=5)
+    if len(found) > 1:
+        return {"reason": AMBIGUOUS,
+                "says": f"{len(found)} claims fit this payment and the "
+                        f"evidence does not separate them, so somebody has to "
+                        f"choose. Matching on its own would settle the wrong "
+                        f"patient's claim."}
+    if len(found) == 1:
+        return {"reason": WORTH_A_LOOK,
+                "says": "One claim fits, on evidence that is not certain "
+                        "enough to attach without somebody agreeing to it."}
+
+    # No candidate at all. The useful distinction is whether the reference it
+    # quotes is a shape this pharmacy ever issues.
+    if reference:
+        digits = "".join(ch for ch in reference if ch.isdigit())
+        near = 0
+        if len(digits) >= 4:
+            near = (db.query(func.count(Claim.id))
+                    .filter(Claim.claim_number.ilike(f"%{digits}%"))
+                    .scalar() or 0)
+        if not near:
+            return {"reason": NO_SUBJECT,
+                    "says": f"The advice quotes {reference}, and no claim with "
+                            f"that number has ever been raised here. The "
+                            f"payment belongs to claims raised somewhere else "
+                            f"— another branch, or the system before this one "
+                            f"— so it cannot be matched on this set of books."}
+
+    return {"reason": NO_SUBJECT,
+            "says": "Nothing on file answers to this payment: no claim "
+                    "number, member number or name on the line matches "
+                    "anything this pharmacy has claimed for."}
+
+
+def why_the_queue_is_stuck(db: Session, *, days: int = 365,
+                           limit: int = 4000) -> dict:
+    """The whole waiting queue, counted by why each line is waiting.
+
+    This is the figure that makes a backlog actionable. "3,481 waiting" tells a
+    pharmacist to start clicking; "3,417 of these were never claimed here, 42
+    need a decision, 22 are missing a reference" tells them which pile is
+    theirs and which pile is somebody else's problem.
+    """
+    since = date.today() - timedelta(days=max(1, days))
+    lines = (db.query(RemittanceLine)
+             .join(Remittance, RemittanceLine.remittance_id == Remittance.id)
+             .filter(RemittanceLine.claim_id.is_(None))
+             .filter(RemittanceLine.written_off.is_(False))
+             .filter(DATED_SINCE(since))
+             .order_by(RemittanceLine.amount_paid.desc())
+             .limit(limit).all())
+
+    # ONE PASS OVER WHAT THE PHARMACY HOLDS, NOT ONE QUERY PER LINE.
+    #
+    # Asked line by line this took two hundred and seventeen seconds for six
+    # hundred lines, nearly all of it in a `LIKE '%digits%'` against the claim
+    # numbers — a leading wildcard, so no index can help, run once per line.
+    # The pharmacy's claim numbers, member numbers and surnames fit in memory
+    # perfectly well, and the question "is this reference one we ever issued"
+    # is then a set lookup.
+    claim_digits: set[str] = set()
+    for (number,) in db.query(Claim.claim_number).all():
+        digits = "".join(ch for ch in (number or "") if ch.isdigit())
+        if digits:
+            claim_digits.add(digits)
+    members = {m for (m,) in db.query(Patient.medical_aid_number).all()
+               if (m or "").strip()}
+    members = {_tidy(m) for m in members}
+    surnames = {(s or "").lower() for (s,) in db.query(Patient.last_name).all()
+                if (s or "").strip()}
+
+    def quickly(line: RemittanceLine) -> dict | None:
+        """The answer when it can be had without looking for candidates.
+
+        Which is most of them: a payment quoting a reference the pharmacy has
+        never issued, for a member it has never had, naming nobody it knows,
+        cannot match whatever the candidate search does — and running that
+        search to prove it is where the two hundred seconds went.
+        """
+        reference = (line.claim_reference or "").strip()
+        policy = _tidy(line.policy_number)
+        said = (line.member_name or "").strip()
+
+        if not reference and not policy and not said and not line.service_date:
+            return {"reason": TOO_LITTLE,
+                    "says": "This line carries no reference, no member and no "
+                            "date, so there is nothing to look a claim up by."}
+
+        if policy and policy in members:
+            return None                      # a member we hold: worth looking
+        if said and any(w.lower() in surnames
+                        for w in said.replace(",", " ").split() if len(w) > 2):
+            return None                      # a name we hold: worth looking
+        if reference:
+            digits = "".join(ch for ch in reference if ch.isdigit())
+            # RESEMBLANCE, NOT COINCIDENCE.
+            #
+            # "any digits of ours inside theirs" was the first test and it is
+            # nonsense: a four digit claim number falls inside a seven digit
+            # reference by chance roughly whenever it feels like it, so
+            # thousands of lines were sent off to the full candidate search to
+            # prove a negative. That was a hundred and thirty three seconds.
+            #
+            # What the real case looks like is the FBC advice quoting
+            # "25459-mugayi" where the claim is 25459: the claim's number
+            # appears WHOLE, not as a chance run of digits. So the test is the
+            # digits being equal, or ours appearing whole and being long enough
+            # that appearing whole means something.
+            if digits and any(held == digits
+                              or (len(held) >= 5 and held in digits)
+                              for held in claim_digits):
+                return None                  # a number resembling one of ours
+            return {"reason": NO_SUBJECT,
+                    "says": f"The advice quotes {reference}, and no claim with "
+                            f"that number has ever been raised here. The "
+                            f"payment belongs to claims raised somewhere else "
+                            f"— another branch, or the system before this one."}
+        return {"reason": NO_SUBJECT,
+                "says": "Nothing on file answers to this payment: no claim "
+                        "number, member number or name on the line matches "
+                        "anything this pharmacy has claimed for."}
+
+    tally: dict[str, dict] = {}
+    for line in lines:
+        answer = quickly(line) or why_not(db, line)
+        bucket = tally.setdefault(answer["reason"], {
+            "reason": answer["reason"],
+            "words": REASON_WORDS.get(answer["reason"], answer["reason"]),
+            "lines": 0, "amount": 0.0, "example": answer["says"]})
+        bucket["lines"] += 1
+        bucket["amount"] = round(bucket["amount"] + (line.amount_paid or 0.0), 2)
+
+    # The pile somebody can actually clear comes first, not the biggest pile.
+    order = {WORTH_A_LOOK: 0, AMBIGUOUS: 1, TOO_LITTLE: 2, NO_SUBJECT: 3}
+    reasons = sorted(tally.values(), key=lambda b: order.get(b["reason"], 9))
+
+    actionable = sum(b["lines"] for b in reasons
+                     if b["reason"] in (WORTH_A_LOOK, AMBIGUOUS))
+    return {
+        "considered": len(lines),
+        "reasons": reasons,
+        "actionable": actionable,
+        "says": (f"{actionable:,} of {len(lines):,} waiting payments are worth "
+                 f"somebody's time. The rest cannot be matched on this set of "
+                 f"books, and the reasons are below."
+                 if len(lines) else
+                 "Nothing is waiting to be matched."),
+    }

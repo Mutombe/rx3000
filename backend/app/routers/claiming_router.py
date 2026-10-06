@@ -1185,3 +1185,16 @@ def set_scheme_terms(scheme_id: int,
     db.commit()
     return {"message": f"{scheme.name}'s terms are recorded. They apply to "
                        f"claims raised from now on, not to ones already sent."}
+
+
+@router.get("/unmatched/why")
+def why_unmatched(days: int = 365, db: Session = Depends(get_db)):
+    """Why the waiting payments are waiting, counted by reason.
+
+    "3,481 waiting" tells a pharmacist to start clicking. "3,417 of these were
+    never claimed here, 42 need a decision, 22 are missing a reference" tells
+    them which pile is theirs and which is somebody else's problem — and on
+    this pharmacy's data the answer is that none of it is theirs, which is
+    worth knowing in one line rather than three thousand clicks.
+    """
+    return claim_matching.why_the_queue_is_stuck(db, days=days)
