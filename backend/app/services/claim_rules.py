@@ -34,7 +34,7 @@ the rejection. It reports; the pharmacist decides.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
 from sqlalchemy import func
@@ -74,7 +74,7 @@ def _member_number(patient: Patient | None) -> str:
     return (getattr(patient, "medical_aid_number", "") or "").strip()
 
 
-def check(db: Session, claim: Claim) -> list[Finding]:
+def check(db: Session, claim: Claim, primed=None) -> list[Finding]:
     """Everything that would stop this claim, in the order it would stop it."""
     found: list[Finding] = []
     patient = _patient_of(db, claim)
@@ -117,7 +117,9 @@ def check(db: Session, claim: Claim) -> list[Finding]:
 
     # ---- the prescriber --------------------------------------------------
     if sale is not None:
-        rx = (db.query(Prescription)
+        rx = (primed.scripts.get(claim.patient_id)
+              if primed is not None and claim.patient_id in primed.scripts
+              else db.query(Prescription)
               .join(Sale, Sale.id == claim.sale_id)
               .filter(Prescription.patient_id == claim.patient_id)
               .order_by(Prescription.id.desc()).first())
@@ -142,17 +144,32 @@ def check(db: Session, claim: Claim) -> list[Finding]:
                 "to be asked first."))
 
     # ---- authorisation ----------------------------------------------------
-    found.extend(_authorisation(db, claim, patient, scheme))
+    found.extend(_authorisation(db, claim, patient, scheme, primed))
 
     # ---- what this scheme has actually refused before ----------------------
-    found.extend(_learned(db, claim, scheme))
+    # Per SCHEME, not per claim: a batch is one or two funders, so asking
+    # once each instead of once per claim is most of the saving here.
+    if primed is not None and claim.medical_aid_id in primed.refusals:
+        found.extend(primed.refusals[claim.medical_aid_id])
+    else:
+        found.extend(_learned(db, claim, scheme))
 
     # ---- already claimed ---------------------------------------------------
-    twin = (db.query(func.count(Claim.id))
-            .filter(Claim.sale_id == claim.sale_id)
-            .filter(Claim.id != claim.id)
-            .filter(~Claim.status.in_(("reversed", "rejected")))
-            .scalar() or 0)
+    # HOW MANY OTHER LIVE CLAIMS SIT ON THIS SALE.
+    #
+    # Counted for the whole batch at once where the caller has primed it, and
+    # per claim where it has not — `check` is called on one claim as often as
+    # on three hundred, and a rule that only works in a batch is a rule that
+    # breaks the single case.
+    if primed is not None and claim.sale_id in primed.twins:
+        twin = max(0, primed.twins[claim.sale_id]
+                   - (1 if claim.status not in ("reversed", "rejected") else 0))
+    else:
+        twin = (db.query(func.count(Claim.id))
+                .filter(Claim.sale_id == claim.sale_id)
+                .filter(Claim.id != claim.id)
+                .filter(~Claim.status.in_(("reversed", "rejected")))
+                .scalar() or 0)
     if twin:
         found.append(Finding(
             "duplicate", STOP,
@@ -178,16 +195,23 @@ def _cutoff_after(raised: date, day: int) -> date:
     return date(year, month, min(day, last))
 
 
-def _authorisation(db: Session, claim: Claim, patient, scheme) -> list[Finding]:
+def _authorisation(db: Session, claim: Claim, patient, scheme,
+                   primed=None) -> list[Finding]:
     """Whether the cover this claim leans on exists, is live, and has room."""
     quoted = (claim.authorisation or "").strip()
     if not quoted:
         return []
 
-    auth = (db.query(Authorisation)
-            .filter(func.lower(Authorisation.authorisation_number)
-                    == quoted.lower())
-            .first())
+    # THE AUTHORISATION ITSELF, looked up once for the batch where the caller
+    # has primed it. This was the last query per claim: fifty claims quoting
+    # fifty numbers asked fifty times for rows one query returns.
+    if primed is not None and primed.auths is not None:
+        auth = primed.auths.get(quoted.lower())
+    else:
+        auth = (db.query(Authorisation)
+                .filter(func.lower(Authorisation.authorisation_number)
+                        == quoted.lower())
+                .first())
     if auth is None:
         return [Finding(
             "auth_unknown", WARN,
@@ -221,11 +245,21 @@ def _authorisation(db: Session, claim: Claim, patient, scheme) -> list[Finding]:
     # note about what an authorisation is, and a pharmacy that stores only the
     # number dispenses against one that has run out.
     if (auth.approved_amount or 0) > 0:
-        spent = (db.query(func.coalesce(func.sum(Claim.amount_claimed), 0.0))
-                 .filter(func.lower(Claim.authorisation) == quoted.lower())
-                 .filter(Claim.id != claim.id)
-                 .filter(~Claim.status.in_(("reversed", "rejected")))
-                 .scalar() or 0.0)
+        # WHAT HAS ALREADY BEEN SPENT AGAINST THIS AUTHORISATION.
+        #
+        # Summed for every authorisation in the batch at once where the caller
+        # has primed it. A batch of three hundred claims quoting fifty
+        # authorisations asked fifty aggregates; it asks one.
+        if primed is not None and quoted.lower() in primed.spent:
+            mine = (claim.amount_claimed or 0.0) if claim.status not in (
+                "reversed", "rejected") else 0.0
+            spent = max(0.0, primed.spent[quoted.lower()] - mine)
+        else:
+            spent = (db.query(func.coalesce(func.sum(Claim.amount_claimed), 0.0))
+                     .filter(func.lower(Claim.authorisation) == quoted.lower())
+                     .filter(Claim.id != claim.id)
+                     .filter(~Claim.status.in_(("reversed", "rejected")))
+                     .scalar() or 0.0)
         left = float(auth.approved_amount) - float(spent)
         if (claim.amount_claimed or 0) > left + 0.004:
             out.append(Finding(
@@ -281,11 +315,125 @@ def _learned(db: Session, claim: Claim, scheme) -> list[Finding]:
     return out
 
 
+@dataclass
+class Primed:
+    """What a whole batch needs, asked once instead of once per claim.
+
+    Held by the caller for as long as it is checking — see `_prime` on why
+    dropping it silently undoes the entire thing.
+    """
+    #: Strong references to the rows loaded into the session, so the identity
+    #: map's weak references do not let them go.
+    held: list = field(default_factory=list)
+    #: sale_id -> how many live claims sit on it.
+    twins: dict = field(default_factory=dict)
+    #: patient_id -> their latest script.
+    scripts: dict = field(default_factory=dict)
+    #: medical_aid_id -> what that funder has refused before.
+    refusals: dict = field(default_factory=dict)
+    #: authorisation number, lowered -> what has been claimed against it.
+    spent: dict = field(default_factory=dict)
+    #: authorisation number, lowered -> the authorisation, where one exists.
+    #: `None` means nobody primed it; an empty dict means nobody quoted one.
+    auths: dict | None = None
+
+
+def _prime(db: Session, claims: list[Claim]) -> Primed:
+    """Load everything `check` will ask for, in three queries instead of 3n.
+
+    `check` reads the patient, the scheme and the sale behind each claim with
+    `db.get`, which is the right way to write it: one claim, one lookup, no
+    machinery. Over a batch it is three queries per claim — fifty claims cost
+    350 queries and six tenths of a second, on a screen whose whole job is to
+    be read before a batch goes.
+
+    `db.get` consults the session's identity map before it goes to the
+    database, so loading the same rows in bulk first makes every one of those
+    lookups free. Nothing in `check` changes, and nothing in `check` has to
+    know this happened — which is the point, because a rule that has to
+    remember how it is being called is a rule somebody will get wrong.
+    """
+    def fetch(model, ids):
+        ids = {i for i in ids if i}
+        held = []
+        for chunk in range(0, len(ids), 500):
+            batch = list(ids)[chunk:chunk + 500]
+            if batch:
+                held.extend(
+                    db.query(model).filter(model.id.in_(batch)).all())
+        return held
+
+    # HELD, BECAUSE THE IDENTITY MAP IS WEAK.
+    #
+    # This is the whole trick and it is easy to write without. Loading the rows
+    # and discarding the list leaves nothing holding a strong reference, so
+    # Python collects them and the map empties before the loop reaches it —
+    # the queries run, the cache looks primed, and every `db.get` goes to the
+    # database anyway. Measured exactly that way first: 353 queries before and
+    # 353 after, with three more added for the priming.
+    #
+    # The caller keeps what comes back for as long as it is checking.
+    held = (fetch(Patient, (c.patient_id for c in claims))
+            + fetch(MedicalAid, (c.medical_aid_id for c in claims))
+            + fetch(Sale, (c.sale_id for c in claims)))
+
+    sale_ids = {c.sale_id for c in claims if c.sale_id}
+    twins = {}
+    if sale_ids:
+        twins = dict(
+            db.query(Claim.sale_id, func.count(Claim.id))
+            .filter(Claim.sale_id.in_(list(sale_ids)))
+            .filter(~Claim.status.in_(("reversed", "rejected")))
+            .group_by(Claim.sale_id).all())
+
+    # The latest script per patient. Highest id wins, which is what
+    # `order_by(id.desc()).first()` means one patient at a time.
+    scripts = {}
+    patient_ids = {c.patient_id for c in claims if c.patient_id}
+    if patient_ids:
+        for rx in (db.query(Prescription)
+                   .filter(Prescription.patient_id.in_(list(patient_ids)))
+                   .order_by(Prescription.id.asc()).all()):
+            scripts[rx.patient_id] = rx          # later id overwrites earlier
+        held.extend(scripts.values())
+
+    refusals = {}
+    for scheme_id in {c.medical_aid_id for c in claims if c.medical_aid_id}:
+        example = next(c for c in claims if c.medical_aid_id == scheme_id)
+        scheme = db.get(MedicalAid, scheme_id)
+        refusals[scheme_id] = _learned(db, example, scheme)
+
+    quoted = {(c.authorisation or "").strip().lower()
+              for c in claims if (c.authorisation or "").strip()}
+    spent = {}
+    if quoted:
+        spent = dict(
+            db.query(func.lower(Claim.authorisation),
+                     func.coalesce(func.sum(Claim.amount_claimed), 0.0))
+            .filter(func.lower(Claim.authorisation).in_(list(quoted)))
+            .filter(~Claim.status.in_(("reversed", "rejected")))
+            .group_by(func.lower(Claim.authorisation)).all())
+
+    auths = {}
+    if quoted:
+        for row in (db.query(Authorisation)
+                    .filter(func.lower(Authorisation.authorisation_number)
+                            .in_(list(quoted))).all()):
+            auths[(row.authorisation_number or "").strip().lower()] = row
+        held.extend(auths.values())
+
+    return Primed(held=held, twins=twins, scripts=scripts,
+                  refusals=refusals, spent=spent, auths=auths)
+
+
 def check_many(db: Session, claims: list[Claim]) -> dict:
     """Every claim in a batch, and whether the batch is safe to send."""
+    # Held for the length of the loop; see `_prime` on why discarding it
+    # silently undoes the whole thing.
+    primed = _prime(db, claims)
     checked = []
     for claim in claims:
-        found = check(db, claim)
+        found = check(db, claim, primed)
         if not found:
             continue
         checked.append({

@@ -44,8 +44,9 @@ from datetime import date, datetime, timedelta
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from ..models import (Claim, MedicalAid, Patient, Remittance, RemittanceLine,
-                      Sale)
+from ..models import (Claim, MedicalAid, Patient, Prescription,
+                      PrescriptionItem, Remittance, RemittanceLine, Sale,
+                      SaleItem)
 
 # A REMITTANCE WITH NO PAYMENT DATE IS STILL A REMITTANCE.
 #
@@ -104,11 +105,45 @@ def rows(db: Session, *, days: int = 270,
         q = q.filter(Claim.medical_aid_id == scheme_id)
 
     out = []
-    for claim, sale, patient, scheme in q.order_by(Claim.created_at.desc()).all():
+    found = q.order_by(Claim.created_at.desc()).all()
+
+    # THE SCRIPT NUMBERS, IN ONE QUERY INSTEAD OF SIX HUNDRED AND SIXTY TWO.
+    #
+    # `Sale.rx_number` is derived, and rightly so — one sale can settle more
+    # than one script, so a column would have to pick one and be quietly wrong
+    # about the rest. But it walks `items → prescription_item → prescription`,
+    # and its own docstring says the caller should eager load. This one did
+    # not: 442 claims cost 442 queries on sale_items and 110 each on
+    # prescriptions and prescription_items, which is 1.24 seconds of a 1.65
+    # second screen spent asking the same question four hundred times.
+    #
+    # The first line carrying a script number wins, which is what the property
+    # does; `MIN(prescription_items.id)` is how "first" is expressed in SQL.
+    sale_ids = [s.id for _, s, _, _ in found]
+    scripts: dict[int, str] = {}
+    for chunk in range(0, len(sale_ids), 500):
+        ids = sale_ids[chunk:chunk + 500]
+        if not ids:
+            continue
+        for sale_id, number in (
+                db.query(SaleItem.sale_id, Prescription.rx_number)
+                .join(PrescriptionItem,
+                      SaleItem.prescription_item_id == PrescriptionItem.id)
+                .join(Prescription,
+                      PrescriptionItem.prescription_id == Prescription.id)
+                .filter(SaleItem.sale_id.in_(ids))
+                .filter(Prescription.rx_number.isnot(None))
+                .filter(Prescription.rx_number != "")
+                .order_by(SaleItem.sale_id, PrescriptionItem.id)
+                .all()):
+            scripts.setdefault(sale_id, number)
+
+    for claim, sale, patient, scheme in found:
         claimed = round(float(claim.amount_claimed or 0), 2)
         paid = round(float(paid_by_claim.get(claim.id, 0.0)), 2)
         out.append({
-            "script": sale.rx_number or sale.sale_number or f"#{sale.id}",
+            "script": (scripts.get(sale.id)
+                       or sale.sale_number or f"#{sale.id}"),
             "date": claim.created_at.date() if claim.created_at else None,
             "scheme": scheme.name,
             "scheme_id": scheme.id,
