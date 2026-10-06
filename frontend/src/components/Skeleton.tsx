@@ -21,7 +21,7 @@
  *  * They do not stack more than one motion. One slow pulse, everywhere, so
  *    loading always looks like one system rather than a patchwork.
  */
-import { ReactNode } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { pageNameFor } from "./Layout";
 import Breadcrumbs, { Crumb } from "./Breadcrumbs";
@@ -408,6 +408,84 @@ export function PageSkeleton() {
         </div>
       </header>
       <TableSkeleton cols={6} rows={6} />
+    </div>
+  );
+}
+
+/**
+ * How many placeholder rows it takes to reach the bottom of the screen.
+ *
+ * WHY THIS IS MEASURED RATHER THAN CHOSEN
+ *
+ * Every skeleton in this product asked for five or six rows, because five or
+ * six looks right in a screenshot. A list that comes back with fifty rows then
+ * triples the height of the page the moment it lands, and the reader who was
+ * looking at the top half gets a block of data dropped on them — the thing a
+ * skeleton exists to prevent, caused by the skeleton.
+ *
+ * So the count comes from the space: from where the list starts to the bottom
+ * of the window, divided by what one real row of THIS table measures. A short
+ * answer still shrinks the page, which cannot be helped and is the harmless
+ * direction — nobody is surprised by a screen getting quieter.
+ */
+export function useFillRows(rowHeight: number, most = 40) {
+  const anchor = useRef<HTMLDivElement | null>(null);
+  const [rows, setRows] = useState(8);
+
+  useEffect(() => {
+    const measure = () => {
+      const top = anchor.current?.getBoundingClientRect().top ?? 0;
+      // A little past the fold rather than exactly to it: a row half on
+      // screen reads as a list that continues, which is what a long one does.
+      const space = window.innerHeight - top + rowHeight * 2;
+      setRows(Math.max(4, Math.min(most, Math.ceil(space / Math.max(18, rowHeight)))));
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [rowHeight, most]);
+
+  return { anchor, rows };
+}
+
+/**
+ * A placeholder for a list of cards, which is what several screens actually
+ * draw.
+ *
+ * WHAT WAS WRONG BEFORE. The payments-to-match screen and the before-sending
+ * screen render a `<section className="card">` per row — an amount, a quieter
+ * line of detail, a link — and both put a four column TABLE skeleton in front
+ * of it. Not a close shape: a different one. The page spent its wait showing a
+ * grid and then replaced it with a stack, so the skeleton told the reader
+ * nothing true about what was coming.
+ *
+ * `lines` is how many quiet lines each card carries under its first, because
+ * that is what makes one of these tall or short.
+ */
+export function CardListSkeleton({ rows = 6, lines = 1, head = true }: {
+  rows?: number;
+  lines?: number;
+  /** Whether each card opens with a bold figure and a link, as these do. */
+  head?: boolean;
+}) {
+  return (
+    <div className="sk-cards" aria-hidden="true">
+      {Array.from({ length: rows }, (_, i) => (
+        <section className="card sk-card" key={i}>
+          {head && (
+            <div className="sk-card-head">
+              {/* The figure, which is the first thing on every one of these
+                  and the widest short thing on the row. */}
+              <span className="sk sk-amount" />
+              <span className="sk sk-detail" />
+              <span className="sk sk-link" />
+            </div>
+          )}
+          {Array.from({ length: lines }, (_, j) => (
+            <span className="sk sk-line" key={j} />
+          ))}
+        </section>
+      ))}
     </div>
   );
 }

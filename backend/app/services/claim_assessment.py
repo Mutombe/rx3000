@@ -44,6 +44,7 @@ from datetime import date, timedelta
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from . import claim_recovery
 from ..models import (Claim, MedicalAid, Patient, Remittance, RemittanceLine,
                       Sale, SaleItem)
 
@@ -168,7 +169,7 @@ def lines(db: Session, *, days: int = 270, scheme_id: int | None = None,
             # the only reading of it that means anything.
             "lost": round(sum(r["short"] for r in out), 2),
             "currency": currency.upper(),
-            "currencies": sorted(books),
+            "currencies": claim_recovery.trading_currencies(books),
             "by_currency": books,
             "lines": out[:max(1, limit)]}
 

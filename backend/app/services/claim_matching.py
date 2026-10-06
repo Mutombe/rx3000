@@ -38,6 +38,7 @@ from datetime import date, timedelta
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from . import claim_recovery
 from ..models import (Claim, MedicalAid, Patient, Remittance, RemittanceLine,
                       Sale)
 
@@ -550,14 +551,15 @@ def queue(db: Session, *, limit: int = 100, days: int = 365,
 
     # Which currencies are actually waiting, so the switch offers the ones
     # that exist rather than a fixed pair the pharmacy may not use.
-    currencies = [c for (c,) in
-                  (db.query(func.upper(func.coalesce(Remittance.currency_code, "USD")))
-                   .join(RemittanceLine,
-                         RemittanceLine.remittance_id == Remittance.id)
-                   .filter(RemittanceLine.claim_id.is_(None))
-                   .filter(RemittanceLine.written_off.is_(False))
-                   .filter(DATED_SINCE(since))
-                   .distinct().all()) if c]
+    found = [c for (c,) in
+             (db.query(func.upper(func.coalesce(Remittance.currency_code, "USD")))
+              .join(RemittanceLine,
+                    RemittanceLine.remittance_id == Remittance.id)
+              .filter(RemittanceLine.claim_id.is_(None))
+              .filter(RemittanceLine.written_off.is_(False))
+              .filter(DATED_SINCE(since))
+              .distinct().all()) if c]
+    currencies = claim_recovery.trading_currencies(found)
 
     out = []
     for line, remittance in rows:
@@ -577,5 +579,5 @@ def queue(db: Session, *, limit: int = 100, days: int = 365,
         })
     return {"total": total, "shown": len(out), "lines": out,
             "page": current, "per_page": per_page, "pages": pages,
-            "currencies": sorted(currencies),
+            "currencies": currencies,
             "currency": currency.upper()}

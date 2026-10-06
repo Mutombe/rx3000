@@ -72,6 +72,8 @@ interface Recovery {
   until: string;
   books: Book[];
   unallocated: { currency: string; lines: number; amount: number }[];
+  /** Every currency the pharmacy trades in, not only those with a book. */
+  currencies: string[];
 }
 
 /** Money, in the currency it is actually in.
@@ -244,16 +246,23 @@ export default function ClaimRecovery() {
 
       {/* WHICH BOOK. Drawn only where there is more than one, because a
           pharmacy claiming solely in USD should not be asked to choose. */}
-      {data && data.books.length > 1 && (
+      {data && data.currencies.length > 1 && (
         <div className="toolbar">
-          <CurrencySwitch currencies={data.books.map((b) => b.currency)}
+          <CurrencySwitch currencies={data.currencies}
                           value={onlyBook} onChange={setOnlyBook}
-                          counts={Object.fromEntries(
-                            data.books.map((b) => [b.currency, b.schemes]))} />
+                          counts={Object.fromEntries(data.currencies.map((c) => [
+                            c, data.books.find((b) => b.currency === c)?.schemes ?? 0,
+                          ]))} />
           <span className="muted">
             {onlyBook
-              ? `${onlyBook} only`
-              : `${data.books.length} currencies, kept apart`}
+              ? data.books.some((b) => b.currency === onlyBook)
+                ? `${onlyBook} only`
+                // NOT A BLANK SCREEN, A SENTENCE. Picking a currency the
+                // pharmacy trades in but has no claims in this window is a
+                // real answer and worth saying out loud.
+                : `Nothing claimed in ${onlyBook} in this window`
+              : `${data.books.length} of ${data.currencies.length} `
+                + `currencies have claims, kept apart`}
           </span>
         </div>
       )}
@@ -292,6 +301,11 @@ export default function ClaimRecovery() {
             </p>
           )}
 
+          {/* Each part of the book is wrapped, so the hairline between them
+              says where one ended and the next began. Stacked on margins
+              alone the figures ran into the chart and the chart into the
+              table, and the card read as one block of page. */}
+          <div className="cr-part">
           <Highlights items={[
             { label: "Claimed",
               value: <Figure ready w="10ch">{inCurrency(book.currency, book.claimed)}</Figure>,
@@ -307,8 +321,16 @@ export default function ClaimRecovery() {
               hint: "still to chase" },
           ]} />
 
+          </div>
+
           {book.rows.length > 0 && (
-            <>
+            <div className="cr-part">
+              <div className="cr-part-head">
+                <h4>Claimed against paid, by scheme</h4>
+                <span className="muted">
+                  {book.rows.length} of {book.schemes} schemes
+                </span>
+              </div>
               <BarList
                 rows={book.rows.map((r) => ({
                   label: r.scheme,
@@ -331,9 +353,13 @@ export default function ClaimRecovery() {
                 Bar lengths use a square-root scale, so one large scheme does
                 not flatten the rest. The figures below are exact.
               </p>
-            </>
+            </div>
           )}
 
+          <div className="cr-part">
+          <div className="cr-part-head">
+            <h4>Every scheme in this book</h4>
+          </div>
           <table className="dt cr-table">
             <thead>
               <tr>
@@ -384,6 +410,7 @@ export default function ClaimRecovery() {
               {" "}{inCurrency(book.currency, book.rest.outstanding)} outstanding.
             </p>
           )}
+          </div>
         </section>
       ))}
     </>

@@ -27,7 +27,8 @@ import { EntityLink } from "../components/Filters";
 import PageHead from "../components/PageHead";
 import CurrencySwitch from "../components/CurrencySwitch";
 import Pager from "../components/Pager";
-import { TableSkeleton } from "../components/Skeleton";
+import { CardListSkeleton, useFillRows }
+  from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 
 interface Line {
@@ -139,6 +140,11 @@ export default function ClaimMatching() {
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(50);
   const [currency, setCurrency] = useState("");
+  /** How many ghost cards reach the bottom of the screen. One `.cm-line` is
+   *  92px measured, not guessed. */
+  const waiting = useFillRows(92);
+  /** A settled match card measures 84px. */
+  const settled = useFillRows(84);
 
   useEffect(() => {
     if (tab !== "done" || done) return;
@@ -433,9 +439,10 @@ export default function ClaimMatching() {
       {tab === "done" && (
         <>
           {done === null && (
-            <div className="card">
-              <TableSkeleton cols={4} rows={5}
-                headers={["Paid", "Claim", "Patient", "How it matched"]} />
+            <div ref={settled.anchor}>
+              {/* Cards, because that is what a settled match is drawn as — a
+                  figure, the claim it went to, and how it was matched. */}
+              <CardListSkeleton rows={settled.rows} lines={1} />
             </div>
           )}
           {done && done.lines.length === 0 && (
@@ -506,10 +513,16 @@ export default function ClaimMatching() {
         </div>
       )}
 
+      {/* THE SHAPE THAT IS COMING, AND ENOUGH OF IT.
+          This was a four column table skeleton standing in front of a stack of
+          cards — a different shape, not a close one. And it asked for six rows
+          in front of a list that returns fifty, so the page tripled in height
+          the moment the answer landed, which is the surprise a skeleton exists
+          to prevent. `.cm-line` measures 92px, so the count comes from the
+          space between here and the bottom of the window. */}
       {data === null && !failed && (
-        <div className="card">
-          <TableSkeleton cols={4} rows={6}
-            headers={["Paid", "Member", "Advice", ""]} />
+        <div ref={waiting.anchor}>
+          <CardListSkeleton rows={waiting.rows} lines={1} />
         </div>
       )}
 
@@ -558,8 +571,9 @@ export default function ClaimMatching() {
           {open === line.line_id && (
             <div className="cm-candidates">
               {candidates === null && (
-                <TableSkeleton cols={3} rows={2}
-                  headers={["Claim", "Patient", "What agrees"]} />
+                // Bounded on purpose: `candidates_for` returns at most a
+                // handful of suggestions, so three stands in for all of them.
+                <CardListSkeleton rows={3} lines={1} head={false} />
               )}
               {candidates?.length === 0 && (
                 <p className="muted">

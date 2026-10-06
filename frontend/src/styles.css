@@ -814,10 +814,41 @@ a:hover { opacity: 0.75; }
 .cr-book { margin-bottom: var(--s3); }
 .cr-book > .card-head { margin-bottom: var(--s3); }
 .cr-book > .card-head h3 { display: flex; align-items: center; gap: var(--s2); }
+/* THE BOOK IS FIVE THINGS, SO IT READS AS FIVE THINGS.
+   One of these cards holds a currency heading, a caveat, four figures, a chart
+   and a table, and they were stacked with nothing but margins between them —
+   so the figures ran into the chart and the chart ran into the table, and the
+   whole card read as one undifferentiated block of page. Margins alone cannot
+   say "this ended and that began"; a line can.
+
+   A hairline between the parts and one spacing step either side of it, so
+   every compartment is the same distance from its neighbours whatever is in
+   it. The line is `--line-soft` rather than `--line`: it separates parts of
+   one thing, and a full strength rule would read as the card ending. */
+.cr-book > .cr-part {
+  padding-top: var(--s4);
+  margin-top: var(--s4);
+  border-top: 1px solid var(--line-soft);
+}
+/* The head already has its own margin and needs no line under it. */
+.cr-book > .card-head + .cr-part { padding-top: 0; margin-top: 0; border-top: 0; }
+
 /* The bars sit between the figures and the table: a shape first, then the
    numbers that shape came from. A reader who only wants "who is worst" has
    their answer without reading a single figure. */
-.cr-book .barlist { margin: var(--s4) 0; }
+.cr-book .barlist { margin: 0; }
+
+/* WHAT THE CHART IS OF, said above it. A chart with no heading in a card with
+   four figures above it reads as a picture of those figures, which it is not —
+   it is per scheme, and the figures are the whole book. */
+.cr-part-head {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: var(--s3); margin-bottom: var(--s3);
+}
+.cr-part-head h4 {
+  margin: 0; font-size: var(--t-sm); font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-soft);
+}
 /* The note under the bars. Quiet, but present: a scale nobody is told about
    is a chart that lies politely. */
 .cr-scale { margin: calc(var(--s2) * -1) 0 0; font-size: var(--t-sm); }
@@ -15832,3 +15863,19 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 }
 .road-call:hover, .road-call:focus-visible { text-decoration: underline; }
 
+
+/* A PLACEHOLDER FOR A LIST OF CARDS, which is what the payments-to-match and
+   before-sending screens actually draw. They were showing a table skeleton in
+   front of a stack of cards — not a close shape, a different one, so the wait
+   told the reader nothing true about what was coming.
+
+   The measurements are the real ones: `.cm-line` and `.cc-claim` are cards with
+   a head row carrying a figure, a quieter detail line and a link. */
+.sk-cards { display: flex; flex-direction: column; gap: var(--s3); }
+.sk-card { display: flex; flex-direction: column; gap: var(--s2); }
+.sk-card-head { display: flex; align-items: center; gap: var(--s3); }
+.sk-amount { width: 7rem; height: 1.05rem; flex: 0 0 auto; }
+.sk-detail { width: min(22rem, 45%); height: 0.8rem; flex: 0 1 auto; }
+/* Pushed right, where the link on these cards sits. */
+.sk-link { width: 5rem; height: 0.8rem; flex: 0 0 auto; margin-left: auto; }
+.sk-line { width: min(34rem, 72%); height: 0.8rem; }

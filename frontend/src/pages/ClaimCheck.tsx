@@ -24,7 +24,8 @@ import { api, errorText, money } from "../api";
 import { EntityLink } from "../components/Filters";
 import PageHead from "../components/PageHead";
 import { Highlights } from "../components/record";
-import { Figure, TableSkeleton } from "../components/Skeleton";
+import { CardListSkeleton, Figure, useFillRows }
+  from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 
 interface Finding {
@@ -53,6 +54,8 @@ interface Report {
 
 export default function ClaimCheck() {
   const toast = useToast();
+  /** One `.cc-claim` with two findings measures 118px. */
+  const waiting = useFillRows(118);
   const [data, setData] = useState<Report | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -90,9 +93,11 @@ export default function ClaimCheck() {
       )}
 
       {data === null && !failed && (
-        <div className="card">
-          <TableSkeleton cols={3} rows={5}
-            headers={["Claim", "What is wrong", "What to do"]} />
+        <div ref={waiting.anchor}>
+          {/* A `.cc-claim` is a card with a head and its findings beneath, so
+              that is what waits — not a three column table. Two finding lines
+              because most refused claims have one or two. */}
+          <CardListSkeleton rows={waiting.rows} lines={2} />
         </div>
       )}
 

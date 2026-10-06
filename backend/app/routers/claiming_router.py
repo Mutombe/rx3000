@@ -648,8 +648,8 @@ def query_list(days: int = 270, scheme_id: int | None = None,
         g["lines_total"] = len(g["lines"])
         g["lines"] = g["lines"][:kept]
 
-    return {"currencies": sorted({g["currency"].upper()
-                                  for g in by_scheme.values() if g["currency"]}),
+    return {"currencies": claim_recovery.trading_currencies(
+                {g["currency"] for g in by_scheme.values() if g["currency"]}),
             "currency": currency.upper(),
             "per_scheme": kept,
             "schemes": sorted(groups,

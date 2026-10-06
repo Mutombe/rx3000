@@ -27,7 +27,7 @@ import BusyButton from "../components/BusyButton";
 import { EntityLink } from "../components/Filters";
 import PageHead from "../components/PageHead";
 import Pager, { windowOf } from "../components/Pager";
-import { TableSkeleton } from "../components/Skeleton";
+import { TableSkeleton, useFillRows } from "../components/Skeleton";
 import Th from "../components/Th";
 import { useToast } from "../components/Toast";
 
@@ -70,6 +70,8 @@ export default function ClaimQueries() {
   /** Which money. A scheme owes in one currency and the next owes in another;
    *  reading them in one list means reading past half of it. */
   const [currency, setCurrency] = useState("");
+  /** A scheme group card measures 72px closed. */
+  const waiting = useFillRows(72);
   /** Which page of the open scheme's scripts. Reset when another is opened,
    *  because page nine of CIMAS means nothing in PSMAS. */
   const [page, setPage] = useState(1);
@@ -139,8 +141,9 @@ export default function ClaimQueries() {
           waits — not a bare spinner and not the whole page. The headings are
           the ones the real rows will carry. */}
       {data === null && !failed && (
-        <div className="card">
-          <TableSkeleton cols={4} rows={5}
+        <div className="card" ref={waiting.anchor}>
+          <TableSkeleton cols={4} rows={waiting.rows} rowHeight={72}
+            widths={["22ch", "9ch", "13ch", "10ch"]}
             headers={["Scheme", "Scripts", "Outstanding", ""]} />
         </div>
       )}

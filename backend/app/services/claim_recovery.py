@@ -289,4 +289,37 @@ def recovery(db: Session, *, days: int = 270, top: int = 10,
         # that is against no claim is against no branch either, so filtering it
         # by one would hide it from every shop at once.
         "unallocated": unallocated(db, days=days),
+        # EVERY CURRENCY THE PHARMACY TRADES IN, not only the ones with a book
+        # this window. A ZWG book with nothing in it is exactly what somebody
+        # is checking when a funder has stopped paying in one currency, and
+        # leaving it out hid the switch entirely on a tenant whose claims
+        # happened to be all USD.
+        "currencies": trading_currencies([b.currency for b in all_books]),
     }
+
+
+def trading_currencies(found: list[str] | set[str]) -> list[str]:
+    """Every currency a claims screen should offer a switch for.
+
+    WHY NOT JUST THE ONES IN THE DATA. That is what the screens did first, and
+    the switch vanished: this pharmacy trades in USD and ZWG, and its claims
+    this window happened to be all USD, so a control the pharmacist was looking
+    for was not drawn at all. "There is no USD/ZWG switch" was exactly right.
+
+    An empty ZWG book is still a book somebody wants to see is empty — that is
+    the whole question when a funder has stopped paying in one currency. So the
+    jurisdiction's currencies come first, and anything found in the data that
+    the jurisdiction does not list is added rather than dropped, because a
+    remittance in ZAR is a fact whatever the settings say.
+    """
+    from ..config import settings
+
+    out: list[str] = []
+    for c in settings.jurisdiction.currencies:
+        code = (c.code or "").upper()
+        if code and code not in out:
+            out.append(code)
+    for code in sorted({(c or "").upper() for c in found if c}):
+        if code not in out:
+            out.append(code)
+    return out

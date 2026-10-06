@@ -27,7 +27,8 @@ import Pager, { windowOf } from "../components/Pager";
 import { Highlights } from "../components/record";
 import RowLink from "../components/RowLink";
 import Select from "../components/Select";
-import { Figure, TableSkeleton } from "../components/Skeleton";
+import { Figure, TableSkeleton, useFillRows }
+  from "../components/Skeleton";
 import Th from "../components/Th";
 import { useToast } from "../components/Toast";
 
@@ -86,6 +87,10 @@ export default function ClaimAssessment() {
   const [failed, setFailed] = useState(false);
   /** Which page of the short payments, and how many to a page. */
   const [currency, setCurrency] = useState("");
+  /** Enough ghost rows to reach the bottom of the window. A row of this table
+   *  measures 44px with its two line reason cell. Six of them in front of a
+   *  fifty row page is what drops a block of data on somebody. */
+  const waiting = useFillRows(44);
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(50);
 
@@ -199,8 +204,10 @@ export default function ClaimAssessment() {
           waiting on a slow answer can at least see what the answer will be
           shaped like. */}
       {data === null && !failed && (
-        <div className="card">
-          <TableSkeleton cols={8} rows={6}
+        <div className="card" ref={waiting.anchor}>
+          <TableSkeleton cols={8} rows={waiting.rows} rowHeight={44}
+            widths={["10ch", "16ch", "16ch", "12ch", "10ch", "10ch", "11ch",
+                     "28ch"]}
             headers={["Claim", "Scheme", "Patient", "When", "Claimed", "Paid",
                       "Short", "Reason given"]} />
         </div>
