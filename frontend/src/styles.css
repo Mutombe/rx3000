@@ -825,6 +825,41 @@ a:hover { opacity: 0.75; }
   font-size: var(--t-base);
 }
 
+
+/* ---------- what the funders would refuse ----------
+
+   Ordered by what it costs rather than by claim number, so the card that is
+   loudest is the one worth twenty minutes. A stop wears the danger edge; a
+   warning wears the warn edge and nothing else, because a page where every
+   card shouts is a page where none of them does. */
+.cc-clear {
+  display: flex; align-items: flex-start; gap: var(--s3);
+  border-color: var(--ok, var(--line-strong));
+  background: var(--ok-soft, var(--surface-sunk));
+}
+.cc-clear > svg { color: var(--ok); flex: 0 0 auto; margin-top: 1px; }
+
+.cc-claim { margin-bottom: var(--s2); border-left: 3px solid var(--warn); }
+.cc-claim.is-stop { border-left-color: var(--danger); }
+.cc-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--s3); flex-wrap: wrap;
+}
+.cc-said { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+.cc-stop { color: var(--danger); flex: 0 0 auto; }
+.cc-warn { color: var(--warn); flex: 0 0 auto; }
+
+.cc-list { list-style: none; margin: var(--s3) 0 0; padding: 0; display: grid; gap: var(--s2); }
+.cc-finding {
+  padding-left: var(--s3); border-left: 2px solid var(--line-strong);
+  font-size: var(--t-base); line-height: 1.5;
+}
+.cc-finding.is-stop { border-left-color: var(--danger); }
+.cc-finding.is-warn { border-left-color: var(--warn); }
+/* The fix reads as the answer to the fault above it rather than as a second
+   fault, so it is quieter and tucked under. */
+.cc-finding .muted { margin-top: 1px; }
+
 /* ---------- glass cards ---------- */
 .card {
   background: var(--surface);
@@ -7813,7 +7848,19 @@ table.dt.sub th { font-size: var(--t-xs); }
  * The rail, not the number: a coloured heading reads as decoration, a coloured
  * edge reads as a flag. Same vocabulary as the table rows, so a red rail means
  * the same thing wherever it appears. */
+/* THREE TONES WERE DOCUMENTED AND ONE WAS DRAWN.
+   `Fact.tone` says "ok | warn | bad" and only `bad` had a rule, so every
+   `tone: "warn"` on every record page in this product — a bin that is short,
+   an audit row acted on somebody's behalf, a shelf with unassigned stock —
+   rendered in the ordinary ink and said nothing at all. Nothing broke and
+   nothing was reported, which is how it survived.
+
+   `ok` stays deliberately quiet: a figure that is fine does not need to be
+   green, and if every highlight is coloured then none of them is. It carries
+   the colour only on its label, so a screen of good news does not glow. */
 .highlight.is-bad .value { color: var(--danger); }
+.highlight.is-warn .value { color: var(--warn); }
+.highlight.is-ok .label { color: var(--ok); }
 
 /* ---- chain of custody ---------------------------------------------------
  *

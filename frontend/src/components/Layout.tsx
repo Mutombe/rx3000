@@ -45,6 +45,7 @@ import {
   X,
   Basket,
   SealCheck,
+  ShieldCheck,
   Warning,
   TrendUp,
   Gauge,
@@ -224,6 +225,11 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // and nobody could reach the answer.
       { to: "/claim-recovery", label: "Recovery", page: "Claim recovery",
         icon: Coins, tier: 1 },
+      // READ BEFORE SENDING, so it sits before sending. A rejected claim
+      // costs twice — the money does not arrive, and somebody spends an
+      // afternoon finding out why and waiting another cycle for it.
+      { to: "/claim-check", label: "Before sending", page: "Claim check",
+        icon: ShieldCheck },
       // Batching and sending claims is the weekly round.
       { to: "/claiming", label: "Claiming", icon: PaperPlaneTilt, tier: 1 },
       // When each funder wants its claims and when it pays. A cut-off missed

@@ -8,7 +8,7 @@ from sqlalchemy import desc, func, or_
 from sqlalchemy.orm import Session, joinedload
 
 from .. import helpers, icd10, schemas
-from ..services import claim_recovery
+from ..services import claim_recovery, claim_rules
 from ..auth import get_current_user, require_role
 from .. import auth
 from ..database import get_db
@@ -471,6 +471,29 @@ def get_batch(batch_id: int, db: Session = Depends(get_db)):
         "found": len(lines),
         "claims": lines,
     }
+
+
+@router.get("/check")
+def check_before_sending(batch_id: int | None = None, limit: int = 300,
+                         db: Session = Depends(get_db)):
+    """What a funder would refuse, before the claim is sent rather than after.
+
+    A rejected claim costs twice: the money does not arrive, and somebody
+    spends an afternoon finding out why and resubmitting — by which time the
+    scheme's window may have closed and the money is gone rather than late.
+
+    Checks the claims waiting to go, or one batch if a batch is named. It
+    reports and never refuses: every rule here can be wrong about a particular
+    claim, and a checker that blocks is one people learn to route around.
+    """
+    q = db.query(Claim).filter(~Claim.status.in_(("reversed", "rejected")))
+    if batch_id is not None:
+        q = q.filter(Claim.batch_id == batch_id)
+    else:
+        # The ones still to go: unbatched, or batched and not yet sent.
+        q = q.filter(Claim.submitted_at.is_(None))
+    claims = q.order_by(Claim.created_at.desc()).limit(max(1, limit)).all()
+    return claim_rules.check_many(db, claims)
 
 
 @router.get("/recovery")

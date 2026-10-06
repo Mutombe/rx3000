@@ -22,6 +22,7 @@ const SchemeCalendar = lazy(() => import("./pages/SchemeCalendar"));
 const SupplierDetail = lazy(() => import("./pages/SupplierDetail"));
 const ClaimDetail = lazy(() => import("./pages/ClaimDetail"));
 const ClaimRecovery = lazy(() => import("./pages/ClaimRecovery"));
+const ClaimCheck = lazy(() => import("./pages/ClaimCheck"));
 const BatchDetail = lazy(() => import("./pages/BatchDetail"));
 const MovementDetail = lazy(() => import("./pages/MovementDetail"));
 const GoodsReceiptDetail = lazy(() => import("./pages/GoodsReceiptDetail"));
@@ -261,6 +262,7 @@ export default function Staff() {
                 <Route path="/fiscal" element={<Fiscal />} />
                 <Route path="/fiscal/days/:id" element={<FiscalDay />} />
                 <Route path="/claim-recovery" element={<ClaimRecovery />} />
+                <Route path="/claim-check" element={<ClaimCheck />} />
                 <Route path="/claiming" element={<Claiming />} />
                 <Route path="/stock-take" element={<StockTake />} />
                 <Route path="/laybys" element={<LayBys />} />
