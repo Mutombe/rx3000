@@ -106,6 +106,10 @@ def rows(db: Session, *, days: int = 270,
             "outstanding": round(claimed - paid, 2),
             "status": how_by_claim.get(claim.id) or (
                 "paid" if paid > 0.004 else "unpaid"),
+            "claim_id": claim.id,
+            "queried_at": (claim.queried_at.date().isoformat()
+                           if claim.queried_at else None),
+            "query_reference": claim.query_reference or "",
         })
     return out
 
@@ -123,6 +127,72 @@ def _advice_arrived(db: Session, scheme: MedicalAid, since: date) -> bool:
         .filter(func.lower(func.trim(Remittance.funder_id))
                 == (scheme.scheme_code or "").strip().lower())
         .first())
+
+
+def unpaid(db: Session, *, days: int = 270,
+           scheme_id: int | None = None) -> list[dict]:
+    """The scripts a scheme has not paid for, which is what gets sent back.
+
+    This is the list a pharmacy emails a funder with "please explain these".
+    Their own file is called UNPAID SCRIPTS and carries exactly the columns of
+    the detail sheet, which is the point: the scheme is being asked about the
+    same rows the reconciliation reports, so the two cannot disagree.
+
+    Carries when it was last asked about, because a claim nobody has chased
+    and one chased three times and still unpaid are different problems with
+    different next steps, and a list that cannot tell them apart sends the
+    same hundred scripts every month.
+    """
+    out = []
+    for r in rows(db, days=days, scheme_id=scheme_id):
+        if r["outstanding"] <= 0.004:
+            continue
+        out.append(r)
+    out.sort(key=lambda r: -r["outstanding"])
+    return out
+
+
+def unpaid_workbook(db: Session, *, days: int = 270,
+                    scheme_id: int | None = None) -> bytes:
+    """The unpaid scripts, in the one-sheet shape this pharmacy already sends.
+
+    Split by currency across sheets, as theirs is: a funder reading a list of
+    what it owes should not have to sort two currencies apart, and a total
+    that adds them is wrong in both.
+    """
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+
+    lines = unpaid(db, days=days, scheme_id=scheme_id)
+    book = Workbook()
+    book.remove(book.active)
+    head_font = Font(bold=True, color="FFFFFF")
+    head_fill = PatternFill("solid", fgColor="2F2F3A")
+
+    currencies = sorted({r["currency"] for r in lines}) or [FALLBACK_CURRENCY]
+    for currency in currencies:
+        here = [r for r in lines if r["currency"] == currency]
+        sheet = book.create_sheet(currency[:31])
+        for i, header in enumerate(DETAIL_HEADERS, start=1):
+            cell = sheet.cell(row=1, column=i, value=header)
+            cell.font, cell.fill = head_font, head_fill
+        for r, row in enumerate(here, start=2):
+            for i, key in enumerate(["script", "date", "scheme", "currency",
+                                     "surname", "initials", "member", "claimed",
+                                     "paid", "outstanding", "status"], start=1):
+                cell = sheet.cell(row=r, column=i, value=row[key])
+                if key == "date" and row[key] is not None:
+                    cell.number_format = "yyyy-mm-dd"
+                if key in ("claimed", "paid", "outstanding"):
+                    cell.number_format = "#,##0.00"
+        sheet.freeze_panes = "A2"
+        for i, width in enumerate([12, 12, 22, 10, 22, 10, 18, 12, 12, 14, 26],
+                                  start=1):
+            sheet.column_dimensions[chr(64 + i)].width = width
+
+    buffer = io.BytesIO()
+    book.save(buffer)
+    return buffer.getvalue()
 
 
 def workbook(db: Session, *, days: int = 270,

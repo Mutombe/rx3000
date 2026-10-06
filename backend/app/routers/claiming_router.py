@@ -474,6 +474,76 @@ def get_batch(batch_id: int, db: Session = Depends(get_db)):
     }
 
 
+@router.get("/query-list")
+def query_list(days: int = 270, scheme_id: int | None = None,
+               db: Session = Depends(get_db)):
+    """The scripts a scheme has not paid for, which is what gets sent back.
+
+    Carries when each was last asked about, because a claim nobody has chased
+    and one chased three times and still unpaid are different problems, and a
+    list that cannot tell them apart sends the same hundred every month.
+    """
+    lines = claim_recon_sheet.unpaid(db, days=days, scheme_id=scheme_id)
+    by_scheme: dict[int, dict] = {}
+    for r in lines:
+        at = by_scheme.setdefault(r["scheme_id"], {
+            "scheme_id": r["scheme_id"], "scheme": r["scheme"],
+            "currency": r["currency"], "scripts": 0, "outstanding": 0.0,
+            "never_asked": 0, "lines": [],
+        })
+        at["scripts"] += 1
+        at["outstanding"] = round(at["outstanding"] + r["outstanding"], 2)
+        if not r["queried_at"]:
+            at["never_asked"] += 1
+        at["lines"].append(r)
+    return {"schemes": sorted(by_scheme.values(),
+                              key=lambda s: -s["outstanding"])}
+
+
+@router.post("/query-list/mark")
+def mark_queried(claim_ids: list[int] = Body(..., embed=True),
+                 reference: str = Body("", embed=True),
+                 db: Session = Depends(get_db),
+                 user: User = Depends(get_current_user)):
+    """Record that these scripts have been put back to the scheme.
+
+    Not a status change on the claim: a queried claim is still outstanding and
+    still belongs on every list it was on. This only records that somebody
+    asked, and when, so the next list can say which of these have been asked
+    about three times already.
+    """
+    if not claim_ids:
+        raise HTTPException(400, "No claims were named.")
+    when = datetime.utcnow()
+    claims = db.query(Claim).filter(Claim.id.in_(claim_ids)).all()
+    for claim in claims:
+        claim.queried_at = when
+        if reference:
+            claim.query_reference = reference[:40]
+    db.add(AuditLog(user_id=user.id, action="claim.queried",
+                    entity_type="claim", entity_id=claims[0].id if claims else 0,
+                    detail=f"{len(claims)} script(s) queried"
+                           + (f" as {reference}" if reference else "")))
+    db.commit()
+    return {"queried": len(claims), "at": when.isoformat(),
+            "reference": reference}
+
+
+@router.get("/query-list/sheet")
+def query_sheet(days: int = 270, scheme_id: int | None = None,
+                db: Session = Depends(get_db)):
+    """The unpaid scripts as the workbook this pharmacy already sends."""
+    body = claim_recon_sheet.unpaid_workbook(db, days=days, scheme_id=scheme_id)
+    stamp = date.today().isoformat()
+    return Response(
+        content=body,
+        media_type="application/vnd.openxmlformats-officedocument."
+                   "spreadsheetml.sheet",
+        headers={"Content-Disposition":
+                 f'attachment; filename="unpaid-scripts-{stamp}.xlsx"'},
+    )
+
+
 @router.get("/matched")
 def matched(limit: int = 100, days: int = 120, db: Session = Depends(get_db)):
     """Payments already against a claim, least certain first.
@@ -557,6 +627,7 @@ def candidates(line_id: int, db: Session = Depends(get_db)):
 
 @router.post("/unmatched/{line_id}/attach")
 def attach(line_id: int, claim_id: int = Body(..., embed=True),
+           across_schemes: bool = Body(False, embed=True),
            db: Session = Depends(get_db),
            user: User = Depends(get_current_user)):
     """Say that this payment settles this claim.
@@ -574,7 +645,8 @@ def attach(line_id: int, claim_id: int = Body(..., embed=True),
     if claim is None:
         raise HTTPException(404, "That claim does not exist.")
     try:
-        claim_matching.attach(db, line, claim)
+        claim_matching.attach(db, line, claim,
+                              across_schemes=across_schemes)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     db.commit()

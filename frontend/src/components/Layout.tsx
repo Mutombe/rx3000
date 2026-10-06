@@ -27,6 +27,7 @@ import {
   PaperPlaneTilt,
   Prescription,
   Presentation,
+  Question,
   Receipt,
   Scales,
   SignOut,
@@ -241,6 +242,12 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // here where the money is already the pharmacy's.
       { to: "/claim-matching", label: "Payments to match",
         page: "Claim matching", icon: LinkSimple },
+      // What a scheme has not paid for, ready to send back and ask about.
+      // The list CareXpress already emails funders, with a record of having
+      // asked — so a script nobody has chased can be told from one chased
+      // three times and still unpaid.
+      { to: "/claim-queries", label: "Unpaid scripts",
+        page: "Claim queries", icon: Question },
       // The exception queue: claims that could not go, and cover that has to
       // be agreed before dispensing. Both were buried inside other screens.
       { to: "/claims-held", label: "Held claims", page: "Claims held",

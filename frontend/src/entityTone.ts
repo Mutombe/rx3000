@@ -225,7 +225,7 @@ export const ROUTE_FAMILY: Record<string, Family> = {
   // balance" — and a held claim and the claiming calendar are both about when
   // a funder pays.
   "/authorisations": "money", "/claims-held": "money",
-  "/claim-recovery": "money", "/claim-check": "money", "/claim-matching": "money",
+  "/claim-recovery": "money", "/claim-check": "money", "/claim-matching": "money", "/claim-queries": "money",
   "/claiming-calendar": "money",
 
   // The person axis. `person` means "who it is for, or who did it", and an

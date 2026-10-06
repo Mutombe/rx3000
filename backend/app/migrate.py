@@ -344,6 +344,11 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         "active": "BOOLEAN DEFAULT 1",
     },
     "claims": {
+        # When a claim was last put back to the scheme and asked about,
+        # so a claim nobody has chased can be told from one chased three
+        # times and still unpaid.    
+        "queried_at": "DATETIME",
+        "query_reference": "VARCHAR(40) DEFAULT ''",
         "deferred_reason": "VARCHAR(200) DEFAULT ''",
         "deferred_at": "DATETIME",
         "submitted_at": "DATETIME",

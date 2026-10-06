@@ -883,6 +883,9 @@ a:hover { opacity: 0.75; }
 .cm-more { margin: 0 0 var(--s3); font-size: var(--t-base); }
 .cm-tabs { display: inline-grid; grid-template-columns: 1fr 1fr; min-width: 22rem; margin-bottom: var(--s3); }
 .cm-tabs button { justify-content: center; }
+.cq-scheme { margin-bottom: var(--s2); }
+.cq-acts { display: flex; align-items: center; gap: var(--s2); flex: 0 0 auto; }
+.cq-table { margin-top: var(--s3); }
 .cm-line { margin-bottom: var(--s2); }
 /* A match found on a surname and a date, which is the strategy that settles
    the most lines and is the one most likely to have settled the wrong one. */

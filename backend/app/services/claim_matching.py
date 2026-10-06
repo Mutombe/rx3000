@@ -191,7 +191,31 @@ def candidates_for(db: Session, line: RemittanceLine, *,
     return found[:limit]
 
 
-def attach(db: Session, line: RemittanceLine, claim: Claim) -> RemittanceLine:
+def crosses_schemes(db: Session, line: RemittanceLine, claim: Claim) -> str:
+    """Whether this payment comes from a different funder to the claim's.
+
+    IT HAPPENS, AND IT IS NOT A MISTAKE. A group pays for its subsidiary's
+    members; a scheme settles its own ZiG arm's claims out of the USD account;
+    two funders share an administrator and one pays for both. The reconciler
+    treated every one of those as evidence AGAINST a match, which is right as
+    a default and wrong as a rule — the money is real and the claim is real.
+
+    So it is reported rather than refused, and attaching across schemes takes
+    somebody saying so. Returns the two names, or empty when they agree.
+    """
+    remittance = (db.get(Remittance, line.remittance_id)
+                  if line.remittance_id else None)
+    scheme = (db.get(MedicalAid, claim.medical_aid_id)
+              if claim.medical_aid_id else None)
+    if remittance is None or scheme is None or not remittance.funder_id:
+        return ""
+    if _tidy(scheme.scheme_code) == _tidy(remittance.funder_id):
+        return ""
+    return f"{remittance.funder_id} paying a {scheme.name} claim"
+
+
+def attach(db: Session, line: RemittanceLine, claim: Claim, *,
+           across_schemes: bool = False) -> RemittanceLine:
     """Say that this payment settles this claim.
 
     The whole point of the queue, and the only write it makes. The line's
@@ -202,6 +226,13 @@ def attach(db: Session, line: RemittanceLine, claim: Claim) -> RemittanceLine:
     """
     if line.claim_id:
         raise ValueError("That payment is already against a claim.")
+    crossing = crosses_schemes(db, line, claim)
+    if crossing and not across_schemes:
+        raise ValueError(
+            f"This is {crossing}. That does happen — a group paying for its "
+            f"subsidiary, a scheme settling its own ZiG arm — but it has to be "
+            f"said out loud, because the usual reason two funders disagree is "
+            f"that the payment belongs to a different claim.")
     claimed = float(line.amount_claimed or claim.amount_claimed or 0)
     paid = float(line.amount_paid or 0)
 
@@ -209,7 +240,9 @@ def attach(db: Session, line: RemittanceLine, claim: Claim) -> RemittanceLine:
     # By hand, and said so. A line matched by somebody who looked at the
     # evidence is a different kind of record from one matched by a rule, and a
     # month being audited needs to tell them apart.
-    line.matched_by = "by_hand"
+    # Said in the record, because a cross-scheme match is the one a month-end
+    # reviewer most needs to find again.
+    line.matched_by = "by_hand_cross_scheme" if crossing else "by_hand"
     line.variance = round(claimed - paid, 2)
     line.status = _status_for(claimed, paid)
     db.flush()
@@ -297,6 +330,7 @@ TRUST = {
     "claim_number": 4,          # our own number: unambiguous
     "gateway_reference": 3,     # the switch's, recorded when we submitted
     "by_hand": 3,               # somebody looked at the evidence
+    "by_hand_cross_scheme": 1,  # and said one funder may pay another's claim
     "amount_and_member": 2,     # two facts agreeing
     "patient_name_and_date": 1, # the weakest, and the most productive
     "": 0,                      # matched before we recorded how
@@ -306,6 +340,7 @@ HOW_IT_READS = {
     "claim_number": "our claim number",
     "gateway_reference": "the switch's reference",
     "by_hand": "somebody matched it",
+    "by_hand_cross_scheme": "somebody matched it across two schemes",
     "amount_and_member": "the member and the amount",
     "patient_name_and_date": "the patient's name and the date",
     "": "not recorded",

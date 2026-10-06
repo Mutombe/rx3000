@@ -1375,6 +1375,16 @@ class Claim(Base, TenantMixin):
     dispensing_fee = Column(Float, default=0.0)
     icd10_code = Column(String(12), default="")
     authorisation = Column(String(40), default="")
+    #: WHEN THIS WAS LAST PUT BACK TO THE SCHEME AND ASKED ABOUT.
+    #:
+    #: A pharmacy sends a scheme a list of scripts it has not been paid for and
+    #: asks why. Without recording that, the same hundred scripts go back every
+    #: month and nobody can tell a claim nobody has chased from one chased
+    #: three times and still unpaid — which are completely different problems
+    #: with completely different next steps.
+    queried_at = Column(DateTime, nullable=True)
+    #: What the pharmacy called that query, so a reply can be tied to it.
+    query_reference = Column(String(40), default="")
     batch_id = Column(Integer, ForeignKey("claim_batches.id"), nullable=True, index=True)
     settled_amount = Column(Float, default=0.0)
     settled_at = Column(DateTime, nullable=True)

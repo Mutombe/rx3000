@@ -24,6 +24,7 @@ const ClaimDetail = lazy(() => import("./pages/ClaimDetail"));
 const ClaimRecovery = lazy(() => import("./pages/ClaimRecovery"));
 const ClaimCheck = lazy(() => import("./pages/ClaimCheck"));
 const ClaimMatching = lazy(() => import("./pages/ClaimMatching"));
+const ClaimQueries = lazy(() => import("./pages/ClaimQueries"));
 const BatchDetail = lazy(() => import("./pages/BatchDetail"));
 const MovementDetail = lazy(() => import("./pages/MovementDetail"));
 const GoodsReceiptDetail = lazy(() => import("./pages/GoodsReceiptDetail"));
@@ -265,6 +266,7 @@ export default function Staff() {
                 <Route path="/claim-recovery" element={<ClaimRecovery />} />
                 <Route path="/claim-check" element={<ClaimCheck />} />
                 <Route path="/claim-matching" element={<ClaimMatching />} />
+                <Route path="/claim-queries" element={<ClaimQueries />} />
                 <Route path="/claiming" element={<Claiming />} />
                 <Route path="/stock-take" element={<StockTake />} />
                 <Route path="/laybys" element={<LayBys />} />
