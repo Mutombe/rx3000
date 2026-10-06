@@ -24,7 +24,7 @@ import { api, errorText, fmtDate } from "../api";
 import BusyButton from "../components/BusyButton";
 import { EntityLink } from "../components/Filters";
 import PageHead from "../components/PageHead";
-import { GhostRows } from "../components/Skeleton";
+import { TableSkeleton } from "../components/Skeleton";
 import Th from "../components/Th";
 import { useToast } from "../components/Toast";
 
@@ -120,7 +120,12 @@ export default function ClaimQueries() {
         </div>
       )}
 
-      {data === null && !failed && <div className="card"><GhostRows cols={4} rows={5} /></div>}
+      {data === null && !failed && (
+        <div className="card">
+          <TableSkeleton cols={4} rows={5}
+            headers={["Scheme", "Scripts", "Outstanding", ""]} />
+        </div>
+      )}
 
       {data && data.schemes.length === 0 && (
         <div className="card cc-clear">

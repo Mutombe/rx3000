@@ -47,6 +47,24 @@ from sqlalchemy.orm import Session
 from ..models import (Claim, MedicalAid, Patient, Remittance, RemittanceLine,
                       Sale)
 
+# A REMITTANCE WITH NO PAYMENT DATE IS STILL A REMITTANCE.
+#
+# Every money screen narrowed on `payment_date >= since`, which quietly
+# excludes any advice that arrived without one — and a spreadsheet schedule
+# very often has none, because the scheme is telling you what it owes rather
+# than announcing a payment run. Imported, it matched 400 claims and then
+# appeared on nothing: not the recovery figures, not the short payments, not
+# the correction queue. 293 short payments invisible, and no error anywhere.
+#
+# Undated is included. A date nobody wrote down is not a reason to pretend the
+# money did not arrive.
+def DATED_SINCE(since):
+    """Within the window, or undated."""
+    from sqlalchemy import or_
+    return or_(Remittance.payment_date >= since,
+               Remittance.payment_date.is_(None))
+
+
 FALLBACK_CURRENCY = "USD"
 
 SUMMARY_HEADERS = ["Medical aid", "Remittance received", "Claims", "Claimed",
@@ -123,7 +141,7 @@ def _advice_arrived(db: Session, scheme: MedicalAid, since: date) -> bool:
     """
     return bool(
         db.query(Remittance.id)
-        .filter(Remittance.payment_date >= since)
+        .filter(DATED_SINCE(since))
         .filter(func.lower(func.trim(Remittance.funder_id))
                 == (scheme.scheme_code or "").strip().lower())
         .first())

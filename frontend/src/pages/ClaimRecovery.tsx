@@ -37,7 +37,7 @@ import PageHead from "../components/PageHead";
 import Select from "../components/Select";
 import { Highlights } from "../components/record";
 import RowLink from "../components/RowLink";
-import { Figure, GhostRows } from "../components/Skeleton";
+import { Figure, TableSkeleton } from "../components/Skeleton";
 import Th from "../components/Th";
 import { useToast } from "../components/Toast";
 
@@ -220,7 +220,11 @@ export default function ClaimRecovery() {
       ) : null}
 
       {data === null && !failed && (
-        <div className="card"><GhostRows cols={6} rows={6} /></div>
+        <div className="card">
+          <TableSkeleton cols={6} rows={6}
+            headers={["Medical aid", "Scripts", "Claimed", "Paid",
+                      "Outstanding", "Standing"]} />
+        </div>
       )}
 
       {data?.books.length === 0 && (

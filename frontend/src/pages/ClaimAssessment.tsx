@@ -24,7 +24,7 @@ import PageHead from "../components/PageHead";
 import { Highlights } from "../components/record";
 import RowLink from "../components/RowLink";
 import Select from "../components/Select";
-import { Figure, GhostRows } from "../components/Skeleton";
+import { Figure, TableSkeleton } from "../components/Skeleton";
 import Th from "../components/Th";
 import { useToast } from "../components/Toast";
 
@@ -110,7 +110,13 @@ export default function ClaimAssessment() {
         </div>
       )}
 
-      {data === null && !failed && <div className="card"><GhostRows cols={5} rows={6} /></div>}
+      {data === null && !failed && (
+        <div className="card">
+          <TableSkeleton cols={8} rows={6}
+            headers={["Claim", "Scheme", "Patient", "When", "Claimed", "Paid",
+                      "Short", "Reason given"]} />
+        </div>
+      )}
 
       {data && data.total === 0 && (
         <div className="card cc-clear">

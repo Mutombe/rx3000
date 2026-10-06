@@ -24,7 +24,7 @@ import { api, errorText, money } from "../api";
 import { EntityLink } from "../components/Filters";
 import PageHead from "../components/PageHead";
 import { Highlights } from "../components/record";
-import { Figure, GhostRows } from "../components/Skeleton";
+import { Figure, TableSkeleton } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 
 interface Finding {
@@ -89,7 +89,12 @@ export default function ClaimCheck() {
         </div>
       )}
 
-      {data === null && !failed && <div className="card"><GhostRows cols={3} rows={5} /></div>}
+      {data === null && !failed && (
+        <div className="card">
+          <TableSkeleton cols={3} rows={5}
+            headers={["Claim", "What is wrong", "What to do"]} />
+        </div>
+      )}
 
       {data && (
         <div className="card">

@@ -41,6 +41,24 @@ from sqlalchemy.orm import Session
 from ..models import (Claim, MedicalAid, Patient, Remittance, RemittanceLine,
                       Sale)
 
+# A REMITTANCE WITH NO PAYMENT DATE IS STILL A REMITTANCE.
+#
+# Every money screen narrowed on `payment_date >= since`, which quietly
+# excludes any advice that arrived without one — and a spreadsheet schedule
+# very often has none, because the scheme is telling you what it owes rather
+# than announcing a payment run. Imported, it matched 400 claims and then
+# appeared on nothing: not the recovery figures, not the short payments, not
+# the correction queue. 293 short payments invisible, and no error anywhere.
+#
+# Undated is included. A date nobody wrote down is not a reason to pretend the
+# money did not arrive.
+def DATED_SINCE(since):
+    """Within the window, or undated."""
+    from sqlalchemy import or_
+    return or_(Remittance.payment_date >= since,
+               Remittance.payment_date.is_(None))
+
+
 #: How far apart two amounts may be and still be the same claim. A levy
 #: changed after submission moves a line by cents, not by pounds.
 TOLERANCE = 0.05
@@ -364,7 +382,7 @@ def matched(db: Session, *, limit: int = 100, days: int = 120) -> dict:
             .join(Remittance, RemittanceLine.remittance_id == Remittance.id)
             .join(Claim, RemittanceLine.claim_id == Claim.id)
             .filter(RemittanceLine.claim_id.isnot(None))
-            .filter(Remittance.payment_date >= since)
+            .filter(DATED_SINCE(since))
             .all())
 
     out = []
@@ -425,7 +443,7 @@ def sweep(db: Session, *, days: int = 365, limit: int = 5000,
             .join(Remittance, RemittanceLine.remittance_id == Remittance.id)
             .filter(RemittanceLine.claim_id.is_(None))
             .filter(RemittanceLine.written_off.is_(False))
-            .filter(Remittance.payment_date >= since)
+            .filter(DATED_SINCE(since))
             .limit(max(1, limit)).all())
 
     by_rule: dict[str, dict] = {}
@@ -486,7 +504,7 @@ def queue(db: Session, *, limit: int = 100, days: int = 365) -> dict:
             .join(Remittance, RemittanceLine.remittance_id == Remittance.id)
             .filter(RemittanceLine.claim_id.is_(None))
             .filter(RemittanceLine.written_off.is_(False))
-            .filter(Remittance.payment_date >= since)
+            .filter(DATED_SINCE(since))
             .order_by(RemittanceLine.amount_paid.desc())
             .limit(max(1, limit)).all())
 
@@ -494,7 +512,7 @@ def queue(db: Session, *, limit: int = 100, days: int = 365) -> dict:
              .join(Remittance, RemittanceLine.remittance_id == Remittance.id)
              .filter(RemittanceLine.claim_id.is_(None))
              .filter(RemittanceLine.written_off.is_(False))
-             .filter(Remittance.payment_date >= since)
+             .filter(DATED_SINCE(since))
              .scalar() or 0)
 
     out = []

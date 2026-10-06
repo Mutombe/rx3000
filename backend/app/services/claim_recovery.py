@@ -42,6 +42,24 @@ from sqlalchemy.orm import Session
 
 from ..models import (Claim, MedicalAid, Remittance, RemittanceLine, Sale)
 
+# A REMITTANCE WITH NO PAYMENT DATE IS STILL A REMITTANCE.
+#
+# Every money screen narrowed on `payment_date >= since`, which quietly
+# excludes any advice that arrived without one — and a spreadsheet schedule
+# very often has none, because the scheme is telling you what it owes rather
+# than announcing a payment run. Imported, it matched 400 claims and then
+# appeared on nothing: not the recovery figures, not the short payments, not
+# the correction queue. 293 short payments invisible, and no error anywhere.
+#
+# Undated is included. A date nobody wrote down is not a reason to pretend the
+# money did not arrive.
+def DATED_SINCE(since):
+    """Within the window, or undated."""
+    from sqlalchemy import or_
+    return or_(Remittance.payment_date >= since,
+               Remittance.payment_date.is_(None))
+
+
 #: Claims in these states are not money anybody is waiting for. A reversed or
 #: rejected claim has been answered; what it leaves behind is the patient's to
 #: pay, and that is the till's business rather than this screen's.
@@ -177,7 +195,7 @@ def books(db: Session, *, days: int = 270,
         .join(RemittanceLine, RemittanceLine.remittance_id == Remittance.id)
         .join(Claim, RemittanceLine.claim_id == Claim.id)
         .filter(RemittanceLine.claim_id.isnot(None))
-        .filter(Remittance.payment_date >= since)
+        .filter(DATED_SINCE(since))
         .group_by(Remittance.currency_code, Claim.medical_aid_id)
     )
     if branch_id is not None:
@@ -247,7 +265,7 @@ def unallocated(db: Session, *, days: int = 270) -> list[dict]:
         .join(RemittanceLine, RemittanceLine.remittance_id == Remittance.id)
         .filter(RemittanceLine.claim_id.is_(None))
         .filter(RemittanceLine.written_off.is_(False))
-        .filter(Remittance.payment_date >= since)
+        .filter(DATED_SINCE(since))
         .group_by(Remittance.currency_code)
         .all()
     )

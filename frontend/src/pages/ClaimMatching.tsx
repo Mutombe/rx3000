@@ -24,7 +24,7 @@ import { api, errorText, fmtDate } from "../api";
 import BusyButton from "../components/BusyButton";
 import { EntityLink } from "../components/Filters";
 import PageHead from "../components/PageHead";
-import { Figure, GhostRows } from "../components/Skeleton";
+import { TableSkeleton } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 
 interface Line {
@@ -402,7 +402,12 @@ export default function ClaimMatching() {
 
       {tab === "done" && (
         <>
-          {done === null && <div className="card"><GhostRows cols={4} rows={5} /></div>}
+          {done === null && (
+            <div className="card">
+              <TableSkeleton cols={4} rows={5}
+                headers={["Paid", "Claim", "Patient", "How it matched"]} />
+            </div>
+          )}
           {done && done.lines.length === 0 && (
             <div className="card cc-clear">
               <CheckCircle size={20} weight="fill" />
@@ -453,7 +458,12 @@ export default function ClaimMatching() {
 
       {tab === "waiting" && (<>
 
-      {data === null && !failed && <div className="card"><GhostRows cols={5} rows={6} /></div>}
+      {data === null && !failed && (
+        <div className="card">
+          <TableSkeleton cols={4} rows={6}
+            headers={["Paid", "Member", "Advice", ""]} />
+        </div>
+      )}
 
       {data && data.total === 0 && (
         <div className="card cc-clear">
@@ -499,7 +509,10 @@ export default function ClaimMatching() {
 
           {open === line.line_id && (
             <div className="cm-candidates">
-              {candidates === null && <GhostRows cols={3} rows={2} />}
+              {candidates === null && (
+                <TableSkeleton cols={3} rows={2}
+                  headers={["Claim", "Patient", "What agrees"]} />
+              )}
               {candidates?.length === 0 && (
                 <p className="muted">
                   No claim here looks like this payment. It may be for a claim

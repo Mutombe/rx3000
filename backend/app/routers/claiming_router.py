@@ -569,7 +569,13 @@ async def import_advice_excel(file: UploadFile = File(...),
             advice = era.import_advice(
                 db, funder_id=funder_id,
                 remittance_number=f"{file.filename}:{sheet.name}",
-                payment_date=None, currency_code=sheet.currency or "USD",
+                # A schedule usually carries no payment run date — it says what
+                # a scheme owes rather than announcing a payment. Dated on
+                # arrival so it is not undated for ever; the screens tolerate
+                # a missing one, but the day it was received is a real fact
+                # and a better one than nothing.
+                payment_date=date.today(),
+                currency_code=sheet.currency or "USD",
                 lines=sheet.lines, source="upload",
                 notes=f"Read from {file.filename}, sheet {sheet.name}")
         except era.RemittanceError as exc:

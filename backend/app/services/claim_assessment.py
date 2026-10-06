@@ -47,6 +47,24 @@ from sqlalchemy.orm import Session
 from ..models import (Claim, MedicalAid, Patient, Remittance, RemittanceLine,
                       Sale, SaleItem)
 
+# A REMITTANCE WITH NO PAYMENT DATE IS STILL A REMITTANCE.
+#
+# Every money screen narrowed on `payment_date >= since`, which quietly
+# excludes any advice that arrived without one — and a spreadsheet schedule
+# very often has none, because the scheme is telling you what it owes rather
+# than announcing a payment run. Imported, it matched 400 claims and then
+# appeared on nothing: not the recovery figures, not the short payments, not
+# the correction queue. 293 short payments invisible, and no error anywhere.
+#
+# Undated is included. A date nobody wrote down is not a reason to pretend the
+# money did not arrive.
+def DATED_SINCE(since):
+    """Within the window, or undated."""
+    from sqlalchemy import or_
+    return or_(Remittance.payment_date >= since,
+               Remittance.payment_date.is_(None))
+
+
 #: Below this a difference is rounding, not a short payment. Funders round
 #: differently from us and a cent either way is not worth anybody's morning.
 NOISE = 0.05
@@ -82,7 +100,7 @@ def _short_lines(db: Session, *, days: int, scheme_id: int | None):
          .join(MedicalAid, Claim.medical_aid_id == MedicalAid.id)
          .join(Patient, Claim.patient_id == Patient.id)
          .filter(RemittanceLine.claim_id.isnot(None))
-         .filter(Remittance.payment_date >= since)
+         .filter(DATED_SINCE(since))
          .filter(RemittanceLine.amount_claimed
                  - RemittanceLine.amount_paid > NOISE))
     if scheme_id is not None:
