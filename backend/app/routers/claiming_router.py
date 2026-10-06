@@ -15,6 +15,7 @@ from ..services import (advice_excel, advice_pdf, claim_assessment,
                         scheme_page,
                         claim_matching,
                         claim_recon_sheet,
+                        claim_receivables as claim_receivables_service,
                         claim_recovery, claim_rules,
                         claim_trail)
 from ..auth import get_current_user, require_role
@@ -1235,3 +1236,15 @@ def claim_trail_for(claim_id: int, db: Session = Depends(get_db)):
                  if events else
                  "Nothing has been recorded against this claim yet."),
     }
+
+
+@router.get("/receivables")
+def claim_receivables(days: int = 365, db: Session = Depends(get_db)):
+    """What the funders owe, by age, per currency.
+
+    The bookkeeper's question rather than the dispenser's. `recovery` answers
+    who has paid and what is worth chasing this morning; this answers how much
+    is owed, how old it is, and what share has gone past the age where it
+    usually stops arriving on its own.
+    """
+    return claim_receivables_service.receivables(db, days=days)

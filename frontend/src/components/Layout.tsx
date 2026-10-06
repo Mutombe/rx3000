@@ -236,6 +236,12 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // READ BEFORE SENDING, so it sits before sending. A rejected claim
       // costs twice — the money does not arrive, and somebody spends an
       // afternoon finding out why and waiting another cycle for it.
+      // What the funders owe, by age. The money question the recovery screen
+      // does not answer: not who to chase today, but how much is owed and how
+      // old it is. The same screen appears under Accounts, because the
+      // bookkeeper needs it and should not be reading a different one.
+      { to: "/claim-receivables", label: "What funders owe",
+        page: "Claims receivable", icon: Coins, needs: "reports.money" },
       { to: "/claim-check", label: "Before sending", page: "Claim check",
         icon: ShieldCheck },
       // Batching and sending claims is the weekly round.
@@ -277,6 +283,11 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // procurement is about getting the goods, this is about what is owed
       // for them, and the person who reads it is doing the books.
       { to: "/payables", label: "Creditors", icon: Receipt },
+      // DEBTORS, WHICH WERE NOT HERE AT ALL. Creditors had a screen and the
+      // money owed TO the pharmacy did not, and a pharmacy's largest debtor
+      // is always the medical aids.
+      { to: "/claim-receivables", label: "Debtors", page: "Claims receivable",
+        icon: Coins, needs: "reports.money" },
       { to: "/ledger", label: "Ledger", page: "General ledger", icon: Scales },
       { to: "/periods", label: "Periods", page: "Trading periods", icon: CalendarCheck },
     ],

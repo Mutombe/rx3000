@@ -36,16 +36,34 @@ class Aged:
     total: float
 
 
+#: What each kind of party is called when it has to be described rather than
+#: named, so the sentence reads in English rather than in column names.
+PARTY_WORDS = {"patient": "patient", "supplier": "supplier",
+               "scheme": "medical aid"}
+
+
 def _party_name(db: Session, party_type: str, party_id: int | None) -> str:
+    """Who owes it, or what is wrong with the question.
+
+    A NAME NOBODY CAN ACT ON IS WORSE THAN AN ADMISSION. This read
+    "scheme #1" for a party with no row behind it, and on this pharmacy's
+    books that line is the LARGEST debtor — 388 journal lines and 80,215
+    against a medical aid whose id does not exist, the real ones starting at
+    5. An accountant reading "scheme #1 owes 80,215" cannot chase it, cannot
+    write it off and cannot tell whether it is a deleted funder or a bad
+    import. The report has to say which.
+    """
     if not party_id:
         return "(unattributed)"
     from ..models import MedicalAid, Patient, Supplier
-    model = {"patient": Patient, "supplier": Supplier, "scheme": MedicalAid}.get(party_type)
+    model = {"patient": Patient, "supplier": Supplier,
+             "scheme": MedicalAid}.get(party_type)
+    word = PARTY_WORDS.get(party_type, party_type or "party")
     if not model:
-        return f"{party_type} #{party_id}"
+        return f"an unrecognised kind of party (#{party_id})"
     row = db.get(model, party_id)
     if not row:
-        return f"{party_type} #{party_id}"
+        return f"a {word} no longer on file (#{party_id})"
     if party_type == "patient":
         return f"{row.first_name} {row.last_name}".strip()
     return row.name

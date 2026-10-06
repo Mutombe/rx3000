@@ -195,6 +195,7 @@ export const ROUTE_FAMILY: Record<string, Family> = {
   // A price rule decides what money changes hands, so it is money — not
   // medicine, even though it is aimed at products.
   "/price-rules": "money",
+  "/claim-receivables": "money",
 
   "/stock": "medicine", "/stock-categories": "medicine",
   "/stock-performance": "medicine", "/orders": "medicine",
