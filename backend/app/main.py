@@ -27,6 +27,7 @@ from .routers import (
     admin_router, ai_router, auth_router, claiming_router, claims_admin_router,
     compounding_router,
     crm_router, currency_router, deferred_router,
+    price_rules_router,
     dispensing_extras_router, gateway_router,
     dispensing_router,
     fiscal_router,
@@ -273,6 +274,7 @@ app.include_router(samples_router.router)
 
 app.include_router(portal_router.admin)  # staff-side link issuing
 app.include_router(leads_router.public)  # unauthenticated web-to-lead / web-to-case
+app.include_router(price_rules_router.router)
 
 
 log = logging.getLogger("rx5000")

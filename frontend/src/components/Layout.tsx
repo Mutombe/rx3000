@@ -35,6 +35,7 @@ import {
   SlidersHorizontal,
   SquaresFour,
   Storefront,
+  Tag,
   Truck,
   UserCircle,
   UserPlus,
@@ -176,6 +177,11 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // Opening and closing the fiscal day is a daily counter act, not an admin
       // setting, so it sits with the till rather than in the control panel.
       { to: "/fiscal", label: "Fiscalisation", icon: Receipt },
+      // The standing agreements about price, as against the one-off override
+      // at the counter. Here rather than under Stock because it is a selling
+      // decision, and the person who makes it works at this end of the shop.
+      { to: "/price-rules", label: "Price rules", icon: Tag,
+        needs: "reports.money" },
       { to: "/laybys", label: "Lay-bys", icon: HandCoins },
       // Medicine that has gone out unpaid for. Beside the lay-bys
       // because both are money the shop is waiting on.

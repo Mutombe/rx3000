@@ -27,6 +27,7 @@ const ClaimMatching = lazy(() => import("./pages/ClaimMatching"));
 const ClaimQueries = lazy(() => import("./pages/ClaimQueries"));
 const ClaimAssessment = lazy(() => import("./pages/ClaimAssessment"));
 const SchemeDetail = lazy(() => import("./pages/SchemeDetail"));
+const PriceRules = lazy(() => import("./pages/PriceRules"));
 const BatchDetail = lazy(() => import("./pages/BatchDetail"));
 const MovementDetail = lazy(() => import("./pages/MovementDetail"));
 const GoodsReceiptDetail = lazy(() => import("./pages/GoodsReceiptDetail"));
@@ -273,6 +274,9 @@ export default function Staff() {
                 {/* The funder's own page. Every claims screen named a scheme
                     and none of them could open one. */}
                 <Route path="/schemes/:id" element={<SchemeDetail />} />
+                {/* The standing agreements about price, as against the
+                    one-off override at the counter. */}
+                <Route path="/price-rules" element={<PriceRules />} />
                 <Route path="/claiming" element={<Claiming />} />
                 <Route path="/stock-take" element={<StockTake />} />
                 <Route path="/laybys" element={<LayBys />} />

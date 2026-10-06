@@ -4854,3 +4854,115 @@ class PatientMessage(Base, TenantMixin):
     answered_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
 
     patient = relationship("Patient")
+
+
+class PriceGroup(Base, TenantMixin):
+    """A set of customers who are charged differently from the shelf price.
+
+    Pensioners, staff, a corporate account, a church that buys for a clinic.
+    Every pharmacy here has two or three and every one of them was being
+    honoured by a cashier remembering, then typing an override, then an
+    authorisation code being approved by somebody who had to be found — for a
+    discount that was agreed months ago and applies every single time.
+
+    The group is the thing the pharmacy negotiates with, so it is a row rather
+    than a flag on a patient: the terms change once and apply to everybody in
+    it, which is how the agreement actually works.
+    """
+    __tablename__ = "price_groups"
+    id = Column(Integer, primary_key=True)
+    name = Column(String(80), nullable=False, index=True)
+    #: Why this group exists, in the pharmacist's words. Shown where the group
+    #: is chosen, because "Group B" six months on means nothing to anybody.
+    note = Column(Text, default="")
+    active = Column(Boolean, default=True, index=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class PriceGroupMember(Base, TenantMixin):
+    """One customer's membership of one price group.
+
+    A table rather than a column on `Patient` for two reasons. A patient can
+    be in more than one — staff who is also on a scheme — and the rules then
+    have to decide which wins, which is a decision worth making explicitly
+    rather than losing to whichever column was written last. And it leaves the
+    patients table alone, which on a live estate is the difference between a
+    new table and an ALTER on a hundred thousand rows.
+    """
+    __tablename__ = "price_group_members"
+    id = Column(Integer, primary_key=True)
+    group_id = Column(Integer, ForeignKey("price_groups.id"), nullable=False,
+                      index=True)
+    patient_id = Column(Integer, ForeignKey("patients.id"), nullable=False,
+                        index=True)
+    #: Who put them in it and when, because a discount somebody cannot account
+    #: for is a discount that gets withdrawn from everybody.
+    added_by = Column(String(50), default="")
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class PriceRule(Base, TenantMixin):
+    """A price the shelf does not say, decided by a rule rather than a person.
+
+    THE THREE THINGS THIS IS, AND WHY THEY ARE ONE TABLE
+
+    A customer-group price, a promotion and a bundle are the same sentence with
+    different blanks filled in: *for these customers*, *on these products*,
+    *during this period*, *charge this instead*. Modelled as three tables they
+    drift apart — three screens, three precedence orders, three places for a
+    rule to be honoured at the till and forgotten on the receipt.
+
+    WHAT HAPPENS WHEN TWO APPLY
+
+    They will. A pensioner buys a promoted item in a bundle. So every rule
+    carries a `priority` and the highest wins, outright, rather than stacking —
+    because stacking a 20% staff discount on a 30% promotion gives 44% off and
+    nobody intended that. One rule applies, it is named on the receipt, and the
+    others are recorded as considered.
+
+    NEVER BELOW COST
+
+    A rule that prices under what the stock cost is refused when it is written,
+    not when it is rung up. A till that silently sells at a loss is worse than
+    one that refuses a price, because the loss is only discovered at stocktake.
+    """
+    __tablename__ = "price_rules"
+    id = Column(Integer, primary_key=True)
+    name = Column(String(120), nullable=False)
+    #: group | promotion | bundle. Only for reading and reporting: the
+    #: arithmetic is decided by `how`, not by this.
+    kind = Column(String(20), default="promotion", index=True)
+
+    # ---- who it is for. All null means everybody. -----------------------
+    price_group_id = Column(Integer, ForeignKey("price_groups.id"),
+                            nullable=True, index=True)
+    medical_aid_id = Column(Integer, ForeignKey("medical_aids.id"),
+                            nullable=True, index=True)
+
+    # ---- what it is on. All null means everything. ----------------------
+    product_id = Column(Integer, ForeignKey("products.id"), nullable=True,
+                        index=True)
+    category_id = Column(Integer, ForeignKey("stock_categories.id"),
+                         nullable=True, index=True)
+
+    # ---- what it does --------------------------------------------------
+    #: percent_off | fixed_price | buy_n_pay_for_m
+    how = Column(String(20), default="percent_off")
+    percent = Column(Float, default=0.0)
+    amount = Column(Float, default=0.0)
+    #: For a bundle: buy `buy_n`, pay for `pay_for_m`.
+    buy_n = Column(Integer, default=0)
+    pay_for_m = Column(Integer, default=0)
+    #: The smallest quantity that qualifies at all.
+    min_quantity = Column(Integer, default=1)
+
+    # ---- when ----------------------------------------------------------
+    starts_on = Column(Date, nullable=True)
+    ends_on = Column(Date, nullable=True)
+    active = Column(Boolean, default=True, index=True)
+
+    #: Highest wins, outright. Rules never stack.
+    priority = Column(Integer, default=100, index=True)
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+    created_by = Column(String(50), default="")
