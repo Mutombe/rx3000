@@ -548,7 +548,7 @@ def check_before_sending(batch_id: int | None = None, limit: int = 300,
 
 
 @router.get("/recovery")
-def recovery(days: int = 270, top: int = 10,
+def recovery(days: int = 270, top: int = 10, branch_id: int | None = None,
              db: Session = Depends(get_db)):
     """How much is owed on claims, by whom, and what has not been matched.
 
@@ -560,7 +560,8 @@ def recovery(days: int = 270, top: int = 10,
     Split by currency and never summed across it: a pharmacy here bills in USD
     and in ZiG, and a total that adds them is wrong in both.
     """
-    return claim_recovery.recovery(db, days=days, top=top)
+    return claim_recovery.recovery(db, days=days, top=top,
+                                   branch_id=branch_id)
 
 
 @router.get("/unbatched")

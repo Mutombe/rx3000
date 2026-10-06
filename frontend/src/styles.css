@@ -818,6 +818,20 @@ a:hover { opacity: 0.75; }
    numbers that shape came from. A reader who only wants "who is worst" has
    their answer without reading a single figure. */
 .cr-book .barlist { margin: var(--s4) 0; }
+/* The note under the bars. Quiet, but present: a scale nobody is told about
+   is a chart that lies politely. */
+.cr-scale { margin: calc(var(--s2) * -1) 0 0; font-size: var(--t-sm); }
+/* The screen saying its own figures cannot be trusted yet. Loud enough to
+   stop somebody acting on the number above it, quiet enough not to be the
+   page. */
+.cr-caveat {
+  display: flex; align-items: flex-start; gap: var(--s2);
+  margin: 0 0 var(--s3); padding: var(--s2) var(--s3);
+  border-left: 3px solid var(--warn); border-radius: var(--r-sm);
+  background: var(--warn-soft, var(--surface-sunk));
+  font-size: var(--t-base); line-height: 1.5;
+}
+.cr-caveat > svg { color: var(--warn); flex: 0 0 auto; margin-top: 2px; }
 .cr-table { margin-top: var(--s2); }
 .cr-rest {
   margin: var(--s3) 0 0; padding-top: var(--s3);

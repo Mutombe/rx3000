@@ -206,18 +206,39 @@ export function FunnelChart({ stages }: { stages: { stage: string; count: number
  *  Each row also carries a hover readout, because a bar whose exact figure is
  *  only in one column is a bar you cannot compare with the one below it.
  */
-export function BarList({ rows, format, colours, labels }: {
+export function BarList({ rows, format, colours, labels, scale = "linear" }: {
   rows: { label: string; sub?: ReactNode; primary: number; secondary?: number }[];
   format: (n: number) => string;
   /** [primary, secondary]. Defaults to the first two categorical slots. */
   colours?: [string, string];
   /** What the two measures are called, for the hover readout. */
   labels?: [string, string];
+  /** HOW THE LENGTHS ARE WORKED OUT.
+   *
+   *  `linear` is honest about ratio and is right when the rows are of similar
+   *  size: twice as long means twice as much, and nobody has to be told.
+   *
+   *  `root` is for a ranked list with one row far larger than the rest. On
+   *  this pharmacy's claims the largest scheme is $65,000 and the tenth is
+   *  $3,000 — linear draws the tenth at four percent of the width, which is a
+   *  sliver nobody can compare to the sliver under it, so nine of the ten rows
+   *  become decoration around the first. A square root keeps the order and the
+   *  gaps while leaving the small rows readable.
+   *
+   *  It is NOT the default, because it understates how much bigger the big one
+   *  is, and a reader who assumes linear will misread it. A chart that uses it
+   *  should say so beside itself. */
+  scale?: "linear" | "root";
 }) {
   const palette = useChartPalette();
   const [primaryColour, secondaryColour] = colours ?? [palette.slots[0], palette.slots[2]];
   const [primaryLabel, secondaryLabel] = labels ?? ["Primary", "Secondary"];
   const top = Math.max(...rows.map((r) => Math.max(r.primary, r.secondary ?? 0)), 1);
+  /** A length, as a percentage of the longest. */
+  const width = (n: number) => {
+    const share = Math.max(0, n) / top;
+    return `${(scale === "root" ? Math.sqrt(share) : share) * 100}%`;
+  };
   return (
     <div className="barlist">
       {rows.map((r) => (
@@ -234,10 +255,10 @@ export function BarList({ rows, format, colours, labels }: {
                 : `${r.label} · ${format(r.primary)}`}
             />
             <div className="barlist-bar primary"
-                 style={{ width: `${(r.primary / top) * 100}%`, background: primaryColour }} />
+                 style={{ width: width(r.primary), background: primaryColour }} />
             {r.secondary !== undefined && (
               <div className="barlist-bar secondary"
-                   style={{ width: `${(r.secondary / top) * 100}%`, background: secondaryColour }} />
+                   style={{ width: width(r.secondary), background: secondaryColour }} />
             )}
           </div>
           <div className="barlist-value">{format(r.primary)}</div>

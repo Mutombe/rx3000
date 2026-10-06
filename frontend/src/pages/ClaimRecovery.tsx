@@ -94,19 +94,38 @@ export default function ClaimRecovery() {
   const toast = useToast();
   const [data, setData] = useState<Recovery | null>(null);
   const [days, setDays] = useState("270");
+  /** Which shop, or all of them. A group with three branches has one claims
+   *  office and three sets of claims, and "which of my shops is not getting
+   *  paid" is the question that finds the branch quietly failing to collect
+   *  membership numbers. */
+  const [branch, setBranch] = useState("");
+  const [branches, setBranches] = useState<{ id: number; name: string }[]>([]);
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    api.get<{ id: number; name: string }[]>("/api/branches")
+      .then((all) => setBranches(Array.isArray(all) ? all : []))
+      // A branch list that will not load leaves the picker showing every
+      // shop, which is the honest default rather than an empty control.
+      .catch(() => undefined);
+  }, []);
 
   const load = useCallback(() => {
     setData(null);
     setFailed(false);
-    api.get<Recovery>(`/api/claiming/recovery?days=${days}`)
+    api.get<Recovery>(`/api/claiming/recovery?days=${days}`
+      + (branch ? `&branch_id=${branch}` : ""))
       .then(setData)
       .catch((e) => {
         setFailed(true);
         toast.error(errorText(e, "The recovery position could not be read."));
       });
-  }, [days, toast]);
+  }, [days, branch, toast]);
   useEffect(load, [load]);
+
+  /** Unmatched money in one currency, or nothing. */
+  const loose = (currency: string) =>
+    data?.unallocated.find((u) => u.currency === currency)?.amount ?? 0;
 
   return (
     <>
@@ -119,8 +138,16 @@ export default function ClaimRecovery() {
            select at y24 and the button at y70. `.page-actions .sel` exists
            precisely to size this one. */
         also={
-          <Select value={days} onChange={setDays} ariaLabel="Window"
-                  options={WINDOWS.map(([value, label]) => ({ value, label }))} />
+          <>
+            {branches.length > 1 && (
+              <Select value={branch} onChange={setBranch} ariaLabel="Branch"
+                      options={[{ value: "", label: "All branches" },
+                                ...branches.map((b) => ({ value: String(b.id),
+                                                          label: b.name }))]} />
+            )}
+            <Select value={days} onChange={setDays} ariaLabel="Window"
+                    options={WINDOWS.map(([value, label]) => ({ value, label }))} />
+          </>
         }
         take={<ExportButton dataset="claims" label="Export" />} />
 
@@ -185,6 +212,26 @@ export default function ClaimRecovery() {
             </span>
           </div>
 
+          {/* WHEN THE UNMATCHED MONEY DWARFS THE MATCHED, SAY SO.
+              Run against the real book this screen reported "0 of 11 schemes
+              have paid" and $3,576 outstanding, while $412,766 sat in
+              remittances nobody had linked to a claim. Every figure was
+              arithmetically right and the story they told was false: the
+              funders HAD paid, and the pharmacy's own records did not know.
+              A screen that reports nothing received, while holding the
+              evidence that a fortune was, is worse than one that says it
+              cannot tell. */}
+          {loose(book.currency) > book.paid && (
+            <p className="cr-caveat">
+              <Warning size={14} weight="fill" />
+              {inCurrency(book.currency, loose(book.currency))} has arrived in
+              {" "}{book.currency} and is against no claim — more than the
+              {" "}{inCurrency(book.currency, book.paid)} matched below. Until
+              those are matched, <b>everything here understates what has been
+              paid</b>.
+            </p>
+          )}
+
           <Highlights items={[
             { label: "Claimed",
               value: <Figure ready w="10ch">{inCurrency(book.currency, book.claimed)}</Figure>,
@@ -201,15 +248,30 @@ export default function ClaimRecovery() {
           ]} />
 
           {book.rows.length > 0 && (
-            <BarList
-              rows={book.rows.map((r) => ({
-                label: r.scheme,
-                sub: `${r.scripts.toLocaleString()} scripts`,
-                primary: r.claimed,
-                secondary: r.paid,
-              }))}
-              format={(n) => inCurrency(book.currency, n)}
-              labels={["Claimed", "Paid"]} />
+            <>
+              <BarList
+                rows={book.rows.map((r) => ({
+                  label: r.scheme,
+                  sub: `${r.scripts.toLocaleString()} scripts`,
+                  primary: r.claimed,
+                  secondary: r.paid,
+                }))}
+                format={(n) => inCurrency(book.currency, n)}
+                labels={["Claimed", "Paid"]}
+                scale="root" />
+              {/* SAID, BECAUSE A SCALE NOBODY IS TOLD ABOUT IS A LIE.
+                  A square root keeps the order and the gaps while leaving the
+                  small schemes readable — on this book the largest is twenty
+                  times the tenth, and linear draws the tenth as a sliver
+                  nobody can compare to the sliver under it. But it understates
+                  how much bigger the big one is, and a reader who assumes
+                  linear misreads it. The figures are in the table underneath
+                  for anyone who needs the ratio rather than the shape. */}
+              <p className="cr-scale muted">
+                Bar lengths use a square-root scale, so one large scheme does
+                not flatten the rest. The figures below are exact.
+              </p>
+            </>
           )}
 
           <table className="dt cr-table">

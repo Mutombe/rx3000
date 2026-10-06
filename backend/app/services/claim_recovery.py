@@ -131,8 +131,19 @@ def _window(days: int) -> tuple[date, date]:
     return until - timedelta(days=max(1, days)), until
 
 
-def books(db: Session, *, days: int = 270) -> list[Book]:
-    """Every scheme's position, split by the currency the sale was in."""
+def books(db: Session, *, days: int = 270,
+          branch_id: int | None = None) -> list[Book]:
+    """Every scheme's position, split by the currency the sale was in.
+
+    NARROWED TO ONE SHOP WHERE ASKED. A group running three branches has one
+    claims office and three sets of claims, and "which of my shops is not
+    getting paid" is a different question from "how much are we owed" — the
+    second is the owner's and the first is the one that finds the branch
+    quietly failing to collect member numbers.
+
+    The branch is on the SALE, like the currency, so it narrows in the same
+    join rather than needing one of its own.
+    """
     since, until = _window(days)
 
     rows = (
@@ -148,8 +159,10 @@ def books(db: Session, *, days: int = 270) -> list[Book]:
         .filter(Claim.created_at >= datetime.combine(since, datetime.min.time()))
         .filter(~Claim.status.in_(ANSWERED))
         .group_by(Sale.currency_code, Claim.medical_aid_id, MedicalAid.name)
-        .all()
     )
+    if branch_id is not None:
+        rows = rows.filter(Sale.branch_id == branch_id)
+    rows = rows.all()
 
     # WHAT WAS ACTUALLY PAID, from the remittance lines rather than from the
     # claim's own `amount_approved`. An approval is what a funder said it would
@@ -166,21 +179,51 @@ def books(db: Session, *, days: int = 270) -> list[Book]:
         .filter(RemittanceLine.claim_id.isnot(None))
         .filter(Remittance.payment_date >= since)
         .group_by(Remittance.currency_code, Claim.medical_aid_id)
-        .all()
     )
-    paid_by = {(r.currency or FALLBACK_CURRENCY, r.scheme_id): float(r.paid or 0)
-               for r in paid_rows}
+    if branch_id is not None:
+        # NARROWED ON BOTH SIDES OR NEITHER. A branch's claims measured against
+        # the whole group's payments would report it as fully recovered, which
+        # is the one wrong answer this screen must not give.
+        paid_rows = (paid_rows.join(Sale, Claim.sale_id == Sale.id)
+                     .filter(Sale.branch_id == branch_id))
+    paid_rows = paid_rows.all()
+    paid_by: dict[tuple[str, int], float] = {}
+    for r in paid_rows:
+        key = ((r.currency or "").strip().upper() or FALLBACK_CURRENCY, r.scheme_id)
+        # Summed rather than assigned, for the same reason as above: two rows
+        # for one scheme because one remittance left its currency blank would
+        # otherwise report only whichever came last.
+        paid_by[key] = paid_by.get(key, 0.0) + float(r.paid or 0)
 
+    # MERGED AFTER NORMALISING, NOT BEFORE.
+    #
+    # The grouping happens in SQL on the raw `currency_code`, and the fallback
+    # for a blank one is applied here — so a scheme with some sales written
+    # "USD" and some written "" arrives as TWO rows that both belong to the
+    # USD book. Against the real book that showed AHSS Zimbabwe twice, 76
+    # scripts in one row and 54 in another, which reads as two schemes with
+    # one name and makes every total on the row wrong.
+    #
+    # Found by running this against the actual database rather than against a
+    # fixture, where every sale had a currency because I had written them.
     by_currency: dict[str, Book] = {}
+    seen: dict[tuple[str, int], SchemeRow] = {}
     for r in rows:
         code = (r.currency or "").strip().upper() or FALLBACK_CURRENCY
         book = by_currency.setdefault(code, Book(currency=code))
-        book.schemes.append(SchemeRow(
+        existing = seen.get((code, r.scheme_id))
+        if existing is not None:
+            existing.scripts += int(r.scripts or 0)
+            existing.claimed += float(r.claimed or 0)
+            continue
+        row = SchemeRow(
             scheme_id=r.scheme_id, scheme=r.scheme,
             scripts=int(r.scripts or 0),
             claimed=float(r.claimed or 0),
             paid=paid_by.get((code, r.scheme_id), 0.0),
-        ))
+        )
+        seen[(code, r.scheme_id)] = row
+        book.schemes.append(row)
 
     # Biggest book first: a pharmacy billing mostly in USD should not have to
     # scroll past its ZiG column to find the number it came for.
@@ -215,12 +258,17 @@ def unallocated(db: Session, *, days: int = 270) -> list[dict]:
     ]
 
 
-def recovery(db: Session, *, days: int = 270, top: int = 10) -> dict:
+def recovery(db: Session, *, days: int = 270, top: int = 10,
+             branch_id: int | None = None) -> dict:
     """The whole screen, in one answer."""
-    all_books = books(db, days=days)
+    all_books = books(db, days=days, branch_id=branch_id)
     since, until = _window(days)
     return {
         "from": since.isoformat(), "until": until.isoformat(),
+        "branch_id": branch_id,
         "books": [b.as_dict(top=top) for b in all_books],
+        # Unallocated money is NOT narrowed by branch, on purpose: a payment
+        # that is against no claim is against no branch either, so filtering it
+        # by one would hide it from every shop at once.
         "unallocated": unallocated(db, days=days),
     }
