@@ -20,6 +20,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { ArrowRight, Check, CheckCircle, Link as LinkIcon, MagicWand, UploadSimple, X } from "@phosphor-icons/react";
+import { inCurrency } from "../money";
 import { api, errorText, fmtDate } from "../api";
 import BusyButton from "../components/BusyButton";
 import { EntityLink } from "../components/Filters";
@@ -96,12 +97,6 @@ interface Candidate {
   raised: string | null;
   agreeing: number;
   evidence: Evidence[];
-}
-
-function inCurrency(code: string, n: number): string {
-  const amount = n.toLocaleString("en-ZW", { minimumFractionDigits: 2,
-                                             maximumFractionDigits: 2 });
-  return code === "USD" ? `US$${amount}` : `${code} ${amount}`;
 }
 
 export default function ClaimMatching() {

@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, joinedload
 from .. import helpers, icd10, schemas
 from ..services import era
 from ..services import (advice_excel, advice_pdf, claim_assessment,
+                        scheme_page,
                         claim_matching,
                         claim_recon_sheet,
                         claim_recovery, claim_rules)
@@ -994,32 +995,98 @@ def scheme_calendar(db: Session = Depends(get_db)):
         "schemes": rows,
         "awaiting_payment": round(sum(r["awaiting_payment"] for r in rows), 2),
         "held": sum(r["held"] for r in rows),
-        "without_agreement": [r["name"] for r in rows
-                              if not r["claim_cutoff_day"] and not r["settlement_day"]
-                              and not r["settlement_days"]],
+        # A COUNT, NOT A ROLL CALL. This was every missing funder's name
+        # joined with commas, which on a real pharmacy's data is forty three
+        # names in one sentence — unreadable, and pointless beside the table
+        # underneath it that lists all of them anyway and marks each one "Not
+        # agreed". The number is the part that is news.
+        "without_agreement": sum(
+            1 for r in rows
+            if not r["claim_cutoff_day"] and not r["settlement_day"]
+            and not r["settlement_days"]),
+        "funders": len(rows),
     }
 
 
 @router.put("/schemes/{scheme_id}/agreement")
 def set_agreement(scheme_id: int,
-                  claim_cutoff_day: int = Body(default=0),
-                  settlement_day: int = Body(default=0),
-                  settlement_days: int = Body(default=0),
-                  agreement_reference: str = Body(default=""),
-                  agreement_note: str = Body(default=""),
+                  claim_cutoff_day: int | None = Body(default=None),
+                  settlement_day: int | None = Body(default=None),
+                  settlement_days: int | None = Body(default=None),
+                  agreement_reference: str | None = Body(default=None),
+                  agreement_note: str | None = Body(default=None),
                   db: Session = Depends(get_db),
                   user: User = Depends(require_role("admin", "pharmacist"))):
-    """Record what was agreed with a funder."""
+    """Record what was agreed with a funder, a field at a time.
+
+    WHAT WAS LEFT OUT USED TO BE CLEARED. Every field defaulted to empty and
+    every field was assigned, so a caller sending only the cut-off day silently
+    wiped the settlement day, the terms, the agreement reference and the note.
+    That is survivable for a form that always posts all five and ruinous for
+    anything that corrects one figure in place — which is how a cut-off day
+    heard on a phone call now gets recorded.
+
+    So: absent means leave it alone, and zero or an empty string means clear
+    it. The two were the same value before and are now different, which is the
+    distinction that makes a partial write safe.
+    """
     scheme = db.get(MedicalAid, scheme_id)
     if scheme is None:
         raise HTTPException(404, "No such scheme.")
     for day, label in ((claim_cutoff_day, "cut-off"), (settlement_day, "settlement")):
         if day and not 1 <= day <= 31:
             raise HTTPException(400, f"The {label} day has to be between 1 and 31.")
-    scheme.claim_cutoff_day = claim_cutoff_day
-    scheme.settlement_day = settlement_day
-    scheme.settlement_days = settlement_days
-    scheme.agreement_reference = agreement_reference.strip()[:60]
-    scheme.agreement_note = agreement_note.strip()
+    if claim_cutoff_day is not None:
+        scheme.claim_cutoff_day = claim_cutoff_day
+    if settlement_day is not None:
+        scheme.settlement_day = settlement_day
+    if settlement_days is not None:
+        scheme.settlement_days = settlement_days
+    if agreement_reference is not None:
+        scheme.agreement_reference = agreement_reference.strip()[:60]
+    if agreement_note is not None:
+        scheme.agreement_note = agreement_note.strip()
     db.commit()
     return {"message": f"The agreement with {scheme.name} is recorded."}
+
+
+@router.get("/schemes/{scheme_id}")
+def scheme_overview(scheme_id: int, days: int = 270,
+                    db: Session = Depends(get_db)):
+    """One funder's page: are they paying, what do they refuse, when do they pay.
+
+    Every claims screen named a scheme and none of them could open one, which
+    made the most consequential counterparty a pharmacy has the only thing on
+    those screens that was not a link.
+    """
+    data = scheme_page.overview(db, scheme_id, days=days)
+    if data is None:
+        raise HTTPException(404, "There is no scheme with that number.")
+    return data
+
+
+@router.put("/schemes/{scheme_id}/contact")
+def set_scheme_contact(scheme_id: int,
+                       phone: str = Body(..., embed=True),
+                       db: Session = Depends(get_db),
+                       user: User = Depends(require_role("admin", "pharmacist"))):
+    """Correct the number somebody rings when a claim is queried.
+
+    NOT BEHIND `scheme.edit`, AND THAT IS THE POINT. The step-up on
+    `PUT /api/medical-aids/{id}` guards the levy, the discount and the credit
+    limit, which reprice every future claim and decide when the pharmacy stops
+    lending — that protection is right and nothing here weakens it.
+
+    A phone number reprices nothing. Putting it behind the same gate meant a
+    wrong number stayed wrong, because correcting it needed a second
+    authentication that the person holding the phone does not have, so the
+    actual fix was a sticky note on the monitor.
+    """
+    scheme = db.get(MedicalAid, scheme_id)
+    if scheme is None:
+        raise HTTPException(404, "No such scheme.")
+    scheme.phone = phone.strip()[:30]
+    db.commit()
+    return {"message": scheme.phone
+            and f"{scheme.name} is now rung on {scheme.phone}."
+            or f"{scheme.name} has no number on file."}

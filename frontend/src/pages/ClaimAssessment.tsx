@@ -18,6 +18,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle, Lightning, Scales } from "@phosphor-icons/react";
+import { inCurrency } from "../money";
 import { api, errorText, fmtDate } from "../api";
 import { EntityLink } from "../components/Filters";
 import PageHead from "../components/PageHead";
@@ -44,6 +45,7 @@ interface Short {
   claim_id: number;
   claim_number: string;
   scheme: string;
+  scheme_id: number;
   currency: string;
   patient: string;
   patient_id: number;
@@ -61,12 +63,6 @@ interface Assessment {
   shown: number;
   lost: number;
   lines: Short[];
-}
-
-function inCurrency(code: string, n: number): string {
-  const amount = n.toLocaleString("en-ZW", { minimumFractionDigits: 2,
-                                             maximumFractionDigits: 2 });
-  return code === "USD" ? `US$${amount}` : `${code} ${amount}`;
 }
 
 const WINDOWS: [string, string][] = [
@@ -210,7 +206,11 @@ export default function ClaimAssessment() {
                       {l.claim_number}
                     </EntityLink>
                   </td>
-                  <td>{l.scheme}</td>
+                  <td>
+                    <EntityLink kind="scheme" id={l.scheme_id}>
+                      {l.scheme}
+                    </EntityLink>
+                  </td>
                   <td>
                     {/* The patient is who somebody asks about next, so the
                         name is the way to them rather than a label. */}

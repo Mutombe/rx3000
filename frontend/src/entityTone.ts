@@ -99,6 +99,8 @@ export const FAMILY: Record<EntityKind, Family> = {
   account: "money",
   shift: "money",
   claim: "money",
+  // A funder is money: it is who the money comes from.
+  scheme: "money",
   claim_batch: "money",
   deal: "money",
   waybill: "money",

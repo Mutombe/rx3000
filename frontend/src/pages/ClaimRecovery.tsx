@@ -29,6 +29,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowRight, Coins, MicrosoftExcelLogo, Warning } from "@phosphor-icons/react";
+import { inCurrency } from "../money";
+import { EntityLink } from "../components/Filters";
 import { api, errorText } from "../api";
 import BusyButton from "../components/BusyButton";
 import { BarList } from "../components/charts";
@@ -77,12 +79,6 @@ interface Recovery {
  *  a ZiG figure with a dollar sign in front of it, which on this screen is not
  *  a cosmetic error — it is a number somebody would act on.
  */
-function inCurrency(code: string, n: number): string {
-  const amount = n.toLocaleString("en-ZW", { minimumFractionDigits: 2,
-                                             maximumFractionDigits: 2 });
-  return code === "USD" ? `US$${amount}` : `${code} ${amount}`;
-}
-
 const WINDOWS: [string, string][] = [
   ["90", "Last 3 months"],
   ["180", "Last 6 months"],
@@ -325,7 +321,11 @@ export default function ClaimRecovery() {
               {book.rows.map((r) => (
                 <RowLink key={r.scheme_id}
                          to={`/claiming?scheme=${r.scheme_id}`}>
-                  <td><b>{r.scheme}</b></td>
+                  <td>
+                    <b><EntityLink kind="scheme" id={r.scheme_id}>
+                      {r.scheme}
+                    </EntityLink></b>
+                  </td>
                   <td className="num">{r.scripts.toLocaleString()}</td>
                   <td className="num">{inCurrency(book.currency, r.claimed)}</td>
                   <td className="num">{inCurrency(book.currency, r.paid)}</td>

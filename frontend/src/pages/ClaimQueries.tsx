@@ -20,6 +20,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle, DownloadSimple, PaperPlaneTilt, Warning } from "@phosphor-icons/react";
+import { inCurrency } from "../money";
 import { api, errorText, fmtDate } from "../api";
 import BusyButton from "../components/BusyButton";
 import { EntityLink } from "../components/Filters";
@@ -51,12 +52,6 @@ interface SchemeGroup {
   outstanding: number;
   never_asked: number;
   lines: Line[];
-}
-
-function inCurrency(code: string, n: number): string {
-  const amount = n.toLocaleString("en-ZW", { minimumFractionDigits: 2,
-                                             maximumFractionDigits: 2 });
-  return code === "USD" ? `US$${amount}` : `${code} ${amount}`;
 }
 
 export default function ClaimQueries() {
@@ -152,7 +147,11 @@ export default function ClaimQueries() {
               <b className="cm-amount">
                 {inCurrency(group.currency, group.outstanding)}
               </b>
-              <span>{group.scheme}</span>
+              <span>
+                <EntityLink kind="scheme" id={group.scheme_id}>
+                  {group.scheme}
+                </EntityLink>
+              </span>
               <span className="muted">
                 {group.scripts} script{group.scripts === 1 ? "" : "s"}
               </span>

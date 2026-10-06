@@ -39,7 +39,8 @@ interface Scheme {
 }
 interface Calendar {
   as_at: string; schemes: Scheme[];
-  awaiting_payment: number; held: number; without_agreement: string[];
+  awaiting_payment: number; held: number; without_agreement: number;
+  funders: number;
 }
 
 function when(days: number | null, on: string | null): string {
@@ -233,11 +234,18 @@ export default function SchemeCalendar() {
             </div>
           )}
 
-          {data.without_agreement.length > 0 && (
+          {data.without_agreement > 0 && (
             <div className="alert">
-              No agreed dates on file for {data.without_agreement.join(", ")}.
-              Until they are recorded nobody can tell when those claims are due
-              or when the money is coming.
+              {/* The names used to be listed here, all forty three of them, in
+                  one sentence — and the table below already lists every funder
+                  and marks each of these "Not agreed". The count is the news;
+                  the names are three lines down, where they are rows somebody
+                  can act on rather than a paragraph. */}
+              <b>{data.without_agreement} of the {data.funders} funders</b> have
+              no agreed dates on file, marked <i>Not agreed</i> below. Until a
+              cut-off and a payment day are recorded nobody can tell when those
+              claims are due or when the money is coming. Open a funder to
+              record theirs.
             </div>
           )}
         </>
@@ -273,7 +281,9 @@ export default function SchemeCalendar() {
                         ? "row-flag" : ""}>
                 {pick.cell(s)}
                     <td>
-                      <b>{s.name}</b>
+                      {/* The name is the way to the funder's own page, which
+                          is where the missing dates get recorded. */}
+                      <b><EntityLink kind="scheme" id={s.id}>{s.name}</EntityLink></b>
                       <div className="muted small">
                         {s.scheme_code}
                         {s.agreement_reference ? ` · ${s.agreement_reference}` : ""}

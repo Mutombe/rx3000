@@ -45,6 +45,10 @@ export const ENTITY_ROUTES = {
   sale: (id: Id) => `/sales/${id}`,
   shift: (id: Id) => `/shifts/${id}`,
   staff: (id: Id) => `/staff/${id}`,
+  // The funder, not the claim against them. A scheme sets what a line is
+  // worth, when the claim must go and when the money comes back, and until
+  // now it was the one thing on a claims screen that was not a link.
+  scheme: (id: Id) => `/schemes/${id}`,
   supplier: (id: Id) => `/suppliers/${id}`,
 } as const;
 

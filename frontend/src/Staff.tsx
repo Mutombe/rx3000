@@ -26,6 +26,7 @@ const ClaimCheck = lazy(() => import("./pages/ClaimCheck"));
 const ClaimMatching = lazy(() => import("./pages/ClaimMatching"));
 const ClaimQueries = lazy(() => import("./pages/ClaimQueries"));
 const ClaimAssessment = lazy(() => import("./pages/ClaimAssessment"));
+const SchemeDetail = lazy(() => import("./pages/SchemeDetail"));
 const BatchDetail = lazy(() => import("./pages/BatchDetail"));
 const MovementDetail = lazy(() => import("./pages/MovementDetail"));
 const GoodsReceiptDetail = lazy(() => import("./pages/GoodsReceiptDetail"));
@@ -269,6 +270,9 @@ export default function Staff() {
                 <Route path="/claim-matching" element={<ClaimMatching />} />
                 <Route path="/claim-queries" element={<ClaimQueries />} />
                 <Route path="/claim-assessment" element={<ClaimAssessment />} />
+                {/* The funder's own page. Every claims screen named a scheme
+                    and none of them could open one. */}
+                <Route path="/schemes/:id" element={<SchemeDetail />} />
                 <Route path="/claiming" element={<Claiming />} />
                 <Route path="/stock-take" element={<StockTake />} />
                 <Route path="/laybys" element={<LayBys />} />
