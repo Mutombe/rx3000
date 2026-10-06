@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useToast } from "../components/Toast";
+import TillReading from "../components/TillReading";
 import RowLink, { RowActions } from "../components/RowLink";
 import { ListNumbers, X } from "@phosphor-icons/react";
 import PettyCash from "../components/PettyCash";
@@ -42,6 +43,12 @@ export default function Shifts() {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [counting, setCounting] = useState<Shift | null>(null);
+  /** Which read is open, and for which shift.
+   *
+   *  One piece of state for both, because they are the same sheet declared
+   *  differently: an X is a question and a Z is the close. */
+  const [reading, setReading] =
+    useState<{ id: number; kind: "x" | "z" } | null>(null);
 
   function load() {
     api.get<Shift | null>("/api/shifts/current").then((shift) => {
@@ -347,10 +354,10 @@ export default function Shifts() {
         <Refreshable
           loading={loading}
           hasData={history.length > 0}
-          skeleton={<TableSkeleton cols={10}
+          skeleton={<TableSkeleton cols={11}
             headers={["Cashier", "Run", "Opened", "Closed", "Float", "Expected",
-                      "Counted", "Variance", "Sales", "Notes"]}
-            widths={["14ch", "8ch", "12ch", "12ch", "8ch", "8ch", "8ch", "8ch", "8ch", "10ch"]} />}
+                      "Counted", "Variance", "Sales", "Notes", ""]}
+            widths={["14ch", "8ch", "12ch", "12ch", "8ch", "8ch", "8ch", "8ch", "8ch", "10ch", "7ch"]} />}
         >
         {/* Ten columns wanting 1,128px in a 1,002px card. Everything that
             knows its width says so; the cashier's name and the note take what
@@ -369,6 +376,7 @@ export default function Shifts() {
               <Th className="num sh-var">Variance</Th>
               <Th className="num sh-sales">Sales</Th>
               <Th>Notes</Th>
+              <th className="actions" />
             </tr>
           </thead>
           <tbody>
@@ -406,6 +414,17 @@ export default function Shifts() {
                       }}><ListNumbers size={14} weight="bold" /> 
                         Count it
                       </button>
+                      {/* A READING BEFORE A CLOSE. A supervisor takes an X
+                          before relieving a cashier, or when the drawer looks
+                          wrong and nobody wants to close the shift to find
+                          out. Everything it needs has been on `Shift` since
+                          cash-up went in; there was simply no page for it. */}
+                      <button className="btn ghost sm"
+                              title="What has gone through this till so far"
+                              onClick={(e) => {
+                                e.preventDefault(); e.stopPropagation();
+                                setReading({ id: s.id, kind: "x" });
+                              }}>X read</button>
                     </span>
                   )}
                 </td>
@@ -421,6 +440,21 @@ export default function Shifts() {
                 </td>
                 <td className="num">{s.sales_count}</td>
                 <td className="muted">{s.notes}</td>
+                <td className="actions">
+                  {/* THE Z READ: the figure the cash in the bag was checked
+                      against, and the one that goes in the book. Readable on
+                      an open shift too, because a cashier wants to see what
+                      the close will say before committing to it — and the
+                      sheet says in words that nothing is final until the
+                      drawer is counted, rather than printing a variance
+                      against an uncounted one. */}
+                  <button className="btn ghost sm"
+                          title="The close: what this till owes the safe"
+                          onClick={(e) => {
+                            e.preventDefault(); e.stopPropagation();
+                            setReading({ id: s.id, kind: "z" });
+                          }}>Z read</button>
+                </td>
               </RowLink>
             ))}
           </tbody>
@@ -450,6 +484,11 @@ export default function Shifts() {
           A blind count is still a blind count: `CashUp` shows the drawer's
           expected figure only after the count is committed, and the server
           refuses a second one. */}
+      {reading && (
+        <TillReading shiftId={reading.id} kind={reading.kind}
+                     onClose={() => setReading(null)} />
+      )}
+
       {counting && (
         <div className="modal-backdrop" onClick={() => setCounting(null)}>
           <div className="modal modal-wide" onClick={(e) => e.stopPropagation()}>

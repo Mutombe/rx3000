@@ -15879,3 +15879,17 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 /* Pushed right, where the link on these cards sits. */
 .sk-link { width: 5rem; height: 0.8rem; flex: 0 0 auto; margin-left: auto; }
 .sk-line { width: min(34rem, 72%); height: 0.8rem; }
+
+/* THE X READ AND THE Z READ. A sheet a cashier hands over, so it is narrow
+   like the paper it will be printed on rather than as wide as the window. */
+.tr-sheet { max-width: 560px; }
+.tr-who { margin-bottom: var(--s4); }
+.tr-book { margin-bottom: var(--s3); }
+.tr-book:last-child { margin-bottom: 0; }
+/* The two lines that are totals rather than components of one. A rule above
+   rather than bold alone: on a column of figures, weight is easy to miss and
+   a line is where the eye stops. */
+.tr-sum > td { border-top: 1px solid var(--line); }
+/* A drawer that does not balance. The only thing on this sheet anybody acts
+   on immediately, so it is the only thing that carries the colour. */
+.tr-off { color: var(--danger); font-weight: 600; }

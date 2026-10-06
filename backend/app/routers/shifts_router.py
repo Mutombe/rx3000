@@ -8,7 +8,7 @@ from .. import auth, schemas
 from ..auth import get_current_user
 from ..database import get_db
 from ..models import Sale, Shift, User
-from ..services import currency
+from ..services import currency, till_report
 from .periods_router import require_step_up
 
 router = APIRouter(prefix="/api/shifts", tags=["shifts"])
@@ -553,3 +553,33 @@ def list_petty_cash(
             for r in rows
         ],
     }
+
+
+@router.get("/{shift_id}/x-report")
+def x_report(shift_id: int, db: Session = Depends(get_db),
+             _: User = Depends(get_current_user)):
+    """A mid-shift reading. Changes nothing, and can be taken as often as asked.
+
+    A supervisor takes one before relieving a cashier, or when the drawer looks
+    wrong and nobody wants to close the shift to find out.
+    """
+    out = till_report.read(db, shift_id, kind="x")
+    if out is None:
+        raise HTTPException(404, "There is no shift with that number.")
+    return out
+
+
+@router.get("/{shift_id}/z-report")
+def z_report(shift_id: int, db: Session = Depends(get_db),
+             _: User = Depends(get_current_user)):
+    """The close: the figure the cash in the bag is checked against.
+
+    Readable on an open shift on purpose, because a cashier wants to see what
+    the close will say before committing to it — and the report says in words
+    that nothing is final until the shift is closed, rather than printing a
+    variance against an uncounted drawer.
+    """
+    out = till_report.read(db, shift_id, kind="z")
+    if out is None:
+        raise HTTPException(404, "There is no shift with that number.")
+    return out
