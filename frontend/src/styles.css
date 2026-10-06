@@ -5240,6 +5240,14 @@ table.dt-widest { min-width: 94rem; }
    ordinary way — the ellipsis above already does it. */
 .dt td.clip, .dt th.clip,
 .dt td.clip-2, .dt th.clip-2 { display: table-cell; }
+
+/* A CLAMPED SPAN NEEDS PERMISSION TO WRAP.
+   `.dt td` is `white-space: nowrap`, which is right for a cell and fatal for
+   a two line clamp inside one: the span can never reach a second line, so the
+   clamp does nothing and a long reason is simply cut. The span says normal for
+   itself only, and the cell's height follows the clamp rather than the text —
+   which is what keeps the row straight while the reason runs to two lines. */
+.dt td > .clip-2 { white-space: normal; }
 .dt td.wrap, .dt th.wrap { white-space: normal; }
 /* A cell that renders its own stacked block (a name above a subtitle) keeps it —
    nowrap governs inline text, not block children, so those are unaffected. */

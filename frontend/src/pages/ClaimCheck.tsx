@@ -96,23 +96,25 @@ export default function ClaimCheck() {
         </div>
       )}
 
-      {data && (
-        <div className="card">
-          <Highlights items={[
-            { label: "Ready to go", tone: "ok",
-              value: <Figure ready w="4ch">{data.clear}</Figure>,
-              hint: "nothing found against them" },
-            { label: "Would be refused",
-              tone: data.with_stops ? "bad" : undefined,
-              value: <Figure ready w="4ch">{data.with_stops}</Figure>,
-              hint: data.at_risk > 0 ? `${money(data.at_risk)} at risk` : "none" },
-            { label: "Worth a look",
-              tone: data.with_warnings ? "warn" : undefined,
-              value: <Figure ready w="4ch">{data.with_warnings}</Figure>,
-              hint: "refused before, on this scheme" },
-          ]} />
-        </div>
-      )}
+      {/* Drawn at once: these three labels are written here and never change.
+          Only the counts wait, and a reader can see what is being counted
+          while it is counted. */}
+      <div className="card">
+        <Highlights items={[
+          { label: "Ready to go", tone: data ? "ok" : undefined,
+            value: <Figure ready={!!data} w="4ch">{data?.clear}</Figure>,
+            hint: "nothing found against them" },
+          { label: "Would be refused",
+            tone: data?.with_stops ? "bad" : undefined,
+            value: <Figure ready={!!data} w="4ch">{data?.with_stops}</Figure>,
+            hint: !data ? "checking them"
+              : data.at_risk > 0 ? `${money(data.at_risk)} at risk` : "none" },
+          { label: "Worth a look",
+            tone: data?.with_warnings ? "warn" : undefined,
+            value: <Figure ready={!!data} w="4ch">{data?.with_warnings}</Figure>,
+            hint: "refused before, on this scheme" },
+        ]} />
+      </div>
 
       {data && ordered.length === 0 && (
         <div className="card cc-clear">

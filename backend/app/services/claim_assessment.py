@@ -128,6 +128,7 @@ def lines(db: Session, *, days: int = 270, scheme_id: int | None = None,
             "scheme_id": scheme.id,
             "currency": (remittance.currency_code or "USD").upper(),
             "patient": f"{patient.first_name} {patient.last_name}",
+            "patient_id": patient.id,
             "service_date": (line.service_date.isoformat()
                              if line.service_date else None),
             "claimed": claimed,

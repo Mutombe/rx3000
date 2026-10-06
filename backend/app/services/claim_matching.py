@@ -105,6 +105,7 @@ class Candidate:
             "claim_number": self.claim.claim_number,
             "patient": (f"{patient.first_name} {patient.last_name}"
                         if patient else "not on file"),
+            "patient_id": patient.id if patient else None,
             "member_number": (getattr(patient, "medical_aid_number", "") or ""),
             "scheme": scheme.name if scheme else "",
             "amount": round(float(self.claim.amount_claimed or 0), 2),
@@ -401,6 +402,7 @@ def matched(db: Session, *, limit: int = 100, days: int = 120) -> dict:
             "claim_number": claim.claim_number,
             "patient": (f"{patient.first_name} {patient.last_name}"
                         if patient else "not on file"),
+            "patient_id": patient.id if patient else None,
             "member_number": (getattr(patient, "medical_aid_number", "") or ""),
             "currency": (remittance.currency_code or "USD").upper(),
             "paid": round(float(line.amount_paid or 0), 2),

@@ -24,6 +24,7 @@ import { api, errorText, fmtDate } from "../api";
 import BusyButton from "../components/BusyButton";
 import { EntityLink } from "../components/Filters";
 import PageHead from "../components/PageHead";
+import Pager, { windowOf } from "../components/Pager";
 import { TableSkeleton } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 
@@ -88,6 +89,7 @@ interface Candidate {
   claim_id: number;
   claim_number: string;
   patient: string;
+  patient_id: number;
   member_number: string;
   scheme: string;
   amount: number;
@@ -117,6 +119,10 @@ export default function ClaimMatching() {
   const [preview, setPreview] = useState<{ file: File; report: Preview } | null>(null);
   /** What a sweep would do, before it does it. */
   const [sweepPlan, setSweep] = useState<Sweep | null>(null);
+  /** Which page of the waiting list. The server sends the largest hundred;
+   *  this moves through them without another request. */
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(25);
 
   useEffect(() => {
     if (tab !== "done" || done) return;
@@ -485,7 +491,7 @@ export default function ClaimMatching() {
         </p>
       )}
 
-      {data?.lines.map((line) => (
+      {windowOf(data?.lines ?? [], page, perPage).rows.map((line) => (
         <section key={line.line_id}
                  className={`card cm-line${open === line.line_id ? " is-open" : ""}`}>
           <div className="cm-head">
@@ -526,7 +532,9 @@ export default function ClaimMatching() {
                     <EntityLink kind="claim" id={c.claim_id}>
                       <b>{c.claim_number}</b>
                     </EntityLink>
-                    <span>{c.patient}</span>
+                    <EntityLink kind="patient" id={c.patient_id}>
+                      {c.patient}
+                    </EntityLink>
                     <span className="muted">
                       {c.scheme} · {inCurrency(line.currency, c.amount)}
                       {c.raised ? ` · ${fmtDate(c.raised)}` : ""}
@@ -565,6 +573,15 @@ export default function ClaimMatching() {
           )}
         </section>
       ))}
+      {tab === "waiting" && data && data.lines.length > perPage && (() => {
+        const w = windowOf(data.lines, page, perPage);
+        return (
+          <Pager page={w.page} pageCount={w.pageCount} from={w.from} to={w.to}
+                 total={w.total} perPage={perPage} noun="payments"
+                 onPage={setPage}
+                 onPerPage={(n) => { setPerPage(n); setPage(1); }} />
+        );
+      })()}
       </>)}
     </>
   );

@@ -648,8 +648,8 @@ export default function Claiming() {
                             {b.batch_number}
                           </EntityLink>
                         </td>
-                        <td className="clip" title={officeName(b.pay_office_id)}>
-                          {officeName(b.pay_office_id)}
+                        <td title={officeName(b.pay_office_id)}>
+                          <span className="clip">{officeName(b.pay_office_id)}</span>
                         </td>
                         {/* "10 Aug, 2026 to 17 Aug, 2026" says the year twice
                             and wanted 240px for it. A claim period does not

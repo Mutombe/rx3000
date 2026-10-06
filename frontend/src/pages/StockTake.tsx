@@ -861,11 +861,11 @@ export default function StockTake() {
                       <EntityLink to={`/stock-takes/${t.id}`}>{t.reference}</EntityLink>
                     </td>
                     <td><span className="badge muted">{sentence(t.status)}</span></td>
-                    <td className="small clip"
-                        title={t.closed_at ? fmtDateTime(t.closed_at) : undefined}>
+                    <td className="small">
+                      <span className="clip">
                       {t.closed_at ? fmtDateTime(t.closed_at)
                                    : <span className="muted">Still open</span>}
-                    </td>
+                    </span></td>
                     <td className="num">{t.counted_lines}</td>
                     {/* Over and short kept apart. A count 40 over and 40 short
                         nets to nothing and is not a clean count, it is two

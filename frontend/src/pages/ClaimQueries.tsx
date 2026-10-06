@@ -24,6 +24,7 @@ import { api, errorText, fmtDate } from "../api";
 import BusyButton from "../components/BusyButton";
 import { EntityLink } from "../components/Filters";
 import PageHead from "../components/PageHead";
+import Pager, { windowOf } from "../components/Pager";
 import { TableSkeleton } from "../components/Skeleton";
 import Th from "../components/Th";
 import { useToast } from "../components/Toast";
@@ -32,6 +33,7 @@ interface Line {
   claim_id: number;
   script: string;
   date: string | null;
+  patient_id: number;
   surname: string;
   initials: string;
   member: string;
@@ -61,6 +63,9 @@ export default function ClaimQueries() {
   const toast = useToast();
   const [data, setData] = useState<{ schemes: SchemeGroup[] } | null>(null);
   const [open, setOpen] = useState<number | null>(null);
+  /** Which page of the open scheme's scripts. Reset when another is opened,
+   *  because page nine of CIMAS means nothing in PSMAS. */
+  const [page, setPage] = useState(1);
   const [failed, setFailed] = useState(false);
 
   const load = useCallback(() => {
@@ -120,6 +125,9 @@ export default function ClaimQueries() {
         </div>
       )}
 
+      {/* One card per scheme is the shape of the answer, so that is what
+          waits — not a bare spinner and not the whole page. The headings are
+          the ones the real rows will carry. */}
       {data === null && !failed && (
         <div className="card">
           <TableSkeleton cols={4} rows={5}
@@ -169,8 +177,10 @@ export default function ClaimQueries() {
                 <PaperPlaneTilt size={14} weight="bold" /> Asked
               </BusyButton>
               <button className="btn secondary"
-                      onClick={() => setOpen(open === group.scheme_id
-                        ? null : group.scheme_id)}>
+                      onClick={() => {
+                        setPage(1);
+                        setOpen(open === group.scheme_id ? null : group.scheme_id);
+                      }}>
                 {open === group.scheme_id ? "Hide" : "Scripts"}
               </button>
             </div>
@@ -186,13 +196,17 @@ export default function ClaimQueries() {
                 </tr>
               </thead>
               <tbody>
-                {group.lines.map((l) => (
+                {windowOf(group.lines, page, 50).rows.map((l) => (
                   <tr key={l.claim_id}>
                     <td className="mono">
                       <EntityLink kind="claim" id={l.claim_id}>{l.script}</EntityLink>
                     </td>
                     <td className="nowrap">{l.date ? fmtDate(l.date) : "no date"}</td>
-                    <td>{l.surname} {l.initials}</td>
+                    <td>
+                      <EntityLink kind="patient" id={l.patient_id}>
+                        {l.surname} {l.initials}
+                      </EntityLink>
+                    </td>
                     <td className="mono">{l.member || <span className="muted">none</span>}</td>
                     <td className="num">{inCurrency(group.currency, l.claimed)}</td>
                     <td className="num"><b>{inCurrency(group.currency, l.outstanding)}</b></td>
@@ -206,6 +220,14 @@ export default function ClaimQueries() {
               </tbody>
             </table>
           )}
+          {open === group.scheme_id && group.lines.length > 50 && (() => {
+            const w = windowOf(group.lines, page, 50);
+            return (
+              <Pager page={w.page} pageCount={w.pageCount} from={w.from}
+                     to={w.to} total={w.total} perPage={50} noun="scripts"
+                     onPage={setPage} />
+            );
+          })()}
         </section>
       ))}
     </>

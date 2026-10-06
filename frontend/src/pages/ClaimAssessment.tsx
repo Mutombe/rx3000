@@ -21,6 +21,7 @@ import { CheckCircle, Lightning, Scales } from "@phosphor-icons/react";
 import { api, errorText, fmtDate } from "../api";
 import { EntityLink } from "../components/Filters";
 import PageHead from "../components/PageHead";
+import Pager, { windowOf } from "../components/Pager";
 import { Highlights } from "../components/record";
 import RowLink from "../components/RowLink";
 import Select from "../components/Select";
@@ -45,6 +46,7 @@ interface Short {
   scheme: string;
   currency: string;
   patient: string;
+  patient_id: number;
   service_date: string | null;
   claimed: number;
   paid: number;
@@ -77,10 +79,14 @@ export default function ClaimAssessment() {
   const [data, setData] = useState<Assessment | null>(null);
   const [days, setDays] = useState("270");
   const [failed, setFailed] = useState(false);
+  /** Which page of the short payments, and how many to a page. */
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(50);
 
   const load = useCallback(() => {
     setData(null);
     setFailed(false);
+    setPage(1);
     api.get<Assessment>(`/api/claiming/assessment?days=${days}`)
       .then(setData)
       .catch((e) => {
@@ -91,6 +97,7 @@ export default function ClaimAssessment() {
   useEffect(load, [load]);
 
   const currency = data?.lines[0]?.currency ?? "USD";
+  const shown = windowOf(data?.lines ?? [], page, perPage);
 
   return (
     <>
@@ -110,13 +117,7 @@ export default function ClaimAssessment() {
         </div>
       )}
 
-      {data === null && !failed && (
-        <div className="card">
-          <TableSkeleton cols={8} rows={6}
-            headers={["Claim", "Scheme", "Patient", "When", "Claimed", "Paid",
-                      "Short", "Reason given"]} />
-        </div>
-      )}
+
 
       {data && data.total === 0 && (
         <div className="card cc-clear">
@@ -130,20 +131,40 @@ export default function ClaimAssessment() {
         </div>
       )}
 
-      {data && data.total > 0 && (
+      {/* SCOPED: THE LABELS ARE KNOWN, ONLY THE FIGURES WAIT.
+          This strip used to be hidden entirely until the answer arrived, so a
+          slow request showed an empty page and then three numbers appeared
+          out of nothing. "Short payments", "Held back" and "Reasons behind it"
+          are written here, in this file, and are the same on every visit —
+          there is no reason for a reader not to know what they are waiting
+          for while they wait for it. */}
+      {(data === null || data.total > 0) && (
         <div className="card">
           <Highlights items={[
             { label: "Short payments",
-              value: <Figure ready w="5ch">{data.total}</Figure>,
+              value: <Figure ready={!!data} w="5ch">{data?.total}</Figure>,
               hint: "lines paid under" },
-            { label: "Held back", tone: "bad",
-              value: <Figure ready w="10ch">{inCurrency(currency, data.lost)}</Figure>,
+            { label: "Held back", tone: data ? "bad" : undefined,
+              value: <Figure ready={!!data} w="10ch">
+                {data && inCurrency(currency, data.lost)}</Figure>,
               hint: "across those lines" },
             { label: "Reasons behind it",
-              value: <Figure ready w="4ch">{data.findings.length}</Figure>,
-              hint: data.findings.length
-                ? "worth one conversation each" : "no pattern found" },
+              value: <Figure ready={!!data} w="4ch">{data?.findings.length}</Figure>,
+              hint: !data ? "reading the remittances"
+                : data.findings.length ? "worth one conversation each"
+                : "no pattern found" },
           ]} />
+        </div>
+      )}
+
+      {/* The table's own frame and headings are drawn at once too: a reader
+          waiting on a slow answer can at least see what the answer will be
+          shaped like. */}
+      {data === null && !failed && (
+        <div className="card">
+          <TableSkeleton cols={8} rows={6}
+            headers={["Claim", "Scheme", "Patient", "When", "Claimed", "Paid",
+                      "Short", "Reason given"]} />
         </div>
       )}
 
@@ -182,7 +203,7 @@ export default function ClaimAssessment() {
               </tr>
             </thead>
             <tbody>
-              {data.lines.map((l) => (
+              {shown.rows.map((l) => (
                 <RowLink key={l.line_id} to={`/claims/${l.claim_id}`}>
                   <td className="mono">
                     <EntityLink kind="claim" id={l.claim_id}>
@@ -190,7 +211,15 @@ export default function ClaimAssessment() {
                     </EntityLink>
                   </td>
                   <td>{l.scheme}</td>
-                  <td className="clip">{l.patient}</td>
+                  <td>
+                    {/* The patient is who somebody asks about next, so the
+                        name is the way to them rather than a label. */}
+                    <span className="clip">
+                      <EntityLink kind="patient" id={l.patient_id}>
+                        {l.patient}
+                      </EntityLink>
+                    </span>
+                  </td>
                   <td className="nowrap">
                     {l.service_date ? fmtDate(l.service_date)
                       : <span className="muted">no date</span>}
@@ -208,13 +237,22 @@ export default function ClaimAssessment() {
                         mismatch somebody sees running down a table. */}
                     <span className="ca-share"> · {l.short_percent}%</span>
                   </td>
-                  <td className="clip-2">
-                    {l.reason || <span className="muted">none given</span>}
+                  <td>
+                    {/* The clamp lives on a span: on the cell it stops the td
+                        being a table cell and the row's rule breaks. */}
+                    <span className="clip-2" title={l.reason}>
+                      {l.reason || <span className="muted">none given</span>}
+                    </span>
                   </td>
                 </RowLink>
               ))}
             </tbody>
           </table>
+          <Pager page={shown.page} pageCount={shown.pageCount}
+                 from={shown.from} to={shown.to} total={shown.total}
+                 perPage={perPage} noun="short payments"
+                 onPage={setPage}
+                 onPerPage={(n) => { setPerPage(n); setPage(1); }} />
         </div>
       )}
     </>

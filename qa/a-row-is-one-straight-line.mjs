@@ -49,12 +49,16 @@ const ROW = `<tr>
   <td class="clip">Memory Nyapau</td>
   <td class="nowrap">24 Jul, 2026</td>
   <td class="num"><b>ZWG 14.70</b><span class="ca-share"> · 100%</span></td>
-  <td class="clip-2">No valid pre-authorisation was held.</td>
+  <td><span class="clip-2">No valid pre-authorisation was held for this script, and the scheme wants the motivation before it will look again.</span></td>
   <td class="actions"><button class="btn small secondary">Bill patient</button></td>
 </tr>`;
 
-/** How far out a row may be before a reader sees it. One pixel is rounding. */
-const TOLERANCE = 1;
+/** How far out a row may be before a reader sees it.
+ *
+ *  Two pixels, not one: an inline with a border — an entity link carries an
+ *  underline — rounds its line box differently from bare text, and the last
+ *  pixel of that is not something anybody sees. Three would be. */
+const TOLERANCE = 2;
 
 async function measure(plant) {
   const browser = await chromium.launch({ executablePath: SHELL });
@@ -85,15 +89,36 @@ async function measure(plant) {
           if (!node.textContent.trim()) continue;
           const r = document.createRange();
           r.selectNodeContents(node);
-          const box = r.getBoundingClientRect();
-          if (box.height) return Math.round(box.bottom);
+          // The FIRST line box, not the whole range. A cell clamped to two
+          // lines legitimately has text on a second baseline, and measuring
+          // the range's bottom would read that as the row being crooked.
+          const first = r.getClientRects()[0];
+          if (first && first.height) return Math.round(first.bottom);
         }
         return null;
+      };
+      /** How many line boxes a cell's text occupies. */
+      const lineCount = (cell) => {
+        const walk = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+        let node, most = 0;
+        while ((node = walk.nextNode())) {
+          if (!node.textContent.trim()) continue;
+          const r = document.createRange();
+          r.selectNodeContents(node);
+          most = Math.max(most, r.getClientRects().length);
+        }
+        return most;
       };
       return [...document.querySelectorAll(".dt tbody tr")].map((tr) => {
         const cells = [...tr.children];
         const rules = cells.map((c) => Math.round(c.getBoundingClientRect().bottom));
-        const texts = cells.map(baseline).filter((n) => n !== null);
+        // LIKE COMPARED WITH LIKE. A cell clamped to two lines is centred in
+        // the row, so its first line legitimately sits above a one line cell's
+        // only line. Comparing those two says the row is crooked when it is
+        // simply taller in one column — so the baselines compared are those of
+        // the cells that hold the same number of lines.
+        const texts = cells.filter((c) => lineCount(c) === 1)
+          .map(baseline).filter((n) => n !== null);
         return {
           rules: Math.max(...rules) - Math.min(...rules),
           texts: Math.max(...texts) - Math.min(...texts),
