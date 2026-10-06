@@ -20,6 +20,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle, DownloadSimple, PaperPlaneTilt, Warning } from "@phosphor-icons/react";
+import CurrencySwitch from "../components/CurrencySwitch";
 import { inCurrency } from "../money";
 import { api, errorText, fmtDate } from "../api";
 import BusyButton from "../components/BusyButton";
@@ -44,6 +45,14 @@ interface Line {
   query_reference: string;
 }
 
+/** What the server sends: the groups, and which currencies exist in them. */
+interface QueryList {
+  schemes: SchemeGroup[];
+  currencies: string[];
+  currency: string;
+  per_scheme: number;
+}
+
 interface SchemeGroup {
   scheme_id: number;
   scheme: string;
@@ -56,8 +65,11 @@ interface SchemeGroup {
 
 export default function ClaimQueries() {
   const toast = useToast();
-  const [data, setData] = useState<{ schemes: SchemeGroup[] } | null>(null);
+  const [data, setData] = useState<QueryList | null>(null);
   const [open, setOpen] = useState<number | null>(null);
+  /** Which money. A scheme owes in one currency and the next owes in another;
+   *  reading them in one list means reading past half of it. */
+  const [currency, setCurrency] = useState("");
   /** Which page of the open scheme's scripts. Reset when another is opened,
    *  because page nine of CIMAS means nothing in PSMAS. */
   const [page, setPage] = useState(1);
@@ -66,13 +78,16 @@ export default function ClaimQueries() {
   const load = useCallback(() => {
     setData(null);
     setFailed(false);
-    api.get<{ schemes: SchemeGroup[] }>("/api/claiming/query-list")
+    api.get<QueryList>("/api/claiming/query-list"
+      + (currency ? `?currency=${currency}` : ""))
       .then(setData)
       .catch((e) => {
         setFailed(true);
         toast.error(errorText(e, "The unpaid scripts could not be read."));
       });
-  }, [toast]);
+    //  belongs here: without it the switch changes the state and
+    // nothing refetches, so the control moves and the screen does not.
+  }, [toast, currency]);
   useEffect(load, [load]);
 
   async function download(group: SchemeGroup) {
@@ -137,6 +152,20 @@ export default function ClaimQueries() {
             <b>Every scheme has paid.</b>
             <div className="muted">Nothing is outstanding in this window.</div>
           </div>
+        </div>
+      )}
+
+      {/* WHICH MONEY. One scheme owes in USD and the next in ZWG, and
+          reading them in one list means reading past half of it. Drawn only
+          where there is more than one. */}
+      {data && data.currencies.length > 1 && (
+        <div className="toolbar">
+          <CurrencySwitch currencies={data.currencies} value={currency}
+                          onChange={(c) => { setCurrency(c); setOpen(null); }} />
+          <span className="muted">
+            {data.schemes.length} scheme{data.schemes.length === 1 ? "" : "s"}
+            {currency ? ` owing in ${currency}` : " owing, across both"}
+          </span>
         </div>
       )}
 

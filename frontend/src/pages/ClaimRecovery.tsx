@@ -29,6 +29,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowRight, Coins, MicrosoftExcelLogo, Warning } from "@phosphor-icons/react";
+import CurrencySwitch from "../components/CurrencySwitch";
 import { inCurrency } from "../money";
 import { EntityLink } from "../components/Filters";
 import { api, errorText } from "../api";
@@ -91,6 +92,15 @@ export default function ClaimRecovery() {
   const toast = useToast();
   const [data, setData] = useState<Recovery | null>(null);
   const [days, setDays] = useState("270");
+  /** Which book is being read.
+   *
+   *  A card per currency was already right arithmetic — the books are never
+   *  summed — and it was still the wrong screen. Eleven schemes in USD and
+   *  eleven in ZWG is twenty two rows down one scroll, and somebody chasing a
+   *  USD debt reads past a ZWG book to get to it. The switch picks one; "Both"
+   *  is still there for when the question is how many schemes owe anything at
+   *  all. */
+  const [onlyBook, setOnlyBook] = useState("");
   /** Which shop, or all of them. A group with three branches has one claims
    *  office and three sets of claims, and "which of my shops is not getting
    *  paid" is the question that finds the branch quietly failing to collect
@@ -232,7 +242,25 @@ export default function ClaimRecovery() {
         </div>
       )}
 
-      {data?.books.map((book) => (
+      {/* WHICH BOOK. Drawn only where there is more than one, because a
+          pharmacy claiming solely in USD should not be asked to choose. */}
+      {data && data.books.length > 1 && (
+        <div className="toolbar">
+          <CurrencySwitch currencies={data.books.map((b) => b.currency)}
+                          value={onlyBook} onChange={setOnlyBook}
+                          counts={Object.fromEntries(
+                            data.books.map((b) => [b.currency, b.schemes]))} />
+          <span className="muted">
+            {onlyBook
+              ? `${onlyBook} only`
+              : `${data.books.length} currencies, kept apart`}
+          </span>
+        </div>
+      )}
+
+      {(data?.books ?? [])
+        .filter((b) => !onlyBook || b.currency === onlyBook)
+        .map((book) => (
         <section key={book.currency} className="card cr-book">
           <div className="card-head">
             <h3><Coins size={16} weight="bold" /> {book.currency}</h3>

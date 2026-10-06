@@ -100,7 +100,9 @@ export default function ClaimAssessment() {
         setFailed(true);
         toast.error(errorText(e, "The short payments could not be read."));
       });
-  }, [days, toast]);
+    // `currency` belongs here: without it the switch changes the state and
+    // nothing refetches, so the control moves and the screen does not.
+  }, [days, toast, currency]);
   useEffect(load, [load]);
 
   /** The currency the figures on screen belong to.
