@@ -247,7 +247,7 @@ export default function Marketing() {
       </table>
             {campaignMeta && <Pagination meta={campaignMeta} onPage={setCampaignPage} noun="campaigns" />}
         {loading && campaigns.length === 0 && (
-          <TableSkeleton cols={9} rows={4} />
+          <TableSkeleton cols={9} />
         )}
         {/* IT TOLD PEOPLE TO DO A THING THAT DOES NOT EXIST.
               "Build the segment first" described a control nobody ever wrote:

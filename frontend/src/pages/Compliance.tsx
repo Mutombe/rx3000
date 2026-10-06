@@ -239,7 +239,7 @@ export default function Compliance() {
       <SectionNav tabs={BRANCH_TABS} end="/compliance" />
 
       <Refreshable loading={loading} hasData={!!overview}
-        skeleton={<TableSkeleton cols={6} rows={4}
+        skeleton={<TableSkeleton cols={6}
           headers={["Branch", "Standing", "Expired", "Not on file",
                     "Next renewal", "Renewals a year"]}
           widths={["20ch", "12ch", "8ch", "10ch", "16ch", "12ch"]} />}>
@@ -389,7 +389,7 @@ export default function Compliance() {
           </div>
 
           {!register ? (
-            <TableSkeleton cols={6} rows={6}
+            <TableSkeleton cols={6}
               headers={["Document", "Standing", "Reference", "Expires", "Scan", ""]}
               widths={["22ch", "12ch", "14ch", "11ch", "12ch", "14ch"]} />
           ) : (

@@ -524,7 +524,7 @@ export default function Admin() {
                   {pick.bar}
       </table>
             {tabLoading && rules.length === 0
-              ? <TableSkeleton cols={7} rows={6}
+              ? <TableSkeleton cols={7}
                   widths={["18ch", "12ch", "16ch", "16ch", "5ch", "6ch", "6ch"]} />
               : rules.length === 0 && <div className="empty">No automation rules yet</div>}
           </div>
@@ -597,7 +597,7 @@ export default function Admin() {
               </tbody>
             </table>
             {tabLoading && templates.length === 0
-              ? <TableSkeleton cols={5} rows={6}
+              ? <TableSkeleton cols={5}
                   widths={["20ch", "12ch", "9ch", "30ch", "6ch"]} />
               : templates.length === 0 && <div className="empty">No templates yet</div>}
           </div>
@@ -885,7 +885,7 @@ export default function Admin() {
             </tbody>
           </table>
           {tabLoading && submitted.length === 0 ? (
-            <TableSkeleton cols={5} rows={6}
+            <TableSkeleton cols={5}
                            widths={["14ch", "18ch", "18ch", "26ch", "7ch"]} />
           ) : submitted.length === 0 && (
             <div className="empty">No prescriber has sent a script in</div>
@@ -939,7 +939,7 @@ export default function Admin() {
             </tbody>
           </table>
           {tabLoading && txns.length === 0
-            ? <TableSkeleton cols={7} rows={9} rowHeight={63}
+            ? <TableSkeleton cols={7} rowHeight={63}
                 widths={["14ch", "16ch", "10ch", "9ch", "8ch", "8ch", "6ch"]} />
             : txns.length === 0 && <div className="empty">Nothing has been sent to a switch yet</div>}
           {txnMeta && (
@@ -1064,7 +1064,7 @@ export default function Admin() {
             </tbody>
           </table>
           {noticeList.loading && notices.length === 0
-            ? <TableSkeleton cols={7} rows={6}
+            ? <TableSkeleton cols={7}
                 widths={["13ch", "10ch", "9ch", "28ch", "11ch", "12ch", "5ch"]} />
             : notices.length === 0 && <div className="empty">No counter notices</div>}
           {noticeMeta && (
@@ -1184,7 +1184,7 @@ export default function Admin() {
           {/* The audit log is the slowest thing on this screen and the one
               somebody opens with a question. An empty frame reads as "nothing
               was recorded", which is the opposite of what it means. */}
-          {audit.length === 0 && <TableSkeleton cols={6} rows={6} />}
+          {audit.length === 0 && <TableSkeleton cols={6} />}
           <table>
             <thead><tr><Th>When</Th><Th>User</Th><Th>Action</Th><Th>Endpoint</Th><Th>Status</Th><Th>IP</Th><th className="actions" /></tr></thead>
             <tbody>
@@ -1218,7 +1218,7 @@ export default function Admin() {
             </tbody>
           </table>
           {tabLoading && audit.length === 0
-            ? <TableSkeleton cols={6} rows={12} rowHeight={49}
+            ? <TableSkeleton cols={6} rowHeight={49}
                 widths={["14ch", "12ch", "8ch", "26ch", "5ch", "11ch"]} />
             : audit.length === 0 && <div className="empty">No activity recorded</div>}
           {auditMeta && (
@@ -1295,7 +1295,7 @@ export default function Admin() {
             </tbody>
           </table>
           {tabLoading && backups.length === 0
-            ? <TableSkeleton cols={5} rows={6}
+            ? <TableSkeleton cols={5}
                 widths={["26ch", "14ch", "8ch", "9ch", "6ch"]} />
             : backups.length === 0 && <div className="empty">No backups yet. Create one now or wait for tonight's run.</div>}
         </div>

@@ -121,7 +121,7 @@ export default function Settlements() {
       <PageTabs tabs={TABS} tab={tab} setTab={setTab} />
 
       <Refreshable loading={loading} hasData={!!report}
-        skeleton={<TableSkeleton cols={6} rows={5} />}>
+        skeleton={<TableSkeleton cols={6} />}>
 
         {tab === "funders" && report && (
           <>

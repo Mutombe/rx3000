@@ -268,7 +268,7 @@ export default function BranchDetail() {
           <Refreshable
             loading={loading}
             hasData={docs.length > 0}
-            skeleton={<TableSkeleton cols={5} rows={4}
+            skeleton={<TableSkeleton cols={5}
                                      headers={["Document", "Reference", "Issuer", "Standing", "Renewal"]}
                                      widths={["24ch", "14ch", "12ch", "10ch", "9ch"]} />}
           >
@@ -334,7 +334,7 @@ export default function BranchDetail() {
         <Refreshable
           loading={loading}
           hasData={lines.length > 0}
-          skeleton={<TableSkeleton cols={4} rows={5}
+          skeleton={<TableSkeleton cols={4}
                                    headers={["Medicine", "Here", "Reorder at", "Across the group"]}
                                    widths={["30ch", "10ch", "10ch", "12ch"]} />}
         >

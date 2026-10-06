@@ -260,7 +260,7 @@ export default function SchemeDetail() {
           with one funder, and this is that funder's page. */}
       {!data && (
         <div className="card">
-          <TableSkeleton cols={3} rows={3}
+          <TableSkeleton cols={3}
             headers={["What they said", "On how many", "Worth"]} />
         </div>
       )}

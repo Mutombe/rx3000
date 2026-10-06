@@ -530,7 +530,7 @@ export default function Branches() {
             stood in for a list still being fetched. It waits on the load now,
             at the seven columns the table below actually has. */}
         {list.loading && !branches.length ? (
-          <TableSkeleton cols={7} rows={4}
+          <TableSkeleton cols={7}
             headers={["Code", "Branch", "City", "Responsible pharmacist",
                       "Registration", "Licences", ""]} />
         ) : (
@@ -635,7 +635,7 @@ export default function Branches() {
             </p>
           )}
           {!stock ? (
-            <TableSkeleton cols={4} rows={5}
+            <TableSkeleton cols={4}
               headers={["Product", "Here", "Group total", "Reorder at"]} />
           ) : stock.lines.length === 0 ? (
             <div className="empty">Nothing on this branch's shelves.</div>

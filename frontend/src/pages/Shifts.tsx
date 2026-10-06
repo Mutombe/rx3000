@@ -347,7 +347,7 @@ export default function Shifts() {
         <Refreshable
           loading={loading}
           hasData={history.length > 0}
-          skeleton={<TableSkeleton cols={10} rows={5}
+          skeleton={<TableSkeleton cols={10}
             headers={["Cashier", "Run", "Opened", "Closed", "Float", "Expected",
                       "Counted", "Variance", "Sales", "Notes"]}
             widths={["14ch", "8ch", "12ch", "12ch", "8ch", "8ch", "8ch", "8ch", "8ch", "10ch"]} />}

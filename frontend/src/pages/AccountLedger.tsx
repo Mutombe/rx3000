@@ -72,7 +72,7 @@ export default function AccountLedger() {
         loading={loading}
         hasData={!!view?.lines.length}
         skeleton={
-          <TableSkeleton cols={7} rows={8}
+          <TableSkeleton cols={7}
             headers={["Entry", "Date", "Description", "Party", "Debit", "Credit",
                       "Balance"]}
             widths={["12ch", "10ch", "24ch", "12ch", "9ch", "9ch", "10ch"]} />

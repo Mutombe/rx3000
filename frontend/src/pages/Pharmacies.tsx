@@ -214,7 +214,7 @@ export default function Pharmacies() {
         <Refreshable
           loading={list.loading}
           hasData={rows.length > 0}
-          skeleton={<TableSkeleton cols={7} rows={7} rowHeight={66}
+          skeleton={<TableSkeleton cols={7} rowHeight={66}
                                    headers={["Pharmacy", "City", "Branches", "People",
                                              "Since", "State", ""]}
                                    widths={["22ch", "14ch", "8ch", "10ch", "10ch", "10ch", "6ch"]} />}

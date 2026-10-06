@@ -382,7 +382,7 @@ export default function Fiscal() {
             has been filed. Reload the page before answering anybody from it.
           </div>
         ) : !receipts ? (
-          <TableSkeleton cols={7} rows={6}
+          <TableSkeleton cols={7}
             headers={["No.", "Type", "Filed", "Total", "VAT", "Status", ""]} />
         ) : receipts.items.length === 0 ? (
           <div className="empty">
@@ -458,7 +458,7 @@ export default function Fiscal() {
             answered above, from the status, and that is the part to trust here.
           </div>
         ) : !days ? (
-          <TableSkeleton cols={8} rows={5}
+          <TableSkeleton cols={8}
             headers={["Day", "Opened", "Closed", "Receipts", "Sales", "VAT",
                       "Credit notes", "Z-report"]} />
         ) : days.length === 0 ? (

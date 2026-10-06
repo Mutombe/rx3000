@@ -204,7 +204,7 @@ export default function Orders() {
           <Refreshable
             loading={loading}
             hasData={orders.length > 0}
-            skeleton={<TableSkeleton cols={8} rows={8} rowHeight={55}
+            skeleton={<TableSkeleton cols={8} rowHeight={55}
               headers={["", "Order", "Supplier", "Status", "Raised", "Lines",
                         "Value", ""]}
               widths={["3ch", "14ch", "20ch", "12ch", "16ch", "7ch", "12ch", "10ch"]} />}

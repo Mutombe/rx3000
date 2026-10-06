@@ -270,7 +270,7 @@ export default function Reports() {
       </table>
           {/* A takings report that says "no paid sales" while it is still
               fetching them is a report somebody acts on. */}
-          {loading && daily.length === 0 && <TableSkeleton cols={5} rows={5} />}
+          {loading && daily.length === 0 && <TableSkeleton cols={5} />}
           {!loading && daily.length === 0 && (
             <div className="empty">
               <b>No paid sales in this period</b>

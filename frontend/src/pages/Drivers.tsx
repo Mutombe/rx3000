@@ -137,7 +137,7 @@ export default function Drivers() {
 
       {tab === "road" ? (
         <Refreshable loading={loading} hasData={!!road?.drivers.length}
-          skeleton={<TableSkeleton cols={5} rows={4}
+          skeleton={<TableSkeleton cols={5}
             headers={["Driver", "Out", "To collect", "Holding",
                       "Longest out since"]}
             widths={["18ch", "4ch", "9ch", "9ch", "12ch"]} />}>
@@ -203,7 +203,7 @@ export default function Drivers() {
         <Refreshable
           loading={loading}
           hasData={(tab === "retired" ? retired : rows).length > 0}
-          skeleton={<TableSkeleton cols={7} rows={5}
+          skeleton={<TableSkeleton cols={7}
             headers={["Driver", "Vehicle", "Licence", "Out", "Holding",
                       "Failed", ""]}
             widths={["18ch", "12ch", "12ch", "4ch", "9ch", "6ch", "8ch"]} />}

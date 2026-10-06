@@ -137,7 +137,7 @@ export default function CardReconciliation() {
           that had not worked. */}
       {busy && !report && (
         <div className="card">
-          <TableSkeleton cols={5} rows={6} />
+          <TableSkeleton cols={5} />
         </div>
       )}
 

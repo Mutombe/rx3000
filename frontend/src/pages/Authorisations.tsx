@@ -341,7 +341,7 @@ export default function Authorisations() {
             column short shifts the table sideways the moment the funders
             answer. The names are the ones declared a few lines below. */}
         {list.loading && rows.length === 0
-          ? <TableSkeleton cols={7} rows={6}
+          ? <TableSkeleton cols={7}
               headers={["Reference", "Funder", "For", "Status", "Valid to",
                         "Left", ""]} />
           : rows.length === 0 ? (

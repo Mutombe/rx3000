@@ -242,7 +242,7 @@ export default function Ledger() {
         <Refreshable
           loading={loading}
           hasData={!!tb?.lines.length}
-          skeleton={<TableSkeleton cols={6} rows={8}
+          skeleton={<TableSkeleton cols={6}
             headers={["Code", "Account", "Type", "Debit", "Credit", "Balance"]}
             widths={["6ch", "22ch", "10ch", "10ch", "10ch", "10ch"]} />}
         >
@@ -297,7 +297,7 @@ export default function Ledger() {
         <Refreshable
           loading={loading}
           hasData={entries.length > 0}
-          skeleton={<TableSkeleton cols={6} rows={8}
+          skeleton={<TableSkeleton cols={6}
             headers={["Reference", "Date", "Period", "Description", "Source",
                       "Total"]} />}
         >

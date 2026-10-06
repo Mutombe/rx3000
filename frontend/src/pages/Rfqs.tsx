@@ -176,7 +176,7 @@ export default function Rfqs() {
                      /* The seven headings below are written here and are the
                         same on every visit, so they are drawn rather than
                         ghosted; the actions column has no name to draw. */
-                     skeleton={<TableSkeleton cols={7} rows={5}
+                     skeleton={<TableSkeleton cols={7}
                        headers={["Reference", "Status", "Raised", "Lines",
                                  "Replies", "Closes", ""]}
                        widths={["16ch", "14ch", "11ch", "6ch", "10ch", "11ch",

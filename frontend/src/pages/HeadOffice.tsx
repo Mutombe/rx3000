@@ -242,10 +242,10 @@ export default function HeadOffice() {
           authority matrix would be a worse lie than a grey bar. */}
       <Refreshable loading={loading} hasData={!!estate}
         skeleton={tab === "map"
-          ? <TableSkeleton cols={6} rows={5}
+          ? <TableSkeleton cols={6}
               headers={["Branch", "Taken", "Sales", "On the period before",
                         "Standing", ""]} />
-          : <TableSkeleton cols={5} rows={5} />}>
+          : <TableSkeleton cols={5} />}>
         {estate && tab === "map" && (
           <>
             {estate.frozen.length > 0 && (
@@ -588,7 +588,7 @@ function BranchPeople({ branches }: { branches: BranchRow[] }) {
         ))}
       </TabStrip>
       {!people ? (
-        <TableSkeleton cols={6} rows={6} rowHeight={62}
+        <TableSkeleton cols={6} rowHeight={62}
           headers={["Person", "Role", "Till code", "Also allowed",
                     "Prevented from", ""]} />
       ) : !people.people.length ? (
@@ -700,7 +700,7 @@ function WhoSignsIn({ pins, types, unknown }: {
     );
   }
   if (!types) {
-    return <TableSkeleton cols={4} rows={5}
+    return <TableSkeleton cols={4}
       headers={["Kind", "How many", "How they prove it", "What they reach"]} />;
   }
   return (

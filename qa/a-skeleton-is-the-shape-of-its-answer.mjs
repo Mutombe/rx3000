@@ -65,6 +65,10 @@ const PAGES = join(HERE, "..", "frontend", "src", "pages");
 const BOUNDED = {
   // One card per currency the pharmacy trades in: two, or three at a stretch.
   "ClaimRecovery.tsx": "one card per currency, and there are two",
+  // The candidates under an opened payment: `candidates_for` returns a handful
+  // of suggestions by design, because a list of forty possible matches is not
+  // a suggestion. Three stands in for all of them.
+  "ClaimMatching.tsx": "at most a handful of match suggestions",
 };
 
 /** THE PAGES THAT STILL ASK FOR A NUMBER SOMEBODY LIKED.
@@ -79,53 +83,14 @@ const BOUNDED = {
  *  shorter: a page removed from it is a page fixed, and a page added to it has
  *  to come with the reason its list cannot be long, in BOUNDED above. */
 const BACKLOG = new Set([
-  "AccountLedger.tsx",
-  "Admin.tsx",
-  "Authorisations.tsx",
-  "BinsUnassigned.tsx",
-  "BranchDetail.tsx",
-  "Branches.tsx",
-  "CardReconciliation.tsx",
-  "ClaimMatching.tsx",
-  "Claiming.tsx",
-  "Compliance.tsx",
-  "Compounding.tsx",
-  "DeferredClaims.tsx",
-  "Deliveries.tsx",
-  "DispensingHistory.tsx",
-  "DriverDetail.tsx",
-  "Drivers.tsx",
-  "Fiscal.tsx",
-  "HeadOffice.tsx",
-  "JournalDetail.tsx",
-  "LayBys.tsx",
-  "Leads.tsx",
-  "Ledger.tsx",
-  "Marketing.tsx",
-  "Orders.tsx",
-  "POS.tsx",
-  "Patients.tsx",
-  "Periods.tsx",
-  "Pharmacies.tsx",
-  "Recall.tsx",
-  "Register.tsx",
-  "Reminders.tsx",
-  "Remittances.tsx",
-  "Reports.tsx",
-  "Rfqs.tsx",
-  "Samples.tsx",
-  "SchemeDetail.tsx",
-  "Scripts.tsx",
-  "Seasons.tsx",
-  "Settlements.tsx",
-  "Shifts.tsx",
-  "StockCategories.tsx",
-  "StockPerformance.tsx",
-  "StockTake.tsx",
-  "Suppliers.tsx",
-  "System.tsx",
-  "ToFollows.tsx",
-  "WillCall.tsx",
+  // Empty, and it was forty seven. Every one of them put five or six
+  // placeholder rows in front of a list the data decides the length of; the
+  // count is now measured by the placeholder itself, from where it stands to
+  // the bottom of the window, so no caller passes a number it guessed.
+  //
+  // Kept rather than deleted: the next page that hard-codes a count lands here
+  // with the reason, or in BOUNDED above, or it fails. A guard that passes
+  // while a known fault stands teaches everybody to ignore it.
 ]);
 
 function sources() {

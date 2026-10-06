@@ -351,7 +351,7 @@ export default function Leads() {
                   leads" while it is still fetching them is a list somebody
                   acts on. */}
               {loading && rows.length === 0 && (
-                <TableSkeleton cols={4} rows={5}
+                <TableSkeleton cols={4}
                   widths={["20ch", "16ch", "10ch", "6ch"]} />
               )}
               {!loading && rows.length === 0 && (

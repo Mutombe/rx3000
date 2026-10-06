@@ -219,7 +219,7 @@ export default function Scripts() {
           <Refreshable
             loading={loading}
             hasData={!!data?.items?.length}
-            skeleton={<TableSkeleton cols={7} rows={10} rowHeight={49}
+            skeleton={<TableSkeleton pageSize={50} cols={7} rowHeight={49}
               // The same seven headings the table declares below: waiting on
               // the answer should not mean waiting to learn the question.
               headers={["Script", "State", "Patient", "Prescriber", "Items",

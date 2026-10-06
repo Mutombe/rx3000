@@ -302,7 +302,7 @@ export default function Samples() {
           </label>
         </div>
 
-        {!reg && !failed && <TableSkeleton cols={6} rows={5} />}
+        {!reg && !failed && <TableSkeleton cols={6} />}
         {reg && list.items.length === 0 && (
           <div className="empty">
             <b>Nothing in the register.</b>

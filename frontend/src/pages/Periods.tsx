@@ -205,7 +205,7 @@ export default function Periods() {
         <Refreshable
           loading={loading}
           hasData={periods.length > 0}
-          skeleton={<TableSkeleton cols={7} rows={5}
+          skeleton={<TableSkeleton cols={7}
             headers={["Period", "Runs", "Status", "Sales", "Transactions",
                       "Closed by", ""]} />}
         >

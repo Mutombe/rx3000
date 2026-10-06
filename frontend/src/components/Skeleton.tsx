@@ -49,8 +49,8 @@ export function Block({ w = "100%", h = 14, round = "sm", className = "" }: Bloc
 
 /** A table that will have `cols` columns and `rows` rows. Match both to the real
  *  table or the swap will shift the page. */
-export function TableSkeleton({ cols, rows = 6, widths, secondLine, head = true,
-                               rowHeight, headers }: {
+export function TableSkeleton({ cols, rows, pageSize, widths, secondLine,
+                               head = true, rowHeight = 41, headers }: {
   cols: number;
   /** The REAL column names, when the caller knows them.
    *
@@ -64,7 +64,32 @@ export function TableSkeleton({ cols, rows = 6, widths, secondLine, head = true,
    *  old grey head is drawn, because a few tables really are shaped by their
    *  answer and inventing names for those would be worse. */
   headers?: string[];
+  /** How many placeholder rows, when the caller knows the answer cannot be
+   *  longer than that.
+   *
+   *  LEFT OUT, IT MEASURES. Every skeleton in this product asked for five or
+   *  six, because five or six looks right in a screenshot — and these lists
+   *  come back with fifty, so the page grew under the reader the moment the
+   *  answer landed. That is the exact surprise a placeholder exists to
+   *  prevent, caused by the placeholder.
+   *
+   *  Omitted therefore means "as many as reach the bottom of the window from
+   *  where this is standing", measured from its own position so no caller has
+   *  to pass a ref or add a wrapper. A number means the caller is certain —
+   *  one row per currency, three suggestions, a fixed set of settings — and
+   *  that certainty belongs at the call site. */
   rows?: number;
+  /** How many rows this list shows at a time, where it is paged.
+   *
+   *  A paged list knows its page size before it has a single row, so fifty
+   *  placeholders are not a guess — they are the answer. Measured on the
+   *  patients list, filling only the window left a 1,831px jump: the
+   *  placeholder covered the screen and the document still doubled below the
+   *  fold, so the scrollbar leapt under the reader's hand.
+   *
+   *  Given, this wins over the measurement, and the page does not move at all
+   *  when the answer lands. */
+  pageSize?: number;
   /** Per-column widths, so a narrow numeric column does not ghost as a wide one. */
   widths?: (string | number)[];
   /** What one real row of this table measures, in pixels.
@@ -89,8 +114,35 @@ export function TableSkeleton({ cols, rows = 6, widths, secondLine, head = true,
   head?: boolean;
 }) {
   const under = new Set(secondLine ?? []);
+  // WHERE THIS IS STANDING, AND HOW MUCH ROOM IS LEFT BELOW IT.
+  //
+  // Measured on the element itself rather than from a ref the caller passes,
+  // because there are seventy-odd of these calls and sixty are a bare tag
+  // with no wrapper to hang a ref on. A component that has to be adopted at
+  // every call site does not get adopted.
+  const self = useRef<HTMLTableElement | null>(null);
+  const [filled, setFilled] = useState(12);
+  useEffect(() => {
+    if (rows !== undefined) return;   // the caller is certain; believe them
+    const measure = () => {
+      const top = self.current?.getBoundingClientRect().top ?? 0;
+      // A little past the fold rather than exactly to it: a row half off the
+      // screen reads as a list that continues, which is what a long one does.
+      const room = window.innerHeight - top + rowHeight * 2;
+      setFilled(Math.max(4, Math.min(60,
+        Math.ceil(room / Math.max(18, rowHeight)))));
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [rows, rowHeight]);
+  // A page size is knowledge; the measurement is an estimate. Knowledge wins,
+  // capped so a 250-per-page setting does not draw a quarter of a megabyte of
+  // placeholder nobody will scroll to.
+  const drawn = rows ?? (pageSize ? Math.min(pageSize, 60) : filled);
+
   return (
-    <table className="dt sk-table" aria-busy="true">
+    <table className="dt sk-table" aria-busy="true" ref={self}>
       {head && (
         <thead>
           <tr>
@@ -105,7 +157,7 @@ export function TableSkeleton({ cols, rows = 6, widths, secondLine, head = true,
         </thead>
       )}
       <tbody>
-        {Array.from({ length: rows }).map((_, r) => (
+        {Array.from({ length: drawn }).map((_, r) => (
           <tr key={r} style={rowHeight ? { height: `${rowHeight}px` } : undefined}>
             {Array.from({ length: cols }).map((_, c) => (
               <td key={c}>

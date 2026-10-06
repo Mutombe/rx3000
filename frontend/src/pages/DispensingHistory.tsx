@@ -279,7 +279,7 @@ export default function DispensingHistory() {
               hasData={!!data?.items?.length}
               // Nine columns, because the table has nine. It claimed seven, so
               // even where it did render the page moved when the data landed.
-              skeleton={<TableSkeleton cols={9} rows={9} rowHeight={72}
+              skeleton={<TableSkeleton cols={9} rowHeight={72}
                 headers={["When", "Script", "Patient", "Medicine", "Qty",
                           "Checked by", "Money", "Collected", ""]}
                 widths={["13ch", "11ch", "16ch", "18ch", "4ch", "12ch", "9ch",

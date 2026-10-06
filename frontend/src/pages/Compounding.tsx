@@ -248,7 +248,7 @@ export default function Compounding() {
       {tab === "formulae" && (
       <div className="card">
         {list.loading ? (
-          <TableSkeleton cols={7} rows={4}
+          <TableSkeleton cols={7}
             headers={["Code", "Preparation", "Form", "Yield", "Fee",
                       "Ingredients", "Shelf life"]}
             widths={["10ch", "24ch", "10ch", "10ch", "9ch", "8ch", "10ch"]} />
@@ -309,7 +309,7 @@ export default function Compounding() {
       {tab === "made" && (
         <div className="card">
           {made === null ? (
-            <TableSkeleton cols={7} rows={5}
+            <TableSkeleton cols={7}
               headers={["Made", "Preparation", "Yield", "Expires", "By",
                         "At cost", ""]}
               widths={["18ch", "24ch", "7ch", "12ch", "14ch", "10ch", "14ch"]} />
@@ -421,7 +421,7 @@ export default function Compounding() {
       {openId !== null && mixtures && (
         <div className="card">
           {!cost ? (
-            <TableSkeleton cols={6} rows={3}
+            <TableSkeleton cols={6}
               headers={["Ingredient", "Needed", "Unit cost", "Line", "On hand",
                         "Schedule"]}
               widths={["24ch", "10ch", "10ch", "10ch", "9ch", "10ch"]} />

@@ -777,7 +777,7 @@ export default function StockTake() {
           <div className="card">
             <h3>Counted so far</h3>
             {!detail ? (
-              <TableSkeleton cols={6} rows={3}
+              <TableSkeleton cols={6}
                 headers={["Product", "Counted", "System", "Variance", "At cost", "Note"]}
                 widths={["22ch", "10ch", "10ch", "10ch", "12ch", "14ch"]} />
             ) : detail.lines.length === 0 ? (
@@ -834,7 +834,7 @@ export default function StockTake() {
           </div>
         </div>
         {past === null ? (
-          <TableSkeleton cols={7} rows={3}
+          <TableSkeleton cols={7}
             headers={["Reference", "Status", "Closed", "Lines", "Over", "Short", "Worth"]}
             widths={["14ch", "10ch", "18ch", "6ch", "6ch", "6ch", "10ch"]} />
         ) : past.length === 0 ? (

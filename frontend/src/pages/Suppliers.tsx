@@ -161,7 +161,7 @@ export default function Suppliers() {
             ghost was a column short of the thing it stands in for and the
             page shifted sideways the moment the wholesalers landed. */}
         <Refreshable loading={list.loading} hasData={list.items.length > 0}
-                     skeleton={<TableSkeleton cols={6} rows={8}
+                     skeleton={<TableSkeleton cols={6}
                        headers={["Supplier", "Contact", "How they arrive",
                                  "Paid to", "Terms", ""]}
                        widths={["20ch", "18ch", "16ch", "14ch", "10ch", "12ch"]} />}>

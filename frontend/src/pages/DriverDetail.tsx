@@ -112,7 +112,7 @@ export default function DriverDetail() {
   }
 
   if (loading && !driver) {
-    return <div className="page"><TableSkeleton cols={5} rows={6} /></div>;
+    return <div className="page"><TableSkeleton cols={5} /></div>;
   }
   if (!driver) return <div className="page"><div className="empty">Driver not found.</div></div>;
 
@@ -248,7 +248,7 @@ export default function DriverDetail() {
             Each round this driver has brought back and paid over
           </span>
         </div>
-        {handIns === null ? <TableSkeleton cols={4} rows={3}
+        {handIns === null ? <TableSkeleton cols={4}
                               headers={["When", "Deliveries", "Amount", "Into till"]} />
           : handInsUnknown ? (
             <div className="empty">
@@ -298,7 +298,7 @@ export default function DriverDetail() {
           </span>
         </div>
         <Refreshable loading={loading} hasData={driver.waybills.length > 0}
-          skeleton={<TableSkeleton cols={7} rows={5}
+          skeleton={<TableSkeleton cols={7}
                       headers={["Waybill", "To", "Status", "Fee", "To collect",
                                 "Collected", "When"]} />}>
           <div className="dt-scroll">

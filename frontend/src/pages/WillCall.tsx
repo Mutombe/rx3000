@@ -293,7 +293,7 @@ export default function WillCall() {
         {/* The shelf's columns are the same five every visit, so they are read
             while the bags are still coming rather than after. */}
         {!shelf && !failed && (
-          <TableSkeleton cols={6} rows={7} rowHeight={84}
+          <TableSkeleton pageSize={25} cols={6} rowHeight={84}
             headers={["Patient", "Medicine", "Qty", "Bagged", "Waiting", ""]}
             widths={["18ch", "24ch", "4ch", "14ch", "12ch", "14ch"]} />
         )}

@@ -532,7 +532,7 @@ export default function Claiming() {
         <>
           <div className="card">
             <h3>Waiting to be batched</h3>
-            {!unbatched ? <TableSkeleton cols={5} rows={5} rowHeight={64}
+            {!unbatched ? <TableSkeleton cols={5} rowHeight={64}
                                          headers={["Pay office", "Claims",
                                                    "Value", "In by", ""]}
                                          widths={["22ch", "6ch", "10ch", "8ch",
@@ -753,7 +753,7 @@ export default function Claiming() {
               </button>
             </div>
             {formularyList.loading && formularies.length === 0 ? (
-              <TableSkeleton cols={4} rows={7}
+              <TableSkeleton cols={4}
                              headers={["Formulary", "What it does by default",
                                        "Listed", ""]}
                              widths={["22ch", "30ch", "6ch", "5ch"]} />
@@ -826,7 +826,7 @@ export default function Claiming() {
                   : "This formulary is closed, so anything not listed here is refused. List what the scheme pays for."}
               </p>
               {entryList.loading && entries.length === 0 ? (
-                <TableSkeleton cols={5} rows={8}
+                <TableSkeleton cols={5}
                                headers={["Product", "Standing",
                                          "Reference price",
                                          "Max per dispensing", "Note"]}
@@ -1018,7 +1018,7 @@ export default function Claiming() {
             and whether the charge is capped at the published reference price.
           </p>
           {!models ? (
-            <TableSkeleton cols={5} rows={3}
+            <TableSkeleton cols={5}
                            headers={["Up to", "Percentage", "Fixed fee",
                                      "Minimum", "Maximum"]}
                            widths={["10ch", "8ch", "9ch", "8ch", "8ch"]} />

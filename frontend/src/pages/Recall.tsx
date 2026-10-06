@@ -270,7 +270,7 @@ export default function Recall() {
         {/* A sentence where a table is about to be makes the page jump when
             the answer lands. The ghost holds the shape. */}
         {busy && (
-          <TableSkeleton cols={5} rows={4}
+          <TableSkeleton cols={5}
             widths={["14ch", "22ch", "12ch", "10ch", "12ch"]} />
         )}
         {!busy && q.trim() && hits.length === 0 && (

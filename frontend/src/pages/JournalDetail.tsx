@@ -61,7 +61,7 @@ export default function JournalDetail() {
     return (
       <div className="page">
         <FormSkeleton fields={3} />
-        <TableSkeleton cols={5} rows={4} />
+        <TableSkeleton cols={5} />
       </div>
     );
   }

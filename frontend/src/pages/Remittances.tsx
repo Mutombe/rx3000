@@ -254,7 +254,7 @@ export default function Remittances() {
       {tab === "outstanding" && (
         <div className="card">
           <h3>Shortfalls not yet settled</h3>
-          {!open ? <TableSkeleton cols={7} rows={8} rowHeight={64}
+          {!open ? <TableSkeleton pageSize={25} cols={7} rowHeight={64}
             headers={["Claim", "Service", "Claimed", "Paid", "Short",
                       "Scheme's reason", ""]}
             widths={["12ch","11ch","8ch","8ch","8ch","30ch","9ch"]} /> : open.outstanding_count === 0 ? (
@@ -371,7 +371,7 @@ export default function Remittances() {
               list of none from one nobody has asked for yet. The envelope can:
               it is null until the server has answered. */}
           {!adviceMeta ? (
-            <TableSkeleton cols={9} rows={6}
+            <TableSkeleton pageSize={25} cols={9}
               headers={["Advice", "Funder", "Paid on", "Reference", "Lines",
                         "Claimed", "Paid", "Short", "Unmatched"]}
               widths={["14ch", "10ch", "11ch", "14ch", "6ch", "10ch", "10ch",

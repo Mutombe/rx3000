@@ -130,7 +130,7 @@ export default function Seasons() {
       <PageTabs tabs={TABS} tab={tab} setTab={setTab} />
 
       <Refreshable loading={loading} hasData={!!basket}
-        skeleton={<TableSkeleton cols={5} rows={6} />}>
+        skeleton={<TableSkeleton cols={5} />}>
 
         {tab === "basket" && basket && (
           <>

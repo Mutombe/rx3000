@@ -27,6 +27,7 @@
  */
 import { useEffect, useState } from "react";
 import { ArrowsLeftRight, Info, Warning } from "@phosphor-icons/react";
+import Pager, { windowOf } from "../components/Pager";
 import { api, errorText, money } from "../api";
 import { EntityLink, TableSearch, useSearch } from "../components/Filters";
 import PageTabs, { TabDef, usePageTabs } from "../components/PageTabs";
@@ -128,6 +129,15 @@ export default function StockPerformance() {
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
   const pick = useRowPicker(shown ?? [], (p) => p.product_id, { noun: "stock performance" });
+  /** Which page of the products.
+   *
+   *  There was none: a hundred and forty nine products went down one scroll,
+   *  7,632px of page, and no placeholder can stand in for a list with no end.
+   *  Twenty five at a time, which is what every other list here shows. */
+  const [page, setPage] = useState(1);
+  const paged = windowOf(shown ?? [], page, 25);
+  // A new search is a new list, and page nine of the old one is a blank screen.
+  useEffect(() => { setPage(1); }, [q, tab]);
   return (
     <div className="page">
       <PageHead
@@ -147,7 +157,7 @@ export default function StockPerformance() {
       <PageTabs tabs={TABS} tab={tab} setTab={setTab} />
 
       <Refreshable loading={loading} hasData={!!report}
-        skeleton={<TableSkeleton cols={HEADS[tab].length} rows={8}
+        skeleton={<TableSkeleton pageSize={25} cols={HEADS[tab].length}
                                  headers={HEADS[tab]} />}>
 
         {report && report.unpriced_note && (
@@ -208,7 +218,7 @@ export default function StockPerformance() {
                   </tr>
                 </thead>
                 <tbody>
-                  {shown.map((p) => (
+                  {paged.rows.map((p) => (
                     <tr key={p.product_id}>
                 {pick.cell(p)}
                       <td>
@@ -273,6 +283,9 @@ export default function StockPerformance() {
                 </tbody>
                     {pick.bar}
       </table>
+              <Pager page={paged.page} pageCount={paged.pageCount}
+                     from={paged.from} to={paged.to} total={paged.total}
+                     perPage={25} noun="products" onPage={setPage} />
             </div>
           </>
         )}

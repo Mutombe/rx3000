@@ -1248,7 +1248,7 @@ export default function POS() {
           <Refreshable
             loading={pendingLoading}
             hasData={pending.length > 0}
-            skeleton={<TableSkeleton cols={5} rows={5}
+            skeleton={<TableSkeleton cols={5}
               headers={["Sale", "Customer", "Raised", "Due", ""]}
               widths={["14ch", "20ch", "16ch", "10ch", "12ch"]} />}
           >
@@ -1376,7 +1376,7 @@ export default function POS() {
           <Refreshable
             loading={historyLoading}
             hasData={history.length > 0}
-            skeleton={<TableSkeleton cols={5} rows={6}
+            skeleton={<TableSkeleton cols={5}
               headers={["Invoice", "Customer", "Taken", "How", "Total"]}
               widths={["14ch", "20ch", "16ch", "12ch", "10ch"]} />}
           >

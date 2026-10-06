@@ -207,7 +207,7 @@ export default function System() {
         <Refreshable
           loading={loading}
           hasData={!!backups?.files.length}
-          skeleton={<TableSkeleton cols={3} rows={4}
+          skeleton={<TableSkeleton cols={3}
                                    headers={["File", "Size", "Taken"]}
                                    widths={["26ch", "10ch", "22ch"]} />}
         >

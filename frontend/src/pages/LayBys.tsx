@@ -236,7 +236,7 @@ export default function LayBys() {
         {/* The eight headings below, so somebody waiting on a slow answer can
             at least see what they are waiting for. */}
         {!list ? (
-          <TableSkeleton cols={8} rows={8} rowHeight={56}
+          <TableSkeleton cols={8} rowHeight={56}
             headers={["Lay-by", "Customer", "Raised", "Due", "Total", "Paid",
                       "Balance", ""]}
             widths={["12ch", "18ch", "11ch", "11ch", "9ch", "9ch", "9ch",

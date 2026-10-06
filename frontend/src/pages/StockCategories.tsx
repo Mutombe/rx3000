@@ -171,7 +171,7 @@ export default function StockCategories() {
         <Refreshable
           loading={list.loading}
           hasData={rows.length > 0}
-          skeleton={<TableSkeleton cols={8} rows={5}
+          skeleton={<TableSkeleton cols={8}
             headers={["Department", "Lines", "With stock", "At cost",
                       "Target margin", "Warn (days)", "In the dispensary", ""]}
             widths={["20ch", "8ch", "10ch", "10ch", "10ch", "14ch", "12ch", "6ch"]} />}
