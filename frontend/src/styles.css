@@ -885,6 +885,21 @@ a:hover { opacity: 0.75; }
    and the label carries the styling, because a bare file input is the one
    control in a browser that cannot be made to match anything. */
 .cm-upload { cursor: pointer; }
+/* What something is about to do, before it does it. Deliberately a card and
+   not a modal: the list it is about to change is still on screen underneath,
+   which is the context somebody needs to judge it. */
+.cm-plan {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: var(--s4); flex-wrap: wrap; margin-bottom: var(--s3);
+  border-color: var(--accent); background: var(--surface-sunk);
+}
+.cm-plan-said { min-width: 0; flex: 1 1 24rem; }
+.cm-plan-rules {
+  list-style: none; margin: var(--s2) 0 0; padding: 0;
+  display: grid; gap: var(--s2); font-size: var(--t-base);
+}
+.cm-plan-rules .muted { font-size: var(--t-sm); }
+
 .cm-tabs { display: inline-grid; grid-template-columns: 1fr 1fr; min-width: 22rem; margin-bottom: var(--s3); }
 .cm-tabs button { justify-content: center; }
 /* A finding: one thing wrong, and what it is worth. The money sits on the

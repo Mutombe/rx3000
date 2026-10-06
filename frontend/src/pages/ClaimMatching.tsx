@@ -19,7 +19,7 @@
  *  said.
  */
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, Check, CheckCircle, Link as LinkIcon, UploadSimple, X } from "@phosphor-icons/react";
+import { ArrowRight, Check, CheckCircle, Link as LinkIcon, MagicWand, UploadSimple, X } from "@phosphor-icons/react";
 import { api, errorText, fmtDate } from "../api";
 import BusyButton from "../components/BusyButton";
 import { EntityLink } from "../components/Filters";
@@ -42,6 +42,29 @@ interface Line {
 }
 
 interface Evidence { what: string; agrees: boolean; said: string }
+
+interface SheetReport {
+  sheet: string;
+  header_row: number;
+  mapping: Record<string, string>;
+  currency: string;
+  lines: number;
+  skipped: number;
+  why_skipped: string;
+  total_paid: number;
+  total_claimed: number;
+}
+
+interface Preview { sheets: SheetReport[]; lines: number; total_paid: number }
+
+interface Sweep {
+  considered: number;
+  would_match?: number;
+  matched?: number;
+  amount: number;
+  across_schemes: number;
+  by_rule: { rule: string; how: string; lines: number; amount: number }[];
+}
 
 interface Matched {
   line_id: number;
@@ -90,6 +113,10 @@ export default function ClaimMatching() {
    *  one that may be against the wrong one. */
   const [tab, setTab] = useState<"waiting" | "done">("waiting");
   const [done, setDone] = useState<{ total: number; lines: Matched[] } | null>(null);
+  /** A schedule read but not yet imported, and what it was read as. */
+  const [preview, setPreview] = useState<{ file: File; report: Preview } | null>(null);
+  /** What a sweep would do, before it does it. */
+  const [sweepPlan, setSweep] = useState<Sweep | null>(null);
 
   useEffect(() => {
     if (tab !== "done" || done) return;
@@ -99,20 +126,84 @@ export default function ClaimMatching() {
         "The matched payments could not be read.")));
   }, [tab, done, toast]);
 
-  /** Read a funder's advice straight out of the file they sent. */
+  /** Read a funder's advice straight out of the file they sent.
+   *
+   *  A PDF is read and imported in one go, because it checks itself against
+   *  the funder's own stated total and either adds up or is refused.
+   *
+   *  A SPREADSHEET IS SHOWN FIRST. It has whatever layout the person who built
+   *  it chose, and the failure that matters is not a crash — it is a column
+   *  read as the wrong thing, which imports a file that looks perfectly
+   *  sensible and is wrong in every row. So the preview says which sheets it
+   *  found, what it took each column to mean and the totals it read, and
+   *  somebody says yes.
+   */
   async function importAdvice(file: File) {
+    const excel = /\.xlsx?$/i.test(file.name);
     const form = new FormData();
     form.append("file", file);
     try {
-      const r = await api.post<{ lines: number; matched: number; paid: number }>(
-        "/api/claiming/advice/pdf", form);
-      toast.ok(`${r.lines} payments read, ${r.matched} matched to a claim.`);
+      if (!excel) {
+        const r = await api.post<{ lines: number; matched: number }>(
+          "/api/claiming/advice/pdf", form);
+        toast.ok(`${r.lines} payments read, ${r.matched} matched to a claim.`);
+      } else {
+        const seen = await api.post<Preview>("/api/claiming/advice/excel", form);
+        setPreview({ file, report: seen });
+        return;
+      }
       setDone(null);
       load();
     } catch (e) {
       // The refusal from the server is the useful sentence here — it says what
-      // did not add up — so it is shown rather than replaced.
+      // did not add up, or which column it could not find — so it is shown
+      // rather than replaced with something vaguer.
       toast.error(errorText(e, "That advice could not be read."));
+    }
+  }
+
+  /** Having looked at the mapping, import it. */
+  async function confirmImport() {
+    if (!preview) return;
+    const form = new FormData();
+    form.append("file", preview.file);
+    form.append("apply", "true");
+    try {
+      const r = await api.post<{ lines: number; matched: number }>(
+        "/api/claiming/advice/excel", form);
+      toast.ok(`${r.lines} payments read, ${r.matched} matched to a claim.`);
+      setPreview(null);
+      setDone(null);
+      load();
+    } catch (e) {
+      toast.error(errorText(e, "That schedule could not be imported."));
+    }
+  }
+
+  /** Run the strategies over what is already here. Shows what it would do. */
+  async function sweep() {
+    try {
+      const r = await api.post<Sweep>("/api/claiming/sweep", { apply: false });
+      if (!r.would_match) {
+        toast.ok("Nothing here can be matched by rule. "
+                 + "What is left needs somebody to look.");
+        return;
+      }
+      setSweep(r);
+    } catch (e) {
+      toast.error(errorText(e, "That could not be worked out."));
+    }
+  }
+
+  async function confirmSweep() {
+    try {
+      const r = await api.post<Sweep>("/api/claiming/sweep", { apply: true });
+      toast.ok(`${r.matched ?? 0} payments matched.`);
+      setSweep(null);
+      setDone(null);
+      load();
+    } catch (e) {
+      toast.error(errorText(e, "Those could not be matched."));
     }
   }
 
@@ -177,15 +268,28 @@ export default function ClaimMatching() {
              makes four hundred chances to mistype a figure money depends on.
              Refused where the lines do not add up to the funder's own stated
              total, because a short read is worse than no read. */
-          <label className="btn secondary cm-upload">
-            <UploadSimple size={14} weight="bold" /> Import an advice
-            <input type="file" accept="application/pdf" hidden
-                   onChange={(e) => {
-                     const chosen = e.target.files?.[0];
-                     e.target.value = "";
-                     if (chosen) void importAdvice(chosen);
-                   }} />
-          </label>
+          <>
+            {/* THE SWEEP, WHICH HAD NO WAY IN. The strategies run on import,
+                so adding one improves every future advice and nothing already
+                on the books. It previews first: attaching a payment moves a
+                claim's settled figure and takes it off the chase list, and
+                doing that to three thousand rows unseen is not recoverable. */}
+            <BusyButton className="btn secondary" busyLabel="Looking…"
+                        onClick={sweep}>
+              <MagicWand size={14} weight="bold" /> Match what is here
+            </BusyButton>
+            <label className="btn secondary cm-upload">
+              <UploadSimple size={14} weight="bold" /> Import an advice
+              <input type="file" hidden
+                     accept="application/pdf,.xlsx,.xls,
+                             application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                     onChange={(e) => {
+                       const chosen = e.target.files?.[0];
+                       e.target.value = "";
+                       if (chosen) void importAdvice(chosen);
+                     }} />
+            </label>
+          </>
         } />
 
       {failed && (
@@ -212,6 +316,89 @@ export default function ClaimMatching() {
           Already matched
         </button>
       </div>
+
+      {/* WHAT A SWEEP WOULD DO, BEFORE IT DOES IT. Broken down by the
+          strategy that would have matched each, because "patient name and
+          date" is a very different claim from "our own claim number" and
+          somebody authorising three thousand of them should see which. */}
+      {sweepPlan && (
+        <div className="card cm-plan">
+          <div className="cm-plan-said">
+            <b>
+              {sweepPlan.would_match} of {sweepPlan.considered} payments can be
+              matched by rule, worth {sweepPlan.amount.toLocaleString()}.
+            </b>
+            <ul className="cm-plan-rules">
+              {sweepPlan.by_rule.map((r) => (
+                <li key={r.rule}>
+                  <b>{r.lines}</b> by {r.how}
+                  <span className="muted"> · {r.amount.toLocaleString()}</span>
+                </li>
+              ))}
+            </ul>
+            {sweepPlan.across_schemes > 0 && (
+              <p className="muted">
+                {sweepPlan.across_schemes} more look right but are one scheme
+                paying another's claim. Those are left for a person, one at a
+                time, where both names are in front of them.
+              </p>
+            )}
+          </div>
+          <div className="cq-acts">
+            <button className="btn secondary" onClick={() => setSweep(null)}>
+              <X size={14} weight="bold" /> Leave them
+            </button>
+            <BusyButton className="btn primary" busyLabel="Matching…"
+                        onClick={confirmSweep}>
+              <Check size={14} weight="bold" /> Match them
+            </BusyButton>
+          </div>
+        </div>
+      )}
+
+      {/* WHAT A SPREADSHEET WAS READ AS, BEFORE A PENNY OF IT IS SAVED. */}
+      {preview && (
+        <div className="card cm-plan">
+          <div className="cm-plan-said">
+            <b>
+              {preview.report.lines} payments read from {preview.file.name},
+              worth {preview.report.total_paid.toLocaleString()}.
+            </b>
+            <ul className="cm-plan-rules">
+              {preview.report.sheets.map((s) => (
+                <li key={s.sheet}>
+                  {s.lines > 0 ? (
+                    <>
+                      <b>{s.sheet}</b>: {s.lines} lines
+                      {s.currency ? ` in ${s.currency}` : ""}, claimed
+                      {" "}{s.total_claimed.toLocaleString()}, paid
+                      {" "}{s.total_paid.toLocaleString()}
+                      <div className="muted">
+                        read as: {[...new Set(Object.values(s.mapping))]
+                          .join(", ")}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <b>{s.sheet}</b>
+                      <div className="muted">skipped — {s.why_skipped}</div>
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="cq-acts">
+            <button className="btn secondary" onClick={() => setPreview(null)}>
+              <X size={14} weight="bold" /> Not this
+            </button>
+            <BusyButton className="btn primary" busyLabel="Importing…"
+                        onClick={confirmImport}>
+              <Check size={14} weight="bold" /> Import them
+            </BusyButton>
+          </div>
+        </div>
+      )}
 
       {tab === "done" && (
         <>

@@ -10,7 +10,8 @@ from sqlalchemy.orm import Session, joinedload
 
 from .. import helpers, icd10, schemas
 from ..services import era
-from ..services import (advice_pdf, claim_assessment, claim_matching,
+from ..services import (advice_excel, advice_pdf, claim_assessment,
+                        claim_matching,
                         claim_recon_sheet,
                         claim_recovery, claim_rules)
 from ..auth import get_current_user, require_role
@@ -528,6 +529,59 @@ async def import_advice_pdf(file: UploadFile = File(...),
             "matched": sum(1 for l in saved.lines if l.claim_id)}
 
 
+@router.post("/advice/excel")
+async def import_advice_excel(file: UploadFile = File(...),
+                              funder_id: str = Form(""),
+                              apply: bool = Form(False),
+                              db: Session = Depends(get_db),
+                              user: User = Depends(get_current_user)):
+    """Import a reconciliation schedule from the spreadsheet a scheme sends.
+
+    PREVIEWS BY DEFAULT, because the failure that matters with a spreadsheet
+    is not a crash. A PDF advice has one layout per funder; a spreadsheet has
+    whatever layout the person who built it chose. A column read as the wrong
+    thing imports a file that looks perfectly sensible and is wrong in every
+    row, and nobody finds out until a funder disputes a figure.
+
+    So the first call reports which sheets were found, which column it took to
+    mean what, the totals it read and the first few rows. Somebody looks at
+    that and then sends `apply`.
+    """
+    data = await file.read()
+    try:
+        schedule = advice_excel.read(data)
+    except Exception as exc:  # noqa: BLE001 - any malformed file lands here
+        raise HTTPException(
+            400, f"That file could not be read as a spreadsheet: {exc}") from exc
+    if not schedule.lines:
+        raise HTTPException(
+            400, "No payment lines were found. "
+                 + " ".join(s.why_skipped for s in schedule.sheets
+                            if s.why_skipped))
+    if not apply:
+        return {"applied": False, **schedule.as_dict()}
+
+    saved = []
+    for sheet in schedule.sheets:
+        if not sheet.readable:
+            continue
+        try:
+            advice = era.import_advice(
+                db, funder_id=funder_id,
+                remittance_number=f"{file.filename}:{sheet.name}",
+                payment_date=None, currency_code=sheet.currency or "USD",
+                lines=sheet.lines, source="upload",
+                notes=f"Read from {file.filename}, sheet {sheet.name}")
+        except era.RemittanceError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        saved.append({"sheet": sheet.name, "remittance_id": advice.id,
+                      "lines": len(sheet.lines),
+                      "matched": sum(1 for l in advice.lines if l.claim_id)})
+    return {"applied": True, "imported": saved,
+            "lines": sum(s["lines"] for s in saved),
+            "matched": sum(s["matched"] for s in saved)}
+
+
 @router.get("/assessment")
 def assessment(days: int = 270, scheme_id: int | None = None,
                db: Session = Depends(get_db)):
@@ -610,6 +664,33 @@ def query_sheet(days: int = 270, scheme_id: int | None = None,
         headers={"Content-Disposition":
                  f'attachment; filename="unpaid-scripts-{stamp}.xlsx"'},
     )
+
+
+@router.post("/sweep")
+def sweep(days: int = Body(365, embed=True),
+          apply: bool = Body(False, embed=True),
+          db: Session = Depends(get_db),
+          user: User = Depends(get_current_user)):
+    """Run the matching strategies over payments that are already sitting there.
+
+    The strategies run on IMPORT, so a line that arrived before a strategy
+    existed never gets a second look: adding one improves every future advice
+    and nothing already on the books.
+
+    PREVIEWS BY DEFAULT, and that is not a courtesy. Attaching a payment
+    changes a claim's settled figure, takes it off the chase list and puts
+    money on a patient's record. Doing that to three thousand rows on the
+    strength of a rule nobody has read the output of is how a reconciliation
+    becomes unrecoverable.
+    """
+    out = claim_matching.sweep(db, days=days, apply=apply)
+    if apply:
+        db.add(AuditLog(user_id=user.id, action="claim.sweep",
+                        entity_type="remittance_line", entity_id=0,
+                        detail=f"{out.get('matched', 0)} line(s) matched, "
+                               f"{out['amount']:.2f}"))
+        db.commit()
+    return out
 
 
 @router.get("/matched")
