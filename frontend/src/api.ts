@@ -636,7 +636,11 @@ export const api = {
    *  return bytes, and the filename is read back off the response rather than
    *  guessed at.
    */
-  blob: async (path: string): Promise<{ body: Blob; filename: string }> => {
+  /** Fetch a file. `onProgress` is called with the bytes received and the
+   *  share of the whole, or null where the server did not say how big it is. */
+  blob: async (path: string,
+               onProgress?: (bytes: number, share: number | null) => void,
+             ): Promise<{ body: Blob; filename: string }> => {
     const res = await fetch(BASE + path, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
@@ -676,10 +680,41 @@ export const api = {
     }
     const disposition = res.headers.get("Content-Disposition") || "";
     const match = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
-    return {
-      body: await res.blob(),
-      filename: match ? decodeURIComponent(match[1]) : "",
-    };
+    const filename = match ? decodeURIComponent(match[1]) : "";
+
+    // HOW FAR ALONG, WHERE THE SERVER SAYS HOW BIG IT IS.
+    //
+    // I said this was not possible and was wrong: every export here is built
+    // in memory and handed over whole, so FastAPI sets `Content-Length` on all
+    // of them — 27KB for the patients sheet, 203KB for the claims PDF. With a
+    // length the percentage is real, and reading the body in chunks is what
+    // makes it observable.
+    //
+    // Without a length — a streamed response, or a proxy that strips it —
+    // `onProgress` is called with the bytes so far and a null share, and the
+    // caller says "2.4 MB so far" rather than inventing a percentage. A bar
+    // moving at a rate unrelated to the work is worse than no bar.
+    const declared = Number(res.headers.get("Content-Length") || 0);
+    if (!onProgress || !res.body) {
+      return { body: await res.blob(), filename };
+    }
+
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let had = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        chunks.push(value);
+        had += value.length;
+        onProgress(had, declared > 0 ? had / declared : null);
+      }
+    }
+    // The type matters: a Blob built without it downloads as a file Windows
+    // cannot open by double-clicking, whatever the extension says.
+    const type = res.headers.get("Content-Type") || "application/octet-stream";
+    return { body: new Blob(chunks as BlobPart[], { type }), filename };
   },
 };
 

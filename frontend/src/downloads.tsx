@@ -29,8 +29,8 @@
  *  rate unrelated to the work is worse than no bar: it sets an expectation the
  *  product then misses.
  */
-import { createContext, ReactNode, useCallback, useContext, useRef,
-         useState } from "react";
+import { createContext, CSSProperties, ReactNode, useCallback, useContext,
+         useRef, useState } from "react";
 import { CheckCircle, DownloadSimple, Warning, X } from "@phosphor-icons/react";
 
 import { api, errorText } from "./api";
@@ -42,6 +42,11 @@ interface Job {
   /** What is being fetched, in the words of whoever asked for it. */
   what: string;
   state: State;
+  /** How far along, 0 to 1, or null where the server did not say how big it
+   *  is. Null is shown as the bytes received rather than as a guess. */
+  share: number | null;
+  /** Bytes received so far, which is what is shown when `share` is null. */
+  bytes: number;
   /** The file's name once the server has said what it is. */
   filename?: string;
   said?: string;
@@ -81,10 +86,13 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
   const fetchFile = useCallback(async (path: string, what: string,
                                        fallback?: string) => {
     const id = ++seq.current;
-    setJobs((all) => [...all, { id, what, state: "working",
-                                startedAt: Date.now() }]);
+    setJobs((all) => [...all, { id, what, state: "working", share: null,
+                                bytes: 0, startedAt: Date.now() }]);
     try {
-      const file = await api.blob(path);
+      const file = await api.blob(path, (bytes, share) => {
+        setJobs((all) => all.map((j) =>
+          j.id === id ? { ...j, bytes, share } : j));
+      });
       const url = URL.createObjectURL(file.body);
       const link = document.createElement("a");
       link.href = url;
@@ -103,7 +111,8 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
 
       setJobs((all) => all.map((j) => j.id === id
-        ? { ...j, state: "arrived" as State, filename: link.download } : j));
+        ? { ...j, state: "arrived" as State, share: 1,
+            filename: link.download } : j));
       setTimeout(() => forget(id), SETTLE_MS);
       return true;
     } catch (e) {
@@ -123,9 +132,14 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
             <div key={job.id} className={`dl-job is-${job.state}`}>
               <span className="dl-mark">
                 {job.state === "working" && (
-                  // The same tracing line the buttons carry, so the notice and
-                  // the button that caused it are plainly the same event.
-                  <span className="dl-spin" />
+                  // THE SHARE, DRAWN AS THE MARK ITSELF where the server said
+                  // how big the file is — which here it always does. Where it
+                  // did not, the same mark turns without claiming a position
+                  // it does not know.
+                  job.share === null
+                    ? <span className="dl-spin" />
+                    : <span className="dl-ring"
+                            style={{ "--share": job.share } as CSSProperties} />
                 )}
                 {job.state === "arrived" && (
                   <CheckCircle size={16} weight="fill" />
@@ -135,7 +149,14 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
               <span className="dl-said">
                 <b>{job.what}</b>
                 <span className="muted">
-                  {job.state === "working" && "Building it on the server"}
+                  {job.state === "working" && (
+                    job.share !== null
+                      ? `${Math.round(job.share * 100)}% of `
+                        + `${(job.bytes / Math.max(job.share, 0.0001) / 1024)
+                            .toFixed(0)} KB`
+                      : job.bytes
+                        ? `${(job.bytes / 1024).toFixed(0)} KB so far`
+                        : "Building it on the server")}
                   {job.state === "arrived" && (job.filename
                     ? `Saved as ${job.filename}`
                     : "Saved to your downloads")}

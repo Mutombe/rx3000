@@ -16026,3 +16026,22 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
   .dl-spin { animation-duration: 2s; }
   .dl-job { animation: none; }
 }
+
+/* HOW FAR ALONG, DRAWN AS THE MARK ITSELF.
+   A ring that fills as the file arrives, rather than a bar beside a spinner:
+   it sits where the spinner was, so a notice that knows its share and one that
+   does not are the same shape and the same size, and the list does not jump
+   as one of them learns. `--share` is 0 to 1, set inline from the job. */
+.dl-ring {
+  display: block;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: conic-gradient(
+    var(--accent) calc(var(--share, 0) * 360deg),
+    var(--line-strong) 0);
+  /* The hole, so it reads as a ring rather than a pie. */
+  mask: radial-gradient(circle, transparent 54%, #000 56%);
+  -webkit-mask: radial-gradient(circle, transparent 54%, #000 56%);
+  transition: background var(--m) linear;
+}
