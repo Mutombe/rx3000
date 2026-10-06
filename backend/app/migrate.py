@@ -344,6 +344,18 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         "active": "BOOLEAN DEFAULT 1",
     },
     "claims": {
+        # THE CURRENCY THE AMOUNTS ARE IN.
+        #
+        # `amount_claimed` and `amount_approved` were bare numbers and the
+        # currency was read off the sale behind the claim. That join works for
+        # one claim and is a step somebody forgets the moment claims are
+        # summed — and the short-payments screen did forget, reporting USD 15
+        # short and ZWG 2,000 short as 2,015, printed as "US$2,015.00".
+        #
+        # Empty rather than "USD": a claim whose currency nobody has
+        # established should say so rather than assert the common case.
+        # `_claims_know_their_currency` fills it from the sale.
+        "currency_code": "VARCHAR(5) DEFAULT ''",
         # When a claim was last put back to the scheme and asked about,
         # so a claim nobody has chased can be told from one chased three
         # times and still unpaid.    
@@ -2037,6 +2049,7 @@ def run_migrations(engine: Engine) -> int:
         applied += _untangle_account_codes(conn, inspector, existing_tables)
         applied += _per_tenant_numbers(conn, inspector, existing_tables)
         applied += _sale_lines_follow_their_sale(conn, existing_tables)
+        applied += _claims_know_their_currency(conn, existing_tables)
         applied += _nobody_works_at_another_pharmacy(conn, existing_tables)
         applied += _entries_follow_their_sale(conn, existing_tables)
         applied += _settings_belong_to_a_pharmacy(conn, inspector, existing_tables)
@@ -2161,3 +2174,45 @@ def _say_if_sqlite_holds_an_estate(engine: Engine) -> None:
             "other. It does not happen on Postgres. Run "
             "tools/estate_wide_numbers.py, use one file per pharmacy, or run "
             "against Postgres.", shops, len(stuck), ", ".join(stuck))
+
+
+def _claims_know_their_currency(conn, existing_tables: set[str]) -> int:
+    """Fill a claim's currency from the sale it was raised against.
+
+    ADVISORY, NOT FATAL. A claim with no currency is readable — every screen
+    that shows one claim gets the currency from the sale behind it, as they all
+    did before this column existed. What the column fixes is SUMMING claims,
+    where forgetting that join silently adds USD to ZWG. So a backfill that
+    cannot run leaves the product exactly where it was rather than refusing to
+    start.
+
+    Written as one UPDATE against the sale rather than a loop: a pharmacy with
+    four hundred thousand claims is a four hundred thousand round trip
+    migration otherwise, run while the till is waiting to open.
+    """
+    if "claims" not in existing_tables or "sales" not in existing_tables:
+        return 0
+    try:
+        done = conn.execute(text(
+            "UPDATE claims SET currency_code = ("
+            "  SELECT UPPER(s.currency_code) FROM sales s"
+            "  WHERE s.id = claims.sale_id AND s.currency_code IS NOT NULL"
+            "    AND s.currency_code <> ''"
+            ") "
+            "WHERE (claims.currency_code IS NULL OR claims.currency_code = '')"
+            "  AND claims.sale_id IS NOT NULL"
+            "  AND EXISTS ("
+            "    SELECT 1 FROM sales s WHERE s.id = claims.sale_id"
+            "      AND s.currency_code IS NOT NULL AND s.currency_code <> ''"
+            "  )"
+        )).rowcount or 0
+        if done:
+            log.info("Filled the currency on %d claim(s) from their sale", done)
+        return 1 if done else 0
+    except Exception as exc:                                   # noqa: BLE001
+        log.warning(
+            "Could not fill claim currencies from their sales (%s). Claims "
+            "still read their currency from the sale behind them, as they "
+            "always have; what is missing is the ability to add two claims up "
+            "without that join.", exc)
+        return 0

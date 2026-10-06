@@ -121,7 +121,14 @@ def overview(db: Session, scheme_id: int, *, days: int = 270) -> dict | None:
         "books": books,
         "findings": findings,
         "short_payments": short["total"],
+        # WITH THE CURRENCY IT IS IN. This was the plain sum of every shortfall
+        # whatever currency it was in, and the page printed it with the biggest
+        # book's symbol in front — so USD 15 short and ZWG 2,000 short read as
+        # "US$2,015.00", a figure that is neither currency and matches nothing
+        # anybody can count.
         "short_value": short["lost"],
+        "short_currency": short.get("lost_currency", ""),
+        "short_by_currency": short.get("by_currency", {}),
         # The middle wait rather than the mean: one claim settled after four
         # hundred days drags an average into uselessness, and the question is
         # "how long do they usually take".

@@ -1,0 +1,184 @@
+"""What happened to a claim, in order, with who says so beside each.
+
+WHY THIS EXISTS AND THE STATUS COLUMN DOES NOT COVER IT
+
+`Claim.status` is where the claim stands now, and `submitted_at`,
+`queried_at`, `deferred_at` and `settled_at` are the last of each kind. For the
+ordinary life of a claim that is the right shape and this adds nothing.
+
+It fails on the question a funder actually asks. "We submitted on the 24th, you
+rejected it on the 26th, we corrected the member number and resubmitted on the
+27th" is three events and one `submitted_at` — which by then reads the 27th,
+the date that loses the argument. The pharmacy met the deadline and has thrown
+away its own proof of it.
+
+WHAT IS RECORDED AND WHAT IS NOT
+
+Things that happened TO the claim from outside: it was sent, something
+answered, money arrived, somebody chased it. Not field edits — the audit trail
+already holds those, and copying them here would bury the four events that
+matter under four hundred that do not.
+
+NOTHING HERE MAY BREAK A DISPENSING
+
+A trail that can refuse a claim is a trail that gets switched off, and then
+there is no trail. Every write swallows its own failure and says so in the log,
+which is the same bargain `audit.note` makes.
+"""
+from __future__ import annotations
+
+import logging
+from datetime import datetime
+
+from sqlalchemy.orm import Session
+
+from ..models import Claim, ClaimEvent
+
+log = logging.getLogger("rx5000.claims")
+
+#: What happened, and what each one means in a sentence. The vocabulary is
+#: closed so that two screens cannot invent two words for one event.
+EVENTS = {
+    "created": "The claim was raised",
+    "submitted": "The claim was sent to the funder",
+    "acknowledged": "The funder confirmed receiving it",
+    "adjudicated": "The funder assessed it",
+    "queried": "The pharmacy asked the funder about it",
+    "paid": "Money arrived against it",
+    "short_paid": "Money arrived, less than was claimed",
+    "rejected": "The funder refused it",
+    "reversed": "The claim was reversed",
+    "reconciled": "The payment was matched to this claim",
+}
+
+#: Who says so. The weight of an event depends on it: "the funder received
+#: this" is worth something when the switch said so and nothing when somebody
+#: typed it, and a dispute turns on that distinction.
+SOURCES = ("us", "switch", "advice", "person")
+
+
+def record(db: Session, claim_id: int, what: str, *,
+           at: datetime | None = None, source: str = "us",
+           reference: str = "", amount: float = 0.0, currency: str = "",
+           said: str = "", by: str = "") -> ClaimEvent | None:
+    """Write one event. Never raises, never breaks what it is recording."""
+    if what not in EVENTS:
+        log.warning("Unknown claim event %r, not recorded", what)
+        return None
+    try:
+        row = ClaimEvent(
+            claim_id=claim_id, what=what,
+            # WHEN IT HAPPENED, NOT WHEN IT WAS TYPED. A remittance imported
+            # in March for a payment made in January is a January event, and
+            # recording it as March is how a pharmacy proves the wrong thing
+            # about its own ageing.
+            at=at or datetime.utcnow(),
+            source=source if source in SOURCES else "us",
+            reference=(reference or "")[:60],
+            amount=round(float(amount or 0.0), 2),
+            currency_code=(currency or "").upper()[:5],
+            said=(said or EVENTS[what])[:500],
+            by_user=(by or "")[:50])
+        db.add(row)
+        db.flush()
+        return row
+    except Exception as exc:                                   # noqa: BLE001
+        log.warning("Claim event %r for claim %s not recorded: %s",
+                    what, claim_id, exc)
+        return None
+
+
+#: The order these things happen in the world, for when two share a moment.
+#:
+#: A claim raised and submitted in the same breath can carry a `submitted_at`
+#: marginally BEFORE its `created_at` — the engine sets one and the database
+#: defaults the other, nine milliseconds apart on real data. Sorted by the
+#: clock alone that reads "submitted, then created", which is not what anybody
+#: needs to see on a page about what happened. A claim is created before it is
+#: submitted; that is a fact about the world, not about which assignment ran
+#: first.
+LIFECYCLE = {"created": 0, "submitted": 1, "acknowledged": 2, "adjudicated": 3,
+             "queried": 4, "rejected": 5, "short_paid": 5, "paid": 5,
+             "reversed": 6, "reconciled": 7}
+
+#: How close two events have to be before the clock stops deciding between
+#: them. A second: anything further apart really did happen in that order.
+SAME_BREATH = 1.0
+
+
+def trail(db: Session, claim_id: int) -> list[dict]:
+    """Everything that happened to one claim, oldest first.
+
+    Oldest first, which is the opposite of most lists here: this is read as a
+    story, and a story told backwards is one somebody has to reassemble before
+    they can answer the question they opened it with.
+    """
+    rows = (db.query(ClaimEvent)
+            .filter(ClaimEvent.claim_id == claim_id)
+            .order_by(ClaimEvent.at.asc(), ClaimEvent.id.asc())
+            .all())
+
+    # Sorted by the clock to the second, then by the order things happen in.
+    # Rounding to the second rather than comparing neighbours, so the order is
+    # the same however the list is sliced.
+    rows.sort(key=lambda r: (
+        int(r.at.timestamp() // SAME_BREATH) if r.at else 0,
+        LIFECYCLE.get(r.what, 9),
+        r.id))
+    return [{
+        "id": r.id,
+        "what": r.what,
+        "means": EVENTS.get(r.what, r.what),
+        "at": r.at.isoformat() if r.at else None,
+        "source": r.source,
+        "by": (f"the switch" if r.source == "switch"
+               else "the funder's advice" if r.source == "advice"
+               else r.by_user or "the pharmacy"),
+        "reference": r.reference or "",
+        "amount": r.amount,
+        "currency": r.currency_code or "",
+        "said": r.said or "",
+    } for r in rows]
+
+
+def first_submitted(db: Session, claim_id: int) -> datetime | None:
+    """When this claim was FIRST sent, whatever has happened since.
+
+    The whole reason the trail exists. `Claim.submitted_at` holds the last
+    submission, so a claim corrected and resent reads as having been sent on
+    the day it was corrected — which is the date that loses a deadline
+    argument the pharmacy should win.
+    """
+    row = (db.query(ClaimEvent)
+           .filter(ClaimEvent.claim_id == claim_id)
+           .filter(ClaimEvent.what == "submitted")
+           .order_by(ClaimEvent.at.asc()).first())
+    return row.at if row is not None else None
+
+
+def catch_up(db: Session, claim: Claim) -> int:
+    """Write the events a claim's own columns already imply.
+
+    Claims raised before this trail existed carry their dates in columns and
+    nothing in here, so a screen reading the trail would show a long-settled
+    claim as though nothing had ever happened to it. The columns hold the last
+    of each kind, so this recovers an outline rather than the full story — and
+    an outline marked as reconstructed is worth more than a blank.
+    """
+    made = 0
+    have = {(e.what, e.at) for e in
+            db.query(ClaimEvent).filter(ClaimEvent.claim_id == claim.id).all()}
+
+    known = [("created", claim.created_at),
+             ("submitted", getattr(claim, "submitted_at", None)),
+             ("queried", getattr(claim, "queried_at", None)),
+             ("paid", getattr(claim, "settled_at", None))]
+    for what, when in known:
+        if when is None or (what, when) in have:
+            continue
+        if record(db, claim.id, what, at=when, source="us",
+                  currency=getattr(claim, "currency_code", "") or "",
+                  said=f"{EVENTS[what]}. Reconstructed from the claim's own "
+                       f"dates, which hold only the last of each kind."):
+            made += 1
+    return made

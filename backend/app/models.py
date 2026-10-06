@@ -1353,6 +1353,18 @@ class Claim(Base, TenantMixin):
     amount_claimed = Column(Float, default=0.0)
     amount_approved = Column(Float, default=0.0)
     patient_liable = Column(Float, default=0.0)
+    #: The currency those amounts are in.
+    #:
+    #: Carried on the claim rather than read off the sale behind it. That join
+    #: works for one claim and is a step somebody forgets the moment claims are
+    #: summed — and the short-payments screen did forget, reporting USD 15 short
+    #: and ZWG 2,000 short as 2,015, printed as "US$2,015.00". A figure that is
+    #: neither currency, under the name of whichever sorted first.
+    #:
+    #: Empty means nobody has established it, rather than defaulting to USD and
+    #: asserting the common case. The migration fills it from the sale, which is
+    #: where it has always really lived.
+    currency_code = Column(String(5), default="")
     # submitted | approved | partial | rejected | reversed | deferred
     #
     # `deferred` is the one that earns its keep. The switch is down, or the
@@ -4966,3 +4978,69 @@ class PriceRule(Base, TenantMixin):
 
     created_at = Column(DateTime, default=datetime.utcnow)
     created_by = Column(String(50), default="")
+
+
+class ClaimEvent(Base, TenantMixin):
+    """One thing that happened to a claim, and when, and who says so.
+
+    WHY A TRAIL AND NOT MORE COLUMNS
+
+    `Claim` already carries `created_at`, `submitted_at`, `queried_at`,
+    `deferred_at` and `settled_at`, and for the ordinary life of a claim those
+    are enough. They hold the LAST of each, which is where they fail.
+
+    A funder disputing a submission deadline is the case that breaks them:
+    "we submitted on the 24th, you rejected it on the 26th, we corrected the
+    member number and resubmitted on the 27th" is three events and one
+    `submitted_at`, which by then says the 27th — the date that loses the
+    argument. The pharmacy was inside the deadline and cannot show it.
+
+    So the columns stay, because every screen reads them and they are the fast
+    path, and this is the record underneath that can answer a question nobody
+    anticipated. One row per thing that happened, appended, never updated.
+
+    WHAT COUNTS AS AN EVENT
+
+    Something that happened TO the claim, outside the pharmacy's own head: it
+    was sent, something answered, money arrived, somebody asked about it. Not
+    every field edit — that is what the audit trail is for, and duplicating it
+    here would bury the four events that matter in four hundred that do not.
+    """
+    __tablename__ = "claim_events"
+    id = Column(Integer, primary_key=True)
+    claim_id = Column(Integer, ForeignKey("claims.id"), nullable=False,
+                      index=True)
+
+    #: created | submitted | acknowledged | adjudicated | queried | paid
+    #: | short_paid | rejected | reversed | reconciled
+    #:
+    #: Deliberately more granular than `Claim.status`, which is the claim's
+    #: current standing and has to stay small enough to filter on. These are
+    #: the things that happen; the status is where they leave it.
+    what = Column(String(20), nullable=False, index=True)
+
+    #: When it happened, which is NOT when it was recorded. A remittance
+    #: imported in March for a payment made in January is a January event, and
+    #: recording it as March is how a pharmacy proves the wrong thing about
+    #: its own ageing.
+    at = Column(DateTime, nullable=False, index=True)
+    recorded_at = Column(DateTime, default=datetime.utcnow)
+
+    #: Who says so: us | switch | advice | person.
+    #:
+    #: The weight of an event depends on it. "The funder received this" is
+    #: worth something when the switch said so and nothing when a dispenser
+    #: typed it, and a dispute turns on exactly that distinction.
+    source = Column(String(10), default="us")
+
+    #: Their reference for it, where there is one — the switch's transaction
+    #: id, the advice's number. This is what a funder asks for.
+    reference = Column(String(60), default="")
+
+    #: The money the event moved, where it moved any.
+    amount = Column(Float, default=0.0)
+    currency_code = Column(String(5), default="")
+
+    #: What happened, in a sentence somebody can read in a dispute.
+    said = Column(Text, default="")
+    by_user = Column(String(50), default="")

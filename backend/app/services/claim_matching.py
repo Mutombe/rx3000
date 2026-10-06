@@ -33,12 +33,12 @@ agrees to the cent, the date is two days apart — and the person reads that.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from . import claim_recovery
+from . import claim_recovery, claim_trail
 from ..models import (Claim, MedicalAid, Patient, Remittance, RemittanceLine,
                       Sale)
 
@@ -331,6 +331,30 @@ def attach(db: Session, line: RemittanceLine, claim: Claim, *,
     line.status = _status_for(claimed, paid)
     db.flush()
     _resettle(db, claim)
+
+    # THE EVENT, NOT JUST THE RESULT. `_resettle` leaves the claim's status
+    # and settled_at where the money puts them, which is what every screen
+    # reads. This records that it happened, when the funder says it happened,
+    # and on whose say-so — so a claim settled twice, or settled from an
+    # advice imported two months late, can still be told apart afterwards.
+    remittance = (db.get(Remittance, line.remittance_id)
+                  if line.remittance_id else None)
+    when = getattr(remittance, "payment_date", None)
+    claim_trail.record(
+        db, claim.id,
+        "paid" if paid >= claimed - TOLERANCE else
+        "rejected" if paid <= 0 else "short_paid",
+        at=datetime.combine(when, datetime.min.time()) if when else None,
+        source="advice",
+        reference=getattr(remittance, "remittance_number", "") or "",
+        amount=paid,
+        currency=(getattr(remittance, "currency_code", "") or "").upper(),
+        said=(f"{paid:,.2f} of {claimed:,.2f} arrived"
+              + (f" on advice {remittance.remittance_number}"
+                 if remittance is not None and remittance.remittance_number
+                 else "")))
+    claim_trail.record(db, claim.id, "reconciled", source="us",
+                       said="The payment was matched to this claim.")
     return line
 
 

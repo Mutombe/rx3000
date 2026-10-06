@@ -9,6 +9,28 @@ import { useEffect, useState } from "react";
 import { api, errorText, fmtDateTime, money } from "../api";
 import { EntityLink } from "../components/Filters";
 import RecordPage, { Panel } from "../components/RecordPage";
+
+/** One thing that happened to a claim. */
+interface Event {
+  id: number;
+  what: string;
+  /** What it means, in a sentence, from the server — so two screens cannot
+   *  invent two words for one event. */
+  means: string;
+  at: string;
+  by: string;
+  reference: string;
+  amount: number;
+  currency: string;
+  said: string;
+}
+
+interface Trail {
+  events: Event[];
+  /** When it FIRST went to the funder, which `submitted_at` cannot say. */
+  first_submitted: string | null;
+  says: string;
+}
 import { Figure, GhostRows } from "../components/Skeleton";
 import { useParams } from "react-router-dom";
 import Person from "../components/Person";
@@ -41,12 +63,20 @@ export default function ClaimDetail() {
   const { id } = useParams();
   const [d, setD] = useState<Data | null>(null);
   const [error, setError] = useState("");
+  /** What has happened to this claim, in order. Fetched beside the claim
+   *  rather than inside it: the claim is what the page is, and a trail that
+   *  fails to load should cost the reader the trail, not the claim. */
+  const [trail, setTrail] = useState<Trail | null>(null);
 
   useEffect(() => {
     setD(null);
+    setTrail(null);
     api.get<Data>(`/api/claims/${id}`)
       .then(setD)
       .catch((e) => setError(errorText(e, "That claim could not be opened.")));
+    api.get<Trail>(`/api/claiming/claims/${id}/trail`)
+      .then(setTrail)
+      .catch(() => { /* the claim is the page; the trail sits beside it */ });
   }, [id]);
 
   return (
@@ -206,6 +236,63 @@ export default function ClaimDetail() {
             </tbody>
           )}
         </table>
+      </Panel>
+
+      {/* WHAT HAPPENED TO IT, IN ORDER.
+          The dates on the claim itself hold the LAST of each kind, which is
+          where they fail: a claim corrected and resent reads as sent on the
+          day it was corrected — the date that loses a deadline argument the
+          pharmacy should win. This is the record underneath that can still
+          say when it first went. */}
+      <Panel title="What has happened to it" count={trail?.events.length}
+             empty="Nothing has been recorded against this claim yet."
+             aside={trail?.first_submitted && (
+               <span className="muted">
+                 First sent{" "}
+                 {new Date(trail.first_submitted).toLocaleDateString("en-ZW",
+                   { day: "numeric", month: "short", year: "numeric" })}
+               </span>
+             )}>
+        {trail && trail.events.length > 0 && (
+          <table className="dt">
+            <thead>
+              <tr>
+                <Th>When</Th>
+                <Th>What</Th>
+                <Th>Who says so</Th>
+                <Th>Reference</Th>
+                <Th className="num">Amount</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {trail.events.map((ev) => (
+                <tr key={ev.id}>
+                  <td className="nowrap">
+                    {new Date(ev.at).toLocaleDateString("en-ZW",
+                      { day: "numeric", month: "short", year: "numeric" })}
+                  </td>
+                  <td>
+                    <b>{ev.means}</b>
+                    {ev.said && ev.said !== ev.means && (
+                      <div className="muted small">
+                        <span className="clip-2">{ev.said}</span>
+                      </div>
+                    )}
+                  </td>
+                  <td>{ev.by}</td>
+                  <td className="mono">
+                    {ev.reference || <span className="muted">none given</span>}
+                  </td>
+                  <td className="num">
+                    {ev.amount
+                      ? `${ev.currency || ""} ${ev.amount.toFixed(2)}`.trim()
+                      : <span className="muted">no money moved</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </Panel>
     </RecordPage>
   );

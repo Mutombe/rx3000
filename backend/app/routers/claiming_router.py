@@ -15,7 +15,8 @@ from ..services import (advice_excel, advice_pdf, claim_assessment,
                         scheme_page,
                         claim_matching,
                         claim_recon_sheet,
-                        claim_recovery, claim_rules)
+                        claim_recovery, claim_rules,
+                        claim_trail)
 from ..auth import get_current_user, require_role
 from .. import auth
 from ..database import get_db
@@ -1198,3 +1199,39 @@ def why_unmatched(days: int = 365, db: Session = Depends(get_db)):
     worth knowing in one line rather than three thousand clicks.
     """
     return claim_matching.why_the_queue_is_stuck(db, days=days)
+
+
+@router.get("/claims/{claim_id}/trail")
+def claim_trail_for(claim_id: int, db: Session = Depends(get_db)):
+    """Everything that happened to one claim, in order, with who says so.
+
+    The question this answers that the claim's own dates cannot: a funder
+    disputing a submission deadline. `submitted_at` holds the LAST submission,
+    so a claim corrected and resent reads as sent on the day it was corrected —
+    the date that loses an argument the pharmacy should win.
+    """
+    claim = db.get(Claim, claim_id)
+    if claim is None:
+        raise HTTPException(404, "There is no claim with that number.")
+
+    # A claim raised before the trail existed has its dates in columns and
+    # nothing in here, so the screen would show a long-settled claim as though
+    # nothing had ever happened to it. Reconstructed on first reading, and
+    # marked as reconstructed.
+    if claim_trail.catch_up(db, claim):
+        db.commit()
+
+    events = claim_trail.trail(db, claim_id)
+    first = claim_trail.first_submitted(db, claim_id)
+    return {
+        "claim_id": claim.id,
+        "claim_number": claim.claim_number,
+        "events": events,
+        "first_submitted": first.isoformat() if first else None,
+        "says": (f"{len(events)} thing(s) have happened to this claim."
+                 + (f" It first went to the funder on "
+                    f"{first.strftime('%d %b %Y')}."
+                    if first else " It has not been sent yet.")
+                 if events else
+                 "Nothing has been recorded against this claim yet."),
+    }

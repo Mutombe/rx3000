@@ -164,9 +164,22 @@ def books(db: Session, *, days: int = 270,
     """
     since, until = _window(days)
 
+    # THE CLAIM'S OWN CURRENCY, FALLING BACK TO THE SALE'S.
+    #
+    # The claim carries it now, which is what stops a screen adding USD to ZWG
+    # by forgetting the join. The fallback is not dead weight: claims raised
+    # before the column existed hold an empty string until the backfill reaches
+    # them, and on a live estate that is a window of minutes during which the
+    # recovery screen must still be right.
+    currency = func.upper(
+        func.coalesce(
+            func.nullif(Claim.currency_code, ""),
+            func.nullif(Sale.currency_code, ""),
+        ))
+
     rows = (
         db.query(
-            Sale.currency_code.label("currency"),
+            currency.label("currency"),
             Claim.medical_aid_id.label("scheme_id"),
             MedicalAid.name.label("scheme"),
             func.count(Claim.id).label("scripts"),
@@ -176,7 +189,7 @@ def books(db: Session, *, days: int = 270,
         .join(MedicalAid, Claim.medical_aid_id == MedicalAid.id)
         .filter(Claim.created_at >= datetime.combine(since, datetime.min.time()))
         .filter(~Claim.status.in_(ANSWERED))
-        .group_by(Sale.currency_code, Claim.medical_aid_id, MedicalAid.name)
+        .group_by(currency, Claim.medical_aid_id, MedicalAid.name)
     )
     if branch_id is not None:
         rows = rows.filter(Sale.branch_id == branch_id)

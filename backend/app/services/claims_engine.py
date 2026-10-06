@@ -9,6 +9,7 @@ from datetime import datetime
 from sqlalchemy.orm import Session
 
 from ..models import Claim, Patient, Sale
+from . import claim_trail
 
 
 def _next_claim_number(db: Session) -> str:
@@ -74,6 +75,11 @@ def defer_claim(db: Session, sale: Sale, patient: Patient, reason: str) -> Claim
         amount_claimed=sale.total,
         amount_approved=0.0,
         patient_liable=sale.total,
+        # THE CURRENCY TRAVELS WITH THE AMOUNT. Taken from the sale here, at
+        # the one moment it is certainly known, so no screen that adds claims
+        # up has to remember the join — and the short-payments screen did
+        # forget, reporting USD 15 and ZWG 2,000 as 2,015.
+        currency_code=(sale.currency_code or "").upper(),
         status="deferred",
         deferred_reason=reason[:200],
         deferred_at=datetime.utcnow(),
@@ -258,11 +264,26 @@ def submit_claim(db: Session, sale: Sale, patient: Patient) -> Claim:
         patient_id=patient.id,
         medical_aid_id=patient.medical_aid_id,
         amount_claimed=sale.total,
+        currency_code=(sale.currency_code or "").upper(),
     )
     _adjudicate(claim, sale, patient)
     claim.submitted_at = datetime.utcnow()
     claim.submit_attempts = 1
     db.add(claim)
+    db.flush()
+
+    # THE TRAIL, FROM THE FIRST EVENT. `submitted_at` holds the LAST
+    # submission, so a claim corrected and resent reads as sent on the day it
+    # was corrected — the date that loses a deadline argument the pharmacy
+    # should win. The column stays, because every screen reads it; this is the
+    # record underneath that can still answer when it first went.
+    claim_trail.record(db, claim.id, "created", at=claim.created_at,
+                       currency=claim.currency_code,
+                       amount=claim.amount_claimed)
+    claim_trail.record(db, claim.id, "submitted", at=claim.submitted_at,
+                       currency=claim.currency_code,
+                       amount=claim.amount_claimed,
+                       said="Sent to the funder.")
     return claim
 
 

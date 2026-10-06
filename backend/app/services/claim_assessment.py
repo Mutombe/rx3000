@@ -164,10 +164,29 @@ def lines(db: Session, *, days: int = 270, scheme_id: int | None = None,
         out = [r for r in out if r["currency"].upper() == currency.upper()]
 
     out.sort(key=lambda r: (r["currency"], -r["short"]))
+
+    # `lost` CARRIES ITS CURRENCY OR IT IS A TRAP.
+    #
+    # Narrowed to one currency this is that currency's shortfall and obviously
+    # fine. Across all of them it was the sum of every shortfall in every
+    # currency — USD 15 and ZWG 2,000 reported as 2,015 — and whatever the
+    # screen in front of it did, any other reader of this answer got a figure
+    # that is neither currency with nothing saying so.
+    #
+    # So when more than one book exists and none has been chosen, `lost` is
+    # the LARGEST book's shortfall and `lost_currency` names it. One figure,
+    # one currency, true as read. `by_currency` holds the rest.
+    biggest = max(books.items(), key=lambda kv: kv[1]["lost"],
+                  default=(currency.upper(), {"lost": 0.0}))
+    lost = (round(sum(r["short"] for r in out), 2) if currency or len(books) < 2
+            else biggest[1]["lost"])
+    lost_currency = (currency.upper() if currency
+                     else next(iter(books), "") if len(books) < 2
+                     else biggest[0])
+
     return {"total": len(out), "shown": min(len(out), limit),
-            # Still here, and still the sum, for one currency only — which is
-            # the only reading of it that means anything.
-            "lost": round(sum(r["short"] for r in out), 2),
+            "lost": lost,
+            "lost_currency": lost_currency,
             "currency": currency.upper(),
             "currencies": claim_recovery.trading_currencies(books),
             "by_currency": books,

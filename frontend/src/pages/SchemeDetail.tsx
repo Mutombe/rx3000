@@ -69,6 +69,10 @@ interface Scheme {
   findings: Finding[];
   short_payments: number;
   short_value: number;
+  /** Which currency `short_value` is in. It used to be printed with the
+   *  biggest book's symbol whatever it was a sum of. */
+  short_currency: string;
+  short_by_currency: Record<string, { lines: number; lost: number }>;
   typical_wait_days: number | null;
   slowest_wait_days: number | null;
   payments_seen: number;
@@ -270,8 +274,17 @@ export default function SchemeDetail() {
           <p className="muted">
             {data.short_payments.toLocaleString()} lines paid under what was
             asked, holding back{" "}
-            {inCurrency(main?.currency ?? "USD", data.short_value)}. Each row is
-            one conversation rather than a stack of individual queries.
+            {/* THE CURRENCY THE SERVER NAMES, not the biggest book's symbol.
+                Printed with the latter, USD 15 short and ZWG 2,000 short read
+                as "US$2,015.00" — neither currency, matching nothing. */}
+            {Object.keys(data.short_by_currency || {}).length > 1
+              ? Object.entries(data.short_by_currency)
+                  .map(([code, book]) => inCurrency(code, book.lost))
+                  .join(" and ")
+              : inCurrency(data.short_currency || main?.currency || "USD",
+                           data.short_value)}
+            . Each row is one conversation rather than a stack of individual
+            queries.
           </p>
           <table className="dt">
             <thead>
