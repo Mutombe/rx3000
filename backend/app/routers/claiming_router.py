@@ -2,13 +2,14 @@ import logging
 from datetime import date, datetime
 from typing import Optional
 
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException, Response
 from pydantic import BaseModel
 from sqlalchemy import desc, func, or_
 from sqlalchemy.orm import Session, joinedload
 
 from .. import helpers, icd10, schemas
-from ..services import claim_matching, claim_recovery, claim_rules
+from ..services import (claim_matching, claim_recon_sheet,
+                        claim_recovery, claim_rules)
 from ..auth import get_current_user, require_role
 from .. import auth
 from ..database import get_db
@@ -471,6 +472,27 @@ def get_batch(batch_id: int, db: Session = Depends(get_db)):
         "found": len(lines),
         "claims": lines,
     }
+
+
+@router.get("/recon-sheet")
+def recon_sheet(days: int = 270, scheme_id: int | None = None,
+                db: Session = Depends(get_db)):
+    """The reconciliation workbook, in the shape this pharmacy already sends.
+
+    Two sheets — a per-currency summary and a line for every script — because
+    that is the file CareXpress already circulates to schemes and to its own
+    office, and a product that produces a better file in a different shape
+    asks everybody in that conversation to learn a new one.
+    """
+    body = claim_recon_sheet.workbook(db, days=days, scheme_id=scheme_id)
+    stamp = date.today().isoformat()
+    return Response(
+        content=body,
+        media_type="application/vnd.openxmlformats-officedocument."
+                   "spreadsheetml.sheet",
+        headers={"Content-Disposition":
+                 f'attachment; filename="claims-reconciliation-{stamp}.xlsx"'},
+    )
 
 
 @router.get("/unmatched")

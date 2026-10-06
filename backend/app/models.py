@@ -2465,6 +2465,23 @@ class RemittanceLine(Base, TenantMixin):
     variance = Column(Float, default=0.0)             # claimed - paid
     claim_id = Column(Integer, ForeignKey("claims.id"), nullable=True)
     gateway_transaction_id = Column(String(40), default="")
+    #: HOW this line was matched to its claim, not just that it was.
+    #:
+    #: The strategy that succeeded — our own claim number, the switch's
+    #: reference, the member and the amount, the patient and the date. It was
+    #: being written into `gateway_transaction_id`, a field that means the
+    #: switch's own transaction id, so a line matched on member and amount
+    #: carried the string "amount_and_member" where a reference belongs.
+    #:
+    #: It is worth its own column because a match is a claim about two records
+    #: describing one event, and some of those claims are much stronger than
+    #: others. Anybody auditing a month needs to know which were which.
+    #: Not indexed, deliberately. `ALTER TABLE ... ADD COLUMN` cannot create
+    #: one, so an indexed column here would exist on a fresh database and not
+    #: on a migrated one — the kind of divergence that is invisible until a
+    #: query is fast in testing and slow at the customer. There are five
+    #: distinct values; a scan is the right plan anyway.
+    matched_by = Column(String(40), default="")
     written_off = Column(Boolean, default=False)
     patient_billed = Column(Boolean, default=False)
     # Our note about how the shortfall was settled, kept apart from `reason`.

@@ -1,0 +1,219 @@
+"""The reconciliation workbook, in the shape this pharmacy already sends.
+
+WHY THIS SHAPE AND NOT ONE OF OUR OWN
+
+CareXpress already does this. A real workbook of theirs — two sheets, a
+per-currency summary and a line for every script — travels over WhatsApp to
+schemes and to their own office, and the conversation around it is how the
+month gets closed. A product that produces a BETTER file in a different shape
+asks everybody in that conversation to learn a new one; a product that
+produces the same file slots into a habit nobody has to change.
+
+So the sheets, the column names and the order are theirs:
+
+  Summary        Medical aid | Remittance received | Claims | Claimed |
+                 Paid | Outstanding | Recovery %
+                 ...restarted under a "Currency: USD" heading for each
+                 currency, and totalled per currency, never across.
+
+  Claims Detail  Script # | Rx date | Medical aid | Currency | Surname |
+                 Initials | Member No | Claimed | Paid | Outstanding | Status
+
+TWO THINGS THEIRS DOES THAT ARE WORTH COPYING EXACTLY
+
+"Remittance received" is Yes/No and is NOT the same question as "has anything
+been paid". Their own file shows a scheme with 91% recovered and "No" against
+it: money arrived without an advice to explain it. Conflating the two hides
+precisely the case somebody needs to chase an advice for.
+
+And `Status` carries HOW each line was matched — `matched_patient_name_date`
+in theirs. A match is a claim that two records describe one event, and some of
+those claims are far stronger than others; a month being audited needs to tell
+them apart.
+
+OUTSTANDING IS NOT CLAMPED HERE. A scheme can pay more than was claimed — a
+tariff uplift, a correction — and their file shows it as a negative
+outstanding. Clamping it at zero would quietly lose the overpayment, and an
+overpayment a pharmacy does not know about is one it has to return later.
+"""
+from __future__ import annotations
+
+import io
+from datetime import date, datetime, timedelta
+
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from ..models import (Claim, MedicalAid, Patient, Remittance, RemittanceLine,
+                      Sale)
+
+FALLBACK_CURRENCY = "USD"
+
+SUMMARY_HEADERS = ["Medical aid", "Remittance received", "Claims", "Claimed",
+                   "Paid", "Outstanding", "Recovery %"]
+DETAIL_HEADERS = ["Script #", "Rx date", "Medical aid", "Currency", "Surname",
+                  "Initials", "Member No", "Claimed", "Paid", "Outstanding",
+                  "Status"]
+
+
+def _initials(first_name: str | None) -> str:
+    """"Kudzai Tendai" -> "K T". What the funder's own file carries."""
+    return " ".join(w[0].upper() for w in (first_name or "").split() if w)
+
+
+def rows(db: Session, *, days: int = 270,
+         scheme_id: int | None = None) -> list[dict]:
+    """Every claim in the window, with what has actually been paid against it."""
+    since = date.today() - timedelta(days=max(1, days))
+
+    paid_by_claim = dict(
+        db.query(RemittanceLine.claim_id,
+                 func.coalesce(func.sum(RemittanceLine.amount_paid), 0.0))
+        .filter(RemittanceLine.claim_id.isnot(None))
+        .group_by(RemittanceLine.claim_id).all())
+    how_by_claim = dict(
+        db.query(RemittanceLine.claim_id, func.max(RemittanceLine.matched_by))
+        .filter(RemittanceLine.claim_id.isnot(None))
+        .group_by(RemittanceLine.claim_id).all())
+
+    q = (db.query(Claim, Sale, Patient, MedicalAid)
+         .join(Sale, Claim.sale_id == Sale.id)
+         .join(Patient, Claim.patient_id == Patient.id)
+         .join(MedicalAid, Claim.medical_aid_id == MedicalAid.id)
+         .filter(Claim.created_at >= datetime.combine(since, datetime.min.time()))
+         .filter(~Claim.status.in_(("reversed",))))
+    if scheme_id is not None:
+        q = q.filter(Claim.medical_aid_id == scheme_id)
+
+    out = []
+    for claim, sale, patient, scheme in q.order_by(Claim.created_at.desc()).all():
+        claimed = round(float(claim.amount_claimed or 0), 2)
+        paid = round(float(paid_by_claim.get(claim.id, 0.0)), 2)
+        out.append({
+            "script": sale.rx_number or sale.sale_number or f"#{sale.id}",
+            "date": claim.created_at.date() if claim.created_at else None,
+            "scheme": scheme.name,
+            "scheme_id": scheme.id,
+            "currency": (sale.currency_code or "").strip().upper() or FALLBACK_CURRENCY,
+            "surname": patient.last_name or "",
+            "initials": _initials(patient.first_name),
+            "member": (patient.medical_aid_number or "").strip(),
+            "claimed": claimed,
+            "paid": paid,
+            # NOT clamped. A scheme that overpays shows a negative, as it does
+            # in their own file, because an overpayment nobody knows about is
+            # one the pharmacy has to give back later.
+            "outstanding": round(claimed - paid, 2),
+            "status": how_by_claim.get(claim.id) or (
+                "paid" if paid > 0.004 else "unpaid"),
+        })
+    return out
+
+
+def _advice_arrived(db: Session, scheme: MedicalAid, since: date) -> bool:
+    """Whether an advice has come in for this scheme, which is not "has paid".
+
+    Their own workbook shows a scheme 91% recovered with "No" here: money
+    arrived and no advice explained it. That is the case worth chasing, and
+    conflating the two hides it.
+    """
+    return bool(
+        db.query(Remittance.id)
+        .filter(Remittance.payment_date >= since)
+        .filter(func.lower(func.trim(Remittance.funder_id))
+                == (scheme.scheme_code or "").strip().lower())
+        .first())
+
+
+def workbook(db: Session, *, days: int = 270,
+             scheme_id: int | None = None) -> bytes:
+    """The two sheets, in the order and the wording this pharmacy already uses."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+
+    detail = rows(db, days=days, scheme_id=scheme_id)
+    since = date.today() - timedelta(days=max(1, days))
+
+    book = Workbook()
+    summary = book.active
+    summary.title = "Summary"
+
+    bold = Font(bold=True)
+    head_font = Font(bold=True, color="FFFFFF")
+    head_fill = PatternFill("solid", fgColor="2F2F3A")
+
+    summary.cell(row=1, column=1, value="Claims Reconciliation").font = Font(
+        bold=True, size=14)
+    summary.cell(row=2, column=1,
+                 value=f"Generated {datetime.now():%Y-%m-%d %H:%M}").font = Font(
+        size=9, italic=True, color="777777")
+
+    at = 4
+    for currency in sorted({r["currency"] for r in detail}):
+        here = [r for r in detail if r["currency"] == currency]
+        summary.cell(row=at, column=1, value=f"Currency: {currency}").font = bold
+        at += 1
+        for i, header in enumerate(SUMMARY_HEADERS, start=1):
+            cell = summary.cell(row=at, column=i, value=header)
+            cell.font, cell.fill = head_font, head_fill
+            cell.alignment = Alignment(horizontal="center")
+        at += 1
+
+        by_scheme: dict[int, list[dict]] = {}
+        for r in here:
+            by_scheme.setdefault(r["scheme_id"], []).append(r)
+
+        for sid, lines in sorted(by_scheme.items(),
+                                 key=lambda kv: -sum(x["claimed"] for x in kv[1])):
+            scheme = db.get(MedicalAid, sid)
+            claimed = round(sum(x["claimed"] for x in lines), 2)
+            paid = round(sum(x["paid"] for x in lines), 2)
+            summary.cell(row=at, column=1, value=lines[0]["scheme"])
+            summary.cell(row=at, column=2,
+                         value="Yes" if scheme is not None
+                         and _advice_arrived(db, scheme, since) else "No")
+            summary.cell(row=at, column=3, value=len(lines))
+            summary.cell(row=at, column=4, value=claimed)
+            summary.cell(row=at, column=5, value=paid)
+            summary.cell(row=at, column=6, value=round(claimed - paid, 2))
+            summary.cell(row=at, column=7,
+                         value=round((paid / claimed) * 100, 2) if claimed else 0.0)
+            at += 1
+
+        claimed = round(sum(x["claimed"] for x in here), 2)
+        paid = round(sum(x["paid"] for x in here), 2)
+        total = summary.cell(row=at, column=1, value=f"All {currency} schemes")
+        total.font = bold
+        summary.cell(row=at, column=3, value=len(here)).font = bold
+        summary.cell(row=at, column=4, value=claimed).font = bold
+        summary.cell(row=at, column=5, value=paid).font = bold
+        summary.cell(row=at, column=6, value=round(claimed - paid, 2)).font = bold
+        summary.cell(row=at, column=7,
+                     value=round((paid / claimed) * 100, 2) if claimed else 0.0
+                     ).font = bold
+        at += 2
+
+    for i, width in enumerate([26, 20, 10, 14, 14, 14, 12], start=1):
+        summary.column_dimensions[chr(64 + i)].width = width
+
+    sheet = book.create_sheet("Claims Detail")
+    for i, header in enumerate(DETAIL_HEADERS, start=1):
+        cell = sheet.cell(row=1, column=i, value=header)
+        cell.font, cell.fill = head_font, head_fill
+    for r, row in enumerate(detail, start=2):
+        for i, key in enumerate(["script", "date", "scheme", "currency",
+                                 "surname", "initials", "member", "claimed",
+                                 "paid", "outstanding", "status"], start=1):
+            cell = sheet.cell(row=r, column=i, value=row[key])
+            if key == "date" and row[key] is not None:
+                cell.number_format = "yyyy-mm-dd"
+            if key in ("claimed", "paid", "outstanding"):
+                cell.number_format = "#,##0.00"
+    sheet.freeze_panes = "A2"
+    for i, width in enumerate([12, 12, 22, 10, 22, 10, 18, 12, 12, 14, 26],
+                              start=1):
+        sheet.column_dimensions[chr(64 + i)].width = width
+
+    buffer = io.BytesIO()
+    book.save(buffer)
+    return buffer.getvalue()

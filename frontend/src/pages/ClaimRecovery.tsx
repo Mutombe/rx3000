@@ -28,8 +28,9 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowRight, Coins, Warning } from "@phosphor-icons/react";
+import { ArrowRight, Coins, MicrosoftExcelLogo, Warning } from "@phosphor-icons/react";
 import { api, errorText } from "../api";
+import BusyButton from "../components/BusyButton";
 import { BarList } from "../components/charts";
 import ExportButton from "../components/ExportButton";
 import PageHead from "../components/PageHead";
@@ -123,6 +124,25 @@ export default function ClaimRecovery() {
   }, [days, branch, toast]);
   useEffect(load, [load]);
 
+  /** Download the reconciliation workbook for what is on screen. */
+  async function reconSheet() {
+    try {
+      const file = await api.blob(`/api/claiming/recon-sheet?days=${days}`);
+      const url = URL.createObjectURL(file.body);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = file.filename || "claims-reconciliation.xlsx";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      // Released on a delay: revoked at once, Safari cancels a download it
+      // has not started.
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch (e) {
+      toast.error(errorText(e, "The workbook could not be built."));
+    }
+  }
+
   /** Unmatched money in one currency, or nothing. */
   const loose = (currency: string) =>
     data?.unallocated.find((u) => u.currency === currency)?.amount ?? 0;
@@ -149,7 +169,19 @@ export default function ClaimRecovery() {
                     options={WINDOWS.map(([value, label]) => ({ value, label }))} />
           </>
         }
-        take={<ExportButton dataset="claims" label="Export" />} />
+        take={
+          <>
+            {/* THE FILE THIS PHARMACY ALREADY SENDS. Two sheets, a
+                per-currency summary and a line for every script, in the shape
+                that already travels to schemes and to the back office — so it
+                drops into a habit nobody has to change. */}
+            <BusyButton className="btn secondary" busyLabel="Building…"
+                        onClick={reconSheet}>
+              <MicrosoftExcelLogo size={14} weight="bold" /> Reconciliation
+            </BusyButton>
+            <ExportButton dataset="claims" label="Export" />
+          </>
+        } />
 
       {failed && (
         <div className="alert error">

@@ -231,6 +231,36 @@ def _match_line(db: Session, line: dict) -> tuple[Claim | None, str, str]:
         if len(near) == 1:
             return near[0], "amount_and_member", ""
 
+    # 4. The patient's surname and the day it was dispensed.
+    #
+    #    Added after reading a real reconciliation workbook, where this is the
+    #    strategy that settles more lines than any other — 373 of 728 on one
+    #    CIMAS run. It works because an advice that has lost our claim number
+    #    and mangled the membership number still carries WHO and WHEN, and a
+    #    pharmacy does not serve two people of the same surname on the same day
+    #    often enough for that to be ambiguous.
+    #
+    #    Where it IS ambiguous, it declines rather than guessing: two
+    #    candidates means a person has to look, and a wrong match here takes
+    #    money off the wrong patient's balance.
+    surname = (line.get("member_name") or "").strip()
+    served = line.get("service_date")
+    if surname and served:
+        served = _as_date(served)
+    if surname and served:
+        # The advice writes "MUDYANDARUVA S" or "MRS PRISILLA MUNYEZA"; the
+        # surname is whichever word of theirs we also hold.
+        words = {w.lower() for w in surname.replace(",", " ").split() if len(w) > 2}
+        same_day = (db.query(Claim)
+                    .join(Patient, Claim.patient_id == Patient.id)
+                    .filter(Claim.status.in_(("submitted", "approved", "partial")))
+                    .filter(func.date(Claim.created_at) == served)
+                    .limit(200).all())
+        hits = [c for c in same_day
+                if (db.get(Patient, c.patient_id).last_name or "").lower() in words]
+        if len(hits) == 1:
+            return hits[0], "patient_name_and_date", ""
+
     return None, "", ""
 
 
@@ -295,7 +325,10 @@ def import_advice(db: Session, *, funder_id: str, remittance_number: str,
             status=status,
             variance=round(claimed - paid, 2),
             claim_id=claim.id if claim else None,
-            gateway_transaction_id=txn_id or (rule if rule == "amount_and_member" else ""),
+            # The strategy goes in its own column. It used to be written into
+            # the gateway transaction id, which means the switch's reference.
+            matched_by=rule if claim is not None else "",
+            gateway_transaction_id=txn_id or "",
         ))
 
         # Settle the claim itself so the two records cannot drift apart.

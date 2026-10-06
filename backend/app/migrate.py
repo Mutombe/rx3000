@@ -316,7 +316,12 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         # patient covers the difference, so the line total is unchanged.
         "claim_override": "FLOAT",
     },
-    "remittance_lines": {"resolution_note": "VARCHAR(300) DEFAULT ''"},
+    "remittance_lines": {
+        "resolution_note": "VARCHAR(300) DEFAULT ''",
+        # How this line found its claim. It was being written into the gateway
+        # transaction id, which means the switch's own reference.
+        "matched_by": "VARCHAR(40) DEFAULT ''",
+    },
     "medical_aids": {
         # The claiming agreement: when a month's claims are due in, and when
         # the funder pays. A pharmacy plans its float around both.

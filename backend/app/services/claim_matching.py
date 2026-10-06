@@ -145,6 +145,21 @@ def candidates_for(db: Session, line: RemittanceLine, *,
                 "The amount agrees to the cent." if gap <= 0.004
                 else f"The amounts differ by {gap:.2f}."))
 
+        # THE PATIENT'S NAME, which is what a funder's advice carries when it
+        # has lost everything else. On a real CIMAS run this settled more
+        # lines than any other single fact.
+        said = (line.member_name or "").strip()
+        if said and patient is not None:
+            words = {w.lower() for w in said.replace(",", " ").split() if len(w) > 2}
+            surname = (patient.last_name or "").lower()
+            same = bool(surname) and surname in words
+            evidence.append(Evidence(
+                "name", same,
+                f"The advice names {said}, and this is {patient.first_name} "
+                f"{patient.last_name}." if same
+                else f"The advice names {said}; this claim is for "
+                     f"{patient.first_name} {patient.last_name}."))
+
         if served and claim.created_at:
             days = abs((claim.created_at.date() - served).days)
             evidence.append(Evidence(
@@ -191,6 +206,10 @@ def attach(db: Session, line: RemittanceLine, claim: Claim) -> RemittanceLine:
     paid = float(line.amount_paid or 0)
 
     line.claim_id = claim.id
+    # By hand, and said so. A line matched by somebody who looked at the
+    # evidence is a different kind of record from one matched by a rule, and a
+    # month being audited needs to tell them apart.
+    line.matched_by = "by_hand"
     line.variance = round(claimed - paid, 2)
     if paid <= 0.004:
         line.status = "rejected"
