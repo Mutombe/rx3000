@@ -22,7 +22,7 @@ what matched by which rule is recorded either way.
 """
 import csv
 import io
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
@@ -72,6 +72,12 @@ def _suspended(code: str) -> bool:
 
 # A payment within this of the claim is treated as paid in full — funders round.
 TOLERANCE = 0.01
+
+#: How far a service date may drift and still be the same event. A funder's
+#: statement is built from their records and ours from ours; across a month end
+#: the two disagree by a day or two, and refusing to look is how an obvious
+#: match stays unmatched for a quarter.
+NEAR_DAYS = 3
 
 
 class RemittanceError(ValueError):
@@ -260,6 +266,68 @@ def _match_line(db: Session, line: dict) -> tuple[Claim | None, str, str]:
                 if (db.get(Patient, c.patient_id).last_name or "").lower() in words]
         if len(hits) == 1:
             return hits[0], "patient_name_and_date", ""
+
+    # ---- HALF THE DATA IS STILL DATA -----------------------------------
+    #
+    # Everything above wants its evidence exact: our number, their reference,
+    # the member AND the amount, the surname AND the very day. Real advices
+    # are not exact. This one quotes "25459-mugayi" where our claim number is
+    # 25459, and "baclo" where the invoice went missing in their export
+    # altogether. Service dates drift a day or two across a month end because
+    # their statement is built from their records and ours from ours.
+    #
+    # Giving up on all of that and calling it unmatched is not caution, it is
+    # work handed to a person who will do exactly what follows by eye. Each
+    # step below is weaker than the one above, each is RECORDED BY NAME so the
+    # correction queue can sort the weak ones to the top, and every one of
+    # them declines the moment two claims fit — because the cost of a wrong
+    # match is somebody else's claim marked settled.
+
+    # 5. Their reference with ours buried in it: "25459-mugayi" is 25459.
+    if reference:
+        bare = "".join(ch for ch in reference if ch.isalnum()).lower()
+        digits = "".join(ch for ch in reference if ch.isdigit())
+        if len(digits) >= 4:
+            near = (db.query(Claim)
+                    .filter(~Claim.status.in_(("reversed", "rejected")))
+                    .filter(Claim.claim_number.ilike(f"%{digits}%"))
+                    .limit(20).all())
+            exact = [c for c in near
+                     if "".join(ch for ch in (c.claim_number or "")
+                                if ch.isalnum()).lower() in bare
+                     or digits in (c.claim_number or "")]
+            if len(exact) == 1:
+                return exact[0], "reference_within", ""
+
+    # 6. The member, and a date near enough. No amount: a levy changed after
+    #    submission moves the figure and the claim is still the same claim.
+    served = _as_date(line.get("service_date"))
+    if policy and served:
+        window = [served + timedelta(days=d) for d in range(-NEAR_DAYS, NEAR_DAYS + 1)]
+        near = (db.query(Claim)
+                .join(Patient, Claim.patient_id == Patient.id)
+                .filter(~Claim.status.in_(("reversed", "rejected")))
+                .filter(func.replace(func.lower(Patient.medical_aid_number), " ", "")
+                        == policy.lower().replace(" ", ""))
+                .filter(func.date(Claim.created_at).in_([d.isoformat() for d in window]))
+                .limit(20).all())
+        if len(near) == 1:
+            return near[0], "member_and_near_date", ""
+
+    # 7. The surname, and a date near enough. The weakest thing here that is
+    #    still worth doing, and the one most likely to be reviewed.
+    if surname and served:
+        words = {w.lower() for w in surname.replace(",", " ").split() if len(w) > 2}
+        window = [served + timedelta(days=d) for d in range(-NEAR_DAYS, NEAR_DAYS + 1)]
+        near = (db.query(Claim)
+                .join(Patient, Claim.patient_id == Patient.id)
+                .filter(~Claim.status.in_(("reversed", "rejected")))
+                .filter(func.date(Claim.created_at).in_([d.isoformat() for d in window]))
+                .limit(200).all())
+        hits = [c for c in near
+                if (db.get(Patient, c.patient_id).last_name or "").lower() in words]
+        if len(hits) == 1:
+            return hits[0], "name_and_near_date", ""
 
     return None, "", ""
 

@@ -200,8 +200,13 @@ export default function ClaimAssessment() {
                   <td className="num">
                     <b>{inCurrency(l.currency, l.short)}</b>
                     {/* The share, because it is what separates a tariff
-                        disagreement from a levy at a glance. */}
-                    <span className="muted ca-share"> {l.short_percent}%</span>
+                        disagreement from a levy at a glance — and NOT muted,
+                        which in a numeric cell is a deliberate instruction to
+                        stack underneath. That is right for a figure with a
+                        sub-figure and wrong here: it made this one row two
+                        lines tall while its neighbours were one, which is the
+                        mismatch somebody sees running down a table. */}
+                    <span className="ca-share"> · {l.short_percent}%</span>
                   </td>
                   <td className="clip-2">
                     {l.reason || <span className="muted">none given</span>}

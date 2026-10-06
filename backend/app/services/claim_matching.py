@@ -350,7 +350,10 @@ TRUST = {
     "by_hand": 3,               # somebody looked at the evidence
     "by_hand_cross_scheme": 1,  # and said one funder may pay another's claim
     "amount_and_member": 2,     # two facts agreeing
-    "patient_name_and_date": 1, # the weakest, and the most productive
+    "reference_within": 2,      # their reference with ours buried in it
+    "member_and_near_date": 1,  # the member, and a date near enough
+    "patient_name_and_date": 1, # a surname and the very day
+    "name_and_near_date": 1,    # a surname and a date near enough
     "": 0,                      # matched before we recorded how
 }
 
@@ -361,6 +364,9 @@ HOW_IT_READS = {
     "by_hand_cross_scheme": "somebody matched it across two schemes",
     "amount_and_member": "the member and the amount",
     "patient_name_and_date": "the patient's name and the date",
+    "reference_within": "their reference, with ours inside it",
+    "member_and_near_date": "the member, and a date within three days",
+    "name_and_near_date": "the patient's name, and a date within three days",
     "": "not recorded",
 }
 

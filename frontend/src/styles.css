@@ -919,7 +919,13 @@ a:hover { opacity: 0.75; }
 }
 .ca-finding-worth > b { font-size: var(--t-lg); color: var(--danger); }
 .ca-finding-worth > .muted { font-size: var(--t-sm); }
-.ca-share { font-weight: 400; font-size: var(--t-sm); }
+/* SAME SIZE, QUIETER COLOUR.
+   A smaller font beside a larger one in the same cell makes that cell's line
+   box taller than its neighbours', and a taller line box centred in the row
+   puts its baseline nine pixels above everybody else's — one row, two heights
+   of text. The share is told apart by weight and colour, which cost the line
+   box nothing. */
+.ca-share { font-weight: 400; color: var(--ink-soft); }
 .cq-scheme { margin-bottom: var(--s2); }
 .cq-acts { display: flex; align-items: center; gap: var(--s2); flex: 0 0 auto; }
 .cq-table { margin-top: var(--s3); }
@@ -5212,7 +5218,28 @@ table.dt-widest { min-width: 94rem; }
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  /* ONE ROW, ONE LINE ACROSS IT.
+     `overflow: hidden` on a table cell moves its baseline to the bottom margin
+     edge, and cells default to `vertical-align: baseline` — so two cells in
+     the same row whose contents are shaped differently align to different
+     baselines. Measured on a claims row: a link, a plain value, a clipped
+     name, a stacked figure and a button sat at five different heights,
+     seventeen pixels apart, in one row. Middle is the only alignment that
+     holds when the contents do not agree about where their text sits. */
+  vertical-align: middle;
 }
+
+/* A CELL THAT CLIPS IS STILL A CELL.
+   `.clip` is `display: block` and `.clip-2` is `-webkit-box`, which is right
+   on a span inside a cell and ruinous on the cell itself: the td stops being
+   a table cell, drops out of the row's layout, and draws its own bottom rule
+   nineteen pixels above everybody else's. That is the broken line that runs
+   half way across a table and then jumps.
+   Nine cells in this product carry it directly. Rather than hunt them and
+   wait for the tenth, a cell that asks to clip stays a cell and clips the
+   ordinary way — the ellipsis above already does it. */
+.dt td.clip, .dt th.clip,
+.dt td.clip-2, .dt th.clip-2 { display: table-cell; }
 .dt td.wrap, .dt th.wrap { white-space: normal; }
 /* A cell that renders its own stacked block (a name above a subtitle) keeps it —
    nowrap governs inline text, not block children, so those are unaffected. */
