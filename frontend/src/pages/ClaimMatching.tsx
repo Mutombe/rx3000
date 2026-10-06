@@ -43,6 +43,24 @@ interface Line {
 
 interface Evidence { what: string; agrees: boolean; said: string }
 
+interface Matched {
+  line_id: number;
+  claim_id: number;
+  claim_number: string;
+  patient: string;
+  member_number: string;
+  currency: string;
+  paid: number;
+  advice_name: string;
+  advice_member: string;
+  remittance_number: string;
+  matched_how: string;
+  /** 0 is "we did not record how", 1 is a surname and a date, 4 is our own
+   *  claim number. The queue is ordered by this, weakest first. */
+  trust: number;
+  status: string;
+}
+
 interface Candidate {
   claim_id: number;
   claim_number: string;
@@ -68,6 +86,30 @@ export default function ClaimMatching() {
   /** Which line is open, and what it might belong to. */
   const [open, setOpen] = useState<number | null>(null);
   const [candidates, setCandidates] = useState<Candidate[] | null>(null);
+  /** Which half of the work: money with no claim, or money already against
+   *  one that may be against the wrong one. */
+  const [tab, setTab] = useState<"waiting" | "done">("waiting");
+  const [done, setDone] = useState<{ total: number; lines: Matched[] } | null>(null);
+
+  useEffect(() => {
+    if (tab !== "done" || done) return;
+    api.get<{ total: number; lines: Matched[] }>("/api/claiming/matched")
+      .then(setDone)
+      .catch((e) => toast.error(errorText(e,
+        "The matched payments could not be read.")));
+  }, [tab, done, toast]);
+
+  async function undo(m: Matched) {
+    try {
+      await api.post(`/api/claiming/matched/${m.line_id}/detach`,
+                     { why: "Reviewed and taken off" });
+      toast.ok(`Taken off ${m.claim_number}.`);
+      setDone(null);
+      load();
+    } catch (e) {
+      toast.error(errorText(e, "That could not be taken off."));
+    }
+  }
 
   const load = useCallback(() => {
     setData(null);
@@ -119,6 +161,77 @@ export default function ClaimMatching() {
           <button className="linkish" onClick={load}>Try again</button>.
         </div>
       )}
+
+      {/* TWO HALVES OF ONE JOB. Money with no claim, and money already against
+          a claim that may be against the wrong one. The second only became
+          necessary when matching became automatic: four strategies attach
+          payments on import, one of them on a surname and a date, and a system
+          that can match but not unmatch is one where every mistake is kept. */}
+      <div className="seg cm-tabs" role="tablist" aria-label="Which work">
+        <button type="button" role="tab" aria-selected={tab === "waiting"}
+                className={tab === "waiting" ? "on" : ""}
+                onClick={() => setTab("waiting")}>
+          Waiting to be matched
+        </button>
+        <button type="button" role="tab" aria-selected={tab === "done"}
+                className={tab === "done" ? "on" : ""}
+                onClick={() => setTab("done")}>
+          Already matched
+        </button>
+      </div>
+
+      {tab === "done" && (
+        <>
+          {done === null && <div className="card"><GhostRows cols={4} rows={5} /></div>}
+          {done && done.lines.length === 0 && (
+            <div className="card cc-clear">
+              <CheckCircle size={20} weight="fill" />
+              <div><b>Nothing matched in this window.</b></div>
+            </div>
+          )}
+          {done && done.lines.length > 0 && (
+            <p className="muted cm-more">
+              Weakest matches first. The ones found by our own claim number
+              need no review; the ones found by a patient's name and a date are
+              where a mistake would be.
+            </p>
+          )}
+          {done?.lines.map((m) => (
+            <section key={m.line_id}
+                     className={`card cm-line${m.trust <= 1 ? " is-weak" : ""}`}>
+              <div className="cm-head">
+                <div className="cm-said">
+                  <b className="cm-amount">{inCurrency(m.currency, m.paid)}</b>
+                  <EntityLink kind="claim" id={m.claim_id}>
+                    {m.claim_number}
+                  </EntityLink>
+                  <span>{m.patient}</span>
+                  <span className={`badge ${m.trust <= 1 ? "warn" : "muted"}`}>
+                    matched by {m.matched_how}
+                  </span>
+                </div>
+                <BusyButton className="btn secondary" busyLabel="Taking off…"
+                            onClick={() => undo(m)}>
+                  <X size={14} weight="bold" /> Not this claim
+                </BusyButton>
+              </div>
+              {/* What the advice said, beside who the claim is for. On a weak
+                  match these two are the whole of the evidence, and a reader
+                  can see at a glance whether they describe one person. */}
+              {(m.advice_name || m.advice_member) && (
+                <p className="cm-against muted">
+                  The advice named {m.advice_name || "nobody"}
+                  {m.advice_member ? ` · ${m.advice_member}` : ""}; the claim is
+                  for {m.patient}
+                  {m.member_number ? ` · ${m.member_number}` : ""}.
+                </p>
+              )}
+            </section>
+          ))}
+        </>
+      )}
+
+      {tab === "waiting" && (<>
 
       {data === null && !failed && <div className="card"><GhostRows cols={5} rows={6} /></div>}
 
@@ -219,6 +332,7 @@ export default function ClaimMatching() {
           )}
         </section>
       ))}
+      </>)}
     </>
   );
 }

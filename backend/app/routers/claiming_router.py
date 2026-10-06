@@ -14,7 +14,7 @@ from ..auth import get_current_user, require_role
 from .. import auth
 from ..database import get_db
 from ..models import (
-    Claim, ClaimBatch, DiagnosisCode, FeeModel, FeeTier, Formulary, FormularyEntry, MedicalAid, PayOffice, Product, RemittanceLine, User,
+    AuditLog, Claim, ClaimBatch, DiagnosisCode, FeeModel, FeeTier, Formulary, FormularyEntry, MedicalAid, PayOffice, Product, RemittanceLine, User,
 )
 from ..services import formulary as formulary_service, pricing
 from .periods_router import require_step_up
@@ -472,6 +472,42 @@ def get_batch(batch_id: int, db: Session = Depends(get_db)):
         "found": len(lines),
         "claims": lines,
     }
+
+
+@router.get("/matched")
+def matched(limit: int = 100, days: int = 120, db: Session = Depends(get_db)):
+    """Payments already against a claim, least certain first.
+
+    The other half of automatic matching. Four strategies attach payments on
+    import, one of them on a surname and a date, and a wrong one marks somebody
+    else's claim settled and takes the money off the wrong balance.
+    """
+    return claim_matching.matched(db, limit=limit, days=days)
+
+
+@router.post("/matched/{line_id}/detach")
+def detach(line_id: int, why: str = Body("", embed=True),
+           db: Session = Depends(get_db),
+           user: User = Depends(get_current_user)):
+    """Take a payment off the claim it was put against, and put the claim back.
+
+    The claim's settled figure is RECOMPUTED from the lines still against it
+    rather than adjusted, so undoing and redoing a match leaves no trace and
+    cannot drift.
+    """
+    line = db.get(RemittanceLine, line_id)
+    if line is None:
+        raise HTTPException(404, "That payment line does not exist.")
+    was = line.claim_id
+    try:
+        claim_matching.detach(db, line, why=why)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    db.add(AuditLog(user_id=user.id, action="claim.payment_detached",
+                    entity_type="remittance_line", entity_id=line.id,
+                    detail=f"off claim {was}" + (f": {why}" if why else "")))
+    db.commit()
+    return {"line_id": line.id, "status": line.status, "was_claim_id": was}
 
 
 @router.get("/recon-sheet")

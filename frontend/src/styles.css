@@ -881,7 +881,15 @@ a:hover { opacity: 0.75; }
    folded underneath. Closed, it is one row; open, it is the handful of claims
    it could be and what agrees about each. */
 .cm-more { margin: 0 0 var(--s3); font-size: var(--t-base); }
+.cm-tabs { display: inline-grid; grid-template-columns: 1fr 1fr; min-width: 22rem; margin-bottom: var(--s3); }
+.cm-tabs button { justify-content: center; }
 .cm-line { margin-bottom: var(--s2); }
+/* A match found on a surname and a date, which is the strategy that settles
+   the most lines and is the one most likely to have settled the wrong one. */
+.cm-line.is-weak { border-left: 3px solid var(--warn); }
+.cm-against {
+  margin: var(--s2) 0 0; font-size: var(--t-base); line-height: 1.5;
+}
 .cm-line.is-open { border-color: var(--line-strong); }
 .cm-head {
   display: flex; align-items: center; justify-content: space-between;

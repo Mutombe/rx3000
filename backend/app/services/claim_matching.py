@@ -211,22 +211,152 @@ def attach(db: Session, line: RemittanceLine, claim: Claim) -> RemittanceLine:
     # month being audited needs to tell them apart.
     line.matched_by = "by_hand"
     line.variance = round(claimed - paid, 2)
-    if paid <= 0.004:
-        line.status = "rejected"
-    elif line.variance > 0.004:
-        line.status = "short_paid"
-    elif line.variance < -0.004:
-        line.status = "overpaid"
-    else:
-        line.status = "matched"
-
-    # And the claim follows the money too. A claim settled in full is settled;
-    # one paid short stays partial, because the rest is still somebody's.
-    if paid > 0.004:
-        claim.amount_approved = round(float(claim.amount_approved or 0) + paid, 2)
-        claim.status = "paid" if line.status == "matched" else "partial"
+    line.status = _status_for(claimed, paid)
     db.flush()
+    _resettle(db, claim)
     return line
+
+
+def _status_for(claimed: float, paid: float) -> str:
+    """What a line's status is, from the money rather than from a choice."""
+    variance = round(claimed - paid, 2)
+    if paid <= 0.004:
+        return "rejected"
+    if variance > 0.004:
+        return "short_paid"
+    if variance < -0.004:
+        return "overpaid"
+    return "matched"
+
+
+def _resettle(db: Session, claim: Claim) -> None:
+    """Rebuild a claim's settled position from the lines now against it.
+
+    RECOMPUTED, NOT ADJUSTED. This used to add the new payment to whatever
+    `amount_approved` already held, which is right exactly once and wrong every
+    time afterwards: a line matched and then unmatched would leave the money
+    behind, two advices paying one claim would double if either were re-saved,
+    and nothing could ever be corrected without the figure drifting.
+
+    Summing what is actually there makes attaching and detaching the same
+    operation run twice, and makes both of them safe to repeat.
+    """
+    paid = (db.query(func.coalesce(func.sum(RemittanceLine.amount_paid), 0.0))
+            .filter(RemittanceLine.claim_id == claim.id)
+            .filter(RemittanceLine.written_off.is_(False))
+            .scalar() or 0.0)
+    paid = round(float(paid), 2)
+    claimed = round(float(claim.amount_claimed or 0), 2)
+    claim.amount_approved = paid
+    if paid <= 0.004:
+        # Back to waiting. Not "rejected": nobody refused it, the payment that
+        # was against it simply is not any more.
+        claim.status = "submitted"
+    elif paid + 0.004 >= claimed:
+        claim.status = "paid"
+    else:
+        claim.status = "partial"
+    db.flush()
+
+
+def detach(db: Session, line: RemittanceLine, why: str = "") -> RemittanceLine:
+    """Take a payment off the claim it was put against.
+
+    WHY THIS HAD TO EXIST BEFORE THE AUTOMATIC MATCHING COULD BE TRUSTED
+
+    Four strategies now attach payments on import, one of them on a patient's
+    surname and a date. Every one of them can be wrong, and a wrong match is
+    not a cosmetic error: it marks somebody else's claim settled, takes the
+    money off the wrong balance, and removes the claim from the chase list that
+    would otherwise have caught it.
+
+    A system that can match and cannot unmatch is one where every mistake is
+    permanent, so this is not a convenience — it is the other half of the
+    feature.
+    """
+    if not line.claim_id:
+        raise ValueError("That payment is not against a claim.")
+    claim = db.get(Claim, line.claim_id)
+    line.claim_id = None
+    line.matched_by = ""
+    line.status = "unmatched"
+    line.variance = 0.0
+    if why:
+        note = (line.resolution_note or "").strip()
+        line.resolution_note = (note + chr(10) + why).strip() if note else why
+    db.flush()
+    if claim is not None:
+        _resettle(db, claim)
+    return line
+
+
+#: How much a match is worth trusting, weakest first. A correction queue that
+#: lists the strongest matches at the top is one nobody reaches the bottom of,
+#: and the bottom is where the mistakes are.
+TRUST = {
+    "claim_number": 4,          # our own number: unambiguous
+    "gateway_reference": 3,     # the switch's, recorded when we submitted
+    "by_hand": 3,               # somebody looked at the evidence
+    "amount_and_member": 2,     # two facts agreeing
+    "patient_name_and_date": 1, # the weakest, and the most productive
+    "": 0,                      # matched before we recorded how
+}
+
+HOW_IT_READS = {
+    "claim_number": "our claim number",
+    "gateway_reference": "the switch's reference",
+    "by_hand": "somebody matched it",
+    "amount_and_member": "the member and the amount",
+    "patient_name_and_date": "the patient's name and the date",
+    "": "not recorded",
+}
+
+
+def matched(db: Session, *, limit: int = 100, days: int = 120) -> dict:
+    """Payments already against a claim, least certain first.
+
+    THE OTHER HALF OF AUTOMATIC MATCHING. Four strategies attach payments on
+    import, one of them on a surname and a date, and every one of them can be
+    wrong. A wrong match is not cosmetic: it marks somebody else's claim
+    settled, takes the money off the wrong balance, and removes that claim from
+    the chase list that would otherwise have caught it.
+
+    So the weakest matches come first, because the strongest need no review and
+    a queue nobody reaches the bottom of is one where the mistakes live.
+    """
+    since = date.today() - timedelta(days=max(1, days))
+    rows = (db.query(RemittanceLine, Remittance, Claim)
+            .join(Remittance, RemittanceLine.remittance_id == Remittance.id)
+            .join(Claim, RemittanceLine.claim_id == Claim.id)
+            .filter(RemittanceLine.claim_id.isnot(None))
+            .filter(Remittance.payment_date >= since)
+            .all())
+
+    out = []
+    for line, remittance, claim in rows:
+        patient = db.get(Patient, claim.patient_id) if claim.patient_id else None
+        how = line.matched_by or ""
+        out.append({
+            "line_id": line.id,
+            "claim_id": claim.id,
+            "claim_number": claim.claim_number,
+            "patient": (f"{patient.first_name} {patient.last_name}"
+                        if patient else "not on file"),
+            "member_number": (getattr(patient, "medical_aid_number", "") or ""),
+            "currency": (remittance.currency_code or "USD").upper(),
+            "paid": round(float(line.amount_paid or 0), 2),
+            "claimed": round(float(line.amount_claimed or 0), 2),
+            "advice_name": line.member_name or "",
+            "advice_member": line.policy_number or "",
+            "remittance_number": remittance.remittance_number,
+            "matched_by": how,
+            "matched_how": HOW_IT_READS.get(how, how),
+            "trust": TRUST.get(how, 0),
+            "status": line.status,
+        })
+    out.sort(key=lambda r: (r["trust"], -r["paid"]))
+    return {"total": len(out), "shown": min(len(out), limit),
+            "lines": out[:max(1, limit)]}
 
 
 def queue(db: Session, *, limit: int = 100, days: int = 365) -> dict:
