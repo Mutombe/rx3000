@@ -8,6 +8,7 @@ from sqlalchemy import desc, func, or_
 from sqlalchemy.orm import Session, joinedload
 
 from .. import helpers, icd10, schemas
+from ..services import claim_recovery
 from ..auth import get_current_user, require_role
 from .. import auth
 from ..database import get_db
@@ -470,6 +471,22 @@ def get_batch(batch_id: int, db: Session = Depends(get_db)):
         "found": len(lines),
         "claims": lines,
     }
+
+
+@router.get("/recovery")
+def recovery(days: int = 270, top: int = 10,
+             db: Session = Depends(get_db)):
+    """How much is owed on claims, by whom, and what has not been matched.
+
+    The figures already existed across six reports and the remittance lines;
+    what did not exist was one answer to "how much am I owed and what do I
+    chase first". A number nobody can reach is a number nobody acts on, and on
+    this book it is the largest sum in the pharmacy that nobody is looking at.
+
+    Split by currency and never summed across it: a pharmacy here bills in USD
+    and in ZiG, and a total that adds them is wrong in both.
+    """
+    return claim_recovery.recovery(db, days=days, top=top)
 
 
 @router.get("/unbatched")

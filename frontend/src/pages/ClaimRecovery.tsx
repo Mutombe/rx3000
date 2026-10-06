@@ -1,0 +1,265 @@
+/** How much this pharmacy is owed on its claims, and what to chase first.
+ *
+ *  WHY THIS SCREEN EXISTS WHEN EVERY FIGURE ON IT ALREADY DID
+ *
+ *  `claims_by_scheme` knew what each funder had been claimed and paid.
+ *  `claims_outstanding` knew what was old. The remittance lines knew what had
+ *  arrived and could not be matched. Getting from those to "how much am I
+ *  owed, by whom, and what do I chase first" meant knowing which of six
+ *  reports to run and holding the subtraction in your head.
+ *
+ *  A number nobody can reach is a number nobody acts on, and unrecovered claim
+ *  money is the largest sum in a pharmacy here that nobody is looking at.
+ *
+ *  TWO CURRENCIES, NEVER ADDED
+ *
+ *  A pharmacy in this market bills in USD and in ZiG, and the two do not sum —
+ *  not loosely, not at today's rate, not for a headline. So each currency gets
+ *  its own complete set of figures and nothing on this page crosses between
+ *  them. The larger book is drawn first, because somebody billing mostly in
+ *  USD should not scroll past ZiG to reach the number they came for.
+ *
+ *  WHAT "REMITTED" MEANS HERE
+ *
+ *  That money has arrived, not that a claim was approved. An approval is what
+ *  a funder said it would pay. "Six of twenty-four schemes remitted" is the
+ *  line on this page that should keep somebody awake, and it would read quite
+ *  differently — and uselessly — if it counted promises.
+ */
+import { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { ArrowRight, Coins, Warning } from "@phosphor-icons/react";
+import { api, errorText } from "../api";
+import { BarList } from "../components/charts";
+import ExportButton from "../components/ExportButton";
+import PageHead from "../components/PageHead";
+import Select from "../components/Select";
+import { Highlights } from "../components/record";
+import RowLink from "../components/RowLink";
+import { Figure, GhostRows } from "../components/Skeleton";
+import Th from "../components/Th";
+import { useToast } from "../components/Toast";
+
+interface SchemeRow {
+  scheme_id: number;
+  scheme: string;
+  scripts: number;
+  claimed: number;
+  paid: number;
+  outstanding: number;
+  status: "remitted" | "awaiting";
+}
+
+interface Book {
+  currency: string;
+  claimed: number;
+  paid: number;
+  outstanding: number;
+  scripts: number;
+  schemes: number;
+  remitted: number;
+  rows: SchemeRow[];
+  rest: { schemes: number; scripts: number; claimed: number;
+          outstanding: number } | null;
+}
+
+interface Recovery {
+  from: string;
+  until: string;
+  books: Book[];
+  unallocated: { currency: string; lines: number; amount: number }[];
+}
+
+/** Money, in the currency it is actually in.
+ *
+ *  Not `money()` from api: that formats in the base currency and would print
+ *  a ZiG figure with a dollar sign in front of it, which on this screen is not
+ *  a cosmetic error — it is a number somebody would act on.
+ */
+function inCurrency(code: string, n: number): string {
+  const amount = n.toLocaleString("en-ZW", { minimumFractionDigits: 2,
+                                             maximumFractionDigits: 2 });
+  return code === "USD" ? `US$${amount}` : `${code} ${amount}`;
+}
+
+const WINDOWS: [string, string][] = [
+  ["90", "Last 3 months"],
+  ["180", "Last 6 months"],
+  ["270", "Last 9 months"],
+  ["365", "Last year"],
+];
+
+export default function ClaimRecovery() {
+  const navigate = useNavigate();
+  const toast = useToast();
+  const [data, setData] = useState<Recovery | null>(null);
+  const [days, setDays] = useState("270");
+  const [failed, setFailed] = useState(false);
+
+  const load = useCallback(() => {
+    setData(null);
+    setFailed(false);
+    api.get<Recovery>(`/api/claiming/recovery?days=${days}`)
+      .then(setData)
+      .catch((e) => {
+        setFailed(true);
+        toast.error(errorText(e, "The recovery position could not be read."));
+      });
+  }, [days, toast]);
+  useEffect(load, [load]);
+
+  return (
+    <>
+      <PageHead
+        title="Claim recovery"
+        sub="What each funder has been claimed, what has actually arrived, and what is still to chase"
+        /* The product's own Select, not a native one. A bare `<select>` is
+           `width: 100%` in this stylesheet, so in the header's action group it
+           took the whole row and pushed Export onto a second line — measured,
+           select at y24 and the button at y70. `.page-actions .sel` exists
+           precisely to size this one. */
+        also={
+          <Select value={days} onChange={setDays} ariaLabel="Window"
+                  options={WINDOWS.map(([value, label]) => ({ value, label }))} />
+        }
+        take={<ExportButton dataset="claims" label="Export" />} />
+
+      {failed && (
+        <div className="alert error">
+          The recovery position could not be read, so nothing below is the
+          current picture. <button className="linkish" onClick={load}>Try
+          again</button>.
+        </div>
+      )}
+
+      {/* MONEY THAT IS ALREADY YOURS AND IS SITTING IN A FILE.
+          First, above the books, because it is the most answerable number on
+          the screen: every line of it is a claim somebody is still chasing
+          while the payment for it has already arrived. */}
+      {data?.unallocated.length ? (
+        <div className="card cr-loose">
+          <div className="cr-loose-said">
+            <Warning size={18} weight="fill" />
+            <div>
+              <b>
+                {data.unallocated.reduce((n, u) => n + u.lines, 0)} payments
+                that are not against a claim
+              </b>
+              <div className="muted">
+                {data.unallocated
+                  .map((u) => inCurrency(u.currency, u.amount)).join(" · ")}
+                {" "}has arrived and has not been matched. Until it is, those
+                claims still read as unpaid and somebody is chasing them.
+              </div>
+            </div>
+          </div>
+          <button className="btn secondary"
+                  onClick={() => navigate("/remittances")}>
+            Match them <ArrowRight size={14} weight="bold" />
+          </button>
+        </div>
+      ) : null}
+
+      {data === null && !failed && (
+        <div className="card"><GhostRows cols={6} rows={6} /></div>
+      )}
+
+      {data?.books.length === 0 && (
+        <div className="card">
+          <p className="muted">
+            Nothing has been claimed in this window. That is not the same as
+            nothing being owed — widen the window above to see further back.
+          </p>
+        </div>
+      )}
+
+      {data?.books.map((book) => (
+        <section key={book.currency} className="card cr-book">
+          <div className="card-head">
+            <h3><Coins size={16} weight="bold" /> {book.currency}</h3>
+            {/* THE LINE THAT SHOULD KEEP SOMEBODY AWAKE. Not approvals —
+                payments. */}
+            <span className={`badge ${book.remitted === book.schemes ? "ok"
+              : book.remitted === 0 ? "danger" : "warn"}`}>
+              {book.remitted} of {book.schemes} schemes have paid
+            </span>
+          </div>
+
+          <Highlights items={[
+            { label: "Claimed",
+              value: <Figure ready w="10ch">{inCurrency(book.currency, book.claimed)}</Figure>,
+              hint: `${book.scripts.toLocaleString()} scripts` },
+            { label: "Paid",
+              value: <Figure ready w="10ch">{inCurrency(book.currency, book.paid)}</Figure>,
+              hint: book.claimed > 0
+                ? `${Math.round((book.paid / book.claimed) * 100)}% recovered`
+                : "nothing claimed yet" },
+            { label: "Outstanding",
+              tone: book.outstanding > 0 ? "bad" : "ok",
+              value: <Figure ready w="10ch">{inCurrency(book.currency, book.outstanding)}</Figure>,
+              hint: "still to chase" },
+          ]} />
+
+          {book.rows.length > 0 && (
+            <BarList
+              rows={book.rows.map((r) => ({
+                label: r.scheme,
+                sub: `${r.scripts.toLocaleString()} scripts`,
+                primary: r.claimed,
+                secondary: r.paid,
+              }))}
+              format={(n) => inCurrency(book.currency, n)}
+              labels={["Claimed", "Paid"]} />
+          )}
+
+          <table className="dt cr-table">
+            <thead>
+              <tr>
+                <Th>Medical aid</Th>
+                <Th className="num">Scripts</Th>
+                <Th className="num">Claimed</Th>
+                <Th className="num">Paid</Th>
+                <Th className="num">Outstanding</Th>
+                <Th>Standing</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {book.rows.map((r) => (
+                <RowLink key={r.scheme_id}
+                         to={`/claiming?scheme=${r.scheme_id}`}>
+                  <td><b>{r.scheme}</b></td>
+                  <td className="num">{r.scripts.toLocaleString()}</td>
+                  <td className="num">{inCurrency(book.currency, r.claimed)}</td>
+                  <td className="num">{inCurrency(book.currency, r.paid)}</td>
+                  <td className="num">
+                    {r.outstanding > 0
+                      ? <b>{inCurrency(book.currency, r.outstanding)}</b>
+                      : <span className="muted">nothing</span>}
+                  </td>
+                  <td>
+                    <span className={`badge ${r.status === "remitted" ? "ok" : "warn"}`}>
+                      {r.status === "remitted" ? "has paid" : "awaiting"}
+                    </span>
+                  </td>
+                </RowLink>
+              ))}
+            </tbody>
+          </table>
+
+          {/* THE REMAINDER, SAID RATHER THAN DROPPED. A table showing ten of
+              twenty-four and stopping leaves a reader wondering whether the
+              other fourteen are nothing or are simply not shown. Saying so is
+              what makes the ten trustworthy. */}
+          {book.rest && (
+            <p className="cr-rest muted">
+              The other {book.rest.schemes} scheme{book.rest.schemes === 1 ? "" : "s"}
+              {" "}account for {inCurrency(book.currency, book.rest.claimed)} across
+              {" "}{book.rest.scripts.toLocaleString()} scripts, with
+              {" "}{inCurrency(book.currency, book.rest.outstanding)} outstanding.
+            </p>
+          )}
+        </section>
+      ))}
+    </>
+  );
+}

@@ -793,6 +793,38 @@ a:hover { opacity: 0.75; }
 .card:has(> .dt:first-child),
 .card:has(> .dt-scroll:first-child) { padding-top: var(--s2); }
 
+
+/* ---------- what the funders still owe ----------
+
+   The page is three things stacked: money that has already arrived and cannot
+   be matched, then one block per currency, then the schemes inside it. The
+   currencies never share a figure, so they never share a card either — the
+   boundary IS the argument that they do not add up. */
+.cr-loose {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--s4); flex-wrap: wrap;
+  border-color: var(--warn, var(--line-strong));
+  background: var(--warn-soft, var(--surface-sunk));
+  margin-bottom: var(--s3);
+}
+.cr-loose-said { display: flex; align-items: flex-start; gap: var(--s3); min-width: 0; }
+.cr-loose-said > svg { color: var(--warn); flex: 0 0 auto; margin-top: 1px; }
+.cr-loose-said .muted { font-size: var(--t-base); line-height: 1.5; }
+
+.cr-book { margin-bottom: var(--s3); }
+.cr-book > .card-head { margin-bottom: var(--s3); }
+.cr-book > .card-head h3 { display: flex; align-items: center; gap: var(--s2); }
+/* The bars sit between the figures and the table: a shape first, then the
+   numbers that shape came from. A reader who only wants "who is worst" has
+   their answer without reading a single figure. */
+.cr-book .barlist { margin: var(--s4) 0; }
+.cr-table { margin-top: var(--s2); }
+.cr-rest {
+  margin: var(--s3) 0 0; padding-top: var(--s3);
+  border-top: 1px dashed var(--line);
+  font-size: var(--t-base);
+}
+
 /* ---------- glass cards ---------- */
 .card {
   background: var(--surface);

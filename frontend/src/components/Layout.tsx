@@ -45,6 +45,7 @@ import {
   X,
   Basket,
   SealCheck,
+  Warning,
   TrendUp,
   Gauge,
 } from "@phosphor-icons/react";
@@ -204,18 +205,41 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
     ],
   },
   {
+    // CLAIMS ARE THEIR OWN WORK, NOT A CORNER OF THE BOOKS.
+    //
+    // These sat among the ledger, the creditors and the trading periods,
+    // which is where an accountant would file them and not where the person
+    // doing them works. On this book the claims cycle is the largest sum of
+    // money in the building and the one most often left half finished: a
+    // pharmacy that bills well and chases badly is a pharmacy that is poor on
+    // paper only.
+    //
+    // Ordered by the cycle rather than alphabetically — what is owed, then
+    // sending, then what came back, then the exceptions — so the top of the
+    // section is the question somebody opens it to ask.
+    section: "Claims",
+    links: [
+      // The money question first: how much are we owed, by whom, and what is
+      // worth chasing today. Every figure on it existed across six reports
+      // and nobody could reach the answer.
+      { to: "/claim-recovery", label: "Recovery", page: "Claim recovery",
+        icon: Coins, tier: 1 },
+      // Batching and sending claims is the weekly round.
+      { to: "/claiming", label: "Claiming", icon: PaperPlaneTilt, tier: 1 },
+      // When each funder wants its claims and when it pays. A cut-off missed
+      // costs a whole cycle.
+      { to: "/remittances", label: "Remittances", icon: Receipt },
+      // The exception queue: claims that could not go, and cover that has to
+      // be agreed before dispensing. Both were buried inside other screens.
+      { to: "/claims-held", label: "Held claims", page: "Claims held",
+        icon: Warning },
+      { to: "/authorisations", label: "Authorisations", icon: SealCheck },
+      { to: "/claiming-calendar", label: "Scheme calendar", icon: CalendarCheck },
+    ],
+  },
+  {
     section: "Accounts",
     links: [
-      // Batching and sending claims is the weekly round; "Claims held" is the
-      // exception queue for ones that could not go. Sending comes first.
-      // Claiming calendar, Authorisations and Claims held used to be three
-      // more entries here. They are things you do from inside claiming, not
-      // siblings of it, and in a list of fifty everything looks equally
-      // important. They are tabs across the top of the claiming pages now.
-      { to: "/claiming", label: "Claiming", icon: PaperPlaneTilt },
-      // When each funder wants its claims and when it pays. A cut-off
-      // missed costs a whole cycle, so it belongs beside the claiming.
-      { to: "/remittances", label: "Remittances", icon: Coins },
       // Everything with two records of one fact: card, bank, claims, cash,
       // stock, and money out with drivers. They were in five places.
       { to: "/reconciliation", label: "Reconciliation", icon: ArrowsLeftRight },
