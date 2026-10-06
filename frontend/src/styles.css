@@ -883,6 +883,24 @@ a:hover { opacity: 0.75; }
 .cm-more { margin: 0 0 var(--s3); font-size: var(--t-base); }
 .cm-tabs { display: inline-grid; grid-template-columns: 1fr 1fr; min-width: 22rem; margin-bottom: var(--s3); }
 .cm-tabs button { justify-content: center; }
+/* A finding: one thing wrong, and what it is worth. The money sits on the
+   right because the list is read down that column — which conversation is
+   worth having first. */
+.ca-finding {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: var(--s4); margin-bottom: var(--s2);
+  border-left: 3px solid var(--warn);
+}
+.ca-finding-said { display: flex; align-items: flex-start; gap: var(--s3); min-width: 0; }
+.ca-finding-said > svg { color: var(--warn); flex: 0 0 auto; margin-top: 1px; }
+.ca-finding-said .muted { font-size: var(--t-base); line-height: 1.5; margin-top: 2px; }
+.ca-finding-worth {
+  display: flex; flex-direction: column; align-items: flex-end;
+  flex: 0 0 auto; font-variant-numeric: tabular-nums;
+}
+.ca-finding-worth > b { font-size: var(--t-lg); color: var(--danger); }
+.ca-finding-worth > .muted { font-size: var(--t-sm); }
+.ca-share { font-weight: 400; font-size: var(--t-sm); }
 .cq-scheme { margin-bottom: var(--s2); }
 .cq-acts { display: flex; align-items: center; gap: var(--s2); flex: 0 0 auto; }
 .cq-table { margin-top: var(--s3); }

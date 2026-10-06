@@ -8,7 +8,8 @@ from sqlalchemy import desc, func, or_
 from sqlalchemy.orm import Session, joinedload
 
 from .. import helpers, icd10, schemas
-from ..services import (claim_matching, claim_recon_sheet,
+from ..services import (claim_assessment, claim_matching,
+                        claim_recon_sheet,
                         claim_recovery, claim_rules)
 from ..auth import get_current_user, require_role
 from .. import auth
@@ -472,6 +473,20 @@ def get_batch(batch_id: int, db: Session = Depends(get_db)):
         "found": len(lines),
         "claims": lines,
     }
+
+
+@router.get("/assessment")
+def assessment(days: int = 270, scheme_id: int | None = None,
+               db: Session = Depends(get_db)):
+    """What the funders paid against what was asked, and why they differ.
+
+    Two questions. "Did they pay this script correctly" is answerable from one
+    line. "Are they paying us correctly" is not answerable from one line at
+    all, and it is the one worth money: seven hundred lines short by a few
+    cents each is not seven hundred problems, it is one tariff disagreement
+    and one telephone call.
+    """
+    return claim_assessment.assessment(db, days=days, scheme_id=scheme_id)
 
 
 @router.get("/query-list")

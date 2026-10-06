@@ -248,6 +248,11 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // three times and still unpaid.
       { to: "/claim-queries", label: "Unpaid scripts",
         page: "Claim queries", icon: Question },
+      // Paid, but not in full. The few reasons behind most of it come before
+      // the many lines, because seven hundred lines short by a few cents is
+      // one tariff disagreement rather than seven hundred problems.
+      { to: "/claim-assessment", label: "Paid short",
+        page: "Claim assessment", icon: Scales },
       // The exception queue: claims that could not go, and cover that has to
       // be agreed before dispensing. Both were buried inside other screens.
       { to: "/claims-held", label: "Held claims", page: "Claims held",
