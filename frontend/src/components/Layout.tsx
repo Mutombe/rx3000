@@ -22,7 +22,7 @@ import {
   Gift,
   Headset,
   Megaphone,
-  Notebook,
+  Keyboard, Notebook,
   Package,
   PaperPlaneTilt,
   Prescription,
@@ -167,6 +167,11 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       { to: "/deliveries", label: "Deliveries", icon: Van },
       { to: "/drivers", label: "Drivers", icon: IdentificationCard },
       { to: "/reminders", label: "Patient Adherence", icon: BellRinging },
+      // THE SHORTHAND, AND WHOSE IT IS. Reachable from the picker mid-script
+      // too, but a dispenser setting their codes up does it at the start of a
+      // shift rather than halfway through somebody's prescription, and a page
+      // only reachable from inside a dialog is a page nobody finds.
+      { to: "/my-codes", label: "My codes", icon: Keyboard },
     ],
   },
   {
