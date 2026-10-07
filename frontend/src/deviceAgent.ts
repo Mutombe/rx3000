@@ -163,7 +163,15 @@ export function receiptLines(sale: Sale, shop: PharmacyIdentity, width = 42,
   // only thing on this slip that is not characters, and it is deliberately the
   // first thing: a receipt is read from the top and the shop is who it is from.
   if (logo) lines.push({ text: "", image: logo, align: "centre" });
-  lines.push({ text: shop.name, align: "centre", bold: true, double: true });
+  // DOUBLE WIDTH ONLY WHERE IT FITS. A double-width character is two
+  // characters across, so a 58mm roll holds sixteen of them — and "RX5000
+  // Pharmacy Central" is twenty-three. Printed double anyway it runs off the
+  // edge, and a thermal printer does not warn, it wraps the remainder onto the
+  // next line or drops it. The shop's own name is the one line on the slip
+  // that must not be half there, so it steps down to single width rather than
+  // be cut.
+  lines.push({ text: shop.name, align: "centre", bold: true,
+               double: shop.name.length <= Math.floor(width / 2) });
   if (shop.registeredName && shop.registeredName !== shop.name) {
     lines.push({ text: shop.registeredName, align: "centre" });
   }
