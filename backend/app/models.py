@@ -5080,3 +5080,57 @@ class ProductDirection(Base, TenantMixin):
     caution = Column(String(200), default="")
     set_by = Column(String(50), default="")
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class DosageAbbreviationOverride(Base, TenantMixin):
+    """One person's own version of a code, or one branch's, or the shop's.
+
+    WHOSE BOOK IT IS
+
+    A dispensary's shorthand is inherited from wherever somebody trained. Two
+    dispensers at the same counter will disagree about what `bd` should print
+    and both of them will be right about their own habit, so a book with one
+    global edit button is a book where the last person to touch it wins and
+    everybody else is quietly slowed down.
+
+    So an override carries who it is for, and the narrowest one wins:
+
+        this user, at this branch   — their own habit at the counter they work
+        this user                   — their own habit anywhere
+        this branch                 — a house style one shop agreed
+        this pharmacy               — what an administrator decided for all of it
+        nothing                     — the book this software ships
+
+    A dispenser changing a code changes it for themselves. An administrator can
+    push the same change up a level, deliberately, and that is a different act
+    with a different button.
+
+    REVERTING IS DELETING
+
+    There is no "default" row and no flag. The shipped book is what is left
+    when the overrides are gone, which is why reverting cannot half-work and
+    why a code nobody has touched costs nothing to store.
+    """
+    __tablename__ = "dosage_abbreviation_overrides"
+    id = Column(Integer, primary_key=True)
+    code = Column(String(20), nullable=False, index=True)
+
+    #: Who it applies to. All null is the whole pharmacy, which only an
+    #: administrator may write.
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
+    branch_id = Column(Integer, ForeignKey("branches.id"), nullable=True,
+                       index=True)
+
+    #: What it should print. Empty means the code is hidden for whoever this
+    #: applies to — a dispenser who never wants `azo` offered should not have
+    #: to look at it.
+    expansion = Column(String(200), default="")
+    meaning = Column(String(120), default="")
+    category = Column(String(30), default="")
+    caution = Column(String(200), default="")
+    hidden = Column(Boolean, default=False)
+
+    set_by = Column(String(50), default="")
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow,
+                        onupdate=datetime.utcnow)

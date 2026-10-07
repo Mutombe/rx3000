@@ -12,6 +12,7 @@ from sqlalchemy import desc, func
 from sqlalchemy.orm import Session, joinedload
 
 from .. import helpers, schedule_policy
+from .. import audit
 from ..auth import get_current_user
 from .periods_router import require_step_up
 from ..config import settings
@@ -1847,7 +1848,8 @@ def realtime_reverse(transaction_id: str, reason: str = Body(..., embed=True),
 
 # --------------------------------------------------- dosage shorthand and labels
 @router.get("/dosage-abbreviations")
-def dosage_abbreviations(db: Session = Depends(get_db)):
+def dosage_abbreviations(db: Session = Depends(get_db),
+                         user: User = Depends(get_current_user)):
     """Every code a dispenser can type, with what it prints.
 
     Returned in full rather than searched, because the list is short and a
@@ -1866,7 +1868,11 @@ def dosage_abbreviations(db: Session = Depends(get_db)):
     # fingers, from the system they are coming off. Additive: it adds codes that
     # are not in the book and changes nothing that is.
     proppharm.seed(db)
-    return sig.book(db)
+    # AS THIS DISPENSER SEES IT, not as it was installed. Two dispensers at one
+    # counter disagree about what `bd` should print and both are right about
+    # their own habit, so the book is answered per person.
+    return sig.book(db, user_id=user.id,
+                    branch_id=getattr(user, "branch_id", None))
 
 
 @router.get("/dosage-abbreviations/sheet.pdf")
@@ -1905,13 +1911,19 @@ def dosage_sheet(db: Session = Depends(get_db),
 
 @router.post("/dosage-abbreviations/expand")
 def expand_dosage(shorthand: str = Body(..., embed=True),
-                  db: Session = Depends(get_db)):
+                  db: Session = Depends(get_db),
+                  user: User = Depends(get_current_user)):
     """Turn typed shorthand into the sentence that prints on the label."""
     from ..services import proppharm, sig
 
     sig.seed_if_empty(db)
     proppharm.seed(db)
-    return {"shorthand": shorthand, "directions": sig.expand(db, shorthand)}
+    # IN THIS DISPENSER'S OWN WORDING. Expanding against the installed book
+    # would make the personalisation screen decoration: changed on a list, and
+    # still the old sentence on the label.
+    return {"shorthand": shorthand,
+            "directions": sig.expand(db, shorthand, user_id=user.id,
+                                     branch_id=getattr(user, "branch_id", None))}
 
 
 # A /prescriptions/{rx_id}/labels endpoint already exists in
@@ -2186,3 +2198,206 @@ def driver_round(driver_id: int, day: str = Query(default=""),
     except ValueError:
         raise HTTPException(400, "That is not a date.") from None
     return driver_track.round_map(db, driver, when)
+
+
+# ---------------------------------------------------------------------------
+# PERSONALISING THE CODE BOOK
+# ---------------------------------------------------------------------------
+#
+# A dispensary's shorthand is inherited from wherever somebody trained. Two
+# dispensers at one counter will disagree about what `bd` should print and both
+# are right about their own habit, so a book with one global edit button is a
+# book where the last person to touch it wins and everybody else is quietly
+# slowed down for a week.
+
+
+@router.get("/dosage-abbreviations/mine")
+def my_codes(db: Session = Depends(get_db),
+             user: User = Depends(get_current_user)):
+    """The book as this dispenser sees it, and what they have changed.
+
+    Two lists rather than one, because the configuration screen answers two
+    different questions: what will my codes print, and what have I actually
+    touched. The second is what somebody reaches for when they want to put
+    something back.
+    """
+    from ..models import DosageAbbreviationOverride
+    from ..services import sig
+
+    branch_id = getattr(user, "branch_id", None)
+    is_admin = (user.role or "").lower() in ("admin", "owner", "superuser")
+
+    changed = []
+    for row in (db.query(DosageAbbreviationOverride)
+                .order_by(DosageAbbreviationOverride.code).all()):
+        # Only what applies to the person asking. A colleague's own wording is
+        # none of their business and would not take effect for them anyway.
+        if row.user_id and row.user_id != user.id:
+            continue
+        if row.branch_id and row.branch_id != branch_id:
+            continue
+        changed.append({
+            "code": row.code,
+            "expansion": row.expansion or "",
+            "caution": row.caution or "",
+            "hidden": bool(row.hidden),
+            "scope": sig._scope_of(row),
+            "mine": row.user_id == user.id,
+            "set_by": row.set_by or "",
+            "when": row.updated_at.isoformat() if row.updated_at else None,
+        })
+
+    return {
+        "book": sig.book(db, user_id=user.id, branch_id=branch_id),
+        "changed": changed,
+        # WHAT THIS PERSON MAY DO, decided here rather than in the screen, so
+        # a button that could not work is never drawn.
+        "may_globalise": is_admin,
+        "branch_id": branch_id,
+        "says": _codes_says(changed, is_admin),
+    }
+
+
+def _codes_says(changed: list[dict], is_admin: bool) -> str:
+    """The state of somebody's book in one sentence."""
+    mine = [c for c in changed if c["mine"]]
+    wider = [c for c in changed if not c["mine"]]
+    if not changed:
+        return ("Every code prints what it was installed with. Change one and "
+                "it changes for you alone, at this counter, until you put it "
+                "back.")
+    bits = []
+    if mine:
+        bits.append(f"You have changed {len(mine)} "
+                    f"code{'' if len(mine) == 1 else 's'}")
+    if wider:
+        bits.append(f"{len(wider)} {'is' if len(wider) == 1 else 'are'} set "
+                    f"for everyone here")
+    tail = (" You can push any of your own up to everyone." if is_admin
+            else " Only an administrator can set one for everyone.")
+    return ". ".join(bits) + "." + tail
+
+
+#: Who an override is written against, by the name the screen uses.
+def _who(scope: str, user_id: int, branch_id):
+    return {
+        "mine here": (user_id, branch_id),
+        "mine": (user_id, None),
+        "this branch": (None, branch_id),
+        "this pharmacy": (None, None),
+    }.get(scope)
+
+
+@router.put("/dosage-abbreviations/mine/{code}")
+def set_my_code(code: str, body: dict, db: Session = Depends(get_db),
+                user: User = Depends(get_current_user)):
+    """Change what one code prints, for whoever the caller is allowed to.
+
+    The default is the narrowest thing: this person, at this counter. Widening
+    it is a deliberate second act and an administrator's to make, which is why
+    the scope arrives in the body rather than being inferred from the caller.
+    """
+    from ..services import sig
+
+    scope = (body.get("scope") or "mine here").strip().lower()
+    branch_id = getattr(user, "branch_id", None)
+    is_admin = (user.role or "").lower() in ("admin", "owner", "superuser")
+
+    if scope not in sig.SCOPES:
+        raise HTTPException(
+            400, "A code is set for one of: " + ", ".join(sig.SCOPES) + ".")
+    if scope in ("this branch", "this pharmacy") and not is_admin:
+        raise HTTPException(
+            403, "Setting a code for everyone is an administrator's to do. "
+                 "Your own change is saved against you and takes effect at "
+                 "this counter.")
+    if scope in ("mine here", "this branch") and not branch_id:
+        raise HTTPException(
+            400, "You are not signed in at a branch, so a code cannot be set "
+                 "for one. It can be set for you anywhere instead.")
+
+    expansion = (body.get("expansion") or "").strip()
+    hidden = bool(body.get("hidden"))
+    if not expansion and not hidden:
+        raise HTTPException(
+            400, "A code needs the words it should print. To stop it being "
+                 "offered at all, hide it instead.")
+
+    whom = _who(scope, user.id, branch_id)
+    sig.set_override(db, code, user_id=whom[0], branch_id=whom[1],
+                     expansion=expansion, caution=body.get("caution") or "",
+                     hidden=hidden, set_by=user.username or "")
+    audit.note(db, user, "set the code " + code + " for " + scope)
+    db.commit()
+
+    where = "you at this counter" if scope == "mine here" else scope
+    if hidden:
+        said = code + " will not be offered for " + where + "."
+    else:
+        said = code + " now prints " + expansion + " for " + where + "."
+    return {"ok": True, "code": code, "scope": scope, "says": said}
+
+
+@router.delete("/dosage-abbreviations/mine/{code}")
+def revert_my_code(code: str, scope: str = "mine here",
+                   db: Session = Depends(get_db),
+                   user: User = Depends(get_current_user)):
+    """Put one code back, which is deleting the override rather than restoring.
+
+    There is no stored default to come back to: the shipped book is what is
+    left when the override is gone. That is why reverting cannot half-work.
+    """
+    from ..services import sig
+
+    branch_id = getattr(user, "branch_id", None)
+    is_admin = (user.role or "").lower() in ("admin", "owner", "superuser")
+    scope = (scope or "mine here").strip().lower()
+    if scope not in sig.SCOPES:
+        raise HTTPException(
+            400, "A code is put back at one of: " + ", ".join(sig.SCOPES) + ".")
+    if scope in ("this branch", "this pharmacy") and not is_admin:
+        raise HTTPException(
+            403, "Putting back a code that was set for everyone is an "
+                 "administrator's to do.")
+
+    whom = _who(scope, user.id, branch_id)
+    gone = sig.revert(db, code, user_id=whom[0], branch_id=whom[1])
+    if not gone:
+        # NOT AN ERROR, and worth saying rather than silently succeeding: the
+        # code was never changed at that level, so it already prints what it
+        # was installed with.
+        return {"ok": True, "code": code, "reverted": 0,
+                "says": (code + " was not changed for " + scope + ", so it "
+                         "already prints what it was installed with.")}
+    audit.note(db, user, "put the code " + code + " back for " + scope)
+    db.commit()
+    return {"ok": True, "code": code, "reverted": gone,
+            "says": code + " is back to what it was installed with."}
+
+
+@router.delete("/dosage-abbreviations/mine")
+def revert_all_my_codes(db: Session = Depends(get_db),
+                        user: User = Depends(get_current_user)):
+    """Put the whole of one person's own book back, in one act.
+
+    Only ever their own. A dispenser who has been experimenting wants one way
+    out, and that way out must not reach anybody else's wording or the
+    pharmacy's.
+    """
+    from ..models import DosageAbbreviationOverride
+
+    q = (db.query(DosageAbbreviationOverride)
+         .filter(DosageAbbreviationOverride.user_id == user.id))
+    gone = q.count()
+    q.delete(synchronize_session=False)
+    if gone:
+        audit.note(db, user, "put all " + str(gone) + " of their own codes back")
+    db.commit()
+    if not gone:
+        return {"ok": True, "reverted": 0,
+                "says": ("You had not changed any codes, so there was nothing "
+                         "to put back.")}
+    return {"ok": True, "reverted": gone,
+            "says": ("All " + str(gone) + " of your own code"
+                     + ("" if gone == 1 else "s")
+                     + " are back to what they were installed with.")}

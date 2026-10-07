@@ -51,6 +51,8 @@ import re
 
 from sqlalchemy.orm import Session
 
+from sqlalchemy import or_
+
 from ..models import DosageAbbreviation
 
 #: code, what prints on the label, its origin, category, caution
@@ -164,6 +166,83 @@ SEED: list[tuple[str, str, str, str, str]] = [
     ("syr", "syrup", "syrupus", "form", ""),
     ("susp", "suspension", "suspensio", "form", ""),
     ("mist", "mixture", "mistura", "form", ""),
+
+    # ----------------------------------------- the series that stopped at one
+    #
+    # Found by reading the book rather than by guessing at it. `mm1` was here
+    # and `mm2` to `mm6` were not; `dr1` and `dr2` without `dr3`; `m1` alone;
+    # `p1` alone; `t1` through `t10` and then `t12`. A dispenser typing `mm3`
+    # got nothing back and typed the sentence out, which is exactly the work
+    # this book exists to save. Each one follows the wording its own first
+    # member already uses, so the series reads as one thing.
+    ("mm2", "take TWO medicine measures (10ml)", "", "quantity", ""),
+    ("mm3", "take THREE medicine measures (15ml)", "", "quantity", ""),
+    ("mm4", "take FOUR medicine measures (20ml)", "", "quantity", ""),
+    ("mm5", "take FIVE medicine measures (25ml)", "", "quantity", ""),
+    ("mm6", "take SIX medicine measures (30ml)", "", "quantity", ""),
+    ("m2", "take 10ml", "", "quantity", ""),
+    ("m3", "take 15ml", "", "quantity", ""),
+    ("m4", "take 20ml", "", "quantity", ""),
+    ("m5", "take 25ml", "", "quantity", ""),
+    ("m6", "take 30ml", "", "quantity", ""),
+    ("dr3", "instill THREE drops", "", "quantity", ""),
+    ("dr4", "instill FOUR drops", "", "quantity", ""),
+    ("dr5", "instill FIVE drops", "", "quantity", ""),
+    ("dr6", "instill SIX drops", "", "quantity", ""),
+    ("d4", "instill FOUR drops", "", "quantity", ""),
+    ("d5", "instill FIVE drops", "", "quantity", ""),
+    ("d6", "instill SIX drops", "", "quantity", ""),
+    ("p2", "insert TWO pessaries", "", "quantity", ""),
+    ("s3", "insert THREE suppositories", "", "quantity", ""),
+    ("a2", "insert TWO applicatorfuls", "", "quantity", ""),
+    ("c5", "take FIVE capsules", "", "quantity", ""),
+    ("c6", "take SIX capsules", "", "quantity", ""),
+    ("t11", "take ELEVEN tablets", "", "quantity", ""),
+    ("g2", "give 2.5ml", "", "quantity", ""),
+    ("g25", "give 25ml", "", "quantity", ""),
+    ("g30", "give 30ml", "", "quantity", ""),
+
+    # ----------------------------------------------- every-N-hours, completed
+    #
+    # `q12` stood on its own. The interval a prescriber actually writes is four,
+    # six or eight hours far more often than twelve.
+    ("q4", "every four hours", "quaque quarta hora", "frequency", ""),
+    ("q6", "every six hours", "quaque sexta hora", "frequency", ""),
+    ("q8", "every eight hours", "quaque octava hora", "frequency", ""),
+    ("q24", "every twenty-four hours", "", "frequency", ""),
+    ("q48", "every two days", "", "frequency", ""),
+
+    # ------------------------------------------------------ applying, and `0`
+    #
+    # `0` for apply is what the dispensary asked for, and it sits where a hand
+    # already is. `ap` stays beside it: renaming a code people know costs a
+    # week of everybody being slower, and two ways to say apply costs nothing.
+    ("0", "apply", "", "route", ""),
+    ("00", "apply sparingly", "", "route", ""),
+    ("0af", "apply to the affected area", "", "route", ""),
+    ("0thin", "apply a THIN layer", "", "route", ""),
+
+    # -------------------------------------------- standard codes not yet here
+    #
+    # Checked against the published sig vocabulary rather than invented. Four
+    # of the codes that vocabulary lists are deliberately NOT here: `os`, `ad`,
+    # `as` and `au` are the eye and ear sides, and this book already uses `od`
+    # for once daily. A code meaning once-daily in one pharmacy and the right
+    # eye in the next is the error those lists exist to prevent, so the sides
+    # are spelled out in words that cannot be read two ways.
+    ("qam", "each morning", "quaque ante meridiem", "timing", ""),
+    ("qpm", "each evening", "quaque post meridiem", "timing", ""),
+    ("npo", "NOTHING BY MOUTH", "nil per os", "caution", ""),
+    ("daw", "dispense as written — do not substitute", "", "dispensary", ""),
+    ("lefteye", "into the LEFT eye", "", "route", ""),
+    ("righteye", "into the RIGHT eye", "", "route", ""),
+    ("botheyes", "into BOTH eyes", "", "route", ""),
+    ("leftear", "into the LEFT ear", "", "route", ""),
+    ("rightear", "into the RIGHT ear", "", "route", ""),
+    ("bothears", "into BOTH ears", "", "route", ""),
+    ("leftnos", "into the LEFT nostril", "", "route", ""),
+    ("rightnos", "into the RIGHT nostril", "", "route", ""),
+    ("bothnos", "into BOTH nostrils", "", "route", ""),
 ]
 
 #: Expansions this file used to ship, which a correction should overwrite.
@@ -278,11 +357,28 @@ def flipped(code: str) -> str:
     return text[1:] + text[0] if re.fullmatch(r"\d[a-z]+", text) else ""
 
 
-def table(db: Session) -> dict[str, str]:
+def table(db: Session, *, user_id: int | None = None,
+          branch_id: int | None = None) -> dict[str, str]:
     codes = {
         row.code.lower(): row.expansion
         for row in db.query(DosageAbbreviation).filter(DosageAbbreviation.active).all()
     }
+    # WHOSE WORDING ACTUALLY PRINTS. Without this the personalisation screen is
+    # decoration: a dispenser could change what `bd` says, see it listed as
+    # changed, and still have the installed wording come out on the label. The
+    # override has to reach the one function that turns shorthand into the
+    # sentence on the box.
+    if user_id or branch_id:
+        for code, over in book_for(db, user_id=user_id,
+                                   branch_id=branch_id).items():
+            if over.get("hidden"):
+                # A HIDDEN CODE STILL EXPANDS. Hiding takes it out of the
+                # picker so nobody has to read past it; it does not make a
+                # script written with it last year stop rendering, and it does
+                # not make the code mean nothing if somebody types it anyway.
+                continue
+            if over.get("expansion"):
+                codes[code] = over["expansion"]
     # The transposed spellings, added only where nothing already uses them.
     for code, expansion in list(codes.items()):
         other = flipped(code)
@@ -326,7 +422,8 @@ def _pluralise(sentence: str) -> str:
     return " ".join(words)
 
 
-def expand(db: Session, shorthand: str) -> str:
+def expand(db: Session, shorthand: str, *, user_id: int | None = None,
+           branch_id: int | None = None) -> str:
     """Turn `1t tds pc` into `Take ONE tablet three times a day after food`.
 
     Unknown tokens are passed through untouched rather than dropped. A dispenser
@@ -337,7 +434,7 @@ def expand(db: Session, shorthand: str) -> str:
     text = (shorthand or "").strip()
     if not text:
         return ""
-    codes = table(db)
+    codes = table(db, user_id=user_id, branch_id=branch_id)
     out: list[str] = []
     for token in re.split(r"\s+", text):
         # Keep trailing punctuation attached to whatever it followed. Hyphens
@@ -368,8 +465,15 @@ def unknown_tokens(db: Session, shorthand: str) -> list[str]:
             if t and t.strip(".,;").lower() not in codes]
 
 
-def book(db: Session) -> dict:
-    """The whole book, grouped, for the picker and for the printed sheet."""
+def book(db: Session, *, user_id: int | None = None,
+         branch_id: int | None = None) -> dict:
+    """The whole book, grouped, for the picker and for the printed sheet.
+
+    Scoped where a user is given: what one dispenser at one counter sees,
+    which is their own wording over their branch's over the pharmacy's over
+    what this software ships. Unscoped it is the shipped book, which is what
+    the printed sheet wants.
+    """
     rows = db.query(DosageAbbreviation).filter(DosageAbbreviation.active).all()
     # Curated order, not alphabetical. Sorting by code put "10ml, 15ml, 1c, 1d"
     # at the head of the quantities, which is what a string sort does to numbers
@@ -386,17 +490,34 @@ def book(db: Session) -> dict:
     # them: how much, how often, when, where, and only then the warning.
     order = ["quantity", "frequency", "timing", "route", "form",
              "indication", "caution", "dispensary", "greeting"]
+    # WHOSE WORDING WINS, laid over the shipped rows. Only consulted where a
+    # user is given, so the printed sheet and the label renderer are untouched.
+    mine = (book_for(db, user_id=user_id, branch_id=branch_id)
+            if (user_id or branch_id) else {})
+
     groups: dict[str, list[dict]] = {}
+    shown = 0
     for row in rows:
-        groups.setdefault(row.category or "other", []).append({
-            "code": row.code,
-            "expansion": row.expansion,
-            "meaning": row.meaning or "",
-            "caution": row.caution or "",
-        })
+        over = mine.get(row.code.lower())
+        # HIDDEN IS HIDDEN. A dispenser who never wants `azo` offered should
+        # not have to read past it, and a code they hid is not in their book.
+        if over and over.get("hidden"):
+            continue
+        shown += 1
+        groups.setdefault(
+            (over or {}).get("category") or row.category or "other", []).append({
+                "code": row.code,
+                "expansion": (over or {}).get("expansion") or row.expansion,
+                "meaning": (over or {}).get("meaning") or row.meaning or "",
+                "caution": (over or {}).get("caution") or row.caution or "",
+                # WHERE THIS WORDING CAME FROM, so the configuration screen can
+                # say which lines are the dispenser's own and which are not.
+                "scope": (over or {}).get("scope", "the standard book"),
+                "standard": row.expansion,
+            })
     ordered = {k: groups[k] for k in order if k in groups}
     ordered.update({k: v for k, v in groups.items() if k not in order})
-    return {"count": len(rows), "groups": ordered}
+    return {"count": shown, "groups": ordered}
 
 
 def label(db: Session, *, patient: str, product: str, instructions: str,
@@ -427,3 +548,136 @@ def label(db: Session, *, patient: str, product: str, instructions: str,
         # instruction that applies to all of them.
         "keep_out_of_reach": "Keep all medicines out of the reach of children.",
     }
+
+
+# ---------------------------------------------------------------------------
+# WHOSE BOOK IT IS
+# ---------------------------------------------------------------------------
+#
+# A dispensary's shorthand is inherited from wherever somebody trained. Two
+# dispensers at one counter will disagree about what `bd` should print and both
+# are right about their own habit, so a book with a single global edit button is
+# one where the last person to touch it wins and everybody else is quietly
+# slowed down for a week.
+#
+# The narrowest override wins, and reverting is deleting: the shipped book is
+# what is left when the overrides are gone, which is why reverting cannot
+# half-work.
+
+#: Narrowest first. The first scope that holds a code is the one that answers.
+SCOPES = ("mine here", "mine", "this branch", "this pharmacy")
+
+
+def _scope_of(row) -> str:
+    if row.user_id and row.branch_id:
+        return "mine here"
+    if row.user_id:
+        return "mine"
+    if row.branch_id:
+        return "this branch"
+    return "this pharmacy"
+
+
+def book_for(db: Session, *, user_id: int | None = None,
+             branch_id: int | None = None) -> dict[str, dict]:
+    """The code book as one person at one counter sees it.
+
+    Built by laying the overrides over the shipped book narrowest last, so a
+    dispenser's own wording sits on top of their branch's, which sits on top of
+    the pharmacy's, which sits on top of what this software ships.
+    """
+    from ..models import DosageAbbreviationOverride
+
+    book: dict[str, dict] = {}
+    for row in db.query(DosageAbbreviation).filter(
+            DosageAbbreviation.active).all():
+        book[row.code.lower()] = {
+            "code": row.code, "expansion": row.expansion,
+            "meaning": row.meaning or "", "category": row.category or "",
+            "caution": row.caution or "", "scope": "the standard book",
+            "hidden": False,
+        }
+
+    # `IN (1, NULL)` NEVER MATCHES THE NULL ROWS, which is how this was first
+    # written and why only the narrowest override appeared to work. SQL does
+    # not compare anything to NULL with `=`, so a pharmacy-wide override — the
+    # whole point of an administrator being able to set one — was silently
+    # excluded from every lookup. Said as two conditions, which is what was
+    # meant.
+    mine = (or_(DosageAbbreviationOverride.user_id == user_id,
+                DosageAbbreviationOverride.user_id.is_(None))
+            if user_id else DosageAbbreviationOverride.user_id.is_(None))
+    here = (or_(DosageAbbreviationOverride.branch_id == branch_id,
+                DosageAbbreviationOverride.branch_id.is_(None))
+            if branch_id else DosageAbbreviationOverride.branch_id.is_(None))
+    rows = (db.query(DosageAbbreviationOverride)
+            .filter(mine).filter(here).all())
+
+    # WIDEST FIRST, so the narrowest is written last and wins. Sorting by the
+    # scope rather than by id, because an administrator's pharmacy-wide edit
+    # made this morning must not overwrite a dispenser's own from last year.
+    order = {s: i for i, s in enumerate(reversed(SCOPES))}
+    for row in sorted(rows, key=lambda r: order.get(_scope_of(r), 0)):
+        code = row.code.lower()
+        base = book.get(code, {"code": row.code, "meaning": "", "category": "",
+                               "caution": "", "hidden": False})
+        book[code] = {
+            **base,
+            "code": row.code,
+            "expansion": row.expansion or base.get("expansion", ""),
+            "meaning": row.meaning or base.get("meaning", ""),
+            "category": row.category or base.get("category", ""),
+            "caution": row.caution or base.get("caution", ""),
+            "hidden": bool(row.hidden),
+            "scope": _scope_of(row),
+        }
+    return book
+
+
+def set_override(db: Session, code: str, *, user_id: int | None,
+                 branch_id: int | None, expansion: str = "",
+                 caution: str = "", hidden: bool = False,
+                 set_by: str = "") -> None:
+    """Write one override at one scope, replacing any at the same scope."""
+    from ..models import DosageAbbreviationOverride
+
+    code = (code or "").strip().lower()[:20]
+    existing = (db.query(DosageAbbreviationOverride)
+                .filter(DosageAbbreviationOverride.code == code)
+                .filter(DosageAbbreviationOverride.user_id.is_(user_id)
+                        if user_id is None else
+                        DosageAbbreviationOverride.user_id == user_id)
+                .filter(DosageAbbreviationOverride.branch_id.is_(branch_id)
+                        if branch_id is None else
+                        DosageAbbreviationOverride.branch_id == branch_id)
+                .first())
+    if existing is None:
+        existing = DosageAbbreviationOverride(
+            code=code, user_id=user_id, branch_id=branch_id)
+        db.add(existing)
+    existing.expansion = (expansion or "").strip()[:200]
+    existing.caution = (caution or "").strip()[:200]
+    existing.hidden = bool(hidden)
+    existing.set_by = (set_by or "")[:50]
+
+
+def revert(db: Session, code: str, *, user_id: int | None,
+           branch_id: int | None) -> int:
+    """Take an override away, which is the whole of reverting.
+
+    There is no default row to restore: the shipped book is what is left when
+    the override is gone. That is why this cannot half-work, and why a code
+    nobody has touched costs nothing to store.
+    """
+    from ..models import DosageAbbreviationOverride
+
+    q = (db.query(DosageAbbreviationOverride)
+         .filter(DosageAbbreviationOverride.code == (code or "").strip().lower()))
+    q = (q.filter(DosageAbbreviationOverride.user_id.is_(None)) if user_id is None
+         else q.filter(DosageAbbreviationOverride.user_id == user_id))
+    q = (q.filter(DosageAbbreviationOverride.branch_id.is_(None))
+         if branch_id is None
+         else q.filter(DosageAbbreviationOverride.branch_id == branch_id))
+    gone = q.count()
+    q.delete(synchronize_session=False)
+    return gone

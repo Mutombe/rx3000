@@ -16144,3 +16144,40 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 /* What the prescriber wrote needs no comment beyond saying so. */
 .rx-sig-from.is-prescriber { color: var(--ok); }
 .rx-sig-caution { margin-top: 2px; color: var(--warn); }
+
+/* PERSONALISING THE CODE BOOK.
+   The "make it mine" control sits beside the printed sheet, where somebody
+   already is when they notice a code says the wrong thing. */
+.sig-mine { margin-left: var(--s3); }
+.sig-personal-what {
+  margin: var(--s3) 0;
+  padding-left: var(--s4);
+  color: var(--ink-soft);
+  font-size: var(--t-sm);
+  line-height: 1.6;
+}
+.sig-personal-what li { margin-bottom: 2px; }
+
+/* The code book's own page. */
+.mc-find { display: flex; align-items: center; gap: var(--s2); }
+.mc-find input { flex: 1; }
+.mc-all { margin: var(--s3) 0 0; }
+/* A LINE THAT IS NOT THE INSTALLED WORDING earns a mark, because a dispenser
+   scanning four hundred codes needs to see which ones are their own. */
+.dt tbody tr.is-mine td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
+.mc-was, .mc-caution {
+  font-size: var(--t-xs);
+  color: var(--ink-soft);
+  margin-top: 2px;
+}
+.mc-caution { color: var(--warn); }
+.mc-scope {
+  display: flex;
+  gap: var(--s2);
+  align-items: flex-start;
+  padding: 6px 0;
+  font-size: var(--t-sm);
+  cursor: pointer;
+}
+.mc-scope input { margin-top: 3px; }
+.mc-sheet { margin-top: var(--s4); font-size: var(--t-xs); }

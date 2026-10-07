@@ -32,6 +32,7 @@ const ClaimReceivables = lazy(() => import("./pages/ClaimReceivables"));
 const ClaimReceivableDetail = lazy(
   () => import("./pages/ClaimReceivableDetail"));
 const PayOfficeDetail = lazy(() => import("./pages/PayOfficeDetail"));
+const MyCodes = lazy(() => import("./pages/MyCodes"));
 const BatchDetail = lazy(() => import("./pages/BatchDetail"));
 const MovementDetail = lazy(() => import("./pages/MovementDetail"));
 const GoodsReceiptDetail = lazy(() => import("./pages/GoodsReceiptDetail"));
@@ -295,6 +296,7 @@ export default function Staff() {
                     claiming screen is organised by these and the office was
                     the only thing on it that opened nothing. */}
                 <Route path="/pay-offices/:id" element={<PayOfficeDetail />} />
+                <Route path="/my-codes" element={<MyCodes />} />
                 <Route path="/claiming" element={<Claiming />} />
                 <Route path="/stock-take" element={<StockTake />} />
                 <Route path="/laybys" element={<LayBys />} />

@@ -470,7 +470,8 @@ def create_prescription(
         line = PrescriptionItem(
             prescription_id=rx.id,
             product_id=item.product_id,
-            dosage_instructions=sig.expand(db, item.dosage_instructions),
+            dosage_instructions=sig.expand(db, item.dosage_instructions, user_id=user.id,
+                          branch_id=getattr(user, "branch_id", None)),
             quantity=item.quantity,
             repeats_allowed=repeats,
             repeat_interval_days=item.repeat_interval_days,
@@ -1201,7 +1202,8 @@ def prescription_labels(
             strength=product.strength,
             dosage_form=product.dosage_form,
             quantity=item.quantity,
-            dosage_instructions=sig.expand(db, item.dosage_instructions) or "As directed by your doctor",
+            dosage_instructions=sig.expand(db, item.dosage_instructions, user_id=user.id,
+                          branch_id=getattr(user, "branch_id", None)) or "As directed by your doctor",
             warnings=_warnings(product),
             schedule=product.schedule or 0,
             schedule_code=schedule_policy.policy_for(product.schedule).code,
@@ -1328,7 +1330,8 @@ def save_draft(rx_id: int, body: schemas.PrescriptionCreate,
                                                item.product_id, rx_id=rx.id)
         line = PrescriptionItem(
             prescription_id=rx.id, product_id=item.product_id,
-            dosage_instructions=sig.expand(db, item.dosage_instructions), quantity=item.quantity,
+            dosage_instructions=sig.expand(db, item.dosage_instructions, user_id=user.id,
+                          branch_id=getattr(user, "branch_id", None)), quantity=item.quantity,
             repeats_allowed=repeats, repeat_interval_days=item.repeat_interval_days,
             auto_refill=item.auto_refill and repeats > 0,
             # Falls back to the pharmacy's default where the line carries
@@ -1467,7 +1470,9 @@ def claim_form_pdf(rx_id: int, paper: str = "", db: Session = Depends(get_db),
             "charge": claim_form.money(item.line_total),
             "repeats": "",
         })
-        said = sig.expand(db, directions.get(item.prescription_item_id, ""))
+        said = sig.expand(db, directions.get(item.prescription_item_id, ""),
+                          user_id=user.id,
+                          branch_id=getattr(user, "branch_id", None))
         counselling.append(
             f"{item.description}: {said}".strip().rstrip(":"))
 
@@ -1531,7 +1536,9 @@ def claim_copy(rx_id: int, db: Session = Depends(get_db),
         "quantity": si.quantity,
         "unit_price": si.unit_price or 0.0,
         "line_total": si.line_total or 0.0,
-        "directions": sig.expand(db, directions.get(si.prescription_item_id, "")),
+        "directions": sig.expand(
+            db, directions.get(si.prescription_item_id, ""),
+            user_id=user.id, branch_id=getattr(user, "branch_id", None)),
     } for si in sale.items]
 
     pharmacy = db.get(Pharmacy, user.pharmacy_id)

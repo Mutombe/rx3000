@@ -68,6 +68,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MagnifyingGlass, Warning, X } from "@phosphor-icons/react";
 import { api } from "../api";
+import { Link } from "react-router-dom";
 
 interface Entry {
   code: string;
@@ -188,6 +189,8 @@ export default function SigInput({
   const [filter, setFilter] = useState("");
   const [expandedFrom, setExpandedFrom] = useState("");
   const [sheeting, setSheeting] = useState(false);
+  /** Whether the personalise dialog is open over the picker. */
+  const [personalising, setPersonalising] = useState(false);
   /** The word under the cursor, and where in the field it sits. Empty when the
    *  suggestion list should not be on screen at all. */
   const [typing, setTyping] = useState<{ word: string; from: number; to: number } | null>(null);
@@ -630,7 +633,58 @@ export default function SigInput({
             </button>
             <span className="muted"> · for the inspection file, or for a new
               dispenser</span>
+            {/* WHOSE BOOK IT IS. Two dispensers at one counter disagree about
+                what `bd` should print and both are right about their own
+                habit, so the book is theirs to change. Beside the printed
+                sheet because that is where somebody already is when they
+                notice a code says the wrong thing. */}
+            <button type="button" className="linkish sig-mine"
+                    onClick={() => setPersonalising(true)}>
+              Personalise my codes
+            </button>
           </p>
+
+          {/* CHANGING A CODE WITHOUT LEAVING THE SCRIPT, for the one-line
+              case, and a way through to the whole book for everything else.
+              A dispenser who notices `bd` says the wrong thing is mid-script;
+              sending them to a settings page to fix one word would cost them
+              the script they were on. */}
+          {personalising && (
+            <div className="modal-backdrop"
+                 onClick={() => setPersonalising(false)}>
+              <div className="modal modal-narrow"
+                   onClick={(e) => e.stopPropagation()}>
+                <h3>Make these codes yours</h3>
+                <p className="muted">
+                  A code you change prints your wording for you, at this
+                  counter, and for nobody else. It stays until you put it
+                  back, and putting it back restores exactly what was
+                  installed.
+                </p>
+                <ul className="sig-personal-what">
+                  <li>Change what any code prints.</li>
+                  <li>Stop a code you never use being offered at all.</li>
+                  <li>Put any of it back, one code or all of them.</li>
+                  <li>
+                    An administrator can set a wording for the whole branch or
+                    the whole pharmacy.
+                  </li>
+                </ul>
+                <div className="modal-actions">
+                  <button type="button" className="btn secondary"
+                          onClick={() => setPersonalising(false)}>
+                    Not now
+                  </button>
+                  {/* THE WAY THROUGH TO THE REAL PAGE, which is where four
+                      hundred codes can actually be read and filtered. */}
+                  <Link to="/my-codes" className="btn"
+                        onClick={() => setPersonalising(false)}>
+                    Open my codes
+                  </Link>
+                </div>
+              </div>
+            </div>
+          )}
 
           {hits === 0 ? (
             <p className="sig-none">
