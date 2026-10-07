@@ -1,0 +1,195 @@
+/** What a percentage means when somebody is weighing it out.
+ *
+ *  WHY THIS EXISTS TWICE
+ *
+ *  The authoritative sum is `backend/app/services/formulation.py`, and what is
+ *  saved is always what the server worked out. This is the same arithmetic in
+ *  front of the pharmacist so the quantities move as they type: a dialog that
+ *  needs a round trip to tell you what 1% of 50g is has a Calculate button in
+ *  it, and a Calculate button is a thing somebody forgets to press.
+ *
+ *  Two copies of a sum is a real risk and the honest way to carry it is to
+ *  check they agree rather than to hope. `qa/both-sides-agree-on-a-formula.mjs`
+ *  runs the same formulas through both and fails on any difference.
+ *
+ *  WHAT A PERCENTAGE MEANS
+ *
+ *  Nothing, until the basis is known. One per cent is 1g in 100g of a cream and
+ *  1g in 100ml of a solution, so the basis is required rather than assumed.
+ */
+
+/** The three ways a strength can be expressed: ingredient unit, preparation
+ *  unit, and what it measures. */
+export const BASES: Record<string, [string, string, string]> = {
+  "w/w": ["g", "g", "grams of ingredient in 100 g of preparation"],
+  "w/v": ["g", "ml", "grams of ingredient in 100 ml of preparation"],
+  "v/v": ["ml", "ml", "millilitres of ingredient in 100 ml of preparation"],
+};
+
+export const CALCULATED = "calculated";
+export const OVERRIDDEN = "pharmacist's own figure";
+
+/** How far a figure can be out before it is worth saying. A balance reading to
+ *  two places cannot settle an argument at the twelfth. */
+const TOLERANCE = 0.005;
+
+export interface Ingredient {
+  name: string;
+  /** The prescribed strength. Null where this line is the base. */
+  percent: number | null;
+  /** This line takes up whatever the actives leave. */
+  qs: boolean;
+  /** What the sum produced. Never overwritten by an override. */
+  calculated: number | null;
+  /** What will actually be weighed. */
+  final: number | null;
+  unit: string;
+  productId?: number;
+}
+
+export interface Note {
+  /** blocking | warning | information */
+  level: string;
+  code: string;
+  says: string;
+}
+
+export interface Formula {
+  target: number;
+  unit: string;
+  basis: string;
+  ingredients: Ingredient[];
+  notes: Note[];
+  blocked: boolean;
+  weighed: number;
+}
+
+/** Whether a line is carrying a figure somebody set rather than one worked out. */
+export function overridden(line: Ingredient): boolean {
+  if (line.final === null || line.calculated === null) return false;
+  return Math.abs(line.final - line.calculated) > TOLERANCE;
+}
+
+export function sourceOf(line: Ingredient): string {
+  return overridden(line) ? OVERRIDDEN : CALCULATED;
+}
+
+const round = (n: number, places = 4) =>
+  Math.round(n * 10 ** places) / 10 ** places;
+
+/** Fill in every quantity a formula implies, and say what does not add up. */
+export function workOut(target: number, unit: string, basis: string,
+                        lines: Ingredient[]): Formula {
+  basis = (basis || "").trim().toLowerCase();
+  unit = (unit || "").trim().toLowerCase();
+  const ingredients = lines.map((l) => ({ ...l }));
+  const notes: Note[] = [];
+  const give = (): Formula => ({
+    target, unit, basis, ingredients, notes,
+    blocked: notes.some((n) => n.level === "blocking"),
+    weighed: round(ingredients.reduce((s, i) => s + (i.final || 0), 0)),
+  });
+
+  if (!BASES[basis]) {
+    notes.push({ level: "blocking", code: "basis-unknown",
+      says: "The basis has not been said, so a percentage here does not mean "
+          + "anything yet. One per cent is 1g in 100g for a cream and 1g in "
+          + "100ml for a solution, and those are different weights." });
+    return give();
+  }
+  const [ingredientUnit, preparationUnit] = BASES[basis];
+  if (unit && unit !== preparationUnit) {
+    notes.push({ level: "blocking", code: "unit-mismatch",
+      says: `This is made up to ${unit}, but ${basis} measures a preparation `
+          + `in ${preparationUnit}. One of the two is wrong.` });
+    return give();
+  }
+  if (!(target > 0)) {
+    notes.push({ level: "blocking", code: "no-target",
+      says: "Nothing can be worked out until it is known how much is being "
+          + "made." });
+    return give();
+  }
+
+  const bases = ingredients.filter((i) => i.qs);
+  if (bases.length > 1) {
+    notes.push({ level: "blocking", code: "two-bases",
+      says: `${bases.length} lines are marked q.s. The remainder would have to `
+          + `be split between them and nothing here knows in what proportion, `
+          + `so it has to be said outright.` });
+    return give();
+  }
+
+  let actives = 0;
+  let percentTotal = 0;
+  for (const line of ingredients) {
+    if (line.qs) continue;
+    if (line.percent === null || Number.isNaN(line.percent)) {
+      if (line.final === null) {
+        notes.push({ level: "warning", code: "nothing-said",
+          says: `${line.name} has neither a strength nor a quantity, so `
+              + `nothing has been worked out for it.` });
+        continue;
+      }
+      line.calculated = line.calculated ?? line.final;
+    } else {
+      line.calculated = round(line.percent / 100 * target);
+      percentTotal += line.percent;
+      if (line.final === null) line.final = line.calculated;
+    }
+    line.unit = line.unit || ingredientUnit;
+    actives += line.final || 0;
+  }
+
+  if (bases.length) {
+    const base = bases[0];
+    base.calculated = round(target - actives);
+    // Q.S. ALWAYS FOLLOWS THE SUM. The base is not a quantity somebody chose,
+    // it is whatever is left once the actives are in; keeping a previous
+    // figure here makes the preparation stop adding up to its own target.
+    base.final = base.calculated;
+    base.unit = base.unit || preparationUnit;
+    if (base.calculated < 0) {
+      notes.push({ level: "blocking", code: "over-full",
+        says: `The actives come to ${actives}${preparationUnit} and the `
+            + `preparation is only ${target}${preparationUnit}. There is no `
+            + `room left for ${base.name}.` });
+    }
+  }
+
+  if (percentTotal > 100 + TOLERANCE) {
+    notes.push({ level: "warning", code: "over-100",
+      says: `The strengths add up to ${round(percentTotal, 4)} per cent. That `
+          + `is possible in a preparation that is all actives, and it is also `
+          + `what a mistyped decimal looks like.` });
+  }
+  const made = round(ingredients.reduce((s, i) => s + (i.final || 0), 0));
+  if (Math.abs(made - target) > Math.max(TOLERANCE, target * 0.0001)) {
+    notes.push({ level: "warning", code: "does-not-reconcile",
+      says: `The ingredients come to ${made}${preparationUnit} against a `
+          + `target of ${target}${preparationUnit}. `
+          + (bases.length
+            ? "A quantity has been changed by hand since the base was worked out."
+            : "Nothing is marked q.s., so there is no line to take up the "
+              + "difference.") });
+  }
+  for (const line of ingredients) {
+    if ((line.final || 0) < 0) {
+      notes.push({ level: "blocking", code: "negative",
+        says: `${line.name} comes to a negative quantity, which cannot be `
+            + `weighed.` });
+    }
+    if (overridden(line)) {
+      notes.push({ level: "information", code: "overridden",
+        says: `${line.name} was worked out as ${line.calculated}${line.unit} `
+            + `and set to ${line.final}${line.unit} by hand.` });
+    }
+  }
+  return give();
+}
+
+/** The other direction: what percentage a weighed quantity represents. */
+export function strengthOf(quantity: number, target: number): number | null {
+  if (!target) return null;
+  return Math.round(quantity / target * 100 * 1e6) / 1e6;
+}

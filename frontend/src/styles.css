@@ -8036,7 +8036,7 @@ table.dt.sub th { font-size: var(--t-xs); }
 .brand-mark img { max-width: 100%; max-height: 72px; object-fit: contain; }
 .brand-empty {
   display: flex; flex-direction: column; align-items: center; gap: 6px;
-  color: var(--muted); font-size: var(--t-sm);
+  color: var(--ink-soft); font-size: var(--t-sm);
 }
 .brand-actions {
   display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
@@ -8062,7 +8062,7 @@ table.dt.sub th { font-size: var(--t-xs); }
 }
 .coa-group-head h4 {
   margin: 0; font-size: var(--t-sm); letter-spacing: .07em; text-transform: uppercase;
-  color: var(--muted);
+  color: var(--ink-soft);
 }
 .coa-group-head b { font-variant-numeric: tabular-nums; }
 .coa-group .dt { margin-top: 0; }
@@ -12213,7 +12213,7 @@ button.fin-ack { cursor: pointer; }
 .fin-aid { display: flex; flex-direction: column; gap: var(--s2); align-items: stretch; }
 .fin-aid-card { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 4.2rem; gap: var(--s2); }
 .fin-aid-card .field { margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.fin-aid-card .field > label { font-size: var(--t-sm); color: var(--ink-3, var(--muted)); }
+.fin-aid-card .field > label { font-size: var(--t-sm); color: var(--ink-3, var(--ink-soft)); }
 .fin-aid-card .field { display: flex !important; flex-direction: column; justify-content: flex-end; }
 .fin-aid-card .field > * { grid-column: 1 / -1; width: 100%; text-align: left; }
 .fin-aid-card .field > label { margin: 0; line-height: 1.2; }
@@ -12258,7 +12258,7 @@ button.fin-ack { cursor: pointer; }
 
 /* What the bag's label says, on the shelf list. */
 .wc-directions {
-  font-size: var(--t-sm); color: var(--ink-2, var(--muted));
+  font-size: var(--t-sm); color: var(--ink-2, var(--ink-soft));
   max-width: 42ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
@@ -12279,7 +12279,7 @@ button.fin-ack { cursor: pointer; }
 .mix-modal .field > * { grid-column: 1 / -1; width: 100%; }
 .mix-modal .field > label { text-align: left; justify-self: start; margin: 0; }
 .mix-ingredients {
-  border: 1px solid var(--line); border-radius: var(--r2); padding: var(--s3);
+  border: 1px solid var(--line); border-radius: var(--radius); padding: var(--s3);
   display: flex; flex-direction: column; gap: var(--s2);
 }
 .mix-head { display: flex; justify-content: space-between;
@@ -12471,14 +12471,14 @@ button.fin-ack { cursor: pointer; }
    number, and a blank one is the reason a claim comes back months later. */
 .doc-nums { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
 .doc-num { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; }
-.doc-num > span { font-size: var(--t-xs); text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.doc-num > span { font-size: var(--t-xs); text-transform: uppercase; letter-spacing: .04em; color: var(--ink-soft); }
 .doc-num > b { font-family: var(--mono, ui-monospace, monospace); font-size: var(--t-md); }
 .doc-num.is-missing > b { color: var(--warn-ink, #8a6100); font-weight: 600; }
 
 /* The camera, at the end of the medicine field: a counter with no scanner on it
    uses the phone or the laptop in front of it instead. */
 .lane-scan { margin-right: 2px; }
-.lane-field .lane-scan { color: var(--muted); }
+.lane-field .lane-scan { color: var(--ink-soft); }
 .lane-field .lane-scan:hover { color: var(--brand, #12306b); }
 
 /* Teaching the catalogue a pack it does not know. */
@@ -15908,7 +15908,7 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 }
 .road-list button:hover, .rounds-list button:hover,
 .road-list button:focus-visible, .rounds-list button:focus-visible {
-  border-color: var(--accent-line); background: var(--accent-soft);
+  border-color: var(--accent-ring); background: var(--accent-soft);
 }
 .road-list button.on, .rounds-list button.on {
   border-color: var(--accent); background: var(--accent-soft);
@@ -15928,7 +15928,7 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
   /* Leaflet draws its own panes absolutely, and without this the tiles spill
      past the rounded corner on every browser that honours one. */
   overflow: hidden;
-  background: var(--surface-2);
+  background: var(--surface-sunk);
 }
 .road-foot {
   margin: 0; display: flex; gap: var(--s3); flex-wrap: wrap;
@@ -16202,3 +16202,65 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 }
 .mc-scope input { margin-top: 3px; }
 .mc-sheet { margin-top: var(--s4); font-size: var(--t-xs); }
+
+/* A FORMULA, AS IT IS BEING WORKED OUT.
+   The columns only appear once somebody has said a strength: until then this is
+   the old "so much of this" dialog and the percentage machinery would be in the
+   way of a pharmacist who is just tipping two things together. */
+.mix-prep { display: grid; grid-template-columns: 8rem 1fr; gap: var(--s3); }
+.mix-cols {
+  display: grid;
+  grid-template-columns: 1fr 5.5rem 7rem 7rem 3rem auto;
+  gap: var(--s3);
+  font-size: var(--t-xs); font-weight: 600; color: var(--ink-soft);
+  text-transform: uppercase; letter-spacing: .04em;
+  padding-bottom: var(--s1);
+  border-bottom: 1px solid var(--line-soft);
+}
+.mix-line.by-strength {
+  grid-template-columns: 1fr 5.5rem 7rem 7rem 3rem auto;
+}
+.mix-pc input, .mix-line.by-strength .mix-qty { width: 100%; }
+/* WHAT THE SUM MADE IT, next to what is being weighed. Quiet, because it is
+   the thing that is usually simply true; it earns attention only when the
+   figure beside it stops matching. */
+.mix-calc { font-variant-numeric: tabular-nums; color: var(--ink-soft); }
+/* A FIGURE SOMEBODY SET THEMSELVES. It has to be distinguishable at a glance
+   from one the machine produced, because on a shelf they look identical and
+   only one of them is a decision. */
+.mix-qty.is-own {
+  border-color: var(--accent);
+  box-shadow: inset 2px 0 0 var(--accent);
+  font-weight: 600;
+}
+.btn.ghost.small.is-on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--ink);
+}
+.mix-notes { display: flex; flex-direction: column; gap: var(--s1); }
+.mix-note {
+  margin: 0; font-size: var(--t-sm); line-height: 1.5;
+  padding: 6px var(--s3); border-radius: var(--radius-sm);
+  border-left: 3px solid var(--line);
+}
+/* THREE LEVELS THAT MUST NOT LOOK ALIKE. A dialog that renders a blocking
+   fault the same as a note teaches people to read past both. */
+.mix-note.is-blocking {
+  border-left-color: var(--danger); background: var(--danger-soft);
+  color: var(--danger);
+}
+.mix-note.is-warning {
+  border-left-color: var(--warn); background: var(--warn-soft);
+}
+.mix-note.is-information { border-left-color: var(--line); color: var(--ink-soft); }
+.mix-total { margin: 0; font-size: var(--t-sm); }
+.mix-total b { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 40rem) {
+  .mix-prep { grid-template-columns: 1fr; }
+  .mix-cols { display: none; }
+  .mix-line.by-strength {
+    grid-template-columns: 1fr 1fr;
+  }
+}

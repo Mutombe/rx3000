@@ -23,8 +23,20 @@ import Checkbox from "./Checkbox";
 import SigInput from "./SigInput";
 import { useToast } from "./Toast";
 import { Product } from "../types";
+import { BASES, Ingredient, overridden, strengthOf, workOut }
+  from "../formulation";
 
-interface Line { product: Product; quantity: string }
+interface Line {
+  product: Product;
+  /** What will actually be weighed. Typed, or filled in from the strength. */
+  quantity: string;
+  /** The prescribed strength, which is what a compound is actually written as:
+   *  "hydrocortisone 1% cream, make 50g" is the instruction and 0.5g is what
+   *  somebody works out from it. */
+  percent: string;
+  /** This line is the base, taking up whatever the actives leave. */
+  qs: boolean;
+}
 
 interface Quote {
   total_cost: number; effective_schedule: number; can_prepare: boolean;
@@ -57,14 +69,45 @@ export default function MixAtTheCounter(
   const [directions, setDirections] = useState("");
   const [price, setPrice] = useState("");
   const [keep, setKeep] = useState(false);
+  /** How much is being made up, and in what. This is the figure every
+   *  percentage is a percentage OF, so nothing can be worked out without it. */
+  const [target, setTarget] = useState("");
+  /** w/w, w/v or v/v. One per cent is 1g in 100g of a cream and 1g in 100ml of
+   *  a solution, so this is asked rather than assumed. */
+  const [basis, setBasis] = useState("");
   const [quote, setQuote] = useState<Quote | null>(null);
   const first = useRef<HTMLInputElement | null>(null);
+
+  /** THE SUM, RE-RUN AS THEY TYPE. No Calculate button: a button is a thing
+   *  somebody forgets to press while a queue waits, and the whole value of
+   *  this is that the weight is already there when they look down. The server
+   *  works it out again on save and that is what is recorded. */
+  const formula = useMemo(() => workOut(
+    Number(target) || 0,
+    BASES[basis]?.[1] ?? "",
+    basis,
+    lines.map((l): Ingredient => ({
+      name: `${l.product.name} ${l.product.strength ?? ""}`.trim(),
+      percent: l.percent.trim() === "" ? null : Number(l.percent),
+      qs: l.qs,
+      calculated: null,
+      // A quantity typed by hand is authoritative; one left blank is for the
+      // sum to fill in.
+      final: l.quantity.trim() === "" ? null : Number(l.quantity),
+      unit: "",
+      productId: l.product.id,
+    }))), [target, basis, lines]);
+
+  /** Whether anybody has said a strength yet. Until somebody does, this is the
+   *  old straightforward "so much of this, so much of that" dialog and none of
+   *  the percentage machinery should be in their way. */
+  const byStrength = basis !== "" || lines.some((l) => l.percent.trim() !== "");
 
   useEffect(() => {
     if (!open) return;
     setName(""); setLines([]); setQuery(""); setHits([]); setMakes("1");
     setUnit("bottle"); setShelfLife("30"); setDirections(""); setPrice("");
-    setKeep(false); setQuote(null);
+    setKeep(false); setQuote(null); setTarget(""); setBasis("");
     window.setTimeout(() => first.current?.focus(), 60);
   }, [open]);
 
@@ -152,20 +195,137 @@ export default function MixAtTheCounter(
             <span>Ingredients</span>
             <span className="muted">From stock</span>
           </div>
-          {lines.map((l, i) => (
-            <div className="mix-line" key={l.product.id}>
-              <span className="mix-what">{l.product.name} {l.product.strength}</span>
-              <input className="mix-qty" type="number" min="0" step="0.01" value={l.quantity}
-                     aria-label={`How much ${l.product.name}`}
-                     onChange={(e) => setLines(lines.map((x, n) =>
-                       (n === i ? { ...x, quantity: e.target.value } : x)))} />
-              <button type="button" className="btn ghost small"
-                      aria-label={`Take ${l.product.name} out`}
-                      onClick={() => setLines(lines.filter((_, n) => n !== i))}>
-                <Trash size={13} />
-              </button>
+          {/* HOW MUCH IS BEING MADE, AND HOW ITS STRENGTHS ARE MEASURED.
+              Every percentage below is a percentage of this, so nothing can
+              be worked out until it is answered. The basis is asked rather
+              than assumed: one per cent is 1g in 100g of a cream and 1g in
+              100ml of a solution, and guessing between them mis-doses every
+              liquid it touches. */}
+          <div className="mix-prep">
+            <div className="field">
+              <label htmlFor="mix-target">Makes up to</label>
+              <input id="mix-target" type="number" min="0" step="0.01"
+                     value={target} placeholder="e.g. 50"
+                     onChange={(e) => setTarget(e.target.value)} />
             </div>
-          ))}
+            <div className="field">
+              <label htmlFor="mix-basis">Strengths are</label>
+              <select id="mix-basis" value={basis}
+                      onChange={(e) => setBasis(e.target.value)}>
+                <option value="">by weight or volume, not said</option>
+                {Object.entries(BASES).map(([key, [, , what]]) => (
+                  <option key={key} value={key}>{key} — {what}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {byStrength && (
+            <div className="mix-cols">
+              <span>Ingredient</span>
+              <span className="num">Strength</span>
+              <span className="num">Worked out</span>
+              <span className="num">Weighing</span>
+              <span />
+            </div>
+          )}
+
+          {lines.map((l, i) => {
+            const got = formula.ingredients[i];
+            const own = got ? overridden(got) : false;
+            const change = (patch: Partial<Line>) => setLines(
+              lines.map((x, n) => (n === i ? { ...x, ...patch } : x)));
+            return (
+              <div className={`mix-line${byStrength ? " by-strength" : ""}`}
+                   key={l.product.id}>
+                <span className="mix-what">
+                  {l.product.name} {l.product.strength}
+                  {l.qs && <span className="muted"> · makes up the rest</span>}
+                </span>
+
+                {byStrength && (
+                  <span className="mix-pc">
+                    {/* A BASE HAS NO STRENGTH. It is the remainder, not a
+                        proportion, so the field would be a lie. */}
+                    {l.qs ? <span className="muted">q.s.</span> : (
+                      <input type="number" min="0" step="0.001" value={l.percent}
+                             aria-label={`Strength of ${l.product.name} per cent`}
+                             placeholder="%"
+                             onChange={(e) => change({ percent: e.target.value,
+                                                       quantity: "" })} />
+                    )}
+                  </span>
+                )}
+
+                {byStrength && (
+                  /* WHAT THE SUM MADE IT, kept visible beside what is being
+                     weighed. A quantity somebody chose and a quantity a machine
+                     worked out look identical on a shelf, and only one of them
+                     is a decision. */
+                  <span className="mix-calc num">
+                    {got?.calculated === null || got?.calculated === undefined
+                      ? <span className="muted">nothing yet</span>
+                      : <>{got.calculated}<span className="muted">{got.unit}</span></>}
+                  </span>
+                )}
+
+                <input className={`mix-qty${own ? " is-own" : ""}`} type="number"
+                       min="0" step="0.001"
+                       value={l.qs
+                         ? (got?.final ?? "")
+                         : (l.quantity !== "" ? l.quantity
+                            : (got?.final ?? ""))}
+                       readOnly={l.qs}
+                       title={own
+                         ? `Worked out as ${got?.calculated}${got?.unit}, set `
+                           + `to this by hand`
+                         : undefined}
+                       aria-label={`How much ${l.product.name}`}
+                       onChange={(e) => change({ quantity: e.target.value })} />
+
+                {byStrength && (
+                  <button type="button"
+                          className={`btn ghost small${l.qs ? " is-on" : ""}`}
+                          title={l.qs
+                            ? `${l.product.name} is making up the rest`
+                            : `Make ${l.product.name} up the rest of the `
+                              + `preparation`}
+                          aria-pressed={l.qs}
+                          onClick={() => change({ qs: !l.qs, percent: "",
+                                                  quantity: "" })}>
+                    q.s.
+                  </button>
+                )}
+
+                <button type="button" className="btn ghost small"
+                        aria-label={`Take ${l.product.name} out`}
+                        onClick={() => setLines(lines.filter((_, n) => n !== i))}>
+                  <Trash size={13} />
+                </button>
+              </div>
+            );
+          })}
+
+          {/* WHAT DOES NOT ADD UP, said as it happens rather than on save.
+              Blocking, warning and information are three different things and
+              a dialog that renders them alike teaches people to ignore all
+              three. */}
+          {byStrength && formula.notes.length > 0 && (
+            <div className="mix-notes">
+              {formula.notes.map((n, k) => (
+                <p key={k} className={`mix-note is-${n.level}`}>{n.says}</p>
+              ))}
+            </div>
+          )}
+
+          {byStrength && formula.ingredients.length > 0 && !formula.blocked && (
+            <p className="mix-total">
+              Comes to <b>{formula.weighed}{BASES[basis]?.[1]}</b>
+              {Number(target) > 0 && (
+                <span className="muted"> of a {target}{BASES[basis]?.[1]} preparation</span>
+              )}
+            </p>
+          )}
           <div className="mix-find">
             <MagnifyingGlass size={14} />
             <input value={query} placeholder="Add an ingredient…"
@@ -177,7 +337,8 @@ export default function MixAtTheCounter(
               {hits.filter((h) => !lines.some((l) => l.product.id === h.id)).map((h) => (
                 <button key={h.id} type="button" className="product-pick"
                         onClick={() => {
-                          setLines([...lines, { product: h, quantity: "" }]);
+                          setLines([...lines, { product: h, quantity: "",
+                                        percent: "", qs: false }]);
                           setQuery(""); setHits([]);
                         }}>
                   <span><b>{h.name}</b> {h.strength}</span>
