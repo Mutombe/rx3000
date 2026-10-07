@@ -33,6 +33,10 @@ function niceScale(max: number, ticks = 4) {
 
 export type Column = {
   label: string;
+  /** What is DRAWN under the column, when the label should be a link. The
+   *  label itself stays a string, because it is also the key and the words in
+   *  the hover readout, where a node gives "[object Object]". */
+  shown?: ReactNode;
   /** Stacked from the baseline upward. */
   segments: { key: string; value: number; colour: string }[];
   /** Optional horizontal marker drawn across the column (e.g. weighted forecast). */
@@ -121,7 +125,11 @@ export function ColumnChart({ columns, format, height = 230, markerLabel }: {
         {[...steps].reverse().map((s) => <span key={s}>{format(s)}</span>)}
       </div>
       <div className="chart-xaxis">
-        {columns.map((c) => <span key={c.label} style={{ width: `${colW}%` }}>{c.label}</span>)}
+        {columns.map((c) => (
+          <span key={c.label} style={{ width: `${colW}%` }}>
+            {c.shown ?? c.label}
+          </span>
+        ))}
       </div>
     </div>
   );
@@ -207,7 +215,13 @@ export function FunnelChart({ stages }: { stages: { stage: string; count: number
  *  only in one column is a bar you cannot compare with the one below it.
  */
 export function BarList({ rows, format, colours, labels, scale = "linear" }: {
-  rows: { label: string; sub?: ReactNode; primary: number; secondary?: number }[];
+  /** `label` stays a string, because it is also the row's key and the words
+   *  in the hover readout, and a node in either place gives "[object Object]".
+   *  `shown` is what is DRAWN, when the label should be a link — a chart of
+   *  eleven funders where none of the names opens anything is a picture, and
+   *  one where they do is a way in. */
+  rows: { label: string; shown?: ReactNode; sub?: ReactNode; primary: number;
+          secondary?: number }[];
   format: (n: number) => string;
   /** [primary, secondary]. Defaults to the first two categorical slots. */
   colours?: [string, string];
@@ -243,7 +257,10 @@ export function BarList({ rows, format, colours, labels, scale = "linear" }: {
     <div className="barlist">
       {rows.map((r) => (
         <div key={r.label} className="barlist-row">
-          <div className="barlist-label"><b>{r.label}</b>{r.sub && <div className="muted">{r.sub}</div>}</div>
+          <div className="barlist-label">
+            <b>{r.shown ?? r.label}</b>
+            {r.sub && <div className="muted">{r.sub}</div>}
+          </div>
           <div className="barlist-track">
             {/* The tip is on the track rather than the bar: a bar two pixels
                 wide is a hit target nobody can find, and the row is what the

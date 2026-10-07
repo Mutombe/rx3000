@@ -35,7 +35,8 @@ import { EntityLink } from "../components/Filters";
 import { api, errorText } from "../api";
 import { useDownloads } from "../downloads";
 import BusyButton from "../components/BusyButton";
-import { BarList } from "../components/charts";
+import { BarList, ColumnChart, Donut, useSeries }
+  from "../components/charts";
 import ExportButton from "../components/ExportButton";
 import PageHead from "../components/PageHead";
 import Select from "../components/Select";
@@ -93,6 +94,8 @@ const WINDOWS: [string, string][] = [
 export default function ClaimRecovery() {
   const navigate = useNavigate();
   const toast = useToast();
+  /** The chart palette, so the ring and its list agree. */
+  const series = useSeries();
   const { fetchFile } = useDownloads();
   const [data, setData] = useState<Recovery | null>(null);
   const [days, setDays] = useState("270");
@@ -113,6 +116,14 @@ export default function ClaimRecovery() {
    *  are going to ring. Per book, because USD and ZWG are chased separately
    *  by different people on different days. */
   const [awaitingOnly, setAwaitingOnly] = useState<Record<string, boolean>>({});
+  /** Which shape the chart takes.
+   *
+   *  Three, because they answer different questions and the same rows cannot
+   *  answer all three at once. Bars rank the funders against each other.
+   *  Columns put claimed beside paid for every funder, which is the shape of
+   *  a shortfall. A ring shows one funder's weight in the whole book, which
+   *  is the question "how much of this is CIMAS". */
+  const [shape, setShape] = useState<"bars" | "columns" | "share">("bars");
   /** Which shop, or all of them. A group with three branches has one claims
    *  office and three sets of claims, and "which of my shops is not getting
    *  paid" is the question that finds the branch quietly failing to collect
@@ -379,20 +390,96 @@ export default function ClaimRecovery() {
             <div className="cr-part">
               <div className="cr-part-head">
                 <h4>Claimed against paid, by scheme</h4>
-                <span className="muted">
-                  {book.rows.length} of {book.schemes} schemes
+                <span className="cr-shape">
+                  <span className="muted">
+                    {book.rows.length} of {book.schemes} schemes
+                  </span>
+                  {/* THREE SHAPES, BECAUSE THEY ANSWER THREE QUESTIONS.
+                      Bars rank the funders against each other; columns put
+                      claimed beside paid, which is the shape of a shortfall;
+                      the ring shows one funder's weight in the whole book. */}
+                  <span className="seg" role="group" aria-label="Chart shape">
+                    {([["bars", "Ranked"], ["columns", "Side by side"],
+                       ["share", "Share"]] as const).map(([key, said]) => (
+                      <button key={key} type="button"
+                              className={shape === key ? "on" : ""}
+                              aria-pressed={shape === key}
+                              onClick={() => setShape(key)}>{said}</button>
+                    ))}
+                  </span>
                 </span>
               </div>
-              <BarList
-                rows={book.rows.map((r) => ({
-                  label: r.scheme,
-                  sub: `${r.scripts.toLocaleString()} scripts`,
-                  primary: r.claimed,
-                  secondary: r.paid,
-                }))}
-                format={(n) => inCurrency(book.currency, n)}
-                labels={["Claimed", "Paid"]}
-                scale="root" />
+
+              {shape === "bars" && (
+                <BarList
+                  rows={book.rows.map((r) => ({
+                    label: r.scheme,
+                    // THE NAME ON THE CHART IS THE WAY TO THE FUNDER. A chart
+                    // of eleven funders where none of the names opens
+                    // anything is a picture; this makes it a way in.
+                    shown: (
+                      <EntityLink to={`/claim-receivables/${r.scheme_id}`}>
+                        {r.scheme}
+                      </EntityLink>
+                    ),
+                    sub: `${r.scripts.toLocaleString()} scripts`,
+                    primary: r.claimed,
+                    secondary: r.paid,
+                  }))}
+                  format={(n) => inCurrency(book.currency, n)}
+                  labels={["Claimed", "Paid"]}
+                  scale="root" />
+              )}
+
+              {shape === "columns" && (
+                <ColumnChart
+                  columns={book.rows.map((r) => ({
+                    label: r.scheme,
+                    shown: (
+                      <EntityLink to={`/claim-receivables/${r.scheme_id}`}>
+                        {r.scheme}
+                      </EntityLink>
+                    ),
+                    // The same two colours as the ranked bars use for the
+                    // same two measures, so switching shape does not also
+                    // change what the colours mean.
+                    segments: [
+                      { key: "Paid", value: r.paid, colour: series[1] },
+                      { key: "Still owed", value: Math.max(0, r.outstanding),
+                        colour: series[0] },
+                    ],
+                  }))}
+                  format={(n) => inCurrency(book.currency, n)} />
+              )}
+
+              {shape === "share" && (
+                <div className="cr-share">
+                  <Donut
+                    slices={book.rows.map((r, i) => ({
+                      key: r.scheme,
+                      value: Math.max(0, r.outstanding),
+                      colour: series[i % series.length],
+                    }))}
+                    format={(n) => inCurrency(book.currency, n)}
+                    centreLabel="still owed"
+                    empty="Every funder in this book has settled." />
+                  {/* The legend is the list, and every name on it opens. */}
+                  <ul className="cr-share-key">
+                    {book.rows.map((r, i) => (
+                      <li key={r.scheme_id}>
+                        <span className="cr-dot" style={{
+                          background: series[i % series.length] }} />
+                        <EntityLink to={`/claim-receivables/${r.scheme_id}`}>
+                          {r.scheme}
+                        </EntityLink>
+                        <span className="num">
+                          {inCurrency(book.currency, r.outstanding)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {/* SAID, BECAUSE A SCALE NOBODY IS TOLD ABOUT IS A LIE.
                   A square root keeps the order and the gaps while leaving the
                   small schemes readable — on this book the largest is twenty

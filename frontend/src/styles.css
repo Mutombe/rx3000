@@ -16100,3 +16100,28 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 .badge.as-filter:hover { filter: brightness(0.96); }
 .badge.as-filter.is-on { box-shadow: inset 0 0 0 2px currentColor; }
 .badge.as-filter:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 2px; }
+
+/* WHICH SHAPE THE RECOVERY CHART TAKES.
+   The switch sits in the compartment's own head, beside the count it is about,
+   rather than above the card — a control for one chart belongs to that chart. */
+.cr-shape { display: flex; align-items: center; gap: var(--s3); }
+.cr-shape .seg button { height: var(--control-sm); padding: 0 var(--s2); }
+
+/* THE RING AND ITS LIST, side by side where there is room and stacked where
+   there is not. The list is not a legend in the decorative sense: every name
+   on it opens that funder, so it is the way in as much as the key. */
+.cr-share { display: flex; align-items: flex-start; gap: var(--s5); flex-wrap: wrap; }
+.cr-share-key {
+  flex: 1 1 18rem; min-width: 0; margin: 0; padding: 0; list-style: none;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.cr-share-key li {
+  display: grid; grid-template-columns: 10px 1fr auto;
+  align-items: center; gap: var(--s2);
+  padding: 3px var(--s2); border-radius: var(--r-sm);
+  font-size: var(--t-sm);
+}
+.cr-share-key li:hover { background: var(--hover); }
+.cr-share-key .num { font-variant-numeric: tabular-nums; color: var(--ink-soft); }
+.cr-dot { width: 10px; height: 10px; border-radius: 3px; }
+@media (max-width: 720px) { .cr-share { gap: var(--s3); } }
