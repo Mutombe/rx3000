@@ -1,5 +1,7 @@
-import { lazy, Suspense } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { lazy, Suspense, useEffect } from "react";
+import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
+
+import { watchEscape } from "./escape";
 import Layout from "./components/Layout";
 // 645 KB, and it used to be imported by `main.tsx`, which every
 // portal loads too. A patient opening a link from an SMS on a
@@ -148,6 +150,18 @@ function Protected({ children }: { children: JSX.Element }) {
   return <SessionProvider>{children}</SessionProvider>;
 }
 
+/** Escape takes back one step, wherever somebody is.
+ *
+ *  Mounted once, inside the router, because the last step back — when no
+ *  dialog or menu is open — is the screen itself. Everything above that is
+ *  handled in `escape.ts`, which knows nothing about routing.
+ */
+function EscapeGoesBack() {
+  const navigate = useNavigate();
+  useEffect(() => watchEscape(() => navigate(-1)), [navigate]);
+  return null;
+}
+
 export default function Staff() {
   return (
     <ToastProvider>
@@ -157,6 +171,7 @@ export default function Staff() {
     <ConfirmProvider>
     <ConnectionProvider>
       <ScannerProvider>
+    <EscapeGoesBack />
     <Routes>
       <Route path="/login" element={<Login />} />
       {/* Public, because the person reading either of these has no account yet.
