@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, joinedload
 from .. import auth as auth_module
 from ..auth import get_current_user, require_role
 from ..config import settings
+from .. import audit
 from ..database import get_db
 from ..models import AuditLog, Branch, Sale, User, UserPermission
 from ..services import hq, permissions, user_types
@@ -160,9 +161,10 @@ def update_branch(branch_id: int, body: dict = Body(...),
     if changed:
         # A branch's code appears on documents that have already been printed,
         # so a change to it is worth being able to find later.
-        db.add(AuditLog(user_id=user.id, action="branch.update",
-                        entity_type="branch", entity_id=branch.id,
-                        detail=", ".join(f"{k} -> {v}" for k, v in changed.items())))
+        audit.note(db, user,
+                   f"Branch {branch.id}: "
+                   + ", ".join(f"{k} -> {v}" for k, v in changed.items()),
+                   path=f"/api/hq/branches/{branch.id}")
         db.commit()
         db.refresh(branch)
     return {"id": branch.id, "code": branch.code, "name": branch.name,

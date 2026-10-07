@@ -851,7 +851,16 @@ a:hover { opacity: 0.75; }
 }
 /* The note under the bars. Quiet, but present: a scale nobody is told about
    is a chart that lies politely. */
-.cr-scale { margin: calc(var(--s2) * -1) 0 0; font-size: var(--t-sm); }
+/* THE NOTE UNDER THE BARS, WITH ROOM EITHER SIDE OF IT.
+   It carried a negative top margin and no bottom one at all, so it sat tight
+   against the chart above and tight against the table below — a sentence
+   wedged between two things it belongs to neither of. It is a caption: it
+   wants to be nearer the chart than the table, and clear of both. */
+.cr-scale {
+  margin: var(--s3) 0 var(--s4);
+  font-size: var(--t-sm);
+  line-height: 1.5;
+}
 /* The screen saying its own figures cannot be trusted yet. Loud enough to
    stop somebody acting on the number above it, quiet enough not to be the
    page. */

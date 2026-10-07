@@ -678,10 +678,17 @@ def mark_queried(claim_ids: list[int] = Body(..., embed=True),
         claim.queried_at = when
         if reference:
             claim.query_reference = reference[:40]
-    db.add(AuditLog(user_id=user.id, action="claim.queried",
-                    entity_type="claim", entity_id=claims[0].id if claims else 0,
-                    detail=f"{len(claims)} script(s) queried"
-                           + (f" as {reference}" if reference else "")))
+    # THROUGH `audit.note`, WHICH IS THE HELPER FOR THIS.
+    #
+    # This built an `AuditLog` with `entity_type`, `entity_id` and `detail`,
+    # none of which are columns on that table, so marking a script as queried
+    # raised a TypeError and answered 500 every single time. `action` is also
+    # VARCHAR(10) and was being handed "claim.queried", thirteen characters,
+    # which would have failed on Postgres even if the keywords had been right.
+    audit.note(db, user,
+               f"{len(claims)} script(s) queried"
+               + (f" as {reference}" if reference else ""),
+               path="/api/claiming/query-list/mark")
     db.commit()
     return {"queried": len(claims), "at": when.isoformat(),
             "reference": reference}
@@ -721,10 +728,10 @@ def sweep(days: int = Body(365, embed=True),
     """
     out = claim_matching.sweep(db, days=days, apply=apply)
     if apply:
-        db.add(AuditLog(user_id=user.id, action="claim.sweep",
-                        entity_type="remittance_line", entity_id=0,
-                        detail=f"{out.get('matched', 0)} line(s) matched, "
-                               f"{out['amount']:.2f}"))
+        audit.note(db, user,
+                   f"{out.get('matched', 0)} line(s) matched, "
+                   f"worth {out['amount']:.2f}",
+                   path="/api/claiming/sweep")
         db.commit()
     return out
 
@@ -758,9 +765,10 @@ def detach(line_id: int, why: str = Body("", embed=True),
         claim_matching.detach(db, line, why=why)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
-    db.add(AuditLog(user_id=user.id, action="claim.payment_detached",
-                    entity_type="remittance_line", entity_id=line.id,
-                    detail=f"off claim {was}" + (f": {why}" if why else "")))
+    audit.note(db, user,
+               f"Payment {line.id} taken off claim {was}"
+               + (f": {why}" if why else ""),
+               path=f"/api/claiming/matched/{line.id}/detach")
     db.commit()
     return {"line_id": line.id, "status": line.status, "was_claim_id": was}
 

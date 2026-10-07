@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 
 from .. import auth, helpers, schedule_policy, schemas
 from ..auth import get_current_user
+from .. import audit
 from ..database import get_db
 from .periods_router import require_step_up
 from ..models import (AuditLog, BatchAllocation, Claim, Patient, Prescription,
@@ -908,9 +909,10 @@ def set_customer(sale_id: int, patient_id: int | None = Body(None, embed=True),
     if was != patient_id:
         # Who a sale was for decides a loyalty balance and appears on a
         # statement, so a change to it is worth being able to find later.
-        db.add(AuditLog(user_id=user.id, action="sale.customer",
-                        entity_type="sale", entity_id=sale.id,
-                        detail=f"{was or 'walk in'} -> {patient_id or 'walk in'}"))
+        audit.note(db, user,
+                   f"Sale {sale.id} customer: "
+                   f"{was or 'walk in'} -> {patient_id or 'walk in'}",
+                   path=f"/api/pos/sales/{sale.id}/customer")
     db.commit()
     db.refresh(sale)
     return sale
