@@ -432,3 +432,43 @@ async function receiptLogo(shop: PharmacyIdentity): Promise<Raster | null> {
   rememberedLogo = { from: source, dots, raster };
   return raster;
 }
+
+/** Where a downloaded file went, as the shell reports it. */
+export interface Saved {
+  path: string;
+  filename: string;
+  folder: string;
+  /** True where a file of that name was already there and this became "(2)". */
+  renamed: boolean;
+}
+
+/** Write a downloaded file into the machine's Downloads folder.
+ *
+ *  WHY THE SHELL AND NOT THE PAGE
+ *
+ *  A browser has a downloads folder, a shelf and a history. A WebView has a
+ *  window with a web page in it and none of the rest, so the ordinary
+ *  `<a download>` either raises a dialog nobody expected or writes the file
+ *  somewhere nobody looks. The report from the counter is "I exported it and I
+ *  cannot see it", which is the worst kind of fault: nothing failed.
+ *
+ *  Returns null in a browser tab, where the ordinary download is right and
+ *  this must not take it over.
+ */
+export async function saveToDownloads(
+  filename: string, body: Blob,
+): Promise<Saved | null> {
+  if (!canPrintDirect()) return null;
+  const bytes = Array.from(new Uint8Array(await body.arrayBuffer()));
+  return invoke<Saved>("save_download", { filename, bytes });
+}
+
+/** Open the folder a saved file is in, with the file picked out.
+ *
+ *  The question after "it saved" is always "where", and a path in a toast is
+ *  something to retype rather than somewhere to go.
+ */
+export async function revealDownload(path: string): Promise<void> {
+  if (!canPrintDirect()) return;
+  await invoke<void>("reveal_download", { path });
+}

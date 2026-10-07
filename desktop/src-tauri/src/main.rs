@@ -25,6 +25,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod printing;
+mod saving;
 
 use std::{env, fs, path::PathBuf};
 
@@ -110,6 +111,8 @@ fn main() {
             printing::list_printers,
             printing::print_raw,
             printing::print_page,
+            saving::save_download,
+            saving::reveal_download,
         ])
         .setup(move |_app| {
             // The window keeps the title the configuration gives it: the name

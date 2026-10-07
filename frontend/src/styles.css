@@ -16355,3 +16355,14 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
   .ft-body { grid-template-columns: 1fr; }
   .ft-list { max-height: 12rem; }
 }
+
+/* "Show me" on a finished download. The question after "it saved" is always
+   "where", and a path in a toast is something to retype rather than somewhere
+   to go. */
+.dl-open {
+  border: 1px solid var(--line); background: transparent;
+  color: var(--ink); font-size: var(--t-xs); font-weight: 600;
+  padding: 3px 8px; border-radius: var(--radius-sm); cursor: pointer;
+  white-space: nowrap; flex-shrink: 0;
+}
+.dl-open:hover { background: var(--hover); border-color: var(--line-strong); }

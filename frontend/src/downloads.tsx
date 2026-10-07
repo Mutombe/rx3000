@@ -33,6 +33,7 @@ import { createContext, CSSProperties, ReactNode, useCallback, useContext,
          useRef, useState } from "react";
 import { CheckCircle, DownloadSimple, Warning, X } from "@phosphor-icons/react";
 
+import * as roll from "./shellPrinter";
 import { api, errorText } from "./api";
 
 type State = "working" | "arrived" | "failed";
@@ -49,6 +50,10 @@ interface Job {
   bytes: number;
   /** The file's name once the server has said what it is. */
   filename?: string;
+  /** Where the desktop shell put it, where it was the one that saved it. A
+   *  browser tab leaves this empty: the browser has its own downloads list and
+   *  this has nothing to add to it. */
+  saved?: { path: string; folder: string; filename: string; renamed: boolean };
   said?: string;
   startedAt: number;
 }
@@ -93,6 +98,28 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
         setJobs((all) => all.map((j) =>
           j.id === id ? { ...j, bytes, share } : j));
       });
+      const named = file.filename || fallback
+        || what.replace(/[^\w.-]+/g, "-");
+
+      // THE DESKTOP SHELL SAVES IT ITSELF.
+      //
+      // A WebView has no downloads folder, no shelf and no history, so
+      // the anchor below either raises a dialog nobody expected or writes
+      // the file somewhere nobody looks — and the report from the counter
+      // is "I exported it and I cannot see it", which is the worst kind of
+      // fault because nothing failed. The shell writes it to the machine's
+      // own Downloads folder and says where, so the toast can name the
+      // place and offer to open it.
+      const saved = await roll.saveToDownloads(named, file.body)
+        .catch(() => null);
+      if (saved) {
+        setJobs((all) => all.map((j) => j.id === id
+          ? { ...j, state: "arrived" as State, share: 1,
+              filename: saved.filename, saved } : j));
+        setTimeout(() => forget(id), SETTLE_MS);
+        return true;
+      }
+
       const url = URL.createObjectURL(file.body);
       const link = document.createElement("a");
       link.href = url;
@@ -101,8 +128,7 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
       // "Export-as-XLSX" is one Windows will not open, and that is
       // what deriving it from the label gave. The caller knows what it
       // asked for, so the caller supplies the name.
-      link.download = file.filename || fallback
-        || what.replace(/[^\w.-]+/g, "-");
+      link.download = named;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -157,12 +183,27 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
                       : job.bytes
                         ? `${(job.bytes / 1024).toFixed(0)} KB so far`
                         : "Building it on the server")}
-                  {job.state === "arrived" && (job.filename
-                    ? `Saved as ${job.filename}`
-                    : "Saved to your downloads")}
+                  {/* WHERE IT WENT, not just that it went. "Saved" is what
+                      the counter was already being told while the file was
+                      nowhere they could find it. */}
+                  {job.state === "arrived" && (job.saved
+                    ? `${job.saved.filename} — in ${job.saved.folder}`
+                      + (job.saved.renamed
+                        ? ". One of that name was already there."
+                        : "")
+                    : job.filename
+                      ? `Saved as ${job.filename}`
+                      : "Saved to your downloads")}
                   {job.state === "failed" && job.said}
                 </span>
               </span>
+              {job.state === "arrived" && job.saved && (
+                <button className="dl-open"
+                        title={job.saved.path}
+                        onClick={() => roll.revealDownload(job.saved!.path)}>
+                  Show me
+                </button>
+              )}
               {job.state === "failed" && (
                 <button className="dl-shut" onClick={() => forget(job.id)}
                         aria-label="Dismiss">
