@@ -1430,14 +1430,16 @@ export default function POS() {
       <div className="pos-layout till-dense">
         <div>
           <div className="card">
-            <div className="card-head">
-              <h3>Scan or search</h3>
-              {/* A phone borrowed as this till's scanner. It was built for
-                  the dispensary and mounted only there, which left the till
-                  — the counter most likely to have no scanner plugged into
-                  it — with no way to borrow one. It produces the same event
-                  the ScanBar below does and hands it to the same place. */}
-            </div>
+            {/* NO HEADING OVER THE SCAN BOX. It read "Scan or search" above a
+                field whose own placeholder says "Scan a pack or a script, or
+                type a product or Rx number" — the heading named two of the
+                three things the box takes and the placeholder names all of
+                them, so it was a line of chrome restating a worse version of
+                the thing directly underneath it.
+
+                The head went with it rather than being left empty: an empty
+                `card-head` is still a row of padding above the only control on
+                the busiest screen in the shop. */}
             <ScanBar
               context="pos"
               inputRef={scanRef}
