@@ -19,7 +19,7 @@
  *  half-work, and why the button says what it will actually do.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowCounterClockwise, Eye, EyeSlash, MagnifyingGlass, PencilSimple,
+import { ArrowCounterClockwise, Eye, MagnifyingGlass, PencilSimple,
          Printer } from "@phosphor-icons/react";
 
 import { api, errorText } from "../api";
@@ -300,9 +300,17 @@ export default function MyCodes() {
                       </button>
                     </td>
                     <td className="num">
+                      {/* THIS ONLY EVER HIDES, and the control now says so.
+                          It was written as a toggle with an "offer it again"
+                          branch that can never run: a hidden code is left out
+                          of this list altogether, so no row here is ever a
+                          hidden one. Putting it back is done from the panel at
+                          the top, which is where somebody looks for it. */}
                       <button type="button" className="linkish"
-                              title={own ? "Stop offering this code to me"
-                                         : "Offer this code again"}
+                              title={`Stop offering ${c.code} to me. `
+                                     + `It goes to the list at the top of this `
+                                     + `page, where it can be put back.`}
+                              aria-label={`Stop offering ${c.code} to me`}
                               onClick={() => hide(c, true)}>
                         <Eye size={14} />
                       </button>
