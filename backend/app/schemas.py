@@ -2036,6 +2036,13 @@ class MixtureIngredientIn(BaseModel):
     quantity: float = 1.0
     unit: str = "ml"
     note: str = ""
+    # WHAT THE FORMULA ACTUALLY SAYS. A preparation saved as "0.5g of this,
+    # 49.5g of that" can only ever be made at fifty grams: the next person who
+    # needs two hundred has to work backwards to the percentage first. Saved as
+    # "1 per cent, and base to make up", it is a formula and it scales.
+    percent: Optional[float] = None
+    qs: bool = False
+    calculated_quantity: Optional[float] = None
 
 
 class MixtureIngredientOut(ORM, MixtureIngredientIn):
@@ -2049,6 +2056,10 @@ class MixtureCreate(BaseModel):
     form: str = "mixture"
     yield_quantity: float = 1.0
     yield_unit: str = "ml"
+    # w/w, w/v or v/v. One per cent is 1g in 100g of a cream and 1g in 100ml of
+    # a solution, so a preparation whose strengths are percentages cannot be
+    # worked out at all until this is said.
+    basis: Optional[str] = None
     compounding_fee: float = 0.0
     shelf_life_days: int = 30
     method: str = ""
@@ -2064,6 +2075,7 @@ class MixtureOut(ORM):
     form: str
     yield_quantity: float
     yield_unit: str
+    basis: Optional[str] = None
     compounding_fee: float
     shelf_life_days: int
     method: str = ""

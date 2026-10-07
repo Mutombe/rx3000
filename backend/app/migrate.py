@@ -18,6 +18,22 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
     "dosage_abbreviations": {
         "caution": "VARCHAR(200) DEFAULT ''",
     },
+    # A COMPOUND IS PRESCRIBED AS A STRENGTH, NOT AS A WEIGHT. "Hydrocortisone
+    # 1% cream, make 50g" is what is written and 0.5g is what somebody works
+    # out from it. A formula holding only the 0.5 can be made up at fifty grams
+    # and at no other size, because the percentage it came from was thrown
+    # away. Nullable throughout: every preparation already on file predates
+    # these, and a basis in particular has to be answered deliberately rather
+    # than defaulted into a wrong one — one per cent is 1g in 100g of a cream
+    # and 1g in 100ml of a solution.
+    "mixtures": {
+        "basis": "VARCHAR(8)",
+    },
+    "mixture_ingredients": {
+        "percent": "FLOAT",
+        "qs": "BOOLEAN DEFAULT 0",
+        "calculated_quantity": "FLOAT",
+    },
     # Authority in a pharmacy is bounded, and the bound is the point.
     "user_permissions": {
         "limit_value": "FLOAT DEFAULT 0",

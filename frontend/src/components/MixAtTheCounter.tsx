@@ -124,11 +124,27 @@ export default function MixAtTheCounter(
     return () => { live = false; window.clearTimeout(t); };
   }, [query]);
 
+  /** WHAT GOES TO THE SERVER. The weight is what gets drawn out of stock, so
+   *  it is taken from the worked-out formula rather than from the box — a line
+   *  filled in by the sum has an empty box and would otherwise be sent as
+   *  nothing. The strength goes with it, because that is what makes the
+   *  formula worth keeping: "1%, and base to make up" can be made at any size,
+   *  "0.5g and 49.5g" can only ever be made at fifty grams. */
   const ingredients = useMemo(
     () => lines
-      .filter((l) => Number(l.quantity) > 0)
-      .map((l) => ({ product_id: l.product.id, quantity: Number(l.quantity) })),
-    [lines]);
+      .map((l, i) => {
+        const got = formula.ingredients[i];
+        const weight = got?.final ?? Number(l.quantity);
+        return {
+          product_id: l.product.id,
+          quantity: Number(weight) || 0,
+          percent: l.percent.trim() === "" ? null : Number(l.percent),
+          qs: l.qs,
+          calculated: got?.calculated ?? null,
+        };
+      })
+      .filter((l) => l.quantity > 0),
+    [lines, formula]);
 
   // Costed while it is still being typed: the price and the schedule both
   // change what the dispenser decides to do.
@@ -163,6 +179,11 @@ export default function MixAtTheCounter(
         directions: directions.trim(),
         price: Number(price) || 0,
         keep_formula: keep,
+        // The formula itself, so a kept one can be made up at another size
+        // without anybody working backwards from the weights first.
+        target: Number(target) || null,
+        target_unit: BASES[basis]?.[1] ?? "",
+        basis,
       });
       toast.ok(`${made.name} made up as ${made.reference}.`);
       onMade(made);

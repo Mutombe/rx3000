@@ -83,7 +83,12 @@ def make(db: Session, *, name: str, ingredients: list[dict], user_id: int,
          makes: int = 1, unit: str = "", shelf_life_days: int = 30,
          directions: str = "", price: float = 0.0, fee: float = 0.0,
          keep_formula: bool = False, branch_id: int | None = None,
-         pharmacy_id: int | None = None) -> dict:
+         pharmacy_id: int | None = None,
+         # How much the formula makes and how its strengths are measured. Only
+         # meaningful where somebody worked in percentages; a mix typed as
+         # straight quantities leaves them empty and behaves exactly as before.
+         target: float | None = None, target_unit: str = "",
+         basis: str = "") -> dict:
     """Make it up: draw the ingredients, and give the result a batch of its own."""
     name = " ".join((name or "").split())
     if len(name) < 3:
@@ -155,17 +160,37 @@ def make(db: Session, *, name: str, ingredients: list[dict], user_id: int,
     if keep_formula:
         # Worth keeping: a pharmacy that makes this up twice a week should not
         # rebuild it from memory each time.
+        #
+        # WHAT MAKES IT WORTH KEEPING IS THE STRENGTH, NOT THE WEIGHT. A formula
+        # saved as "0.5g of this, 49.5g of that" can only ever be made up at
+        # 50g; the next person who needs 200g has to work backwards to the
+        # percentage before they can scale it. Saved as "1%, and base to make
+        # up", it is a formula. So `percent`, `qs` and the preparation's basis
+        # are carried through, and the quantity this batch happened to need is
+        # kept beside them rather than instead of them.
         formula = Mixture(code=reference, name=name[:200], form=(unit or "mixture")[:40],
-                          yield_quantity=float(makes), yield_unit=(unit or "unit")[:20],
+                          yield_quantity=float(target or makes),
+                          yield_unit=(target_unit or unit or "unit")[:20],
+                          basis=(basis or None),
                           compounding_fee=fee, shelf_life_days=shelf_life_days,
                           directions=directions, active=True, pharmacy_id=pharmacy_id)
         db.add(formula)
         db.flush()
         for line in ingredients:
-            db.add(MixtureIngredient(mixture_id=formula.id,
-                                     product_id=int(line["product_id"]),
-                                     quantity=float(line["quantity"]),
-                                     pharmacy_id=pharmacy_id))
+            percent = line.get("percent")
+            db.add(MixtureIngredient(
+                mixture_id=formula.id,
+                product_id=int(line["product_id"]),
+                quantity=float(line["quantity"]),
+                percent=(float(percent) if percent not in (None, "") else None),
+                qs=bool(line.get("qs")),
+                # What the sum produced, kept even where somebody overruled it.
+                # A quantity chosen and a quantity calculated look identical on
+                # a shelf and only one of them is a decision.
+                calculated_quantity=(float(line["calculated"])
+                                     if line.get("calculated") not in (None, "")
+                                     else None),
+                pharmacy_id=pharmacy_id))
         formula_id = formula.id
 
     db.commit()

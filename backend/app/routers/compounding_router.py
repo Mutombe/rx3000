@@ -53,6 +53,12 @@ def mix_at_the_counter(body: dict = Body(...), db: Session = Depends(get_db),
             directions=body.get("directions") or "",
             price=float(body.get("price") or 0),
             fee=float(body.get("fee") or 0),
+            # The formula, where somebody worked in strengths rather than
+            # straight quantities. Empty for an ordinary mix, which then
+            # behaves exactly as it did.
+            target=(float(body["target"]) if body.get("target") else None),
+            target_unit=body.get("target_unit") or "",
+            basis=body.get("basis") or "",
             keep_formula=bool(body.get("keep_formula")),
             branch_id=(_branches.default_branch(db).id),
             pharmacy_id=tenancy.current_pharmacy_id(),
