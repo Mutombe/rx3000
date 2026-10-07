@@ -559,7 +559,14 @@ export default function Claiming() {
                     ).map((row) => (
                       <tr key={row.pay_office_id}>
                         <td>
-                          <b>{row.pay_office}</b>
+                          {/* The office opens. This screen is organised by
+                              them and they were the only thing on it that
+                              led nowhere. */}
+                          <b>
+                            <EntityLink kind="pay_office" id={row.pay_office_id}>
+                              {row.pay_office}
+                            </EntityLink>
+                          </b>
                           <div className="muted mono">{row.code}</div>
                         </td>
                         <td className="num">{row.claims}</td>
@@ -649,7 +656,11 @@ export default function Claiming() {
                           </EntityLink>
                         </td>
                         <td title={officeName(b.pay_office_id)}>
-                          <span className="clip">{officeName(b.pay_office_id)}</span>
+                          <span className="clip">
+                            <EntityLink kind="pay_office" id={b.pay_office_id}>
+                              {officeName(b.pay_office_id)}
+                            </EntityLink>
+                          </span>
                         </td>
                         {/* "10 Aug, 2026 to 17 Aug, 2026" says the year twice
                             and wanted 240px for it. A claim period does not

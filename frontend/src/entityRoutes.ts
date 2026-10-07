@@ -48,6 +48,9 @@ export const ENTITY_ROUTES = {
   // The funder, not the claim against them. A scheme sets what a line is
   // worth, when the claim must go and when the money comes back, and until
   // now it was the one thing on a claims screen that was not a link.
+  // Where a claim is SENT, as against who owes the money. Several schemes
+  // share one, and a batch is addressed to the office rather than the scheme.
+  pay_office: (id: Id) => `/pay-offices/${id}`,
   scheme: (id: Id) => `/schemes/${id}`,
   supplier: (id: Id) => `/suppliers/${id}`,
 } as const;

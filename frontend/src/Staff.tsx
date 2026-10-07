@@ -31,6 +31,7 @@ const PriceRules = lazy(() => import("./pages/PriceRules"));
 const ClaimReceivables = lazy(() => import("./pages/ClaimReceivables"));
 const ClaimReceivableDetail = lazy(
   () => import("./pages/ClaimReceivableDetail"));
+const PayOfficeDetail = lazy(() => import("./pages/PayOfficeDetail"));
 const BatchDetail = lazy(() => import("./pages/BatchDetail"));
 const MovementDetail = lazy(() => import("./pages/MovementDetail"));
 const GoodsReceiptDetail = lazy(() => import("./pages/GoodsReceiptDetail"));
@@ -290,6 +291,10 @@ export default function Staff() {
                     total is something to believe rather than to check. */}
                 <Route path="/claim-receivables/:id"
                        element={<ClaimReceivableDetail />} />
+                {/* Where a claim is SENT, as against who owes the money. The
+                    claiming screen is organised by these and the office was
+                    the only thing on it that opened nothing. */}
+                <Route path="/pay-offices/:id" element={<PayOfficeDetail />} />
                 <Route path="/claiming" element={<Claiming />} />
                 <Route path="/stock-take" element={<StockTake />} />
                 <Route path="/laybys" element={<LayBys />} />

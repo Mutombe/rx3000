@@ -12,7 +12,7 @@ from .. import helpers, icd10, schemas
 from ..services import era
 from .. import audit
 from ..services import (advice_excel, advice_pdf, claim_assessment,
-                        scheme_page,
+                        pay_office_page, scheme_page,
                         claim_matching,
                         claim_recon_sheet,
                         claim_receivables as claim_receivables_service,
@@ -1317,3 +1317,18 @@ def crossing_schemes(days: int = 365, db: Session = Depends(get_db)):
     see them. A number nobody can open is a number nobody acts on.
     """
     return claim_matching.crossing(db, days=days)
+
+
+@router.get("/pay-offices/{office_id}")
+def pay_office_overview(office_id: int, days: int = 270,
+                        db: Session = Depends(get_db)):
+    """One pay office: who submits through it, what has gone, what is waiting.
+
+    The claiming screen is organised by pay office — what is waiting for each,
+    when each cut-off falls, which batches have gone — and the office itself
+    was the only thing on that screen that opened nothing.
+    """
+    out = pay_office_page.overview(db, office_id, days=days)
+    if out is None:
+        raise HTTPException(404, "There is no pay office with that number.")
+    return out
