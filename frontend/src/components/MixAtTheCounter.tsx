@@ -38,19 +38,24 @@ interface Line {
   qs: boolean;
 }
 
-/** A dosage form and everything choosing it settles. */
+/** A dosage form: what it is, and therefore how its strengths are read. */
 interface Shape {
   name: string;
   state: string;
-  route: string;
-  route_says: string;
   basis: string;
   unit: string;
-  sterile: boolean;
+  /** Where it can go. The first is the usual one. */
+  routes: string[];
+  usual_route: string;
   note: string;
+}
+
+/** Where a preparation goes, and what the destination demands. */
+interface Way {
+  name: string;
   says: string;
-  /** Why a bench cannot make it, where it cannot. */
-  refuses: string;
+  /** Anything reaching an eye or a vein must be, and a bench cannot do it. */
+  sterile: boolean;
 }
 
 interface Quote {
@@ -95,6 +100,10 @@ export default function MixAtTheCounter(
    *  four that could disagree with each other. */
   const [form, setForm] = useState("");
   const [forms, setForms] = useState<Shape[]>([]);
+  /** Where it goes. A separate question from what it is: the same solution is
+   *  a bench job for the mouth and a licensed-unit job for the eye. */
+  const [route, setRoute] = useState("");
+  const [ways, setWays] = useState<Way[]>([]);
   const [quote, setQuote] = useState<Quote | null>(null);
   const first = useRef<HTMLInputElement | null>(null);
 
@@ -123,13 +132,22 @@ export default function MixAtTheCounter(
    *  the percentage machinery should be in their way. */
   /** The form that was chosen, where one was. */
   const chosen = forms.find((f) => f.name === form);
+  /** Where it is going: what was chosen, or the form's usual destination. */
+  const going = route || chosen?.usual_route || "";
+  const wayObj = ways.find((w) => w.name === going);
+  /** A BENCH CANNOT DO STERILE WORK, and the route is what decides it. */
+  const refused = wayObj?.sterile
+    ? `A ${form} going ${wayObj.says} has to be prepared sterile, under `
+      + `conditions a dispensary bench does not have. It can be recorded `
+      + `here, but it cannot be made here.`
+    : "";
 
   const byStrength = basis !== "" || lines.some((l) => l.percent.trim() !== "");
 
   useEffect(() => {
     if (!open || forms.length) return;
-    api.get<{ forms: Shape[] }>("/api/compounding/forms")
-      .then((r) => setForms(r.forms))
+    api.get<{ forms: Shape[]; routes: Way[] }>("/api/compounding/forms")
+      .then((r) => { setForms(r.forms); setWays(r.routes); })
       .catch(() => { /* the basis can still be chosen by hand */ });
   }, [open, forms.length]);
 
@@ -138,7 +156,7 @@ export default function MixAtTheCounter(
     setName(""); setLines([]); setQuery(""); setHits([]); setMakes("1");
     setUnit("bottle"); setShelfLife("30"); setDirections(""); setPrice("");
     setKeep(false); setQuote(null); setTarget(""); setBasis("");
-    setForm("");
+    setForm(""); setRoute("");
     window.setTimeout(() => first.current?.focus(), 60);
   }, [open]);
 
@@ -216,7 +234,7 @@ export default function MixAtTheCounter(
     name.trim().length < 3 ? "Give it a name the patient will read."
       // A STERILE PREPARATION IS NOT A BENCH JOB, and saying so when the form
       // is chosen is worth more than saying it after everything is weighed.
-      : chosen?.refuses ? chosen.refuses
+      : refused ? refused
       : !ingredients.length ? "Add what goes into it."
         : stopped ? stopped.says
           : quote && !quote.can_prepare
@@ -240,6 +258,8 @@ export default function MixAtTheCounter(
         target: Number(target) || null,
         target_unit: BASES[basis]?.[1] ?? "",
         basis,
+        form,
+        route: going,
       });
       toast.ok(`${made.name} made up as ${made.reference}.`);
       onMade(made);
@@ -293,13 +313,39 @@ export default function MixAtTheCounter(
                         // The basis follows the form, and stays changeable for
                         // the preparation that is genuinely unusual.
                         if (picked) setBasis(picked.basis);
+                        // AND THE ROUTE GOES BACK TO THIS FORM'S USUAL ONE.
+                        // Left alone it carried over: choosing drops, setting
+                        // the route to the eye, then changing the form to
+                        // cream left an ophthalmic cream nobody asked for —
+                        // and that route is the one that refuses the whole
+                        // preparation, so the stale half decided the answer.
+                        setRoute(picked?.usual_route ?? "");
                       }}>
                 <option value="">not said</option>
+                {/* No sterile marker on a form any more: a form is not
+                    sterile or otherwise, a destination is. The route list
+                    below says which destinations demand it. */}
                 {forms.map((f) => (
-                  <option key={f.name} value={f.name}>
-                    {f.name}{f.sterile ? " (sterile)" : ""}
-                  </option>
+                  <option key={f.name} value={f.name}>{f.name}</option>
                 ))}
+              </select>
+            </div>
+            {/* WHERE IT GOES, asked separately from what it is. Drops into
+                an ear and drops into an eye are the same arithmetic and
+                different jobs, and only the route knows which. */}
+            <div className="field">
+              <label htmlFor="mix-route">Goes</label>
+              <select id="mix-route" value={going} disabled={!chosen}
+                      onChange={(e) => setRoute(e.target.value)}>
+                {(chosen?.routes ?? []).map((r) => {
+                  const w = ways.find((x) => x.name === r);
+                  return (
+                    <option key={r} value={r}>
+                      {w ? w.says : r}{w?.sterile ? " (must be sterile)" : ""}
+                    </option>
+                  );
+                })}
+                {!chosen && <option value="">say what it is first</option>}
               </select>
             </div>
             <div className="field">
@@ -324,8 +370,19 @@ export default function MixAtTheCounter(
           {/* WHAT THE CHOICE ASSUMED, in a sentence a pharmacist can check
               against. An assumption nobody can see is one nobody can correct. */}
           {chosen && (
-            <p className={`mix-implies${chosen.sterile ? " is-refused" : ""}`}>
-              {chosen.refuses || chosen.says}
+            <p className={`mix-implies${refused ? " is-refused" : ""}`}>
+              {refused || (
+                <>
+                  A {chosen.name} is {chosen.state}
+                  {wayObj ? `, goes ${wayObj.says},` : ","} and is made up{" "}
+                  {chosen.basis === "w/w" ? "by weight"
+                    : chosen.basis === "v/v" ? "by volume"
+                      : "as a weight made up to a volume"}
+                  {" — so a strength written as a percentage is "}
+                  {chosen.basis}, and it is made up to {chosen.unit}.
+                  {chosen.note ? ` ${chosen.note}` : ""}
+                </>
+              )}
             </p>
           )}
 

@@ -382,6 +382,11 @@ class Mixture(Base, TenantMixin):
     # because the mixtures already on file predate the column and must be
     # answered for deliberately rather than defaulted into a wrong one.
     basis = Column(String(8), nullable=True)
+    # WHERE IT GOES, which is a different question from what it is. The same
+    # solution is an ordinary bench job for the mouth and a licensed-unit job
+    # for the eye, so sterility follows this and never the form. Indexed
+    # because the history screen filters on it.
+    route = Column(String(20), nullable=True, index=True)
     compounding_fee = Column(Float, default=0.0)
     shelf_life_days = Column(Integer, default=30)
     method = Column(Text, default="")              # how to make it up

@@ -88,7 +88,7 @@ def make(db: Session, *, name: str, ingredients: list[dict], user_id: int,
          # meaningful where somebody worked in percentages; a mix typed as
          # straight quantities leaves them empty and behaves exactly as before.
          target: float | None = None, target_unit: str = "",
-         basis: str = "") -> dict:
+         basis: str = "", form: str = "", route: str = "") -> dict:
     """Make it up: draw the ingredients, and give the result a batch of its own."""
     name = " ".join((name or "").split())
     if len(name) < 3:
@@ -168,10 +168,16 @@ def make(db: Session, *, name: str, ingredients: list[dict], user_id: int,
         # up", it is a formula. So `percent`, `qs` and the preparation's basis
         # are carried through, and the quantity this batch happened to need is
         # kept beside them rather than instead of them.
-        formula = Mixture(code=reference, name=name[:200], form=(unit or "mixture")[:40],
+        formula = Mixture(code=reference, name=name[:200],
+                          # What it IS, where one was chosen. The old default
+                          # was the packing unit, which answered a different
+                          # question: "bottle" is not a dosage form.
+                          form=(form or unit or "mixture")[:40],
                           yield_quantity=float(target or makes),
                           yield_unit=(target_unit or unit or "unit")[:20],
                           basis=(basis or None),
+                          # Where it goes, which is what decides sterility.
+                          route=(route or None),
                           compounding_fee=fee, shelf_life_days=shelf_life_days,
                           directions=directions, active=True, pharmacy_id=pharmacy_id)
         db.add(formula)
@@ -229,7 +235,10 @@ def make(db: Session, *, name: str, ingredients: list[dict], user_id: int,
 # disagreed the stock would be right and the log would be believed.
 # ---------------------------------------------------------------------------
 
-def history(db: Session, *, limit: int = 100, q: str = "") -> list[dict]:
+def history(db: Session, *, limit: int = 100, q: str = "",
+            form: str = "", route: str = "", state: str = "",
+            sterile: bool | None = None, since: str = "",
+            until: str = "") -> list[dict]:
     """Every preparation made up at the counter, most recent first.
 
     Grouped by the reference, which since the numbering fix is unique per
@@ -255,6 +264,13 @@ def history(db: Session, *, limit: int = 100, q: str = "") -> list[dict]:
             "product_id": None, "preparation": "", "quantity": 0,
             "unit_cost": 0.0, "expiry": None, "schedule": 0,
             "ingredients": [], "ingredient_count": 0,
+            # WHAT WAS MADE, not just what it was called. Filled in from the
+            # kept formula where there is one: a preparation made from a
+            # saved formula knows its form and route, and one typed in at the
+            # counter does not, which is a difference worth showing rather
+            # than papering over.
+            "form": "", "route": "", "state": "", "basis": "",
+            "sterile": False, "called": "",
         })
         # A positive movement is the preparation coming in; the negatives are
         # what went into it.
@@ -275,6 +291,28 @@ def history(db: Session, *, limit: int = 100, q: str = "") -> list[dict]:
                 "quantity": abs(m.quantity_delta or 0),
             })
 
+    # WHAT KIND OF PREPARATION EACH ONE WAS, read off the formula it was made
+    # from. Matched on the reference, which is the formula's code for anything
+    # that was kept. One query, not one a row.
+    from ..models import Mixture
+    from . import preparations as prep
+
+    refs_so_far = list(made)
+    if refs_so_far:
+        for formula in (db.query(Mixture)
+                        .filter(Mixture.code.in_(refs_so_far)).all()):
+            job = made.get(formula.code)
+            if not job:
+                continue
+            got = prep.implied(formula.form or "", formula.route or "")
+            job["form"] = formula.form or ""
+            job["route"] = formula.route or ""
+            job["basis"] = formula.basis or ""
+            if got.get("known"):
+                job["state"] = got.get("state", "")
+                job["sterile"] = bool(got.get("sterile"))
+                job["called"] = got.get("called", "")
+
     # Who made it, and what it expires on, in two queries rather than two a row.
     who = {u.id: u.full_name for u in db.query(User).all()} if made else {}
     refs = list(made)
@@ -292,6 +330,29 @@ def history(db: Session, *, limit: int = 100, q: str = "") -> list[dict]:
         job["made_at"] = job["made_at"].isoformat() if job["made_at"] else ""
         job["cost"] = round(job["unit_cost"] * (job["quantity"] or 0), 2)
         out.append(job)
+
+    # ---- the filters ---------------------------------------------------
+    #
+    # Each one is skipped where it was not asked for, so an unanswered filter
+    # never narrows anything. A preparation whose form was never recorded is
+    # excluded by a form filter rather than quietly included, because "all the
+    # creams" should not come back holding things nobody called a cream.
+    if form:
+        want = form.strip().lower()
+        out = [j for j in out if (j["form"] or "").lower() == want]
+    if route:
+        want = route.strip().lower()
+        out = [j for j in out if (j["route"] or "").lower() == want]
+    if state:
+        want = state.strip().lower()
+        out = [j for j in out if (j["state"] or "").lower() == want]
+    if sterile is not None:
+        out = [j for j in out if bool(j["sterile"]) is bool(sterile)]
+    # Dates compare as ISO text, which sorts the same way it reads.
+    if since:
+        out = [j for j in out if j["made_at"] and j["made_at"][:10] >= since[:10]]
+    if until:
+        out = [j for j in out if j["made_at"] and j["made_at"][:10] <= until[:10]]
 
     needle = (q or "").strip().lower()
     if needle:

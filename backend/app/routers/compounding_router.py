@@ -59,6 +59,8 @@ def mix_at_the_counter(body: dict = Body(...), db: Session = Depends(get_db),
             target=(float(body["target"]) if body.get("target") else None),
             target_unit=body.get("target_unit") or "",
             basis=body.get("basis") or "",
+            form=body.get("form") or "",
+            route=body.get("route") or "",
             keep_formula=bool(body.get("keep_formula")),
             branch_id=(_branches.default_branch(db).id),
             pharmacy_id=tenancy.current_pharmacy_id(),
@@ -69,6 +71,13 @@ def mix_at_the_counter(body: dict = Body(...), db: Session = Depends(get_db),
 
 @router.get("/made")
 def compounding_history(limit: int = 100, q: str = "",
+                        # Narrowed by what was made and where it went, which
+                        # are two dimensions and not one list: "all the eye
+                        # preparations" and "all the suspensions" are both
+                        # reasonable questions and neither is the other.
+                        form: str = "", route: str = "", state: str = "",
+                        sterile: bool | None = None,
+                        since: str = "", until: str = "",
                         db: Session = Depends(get_db),
                         _: User = Depends(get_current_user)):
     """What has actually been made up, most recent first.
@@ -82,7 +91,20 @@ def compounding_history(limit: int = 100, q: str = "",
     """
     from ..services import counter_mixing
 
-    return {"made": counter_mixing.history(db, limit=limit, q=q)}
+    from ..services import preparations
+
+    made = counter_mixing.history(
+        db, limit=limit, q=q, form=form, route=route, state=state,
+        sterile=sterile, since=since, until=until)
+    return {
+        "made": made,
+        # What there is to filter BY, served with the rows so the screen does
+        # not need a second call to draw its own controls.
+        "forms": [f.name for f in preparations.FORMS],
+        "routes": [{"name": r.name, "says": r.says, "sterile": r.sterile}
+                   for r in preparations.ROUTES],
+        "states": list(preparations.STATES),
+    }
 
 
 @router.get("/mixtures", response_model=list[schemas.MixtureOut])
@@ -161,11 +183,15 @@ def prepare_mixture(mixture_id: int, batches: float = 1.0, reference: str = "",
 
 @router.get("/forms")
 def preparation_forms():
-    """Every dosage form a dispensary compounds, and what each one settles.
+    """Every form and route a dispensary compounds, and what each pair settles.
 
     Served rather than held in the screen because the basis is the thing a
     percentage is meaningless without, and a second copy of that table in
     TypeScript is a second chance for a cream to end up measured by volume.
+
+    The combinations are built from the two dimensions rather than listed, so
+    "ophthalmic suspension" is not a row somebody remembered to add — it is a
+    suspension going into an eye, and it works because both halves exist.
     """
     from ..services import preparations
 
@@ -173,15 +199,29 @@ def preparation_forms():
         "forms": [{
             "name": f.name,
             "state": f.state,
-            "route": f.route,
-            "route_says": preparations.ROUTES.get(f.route, f.route),
             "basis": f.basis,
             "unit": f.unit,
-            "sterile": f.sterile,
+            "routes": list(f.routes),
+            "usual_route": f.usual_route,
             "note": f.note,
-            "says": preparations.implied(f.name)["says"],
-            "refuses": preparations.refuses(f.name),
         } for f in preparations.FORMS],
-        "routes": preparations.ROUTES,
+        "routes": [{
+            "name": r.name, "says": r.says, "sterile": r.sterile,
+        } for r in preparations.ROUTES],
         "states": list(preparations.STATES),
+        # Every pair, named the way a pharmacist says it, for a filter to offer.
+        "combinations": preparations.combinations(),
     }
+
+
+@router.get("/forms/implied")
+def implied_by(form: str, route: str = ""):
+    """What choosing this form and route settles, in a sentence.
+
+    One question instead of four. A cream is semisolid, weighed out, not
+    sterile; asking those separately lets them disagree, and a cream measured
+    by volume is not an unusual preparation, it is a mistake.
+    """
+    from ..services import preparations
+
+    return preparations.implied(form, route)

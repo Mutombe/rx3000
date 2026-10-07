@@ -2060,6 +2060,7 @@ class MixtureCreate(BaseModel):
     # a solution, so a preparation whose strengths are percentages cannot be
     # worked out at all until this is said.
     basis: Optional[str] = None
+    route: Optional[str] = None
     compounding_fee: float = 0.0
     shelf_life_days: int = 30
     method: str = ""
@@ -2076,6 +2077,7 @@ class MixtureOut(ORM):
     yield_quantity: float
     yield_unit: str
     basis: Optional[str] = None
+    route: Optional[str] = None
     compounding_fee: float
     shelf_life_days: int
     method: str = ""

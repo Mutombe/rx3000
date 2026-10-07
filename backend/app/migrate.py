@@ -28,6 +28,10 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
     # and 1g in 100ml of a solution.
     "mixtures": {
         "basis": "VARCHAR(8)",
+        # Where the preparation goes, which decides whether it has to be
+        # sterile. A different question from what it is: the same solution is
+        # a bench job for the mouth and a licensed-unit job for the eye.
+        "route": "VARCHAR(20)",
     },
     "mixture_ingredients": {
         "percent": "FLOAT",
