@@ -6,6 +6,7 @@
  *  caller falls back to browser printing and manual card capture.
  */
 import type { PharmacyIdentity } from "./hooks/usePharmacy";
+import type { Line as EscposLine, Raster } from "./escpos";
 import { customerTenders, howItWasPaid, methodWords, schemePaid } from "./howPaid";
 import { Label, Sale } from "./types";
 import { money } from "./api";
@@ -131,11 +132,16 @@ export function kickDrawer() {
   return call<{ opened: boolean }>("/drawer/kick", {});
 }
 
-type Line = { text: string; align?: "left" | "centre" | "right"; bold?: boolean; double?: boolean; feed?: number };
+// THE SAME LINE THE ENCODER TAKES, not a second description of it. This was a
+// copy, and the moment the encoder learned to carry a picture the copy could
+// not describe one — two definitions of the same thing drift the first time
+// either changes, which is the fault this whole file's header warns about.
+type Line = EscposLine;
 
 /** Lay a sale out as ESC/POS lines. Mirrors the browser receipt so a till with
  *  hardware and one without produce the same document. */
-export function receiptLines(sale: Sale, shop: PharmacyIdentity, width = 42): Line[] {
+export function receiptLines(sale: Sale, shop: PharmacyIdentity, width = 42,
+                             logo: Raster | null = null): Line[] {
   const pair = (left: string, right: string): Line => {
     const gap = Math.max(1, width - left.length - right.length);
     return { text: left + " ".repeat(gap) + right };
@@ -153,6 +159,10 @@ export function receiptLines(sale: Sale, shop: PharmacyIdentity, width = 42): Li
   // all the function was given. A tax invoice has to name the shop, say where
   // it is, say how to telephone it, and carry the numbers it is registered
   // under — so it takes the whole letterhead now.
+  // THE WORDMARK, where there is one and the printer took it. A raster is the
+  // only thing on this slip that is not characters, and it is deliberately the
+  // first thing: a receipt is read from the top and the shop is who it is from.
+  if (logo) lines.push({ text: "", image: logo, align: "centre" });
   lines.push({ text: shop.name, align: "centre", bold: true, double: true });
   if (shop.registeredName && shop.registeredName !== shop.name) {
     lines.push({ text: shop.registeredName, align: "centre" });

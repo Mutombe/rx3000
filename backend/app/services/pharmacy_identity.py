@@ -45,7 +45,7 @@ def of(db: Session) -> dict:
         return {"name": settings.PHARMACY_NAME, "reg_no": settings.PHARMACY_REG_NO,
                 "address": settings.PHARMACY_ADDRESS, "phone": settings.PHARMACY_PHONE,
                 "registered_name": "", "city": "",
-                "vat_number": "", "tin": ""}
+                "vat_number": "", "tin": "", "logo": ""}
     return {
         # The trading name is what is over the door; the registered name is what
         # is on the licence, and the patient knows the first one.
@@ -61,4 +61,17 @@ def of(db: Session) -> dict:
         # What makes the slip a TAX invoice rather than a till roll.
         "vat_number": (pharmacy.vat_number or "").strip(),
         "tin": (pharmacy.tin or "").strip(),
+        # THE WORDMARK, read from the same setting the printed documents use.
+        # A second copy of a logo is a second thing to replace when it changes,
+        # and the till slip and the statement should never show two of them.
+        "logo": _logo(db),
     }
+
+
+def _logo(db) -> str:
+    """The pharmacy's wordmark, or nothing where none was uploaded."""
+    from ..models import Setting
+
+    row = (db.query(Setting)
+           .filter(Setting.key == "company.logo").first())
+    return (getattr(row, "value", "") or "") if row is not None else ""

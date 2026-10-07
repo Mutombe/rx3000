@@ -20,6 +20,28 @@ export interface Line {
   double?: boolean;
   /** Blank lines after this one. */
   feed?: number;
+  /** A picture instead of text, as one-bit rows.
+   *
+   *  A thermal head is a row of heating elements and a raster is the honest
+   *  way to speak to it: one bit per dot, set means burn. Anything subtler —
+   *  a grey, an anti-aliased edge — has nowhere to go on paper that is either
+   *  marked or not, which is why `rasterise` thresholds rather than dithers.
+   */
+  image?: Raster;
+}
+
+/** A one-bit picture, packed the way ESC/POS wants it.
+ *
+ *  `bytes` is row-major, eight dots to a byte, most significant bit leftmost,
+ *  and every row starts on a byte boundary — so a width of 180 dots occupies
+ *  23 bytes a row and wastes the last four bits. That padding is the format's,
+ *  not a choice made here.
+ */
+export interface Raster {
+  /** Dots across. Rounded up to a multiple of eight when packed. */
+  width: number;
+  height: number;
+  bytes: Uint8Array;
 }
 
 const ESC = 0x1b;
@@ -33,6 +55,11 @@ const ALIGN_CENTRE = [ESC, 0x61, 0x01];
 const DOUBLE_ON = [GS, 0x21, 0x11];
 const DOUBLE_OFF = [GS, 0x21, 0x00];
 const CUT = [GS, 0x56, 0x42, 0x00];
+//: GS v 0 — print a raster bit image. The one command in this file that is not
+//: universal: a printer that does not know it prints nothing for it, which is
+//: the right way to fail. The alternative, ESC *, is a column format that has
+//: to be fed line by line and is worse in every other respect.
+const RASTER = [GS, 0x76, 0x30, 0x00];
 
 /** Code page 437, which is what these printers default to.
  *
@@ -77,6 +104,19 @@ export function render(lines: Line[], width = 32, cut = true): Uint8Array {
         text = text.padStart(room);
       }
     }
+    // A PICTURE INSTEAD OF A LINE OF TEXT. Sent before any style is set,
+    // because bold and double-height mean nothing to a raster and some
+    // printers carry the mode over into it.
+    if (line.image) {
+      const bytesAcross = Math.ceil(line.image.width / 8);
+      out.push(...RASTER,
+               bytesAcross & 0xff, (bytesAcross >> 8) & 0xff,
+               line.image.height & 0xff, (line.image.height >> 8) & 0xff,
+               ...line.image.bytes);
+      for (let n = 0; n < (line.feed ?? 0); n += 1) out.push(0x0a);
+      continue;
+    }
+
     if (line.double) out.push(...DOUBLE_ON);
     if (line.bold) out.push(...BOLD_ON);
     out.push(...encode(text), 0x0a);
@@ -105,4 +145,83 @@ export function asText(lines: Line[], width = 32): string {
     if (line.align === "right") return text.padStart(room);
     return text;
   }).join("\n");
+}
+
+/** Turn a picture into the one-bit raster a thermal head can actually print.
+ *
+ *  WHY THERE IS A THRESHOLD AND NOT A DITHER
+ *
+ *  Thermal paper is marked or it is not. There is no grey, so every tone has to
+ *  become black or white somewhere, and the only question is where. Dithering
+ *  scatters the choice into a pattern, which on a 203dpi head and a logo
+ *  fifteen millimetres across turns clean lettering into gravel. A threshold
+ *  keeps edges hard, which is what a wordmark needs and what a photograph
+ *  would hate — and a pharmacy's logo is a wordmark.
+ *
+ *  Transparency counts as white. A logo saved with a transparent background
+ *  would otherwise come out as a solid black rectangle, because unset pixels
+ *  read as black once the alpha is discarded.
+ */
+export async function rasterise(
+  source: string, widthDots: number, cutoff = 0.6,
+): Promise<Raster | null> {
+  const img = new Image();
+  img.decoding = "sync";
+  const loaded = await new Promise<boolean>((done) => {
+    img.onload = () => done(true);
+    img.onerror = () => done(false);
+    img.src = source;
+  });
+  if (!loaded || !img.width || !img.height) return null;
+
+  // Whole bytes across, because every raster row starts on a byte boundary and
+  // scaling to a width that does not divide by eight only moves the padding.
+  const across = Math.max(1, Math.floor(widthDots / 8));
+  const dots = across * 8;
+  const high = Math.max(1, Math.round((img.height / img.width) * dots));
+
+  const canvas = document.createElement("canvas");
+  canvas.width = dots;
+  canvas.height = high;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return null;
+  // White underneath, so transparency reads as paper rather than as ink.
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, dots, high);
+  ctx.drawImage(img, 0, 0, dots, high);
+
+  let pixels: Uint8ClampedArray;
+  try {
+    pixels = ctx.getImageData(0, 0, dots, high).data;
+  } catch {
+    // A logo served from somewhere else taints the canvas and the pixels
+    // cannot be read back. Nothing is printed rather than something wrong.
+    return null;
+  }
+
+  const bytes = new Uint8Array(across * high);
+  for (let y = 0; y < high; y += 1) {
+    for (let x = 0; x < dots; x += 1) {
+      const at = (y * dots + x) * 4;
+      // Perceived brightness, not a flat average: a mid green and a mid blue
+      // are the same number to an average and nothing like it to an eye.
+      const light = (0.299 * pixels[at] + 0.587 * pixels[at + 1]
+                     + 0.114 * pixels[at + 2]) / 255;
+      if (light < cutoff) {
+        bytes[y * across + (x >> 3)] |= 0x80 >> (x & 7);
+      }
+    }
+  }
+  return { width: dots, height: high, bytes };
+}
+
+/** How many dots across this roll is.
+ *
+ *  Character counts are what the rest of this file works in; the head works in
+ *  dots. Font A is twelve dots wide on every receipt printer this will meet,
+ *  so the two are one multiplication apart — 32 characters is a 384-dot 58mm
+ *  head and 48 is a 576-dot 80mm one.
+ */
+export function dotsAcross(characters: number): number {
+  return Math.max(8, Math.round(characters * 12));
 }

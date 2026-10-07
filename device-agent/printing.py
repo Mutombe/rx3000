@@ -52,6 +52,14 @@ ALIGN_CENTRE = ESC + b"a\x01"
 DOUBLE_ON = GS + b"!\x11"
 DOUBLE_OFF = GS + b"!\x00"
 CUT = GS + b"V\x42\x00"
+#: GS v 0 - print a raster bit image. The one command here that is not
+#: universal: a printer that does not know it prints nothing for it, which
+#: is the right way to fail. The alternative, ESC *, is a column format fed
+#: line by line and worse in every other respect.
+RASTER = GS + b"v0" + bytes((0,))
+#: One line feed, named rather than written inline so no later rewrite of
+#: this file can mangle the escape.
+NEWLINE = bytes((10,))
 
 
 def drawer_pulse(pin: int = 2) -> bytes:
@@ -99,9 +107,31 @@ class ReceiptPrinter:
         Each line is {"text": str, "align": left|centre|right, "bold": bool,
         "double": bool, "feed": int} — enough for a receipt without making the
         caller build byte sequences.
+
+        A line may instead carry {"image": {"width": int, "height": int,
+        "bytes": [int, ...]}}, which is a one-bit picture: row-major, eight
+        dots to a byte, most significant bit leftmost, every row starting on a
+        byte boundary. That is the logo, and it is the only thing on a receipt
+        that is not characters.
         """
         out = bytearray(INIT)
         for line in lines:
+            # A PICTURE INSTEAD OF A LINE OF TEXT. Alignment still applies —
+            # the printer centres a raster the same way it centres a word — but
+            # bold and double mean nothing to one, and some printers carry the
+            # mode over into it, so neither is set.
+            image = line.get("image")
+            if image:
+                align = line.get("align", "left")
+                out += ALIGN_CENTRE if align in ("centre", "center")                     else ALIGN_LEFT
+                across = (int(image["width"]) + 7) // 8
+                high = int(image["height"])
+                out += RASTER + bytes((across & 0xFF, (across >> 8) & 0xFF,
+                                       high & 0xFF, (high >> 8) & 0xFF))
+                out += bytes(bytearray(image["bytes"]))
+                out += NEWLINE * int(line.get("feed", 0) or 0)
+                continue
+
             text = str(line.get("text", ""))
             align = line.get("align", "left")
             if align == "centre" or align == "center":

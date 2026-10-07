@@ -27,6 +27,10 @@ export interface PharmacyIdentity {
    *  line is a gap somebody notices, a plausible wrong number is not. */
   vatNo: string;
   tin: string;
+  /** The wordmark, as a data URI, for the head of a printed slip. Empty where
+   *  none has been uploaded, which is a slip with a name and no picture rather
+   *  than a slip with a gap in it. */
+  logo?: string;
 }
 
 const FALLBACK: PharmacyIdentity = {
@@ -44,6 +48,7 @@ export function pharmacyIdentity(): Promise<PharmacyIdentity> {
         pharmacy_registered_name?: string; pharmacy_address?: string;
         pharmacy_city?: string; pharmacy_phone?: string;
         pharmacy_vat_no?: string; pharmacy_tin?: string;
+        pharmacy_logo?: string;
       }>("/api/jurisdiction")
       .then((d) => ({
         name: d.pharmacy_name ?? "",
@@ -54,6 +59,7 @@ export function pharmacyIdentity(): Promise<PharmacyIdentity> {
         phone: d.pharmacy_phone ?? "",
         vatNo: d.pharmacy_vat_no ?? "",
         tin: d.pharmacy_tin ?? "",
+        logo: d.pharmacy_logo ?? "",
       }))
       .catch(() => {
         // A failed lookup must not be remembered as "this pharmacy has no name" —

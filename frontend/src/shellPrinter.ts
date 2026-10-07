@@ -12,7 +12,7 @@
 import type { PharmacyIdentity } from "./hooks/usePharmacy";
 import { Said } from "./api";
 import { labelLines, receiptLines } from "./deviceAgent";
-import { render, type Line } from "./escpos";
+import { render, type Line, type Raster, dotsAcross, rasterise } from "./escpos";
 import { barcodePdf, labelPdf } from "./labelPdf";
 import { labelZpl, zplBytes } from "./labelZpl";
 import { readStored, writeStored } from "./storage";
@@ -386,5 +386,36 @@ export async function printBarcodeDirect(text: string, below = ""): Promise<void
 export async function printReceiptDirect(sale: Sale,
                                          shop: PharmacyIdentity): Promise<void> {
   if (!printerFor("receipt")) throw noPrinter("receipt");
-  await printLines(receiptLines(sale, shop, printerWidth()), 1, "receipt");
+  await printLines(
+    receiptLines(sale, shop, printerWidth(), await receiptLogo(shop)),
+    1, "receipt");
+}
+
+/** The pharmacy's wordmark as dots, or nothing.
+ *
+ *  A quarter of the roll across: wide enough to read on 58mm paper and not so
+ *  wide that it pushes the whole letterhead down the slip. The conversion is
+ *  the only slow thing on this path — decoding a picture and reading its
+ *  pixels back — so the result is kept, because the logo does not change
+ *  between one sale and the next.
+ *
+ *  NOTHING IS PRINTED RATHER THAN SOMETHING WRONG. A pharmacy with no logo
+ *  uploaded, a picture that will not decode, a canvas the browser will not let
+ *  us read back: all of them come back empty and the slip prints its name the
+ *  way it always has.
+ */
+let rememberedLogo: { from: string; dots: number; raster: Raster | null } | null = null;
+
+async function receiptLogo(shop: PharmacyIdentity): Promise<Raster | null> {
+  const source = shop.logo || "";
+  if (!source) return null;
+  const dots = Math.round(dotsAcross(printerWidth()) / 4);
+  if (rememberedLogo
+      && rememberedLogo.from === source
+      && rememberedLogo.dots === dots) {
+    return rememberedLogo.raster;
+  }
+  const raster = await rasterise(source, dots).catch(() => null);
+  rememberedLogo = { from: source, dots, raster };
+  return raster;
 }

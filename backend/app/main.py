@@ -423,4 +423,8 @@ def _whose_pharmacy(db: Session) -> dict:
         "pharmacy_phone": me.get("phone") or settings.PHARMACY_PHONE,
         "pharmacy_vat_no": me.get("vat_number", ""),
         "pharmacy_tin": me.get("tin", ""),
+        # THE WORDMARK, for the head of a printed slip. Served here rather than
+        # fetched separately by every till: a receipt printer is handed its
+        # whole letterhead in one call or it prints half of one.
+        "pharmacy_logo": me.get("logo", ""),
     }
