@@ -56,8 +56,9 @@ import PatientHistoryModal from "../components/PatientHistoryModal";
 import PatientCardModal from "../components/PatientCardModal";
 import type { FocusEvent as ReactFocusEvent, KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent } from "react";
-import { printLabels, printReceipt, refusedSummary, splitPrintable } from "../print";
+import { printLabels, printReceipt, printTypedLabels, refusedSummary, splitPrintable } from "../print";
 import PrintMenu, { type PrintAction } from "../components/PrintMenu";
+import FreetypeLabel from "../components/FreetypeLabel";
 import * as roll from "../shellPrinter";
 import { deliveryLabelLines, priceLabelLines } from "../deviceAgent";
 import type { Line } from "../escpos";
@@ -85,7 +86,7 @@ import MarginTag, { shelfMargin } from "../components/MarginTag";
 import { TableSkeleton } from "../components/Skeleton";
 import AdjustStock from "../components/AdjustStock";
 import AlterScript from "../components/AlterScript";
-import { ArrowUUpLeft, Camera, CaretDown, EyeSlash, Receipt, PencilSimpleLine, UserCircle, XCircle } from "@phosphor-icons/react";
+import { ArrowUUpLeft, Camera, CaretDown, EyeSlash, Receipt, PencilSimpleLine, Textbox, UserCircle, XCircle } from "@phosphor-icons/react";
 import { DRAFT_SCRIPT, TERMS } from "../terms";
 import { routeForSchedule, scheduleCode, useScheduleCodes } from "../schedules";
 import DriverForm from "../components/DriverForm";
@@ -388,6 +389,8 @@ export default function Dispense() {
     text: string; sub?: string; x: number; y: number; below: boolean } | null>(null);
   const [lastRxId, setLastRxId] = useState<number | null>(null);
   const [printing, setPrinting] = useState(false);
+  /** Whether the type-a-label dialog is open. */
+  const [typing, setTyping] = useState(false);
   /* The routes this person may use. Filtered only once the server has said
      what they may do: `can` is false while the session loads, and a dispensary
      that hides the controlled tab for a second every morning is one a
@@ -2301,6 +2304,40 @@ export default function Dispense() {
    *  differs between them is the lines and the destination — and a second copy
    *  of the fallback logic is a second place for it to be wrong.
    */
+  /** A label somebody typed, printed as it was typed.
+   *
+   *  Straight to the roll where there is one and through the browser where
+   *  there is not, because the pharmacies that have no label printer are
+   *  exactly the ones most likely to want this. */
+  async function printTyped(lines: string[], copies: number) {
+    /** The last line with anything on it. `findLastIndex` is ES2023 and this
+     *  build targets lower; raising the target to tidy one line would change
+     *  what ships to every browser. */
+    const lastWritten = (rows: string[]) => {
+      for (let i = rows.length - 1; i >= 0; i -= 1) {
+        if (rows[i].trim() !== "") return i;
+      }
+      return -1;
+    };
+    const rows: Line[] = lines
+      // Trailing blanks are the empty bottom of the form, not part of the
+      // label; blanks in the middle are spacing somebody asked for.
+      .slice(0, lastWritten(lines) + 1)
+      .map((text, i) => ({ text, bold: i === 0 }));
+    if (!rows.length) return;
+    rows[rows.length - 1] = { ...rows[rows.length - 1], feed: 3 };
+
+    if (roll.goesStraightToPrinter("price")) {
+      for (let n = 0; n < copies; n += 1) {
+        await roll.printLines(rows, 1, "price");
+      }
+      toast.ok(`${copies} label${copies === 1 ? "" : "s"} printed.`);
+      return;
+    }
+    printTypedLabels(rows.map((r) => r.text), copies);
+    toast.ok(`${copies} label${copies === 1 ? "" : "s"} sent to the printer.`);
+  }
+
   async function printRoll(kind: "price" | "delivery", lines: Line[]) {
     if (!roll.goesStraightToPrinter(kind)) {
       toast.warn("No printer is set for this on this till. This till > Printers.");
@@ -2346,6 +2383,10 @@ export default function Dispense() {
       phone: patient.phone ?? "",
       rx_number: rxNumber || fromRx?.number || "(not yet dispensed)",
       items: items.length,
+      // Who made it up and when. Not on the label before, and both are the
+      // first things asked when a bag is queried at a gate.
+      dispensed_by: session.me?.full_name || session.me?.username || "",
+      when: new Date().toLocaleString(),
     }, roll.printerWidth()));
   }
 
@@ -3501,6 +3542,14 @@ export default function Dispense() {
               <XCircle size={14} /> Cancel script
             </button>
           )}
+          {/* A LABEL WITH NO DISPENSING BEHIND IT. For something already on
+              the shelf, or handed over the counter and paid at the till. It
+              sits here because this is where somebody stands when they want
+              one, and not under the print menu, which prints what is on the
+              screen — this prints what is not. */}
+          <button className="btn secondary" onClick={() => setTyping(true)}>
+            <Textbox size={15} /> Type a label
+          </button>
           <Link className="btn secondary" to="/dispensing-history">
             <ClockCounterClockwise size={17} /> History
           </Link>
@@ -6319,6 +6368,7 @@ ${d.action}`}
             {/* The patient box's history and details. */}
             {laneOpen === "history" && patient && (
               <PatientHistoryModal patient={patient} onClose={() => setLaneOpen(null)} />
+
             )}
             {laneOpen === "details" && patient && (
               <PatientCardModal patient={patient}
@@ -6558,6 +6608,9 @@ ${d.action}`}
           tab of it, and nothing that opens it unmounts while it is open, so
           whatever was being typed is still there afterwards. */}
       {stepUpPrompt}
+
+      <FreetypeLabel open={typing} onClose={() => setTyping(false)}
+                     onPrint={printTyped} />
     </div>
   );
 }

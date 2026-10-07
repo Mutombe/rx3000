@@ -5160,3 +5160,48 @@ class DosageAbbreviationOverride(Base, TenantMixin):
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow,
                         onupdate=datetime.utcnow)
+
+
+class FreetypeLabel(Base, TenantMixin):
+    """A label typed out and printed, with nothing dispensed behind it.
+
+    WHY A LABEL WITHOUT A DISPENSING
+
+    Plenty of what a pharmacy sticks a label on was never dispensed. A bottle
+    already on the shelf, something handed over the counter and paid for at the
+    till, a pack that needs directions on it and no claim behind it. Making
+    somebody raise a script to get a sticker means either a false dispensing in
+    the record or a label written by hand, and both are worse than this.
+
+    These are not usually claimable, which is the other half of why they are
+    separate: a claim is built from a dispensing, and there is no dispensing
+    here to build one from.
+
+    SIXTEEN LINES AND NO OPINIONS
+
+    The lines are free text because the point is that the software does not
+    know what is going on the label. It is a typewriter with a memory: what it
+    adds is that the same label can be printed again next week without being
+    retyped, and that the pharmacy's own details go on without anybody copying
+    them out.
+
+    The line count matches the roll rather than this file: sixteen is what fits
+    on the sticker these are printed on.
+    """
+    __tablename__ = "freetype_labels"
+    id = Column(Integer, primary_key=True)
+    #: What it is called in the list. Not printed; this is how it is found.
+    description = Column(String(120), nullable=False, index=True)
+    #: The sixteen lines, in order, as they will print. Held as text rather
+    #: than sixteen columns: nothing queries an individual line, and a column
+    #: per line is a migration every time the roll changes.
+    lines = Column(Text, default="")
+    #: How many came off the roll last time, as the default for next time.
+    last_copies = Column(Integer, default=1)
+    times_printed = Column(Integer, default=0)
+    last_printed_at = Column(DateTime, nullable=True)
+    created_by = Column(String(50), default="")
+    active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow,
+                        onupdate=datetime.utcnow)

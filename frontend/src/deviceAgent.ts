@@ -338,7 +338,15 @@ export function priceLabelLines(o: {
  */
 export function deliveryLabelLines(o: {
   patient_name: string; address?: string; phone?: string;
-  rx_number: string; items?: number; pharmacy_name?: string; pharmacy_phone?: string;
+  rx_number: string; items?: number; pharmacy_name?: string;
+  pharmacy_phone?: string;
+  /** The pharmacy's street, so a bag that goes astray can be returned. */
+  pharmacy_address?: string;
+  /** Who to ask about it. A driver at a gate with a question needs a name,
+   *  and the dispenser's is the one that answers it. */
+  dispensed_by?: string;
+  /** When it was made up, so an undelivered bag can be aged. */
+  when?: string;
 }, width = 32): Line[] {
   const lines: Line[] = [];
   lines.push({ text: "DELIVERY", bold: true });
@@ -363,10 +371,25 @@ export function deliveryLabelLines(o: {
 
   lines.push({ text: "-".repeat(width) });
   lines.push({ text: `Script ${o.rx_number}`.slice(0, width), bold: true });
+  if (o.when) lines.push({ text: o.when.slice(0, width) });
   if (o.items) lines.push({ text: `${o.items} item(s) in this bag` });
+  // WHO TO ASK. A driver standing at a gate with a question about the bag
+  // needs a name, and the dispenser's is the one that answers it.
+  if (o.dispensed_by) {
+    for (const row of wrapTo(`Dispensed by ${o.dispensed_by}`, width)) {
+      lines.push({ text: row });
+    }
+  }
   // No medicine names. What is in the bag is between the pharmacy and the
   // patient, and this label is read by whoever opens the gate.
-  if (o.pharmacy_name) lines.push({ text: o.pharmacy_name.slice(0, width) });
+  // WHERE IT CAME FROM, which is what gets a lost bag back. The name alone is
+  // not an address, and a bag found in a taxi is returned to a street.
+  if (o.pharmacy_name) {
+    lines.push({ text: `From ${o.pharmacy_name}`.slice(0, width), bold: true });
+  }
+  if (o.pharmacy_address) {
+    for (const row of wrapTo(o.pharmacy_address, width)) lines.push({ text: row });
+  }
   if (o.pharmacy_phone) lines.push({ text: o.pharmacy_phone.slice(0, width), feed: 3 });
   else lines.push({ text: "", feed: 3 });
   return lines;

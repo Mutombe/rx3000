@@ -28,7 +28,7 @@ from .routers import (
     compounding_router,
     crm_router, currency_router, deferred_router,
     price_rules_router,
-    dispensing_extras_router, gateway_router,
+    dispensing_extras_router, freetype_router, gateway_router,
     dispensing_router,
     fiscal_router,
     helpdesk_router, leads_router, ledger_router, marketing_router, payables_router,
@@ -268,6 +268,7 @@ for router_module in (
     compliance_router,
     hq_router,
     rfq_router,
+    freetype_router,
 ):
     app.include_router(router_module.router)
 app.include_router(samples_router.router)

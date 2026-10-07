@@ -648,3 +648,35 @@ export function printLabels(labels: Label[], copies = 1): { printed: number; ref
             labelSheetHtml(sheet).replace(/^<style>[\s\S]*?<\/style>/, ""));
   return { printed: sheet.length, refused };
 }
+
+/** A label somebody typed, printed through the browser.
+ *
+ *  The roll agent is the better path and takes it first; this is for the
+ *  pharmacies that have no label printer, which are exactly the ones most
+ *  likely to want a typed label in the first place.
+ *
+ *  It reuses the dispensing label's stylesheet rather than inventing a second
+ *  one, so a typed label comes off the same size as every other label and not
+ *  as a sheet of A4 with eight words on it.
+ */
+export function printTypedLabels(lines: string[], copies = 1): void {
+  const body = lines
+    .map((line) => (line.trim()
+      // A BLANK LINE IS SPACING SOMEBODY ASKED FOR, and has to take up height
+      // rather than collapse: a label laid out with a gap before the address
+      // reads wrong without it.
+      ? `<div class="tl-line">${esc(line)}</div>`
+      : `<div class="tl-line tl-gap">&nbsp;</div>`))
+    .join("");
+  const one = `<div class="label tl">${body}</div>`;
+  const sheet = Array.from({ length: Math.max(1, copies) }, () => one).join("");
+  // A space for the title, for the reason given on printLabels above: Chrome
+  // prints the document title into the page header, and on a 42mm sticker that
+  // header is a third of the label.
+  printHtml(" ", LABEL_CSS + `
+    .tl { display: flex; flex-direction: column; justify-content: flex-start; }
+    .tl-line { font-size: 9pt; line-height: 1.25; white-space: pre-wrap; }
+    .tl-line:first-child { font-weight: 700; }
+    .tl-gap { line-height: .7; }
+  `, sheet);
+}

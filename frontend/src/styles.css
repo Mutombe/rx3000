@@ -16282,3 +16282,76 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
   color: var(--danger);
 }
 .mix-prep { grid-template-columns: 1fr 8rem 1fr; }
+
+/* A LABEL TYPED OUT, WITH NOTHING DISPENSED BEHIND IT.
+   The kept list on the left and always visible: the list is the reason this is
+   better than a typewriter, so it does not go behind a tab. */
+.ft-modal { max-width: 56rem; }
+.ft-body {
+  display: grid; grid-template-columns: 16rem 1fr; gap: var(--s4);
+  margin-top: var(--s3);
+}
+.ft-kept { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
+.ft-find {
+  display: flex; align-items: center; gap: var(--s2);
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  padding: 0 var(--s2);
+}
+.ft-find input { flex: 1; border: 0; outline: 0; background: transparent; }
+.ft-list {
+  display: flex; flex-direction: column; gap: 2px;
+  max-height: 26rem; overflow-y: auto; overflow-x: clip;
+}
+.ft-item { display: flex; align-items: stretch; gap: 2px; }
+.ft-item > button:first-child {
+  flex: 1; min-width: 0; text-align: left;
+  display: flex; flex-direction: column; gap: 1px;
+  padding: 5px var(--s2); border-radius: var(--radius-sm);
+  border: 1px solid transparent; background: transparent;
+  color: var(--ink); font-size: var(--t-sm); cursor: pointer;
+}
+.ft-item > button:first-child span {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ft-item > button:first-child small { color: var(--ink-soft); font-size: var(--t-xs); }
+.ft-item > button:first-child:hover { background: var(--hover); }
+.ft-item.is-chosen > button:first-child {
+  background: var(--accent-soft); border-color: var(--accent);
+}
+.ft-forget {
+  border: 0; background: transparent; color: var(--ink-faint);
+  padding: 0 4px; cursor: pointer; border-radius: var(--radius-sm);
+}
+.ft-forget:hover { color: var(--danger); background: var(--danger-soft); }
+.ft-none { font-size: var(--t-sm); padding: var(--s2); margin: 0; }
+
+/* Sixteen numbered lines, because somebody composing a label is counting down
+   the sticker as they type. */
+.ft-lines { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ft-line { display: flex; align-items: center; gap: var(--s2); }
+.ft-no {
+  width: 1.6rem; text-align: right; flex-shrink: 0;
+  font-size: var(--t-xs); color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+.ft-line input {
+  flex: 1; min-width: 0; height: 28px;
+  font-family: var(--font-mono, monospace); font-size: var(--t-sm);
+}
+/* The first line prints bold, so it looks bold here. */
+.ft-line:first-child input { font-weight: 700; }
+.ft-foot {
+  display: flex; align-items: center; gap: var(--s2);
+  margin-top: var(--s3); padding-top: var(--s3);
+  border-top: 1px solid var(--line-soft);
+}
+.ft-copies {
+  display: flex; align-items: center; gap: var(--s2);
+  font-size: var(--t-sm); color: var(--ink-soft);
+}
+.ft-copies input { width: 4.5rem; }
+
+@media (max-width: 52rem) {
+  .ft-body { grid-template-columns: 1fr; }
+  .ft-list { max-height: 12rem; }
+}
