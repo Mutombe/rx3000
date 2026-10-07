@@ -11,7 +11,7 @@ example of every shape they might need.
 """
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import func
+from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from ... import schedule_policy
@@ -162,19 +162,45 @@ def _department_sales(db: Session, p: dict):
     # a few thousand sales was slow enough that the browser gave up on the
     # request before it answered — a report nobody can wait for is a report
     # nobody has.
+    # WHAT A DEPARTMENT TOOK HAS TO ADD UP TO WHAT THE TILL TOOK.
+    #
+    # This summed the lines — quantity times the price captured on each — and
+    # so reported 473,030 for a year in which the till banked 454,453. Every
+    # other sales report agrees with the till; this one was out by four per
+    # cent, and a department total that cannot be reconciled with the takings
+    # is a number nobody can use.
+    #
+    # The cause is in the data rather than the arithmetic: about one sale in a
+    # hundred has lines that do not sum to its own total, by ratios as absurd
+    # as sixty-six to one, across 2025 and 2026 alike. Which of the two is
+    # right is not this report's to decide — but `Sale.total` is what was
+    # charged and banked, so that is the figure the departments must share
+    # between them.
+    #
+    # So each line takes the fraction of its sale that its own value
+    # represents, and that fraction of the sale's actual total. Where a sale's
+    # lines come to nothing, the line falls back to its own value rather than
+    # dividing by zero.
+    line_sum = (
+        db.query(SaleItem.sale_id.label("sale_id"),
+                 func.sum(SaleItem.line_total).label("lines"))
+        .group_by(SaleItem.sale_id).subquery()
+    )
+    share = case(
+        (line_sum.c.lines > 0,
+         SaleItem.line_total / line_sum.c.lines * Sale.total),
+        else_=SaleItem.line_total,
+    )
     query = (
         db.query(
             Product.category,
             func.sum(SaleItem.quantity),
-            # units ok: SaleItem.unit_price is the price CAPTURED on the
-            # line, in whatever unit that line was sold in, not the
-            # catalogue's pack price. The two agree by construction:
-            # quantity times unit_price is line_total.
-            func.sum(SaleItem.unit_price * SaleItem.quantity),
+            func.sum(share),
             func.sum(line_cost() * SaleItem.quantity),
         )
         .join(Sale, Sale.id == SaleItem.sale_id)
         .join(Product, Product.id == SaleItem.product_id)
+        .join(line_sum, line_sum.c.sale_id == SaleItem.sale_id)
         .filter(func.date(Sale.created_at) >= p["date_from"])
         .filter(func.date(Sale.created_at) <= p["date_to"])
         .filter(Sale.status != "void")
