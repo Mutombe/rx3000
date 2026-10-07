@@ -1,98 +1,83 @@
-The books can now answer "how much do the medical aids owe us, and how long
-have they owed it", and the till can print its own X and Z read.
+Tables that read like tables, and the figures you could see but not open.
 
-**What the funders owe**
+**Columns are separated again**
 
-A new screen under Claims, and the same one under Accounts as Debtors. Every
-funder, what was submitted, what came back, what is still owed, and how old
-that money is: under thirty days, thirty-one to sixty, sixty-one to ninety, and
-over ninety. The last column is the one to read. A pharmacy owed eighty
-thousand is in good health if all of it is current and in trouble if half is
-past ninety days, and the total alone will not tell you which.
+Every table in the software — recovery, remittances, the unpaid scripts, the
+claim lists — had nothing between one column and the next but space. On a
+seven-column money table, with claimed, paid and outstanding side by side, that
+is hard to read across and harder to read down. There is a hairline between
+columns now, and a firmer line at the one place it matters most: where what a
+row *is* ends and what it is *worth* begins.
 
-Accounts had a Creditors screen and nothing for the money owed to you, which on
-a pharmacy's books is always the larger figure.
+**The density button was doing nothing**
 
-It agrees with the Recovery screen and says where it differs. Recovery counts
-claims the funder refused, because its question is what you claimed and what
-came back. This does not, because a claim they refused is not money they owe
-you. The refused figure is printed underneath so the two can be squared in one
-line instead of hunted.
+Every table has a button that switches between compact, comfortable and
+spacious, and remembers what you chose. All three were producing exactly the
+same spacing. They are now four, eight and thirteen pixels, so the setting
+means something. The normal setting is unchanged, so nothing moves unless you
+ask it to.
 
-**The X read and the Z read**
+**One scheme paying another's claim**
 
-On the Cash Office screen. An X read is a question you can ask at any time, as
-often as you like, and it changes nothing — take one before relieving a
-cashier, or when the drawer looks wrong and you do not want to close the shift
-to find out. A Z read is the close: the figure the cash in the bag is checked
-against.
+When a payment matches a claim but comes from a different medical aid, the
+software will not attach it on its own, and it was right not to — a payment put
+against the wrong funder's claim settles somebody else's debt. But it counted
+them and then gave you no way to see them, so the money sat there being counted
+every morning.
 
-Both print, and both show three figures rather than one: what was taken at the
-till, what was invoiced and is owed by a scheme or on account, and the two
-added. On a real shift those were 3,981 taken against 5,344 invoiced, and the
-1,362 between them is the schemes' share, which never came through the drawer.
-A sheet that leaves that out holds a cashier to a figure that does not add up.
+There is a tab for them now on Payments to match, which appears only when there
+are any. Each one shows who paid, whose claim it would settle, the patient, and
+what agrees between the two, so you are deciding with both names in front of
+you. One button says yes.
 
-Takings are counted in the currency they were paid in. A USD script part paid
-in ZWG used to put the ZWG notes in the USD column, so one drawer counted
-short by exactly what the other counted over.
+These are usually not mistakes. A group pays for its subsidiary's members, a
+scheme settles its own ZiG arm's claims out of the USD account, two funders
+share an administrator and one pays for both.
 
-**Standing discounts, written down once**
+**Schemes that have not paid, on their own**
 
-Price rules, under Front Shop. A pensioner discount, a promotion on a slow
-line, buy-two-get-one on something overstocked — written once and applied every
-time, instead of a cashier remembering and typing an override.
+"Six of twenty-four schemes have paid" was a badge you could read and not use.
+Click it and the table shows only the ones that have not — which is the list
+you are about to ring. Each currency has its own, because USD and ZWG get
+chased by different people on different days.
 
-Two rules never stack. Twenty per cent off thirty per cent off is forty-four
-per cent off, which nobody agreed to and nobody notices until the margin
-report, so the higher one wins outright and the other is passed over.
+**What the funders owe, claim by claim**
 
-A rule that would sell below cost is refused when you write it, not when it is
-rung up, and it names the products. Writing ten per cent off everything, it
-named five airtime lines — airtime carries no margin, which is exactly what
-nobody thinks of. If a loss leader is what you meant, you say so and it is
-recorded as deliberate.
+The new screen under Claims, and under Accounts as Debtors, now opens. Click a
+funder and you get every claim behind the figure: the script, the patient, the
+member number, how old it is, what was claimed, what came back and what is
+still owed.
 
-Scheduled medicines are never touched. Their price is worked out from the
-single exit price and the professional fee, and a promotion on one of those is
-not a discount, it is a regulatory finding.
+Narrow it by how far back to look, by currency, and by standing — nothing come
+back at all, part paid, settled, refused. Sort it six ways. The spreadsheet you
+take off it carries exactly the same filters, and says at the top which ones
+were in force, so a sheet found in a folder three months later can still be
+trusted.
 
-**A page for each medical aid**
+**Two screens that were slow**
 
-Every claims screen named a funder and none of them could open one. Now they
-all can: what they owe, what they refuse and why, when they want claims and
-when they pay, and what their terms do to a line. The cut-off day and the
-settlement day are changed by double-clicking them, so a date heard on a phone
-call is recorded in the sentence that was wrong.
+Unpaid Scripts and Before Sending were asking the database hundreds of separate
+questions to build one list. Both now open in a twentieth of a second.
 
-**Downloads say what they are doing**
+**Downloads say how far along they are**
 
-Every export now shows a line travelling the edge of the button it came from
-and a notice in the corner with the percentage, counting up as the file
-arrives. Four exports at month end are four notices rather than one spinner
-telling you nothing about the other three.
+Every export shows a line travelling the edge of the button it came from, and a
+notice in the corner counting up the percentage as the file arrives. Four
+exports at month end are four notices rather than one spinner that tells you
+nothing about the other three.
 
-The export menu also stopped hanging over the edge of its own button.
+**Still worth knowing, from the version before this one**
 
-**Two screens that were slow are not**
+The X read and the Z read on the Cash Office screen: an X at any time without
+closing anything, a Z for the close. Both show what was taken at the till, what
+was invoiced and is owed by a scheme or on account, and the two added — because
+a sheet that leaves out the schemes' share holds a cashier to a figure that
+does not add up.
 
-Unpaid Scripts was asking the database four hundred and forty-two separate
-questions to build one list. It asks four. Before Sending asked three hundred
-and fifty-three; it asks sixteen. Both now open in a twentieth of a second.
+Price rules under Front Shop: a pensioner discount, a promotion, buy-two-get-one,
+written once and applied every time instead of a cashier remembering. Two rules
+never stack, a rule that would sell below cost is refused when you write it, and
+scheduled medicines are never touched.
 
-**And the smaller things**
-
-Tables line up. A row's line used to break in the middle and start again at a
-different height wherever a column clipped a long name.
-
-Lists show a loading shape the size of the list that is coming, instead of six
-grey rows in front of fifty real ones that then shove the page down.
-
-Claims carry their own currency, so a screen adding up what two funders owe can
-no longer add US dollars to ZiG. One did: it reported fifteen dollars short and
-two thousand ZiG short as two thousand and fifteen, under a dollar sign.
-
-And a claim keeps a record of what happened to it — sent, refused, corrected,
-resent, paid — with the date of each. If a funder ever disputes that you met a
-submission deadline, the claim can show the day it first went, not the day it
-was last corrected.
+A page for each medical aid, reached from any claims screen, with the cut-off
+day and the settlement day changed by double-clicking them.
