@@ -47,8 +47,23 @@ function printHtml(title: string, css: string, body: string) {
 }
 
 const RECEIPT_CSS = `
-  @page { size: 80mm auto; margin: 4mm; }
-  body { font-family: "Courier New", monospace; font-size: 12px; width: 72mm; margin: 0; color: #000; }
+  /* THE MARGIN IS THE BODY'S, NOT THE PAGE'S.
+     A @page margin is the browser's to honour, and Chrome's print dialog
+     overrides it with whatever the user last chose — "Default" margins on an
+     80mm roll push the content sideways, and what falls off the edge falls off
+     silently. Padding inside a full-width body is ours and survives the
+     dialog.
+     The width is no longer pinned to 72mm either: a roll that is not 80mm, or
+     a driver whose printable area is narrower than the paper, had the content
+     laid out for a page it was not printing on. Letting it take the
+     printable area it is given keeps the two in step. */
+  @page { size: 80mm auto; margin: 0; }
+  body {
+    font-family: "Courier New", monospace; font-size: 12px;
+    margin: 0; padding: 3mm 4mm; color: #000;
+    /* Black on thermal paper, not the browser's dark grey. */
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
   .c { text-align: center; }
   .r { text-align: right; }
   h1 { font-size: 15px; margin: 0 0 2px; }

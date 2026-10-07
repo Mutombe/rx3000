@@ -294,6 +294,29 @@ export default function LabelSheet({
             </select>
           </label>
         )}
+
+        {/* HOW WIDE THE ROLL IS, which had no control at all and so was never
+            anything but the fallback. A receipt built for thirty-two
+            characters on an eighty-millimetre roll prints across two thirds of
+            the paper and leaves a third of it blank down the right-hand side —
+            which is what "badly positioned, not centred" turned out to be.
+
+            Asked in millimetres because that is what is written on the box the
+            roll came in. Nobody buys a printer by its character count. */}
+        {roll.canPrintDirect() && (
+          <label className="lbl-copies">
+            Roll width
+            <select
+              value={String(roll.printerWidth())}
+              onChange={(e) => roll.choosePrinter(roll.chosenPrinter(),
+                                                  Number(e.target.value))}
+            >
+              <option value="32">58mm paper (32 characters)</option>
+              <option value="48">80mm paper (48 characters)</option>
+              <option value="42">80mm paper, wide margins (42)</option>
+            </select>
+          </label>
+        )}
         {/* The picker hides itself when the list is empty, which is right for
             a machine with no printers and wrong for a list that could not be
             read: on a till that prints labels every few minutes, the control
