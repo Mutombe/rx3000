@@ -38,6 +38,21 @@ interface Line {
   qs: boolean;
 }
 
+/** A dosage form and everything choosing it settles. */
+interface Shape {
+  name: string;
+  state: string;
+  route: string;
+  route_says: string;
+  basis: string;
+  unit: string;
+  sterile: boolean;
+  note: string;
+  says: string;
+  /** Why a bench cannot make it, where it cannot. */
+  refuses: string;
+}
+
 interface Quote {
   total_cost: number; effective_schedule: number; can_prepare: boolean;
   short_of: string[];
@@ -75,6 +90,11 @@ export default function MixAtTheCounter(
   /** w/w, w/v or v/v. One per cent is 1g in 100g of a cream and 1g in 100ml of
    *  a solution, so this is asked rather than assumed. */
   const [basis, setBasis] = useState("");
+  /** What is being made. Choosing it settles the basis, the unit, the route
+   *  and whether a bench can make it at all, so it is one question instead of
+   *  four that could disagree with each other. */
+  const [form, setForm] = useState("");
+  const [forms, setForms] = useState<Shape[]>([]);
   const [quote, setQuote] = useState<Quote | null>(null);
   const first = useRef<HTMLInputElement | null>(null);
 
@@ -101,23 +121,47 @@ export default function MixAtTheCounter(
   /** Whether anybody has said a strength yet. Until somebody does, this is the
    *  old straightforward "so much of this, so much of that" dialog and none of
    *  the percentage machinery should be in their way. */
+  /** The form that was chosen, where one was. */
+  const chosen = forms.find((f) => f.name === form);
+
   const byStrength = basis !== "" || lines.some((l) => l.percent.trim() !== "");
+
+  useEffect(() => {
+    if (!open || forms.length) return;
+    api.get<{ forms: Shape[] }>("/api/compounding/forms")
+      .then((r) => setForms(r.forms))
+      .catch(() => { /* the basis can still be chosen by hand */ });
+  }, [open, forms.length]);
 
   useEffect(() => {
     if (!open) return;
     setName(""); setLines([]); setQuery(""); setHits([]); setMakes("1");
     setUnit("bottle"); setShelfLife("30"); setDirections(""); setPrice("");
     setKeep(false); setQuote(null); setTarget(""); setBasis("");
+    setForm("");
     window.setTimeout(() => first.current?.focus(), 60);
   }, [open]);
 
   // The ingredients come from stock, so the search is the dispensary's own.
+  //
+  // THE WHOLE CATALOGUE, NOT THE OVER-THE-COUNTER PART OF IT. This asked for
+  // `route=otc`, which is what the dispensary's quick-sale search uses, and the
+  // effect was that most of what a pharmacist actually compounds with could not
+  // be found at all: hydrocortisone, the textbook example of a compounded
+  // active, returned nothing, and a search for "amo" offered two products out
+  // of nineteen. Nothing was broken on screen — the list was simply short, which
+  // is indistinguishable from a pharmacy that does not stock the thing.
+  //
+  // There is no safety argument for the filter here. A preparation takes the
+  // schedule of its strongest ingredient, which is the rule this dialog exists
+  // to apply and which means nothing if a scheduled ingredient cannot be
+  // reached; and the endpoint behind it already requires a pharmacist.
   useEffect(() => {
     const term = query.trim();
     if (term.length < 2) { setHits([]); return; }
     let live = true;
     const t = window.setTimeout(() => {
-      api.get<Product[]>(`/api/dispensing/products?route=otc&q=${encodeURIComponent(term)}&limit=8`)
+      api.get<Product[]>(`/api/dispensing/products?q=${encodeURIComponent(term)}&limit=8`)
         .then((r) => { if (live) setHits(r); })
         .catch(() => { if (live) setHits([]); });
     }, 180);
@@ -160,13 +204,25 @@ export default function MixAtTheCounter(
 
   if (!open) return null;
 
+  /** What stops this being made up, in the order somebody would hit it.
+   *
+   *  THE FORMULA'S OWN BLOCKING FAULTS BELONG HERE. They were shown in the
+   *  list of notes and nowhere else, so a preparation whose basis had not been
+   *  said — where one per cent could mean 1g in 100g or 1g in 100ml and the
+   *  software had been given no way to tell — could still be made up and
+   *  labelled. A note is not a stop. */
+  const stopped = formula.notes.find((n) => n.level === "blocking");
   const why =
     name.trim().length < 3 ? "Give it a name the patient will read."
+      // A STERILE PREPARATION IS NOT A BENCH JOB, and saying so when the form
+      // is chosen is worth more than saying it after everything is weighed.
+      : chosen?.refuses ? chosen.refuses
       : !ingredients.length ? "Add what goes into it."
-        : quote && !quote.can_prepare
-          ? `Not enough stock: short of ${quote.short_of.join(", ")}.`
-          : Number(makes) < 1 ? "Say how many it makes."
-            : "";
+        : stopped ? stopped.says
+          : quote && !quote.can_prepare
+            ? `Not enough stock: short of ${quote.short_of.join(", ")}.`
+            : Number(makes) < 1 ? "Say how many it makes."
+              : "";
 
   async function makeItUp() {
     try {
@@ -223,10 +279,34 @@ export default function MixAtTheCounter(
               100ml of a solution, and guessing between them mis-doses every
               liquid it touches. */}
           <div className="mix-prep">
+            {/* ONE QUESTION INSTEAD OF FOUR. A cream is semisolid, goes on
+                skin, is made up by weight and is not sterile; asking those
+                separately lets them disagree, and a cream measured by volume
+                is not an unusual preparation, it is a mistake. */}
+            <div className="field">
+              <label htmlFor="mix-form">What is being made</label>
+              <select id="mix-form" value={form}
+                      onChange={(e) => {
+                        const picked = forms.find(
+                          (f) => f.name === e.target.value);
+                        setForm(e.target.value);
+                        // The basis follows the form, and stays changeable for
+                        // the preparation that is genuinely unusual.
+                        if (picked) setBasis(picked.basis);
+                      }}>
+                <option value="">not said</option>
+                {forms.map((f) => (
+                  <option key={f.name} value={f.name}>
+                    {f.name}{f.sterile ? " (sterile)" : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
             <div className="field">
               <label htmlFor="mix-target">Makes up to</label>
               <input id="mix-target" type="number" min="0" step="0.01"
-                     value={target} placeholder="e.g. 50"
+                     value={target}
+                     placeholder={chosen ? `e.g. 50${chosen.unit}` : "e.g. 50"}
                      onChange={(e) => setTarget(e.target.value)} />
             </div>
             <div className="field">
@@ -240,6 +320,14 @@ export default function MixAtTheCounter(
               </select>
             </div>
           </div>
+
+          {/* WHAT THE CHOICE ASSUMED, in a sentence a pharmacist can check
+              against. An assumption nobody can see is one nobody can correct. */}
+          {chosen && (
+            <p className={`mix-implies${chosen.sterile ? " is-refused" : ""}`}>
+              {chosen.refuses || chosen.says}
+            </p>
+          )}
 
           {byStrength && (
             <div className="mix-cols">

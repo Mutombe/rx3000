@@ -16264,3 +16264,21 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* WHAT CHOOSING A FORM ASSUMED. An assumption nobody can see is one nobody can
+   correct, so the consequences of the choice are said in a sentence rather than
+   left to be inferred from which fields changed. */
+.mix-implies {
+  margin: 0; font-size: var(--t-sm); line-height: 1.5;
+  color: var(--ink-soft);
+  padding: 6px var(--s3);
+  border-left: 3px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+/* A preparation a dispensary bench cannot make is not a note about it. */
+.mix-implies.is-refused {
+  border-left-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.mix-prep { grid-template-columns: 1fr 8rem 1fr; }

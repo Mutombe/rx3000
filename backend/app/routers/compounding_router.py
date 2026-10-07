@@ -157,3 +157,31 @@ def prepare_mixture(mixture_id: int, batches: float = 1.0, reference: str = "",
         return compounding.prepare(db, mixture, user.id, batches, reference)
     except compounding.CompoundingError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/forms")
+def preparation_forms():
+    """Every dosage form a dispensary compounds, and what each one settles.
+
+    Served rather than held in the screen because the basis is the thing a
+    percentage is meaningless without, and a second copy of that table in
+    TypeScript is a second chance for a cream to end up measured by volume.
+    """
+    from ..services import preparations
+
+    return {
+        "forms": [{
+            "name": f.name,
+            "state": f.state,
+            "route": f.route,
+            "route_says": preparations.ROUTES.get(f.route, f.route),
+            "basis": f.basis,
+            "unit": f.unit,
+            "sterile": f.sterile,
+            "note": f.note,
+            "says": preparations.implied(f.name)["says"],
+            "refuses": preparations.refuses(f.name),
+        } for f in preparations.FORMS],
+        "routes": preparations.ROUTES,
+        "states": list(preparations.STATES),
+    }
