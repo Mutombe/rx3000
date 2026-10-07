@@ -1,4 +1,11 @@
-Tables that read like tables, and the figures you could see but not open.
+One line of clutter off the top of the till, and everything from 1.6.46.
+
+**The till's scan box**
+
+"Scan or search" sat above a field that already says, in the box itself, "Scan
+a pack or a script, or type a product or Rx number". The heading named two of
+the three things the box takes; the placeholder names all three. It is gone,
+and the box has moved up with it.
 
 **Columns are separated again**
 
@@ -20,13 +27,13 @@ ask it to.
 **One scheme paying another's claim**
 
 When a payment matches a claim but comes from a different medical aid, the
-software will not attach it on its own, and it was right not to — a payment put
+software will not attach it on its own, and it is right not to — a payment put
 against the wrong funder's claim settles somebody else's debt. But it counted
 them and then gave you no way to see them, so the money sat there being counted
 every morning.
 
 There is a tab for them now on Payments to match, which appears only when there
-are any. Each one shows who paid, whose claim it would settle, the patient, and
+are any. Each shows who paid, whose claim it would settle, the patient, and
 what agrees between the two, so you are deciding with both names in front of
 you. One button says yes.
 
@@ -43,7 +50,7 @@ chased by different people on different days.
 
 **What the funders owe, claim by claim**
 
-The new screen under Claims, and under Accounts as Debtors, now opens. Click a
+The screen under Claims, and under Accounts as Debtors, now opens. Click a
 funder and you get every claim behind the figure: the script, the patient, the
 member number, how old it is, what was claimed, what came back and what is
 still owed.
@@ -66,7 +73,7 @@ notice in the corner counting up the percentage as the file arrives. Four
 exports at month end are four notices rather than one spinner that tells you
 nothing about the other three.
 
-**Still worth knowing, from the version before this one**
+**Still worth knowing, from the versions before this one**
 
 The X read and the Z read on the Cash Office screen: an X at any time without
 closing anything, a Z for the close. Both show what was taken at the till, what
