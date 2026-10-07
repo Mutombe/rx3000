@@ -105,6 +105,14 @@ export default function ClaimRecovery() {
    *  is still there for when the question is how many schemes owe anything at
    *  all. */
   const [onlyBook, setOnlyBook] = useState("");
+  /** Which currencies are showing only the funders that have not paid.
+   *
+   *  "Six of twenty-four schemes have paid" was a badge and nothing else, so
+   *  the eighteen it is really about could not be put on screen by themselves
+   *  — which is the list somebody actually wants, because it is the one they
+   *  are going to ring. Per book, because USD and ZWG are chased separately
+   *  by different people on different days. */
+  const [awaitingOnly, setAwaitingOnly] = useState<Record<string, boolean>>({});
   /** Which shop, or all of them. A group with three branches has one claims
    *  office and three sets of claims, and "which of my shops is not getting
    *  paid" is the question that finds the branch quietly failing to collect
@@ -307,10 +315,22 @@ export default function ClaimRecovery() {
             <h3><Coins size={16} weight="bold" /> {book.currency}</h3>
             {/* THE LINE THAT SHOULD KEEP SOMEBODY AWAKE. Not approvals —
                 payments. */}
-            <span className={`badge ${book.remitted === book.schemes ? "ok"
-              : book.remitted === 0 ? "danger" : "warn"}`}>
+            {/* THE BADGE IS THE FILTER. It already counts the funders that
+                have not paid; clicking it is the shortest way from that
+                number to the list it describes. */}
+            <button type="button"
+                    className={`badge as-filter ${
+                      book.remitted === book.schemes ? "ok"
+                      : book.remitted === 0 ? "danger" : "warn"}${
+                      awaitingOnly[book.currency] ? " is-on" : ""}`}
+                    aria-pressed={!!awaitingOnly[book.currency]}
+                    title={awaitingOnly[book.currency]
+                      ? "Show every funder again"
+                      : "Show only the funders that have not paid"}
+                    onClick={() => setAwaitingOnly((was) => ({
+                      ...was, [book.currency]: !was[book.currency] }))}>
               {book.remitted} of {book.schemes} schemes have paid
-            </span>
+            </button>
           </div>
 
           {/* WHEN THE UNMATCHED MONEY DWARFS THE MATCHED, SAY SO.
@@ -404,7 +424,10 @@ export default function ClaimRecovery() {
               </tr>
             </thead>
             <tbody>
-              {book.rows.map((r) => (
+              {book.rows
+                .filter((r) => !awaitingOnly[book.currency]
+                               || r.status !== "remitted")
+                .map((r) => (
                 <RowLink key={r.scheme_id}
                          to={`/claiming?scheme=${r.scheme_id}`}>
                   <td>
@@ -429,6 +452,13 @@ export default function ClaimRecovery() {
               ))}
             </tbody>
           </table>
+          {awaitingOnly[book.currency] && (
+            <p className="muted">
+              Showing only the {book.schemes - book.remitted} funder
+              {book.schemes - book.remitted === 1 ? "" : "s"} that have not
+              paid. The badge above shows all of them again.
+            </p>
+          )}
 
           {/* THE REMAINDER, SAID RATHER THAN DROPPED. A table showing ten of
               twenty-four and stopping leaves a reader wondering whether the

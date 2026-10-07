@@ -1299,3 +1299,13 @@ def receivables_sheet(scheme_id: int, days: int = 365, currency: str = "",
         media_type="application/vnd.openxmlformats-officedocument."
                    "spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@router.get("/crossing")
+def crossing_schemes(days: int = 365, db: Session = Depends(get_db)):
+    """The payments one funder made against another funder's claim.
+
+    The sweep counted these and said so in a sentence, then offered no way to
+    see them. A number nobody can open is a number nobody acts on.
+    """
+    return claim_matching.crossing(db, days=days)

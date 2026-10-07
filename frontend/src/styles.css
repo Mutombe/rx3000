@@ -16082,3 +16082,12 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
   -webkit-mask: radial-gradient(circle, transparent 54%, #000 56%);
   transition: background var(--m) linear;
 }
+
+/* A BADGE THAT IS ALSO THE WAY INTO WHAT IT COUNTS.
+   "Six of twenty-four schemes have paid" already counts the eighteen that have
+   not; clicking it is the shortest route from that number to the list it
+   describes. It keeps every badge colour, and only gains a pressed state. */
+.badge.as-filter { cursor: pointer; font: inherit; font-size: var(--t-xs); }
+.badge.as-filter:hover { filter: brightness(0.96); }
+.badge.as-filter.is-on { box-shadow: inset 0 0 0 2px currentColor; }
+.badge.as-filter:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 2px; }

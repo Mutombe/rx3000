@@ -868,3 +868,142 @@ def why_the_queue_is_stuck(db: Session, *, days: int = 365,
                  if len(lines) else
                  "Nothing is waiting to be matched."),
     }
+
+
+def _what_we_hold(db: Session) -> dict:
+    """The claim numbers, member numbers and surnames this pharmacy has.
+
+    Three queries, held in memory, so "could this payment match anything here"
+    is a set lookup rather than a search. Shared by the queue diagnosis and the
+    cross-scheme list, which asked the same question two different ways.
+    """
+    digits = set()
+    for (number,) in db.query(Claim.claim_number).all():
+        only = "".join(ch for ch in (number or "") if ch.isdigit())
+        if only:
+            digits.add(only)
+    return {
+        "claim_digits": digits,
+        "members": {_tidy(m) for (m,) in db.query(Patient.medical_aid_number)
+                    .all() if (m or "").strip()},
+        "surnames": {(s or "").lower() for (s,)
+                     in db.query(Patient.last_name).all() if (s or "").strip()},
+    }
+
+
+def _could_match(line: RemittanceLine, known: dict) -> bool:
+    """Whether any claim here could answer to this payment, cheaply.
+
+    False is certain: nothing on the line names anything the pharmacy holds, so
+    the full search would find nothing and take a tenth of a second doing it.
+    True only means it is worth looking.
+    """
+    policy = _tidy(line.policy_number)
+    if policy and policy in known["members"]:
+        return True
+    said = (line.member_name or "").strip()
+    if said and any(w.lower() in known["surnames"]
+                    for w in said.replace(",", " ").split() if len(w) > 2):
+        return True
+    reference = (line.claim_reference or "").strip()
+    if reference:
+        digits = "".join(ch for ch in reference if ch.isdigit())
+        # Whole, and long enough that appearing whole means something — the
+        # same test the queue diagnosis uses, for the same reason.
+        if digits and any(held == digits or (len(held) >= 5 and held in digits)
+                          for held in known["claim_digits"]):
+            return True
+    return False
+
+
+def crossing(db: Session, *, days: int = 365, limit: int = 200) -> dict:
+    """The payments one funder made against another funder's claim.
+
+    WHY THIS LIST HAD TO EXIST. The sweep counted these and said so in a
+    sentence — "fourteen more look right but are one scheme paying another's
+    claim, left for a person, one at a time" — and then offered no way to see
+    them. A number nobody can open is a number nobody acts on, so the money
+    sat there being counted every morning.
+
+    THEY ARE NOT MISTAKES. A group pays for its subsidiary's members; a scheme
+    settles its own ZiG arm's claims out of the USD account; two funders share
+    an administrator and one pays for both. The reconciler treats a different
+    funder as evidence against a match, which is right as a default and wrong
+    as a rule — the money is real and the claim is real. What it needs is
+    somebody to look at both names and say yes.
+    """
+    since = date.today() - timedelta(days=max(1, days))
+    waiting = (db.query(RemittanceLine, Remittance)
+               .join(Remittance, RemittanceLine.remittance_id == Remittance.id)
+               .filter(RemittanceLine.claim_id.is_(None))
+               .filter(RemittanceLine.written_off.is_(False))
+               .filter(DATED_SINCE(since))
+               .order_by(RemittanceLine.amount_paid.desc())
+               .limit(max(1, limit)).all())
+
+    # WHAT THE PHARMACY HOLDS, READ ONCE.
+    #
+    # `candidates_for` is the expensive call and most lines cannot possibly
+    # have a candidate: they quote a reference this pharmacy never issued, for
+    # a member it never had, naming nobody it knows. Running the full search to
+    # prove that took thirty-six seconds for two hundred lines. The same three
+    # sets the queue diagnosis uses answer it from memory.
+    known = _what_we_hold(db)
+
+    out = []
+    for line, remittance in waiting:
+        if not _could_match(line, known):
+            continue
+        found = candidates_for(db, line, limit=1)
+        if not found:
+            continue
+        best = found[0]
+        said = crosses_schemes(db, line, best.claim)
+        if not said:
+            continue
+
+        patient = (db.get(Patient, best.claim.patient_id)
+                   if best.claim.patient_id else None)
+        theirs = (db.get(MedicalAid, best.claim.medical_aid_id)
+                  if best.claim.medical_aid_id else None)
+        out.append({
+            "line_id": line.id,
+            "claim_id": best.claim.id,
+            "claim_number": best.claim.claim_number,
+            "patient": (f"{patient.first_name} {patient.last_name}".strip()
+                        if patient is not None else "not on file"),
+            "patient_id": patient.id if patient is not None else None,
+            "paid": round(float(line.amount_paid or 0), 2),
+            "claimed": round(float(best.claim.amount_claimed or 0), 2),
+            "currency": (remittance.currency_code or "USD").upper(),
+            "paid_by": remittance.funder_id or "an unnamed funder",
+            "claimed_from": theirs.name if theirs is not None else "no scheme",
+            "claimed_from_id": theirs.id if theirs is not None else None,
+            "remittance_id": remittance.id,
+            "remittance_number": remittance.remittance_number or "",
+            "payment_date": (remittance.payment_date.isoformat()
+                             if remittance.payment_date else None),
+            "agrees": [e.said for e in best.evidence if e.agrees],
+            "says": said,
+        })
+
+    books: dict[str, dict] = {}
+    for row in out:
+        book = books.setdefault(row["currency"],
+                                {"currency": row["currency"],
+                                 "lines": 0, "amount": 0.0})
+        book["lines"] += 1
+        book["amount"] = round(book["amount"] + row["paid"], 2)
+
+    return {
+        "considered": len(waiting),
+        "total": len(out),
+        "books": sorted(books.values(), key=lambda b: -b["amount"]),
+        "payments": out,
+        "says": (f"{len(out)} payment{'' if len(out) == 1 else 's'} "
+                 f"{'looks' if len(out) == 1 else 'look'} right except that "
+                 f"one funder is settling another's claim. Each needs somebody "
+                 f"to look at both names and say yes."
+                 if out else
+                 "No payment is waiting on a cross-scheme decision."),
+    }

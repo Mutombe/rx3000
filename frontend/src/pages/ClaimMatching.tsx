@@ -76,6 +76,35 @@ interface Why {
              example: string }[];
 }
 
+/** A payment one funder made against another funder's claim. */
+interface Crossed {
+  line_id: number;
+  claim_id: number;
+  claim_number: string;
+  patient: string;
+  patient_id: number | null;
+  paid: number;
+  claimed: number;
+  currency: string;
+  paid_by: string;
+  claimed_from: string;
+  claimed_from_id: number | null;
+  remittance_id: number;
+  remittance_number: string;
+  payment_date: string | null;
+  /** The facts that agree, so a person can see why it is being offered. */
+  agrees: string[];
+  says: string;
+}
+
+interface Crossing {
+  considered: number;
+  total: number;
+  books: { currency: string; lines: number; amount: number }[];
+  payments: Crossed[];
+  says: string;
+}
+
 interface Queue {
   total: number;
   shown: number;
@@ -136,7 +165,13 @@ export default function ClaimMatching() {
   const [candidates, setCandidates] = useState<Candidate[] | null>(null);
   /** Which half of the work: money with no claim, or money already against
    *  one that may be against the wrong one. */
-  const [tab, setTab] = useState<"waiting" | "done">("waiting");
+  const [tab, setTab] = useState<"waiting" | "done" | "crossing">("waiting");
+  /** The payments one funder made against another's claim.
+   *
+   *  The sweep counted these and said so in a sentence, then offered no way to
+   *  see them. A number nobody can open is a number nobody acts on, so the
+   *  money sat there being counted every morning. */
+  const [crossing, setCrossing] = useState<Crossing | null>(null);
   const [done, setDone] = useState<{ total: number; lines: Matched[] } | null>(null);
   /** A schedule read but not yet imported, and what it was read as. */
   const [preview, setPreview] = useState<{ file: File; report: Preview } | null>(null);
@@ -282,6 +317,12 @@ export default function ClaimMatching() {
   useEffect(load, [load]);
 
   useEffect(() => {
+    api.get<Crossing>("/api/claiming/crossing")
+      .then(setCrossing)
+      .catch(() => { /* the queue is the page; this sits beside it */ });
+  }, []);
+
+  useEffect(() => {
     api.get<Why>("/api/claiming/unmatched/why")
       .then(setWhy)
       .catch(() => { /* the queue is the page; the diagnosis is beside it */ });
@@ -298,6 +339,27 @@ export default function ClaimMatching() {
         setCandidates([]);
         toast.error(errorText(e, "The possible claims could not be read."));
       });
+  }
+
+  /** Say yes to one funder settling another's claim.
+   *
+   *  Sent with `across_schemes` because the server refuses it otherwise, and
+   *  rightly: a payment landing on the wrong funder's claim settles somebody
+   *  else's debt and takes the money off the wrong patient's balance. This is
+   *  the screen where both names are in front of a person, which is the only
+   *  place that decision can honestly be made. */
+  async function authorise(row: Crossed) {
+    try {
+      await api.post(`/api/claiming/unmatched/${row.line_id}/attach`,
+                     { claim_id: row.claim_id, across_schemes: true });
+      toast.ok(`${inCurrency(row.currency, row.paid)} from ${row.paid_by} is `
+        + `against ${row.claim_number}, which is ${row.claimed_from}'s.`);
+      const fresh = await api.get<Crossing>("/api/claiming/crossing");
+      setCrossing(fresh);
+      load();
+    } catch (e) {
+      toast.error(errorText(e, "That could not be authorised."));
+    }
   }
 
   async function attach(line: Line, c: Candidate) {
@@ -371,6 +433,16 @@ export default function ClaimMatching() {
                 onClick={() => setTab("done")}>
           Already matched
         </button>
+        {/* ONLY WHEN THERE ARE ANY. A tab that is always empty is a tab
+            somebody stops looking at, and then does not look at it on the day
+            it is not. */}
+        {crossing && crossing.total > 0 && (
+          <button type="button" role="tab" aria-selected={tab === "crossing"}
+                  className={tab === "crossing" ? "on" : ""}
+                  onClick={() => setTab("crossing")}>
+            One scheme paying another ({crossing.total})
+          </button>
+        )}
       </div>
 
       {/* WHAT A SWEEP WOULD DO, BEFORE IT DOES IT. Broken down by the
@@ -508,6 +580,85 @@ export default function ClaimMatching() {
                   {m.member_number ? ` · ${m.member_number}` : ""}.
                 </p>
               )}
+            </section>
+          ))}
+        </>
+      )}
+
+      {tab === "crossing" && crossing && (
+        <>
+          <div className="alert">
+            <b>{crossing.says}</b>
+            <p className="muted">
+              These are not mistakes. A group pays for its subsidiary's
+              members, a scheme settles its own ZiG arm's claims out of the USD
+              account, two funders share an administrator and one pays for
+              both. The reconciler treats a different funder as evidence
+              against a match, which is right as a default and wrong as a rule
+              — the money is real and the claim is real.
+            </p>
+          </div>
+
+          {crossing.payments.map((row) => (
+            <section className="card cm-line" key={row.line_id}>
+              <div className="cm-head">
+                <div className="cm-said">
+                  <b className="cm-amount">
+                    {inCurrency(row.currency, row.paid)}
+                  </b>
+                  <span className="muted">
+                    {row.paid_by} paid it
+                    {row.payment_date ? ` on ${fmtDate(row.payment_date)}` : ""}
+                  </span>
+                  <EntityLink to={`/remittances/${row.remittance_id}`}>
+                    {row.remittance_number || "the advice"}
+                  </EntityLink>
+                </div>
+                <BusyButton className="btn" onClick={() => authorise(row)}>
+                  Yes, it settles this claim
+                </BusyButton>
+              </div>
+
+              <table className="dt sub">
+                <tbody>
+                  <tr>
+                    <td>The claim</td>
+                    <td>
+                      <EntityLink kind="claim" id={row.claim_id}>
+                        {row.claim_number}
+                      </EntityLink>
+                      {" for "}
+                      {row.patient_id ? (
+                        <EntityLink kind="patient" id={row.patient_id}>
+                          {row.patient}
+                        </EntityLink>
+                      ) : row.patient}
+                    </td>
+                    <td className="num">
+                      {inCurrency(row.currency, row.claimed)}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>Claimed from</td>
+                    <td>
+                      {row.claimed_from_id ? (
+                        <EntityLink kind="scheme" id={row.claimed_from_id}>
+                          {row.claimed_from}
+                        </EntityLink>
+                      ) : row.claimed_from}
+                    </td>
+                    <td className="num">
+                      <span className="badge warn">{row.says}</span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+
+              {/* WHY IT IS BEING OFFERED, so the decision is made on evidence
+                  rather than on the screen's say-so. */}
+              <ul className="cm-plan-rules">
+                {row.agrees.map((said, i) => <li key={i}>{said}</li>)}
+              </ul>
             </section>
           ))}
         </>
