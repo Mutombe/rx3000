@@ -12,7 +12,8 @@
 import type { PharmacyIdentity } from "./hooks/usePharmacy";
 import { Said } from "./api";
 import { labelLines, receiptLines } from "./deviceAgent";
-import { render, type Line, type Raster, dotsAcross, rasterise } from "./escpos";
+import { render, type Line, type Raster, dotsAcross, rasterise, MARGIN_CHARS }
+  from "./escpos";
 import { barcodePdf, labelPdf } from "./labelPdf";
 import { labelZpl, zplBytes } from "./labelZpl";
 import { readStored, writeStored } from "./storage";
@@ -165,6 +166,18 @@ export function printerWidth(): number {
   return Number.isFinite(stored) && stored > 0 ? stored : 32;
 }
 
+/** The characters a line may actually use, once the margins have their share.
+ *
+ *  `printerWidth` is the roll: how many characters the head can lay down edge
+ *  to edge. A slip wants white down both sides, so what a line may use is that
+ *  less a margin twice — and everything that lays out a line has to agree
+ *  about which of the two numbers it is working in, or the right-aligned
+ *  column lands two characters past the paper.
+ */
+export function textWidth(): number {
+  return Math.max(16, printerWidth() - MARGIN_CHARS * 2);
+}
+
 /** HOW THIS TILL'S LABEL PRINTER IS DRIVEN.
  *
  *  "zpl"   the label is drawn at the printer's own resolution and sent as a
@@ -288,7 +301,7 @@ export async function printLines(lines: Line[], copies = 1,
                                  kind: DocKind = "label"): Promise<number> {
   const printer = printerFor(kind);
   if (!printer) throw noPrinter(kind);
-  const width = printerWidth();
+  const width = textWidth();
   const payload = Array.from(render(lines, width));
   let done = 0;
   for (let i = 0; i < Math.max(1, copies); i += 1) {
@@ -334,7 +347,7 @@ export async function printLabelsDirect(labels: Label[], copies = 1): Promise<nu
 
   if (mode === "raw") {
     let done = 0;
-    for (const label of labels) done += await printLines(labelLines(label, printerWidth()));
+    for (const label of labels) done += await printLines(labelLines(label, textWidth()));
     return done * Math.max(1, copies);
   }
 
@@ -387,7 +400,7 @@ export async function printReceiptDirect(sale: Sale,
                                          shop: PharmacyIdentity): Promise<void> {
   if (!printerFor("receipt")) throw noPrinter("receipt");
   await printLines(
-    receiptLines(sale, shop, printerWidth(), await receiptLogo(shop)),
+    receiptLines(sale, shop, textWidth(), await receiptLogo(shop)),
     1, "receipt");
 }
 
@@ -409,7 +422,7 @@ let rememberedLogo: { from: string; dots: number; raster: Raster | null } | null
 async function receiptLogo(shop: PharmacyIdentity): Promise<Raster | null> {
   const source = shop.logo || "";
   if (!source) return null;
-  const dots = Math.round(dotsAcross(printerWidth()) / 4);
+  const dots = Math.round(dotsAcross(textWidth()) / 4);
   if (rememberedLogo
       && rememberedLogo.from === source
       && rememberedLogo.dots === dots) {

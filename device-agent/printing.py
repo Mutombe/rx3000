@@ -57,6 +57,16 @@ CUT = GS + b"V\x42\x00"
 #: is the right way to fail. The alternative, ESC *, is a column format fed
 #: line by line and worse in every other respect.
 RASTER = GS + b"v0" + bytes((0,))
+#: GS L - set the left margin, in dots. GS W - set the printable width.
+#: Together they are the only way a thermal slip gets a margin: the head
+#: has no page box, so without these every line starts hard against the
+#: paper's edge. Centring is measured inside the area these describe, so
+#: setting them keeps a centred name centred between the margins.
+LEFT_MARGIN = GS + b"L"
+PRINT_WIDTH = GS + b"W"
+#: White down each side, in characters. Two reads as deliberate and still
+#: leaves a sensible line on a 58mm roll.
+MARGIN_CHARS = 2
 #: One line feed, named rather than written inline so no later rewrite of
 #: this file can mangle the escape.
 NEWLINE = bytes((10,))
@@ -115,6 +125,15 @@ class ReceiptPrinter:
         that is not characters.
         """
         out = bytearray(INIT)
+        # THE MARGINS, SET ONCE AT THE TOP. `self.width` is the characters
+        # a line may use, so the printable area is pulled in by one margin
+        # on each side of it.
+        left = max(0, MARGIN_CHARS) * 12
+        across = self.width * 12
+        if left:
+            out += LEFT_MARGIN + bytes((left & 0xFF, (left >> 8) & 0xFF))
+            out += PRINT_WIDTH + bytes((across & 0xFF,
+                                        (across >> 8) & 0xFF))
         for line in lines:
             # A PICTURE INSTEAD OF A LINE OF TEXT. Alignment still applies —
             # the printer centres a raster the same way it centres a word — but

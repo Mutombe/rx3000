@@ -2358,7 +2358,7 @@ export default function Dispense() {
    *  the person asking is deciding whether to go ahead, which is a question
    *  asked BEFORE the medicine leaves the shelf, not after. */
   async function printPriceQuote() {
-    const width = roll.printerWidth();
+    const width = roll.textWidth();
     const lines: Line[] = [];
     for (const it of items) {
       const each = lineEach(it);
@@ -2387,7 +2387,7 @@ export default function Dispense() {
       // first things asked when a bag is queried at a gate.
       dispensed_by: session.me?.full_name || session.me?.username || "",
       when: new Date().toLocaleString(),
-    }, roll.printerWidth()));
+    }, roll.textWidth()));
   }
 
   /** The claim copy, on paper.

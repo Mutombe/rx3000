@@ -60,6 +60,23 @@ const CUT = [GS, 0x56, 0x42, 0x00];
 //: the right way to fail. The alternative, ESC *, is a column format that has
 //: to be fed line by line and is worse in every other respect.
 const RASTER = [GS, 0x76, 0x30, 0x00];
+//: GS L — set the left margin, in dots. GS W — set the printable width.
+//: Together they are the only way a thermal slip gets a margin: the head has
+//: no page box, so without these every line starts hard against the paper's
+//: edge and the slip reads like a dot-matrix listing rather than a receipt.
+//: Centring is measured inside the area these two describe, so setting them is
+//: what keeps a centred name centred between the margins and not on the paper.
+const LEFT_MARGIN = [GS, 0x4c];
+const PRINT_WIDTH = [GS, 0x57];
+
+/** How much white is left down each side, in characters.
+ *
+ *  Two is enough to read as deliberate and cheap enough that a 58mm roll still
+ *  holds a sensible line: it costs four of thirty-two characters there, and
+ *  four of forty-eight on 80mm. Printers that do not know GS L ignore it and
+ *  print as they did before, which is the right way for this to fail.
+ */
+export const MARGIN_CHARS = 2;
 
 /** Code page 437, which is what these printers default to.
  *
@@ -87,8 +104,18 @@ function encode(text: string): number[] {
 }
 
 /** Lay lines out as ESC/POS. `width` is characters per line for this roll. */
-export function render(lines: Line[], width = 32, cut = true): Uint8Array {
+export function render(lines: Line[], width = 32, cut = true,
+                       margin = MARGIN_CHARS): Uint8Array {
   const out: number[] = [...INIT];
+  // THE MARGINS, SET ONCE AT THE TOP. `width` is the characters a line may
+  // use, so the paper is that plus a margin on each side, and the printable
+  // area is pulled in from both.
+  const left = Math.max(0, margin) * 12;
+  const across = width * 12;
+  if (left > 0) {
+    out.push(...LEFT_MARGIN, left & 0xff, (left >> 8) & 0xff);
+    out.push(...PRINT_WIDTH, across & 0xff, (across >> 8) & 0xff);
+  }
   for (const line of lines) {
     const align = line.align ?? "left";
     let text = line.text ?? "";
