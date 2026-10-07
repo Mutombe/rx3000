@@ -376,6 +376,12 @@ class Mixture(Base, TenantMixin):
     form = Column(String(40), default="mixture")   # mixture | ointment | cream | capsules
     yield_quantity = Column(Float, default=1.0)    # how much one preparation makes
     yield_unit = Column(String(20), default="ml")
+    # HOW ITS PERCENTAGES ARE MEASURED: w/w, w/v or v/v. One per cent is 1g in
+    # 100g of a cream and 1g in 100ml of a solution, so a preparation that does
+    # not say which cannot have its strengths worked out at all. Nullable
+    # because the mixtures already on file predate the column and must be
+    # answered for deliberately rather than defaulted into a wrong one.
+    basis = Column(String(8), nullable=True)
     compounding_fee = Column(Float, default=0.0)
     shelf_life_days = Column(Integer, default=30)
     method = Column(Text, default="")              # how to make it up
@@ -395,6 +401,21 @@ class MixtureIngredient(Base, TenantMixin):
     quantity = Column(Float, default=1.0)
     unit = Column(String(20), default="ml")
     note = Column(String(200), default="")
+
+    # ---- what the prescription actually said -------------------------------
+    #
+    # A compounded preparation is prescribed as a strength, not as a weight:
+    # "hydrocortisone 1% cream, make 50g" is the instruction, and 0.5g is what
+    # somebody works out from it. Holding only the 0.5 threw away the thing the
+    # prescriber wrote, so the same formula could not be made up at another
+    # batch size without doing the sum backwards first.
+    percent = Column(Float, nullable=True)
+    #: This line is the base, taking up whatever the actives leave.
+    qs = Column(Boolean, default=False)
+    #: What the arithmetic produced, kept even where it was overruled. A
+    #: quantity somebody chose and a quantity a machine worked out look
+    #: identical on a shelf, and only one of them is a decision.
+    calculated_quantity = Column(Float, nullable=True)
 
     mixture = relationship("Mixture", back_populates="ingredients")
     product = relationship("Product")

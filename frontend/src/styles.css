@@ -1920,6 +1920,14 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
   display: flex; justify-content: space-between; align-items: center;
   padding: 8px 12px; margin-top: 8px; cursor: pointer;
   background: var(--surface);
+  /* A BUTTON WITH NO COLOUR IS NOT INHERITING ONE. Browsers give a <button>
+     the `buttontext` system colour, which is near black, so on a dark surface
+     the medicine's name rendered invisible while the greyed "224000 in stock"
+     beside it stayed perfectly readable — the important half of the row gone
+     and the incidental half bright. The `.is-chosen b` rule below patched the
+     one selected row and left every other row dark. */
+  color: var(--ink);
+  text-align: left;
   border: 1px solid var(--line-soft);
   border-radius: 999px;
   transition: transform var(--m) var(--m-ease), box-shadow var(--m) var(--m-ease);
@@ -12258,21 +12266,34 @@ button.fin-ack { cursor: pointer; }
    MIXED AT THE COUNTER. The ingredients, what it costs and what schedule it
    will be, in the order a dispenser decides them.
    ======================================================================== */
-.mix-modal { max-width: 38rem; display: flex; flex-direction: column; gap: var(--s2); }
-.mix-modal .field { display: flex; flex-direction: column; gap: 2px; margin: 0; }
+/* A DIALOG SOMEBODY WEIGHS THINGS IN. The app's control height is 38px and
+   stays that way everywhere else, but this is a form filled in while holding a
+   measure, with numbers that have to be read back and checked, and at 38px on
+   an 8px rhythm it read as one grey block rather than as separate questions. */
+.mix-modal {
+  max-width: 38rem; display: flex; flex-direction: column; gap: var(--s4);
+}
+.mix-modal input, .mix-modal select { height: 44px; }
+.mix-modal .field { display: flex; flex-direction: column; gap: var(--s1);
+                    margin: 0; }
 .mix-modal .field > * { grid-column: 1 / -1; width: 100%; }
 .mix-modal .field > label { text-align: left; justify-self: start; margin: 0; }
 .mix-ingredients {
-  border: 1px solid var(--line); border-radius: var(--r2); padding: var(--s2);
-  display: flex; flex-direction: column; gap: 6px;
+  border: 1px solid var(--line); border-radius: var(--r2); padding: var(--s3);
+  display: flex; flex-direction: column; gap: var(--s2);
 }
-.mix-head { display: flex; justify-content: space-between; font-size: var(--t-sm); font-weight: 600; }
+.mix-head { display: flex; justify-content: space-between;
+            font-size: var(--t-sm); font-weight: 600;
+            margin-bottom: var(--s1); }
 .mix-line { display: grid; grid-template-columns: 1fr 6rem auto; gap: var(--s2); align-items: center; }
 .mix-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mix-find { display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--line); padding-top: 6px; }
+.mix-find { display: flex; align-items: center; gap: var(--s2);
+            border-top: 1px solid var(--line); padding-top: var(--s3);
+            margin-top: var(--s1); }
 .mix-find input { flex: 1 1 auto; border: 0; outline: 0; background: transparent; }
 .mix-hits { display: flex; flex-direction: column; max-height: 11rem; overflow-y: auto; overflow-x: clip; }
-.mix-row { display: grid; grid-template-columns: 5rem 1fr 6rem; gap: var(--s2); }
+.mix-row { display: grid; grid-template-columns: 5rem 1fr 6rem;
+           gap: var(--s3); }
 .mix-sum {
   display: grid; grid-template-columns: 1fr 1fr 8rem; gap: var(--s2); align-items: end;
   border-top: 1px solid var(--line); padding-top: var(--s2);
