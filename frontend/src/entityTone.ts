@@ -196,6 +196,7 @@ export const ROUTE_FAMILY: Record<string, Family> = {
   // medicine, even though it is aimed at products.
   "/price-rules": "money",
   "/claim-receivables": "money",
+  "/claim-receivables/:id": "money",
 
   "/stock": "medicine", "/stock-categories": "medicine",
   "/stock-performance": "medicine", "/orders": "medicine",

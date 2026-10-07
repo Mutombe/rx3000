@@ -2481,10 +2481,22 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
 .dt th.sortable:hover { color: var(--ink); }
 .dt-sort { margin-left: 6px; opacity: 0.45; font-size: var(--t-xs); }
 .dt td.center, .dt th.center { text-align: center; }
-.dt-compact td { padding: 6px var(--s3); }
-.dt-compact th { padding: 6px 12px; }
-.dt-comfortable td { padding: 6px var(--s3); }
-.dt-spacious td { padding: 6px var(--s3); }
+/* THREE DENSITIES THAT WERE ONE.
+ *
+ * All three set `padding: 6px var(--s3)`. The toggle is on every data table,
+ * it remembers what you chose, and it changed nothing — a control that moves
+ * and does nothing, which is the same fault as a filter that does not refetch,
+ * and harder to notice because the reader assumes they misread the screen.
+ *
+ * Compact is for a screen somebody is scanning for one row. Spacious is for a
+ * screen somebody is reading figures off, which is what a money table is.
+ * Comfortable sits between them and stays the default. */
+.dt-compact td { padding: 4px var(--s3); }
+.dt-compact th { padding: 4px var(--s3); }
+.dt-comfortable td { padding: 8px var(--s3); }
+.dt-comfortable th { padding: 8px var(--s3); }
+.dt-spacious td { padding: 13px var(--s3); }
+.dt-spacious th { padding: 13px var(--s3); }
 .dt tfoot td {
   background: var(--tint-weak); font-weight: 700;
   border-top: 2px solid var(--line); border-bottom: none;
@@ -3224,8 +3236,33 @@ tr.is-leaving { animation: row-out 140ms ease-in forwards; pointer-events: none;
 .dt tbody td { border-bottom: 1px solid var(--line); }
 /* No trailing rule against the frame — two lines a pixel apart read as a mistake. */
 .dt tbody tr:last-child td { border-bottom: none; }
-/* Hover does the work the vertical rules were doing: it ties a figure to its
- * row across the full width, and only when you are actually looking there. */
+
+/* A COLUMN IS A COMPARTMENT, AND IT HAS TO LOOK LIKE ONE.
+ *
+ * The rules between columns were taken out on the argument that hover does
+ * their work: it ties a figure to its row across the full width. That is true
+ * and it is not enough. Hover helps the row you are pointing at and nothing
+ * else — not the column of figures you are reading down, not the screen
+ * somebody is looking at over your shoulder, not the printout, and not the
+ * seven column remittance table where claimed, paid and outstanding sit beside
+ * each other with nothing between them but space.
+ *
+ * A hairline, not a grid. `--line-soft` against `--line` for the rows, so the
+ * horizontal reading stays the stronger of the two: a table is a list of
+ * records first and a set of columns second. */
+.dt tbody td + td,
+.dt thead th + th,
+.dt tfoot td + td { border-left: 1px solid var(--line-soft); }
+
+/* WHERE THE RECORD STOPS AND THE MONEY STARTS, said more firmly than the rest.
+ * On a money table the eye needs one place to land, and it is the boundary
+ * between what the row IS and what it is WORTH. Any cell can ask for it. */
+.dt td.rule-before, .dt th.rule-before {
+  border-left: 1px solid var(--line-strong);
+}
+
+/* Hover still does its work, and now it is the second thing holding the row
+ * together rather than the only one. */
 .dt tbody tr:hover td { background: var(--hover); }
 
 .card {

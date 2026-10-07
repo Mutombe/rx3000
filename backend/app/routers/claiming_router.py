@@ -1248,3 +1248,54 @@ def claim_receivables(days: int = 365, db: Session = Depends(get_db)):
     usually stops arriving on its own.
     """
     return claim_receivables_service.receivables(db, days=days)
+
+
+@router.get("/receivables/{scheme_id}")
+def receivables_for_scheme(scheme_id: int, days: int = 365,
+                           currency: str = "", status: str = "",
+                           sort: str = "oldest", page: int = 1,
+                           per_page: int = 50,
+                           db: Session = Depends(get_db)):
+    """One funder's claims behind the figure, filtered and sorted as asked.
+
+    The receivables screen says a funder owes 1,235.80 across a hundred and
+    thirty scripts. Without this the figure is something to believe rather than
+    something to check, and a pharmacist ringing that funder needs the script
+    numbers, not the total.
+    """
+    out = claim_receivables_service.for_scheme(
+        db, scheme_id, days=days, currency=currency, status=status,
+        sort=sort, page=page, per_page=per_page)
+    if out is None:
+        raise HTTPException(404, "There is no scheme with that number.")
+    return out
+
+
+@router.get("/receivables/{scheme_id}/sheet")
+def receivables_sheet(scheme_id: int, days: int = 365, currency: str = "",
+                      status: str = "", sort: str = "oldest",
+                      db: Session = Depends(get_db)):
+    """The same rows as a spreadsheet, under the same filters.
+
+    THE SAME FILTERS, DELIBERATELY. A download that quietly ignores what is on
+    screen hands somebody three hundred rows when they asked for the forty past
+    ninety days, and they only find out after sending it to the funder. Every
+    narrowing the screen offers is a parameter here, and the sheet says at the
+    top which ones were in force.
+    """
+    out = claim_receivables_service.for_scheme(
+        db, scheme_id, days=days, currency=currency, status=status,
+        sort=sort, page=1, per_page=10_000)
+    if out is None:
+        raise HTTPException(404, "There is no scheme with that number.")
+
+    book = claim_receivables_service.workbook(out)
+    name = (f"{out['scheme'].lower().replace(' ', '-')}-owed"
+            + (f"-{out['currency'].lower()}" if out["currency"] else "")
+            + (f"-{out['status']}" if out["status"] else "")
+            + f"-{out['as_at']}.xlsx")
+    return Response(
+        content=book,
+        media_type="application/vnd.openxmlformats-officedocument."
+                   "spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{name}"'})

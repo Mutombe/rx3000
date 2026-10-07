@@ -198,7 +198,11 @@ export default function ClaimReceivables() {
               {book.schemes.map((s) => (
                 <tr key={s.scheme_id}>
                   <td>
-                    <EntityLink kind="scheme" id={s.scheme_id}>
+                    {/* To this funder's CLAIMS rather than to the funder:
+                        somebody on this screen is asking what makes up the
+                        figure, and the scheme's own page answers a different
+                        question. It is one click further on from there. */}
+                    <EntityLink to={`/claim-receivables/${s.scheme_id}`}>
                       {s.scheme}
                     </EntityLink>
                   </td>

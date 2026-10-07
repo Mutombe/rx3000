@@ -31,7 +31,7 @@ from datetime import date, datetime, timedelta
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from ..models import Claim, MedicalAid, RemittanceLine, Sale
+from ..models import Claim, MedicalAid, Patient, RemittanceLine, Sale
 
 #: How old, in days, and what to call it. The last bucket has no upper bound
 #: and carries the weight: money past ninety days is money that needs a
@@ -179,3 +179,230 @@ def _says(currency: str, owed: float, stale: float, schemes: int,
             f"{owed:,.2f}. {currency} {stale:,.2f} of that — {share:.0f}% — is "
             f"past ninety days, which is the part that needs a telephone call "
             f"rather than another reminder.{note}")
+
+
+#: What a claim can be, for filtering. The vocabulary is closed so a screen and
+#: the server cannot disagree about what "unpaid" means.
+STATUSES = {
+    "outstanding": "Still owed, in whole or in part",
+    "part_paid": "Something came back, not all of it",
+    "unpaid": "Nothing has come back at all",
+    "settled": "Paid in full",
+    "refused": "The funder said no",
+}
+
+
+def for_scheme(db: Session, scheme_id: int, *, days: int = 365,
+               currency: str = "", status: str = "",
+               sort: str = "oldest", as_at: date | None = None,
+               page: int = 1, per_page: int = 50) -> dict | None:
+    """One funder's claims, one row each, filtered and sorted as asked.
+
+    THE PAGE BEHIND THE FIGURE. The receivables screen says CIMAS owes 1,235.80
+    across a hundred and thirty scripts; this is those scripts. Without it the
+    figure is something to believe rather than something to check, and a
+    pharmacist ringing a funder needs the script numbers, not the total.
+    """
+    scheme = db.get(MedicalAid, scheme_id)
+    if scheme is None:
+        return None
+
+    today = as_at or date.today()
+    since = today - timedelta(days=max(1, days))
+
+    paid_by_claim = dict(
+        db.query(RemittanceLine.claim_id,
+                 func.coalesce(func.sum(RemittanceLine.amount_paid), 0.0))
+        .filter(RemittanceLine.claim_id.isnot(None))
+        .group_by(RemittanceLine.claim_id).all())
+
+    rows = (db.query(Claim, Sale, Patient)
+            .join(Sale, Claim.sale_id == Sale.id)
+            .outerjoin(Patient, Claim.patient_id == Patient.id)
+            .filter(Claim.medical_aid_id == scheme_id)
+            .filter(Claim.created_at >= datetime.combine(since,
+                                                         datetime.min.time()))
+            .filter(~Claim.status.in_(("reversed",)))
+            .all())
+
+    out = []
+    seen_currencies: set[str] = set()
+    for claim, sale, patient in rows:
+        claimed = round(float(claim.amount_claimed or 0), 2)
+        got = round(float(paid_by_claim.get(claim.id, 0.0)), 2)
+        owed = round(claimed - got, 2)
+        money = ((claim.currency_code or "").strip().upper()
+                 or (sale.currency_code or "").strip().upper() or "USD")
+        seen_currencies.add(money)
+
+        refused = (claim.status or "").lower() == "rejected"
+        if refused:
+            standing = "refused"
+        elif owed <= 0.004:
+            standing = "settled"
+        elif got > 0.004:
+            standing = "part_paid"
+        else:
+            standing = "unpaid"
+
+        raised = claim.created_at.date() if claim.created_at else today
+        out.append({
+            "claim_id": claim.id,
+            "claim_number": claim.claim_number,
+            "script": sale.sale_number or f"#{sale.id}",
+            "patient": (f"{patient.first_name} {patient.last_name}".strip()
+                        if patient is not None else "not on file"),
+            "patient_id": patient.id if patient is not None else None,
+            "member": ((patient.medical_aid_number or "").strip()
+                       if patient is not None else ""),
+            "raised_on": raised.isoformat(),
+            "age_days": max(0, (today - raised).days),
+            "bucket": _bucket(max(0, (today - raised).days)),
+            "currency": money,
+            "claimed": claimed,
+            "paid": got,
+            "outstanding": max(0.0, owed) if not refused else 0.0,
+            "standing": standing,
+            "says": STATUSES[standing],
+            "queried_at": (claim.queried_at.date().isoformat()
+                           if claim.queried_at else None),
+        })
+
+    if currency:
+        out = [r for r in out if r["currency"] == currency.upper()]
+    if status == "outstanding":
+        out = [r for r in out if r["standing"] in ("unpaid", "part_paid")]
+    elif status:
+        out = [r for r in out if r["standing"] == status]
+
+    # ONE SORT, NAMED, SO THE SCREEN AND THE EXPORT AGREE. A spreadsheet in a
+    # different order from the screen it was taken off is a spreadsheet
+    # somebody re-sorts by hand and then doubts.
+    orders = {
+        "oldest": lambda r: (-r["age_days"], -r["outstanding"]),
+        "newest": lambda r: (r["age_days"], -r["outstanding"]),
+        "biggest": lambda r: (-r["outstanding"], -r["age_days"]),
+        "smallest": lambda r: (r["outstanding"], -r["age_days"]),
+        "patient": lambda r: (r["patient"].lower(), -r["outstanding"]),
+        "script": lambda r: (r["script"], -r["outstanding"]),
+    }
+    out.sort(key=orders.get(sort, orders["oldest"]))
+
+    total = len(out)
+    per_page = max(1, min(per_page, 250))
+    pages = max(1, -(-total // per_page))
+    current = min(max(1, page), pages)
+    start = (current - 1) * per_page
+    shown = out[start:start + per_page]
+
+    # The totals are over everything the filters left, not over the page: a
+    # page of fifty out of three hundred whose total describes the fifty is a
+    # figure somebody quotes to a funder and cannot defend.
+    def summed(field, where=None):
+        return round(sum(r[field] for r in out
+                         if where is None or where(r)), 2)
+
+    return {
+        "scheme_id": scheme.id,
+        "scheme": scheme.name,
+        "as_at": today.isoformat(),
+        "days": days,
+        "currency": currency.upper(),
+        "currencies": sorted(seen_currencies),
+        "status": status,
+        "statuses": [{"key": k, "says": v} for k, v in STATUSES.items()],
+        "sort": sort if sort in orders else "oldest",
+        "sorts": list(orders),
+        "page": current, "pages": pages, "per_page": per_page,
+        "total": total,
+        "claimed": summed("claimed"),
+        "paid": summed("paid"),
+        "outstanding": summed("outstanding"),
+        "oldest_days": max((r["age_days"] for r in out
+                            if r["outstanding"] > 0), default=0),
+        "claims": shown,
+    }
+
+
+#: What the sheet carries, in the order a claims clerk reads them.
+SHEET_COLUMNS = [
+    ("Script", "script"), ("Claim", "claim_number"),
+    ("Patient", "patient"), ("Member", "member"),
+    ("Raised", "raised_on"), ("Age in days", "age_days"),
+    ("Age band", "bucket"), ("Currency", "currency"),
+    ("Claimed", "claimed"), ("Paid", "paid"), ("Outstanding", "outstanding"),
+    ("Standing", "says"), ("Last queried", "queried_at"),
+]
+
+
+def workbook(answer: dict) -> bytes:
+    """The rows on screen, as a spreadsheet, saying what was filtered.
+
+    WHAT WAS IN FORCE, WRITTEN AT THE TOP. A sheet that does not say which
+    window, which currency and which standing produced it is a sheet somebody
+    finds in a folder three months later and cannot trust, so it gets rebuilt.
+    Four lines of header are cheaper than that.
+    """
+    from io import BytesIO
+
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "Owed"
+
+    bold = Font(bold=True)
+    head_font = Font(bold=True, color="FFFFFF")
+    head_fill = PatternFill("solid", fgColor="2B2A4C")
+
+    sheet["A1"] = f"{answer['scheme']}: what is owed"
+    sheet["A1"].font = Font(bold=True, size=14)
+    sheet["A2"] = (f"As at {answer['as_at']}, claims raised in the last "
+                   f"{answer['days']} days")
+    sheet["A3"] = ("Showing: "
+                   + (f"{answer['currency']} only" if answer["currency"]
+                      else "every currency")
+                   + ", "
+                   + (STATUSES.get(answer["status"], answer["status"])
+                      if answer["status"] else "every standing")
+                   + f", {answer['total']} claim"
+                   + ("" if answer["total"] == 1 else "s"))
+    sheet["A4"] = (f"Claimed {answer['claimed']:,.2f}   "
+                   f"Paid {answer['paid']:,.2f}   "
+                   f"Outstanding {answer['outstanding']:,.2f}")
+    sheet["A4"].font = bold
+
+    at = 6
+    for i, (label, _) in enumerate(SHEET_COLUMNS, start=1):
+        cell = sheet.cell(row=at, column=i, value=label)
+        cell.font, cell.fill = head_font, head_fill
+        cell.alignment = Alignment(horizontal="center")
+    at += 1
+
+    for row in answer["claims"]:
+        for i, (_, key) in enumerate(SHEET_COLUMNS, start=1):
+            value = row.get(key)
+            # NOT A DASH. A blank cell is a cell somebody has to ask about;
+            # the words say which of "none" and "not recorded" it is.
+            if value is None and key == "queried_at":
+                value = "never asked about"
+            elif value is None or value == "":
+                value = "not recorded"
+            sheet.cell(row=at, column=i, value=value)
+        at += 1
+
+    # A total row, because a sheet of figures without one gets summed by hand.
+    sheet.cell(row=at, column=8, value="All of the above").font = bold
+    for i, key in ((9, "claimed"), (10, "paid"), (11, "outstanding")):
+        sheet.cell(row=at, column=i, value=answer[key]).font = bold
+
+    widths = [16, 14, 24, 16, 12, 12, 16, 10, 12, 12, 13, 28, 14]
+    for i, width in enumerate(widths, start=1):
+        sheet.column_dimensions[sheet.cell(row=6, column=i)
+                                .column_letter].width = width
+    sheet.freeze_panes = sheet.cell(row=7, column=1)
+
+    out = BytesIO()
+    book.save(out)
+    return out.getvalue()

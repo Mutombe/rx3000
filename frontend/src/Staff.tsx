@@ -29,6 +29,8 @@ const ClaimAssessment = lazy(() => import("./pages/ClaimAssessment"));
 const SchemeDetail = lazy(() => import("./pages/SchemeDetail"));
 const PriceRules = lazy(() => import("./pages/PriceRules"));
 const ClaimReceivables = lazy(() => import("./pages/ClaimReceivables"));
+const ClaimReceivableDetail = lazy(
+  () => import("./pages/ClaimReceivableDetail"));
 const BatchDetail = lazy(() => import("./pages/BatchDetail"));
 const MovementDetail = lazy(() => import("./pages/MovementDetail"));
 const GoodsReceiptDetail = lazy(() => import("./pages/GoodsReceiptDetail"));
@@ -284,6 +286,10 @@ export default function Staff() {
                     Accounts: the same screen, because two screens showing one
                     thing is how they start to disagree. */}
                 <Route path="/claim-receivables" element={<ClaimReceivables />} />
+                {/* The claims behind one funder's figure. Without it the
+                    total is something to believe rather than to check. */}
+                <Route path="/claim-receivables/:id"
+                       element={<ClaimReceivableDetail />} />
                 <Route path="/claiming" element={<Claiming />} />
                 <Route path="/stock-take" element={<StockTake />} />
                 <Route path="/laybys" element={<LayBys />} />
