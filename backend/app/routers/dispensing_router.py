@@ -13,11 +13,12 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 
 from .. import helpers, schedule_policy, schemas
 from ..auth import get_current_user
+from .. import audit
 from ..database import get_db
-from ..services import (adjustments, doses, fefo, interactions, pack_dates,
-                        paging, permissions, supply_facts, willcall)
+from ..services import (adjustments, directions, doses, fefo, interactions, pack_dates, paging, permissions, supply_facts, willcall)
 from ..models import (
-    Claim, Dispensing, OTCSale, Patient, Prescription, PrescriptionItem, Product, Sale,
+    Claim, Dispensing, OTCSale, Patient, Prescription, PrescriptionItem,
+    Product, ProductDirection, Sale,
     SaleItem, StockBatch, User, Waybill,
 )
 from . import shifts_router
@@ -891,3 +892,54 @@ def will_call_uncollect(dispensing_id: int, db: Session = Depends(get_db),
     except willcall.CollectionError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"ok": True}
+
+
+@router.get("/directions/suggest")
+def suggest_directions(product_id: int, prescribed: str = "",
+                       db: Session = Depends(get_db)):
+    """What to put in the directions box for this product, and why.
+
+    Asked as a product is chosen, so the box is filled before the dispenser
+    reaches it. Everything it returns is a suggestion in an ordinary editable
+    box: nothing is committed by offering it.
+    """
+    return directions.suggest(db, product_id,
+                              prescribed=prescribed).as_dict()
+
+
+@router.put("/directions/{product_id}")
+def pin_directions(product_id: int,
+                   directions_text: str = Body(..., embed=True),
+                   caution: str = Body("", embed=True),
+                   db: Session = Depends(get_db),
+                   user: User = Depends(get_current_user)):
+    """Pin the wording this pharmacy uses for a product.
+
+    What is pinned beats what is merely frequent, which is the difference
+    between a system that learns and one that repeats. On this pharmacy's data
+    two tablets have "inject as instructed" as their commonest direction; a
+    pharmacist needs to be able to settle that in one place rather than
+    correcting it on every script.
+    """
+    product = db.get(Product, product_id)
+    if product is None:
+        raise HTTPException(404, "There is no product with that number.")
+    said = (directions_text or "").strip()
+    if not said:
+        raise HTTPException(400, "Directions cannot be empty.")
+
+    # CHECKED BEFORE IT IS PINNED. Pinning is how a wrong direction becomes the
+    # pharmacy's own, which is worse than a wrong one that is merely frequent.
+    wrong = directions._contradicts_form(said, product)
+    if wrong:
+        raise HTTPException(400, wrong)
+
+    db.add(ProductDirection(
+        product_id=product_id, directions=said[:1000], source="house",
+        caution=(caution or "").strip()[:200],
+        set_by=(user.username or "")[:50]))
+    audit.note(db, user,
+               f"Directions pinned for {product.name}: {said[:80]}",
+               path=f"/api/dispensing/directions/{product_id}")
+    db.commit()
+    return {"message": f"{product.name} will offer those directions from now on."}

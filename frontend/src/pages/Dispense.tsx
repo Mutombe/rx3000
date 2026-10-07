@@ -19,6 +19,22 @@ import { useAiStream } from "../hooks/useAiStream";
 import { useTypewriter } from "../hooks/useTypewriter";
 import LabelSheet from "../components/LabelSheet";
 import SigInput from "../components/SigInput";
+
+/** Where a suggested direction came from, so the screen can say so.
+ *
+ *  A filled box with no account of itself is a box a dispenser either trusts
+ *  blindly or retypes — and both of those are worse than typing it once. */
+interface Suggested {
+  directions: string;
+  /** prescriber | house | learned | reference | none */
+  source: string;
+  says: string;
+  /** How many of the pharmacy's own lines carried it, out of how many. */
+  used: number;
+  of: number;
+  caution: string;
+  withheld: string;
+}
 import MixAtTheCounter, { MadeUp } from "../components/MixAtTheCounter";
 import { useDoing } from "../components/Doing";
 import { usePharmacy } from "../hooks/usePharmacy";
@@ -421,6 +437,9 @@ export default function Dispense() {
   const [productQ, setProductQ] = useState("");
   const [productResults, setProductResults] = useState<Product[]>([]);
   const [items, setItems] = useState<DraftItem[]>([]);
+  /** What was suggested for each product, kept so the line can say where
+   *  the words came from and how often they have been used. */
+  const [suggested, setSuggested] = useState<Record<number, Suggested>>({});
   /* Interaction screening runs on every basket change, so its state lives here
      and gates the dispense button. `ixMajor` is how many major findings are
      outstanding; `ixAcknowledged` is whether the pharmacist has accepted them. */
@@ -2216,6 +2235,24 @@ export default function Dispense() {
     setOpenItem(items.length);   // the line just added is the one being worked on
     setEditing(items.length);    // and it opens, because it has no directions yet
     setProductQ(""); setProductResults([]); aiCheck.reset();
+
+    // THE DIRECTIONS THIS PHARMACY USUALLY WRITES, FETCHED AS THE LINE OPENS.
+    //
+    // Most directions are the words that were typed yesterday for the same
+    // medicine: amitriptyline carries "one daily" on 134 of its 184 lines
+    // here. Fetching rather than blocking, because a slow answer must never
+    // hold up a dispenser who already knows what they are going to type —
+    // whatever arrives lands in the box only if the box is still empty.
+    const at = items.length;
+    api.get<Suggested>(`/api/dispensing/directions/suggest?product_id=${p.id}`)
+      .then((s) => {
+        if (!s.directions) { setSuggested((was) => ({ ...was, [p.id]: s })); return; }
+        setItems((current) => current.map((it, i) =>
+          i === at && it.product.id === p.id && !it.dosage_instructions.trim()
+            ? { ...it, dosage_instructions: s.directions } : it));
+        setSuggested((was) => ({ ...was, [p.id]: s }));
+      })
+      .catch(() => { /* the dispenser types it, as they always have */ });
   }
 
   const updateItem = (idx: number, patch: Partial<DraftItem>) =>
@@ -4120,6 +4157,41 @@ export default function Dispense() {
                             <h4>Label</h4>
                             <div className="field">
                               <label>Directions</label>
+                              {/* WHERE THE WORDS CAME FROM, SAID ON THE LINE.
+                                  A box that fills itself and gives no account
+                                  of itself is one a dispenser either trusts
+                                  blindly or retypes, and both are worse than
+                                  typing it once. The count matters: "134 of
+                                  184 times" and "3 of 5" should not look
+                                  alike. */}
+                              {suggested[it.product.id] && (
+                                <div className={`rx-sig-from is-${
+                                  suggested[it.product.id].source}`}>
+                                  {suggested[it.product.id].directions ? (
+                                    <>
+                                      <span>{suggested[it.product.id].says}</span>
+                                      {suggested[it.product.id].of > 0 && (
+                                        <b>
+                                          {" "}{suggested[it.product.id].used} of{" "}
+                                          {suggested[it.product.id].of}
+                                        </b>
+                                      )}
+                                      {suggested[it.product.id].caution && (
+                                        <div className="rx-sig-caution">
+                                          {suggested[it.product.id].caution}
+                                        </div>
+                                      )}
+                                    </>
+                                  ) : (
+                                    /* Withheld is worth saying too: a box that
+                                       stays empty for a reason is different
+                                       from one nothing was tried for. */
+                                    <span className="muted">
+                                      {suggested[it.product.id].withheld}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
                               {/* Shorthand in, sentence out. `1 t tds pc` becomes the
                                   line the patient reads on the label. */}
                               <SigInput

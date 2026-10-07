@@ -5044,3 +5044,39 @@ class ClaimEvent(Base, TenantMixin):
     #: What happened, in a sentence somebody can read in a dispute.
     said = Column(Text, default="")
     by_user = Column(String(50), default="")
+
+
+class ProductDirection(Base, TenantMixin):
+    """The directions this pharmacy uses for a product, set deliberately.
+
+    WHY THIS EXISTS BESIDE THE HISTORY
+
+    Most of the time the best answer is what the pharmacy has actually typed
+    before: 134 of 184 amitriptyline lines say "one daily", and that is this
+    pharmacy's own wording for its own patients. Reading it off the history
+    costs nothing and improves on its own.
+
+    The history is not always right. Measured on this pharmacy's data, two
+    products — metformin and gliclazide, both tablets — have "inject as
+    instructed, keep refrigerated" as their commonest direction. Copying that
+    onto a label is a dispensing error with a pharmacist's name on it.
+
+    So a pharmacist can pin the wording for a product, and what is pinned wins
+    over what is merely frequent. That is the difference between a system that
+    learns and a system that repeats.
+    """
+    __tablename__ = "product_directions"
+    id = Column(Integer, primary_key=True)
+    product_id = Column(Integer, ForeignKey("products.id"), nullable=False,
+                        index=True)
+    #: What goes on the label, in words a patient can follow.
+    directions = Column(Text, nullable=False)
+    #: Why it is here: `house` is pinned by this pharmacy, `reference` is a
+    #: standard direction shipped with the software and not yet reviewed.
+    source = Column(String(12), default="house")
+    #: Said on screen beside the suggestion, where there is something a
+    #: dispenser should know before accepting it — a maximum daily dose, a
+    #: duration limit, the fact that a child's dose is by weight.
+    caution = Column(String(200), default="")
+    set_by = Column(String(50), default="")
+    created_at = Column(DateTime, default=datetime.utcnow)

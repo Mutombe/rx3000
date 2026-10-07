@@ -16125,3 +16125,22 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 .cr-share-key .num { font-variant-numeric: tabular-nums; color: var(--ink-soft); }
 .cr-dot { width: 10px; height: 10px; border-radius: 3px; }
 @media (max-width: 720px) { .cr-share { gap: var(--s3); } }
+
+/* WHERE A SUGGESTED DIRECTION CAME FROM.
+   Above the box rather than below it, because it is read before the words are
+   accepted rather than after. Quiet by default: the pharmacy's own wording is
+   the ordinary case and should not announce itself. */
+.rx-sig-from {
+  font-size: var(--t-xs);
+  color: var(--ink-soft);
+  margin-bottom: 4px;
+  line-height: 1.45;
+}
+.rx-sig-from b { color: var(--ink); font-variant-numeric: tabular-nums; }
+/* A STANDARD DIRECTION IS NOT THIS PHARMACY'S OWN, and has to look different.
+   It is the one a dispenser must actually check against the script. */
+.rx-sig-from.is-reference { color: var(--warn); }
+.rx-sig-from.is-reference b { color: var(--warn); }
+/* What the prescriber wrote needs no comment beyond saying so. */
+.rx-sig-from.is-prescriber { color: var(--ok); }
+.rx-sig-caution { margin-top: 2px; color: var(--warn); }
