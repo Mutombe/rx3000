@@ -600,14 +600,16 @@ register(Report(
     key="voids_and_refunds",
     title="Voids and refunds",
     module="Till",
-    purpose="Every cancelled sale, with who cancelled it. A void is the easiest "
-            "way to take money out of a till, so the report exists whether or "
-            "not anyone is suspected.",
+    purpose="Every cancelled sale, with who cancelled it and which way. A "
+            "void cancels a sale before the money is banked; a refund gives it "
+            "back afterwards. Both are ways to take money out of a till, so "
+            "the report exists whether or not anyone is suspected.",
     params=[DATE_FROM, DATE_TO],
     step_up=True,
     columns=[
         Column("date", "When", "datetime"),
         Column("sale_number", "Sale", "code"),
+        Column("what", "What happened", "text"),
         Column("cashier", "Cashier", "text"),
         Column("method", "Tender", "text"),
         Column("amount", "Amount", "money", total=True),
@@ -616,11 +618,45 @@ register(Report(
 ))
 
 
+#: The two ways a sale stops counting. A till void cancels a sale before the
+#: money is banked; a credit gives money back after it was. The rest of the
+#: system has always known both — `services/sold.py` excludes
+#: `("void", "credited")` in six places and `services/cashup.py` reports them
+#: together — and this report looked at the first only.
+CANCELLED = ("void", "credited")
+
+#: What the status means to somebody reading it. "credited" is the word the
+#: ledger uses and not the word anybody says at a counter.
+CANCELLED_AS = {"void": "voided at the till", "credited": "refunded"}
+
+
 def _voids(db: Session, p: dict):
+    """Every cancelled sale, which is what the title has always promised.
+
+    THE FAULT THIS WAS WRITTEN AFTER
+
+    This filtered `status == "void"` alone, while a refund is written as
+    `credited` — `services/returns.py:203` and `routers/fiscal_router.py:198`
+    both do it. So a report called "Voids and refunds", whose purpose says
+    "every cancelled sale", showed no refunds at all. On the data it was found
+    on there were no voids whatever and two hundred and thirty-eight refunds,
+    so the report was permanently blank while a quarter of a thousand
+    cancellations sat behind it.
+
+    This is the report that exists for loss prevention. It demands a second
+    person to open — `step_up=True` — because it is what somebody reaches for
+    when they suspect a cashier of taking money out of a till, and a refund is
+    the easier of the two ways to do that: a void leaves nothing in the drawer
+    to explain, a refund hands cash over the counter. An empty screen reads as
+    "nothing to see" to the one person who most needed to see something.
+
+    The two acts are now both counted and still told apart, because reporting a
+    refund as a void would be the opposite mistake.
+    """
     names = {u.id: (u.full_name or u.username) for u in db.query(User).all()}
     rows = (
         db.query(Sale)
-        .filter(Sale.status == "void")
+        .filter(Sale.status.in_(CANCELLED))
         .filter(func.date(Sale.created_at) >= p["date_from"])
         .filter(func.date(Sale.created_at) <= p["date_to"])
         .order_by(Sale.created_at.desc())
@@ -630,6 +666,7 @@ def _voids(db: Session, p: dict):
         {
             "date": s.created_at.isoformat(sep=" ", timespec="minutes"),
             "sale_number": s.sale_number or ("#" + str(s.id)),
+            "what": CANCELLED_AS.get(s.status, s.status),
             "cashier": names.get(s.settled_by_id or s.cashier_id, "-"),
             "method": s.payment_method or "not recorded",
             "amount": round(s.total or 0, 2),
