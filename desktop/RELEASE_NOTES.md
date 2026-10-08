@@ -1,111 +1,59 @@
-Keyboard shortcuts you can add to yourself, a direction code book that is
-yours, compounding that does the arithmetic, and everything from 1.6.47.
+The mixture dialog reads what you are making, the code book is no longer cut
+off, and a typed label shows you the sticker before it prints.
 
-**Your own shortcuts, and a way to find any of them**
+**The mixture dialog works out what is being made**
 
-Press **Ctrl+K** anywhere and type what you want to do. Every action in the
-system is in that list, whether or not it has a key, so finding something no
-longer means remembering which function key it was given.
+It asked you what you were making directly underneath the box you had just
+typed "Calamine lotion" into. It reads the name now. Type a name that says what
+it is and the category appears at the top right of the dialog, with the words
+it read, so you can see it is right without going looking. Where the name says
+nothing, the ingredient marked *q.s.* answers instead, because a vehicle is
+named for the form: Aqueous Cream BP, Syrup BP, White Soft Paraffin.
 
-The dispensing console has new keys for the rest of the script: **F7** alters
-it, **F10** holds it, **F11** types a label, **Ctrl+N** starts a new one and
-**Ctrl+Q** a quote. **Ctrl+D** reaches the dispensing console from anywhere and
-**Ctrl+T** the till. On any list screen, **/** jumps straight to the search
-box.
+Eye drops are read as eye drops, not as drops. That distinction decides whether
+a counter may make the preparation at all, so it is the one the system is most
+careful about.
 
-Press **Ctrl+/** to see every shortcut that works where you are standing. The
-list is generated from the keys themselves, so it cannot be out of date.
+If it reads it wrong, press the category and correct it in one go. Nothing is
+decided for you and nothing is hidden.
 
-The five worklist panels — the queue, asked for, chronics, repeats due and
-drafts — are now reachable by typing "worklist", without using up a key each.
+The dialog also no longer has to be scrolled. Four fields came off the body and
+the ingredients have the room instead.
 
-**The direction code book is each dispenser's own**
+**The direction code book is all there**
 
-Codes that were missing are in: **0** for *Apply*, the **MM2** to **MM6**
-family, and a great many more besides. There is a way into the book that is not
-four levels deep, and a **Personalise my codes** button beside *Print the code
-sheet*.
+Opened from the mixture dialog, most of it was not on the screen. The panel
+hung off the bottom of the dialog and the dialog cut it off, so the codes below
+the cut were not scrolled away, they were gone. It now opens over the screen,
+above the field when there is no room below it, and never taller than the room
+there is.
 
-A code you change changes for **you**, at **your** branch, in **your**
-pharmacy, and for nobody else — unless an administrator chooses to make it
-everyone's. There is always a way back to the codes as we shipped them.
+**Personalise my codes** really is beside **Print the code sheet** now. It was
+meant to be in 1.7.0 and sat underneath it instead.
 
-The directions box also fills itself in now, and says where the wording came
-from, so you can see whether a sentence is yours or ours.
+**A dialog opened from inside a dialog**
 
-**Compounding works the quantities out**
+"Make these codes yours" opened with its heading cut off above the edge of the
+dialog behind it, which is how it was reported: half a sentence floating in the
+middle of the screen with nothing to say what it belonged to. Every dialog that
+opens on top of another one was affected. They cover the screen properly.
 
-The mixture dialog shows strengths and percentages and does the arithmetic as
-you type: enter a percentage and it tells you the weight, and says what it
-assumed to get there. A formula is stored as its strengths rather than as one
-batch size, so the same formula can be made up at any quantity without being
-retyped.
+**Type a label shows you the label**
 
-A preparation is now described as what it is and how it is given — a cream that
-goes on the skin, drops that go in the eye — rather than picked from one long
-list that mixed the two. A form that can only be made one way settles that
-itself, and the dialog can see the whole catalogue: medicines that are not
-over-the-counter were invisible in it before, which is most of what anybody
-compounds.
+The typed label screen was sixteen empty boxes and a Print button, and nothing
+on it showed what would come off the roll.
 
-**Labels printed without dispensing**
+The sticker is now on the screen beside what you type, at the size it prints,
+built from the same thing the printer is given rather than a drawing of it. The
+first line shows bold because it prints bold.
 
-A **Freetype label** button sits beside *New Script*, *New Quote*, *Alter
-Script* and *History*. It types and prints a label with nothing dispensed
-behind it, for the items that are paid for at the till.
+You get the lines you are using, not sixteen empty ones, and it says how many
+more will fit. **Copies** sits beside **Print**. **Called** says what it is
+for, which is finding the label again in the list: it is not printed on the
+sticker.
 
-The label for the driver is the **Delivery label**, printed from the dispensing
-console: the name, the address and the script number, for whoever is taking it
-out.
+The whole dialog fits the screen now, including a full sixteen line label,
+which it did not before.
 
-**The till receipt**
-
-The two receipts — the one from the print window and the one that prints after
-billing — are now the same receipt. The shop's logo is on it, it is centred, it
-has a margin down both sides, and the shop's name no longer runs off the edge
-of a 58mm roll. The till can be told how wide its roll is.
-
-**Escape takes you back one step**
-
-Wherever you are. It closes the dialog in front of you and only that one, so
-three dialogs deep is three presses out rather than one press back to the start.
-While you are typing in a field it lets go of the field and keeps the screen,
-so a key pressed to close a drop-down can no longer lose a half-captured
-script.
-
-**Downloads land somewhere you can find them**
-
-Exporting from the till application used to put the file somewhere nobody could
-see. It now goes to your **Downloads** folder, the message says so, and there is
-a **Show me** button that opens the folder with the file picked out. The same
-name twice becomes "name (2)" rather than quietly replacing the first.
-
-**Reports**
-
-Several were wrong or unusable, and are not now.
-
-*Voids and refunds* showed no refunds at all — it was looking only for voids,
-and a refund is recorded differently. It is the report you open when you
-suspect a till, so an empty one was the worst possible answer. Both are counted
-now, and told apart.
-
-*Department sales* was four per cent above the day's takings, every day,
-because it added the lines rather than the sale.
-
-A report that finds nothing now tells you where its figures are — "nothing
-between the first and the eighth; thirty-four rows sit within thirty days,
-the most recent on the twentieth" — with a button to go there. It used to say
-"try a wider date range" and leave you guessing.
-
-Exporting the invoice lookup over a long period failed outright. *Negative
-stock*, *fast movers*, *slow movers*, *expired stock* and *goods received not
-invoiced* can now be clicked through to the product or the order. And no report
-prints a bare dash any more: it says what is missing in words, because a dash on
-a printed report reads as something withheld.
-
-**Also fixed**
-
-Marking a script as queried answered an error every time, and nine other
-actions on that screen would have done the same. A pay office would not open on
-the claiming screen. The recovery chart takes three shapes now and every name
-on it opens.
+It is reached by **F11**, by the **Type a label** button beside *New Script*,
+or by pressing **Ctrl+K** and typing "label".
