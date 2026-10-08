@@ -65,7 +65,8 @@
  *  do, and the list stays open to be chosen from. Five of the seventy-five
  *  codes are prefixes of another; the rest all advance.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { MagnifyingGlass, Warning, X } from "@phosphor-icons/react";
 import { api } from "../api";
 import { Link } from "react-router-dom";
@@ -202,6 +203,19 @@ export default function SigInput({
   const panel = useRef<HTMLDivElement | null>(null);
   const field = useRef<HTMLInputElement | null>(null);
   const list = useRef<HTMLUListElement | null>(null);
+  /** The book itself, which is drawn outside this component's tree. */
+  const bookPanel = useRef<HTMLDivElement | null>(null);
+  /** Where the book goes, in viewport coordinates, and how tall it may be.
+   *
+   *  Measured rather than declared. The book used to be an absolutely
+   *  positioned child sitting `top: 100%` under the field, which is correct
+   *  only while there is room under the field. In the mixture dialog there is
+   *  44 pixels of room on a 1366x768 screen and the book wants 256, so it hung
+   *  out of the bottom of a dialog that clips what leaves it — and the codes
+   *  were simply not there. Flipped up and capped to the room there actually
+   *  is, which is what every other floated panel in this product does. */
+  const [where, setWhere] = useState<
+    { left: number; width: number; top?: number; bottom?: number; tall: number } | null>(null);
 
   useEffect(() => {
     // Set true on every mount, not just at creation. React's development mode
@@ -375,14 +389,69 @@ export default function SigInput({
 
   const hits = shown.reduce((n, [, list]) => n + list.length, 0);
 
+  /** Put the book against the field, flipping up when there is no room below.
+   *
+   *  The same measurement `Select` makes for its dropdown, for the same
+   *  reason. Three numbers come out of it:
+   *
+   *    where   under the field while there is room under it, and resting on
+   *            top of it when there is not;
+   *    how tall it may be, which is the room there is less a margin, so the
+   *            book is never taller than the screen it is on;
+   *    how wide, which is at least the field and at most a sensible reading
+   *            width. Pinned to the field's width it was one column of four
+   *            hundred codes in the mixture dialog's 304-pixel side panel.
+   *
+   *  Re-measured on scroll and resize because both move the field under it.
+   */
+  useLayoutEffect(() => {
+    if (!showBook || !field.current) return;
+    const measure = () => {
+      const f = field.current;
+      if (!f) return;
+      const r = f.getBoundingClientRect();
+      const GAP = 4;
+      const EDGE = 12;
+      const below = window.innerHeight - r.bottom - GAP - EDGE;
+      const above = r.top - GAP - EDGE;
+      // Up only when below is genuinely too shallow AND above is roomier:
+      // a book that jumps over the field for the sake of twenty pixels is
+      // more surprising than a slightly shorter one.
+      const up = below < 200 && above > below;
+      const width = Math.min(
+        Math.max(r.width, 34 * 16), window.innerWidth - EDGE * 2);
+      setWhere({
+        // Nudged back inside where the field sits near the right-hand edge.
+        left: Math.max(EDGE, Math.min(r.left, window.innerWidth - EDGE - width)),
+        width,
+        top: up ? undefined : r.bottom + GAP,
+        bottom: up ? window.innerHeight - r.top + GAP : undefined,
+        tall: Math.max(140, up ? above : below),
+      });
+    };
+    measure();
+    window.addEventListener("scroll", measure, true);
+    window.addEventListener("resize", measure);
+    return () => {
+      window.removeEventListener("scroll", measure, true);
+      window.removeEventListener("resize", measure);
+    };
+  }, [showBook]);
+
   // Close on Escape and on a click outside — the two ways a person expects a
   // panel to go away. Without them the only way out was the button that opened
   // it, which is behind the panel on a narrow screen.
+  //
+  // The book counts as inside even though it is drawn at the end of the
+  // document: it is no longer a descendant of `panel`, so testing that alone
+  // would close the book the moment somebody pressed a code in it.
   useEffect(() => {
     if (!showBook) return;
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") setShowBook(false); };
     const away = (e: MouseEvent) => {
-      if (panel.current && !panel.current.contains(e.target as Node)) {
+      const t = e.target as Node;
+      if (bookPanel.current?.contains(t)) return;
+      if (panel.current && !panel.current.contains(t)) {
         setShowBook(false);
       }
     };
@@ -591,8 +660,19 @@ export default function SigInput({
         </p>
       )}
 
-      {showBook && book && (
-        <div className="sig-book">
+      {/* DRAWN AT THE END OF THE DOCUMENT, not under the field.
+          A dialog that clips what leaves it clipped this: in the mixture
+          dialog the Directions field sits 44 pixels above the bottom of the
+          box and the book needs 256, so most of the codes were simply cut
+          off. Nothing a dialog does to its own overflow can reach it here. */}
+      {showBook && book && where && createPortal(
+        <div className="sig-book" ref={bookPanel}
+             style={{
+               position: "fixed",
+               left: where.left, width: where.width,
+               top: where.top, bottom: where.bottom,
+               maxHeight: where.tall,
+             }}>
           <div className="sig-find">
             <MagnifyingGlass size={14} />
             <input
@@ -627,22 +707,35 @@ export default function SigInput({
               session's Authorization header, and the usual workaround puts the
               token in the query string, where it lands in every access log the
               request passes through. */}
-          <p className="sig-sheet">
-            <button type="button" className="linkish" onClick={sheet}>
-              {sheeting ? "Preparing…" : "Print the code sheet"}
-            </button>
-            <span className="muted"> · for the inspection file, or for a new
-              dispenser</span>
+          {/* TWO THINGS TO DO WITH THE BOOK, SIDE BY SIDE.
+              They were one sentence, the printed sheet first and Personalise
+              last after a line of explanation, so in a narrow panel the
+              explanation wrapped and pushed Personalise onto a line of its
+              own, below and indented, reading like an afterthought of the
+              sentence above it. They are two equal choices and now sit as two,
+              each with its own line saying what it is for. */}
+          <div className="sig-sheet">
+            <span className="sig-does">
+              <button type="button" className="linkish" onClick={sheet}>
+                {sheeting ? "Preparing…" : "Print the code sheet"}
+              </button>
+              <span className="muted">for the inspection file, or for a new
+                dispenser</span>
+            </span>
             {/* WHOSE BOOK IT IS. Two dispensers at one counter disagree about
                 what `bd` should print and both are right about their own
                 habit, so the book is theirs to change. Beside the printed
                 sheet because that is where somebody already is when they
                 notice a code says the wrong thing. */}
-            <button type="button" className="linkish sig-mine"
-                    onClick={() => setPersonalising(true)}>
-              Personalise my codes
-            </button>
-          </p>
+            <span className="sig-does">
+              <button type="button" className="linkish sig-mine"
+                      onClick={() => setPersonalising(true)}>
+                Personalise my codes
+              </button>
+              <span className="muted">change what one prints, for you and
+                nobody else</span>
+            </span>
+          </div>
 
           {/* CHANGING A CODE WITHOUT LEAVING THE SCRIPT, for the one-line
               case, and a way through to the whole book for everything else.
@@ -715,8 +808,7 @@ export default function SigInput({
               </ul>
             </div>
           ))}
-        </div>
-      )}
+        </div>, document.body)}
     </div>
   );
 
