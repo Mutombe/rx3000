@@ -2857,7 +2857,13 @@ register(Report(
     purpose="Every payment of one kind, individually. What a cash-up is checked "
             "against when a figure is disputed.",
     params=[
-        Param("method", "Tender", "select", default="card",
+        # Cash, not card. This defaulted to card and there were no card
+        # tenders at all, so the register opened empty while ninety-eight
+        # tenders sat behind it -- and widening the dates cannot help, because
+        # the parameter that is wrong is not a date. The purpose names the
+        # right default itself: what a cash-up is checked against when a
+        # figure is disputed, and a cash-up is disputed over cash.
+        Param("method", "Tender", "select", default="cash",
               options=[{"value": m, "label": l} for m, l in
                        (("cash", "Cash"), ("card", "Card"),
                         ("mobile_money", "Mobile money"), ("medical_aid", "Medical aid"),
