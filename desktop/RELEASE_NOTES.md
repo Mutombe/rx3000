@@ -1,90 +1,111 @@
-One line of clutter off the top of the till, and everything from 1.6.46.
+Keyboard shortcuts you can add to yourself, a direction code book that is
+yours, compounding that does the arithmetic, and everything from 1.6.47.
 
-**The till's scan box**
+**Your own shortcuts, and a way to find any of them**
 
-"Scan or search" sat above a field that already says, in the box itself, "Scan
-a pack or a script, or type a product or Rx number". The heading named two of
-the three things the box takes; the placeholder names all three. It is gone,
-and the box has moved up with it.
+Press **Ctrl+K** anywhere and type what you want to do. Every action in the
+system is in that list, whether or not it has a key, so finding something no
+longer means remembering which function key it was given.
 
-**Columns are separated again**
+The dispensing console has new keys for the rest of the script: **F7** alters
+it, **F10** holds it, **F11** types a label, **Ctrl+N** starts a new one and
+**Ctrl+Q** a quote. **Ctrl+D** reaches the dispensing console from anywhere and
+**Ctrl+T** the till. On any list screen, **/** jumps straight to the search
+box.
 
-Every table in the software — recovery, remittances, the unpaid scripts, the
-claim lists — had nothing between one column and the next but space. On a
-seven-column money table, with claimed, paid and outstanding side by side, that
-is hard to read across and harder to read down. There is a hairline between
-columns now, and a firmer line at the one place it matters most: where what a
-row *is* ends and what it is *worth* begins.
+Press **Ctrl+/** to see every shortcut that works where you are standing. The
+list is generated from the keys themselves, so it cannot be out of date.
 
-**The density button was doing nothing**
+The five worklist panels — the queue, asked for, chronics, repeats due and
+drafts — are now reachable by typing "worklist", without using up a key each.
 
-Every table has a button that switches between compact, comfortable and
-spacious, and remembers what you chose. All three were producing exactly the
-same spacing. They are now four, eight and thirteen pixels, so the setting
-means something. The normal setting is unchanged, so nothing moves unless you
-ask it to.
+**The direction code book is each dispenser's own**
 
-**One scheme paying another's claim**
+Codes that were missing are in: **0** for *Apply*, the **MM2** to **MM6**
+family, and a great many more besides. There is a way into the book that is not
+four levels deep, and a **Personalise my codes** button beside *Print the code
+sheet*.
 
-When a payment matches a claim but comes from a different medical aid, the
-software will not attach it on its own, and it is right not to — a payment put
-against the wrong funder's claim settles somebody else's debt. But it counted
-them and then gave you no way to see them, so the money sat there being counted
-every morning.
+A code you change changes for **you**, at **your** branch, in **your**
+pharmacy, and for nobody else — unless an administrator chooses to make it
+everyone's. There is always a way back to the codes as we shipped them.
 
-There is a tab for them now on Payments to match, which appears only when there
-are any. Each shows who paid, whose claim it would settle, the patient, and
-what agrees between the two, so you are deciding with both names in front of
-you. One button says yes.
+The directions box also fills itself in now, and says where the wording came
+from, so you can see whether a sentence is yours or ours.
 
-These are usually not mistakes. A group pays for its subsidiary's members, a
-scheme settles its own ZiG arm's claims out of the USD account, two funders
-share an administrator and one pays for both.
+**Compounding works the quantities out**
 
-**Schemes that have not paid, on their own**
+The mixture dialog shows strengths and percentages and does the arithmetic as
+you type: enter a percentage and it tells you the weight, and says what it
+assumed to get there. A formula is stored as its strengths rather than as one
+batch size, so the same formula can be made up at any quantity without being
+retyped.
 
-"Six of twenty-four schemes have paid" was a badge you could read and not use.
-Click it and the table shows only the ones that have not — which is the list
-you are about to ring. Each currency has its own, because USD and ZWG get
-chased by different people on different days.
+A preparation is now described as what it is and how it is given — a cream that
+goes on the skin, drops that go in the eye — rather than picked from one long
+list that mixed the two. A form that can only be made one way settles that
+itself, and the dialog can see the whole catalogue: medicines that are not
+over-the-counter were invisible in it before, which is most of what anybody
+compounds.
 
-**What the funders owe, claim by claim**
+**Labels printed without dispensing**
 
-The screen under Claims, and under Accounts as Debtors, now opens. Click a
-funder and you get every claim behind the figure: the script, the patient, the
-member number, how old it is, what was claimed, what came back and what is
-still owed.
+A **Freetype label** button sits beside *New Script*, *New Quote*, *Alter
+Script* and *History*. It types and prints a label with nothing dispensed
+behind it, for the items that are paid for at the till.
 
-Narrow it by how far back to look, by currency, and by standing — nothing come
-back at all, part paid, settled, refused. Sort it six ways. The spreadsheet you
-take off it carries exactly the same filters, and says at the top which ones
-were in force, so a sheet found in a folder three months later can still be
-trusted.
+The label for the driver is the **Delivery label**, printed from the dispensing
+console: the name, the address and the script number, for whoever is taking it
+out.
 
-**Two screens that were slow**
+**The till receipt**
 
-Unpaid Scripts and Before Sending were asking the database hundreds of separate
-questions to build one list. Both now open in a twentieth of a second.
+The two receipts — the one from the print window and the one that prints after
+billing — are now the same receipt. The shop's logo is on it, it is centred, it
+has a margin down both sides, and the shop's name no longer runs off the edge
+of a 58mm roll. The till can be told how wide its roll is.
 
-**Downloads say how far along they are**
+**Escape takes you back one step**
 
-Every export shows a line travelling the edge of the button it came from, and a
-notice in the corner counting up the percentage as the file arrives. Four
-exports at month end are four notices rather than one spinner that tells you
-nothing about the other three.
+Wherever you are. It closes the dialog in front of you and only that one, so
+three dialogs deep is three presses out rather than one press back to the start.
+While you are typing in a field it lets go of the field and keeps the screen,
+so a key pressed to close a drop-down can no longer lose a half-captured
+script.
 
-**Still worth knowing, from the versions before this one**
+**Downloads land somewhere you can find them**
 
-The X read and the Z read on the Cash Office screen: an X at any time without
-closing anything, a Z for the close. Both show what was taken at the till, what
-was invoiced and is owed by a scheme or on account, and the two added — because
-a sheet that leaves out the schemes' share holds a cashier to a figure that
-does not add up.
+Exporting from the till application used to put the file somewhere nobody could
+see. It now goes to your **Downloads** folder, the message says so, and there is
+a **Show me** button that opens the folder with the file picked out. The same
+name twice becomes "name (2)" rather than quietly replacing the first.
 
-Price rules under Front Shop: a pensioner discount, a promotion, buy-two-get-one,
-written once and applied every time instead of a cashier remembering. Two rules
-never stack, a rule that would sell below cost is refused when you write it, and
-scheduled medicines are never touched.
+**Reports**
 
-A page for each medical aid, reached from any claims screen, with the cut-off
-day and the settlement day changed by double-clicking them.
+Several were wrong or unusable, and are not now.
+
+*Voids and refunds* showed no refunds at all — it was looking only for voids,
+and a refund is recorded differently. It is the report you open when you
+suspect a till, so an empty one was the worst possible answer. Both are counted
+now, and told apart.
+
+*Department sales* was four per cent above the day's takings, every day,
+because it added the lines rather than the sale.
+
+A report that finds nothing now tells you where its figures are — "nothing
+between the first and the eighth; thirty-four rows sit within thirty days,
+the most recent on the twentieth" — with a button to go there. It used to say
+"try a wider date range" and leave you guessing.
+
+Exporting the invoice lookup over a long period failed outright. *Negative
+stock*, *fast movers*, *slow movers*, *expired stock* and *goods received not
+invoiced* can now be clicked through to the product or the order. And no report
+prints a bare dash any more: it says what is missing in words, because a dash on
+a printed report reads as something withheld.
+
+**Also fixed**
+
+Marking a script as queried answered an error every time, and nine other
+actions on that screen would have done the same. A pay office would not open on
+the claiming screen. The recovery chart takes three shapes now and every name
+on it opens.
