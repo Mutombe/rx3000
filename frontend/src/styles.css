@@ -1643,7 +1643,22 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
    part that can be arbitrarily long moves. */
 .modal {
   background: var(--surface);
-  backdrop-filter: blur(30px);
+  /* NO `backdrop-filter` HERE, and this is not a style preference.
+     It painted nothing: `--surface` is `#ffffff` by day and `#191920` by
+     night, both fully opaque, so a blur of what is behind the dialog is
+     covered by the dialog's own fill and has never once been visible.
+
+     What it did do is break every `position: fixed` descendant. A filter, a
+     backdrop-filter, a transform, a perspective or a `contain` makes the
+     element the containing block for fixed children, so a dialog opened from
+     inside a dialog — "Make these codes yours", from the dosage code book —
+     was laid out against THIS BOX rather than against the screen, and then
+     clipped by it. Measured in the mixture dialog: the inner backdrop came out
+     at 188,94 990x579 where the viewport is 0,0 1366x768, and the card's
+     heading was cut off above the dialog's top edge.
+
+     It is cheap to put back and it would silently do this again, so the reason
+     is written here rather than in a commit nobody will read. */
   border: 1px solid var(--line-soft, #fff);
   border-radius: var(--r-2xl); padding: var(--s6); width: 100%; max-width: 660px;
   max-height: min(90vh, 52rem); overflow-y: auto; overscroll-behavior: contain;
