@@ -2771,6 +2771,55 @@ select:disabled { background-color: var(--surface-sunk); opacity: 0.6; }
 }
 .keycap em { font-style: normal; opacity: 0.5; margin: 0 1px; }
 
+/* THE COMMAND PALETTE.
+   Sits high rather than centred: the list grows downwards as somebody types
+   and a centred box would walk up the screen while they were reading it. */
+.palette {
+  max-width: 560px; padding: 0; overflow: hidden;
+  display: flex; flex-direction: column;
+  margin-top: 0; align-self: flex-start;
+}
+.pal-box {
+  width: 100%; border: 0; border-bottom: 1px solid var(--line);
+  background: transparent; color: var(--ink);
+  font-size: var(--t-lg); padding: var(--s4) var(--s5);
+  border-radius: 0;
+}
+.pal-box:focus { outline: none; }
+.pal-list { overflow-y: auto; max-height: min(52vh, 26rem); padding: var(--s2); }
+.pal-row {
+  display: flex; align-items: center; gap: var(--s3);
+  padding: var(--s2) var(--s3); border-radius: var(--r-md);
+  cursor: pointer;
+  /* 44px, so this is usable on the counter's touchscreen and not only with a
+     keyboard. A palette that is keyboard-only on a till with no keyboard is
+     a palette that screen cannot reach at all. */
+  min-height: 44px;
+}
+.pal-row.is-at { background: var(--hover); }
+/* Dimmed, not hidden. Somebody searching for a command that cannot run now
+   needs to learn that it exists and why it is unavailable. */
+.pal-row.is-off { opacity: 0.55; cursor: default; }
+.pal-title { flex: 1; color: var(--ink); }
+.pal-because { color: var(--ink-mid); font-size: var(--t-xs); }
+.pal-group {
+  color: var(--ink-mid); font-size: var(--t-xs);
+  text-transform: uppercase; letter-spacing: 0.04em;
+}
+.pal-none { padding: var(--s5); color: var(--ink-mid); font-size: var(--t-sm); }
+.pal-foot {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--s3); padding: var(--s2) var(--s5);
+  border-top: 1px solid var(--line);
+  background: var(--surface-sunk);
+  color: var(--ink-mid); font-size: var(--t-xs);
+}
+.pal-hint { display: flex; align-items: center; gap: var(--s2); }
+
+/* The palette wants to sit near the top of the backdrop rather than in the
+   middle of it, so the backdrop stops centring just for this one. */
+.modal-backdrop:has(> .palette) { align-items: flex-start; padding-top: 10vh; }
+
 .keybar {
   display: flex; flex-wrap: wrap; gap: var(--s2);
   margin-top: var(--s4); padding-top: var(--s3);

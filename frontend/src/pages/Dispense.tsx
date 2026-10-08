@@ -12,6 +12,8 @@ import AiOutput from "../components/AiOutput";
 import CounterMessages, { useCounterMessages } from "../components/CounterMessages";
 import DiagnosisPicker from "../components/DiagnosisPicker";
 import KeyMap, { KeyBar } from "../components/KeyMap";
+import { Command } from "../commands";
+import { useCommands } from "../hooks/useCommands";
 import AiPhase from "../components/AiPhase";
 import type { Screen } from "../components/InteractionPanel";
 import LineCheckModal, { findingsFor } from "../components/LineCheckModal";
@@ -49,7 +51,7 @@ import SetThePrice, { PriceAsked } from "../components/SetThePrice";
 import Variants from "../components/Variants";
 import CounsellingPoints from "../components/CounsellingPoints";
 import RepeatValue from "../components/RepeatValue";
-import { Hotkey, useHotkeys } from "../hooks/useHotkeys";
+import { Hotkey } from "../hooks/useHotkeys";
 import { useDoseScreen } from "../hooks/useDoseScreen";
 import CellMedicineSearch from "../components/CellMedicineSearch";
 import PatientHistoryModal from "../components/PatientHistoryModal";
@@ -2130,7 +2132,74 @@ export default function Dispense() {
       } },
     { combo: "?", label: "Show this key map", group: "Finish", run: () => setShowKeys(true) },
   ];
-  useHotkeys(hotkeys);
+
+  // THE REST OF THE FLOW, as commands rather than as more function keys.
+  //
+  // Eleven keys above cover capture and finishing, which is what a dispenser
+  // has in their fingers. Everything else a script needs doing to it was
+  // reachable only with a mouse, and there are not twelve more function keys
+  // to give it. So these are commands: a few take a key because they are done
+  // all day, and the rest are reached by name from the palette, which has no
+  // budget and needs no agreement about what is worth a key.
+  //
+  // Anybody adding to this list adds a line. They do not have to find a free
+  // key, and they do not have to touch the shell.
+  const flow: Command[] = [
+    // ---- starting something ------------------------------------------
+    { id: "dispense.new-script", title: "New script", group: "Start",
+      keys: "Ctrl+N", run: newScript },
+    { id: "dispense.new-quote", title: "New quote", group: "Start",
+      keys: "Ctrl+Q", run: () => { newScript(); setQuoting(true); } },
+    { id: "dispense.alter", title: "Alter this script", group: "Start",
+      keys: "F7", run: () => setAltering(true) },
+    { id: "dispense.new-patient", title: "Register a new patient",
+      group: "Start", keys: "Ctrl+Shift+N", run: () => setNewPatient(true) },
+    // ---- working the script ------------------------------------------
+    { id: "dispense.hold", title: "Hold this script", group: "Capture",
+      keys: "F10",
+      when: () => items.length > 0,
+      because: "there is nothing on the script to hold",
+      run: () => setHolding(true) },
+    { id: "dispense.freetype", title: "Freetype label", group: "Capture",
+      keys: "F11", run: () => setTyping(true) },
+    { id: "dispense.mix", title: "Mix a preparation", group: "Capture",
+      run: () => setMixing(true) },
+    // ---- the worklist, one command per panel -------------------------
+    //
+    // Five panels that were five clicks. None of them is worth a function key
+    // on its own and all five are worth reaching by name, which is precisely
+    // the case the palette exists for.
+    { id: "dispense.worklist-queue", title: "Worklist: the queue",
+      group: "Worklist", run: () => setWorklistPanel("queue") },
+    { id: "dispense.worklist-asked", title: "Worklist: asked for",
+      group: "Worklist", run: () => setWorklistPanel("asked") },
+    { id: "dispense.worklist-chronics", title: "Worklist: chronics",
+      group: "Worklist", run: () => setWorklistPanel("chronics") },
+    { id: "dispense.worklist-due", title: "Worklist: repeats due",
+      group: "Worklist", run: () => setWorklistPanel("due") },
+    { id: "dispense.worklist-drafts", title: "Worklist: drafts",
+      group: "Worklist", run: () => setWorklistPanel("drafts") },
+  ];
+
+  // The keyed eleven, given ids so they are in the registry and the palette
+  // alongside the rest. The behaviour is untouched: these have been driven on
+  // a counter and the wording and the disabled rules are as they were.
+  const asCommands: Command[] = hotkeys
+    // Escape and the key map are gestures rather than actions. They stay bound
+    // and stay out of a list of things somebody might want to do.
+    .map((h) => ({
+      id: "dispense." + h.label.toLowerCase().replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, ""),
+      title: h.label,
+      short: h.short,
+      group: h.group,
+      keys: h.combo,
+      hidden: h.combo === "Escape" || h.combo === "?",
+      when: () => !h.disabled,
+      run: h.run,
+    }));
+
+  const bindings = useCommands([...asCommands, ...flow]);
 
   const complianceReady =
     (!needsInitials || initials.trim() !== "") &&
@@ -3474,7 +3543,11 @@ export default function Dispense() {
 
   return (
     <div className="disp-dense">
-      <KeyMap keys={hotkeys} open={showKeys} onClose={() => setShowKeys(false)} />
+      {/* Everything bound on this screen, including the commands that
+          were added beside the original eleven. Read from what the
+          registry holds rather than from one array, so a shortcut
+          cannot exist here and be missing from this list. */}
+      <KeyMap keys={bindings} open={showKeys} onClose={() => setShowKeys(false)} />
       {/* One line: what this screen is, which route is open, the routes you may
           switch to, and the four ways in. Hard right where they already were.
           It was a title, a sentence beneath it, a border and a margin: 98
@@ -6470,7 +6543,7 @@ ${d.action}`}
           system this competes with runs F1 to F12 along the bottom and it does
           not move; a key strip that moves is one nobody learns. The numbers
           are theirs: Mix, WayBill, Auth, Repts, Hist, Finish. */}
-      <KeyBar keys={hotkeys} />
+      <KeyBar keys={bindings} />
       </div>
 
       {/* Created here, selected here, dispensed to here. A dialog that closes

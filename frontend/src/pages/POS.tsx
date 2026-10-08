@@ -2,7 +2,7 @@ import { howItWasPaid } from "../howPaid";
 import { useEffect, useRef, useState } from "react";
 import { useScheduleCodes } from "../schedules";
 import { useToast } from "../components/Toast";
-import { Hotkey, useHotkeys } from "../hooks/useHotkeys";
+import { Hotkey } from "../hooks/useHotkeys";
 import { api, fmtDate, fmtDateTime, money, errorText, prefetchRoute, Refused } from "../api";
 import { usePatientSearch } from "../hooks/usePatientSearch";
 import PageTabs, { TabDef, usePageTabs } from "../components/PageTabs";
@@ -19,6 +19,8 @@ import IconButton from "../components/IconButton";
 import MobileMoney from "../components/MobileMoney";
 import { ClockCounterClockwise, Eye, Printer, Truck, Warning } from "@phosphor-icons/react";
 import { KeyBar } from "../components/KeyMap";
+import { Command } from "../commands";
+import { useCommands } from "../hooks/useCommands";
 import * as roll from "../shellPrinter";
 import BusyButton from "../components/BusyButton";
 import RowLink from "../components/RowLink";
@@ -629,7 +631,56 @@ export default function POS() {
       },
     },
   ];
-  useHotkeys(hotkeys);
+
+  // THE REST OF THE TILL, as commands.
+  //
+  // The three keys above are all the keys this screen should have, and the
+  // comment above them says why: the dispensary already means something by
+  // F3, F4 and F5, and a cashier who learns a second meaning for one of them
+  // will eventually press it on the wrong screen. The answer is not to find
+  // safer function keys, because there are not enough of them and every one
+  // taken here is one the dispensary cannot have.
+  //
+  // So the till gets commands instead. Reached by name from the palette, where
+  // they cannot be confused with a key that means something else elsewhere,
+  // and where a cashier finds them by typing what they want rather than by
+  // remembering an assignment.
+  const flow: Command[] = [
+    { id: "till.awaiting", title: "Sales awaiting payment", group: "Till",
+      // The one a cashier checks between customers all day, so it earns a key
+      // -- and a modifier combo rather than a function key, because nothing in
+      // the dispensary means anything by this one.
+      keys: "Ctrl+Shift+A",
+      run: () => setTab("pending") },
+    { id: "till.sell", title: "Back to selling", group: "Till",
+      run: () => setTab("till") },
+    { id: "till.history", title: "Till history", group: "Till",
+      run: () => setTab("history") },
+    { id: "till.split", title: "Split or multi-currency payment",
+      group: "Payment",
+      when: () => cart.length > 0,
+      because: "there is nothing in the basket to split",
+      run: () => setSplitMode(true) },
+    { id: "till.single", title: "Single payment", group: "Payment",
+      when: () => cart.length > 0,
+      because: "there is nothing in the basket to pay for",
+      run: () => setSplitMode(false) },
+  ];
+
+  const bindings = useCommands([
+    ...hotkeys.map((h) => ({
+      id: "till." + h.label.toLowerCase().replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, ""),
+      title: h.label,
+      short: h.short,
+      group: h.group,
+      keys: h.combo,
+      hidden: h.combo === "Escape",
+      when: () => !h.disabled,
+      run: h.run,
+    })),
+    ...flow,
+  ]);
 
   /** Take the sale offline, into the queue.
    *
@@ -1975,7 +2026,7 @@ export default function POS() {
       {stepUpPrompt}
       {/* The keys this screen answers to, said out loud. The till had them all
           along and showed none of them, so every cashier used the mouse. */}
-      {tab === "till" && <KeyBar keys={hotkeys} />}
+      {tab === "till" && <KeyBar keys={bindings} />}
     </>
   );
 }

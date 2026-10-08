@@ -179,7 +179,8 @@ export default function Scripts() {
         <div className="filter-bar">
           <input
             type="search" className="filter-search" autoFocus
-            placeholder="Script number, patient, ID number or prescriber…"
+            data-hk="search"
+                       placeholder="Script number, patient, ID number or prescriber…"
             value={q} onChange={(e) => setQ(e.target.value)}
           />
           <span className="filter-dim">

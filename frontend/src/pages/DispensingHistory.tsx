@@ -206,7 +206,8 @@ export default function DispensingHistory() {
         <div className="filter-bar">
           <input
             type="search" className="filter-search" autoFocus
-            placeholder="Script number, patient or medicine…"
+            data-hk="search"
+                       placeholder="Script number, patient or medicine…"
             value={q} onChange={(e) => setQ(e.target.value)}
           />
           <span className="filter-dim">

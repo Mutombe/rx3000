@@ -334,7 +334,8 @@ export default function Authorisations() {
             className="filter-search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search reference, number or item"
+            data-hk="search"
+                       placeholder="Search reference, number or item"
           />
         </div>
         {/* Seven columns, not six: the actions cell counts, and a skeleton a

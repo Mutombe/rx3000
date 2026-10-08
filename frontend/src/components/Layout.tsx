@@ -71,6 +71,10 @@ import ThemeToggle from "./ThemeToggle";
 import Tooltips from "./Tooltips";
 import TillLock from "./TillLock";
 import UpdateChip from "./UpdateChip";
+import Palette from "./Palette";
+import KeyMap from "./KeyMap";
+import { useCommands } from "../hooks/useCommands";
+import { all } from "../commands";
 import AssistantDock, { useDock } from "./AssistantDock";
 import ClaudeIcon from "./ClaudeIcon";
 
@@ -422,6 +426,111 @@ export default function Layout({ children }: { children: ReactNode }) {
   }, [session]);
   const [, setReady] = useState(0);
   const navigate = useNavigate();
+  const [palette, setPalette] = useState(false);
+  const [keymap, setKeymap] = useState(false);
+
+  // THE COMMANDS THAT WORK WHEREVER SOMEBODY IS.
+  //
+  // Going somewhere is the commonest thing anybody does and had no shortcut at
+  // all: every one of these screens was reachable only by finding it in the
+  // sidebar with a mouse. As commands they are searchable by name from any
+  // screen, and the handful used all day carry a key as well.
+  //
+  // Deliberately declared next to nothing in particular. A screen added later
+  // adds its own line here, or registers its own command on itself; neither
+  // needs this list to be complete, because the palette shows whatever is
+  // registered rather than a menu somebody has to remember to update.
+  const where: { id: string; title: string; to: string; keys?: string;
+                 group: string; needs?: string }[] = [
+    // ---- the dispensing journey, in the order it happens ---------------
+    { id: "go.dispense", title: "Dispense a script", to: "/dispense",
+      keys: "Ctrl+D", group: "Dispensing" },
+    { id: "go.scripts", title: "Scripts waiting", to: "/scripts",
+      group: "Dispensing" },
+    { id: "go.repeats", title: "Repeats due", to: "/repeats",
+      group: "Dispensing" },
+    { id: "go.history", title: "Dispensing history", to: "/dispensing-history",
+      group: "Dispensing" },
+    { id: "go.authorisations", title: "Authorisations", to: "/authorisations",
+      group: "Dispensing" },
+    { id: "go.operations", title: "Dispensary operations",
+      to: "/dispensary/operations", group: "Dispensing" },
+    // ---- the till ------------------------------------------------------
+    { id: "go.till", title: "Till", to: "/pos", keys: "Ctrl+T", group: "Till" },
+    // ---- what somebody checks between scripts --------------------------
+    { id: "go.patients", title: "Patients", to: "/patients", group: "People" },
+    // The product list is the inventory screen; "/products/:id" is one
+    // product and there is no index at "/products".
+    { id: "go.stock", title: "Inventory", to: "/stock", group: "Stock" },
+    { id: "go.reports", title: "Reports", to: "/reports", group: "Reports" },
+  ];
+
+  const commands = [
+    ...where
+      .filter((w) => !w.needs || session.can(w.needs))
+      .map((w) => ({
+        id: w.id,
+        title: w.title,
+        group: w.group,
+        keys: w.keys,
+        run: () => navigate(w.to),
+      })),
+    // SEARCH WHATEVER THIS SCREEN SEARCHES.
+    //
+    // The commonest first act on any list screen, and it had no shortcut on
+    // any of them: Scripts, Dispensing history, Repeats and Authorisations all
+    // open with the cursor nowhere and a search box a mouse-reach away.
+    //
+    // Written as a convention rather than as a command per screen, which is
+    // the part that matters. A screen marks its search box `data-hk="search"`
+    // and inherits this; a screen built next year inherits it by doing the
+    // same, without registering anything and without this file knowing that
+    // screen exists. The fallback finds an ordinary search input even on a
+    // screen that has not been marked at all, so the key is never simply dead.
+    { id: "app.search-page", title: "Search this screen", group: "Help",
+      keys: "/",
+      run: () => {
+        const box = document.querySelector<HTMLInputElement>(
+          "main [data-hk='search'], main input[type='search']")
+          // Nothing marked: the first text box on the screen is, on every
+          // list screen in this system, the one that filters it.
+          ?? document.querySelector<HTMLInputElement>(
+            "main input[type='text']:not([readonly]), main input:not([type])");
+        if (!box) return;
+        // FOCUSED AFTER THIS KEYSTROKE IS FINISHED WITH, not during it.
+        //
+        // Focusing inside the handler moves the focus while the browser is
+        // still working through the same key press, and the character then
+        // arrives at the field that has just taken focus: pressing "/" put a
+        // slash in the search box and searched for it. `preventDefault` on the
+        // keydown does not help, because the element it was called for is no
+        // longer the one receiving the text.
+        //
+        // Found by pressing the key rather than by reading the code.
+        window.setTimeout(() => {
+          box.focus();
+          box.select();
+        }, 0);
+      } },
+    // The palette's own key, and the key map's. Hidden from the palette: a
+    // command to open the thing you already have open is noise in the list.
+    { id: "app.palette", title: "Find a command", group: "Help",
+      keys: "Ctrl+K", hidden: true, run: () => setPalette(true) },
+    { id: "app.keymap", title: "Keyboard shortcuts", group: "Help",
+      keys: "Ctrl+/", run: () => setKeymap(true) },
+  ];
+  useCommands(commands);
+
+  // Everything registered right now, for the key map. Read on each render so
+  // that opening it shows the screen somebody is on and not a snapshot from
+  // when the shell mounted.
+  const mapped = all()
+    .filter((c) => c.keys)
+    .map((c) => ({
+      combo: c.keys as string, label: c.title, short: c.short,
+      group: c.group, run: c.run,
+      disabled: c.when ? !c.when() : false,
+    }));
 
   // Ask the API whether it is running the code that is on disk. A server left
   // running while the code moves on answers every request happily with
@@ -845,6 +954,15 @@ export default function Layout({ children }: { children: ReactNode }) {
 
         <main className="main">{children}</main>
       </div>
+
+      {/* THE WAY IN TO EVERYTHING, on every authenticated screen.
+          Mounted here rather than per page so that a command registered
+          anywhere is reachable from anywhere, which is the whole point of a
+          registry: the pathways are not ours to enumerate. */}
+      <Palette open={palette} onClose={() => setPalette(false)} />
+      {/* The key map reads the live registry, so it shows the shortcuts of the
+          screen somebody is actually on plus the ones that work everywhere. */}
+      <KeyMap keys={mapped} open={keymap} onClose={() => setKeymap(false)} />
     </div>
   );
 }
