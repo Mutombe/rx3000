@@ -12325,7 +12325,79 @@ button.fin-ack { cursor: pointer; }
    measure, with numbers that have to be read back and checked, and at 38px on
    an 8px rhythm it read as one grey block rather than as separate questions. */
 .mix-modal {
-  max-width: 38rem; display: flex; flex-direction: column; gap: var(--s4);
+  /* WIDE, BECAUSE THE ALTERNATIVE WAS TALL.
+     Stacked in one column this dialog was seven sections deep and ran past
+     the bottom of a 1366 laptop, so making a preparation up meant scrolling
+     to the price and back for the quantities. Two columns at this width fit
+     the whole job on one screen. */
+  max-width: 62rem;
+  display: flex; flex-direction: column; gap: var(--s4);
+  /* The dialog itself does not scroll. Only the ingredient list does, and
+     only once somebody has added more than fits. */
+  max-height: min(92vh, 56rem); overflow: hidden;
+}
+.mix-body {
+  display: grid; grid-template-columns: minmax(0, 1fr) 19rem;
+  gap: var(--s4); align-items: start;
+  min-height: 0; overflow: hidden;
+}
+.mix-left, .mix-side {
+  display: flex; flex-direction: column; gap: var(--s4); min-height: 0;
+}
+
+/* ---- what is being made, in the header ------------------------------
+   Top far right: it is the heading of the thing rather than a question, so
+   it reads as a label on the dialog and not as a field left blank. */
+.mix-top {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: var(--s4);
+}
+.mix-titles { min-width: 0; }
+.mix-titles h2 { margin: 0 0 var(--s1); }
+.mix-what-chip {
+  flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end;
+  gap: 2px; text-align: right;
+  padding: var(--s2) var(--s3); border-radius: var(--r-md);
+  border: 1px dashed var(--line-strong);
+  background: var(--surface-sunk); color: var(--ink-mid);
+  cursor: pointer; min-height: 44px;
+}
+/* Solid once it knows what it is, dashed while it is still a question. */
+.mix-what-chip.is-known {
+  border-style: solid; color: var(--ink);
+}
+.mix-what-chip.is-refused {
+  border-color: var(--danger); color: var(--danger);
+}
+.mix-what-chip:hover { background: var(--hover); }
+.mix-what-name {
+  font-weight: 600; font-size: var(--t-md);
+  /* One capital, at the front. `capitalize` gave "Eye Drops", which is a
+     brand name rather than a thing on a bench. */
+  text-transform: lowercase;
+}
+.mix-what-name::first-letter { text-transform: uppercase; }
+.mix-what-why { font-size: var(--t-xs); color: var(--ink-soft); }
+.mix-what-chip.is-refused .mix-what-why { color: var(--danger); }
+
+/* The three selects the heading stands for, on screen only while somebody is
+   putting them right. */
+.mix-fix {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s3); align-items: end;
+  padding: var(--s3); border: 1px solid var(--line);
+  border-radius: var(--r-md); background: var(--surface-sunk);
+}
+.mix-reread { grid-column: 1 / -1; justify-self: start; }
+
+/* How much is being made, in the ingredients heading rather than in a row of
+   its own, because it belongs to the arithmetic underneath it. */
+.mix-target-inline {
+  display: flex; align-items: center; gap: var(--s2);
+  font-weight: 400; margin: 0;
+}
+.mix-target-inline input {
+  width: 5.5rem; height: 32px; text-align: right;
 }
 .mix-modal input, .mix-modal select { height: 44px; }
 .mix-modal .field { display: flex; flex-direction: column; gap: var(--s1);
@@ -12337,8 +12409,13 @@ button.fin-ack { cursor: pointer; }
   display: flex; flex-direction: column; gap: var(--s2);
 }
 .mix-head { display: flex; justify-content: space-between;
+            align-items: center; gap: var(--s3);
             font-size: var(--t-sm); font-weight: 600;
             margin-bottom: var(--s1); }
+/* The list grows into the room the four removed controls were using, and
+   scrolls only past that. */
+.mix-list { display: flex; flex-direction: column; gap: var(--s2);
+            min-height: 0; overflow-y: auto; overflow-x: clip; }
 .mix-line { display: grid; grid-template-columns: 1fr 6rem auto; gap: var(--s2); align-items: center; }
 .mix-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mix-find { display: flex; align-items: center; gap: var(--s2);
@@ -12356,6 +12433,16 @@ button.fin-ack { cursor: pointer; }
 .mix-sum b { font-size: var(--t-lg); }
 @media (max-width: 640px) {
   .mix-row, .mix-sum { grid-template-columns: 1fr 1fr; }
+}
+/* A counter screen narrower than the two columns need gets them stacked, and
+   the dialog scrolls again rather than squeezing either one. */
+@media (max-width: 960px) {
+  .mix-body { grid-template-columns: minmax(0, 1fr); }
+  .mix-modal { overflow-y: auto; }
+  .mix-fix { grid-template-columns: minmax(0, 1fr); }
+  .mix-top { flex-direction: column; }
+  .mix-what-chip { align-self: stretch; align-items: flex-start;
+                   text-align: left; }
 }
 
 /* ========================================================================

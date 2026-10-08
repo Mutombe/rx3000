@@ -23,6 +23,8 @@ import Checkbox from "./Checkbox";
 import SigInput from "./SigInput";
 import { useToast } from "./Toast";
 import { Product } from "../types";
+import { Combination, because, guessPreparation, settles }
+  from "../preparationName";
 import { BASES, Ingredient, overridden, strengthOf, workOut }
   from "../formulation";
 
@@ -104,6 +106,14 @@ export default function MixAtTheCounter(
    *  a bench job for the mouth and a licensed-unit job for the eye. */
   const [route, setRoute] = useState("");
   const [ways, setWays] = useState<Way[]>([]);
+  /** Every form-and-route pair, for reading the name against. */
+  const [combos, setCombos] = useState<Combination[]>([]);
+  /** Whether a pharmacist has corrected what we read. Once they have, the
+   *  reading stops moving under them: a name still being typed would
+   *  otherwise re-categorise the preparation they have just put right. */
+  const [touched, setTouched] = useState(false);
+  /** The correction panel, which is only on screen while it is wanted. */
+  const [fixing, setFixing] = useState(false);
   const [quote, setQuote] = useState<Quote | null>(null);
   const first = useRef<HTMLInputElement | null>(null);
 
@@ -130,11 +140,60 @@ export default function MixAtTheCounter(
   /** Whether anybody has said a strength yet. Until somebody does, this is the
    *  old straightforward "so much of this, so much of that" dialog and none of
    *  the percentage machinery should be in their way. */
+  /** THE VEHICLE: the ingredient making the rest of the preparation up.
+   *
+   *  It is the one marked q.s., and it is named for the form far more often
+   *  than not -- Aqueous Cream BP, White Soft Paraffin, Syrup BP -- so it
+   *  answers when the title has not. */
+  const vehicle = lines.find((l) => l.qs)?.product.name ?? "";
+
+  /** WHAT IS BEING MADE, READ RATHER THAN ASKED.
+   *
+   *  This used to be a select of twenty-five forms, sitting directly under a
+   *  Name field into which the pharmacist had just typed "Calamine lotion".
+   *  The answer was already on the screen in their own words and we made them
+   *  give it again from a list. Every form is a word that goes in the name,
+   *  and the pairs are too: "eye drops" names the form and the destination at
+   *  once, and the destination is the half that decides whether a counter may
+   *  make it at all. */
+  const guessed = useMemo(
+    () => guessPreparation(name, combos, vehicle),
+    [name, combos, vehicle]);
+
+  /** Follow the reading until somebody corrects it, then leave it alone.
+   *
+   *  The basis comes with it, because the basis is what a percentage means and
+   *  a cream measured by volume is not an unusual preparation, it is a
+   *  mistake. */
+  useEffect(() => {
+    if (touched) return;
+    // Including the case where there is nothing to read, which is the one
+    // that matters: nothing read means nothing known, and `settles` is where
+    // that is stated so a guard can hold it.
+    const next = settles(guessed);
+    setForm(next.form);
+    setRoute(next.route);
+    setBasis(next.basis);
+  }, [guessed, touched]);
+
+
   /** The form that was chosen, where one was. */
   const chosen = forms.find((f) => f.name === form);
   /** Where it is going: what was chosen, or the form's usual destination. */
   const going = route || chosen?.usual_route || "";
   const wayObj = ways.find((w) => w.name === going);
+  /** What a pharmacist calls this pair.
+   *
+   *  "Eye drops", not "ophthalmic drops" — the table already holds the spoken
+   *  name for every combination that has one, and the heading is read by
+   *  somebody checking we understood them, so it has to be in their words.
+   *
+   *  Declared AFTER `going`, which it reads. Placed before it, this threw on
+   *  every render — and did not look like it, because `combos` is empty until
+   *  the forms arrive and `find` on an empty array never runs its callback. So
+   *  the dialog opened perfectly and fell over the moment the API answered. */
+  const saidAs = combos.find(
+    (c) => c.form === form && c.route === going)?.called;
   /** A BENCH CANNOT DO STERILE WORK, and the route is what decides it. */
   const refused = wayObj?.sterile
     ? `A ${form} going ${wayObj.says} has to be prepared sterile, under `
@@ -146,8 +205,12 @@ export default function MixAtTheCounter(
 
   useEffect(() => {
     if (!open || forms.length) return;
-    api.get<{ forms: Shape[]; routes: Way[] }>("/api/compounding/forms")
-      .then((r) => { setForms(r.forms); setWays(r.routes); })
+    api.get<{ forms: Shape[]; routes: Way[]; combinations: Combination[] }>(
+      "/api/compounding/forms")
+      .then((r) => {
+        setForms(r.forms); setWays(r.routes);
+        setCombos(r.combinations ?? []);
+      })
       .catch(() => { /* the basis can still be chosen by hand */ });
   }, [open, forms.length]);
 
@@ -273,42 +336,66 @@ export default function MixAtTheCounter(
     <div className="modal-backdrop" role="dialog" aria-modal="true"
          aria-labelledby="mix-title" onClick={onClose}>
       <div className="modal mix-modal" onClick={(e) => e.stopPropagation()}>
-        <h2 id="mix-title">Mix at the counter</h2>
-        <p className="muted">
-          Made up now, from stock. It takes a batch number and an expiry of its own, and
-          the schedule of its strongest ingredient. So it is dispensed, labelled and
-          recalled like anything else on the shelf.
-        </p>
+        {/* WHAT IT IS, TOP FAR RIGHT, worked out rather than asked for.
+            It sits in the header because it is the heading of the thing:
+            somebody reads it to check we understood them, and does not fill
+            it in. That keeps four controls out of the body, which is where
+            the ingredients want the room. */}
+        <div className="mix-top">
+          <div className="mix-titles">
+            <h2 id="mix-title">Mix at the counter</h2>
+            <p className="muted">
+              Made up now, from stock. It takes a batch number and an expiry of
+              its own, and the schedule of its strongest ingredient. So it is
+              dispensed, labelled and recalled like anything else on the shelf.
+            </p>
+          </div>
 
-        <div className="field">
-          <label htmlFor="mix-name">Name</label>
-          <input id="mix-name" ref={first} value={name} maxLength={200}
-                 placeholder="What the label will call it"
-                 onChange={(e) => setName(e.target.value)} />
+          <button type="button"
+                  className={`mix-what-chip${chosen ? " is-known" : ""}`
+                    + `${refused ? " is-refused" : ""}`}
+                  aria-expanded={fixing}
+                  onClick={() => setFixing(!fixing)}
+                  title={chosen
+                    ? "What this appears to be. Press to correct it."
+                    : "Say what is being made"}>
+            {chosen ? (
+              <>
+                <span className="mix-what-name">
+                  {saidAs ?? (wayObj && wayObj.name !== chosen.usual_route
+                    ? `${wayObj.name} ${chosen.name}` : chosen.name)}
+                </span>
+                <span className="mix-what-why">
+                  {/* The words that settled it. An assumption nobody can see
+                      is one nobody can correct, and this one decides every
+                      weight on the bench. */}
+                  {touched ? "set by hand"
+                    : guessed ? `read from ${because(guessed)}` : "assumed"}
+                  {basis ? ` · ${basis}` : ""}
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="mix-what-name">What is this?</span>
+                <span className="mix-what-why">
+                  name it, or press to say
+                </span>
+              </>
+            )}
+          </button>
         </div>
 
-        <div className="mix-ingredients">
-          <div className="mix-head">
-            <span>Ingredients</span>
-            <span className="muted">From stock</span>
-          </div>
-          {/* HOW MUCH IS BEING MADE, AND HOW ITS STRENGTHS ARE MEASURED.
-              Every percentage below is a percentage of this, so nothing can
-              be worked out until it is answered. The basis is asked rather
-              than assumed: one per cent is 1g in 100g of a cream and 1g in
-              100ml of a solution, and guessing between them mis-doses every
-              liquid it touches. */}
-          <div className="mix-prep">
-            {/* ONE QUESTION INSTEAD OF FOUR. A cream is semisolid, goes on
-                skin, is made up by weight and is not sterile; asking those
-                separately lets them disagree, and a cream measured by volume
-                is not an unusual preparation, it is a mistake. */}
+        {/* The three things the heading stands for, on screen only while
+            somebody is putting them right. */}
+        {fixing && (
+          <div className="mix-fix">
             <div className="field">
               <label htmlFor="mix-form">What is being made</label>
               <select id="mix-form" value={form}
                       onChange={(e) => {
                         const picked = forms.find(
                           (f) => f.name === e.target.value);
+                        setTouched(true);
                         setForm(e.target.value);
                         // The basis follows the form, and stays changeable for
                         // the preparation that is genuinely unusual.
@@ -322,21 +409,18 @@ export default function MixAtTheCounter(
                         setRoute(picked?.usual_route ?? "");
                       }}>
                 <option value="">not said</option>
-                {/* No sterile marker on a form any more: a form is not
-                    sterile or otherwise, a destination is. The route list
-                    below says which destinations demand it. */}
                 {forms.map((f) => (
                   <option key={f.name} value={f.name}>{f.name}</option>
                 ))}
               </select>
             </div>
-            {/* WHERE IT GOES, asked separately from what it is. Drops into
-                an ear and drops into an eye are the same arithmetic and
-                different jobs, and only the route knows which. */}
             <div className="field">
               <label htmlFor="mix-route">Goes</label>
               <select id="mix-route" value={going} disabled={!chosen}
-                      onChange={(e) => setRoute(e.target.value)}>
+                      onChange={(e) => {
+                        setTouched(true);
+                        setRoute(e.target.value);
+                      }}>
                 {(chosen?.routes ?? []).map((r) => {
                   const w = ways.find((x) => x.name === r);
                   return (
@@ -349,24 +433,64 @@ export default function MixAtTheCounter(
               </select>
             </div>
             <div className="field">
-              <label htmlFor="mix-target">Makes up to</label>
-              <input id="mix-target" type="number" min="0" step="0.01"
-                     value={target}
-                     placeholder={chosen ? `e.g. 50${chosen.unit}` : "e.g. 50"}
-                     onChange={(e) => setTarget(e.target.value)} />
-            </div>
-            <div className="field">
               <label htmlFor="mix-basis">Strengths are</label>
               <select id="mix-basis" value={basis}
-                      onChange={(e) => setBasis(e.target.value)}>
+                      onChange={(e) => {
+                        setTouched(true);
+                        setBasis(e.target.value);
+                      }}>
                 <option value="">by weight or volume, not said</option>
                 {Object.entries(BASES).map(([key, [, , what]]) => (
                   <option key={key} value={key}>{key} — {what}</option>
                 ))}
               </select>
             </div>
+            {touched && guessed && (
+              <button type="button" className="btn ghost small mix-reread"
+                      onClick={() => setTouched(false)}
+                      title={`Go back to reading it from the name`}>
+                Read it from the name again
+              </button>
+            )}
           </div>
+        )}
 
+        {/* TWO COLUMNS, SO NOTHING HAS TO BE SCROLLED TO.
+            Stacked, this dialog was seven sections tall and ran past the
+            bottom of a laptop screen, so making something up meant scrolling
+            down to the price and back up to the quantities. The ingredients
+            are the work and take the room; everything that describes the
+            finished article stands beside them. */}
+        <div className="mix-body">
+        <div className="mix-left">
+        <div className="field">
+          <label htmlFor="mix-name">Name</label>
+          <input id="mix-name" ref={first} value={name} maxLength={200}
+                 placeholder="What the label will call it"
+                 onChange={(e) => setName(e.target.value)} />
+        </div>
+
+        <div className="mix-ingredients">
+          {/* INGREDIENTS, AND THE FIGURE EVERY PERCENTAGE IS A PERCENTAGE OF.
+              The target sits in this heading rather than in a row of its own
+              because it belongs to the arithmetic underneath it, and because
+              a row of its own is a row of height the ingredients wanted. */}
+          <div className="mix-head">
+            <span>Ingredients</span>
+            <label className="mix-target-inline" htmlFor="mix-target">
+              <span className="muted">Makes up to</span>
+              {/* "e.g." on the placeholder because a bare right-aligned 50
+                  in a narrow box reads as a figure somebody has already
+                  entered, and this is the figure every percentage below is a
+                  percentage of. */}
+              <input id="mix-target" type="number" min="0" step="0.01"
+                     value={target}
+                     placeholder="e.g. 50"
+                     onChange={(e) => setTarget(e.target.value)} />
+              <span className="muted">{chosen?.unit ?? ""}</span>
+            </label>
+            <span className="muted">From stock</span>
+          </div>
           {/* WHAT THE CHOICE ASSUMED, in a sentence a pharmacist can check
               against. An assumption nobody can see is one nobody can correct. */}
           {chosen && (
@@ -396,6 +520,9 @@ export default function MixAtTheCounter(
             </div>
           )}
 
+          {/* The rows, which take the room the four removed controls were
+              using and scroll only once there are more than fit. */}
+          <div className="mix-list">
           {lines.map((l, i) => {
             const got = formula.ingredients[i];
             const own = got ? overridden(got) : false;
@@ -471,6 +598,7 @@ export default function MixAtTheCounter(
               </div>
             );
           })}
+          </div>
 
           {/* WHAT DOES NOT ADD UP, said as it happens rather than on save.
               Blocking, warning and information are three different things and
@@ -518,6 +646,9 @@ export default function MixAtTheCounter(
           )}
         </div>
 
+        </div>{/* mix-left */}
+
+        <div className="mix-side">
         <div className="mix-row">
           <div className="field">
             <label htmlFor="mix-makes">Makes</label>
@@ -574,6 +705,9 @@ export default function MixAtTheCounter(
         <Checkbox checked={keep} onChange={setKeep}>
           Keep the formula, for the next time it is asked for
         </Checkbox>
+
+        </div>{/* mix-side */}
+        </div>{/* mix-body */}
 
         {why && (
           <p className="disp-blocked"><Warning size={14} weight="fill" /><span>{why}</span></p>
