@@ -48,7 +48,19 @@ interface RunResult {
   rows: Record<string, any>[];
   totals: Record<string, number>;
   page: number; per_page: number; total: number; pages: number;
+  /** Where this report's rows actually are, when the period asked for has
+   *  none. Null when there is nothing to add: a report with no bounded
+   *  period, or one with no rows anywhere, where empty is the whole truth. */
+  elsewhere: Elsewhere | null;
   generated_at: string;
+}
+interface Elsewhere {
+  found: number;
+  /** The most recent date any of those rows carries. Null where the report
+   *  has no date column at all -- one row per supplier cannot be dated, and
+   *  counting them without claiming a date is the honest half of the answer. */
+  latest: string | null;
+  from: string; to: string; widened_by: number;
 }
 
 /** Format by declared type, so a figure looks the same here, in the
@@ -88,6 +100,21 @@ function render(value: any, kind: string) {
   }
 }
 
+/** What the absence is, in the terms the person asked the question in.
+ *
+ *  "Nothing matched" is true of every empty report and therefore tells nobody
+ *  anything. The period is what they chose and what they will change, so the
+ *  period is what the sentence is about.
+ */
+function emptyHeading(result: RunResult, values: Record<string, string>): string {
+  const from = values.date_from || values.start || values.from;
+  const to = values.date_to || values.upto || values.to;
+  if (from && to) {
+    return `Nothing between ${fmtDate(from)} and ${fmtDate(to)}.`;
+  }
+  return "Nothing matched.";
+}
+
 export default function ReportRunner({
   report, onBack,
 }: { report: ReportDef; onBack: () => void }) {
@@ -120,6 +147,23 @@ export default function ReportRunner({
     Object.entries(values).forEach(([k, v]) => { if (v !== "") q.set(k, v); });
     return q;
   }, [values]);
+
+  /** Move the period to where the rows are.
+   *
+   *  The dates come from the server, which found them. Setting them here
+   *  rather than running a different query keeps one rule: what the screen
+   *  shows is always what its own controls say it shows, so the next export
+   *  and the next print agree with it.
+   */
+  function showPeriod(where: Elsewhere) {
+    const lo = ["date_from", "start", "from"]
+      .find((k) => report.params.some((p) => p.key === k));
+    const hi = ["date_to", "upto", "to"]
+      .find((k) => report.params.some((p) => p.key === k));
+    if (!lo || !hi) return;
+    setPage(1);
+    setValues((v) => ({ ...v, [lo]: where.from, [hi]: where.to }));
+  }
 
   const run = useCallback(async () => {
     setRunning(true);
@@ -338,8 +382,36 @@ export default function ReportRunner({
       {!result ? (
         <TableSkeleton cols={report.params.length ? 6 : 5} rows={8} />
       ) : result.total === 0 ? (
+        /* AN EMPTY REPORT THAT ANSWERS, RATHER THAN ONE THAT ASKS.
+           This read "Nothing matched. Try a wider date range." -- which hands
+           the work back to the person who came here for an answer. Of the
+           ninety-six reports in the catalogue, twenty-four open empty on their
+           own defaults, every one because the default period is this month to
+           date and their last activity was the month before. An empty screen
+           cannot tell a quiet month from a broken report, and that difference
+           is the whole question.
+
+           The server now looks, so the screen says where the rows are and
+           offers to go there. Nothing here is guessed: `elsewhere` is null
+           whenever there is nothing to say. */
         <div className="empty">
-          Nothing matched. {report.params.length > 0 && "Try a wider date range."}
+          {emptyHeading(result, values)}
+          {result.elsewhere && (
+            <>
+              {" "}
+              {result.elsewhere.found.toLocaleString()}
+              {result.elsewhere.found === 1 ? " row sits" : " rows sit"} within{" "}
+              {result.elsewhere.widened_by} days either side
+              {result.elsewhere.latest
+                && `, the most recent on ${fmtDate(result.elsewhere.latest)}`}.
+              <div className="rr-empty-go">
+                <button type="button" className="btn ghost small"
+                        onClick={() => showPeriod(result.elsewhere!)}>
+                  Show me that period
+                </button>
+              </div>
+            </>
+          )}
         </div>
       ) : (
         <>

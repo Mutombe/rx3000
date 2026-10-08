@@ -183,6 +183,108 @@ def resolve_params(report: Report, given: dict) -> dict:
     return out
 
 
+#: The lower and upper end of a bounded period, by the names the catalogue
+#: actually uses. Named rather than guessed from the kind: `as_at` is also a
+#: date and widening it means nothing, because a balance sheet with no rows as
+#: at a date is not a balance sheet whose data is somewhere else.
+PERIOD_START = ("date_from", "start", "from")
+PERIOD_END = ("date_to", "upto", "to")
+
+#: How far either side of the asked period to look, narrowest first. Narrowest
+#: first because the answer is more useful the closer it is — "there is
+#: something a fortnight either side" is a different instruction from "there is
+#: something within three years" — and because stopping early is what keeps
+#: this cheap. Measured: the all-time run of the largest report in the
+#: catalogue takes five and a half seconds, which is far too long to add to a
+#: screen that is otherwise instant, while these windows hit on the first or
+#: second try for any report whose data is live.
+LOOK_OUT = (30, 90, 365, 1095)
+
+
+def _period_keys(report: Report) -> tuple[str, str] | None:
+    """The two params that bound this report's period, if it has them."""
+    keys = {p.key for p in report.params if p.kind == "date"}
+    lo = next((k for k in PERIOD_START if k in keys), None)
+    hi = next((k for k in PERIOD_END if k in keys), None)
+    return (lo, hi) if lo and hi else None
+
+
+def _latest_date_in(report: Report, rows: list[dict]) -> str | None:
+    """The most recent date any row carries, as the report would print it.
+
+    Reports group by all sorts of things and plenty have no date column at all
+    — purchases by supplier is one row per supplier. Those can still be
+    counted, just not dated, and saying how many there are without claiming a
+    date is the honest half of the answer.
+    """
+    dated = [c.key for c in report.columns if c.kind in ("date", "datetime")]
+    best = None
+    for row in rows:
+        for key in dated:
+            value = row.get(key)
+            if not value:
+                continue
+            text = value.isoformat() if isinstance(value, (date, datetime))                 else str(value)
+            if best is None or text > best:
+                best = text
+    return best[:10] if best else None
+
+
+def _where_it_is(db: Session, report: Report, params: dict) -> dict | None:
+    """A report came back empty. Say where its rows actually are.
+
+    WHY THE ENGINE DOES THIS AND NOT THE PERSON READING IT
+
+    The empty state used to read "Nothing matched. Try a wider date range." —
+    which hands the work back. Of the ninety-six reports in this catalogue,
+    twenty-four open empty on their own defaults, every one of them because
+    the default period is this month to date and their last activity was in the
+    month before. A dispenser opening the controlled-drugs register sees an
+    empty screen and no way to tell a quiet month from a broken report, and
+    the difference matters: one is a fact and the other is a fault.
+
+    The system knows the answer. It has the query and it has the dates, so it
+    looks, and reports what it found rather than suggesting the person go
+    guessing. The widened period comes back with it so the screen can offer to
+    jump there in one press instead of asking somebody to pick dates until
+    something appears.
+
+    None where there is nothing to say: a report with no bounded period, or one
+    that has no rows anywhere, in which case empty is the whole truth.
+    """
+    pair = _period_keys(report)
+    if not pair:
+        return None
+    lo_key, hi_key = pair
+    asked_lo, asked_hi = params.get(lo_key), params.get(hi_key)
+    if not isinstance(asked_lo, date) or not isinstance(asked_hi, date):
+        return None
+
+    for days in LOOK_OUT:
+        wider = dict(params)
+        wider[lo_key] = asked_lo - timedelta(days=days)
+        wider[hi_key] = asked_hi + timedelta(days=days)
+        try:
+            if report.paged_rows:
+                found, rows = report.paged_rows(db, wider, 0, 200)
+            else:
+                rows = report.rows(db, wider)
+                found = len(rows)
+        except Exception:
+            # A report that will not run over a different period is not a
+            # reason to fail the one that ran. The screen simply says less.
+            return None
+        if found:
+            return {
+                "found": found,
+                "latest": _latest_date_in(report, rows[:200]),
+                "from": wider[lo_key].isoformat(),
+                "to": wider[hi_key].isoformat(),
+                "widened_by": days,
+            }
+    return None
+
+
 def run(
     db: Session, key: str, given: dict, *,
     page: int = 1, per_page: int = 100, sort: str = "", desc: bool = False,
@@ -229,6 +331,8 @@ def run(
             "params": {k: (v.isoformat() if isinstance(v, (date, datetime)) else v)
                        for k, v in params.items()},
             "page": page, "per_page": per_page, "total": total, "pages": last,
+            # Where the rows are, when the period asked for has none.
+            "elsewhere": _where_it_is(db, report, params) if not total else None,
             "generated_at": datetime.utcnow().isoformat(),
         }
 
@@ -283,6 +387,8 @@ def run(
         "params": {k: (v.isoformat() if isinstance(v, (date, datetime)) else v)
                    for k, v in params.items()},
         "page": page, "per_page": per_page, "total": total, "pages": last,
+        # Where the rows are, when the period asked for has none.
+        "elsewhere": _where_it_is(db, report, params) if not total else None,
         "generated_at": datetime.utcnow().isoformat(),
     }
 

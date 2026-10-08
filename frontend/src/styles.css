@@ -4140,6 +4140,11 @@ img { -webkit-user-drag: none; user-select: none; }
   border-radius: var(--r-md);
 }
 .rr-param { display: flex; flex-direction: column; gap: var(--s1); }
+
+/* The way out of an empty report. An empty state that names a period and then
+   makes somebody retype it has answered the question and withheld the answer,
+   so the offer to go there sits directly under the sentence that found it. */
+.rr-empty-go { margin-top: var(--s3); }
 .rr-param > span {
   font-size: var(--t-sm); text-transform: uppercase; letter-spacing: .05em;
   color: var(--ink-soft);
