@@ -31,6 +31,44 @@ def _branch_options(db: Session):
     ]
 
 
+#: How many ids to put in one `IN` clause.
+#:
+#: WHY THIS EXISTS
+#:
+#: A report gathers its rows, collects the ids off them, and fetches the names
+#: in one query — which is right, and is what stops a report doing a thousand
+#: single-row lookups. But `IN (?, ?, ?, ...)` spends one bind variable per id
+#: and a database will only take so many: this SQLite build stops at 32,766,
+#: and PostgreSQL at 65,535 because the wire protocol counts parameters in a
+#: sixteen-bit integer.
+#:
+#: A page of a hundred rows never comes close, so this could not fail on
+#: screen. An export does not page — a spreadsheet of one page is not an
+#: export — so it gathers every row, and the invoice lookup over a full year
+#: sent fifty thousand ids and was refused outright. The screen worked and the
+#: export it offered did not, which is the worse arrangement of the two.
+#:
+#: Five hundred is well inside every engine's limit and still one query per
+#: five hundred rows.
+ID_CHUNK = 500
+
+
+def _fetch(db: Session, model, column, ids):
+    """Every row of `model` whose `column` is in `ids`, in safe batches.
+
+    Stands in for `db.query(M).filter(M.id.in_(ids)).all()` wherever the id
+    count grows with the data, because the limit does not grow with it.
+    """
+    wanted = [i for i in set(ids) if i is not None]
+    if not wanted:
+        return []
+    found = []
+    for at in range(0, len(wanted), ID_CHUNK):
+        found.extend(db.query(model)
+                     .filter(column.in_(wanted[at:at + ID_CHUNK])).all())
+    return found
+
+
 DATE_FROM = Param("date_from", "From", "date", default=month_start)
 DATE_TO = Param("date_to", "To", "date", default=today)
 BRANCH = Param("branch_id", "Branch", "select", options=_branch_options)
@@ -582,8 +620,8 @@ def _schedule_register(db: Session, p: dict):
             "product": products.get(e.product_id, "#" + str(e.product_id)),
             "schedule": schedule_policy.code_for(e.schedule),
             "quantity": abs(e.quantity_delta or 0),
-            "patient": patients.get(e.patient_id, "-"),
-            "dispenser": users.get(e.user_id, "-"),
+            "patient": patients.get(e.patient_id) or "no patient on the entry",
+            "dispenser": users.get(e.user_id) or "not recorded",
             "reference": e.reference or "",
         }
         for e in entries
@@ -667,7 +705,7 @@ def _voids(db: Session, p: dict):
             "date": s.created_at.isoformat(sep=" ", timespec="minutes"),
             "sale_number": s.sale_number or ("#" + str(s.id)),
             "what": CANCELLED_AS.get(s.status, s.status),
-            "cashier": names.get(s.settled_by_id or s.cashier_id, "-"),
+            "cashier": names.get(s.settled_by_id or s.cashier_id) or "not recorded",
             "method": s.payment_method or "not recorded",
             "amount": round(s.total or 0, 2),
         }
@@ -782,8 +820,8 @@ def _cashup_history(db: Session, p: dict):
     return [
         {
             "opened": s.opened_at.isoformat(sep=" ", timespec="minutes"),
-            "cashier": names.get(s.user_id, "-"),
-            "counted_by": names.get(getattr(s, "counted_by_id", None), "-"),
+            "cashier": names.get(s.user_id) or "not recorded",
+            "counted_by": names.get(getattr(s, "counted_by_id", None)) or "not recorded",
             "float_amount": round(s.opening_float or 0, 2),
             "expected": round(s.expected_cash or 0, 2),
             "counted": round(s.counted_cash or 0, 2),
@@ -810,6 +848,9 @@ register(Report(
         Column("value", "Value at cost", "money", total=True),
     ],
     rows=lambda db, p: _expired(db, p),
+    # The row already knows which one it is; without this the reader
+    # retypes a name into a search box to reach it.
+    drill=lambda row: "/products/" + str(row.get("product_id")),
 ))
 
 
@@ -917,6 +958,9 @@ register(Report(
         Column("standing", "Standing", "text"),
     ],
     rows=lambda db, p: _fast_movers(db, p),
+    # The row already knows which one it is; without this the reader
+    # retypes a name into a search box to reach it.
+    drill=lambda row: "/products/" + str(row.get("product_id")),
 ))
 
 
@@ -1007,6 +1051,9 @@ register(Report(
         Column("value", "Tied up", "money", total=True),
     ],
     rows=lambda db, p: _slow_movers(db, p),
+    # The row already knows which one it is; without this the reader
+    # retypes a name into a search box to reach it.
+    drill=lambda row: "/products/" + str(row.get("product_id")),
 ))
 
 
@@ -1091,7 +1138,7 @@ def _movements_report(db: Session, p: dict):
             # nobody chose one, which is every sale, receipt and transfer:
             # those say why in the type beside them.
             "why": stock_reasons.label(m.reason_code),
-            "user": names.get(m.user_id, "-"),
+            "user": names.get(m.user_id) or "not recorded",
         }
         # No cap. A limit here makes the footer report the cap as the total,
         # which looks complete and is not — the exact failure this engine
@@ -1117,6 +1164,9 @@ register(Report(
         Column("supplier", "Supplier", "text"),
     ],
     rows=lambda db, p: _negative_stock(db, p),
+    # The row already knows which one it is; without this the reader
+    # retypes a name into a search box to reach it.
+    drill=lambda row: "/products/" + str(row.get("product_id")),
 ))
 
 
@@ -1144,7 +1194,7 @@ def _negative_stock(db: Session, p: dict):
             "on_hand": on_hand,
             "batches": in_batches,
             "gap": on_hand - in_batches,
-            "supplier": suppliers.get(product.supplier_id, "-"),
+            "supplier": suppliers.get(product.supplier_id) or "no supplier set",
         })
     rows.sort(key=lambda r: (r["on_hand"] >= 0, -abs(r["gap"])))
     return rows
@@ -1181,7 +1231,7 @@ def _purchases_by_supplier(db: Session, p: dict):
     )
     for order in orders:
         row = groups.setdefault(order.supplier_id, {
-            "supplier": suppliers.get(order.supplier_id, "-"),
+            "supplier": suppliers.get(order.supplier_id) or "no supplier set",
             "orders": 0, "ordered": 0, "received": 0, "value": 0.0,
         })
         row["orders"] += 1
@@ -1215,6 +1265,9 @@ register(Report(
         Column("days", "Days waiting", "number"),
     ],
     rows=lambda db, p: _grni(db, p),
+    # The row already knows which one it is; without this the reader
+    # retypes a name into a search box to reach it.
+    drill=lambda row: "/orders/" + str(row.get("order_id")),
 ))
 
 
@@ -1236,7 +1289,7 @@ def _grni(db: Session, p: dict):
         rows.append({
             "order_id": order.id,
             "order_number": order.order_number,
-            "supplier": suppliers.get(order.supplier_id, "-"),
+            "supplier": suppliers.get(order.supplier_id) or "no supplier set",
             "received_at": when.date().isoformat() if when else "",
             "units": received,
             "value": round(sum((l.unit_cost or 0) * (l.quantity_received or 0)
@@ -2281,7 +2334,7 @@ def _on_order(db: Session, p: dict):
         order = by_order[line.order_id]
         rows.append({
             "product": products.get(line.product_id, "#" + str(line.product_id)),
-            "supplier": suppliers.get(order.supplier_id, "-"),
+            "supplier": suppliers.get(order.supplier_id) or "no supplier set",
             "order_number": order.order_number,
             "ordered": line.quantity_ordered or 0,
             "received": line.quantity_received or 0,
@@ -2543,7 +2596,7 @@ def _write_offs(db: Session, p: dict):
             # net movement of 332 units: a frightening figure that was wrong.
             "value": round(cost * (m.quantity_delta or 0), 2),
             "reference": m.reference or "",
-            "user": names.get(m.user_id, "-"),
+            "user": names.get(m.user_id) or "not recorded",
             "notes": (m.notes or "")[:120],
         })
     return out
@@ -2652,7 +2705,7 @@ def _price_variance(db: Session, p: dict):
         rows.append({
             "product_id": product.id,
             "product": product.name,
-            "supplier": suppliers.get(product.supplier_id, "-"),
+            "supplier": suppliers.get(product.supplier_id) or "no supplier set",
             "old_cost": old,
             "new_cost": new,
             "change": round(new - old, 2),
@@ -2848,7 +2901,7 @@ def _tender_register(db: Session, p: dict):
         {
             "date": sale.created_at.isoformat(sep=" ", timespec="minutes"),
             "sale_number": sale.sale_number or ("#" + str(sale.id)),
-            "cashier": names.get(sale.settled_by_id or sale.cashier_id, "-"),
+            "cashier": names.get(sale.settled_by_id or sale.cashier_id) or "not recorded",
             "currency": tender.currency_code or "",
             "amount": round(tender.amount or 0, 2),
             "in_base": round(tender.amount_in_base or 0, 2),
@@ -2978,9 +3031,9 @@ def _overrides(db: Session, p: dict):
             "sold_at": sold,
             "difference": round((sold - shelf) * quantity, 2),
             "percent": round((sold - shelf) / shelf * 100, 1) if shelf else 0.0,
-            "cashier": names.get(sale.settled_by_id or sale.cashier_id, "-"),
-            "approved_by": "-",
-            "reason": "",
+            "cashier": names.get(sale.settled_by_id or sale.cashier_id) or "not recorded",
+            "approved_by": "no override on record",
+            "reason": "no reason recorded",
         })
 
     out.sort(key=lambda r: r["difference"])
@@ -3113,7 +3166,7 @@ def _quotes(db: Session, p: dict):
             # not still ageing.
             "days_open": ((q.decided_at.date() if q.decided_at else today_)
                           - q.created_at.date()).days if q.created_at else 0,
-            "raised_by": names.get(q.created_by_id, "-"),
+            "raised_by": names.get(q.created_by_id) or "not recorded",
         }
         for q in rows_q
     ]
@@ -3286,7 +3339,7 @@ def _dispensing_holds(db: Session, p: dict):
     return [{
         "placed_at": h.placed_at,
         "rx_number": rx.rx_number or f"#{rx.id}",
-        "patient": patients.get(rx.patient_id, "—"),
+        "patient": patients.get(rx.patient_id) or "no patient on the script",
         "reason": REASONS.get(h.reason_code, h.reason_code),
         "placed_by": users.get(h.placed_by_id, ""),
         "cleared_at": h.cleared_at,
@@ -3575,7 +3628,7 @@ def _controlled(db: Session, p: dict):
             "product": product.name,
             "schedule": schedule_policy.code_for(product.schedule),
             "quantity": dispensing.quantity or 0,
-            "dispenser": users.get(dispensing.dispensed_by_id, "-"),
+            "dispenser": users.get(dispensing.dispensed_by_id) or "not recorded",
             "missing": ", ".join(gaps),
         })
     return out
@@ -3671,7 +3724,7 @@ def _purchase_orders(db: Session, p: dict):
             "order_id": order.id,
             "order_number": order.order_number,
             "date": order.created_at.date().isoformat() if order.created_at else "",
-            "supplier": suppliers.get(order.supplier_id, "-"),
+            "supplier": suppliers.get(order.supplier_id) or "no supplier set",
             "status": order.status or "",
             "lines": len(lines),
             "ordered": sum(l.quantity_ordered or 0 for l in lines),
@@ -3719,7 +3772,7 @@ def _supplier_performance(db: Session, p: dict):
     groups = {}
     for order in orders:
         row = groups.setdefault(order.supplier_id, {
-            "supplier": suppliers.get(order.supplier_id, "-"),
+            "supplier": suppliers.get(order.supplier_id) or "no supplier set",
             "orders": 0, "delivered": 0, "_ordered": 0, "_received": 0,
             "_days": [], "value": 0.0,
         })
@@ -3823,7 +3876,7 @@ def _order_price_diff(db: Session, p: dict):
         quantity = batch.quantity_received or 0
         rows.append({
             "order_number": order.order_number,
-            "supplier": suppliers.get(order.supplier_id, "-"),
+            "supplier": suppliers.get(order.supplier_id) or "no supplier set",
             "product": products.get(batch.product_id, "#" + str(batch.product_id)),
             "ordered_cost": ordered,
             "received_cost": landed,
@@ -3947,7 +4000,7 @@ def _petty_cash(db: Session, p: dict):
             # counting, and a blank reads as unknown.
             "receipt": "yes" if r.receipt_seen else "no receipt",
             "reference": r.reference or "",
-            "user": names.get(r.user_id, "-"),
+            "user": names.get(r.user_id) or "not recorded",
         }
         for r in rows_q
     ]
@@ -3992,7 +4045,7 @@ def _cod_rows(db: Session, p: dict, status: str, transferred=None):
     # rather than a basket somebody abandoned at the counter.
     delivered = {
         w.sale_id for w in
-        db.query(Waybill).filter(Waybill.sale_id.in_([s.id for s in sales])).all()
+        _fetch(db, Waybill, Waybill.sale_id, [s.id for s in sales])
     }
     today_ = date.today()
 
@@ -4009,8 +4062,8 @@ def _cod_rows(db: Session, p: dict, status: str, transferred=None):
             "amount": round(sale.total or 0, 2),
             "delivered": "yes" if sale.id in delivered else "",
             "days": (today_ - sale.created_at.date()).days if sale.created_at else 0,
-            "cashier": users.get(sale.settled_by_id or sale.cashier_id, "-"),
-            "transferred_by": users.get(sale.transferred_by_id, "-"),
+            "cashier": users.get(sale.settled_by_id or sale.cashier_id) or "not recorded",
+            "transferred_by": users.get(sale.transferred_by_id) or "not recorded",
             "transferred_on": (sale.transferred_at.date().isoformat()
                                if sale.transferred_at else ""),
         })
@@ -4246,7 +4299,7 @@ def _claims_outstanding(db: Session, p: dict):
             continue
         out.append({
             "claim_number": c.claim_number,
-            "scheme": schemes.get(c.medical_aid_id, "-"),
+            "scheme": schemes.get(c.medical_aid_id) or "no scheme on the claim",
             "submitted": when.date().isoformat() if when else "",
             "days": days,
             "claimed": round(c.amount_claimed or 0, 2),
@@ -4292,7 +4345,7 @@ def _claims_by_scheme(db: Session, p: dict):
     groups = {}
     for c in rows_q:
         row = groups.setdefault(c.medical_aid_id, {
-            "scheme": schemes.get(c.medical_aid_id, "-"),
+            "scheme": schemes.get(c.medical_aid_id) or "no scheme on the claim",
             "claims": 0, "claimed": 0.0, "approved": 0.0, "settled": 0.0, "_days": [],
         })
         row["claims"] += 1
@@ -4528,7 +4581,7 @@ def _deferred(db: Session, p: dict):
         when = c.deferred_at or c.created_at
         out.append({
             "claim_number": c.claim_number,
-            "scheme": schemes.get(c.medical_aid_id, "-"),
+            "scheme": schemes.get(c.medical_aid_id) or "no scheme on the claim",
             "held_on": when.date().isoformat() if when else "",
             "days": (today_ - when.date()).days if when else 0,
             "reason": c.deferred_reason or c.response_message or "(not recorded)",
@@ -4848,7 +4901,7 @@ def _otc(db: Session, p: dict):
             # cell reads as nothing happening.
             "counselling": "yes" if r.counselling_given else "not recorded",
             "referred": "referred" if r.referred_to_doctor else "",
-            "pharmacist": users.get(r.pharmacist_id, "-"),
+            "pharmacist": users.get(r.pharmacist_id) or "not recorded",
         }
         for r in rows_q
     ]
@@ -4894,7 +4947,7 @@ def _members(db: Session, p: dict):
         out.append({
             "patient_id": pt.id,
             "patient": (pt.first_name + " " + pt.last_name).strip(),
-            "scheme": schemes.get(pt.medical_aid_id, "-"),
+            "scheme": schemes.get(pt.medical_aid_id) or "no scheme",
             "membership": pt.medical_aid_number or "",
             "dependent": pt.dependent_code or "",
             "phone": pt.phone or "",
@@ -4960,7 +5013,7 @@ def _deliveries(db: Session, p: dict):
             # A failure carries its reason, because "failed" alone tells nobody
             # whether to redeliver or refund.
             "status": (w.status or "") + (f": {w.failure_reason}" if w.failure_reason else ""),
-            "driver": users.get(w.driver_id, "-"),
+            "driver": users.get(w.driver_id) or "no driver assigned",
             "received_by": w.received_by or "",
             "hours": round((end - start).total_seconds() / 3600, 1) if start else 0,
         })
@@ -5078,7 +5131,7 @@ def _messages_shape(db: Session, rows_q):
         out.append({
             "date": stamp.isoformat(sep=" ", timespec="minutes") if stamp else "",
             "channel": m.channel or "not recorded",
-            "recipient": people.get(m.patient_id, "-"),
+            "recipient": people.get(m.patient_id) or "no patient on the message",
             "kind": m.message_type or "",
             # An unsent message is not a failure and not a success; saying
             # "queued" beats leaving the cell to be guessed at.
@@ -5342,20 +5395,26 @@ def _invoice_shape(db: Session, rows_q):
         return []
     people = {
         pt.id: (pt.first_name + " " + pt.last_name).strip() for pt in
-        db.query(Patient).filter(
-            Patient.id.in_({s.patient_id for s in rows_q if s.patient_id})).all()
+        _fetch(db, Patient, Patient.id,
+               {s.patient_id for s in rows_q if s.patient_id})
     }
     users = {
         u.id: (u.full_name or u.username) for u in
-        db.query(User).filter(
-            User.id.in_({s.settled_by_id or s.cashier_id for s in rows_q
-                         if (s.settled_by_id or s.cashier_id)})).all()
+        _fetch(db, User, User.id,
+               {s.settled_by_id or s.cashier_id for s in rows_q
+                if (s.settled_by_id or s.cashier_id)})
     }
-    counts = dict(
-        db.query(SaleItem.sale_id, func.sum(SaleItem.quantity))
-        .filter(SaleItem.sale_id.in_([s.id for s in rows_q]))
-        .group_by(SaleItem.sale_id).all()
-    )
+    # Batched, because this is reached by the export as well as the screen and
+    # the export does not page: a year of sales put fifty thousand ids in one
+    # `IN` and the database refused the statement outright.
+    counts = {}
+    ids = [s.id for s in rows_q]
+    for at in range(0, len(ids), ID_CHUNK):
+        counts.update(dict(
+            db.query(SaleItem.sale_id, func.sum(SaleItem.quantity))
+            .filter(SaleItem.sale_id.in_(ids[at:at + ID_CHUNK]))
+            .group_by(SaleItem.sale_id).all()
+        ))
     return [
         {
             "date": s.created_at.isoformat(sep=" ", timespec="minutes"),
@@ -5365,7 +5424,7 @@ def _invoice_shape(db: Session, rows_q):
             "total": round(s.total or 0, 2),
             "method": (s.payment_method or "").replace("_", " "),
             "status": s.status or "",
-            "cashier": users.get(s.settled_by_id or s.cashier_id, "-"),
+            "cashier": users.get(s.settled_by_id or s.cashier_id) or "not recorded",
         }
         for s in rows_q
     ]
@@ -5494,7 +5553,7 @@ def _take_variance(db: Session, p: dict):
             "counted": line.counted,
             "variance": variance,
             "value": round(variance * (line.unit_cost or 0), 2),
-            "counted_by": users.get(line.counted_by_id, "-"),
+            "counted_by": users.get(line.counted_by_id) or "not recorded",
             "note": line.note or "",
         })
     out.sort(key=lambda r: r["value"])
@@ -5553,12 +5612,12 @@ def _script_changes(db: Session, p: dict):
         {
             "date": c.changed_at.isoformat(sep=" ", timespec="minutes"),
             "rx_number": script.rx_number or ("#" + str(script.id)),
-            "patient": people.get(script.patient_id, "-"),
+            "patient": people.get(script.patient_id) or "no patient on the script",
             "field": (c.field or "").replace("_", " "),
             "old_value": (c.old_value or "(blank)")[:80],
             "new_value": (c.new_value or "(blank)")[:80],
             "reason": c.reason or "",
-            "changed_by": users.get(c.changed_by_id, "-"),
+            "changed_by": users.get(c.changed_by_id) or "not recorded",
         }
         for c, script in rows_q
     ]

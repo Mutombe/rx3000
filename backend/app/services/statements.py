@@ -215,7 +215,9 @@ def balance_sheet(db: Session, *, upto: date, year_start: date, hide_zero: bool 
     result = income_statement(db, start=year_start, upto=upto)
     profit = result["net_profit"]
     sections["equity"]["accounts"].append({
-        "code": "—", "name": f"Profit for the period to {upto.isoformat()}",
+        # Worked out from the period rather than read off an account,
+        # so there is no code to print and "computed" is the fact.
+        "code": "computed", "name": f"Profit for the period to {upto.isoformat()}",
         "amount": profit, "subledger": "", "computed": True,
     })
     sections["equity"]["total"] = round(sections["equity"]["total"] + profit, 2)

@@ -220,7 +220,7 @@ def balance_sheet(db: Session, *, asof: date | None = None) -> dict:
 
     profit = income_statement(db)["profit"]
     totals["equity"] = round(totals["equity"] + profit, 2)
-    sections["equity"].append({"code": "—", "name": "Profit for the period",
+    sections["equity"].append({"code": "computed", "name": "Profit for the period",
                                "amount": profit})
 
     difference = round(totals["asset"] - (totals["liability"] + totals["equity"]), 2)
