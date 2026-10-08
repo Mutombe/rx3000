@@ -58,7 +58,7 @@ import PatientHistoryModal from "../components/PatientHistoryModal";
 import PatientCardModal from "../components/PatientCardModal";
 import type { FocusEvent as ReactFocusEvent, KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent } from "react";
-import { printLabels, printReceipt, printTypedLabels, refusedSummary, splitPrintable } from "../print";
+import { linesForTheRoll, printLabels, printReceipt, printTypedLabels, refusedSummary, splitPrintable } from "../print";
 import PrintMenu, { type PrintAction } from "../components/PrintMenu";
 import FreetypeLabel from "../components/FreetypeLabel";
 import * as roll from "../shellPrinter";
@@ -2160,7 +2160,13 @@ export default function Dispense() {
       when: () => items.length > 0,
       because: "there is nothing on the script to hold",
       run: () => setHolding(true) },
-    { id: "dispense.freetype", title: "Freetype label", group: "Capture",
+    // "Freetype" is the old system's word for it and means nothing to anybody
+    // who has not used that system. The button says "Type a label", the dialog
+    // is headed "Type a label", and this said something else -- so the one
+    // place a person goes to find out what a thing is called disagreed with
+    // the thing. The id keeps `freetype` searchable, because the palette
+    // matches on it and a Propharm hand will type that word.
+    { id: "dispense.freetype", title: "Type a label", group: "Capture",
       keys: "F11", run: () => setTyping(true) },
     { id: "dispense.mix", title: "Mix a preparation", group: "Capture",
       run: () => setMixing(true) },
@@ -2379,19 +2385,10 @@ export default function Dispense() {
    *  there is not, because the pharmacies that have no label printer are
    *  exactly the ones most likely to want this. */
   async function printTyped(lines: string[], copies: number) {
-    /** The last line with anything on it. `findLastIndex` is ES2023 and this
-     *  build targets lower; raising the target to tidy one line would change
-     *  what ships to every browser. */
-    const lastWritten = (rows: string[]) => {
-      for (let i = rows.length - 1; i >= 0; i -= 1) {
-        if (rows[i].trim() !== "") return i;
-      }
-      return -1;
-    };
-    const rows: Line[] = lines
-      // Trailing blanks are the empty bottom of the form, not part of the
-      // label; blanks in the middle are spacing somebody asked for.
-      .slice(0, lastWritten(lines) + 1)
+    // Trimmed by the one function that decides what a typed label is, so the
+    // sticker previewed in the dialog and the sticker that comes off the roll
+    // are built from the same array.
+    const rows: Line[] = linesForTheRoll(lines)
       .map((text, i) => ({ text, bold: i === 0 }));
     if (!rows.length) return;
     rows[rows.length - 1] = { ...rows[rows.length - 1], feed: 3 };

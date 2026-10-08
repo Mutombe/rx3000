@@ -21,11 +21,23 @@ import { Buildings, FloppyDisk, MagnifyingGlass, Printer, Trash, X }
   from "@phosphor-icons/react";
 
 import { api, errorText } from "../api";
+import { linesForTheRoll, typedLabelPreviewDoc } from "../print";
 import BusyButton from "./BusyButton";
 import { useToast } from "./Toast";
 
 /** What fits on the roll these print on. */
 const LINES = 16;
+
+/** How many of the sixteen are offered before anything is typed.
+ *
+ *  Sixteen were, and ten of them were empty. A dialog that opens as a wall of
+ *  identical blank boxes says nothing about what goes in them, scrolled on a
+ *  1366x768 screen, and pushed Print below the fold. The boxes grow as they
+ *  are filled; the count of what is left is said in words instead. */
+const SHOWN_AT_FIRST = 6;
+/** Empty lines kept below the last written one, so there is always somewhere
+ *  to type next without pressing anything to get it. */
+const SPARE = 2;
 
 interface Kept {
   id: number;
@@ -161,6 +173,14 @@ export default function FreetypeLabel(
 
   const used = lines.filter((l) => l.trim()).length;
 
+  /** What the printer will be handed, built by the function that builds it
+   *  for the printer. The preview is the print, not a drawing of it. */
+  const sticker = linesForTheRoll(lines);
+  /** How many boxes to draw: every line of the sticker, a couple spare to type
+   *  into, and never fewer than the handful the dialog opens with. */
+  const rows = Math.min(LINES, Math.max(SHOWN_AT_FIRST, sticker.length + SPARE));
+  const left = LINES - sticker.length;
+
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true"
          aria-labelledby="ft-title" onClick={onClose}>
@@ -205,18 +225,26 @@ export default function FreetypeLabel(
             </div>
           </div>
 
-          {/* THE LABEL ITSELF. Sixteen lines, numbered, because a pharmacist
-              composing one is counting down the sticker as they go. */}
+          {/* THE LABEL ITSELF. Numbered lines, because a pharmacist composing
+              one is counting down the sticker as they go — but only as many as
+              are being used, plus somewhere to type next. */}
           <div className="ft-lines">
             <div className="field">
               <label htmlFor="ft-desc">Called</label>
               <input id="ft-desc" ref={first} value={description}
                      onChange={(e) => setDescription(e.target.value)}
                      placeholder="How to find it again, e.g. ASPIRIN TABS" />
+              {/* SAID, BECAUSE IT IS THE FIRST FIELD AND IT IS THE ONE THING
+                  HERE THAT DOES NOT PRINT. Typed into without this, it is read
+                  as the label's heading, and the sticker comes out with
+                  nothing on top of it. */}
+              <small className="ft-why">
+                Only for finding it again in the list. It is not printed.
+              </small>
             </div>
 
-            {lines.map((line, i) => (
-              <div className="ft-line" key={i}>
+            {lines.slice(0, rows).map((line, i) => (
+              <div className={`ft-line${i === 0 ? " is-first" : ""}`} key={i}>
                 <span className="ft-no">{i + 1}</span>
                 <input value={line}
                        aria-label={`Line ${i + 1}`}
@@ -236,34 +264,76 @@ export default function FreetypeLabel(
                        }} />
               </div>
             ))}
+            {/* WHAT IS LEFT, in words rather than in ten empty boxes.
+                "More" only once there is something to be more than: on an
+                empty label it said "16 more lines will fit", which implies
+                somebody has already used some. */}
+            <p className="ft-room">
+              {left === 0
+                ? "The sticker is full. Nothing else will fit on it."
+                : sticker.length === 0
+                  ? `The sticker holds ${left} lines.`
+                  : `${left} more line${left === 1 ? "" : "s"} will fit.`}
+            </p>
+          </div>
+
+          {/* WHAT COMES OFF THE ROLL, at the size it comes off at.
+              The dialog without this is sixteen boxes and a Print button, and
+              the one question somebody typing a label has — what will the
+              sticker look like — had no answer on the screen at all.
+
+              An iframe carrying the print stylesheet, so this is the document
+              the printer is handed rather than a drawing of it. */}
+          <div className="ft-sticker">
+            <h5>What will print</h5>
+            {sticker.length === 0 ? (
+              <p className="muted ft-blank">
+                Nothing typed yet. Whatever goes in the lines beside this shows
+                here as it will come off the roll, with the first line bold.
+              </p>
+            ) : (
+              <iframe title="What will print" className="ft-frame"
+                      srcDoc={typedLabelPreviewDoc(sticker)} />
+            )}
+            <small className="muted">
+              Shown at 58 × 42 mm, the usual dispensing roll. A wider roll fits
+              the same words with room to spare.
+            </small>
           </div>
         </div>
 
-        <div className="ft-foot">
-          <button type="button" className="btn secondary" onClick={addCompany}>
-            <Buildings size={14} /> Add the pharmacy's details
+        {/* EVERY BUTTON IN ONE ROW.
+            The two tools had a band of their own above the actions, with its
+            own rule and its own margins: about seventy pixels of dialog spent
+            on separating buttons from buttons. On a full sixteen line label
+            that band was part of what pushed the dialog past the bottom of a
+            1366x768 counter screen. */}
+        <div className="modal-actions">
+          <div className="ft-tools">
+            <button type="button" className="btn secondary" onClick={addCompany}>
+              <Buildings size={14} /> Add the pharmacy's details
+            </button>
+            <button type="button" className="btn secondary"
+                    disabled={description.trim().length < 2 || used === 0}
+                    title={description.trim().length < 2
+                      ? "Give it a name first, so it can be found again"
+                      : "Keep it for next time"}
+                    onClick={keep}>
+              <FloppyDisk size={14} /> Keep for next time
+            </button>
+          </div>
+          <button type="button" className="btn ghost" onClick={onClose}>
+            <X size={14} weight="bold" /> Never mind
           </button>
-          <button type="button" className="btn secondary"
-                  disabled={description.trim().length < 2 || used === 0}
-                  title={description.trim().length < 2
-                    ? "Give it a name first, so it can be found again"
-                    : "Keep it for next time"}
-                  onClick={keep}>
-            <FloppyDisk size={14} /> Keep for next time
-          </button>
-          <span className="spacer" />
+          {/* HOW MANY, BESIDE PRINT. It sat at the far end of the row above,
+              which is the one place on the dialog somebody about to press
+              Print is not looking. */}
           <label className="ft-copies">
             Copies
             <input type="number" min="1" max="99" value={copies}
                    aria-label="How many labels to print"
                    onChange={(e) => setCopies(e.target.value)} />
           </label>
-        </div>
-
-        <div className="modal-actions">
-          <button type="button" className="btn ghost" onClick={onClose}>
-            <X size={14} weight="bold" /> Never mind
-          </button>
           <BusyButton className="btn primary" busyLabel="Printing…"
                       disabled={printing || used === 0}
                       onClick={print}>

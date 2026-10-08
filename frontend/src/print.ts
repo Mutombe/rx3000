@@ -664,6 +664,48 @@ export function printLabels(labels: Label[], copies = 1): { printed: number; ref
   return { printed: sheet.length, refused };
 }
 
+/** The typed label's own rules, on top of the dispensing label's stylesheet.
+ *
+ *  One copy, used by the printer and by the preview on screen. The sticker in
+ *  this file and the sticker in `styles.css` drifted apart once already, and
+ *  the note on LABEL_CSS above records what that cost: somebody signed a label
+ *  off on screen and the roll disagreed. There is nothing to drift here. */
+const TYPED_CSS = `
+  .tl { display: flex; flex-direction: column; justify-content: flex-start; }
+  .tl-line { font-size: 9pt; line-height: 1.25; white-space: pre-wrap; }
+  .tl-line:first-child { font-weight: 700; }
+  .tl-gap { line-height: .7; }
+`;
+
+/** The lines the printer is actually handed.
+ *
+ *  Trailing blanks are the empty bottom of the form, not part of the label;
+ *  blanks in the middle are spacing somebody asked for and stay. Written once
+ *  and shared, so the sticker previewed on screen is built from exactly the
+ *  array the printer gets: a preview assembled separately from the print is
+ *  how the old label preview came to disagree with the roll.
+ */
+export function linesForTheRoll(lines: string[]): string[] {
+  let last = -1;
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    if ((lines[i] ?? "").trim() !== "") { last = i; break; }
+  }
+  return lines.slice(0, last + 1).map((l) => l.trimEnd());
+}
+
+/** One typed sticker, as markup. */
+function typedLabelHtml(lines: string[]): string {
+  const body = lines
+    .map((line) => (line.trim()
+      // A BLANK LINE IS SPACING SOMEBODY ASKED FOR, and has to take up height
+      // rather than collapse: a label laid out with a gap before the address
+      // reads wrong without it.
+      ? `<div class="tl-line">${esc(line)}</div>`
+      : `<div class="tl-line tl-gap">&nbsp;</div>`))
+    .join("");
+  return `<div class="label tl">${body}</div>`;
+}
+
 /** A label somebody typed, printed through the browser.
  *
  *  The roll agent is the better path and takes it first; this is for the
@@ -675,23 +717,36 @@ export function printLabels(labels: Label[], copies = 1): { printed: number; ref
  *  as a sheet of A4 with eight words on it.
  */
 export function printTypedLabels(lines: string[], copies = 1): void {
-  const body = lines
-    .map((line) => (line.trim()
-      // A BLANK LINE IS SPACING SOMEBODY ASKED FOR, and has to take up height
-      // rather than collapse: a label laid out with a gap before the address
-      // reads wrong without it.
-      ? `<div class="tl-line">${esc(line)}</div>`
-      : `<div class="tl-line tl-gap">&nbsp;</div>`))
-    .join("");
-  const one = `<div class="label tl">${body}</div>`;
-  const sheet = Array.from({ length: Math.max(1, copies) }, () => one).join("");
+  const sheet = Array.from({ length: Math.max(1, copies) },
+                           () => typedLabelHtml(lines)).join("");
   // A space for the title, for the reason given on printLabels above: Chrome
   // prints the document title into the page header, and on a 42mm sticker that
   // header is a third of the label.
-  printHtml(" ", LABEL_CSS + `
-    .tl { display: flex; flex-direction: column; justify-content: flex-start; }
-    .tl-line { font-size: 9pt; line-height: 1.25; white-space: pre-wrap; }
-    .tl-line:first-child { font-weight: 700; }
-    .tl-gap { line-height: .7; }
-  `, sheet);
+  printHtml(" ", LABEL_CSS + TYPED_CSS, sheet);
+}
+
+/** The typed sticker as a document, for the preview beside the typing.
+ *
+ *  THE WHOLE REASON THE DIALOG MAKES SENSE. Sixteen numbered boxes are a form;
+ *  they say nothing about what comes off the roll, which is the only question
+ *  somebody typing a label has. This is the same markup and the same
+ *  stylesheet the printer is handed, in an iframe so the print rules — which
+ *  set things on `body` — cannot leak into the application.
+ *
+ *  `width` is the roll in millimetres. The printed page is `size: auto` and
+ *  takes whatever the printer says it has, so the preview has to be told; 58mm
+ *  by 42mm is the common dispensing roll and the one the sticker was laid out
+ *  against.
+ */
+export function typedLabelPreviewDoc(lines: string[],
+                                     mm = { w: 58, h: 42 }): string {
+  return `<!doctype html><html><head><meta charset="utf-8">`
+    + `<style>${LABEL_CSS}${TYPED_CSS}`
+    // The sticker is its own object on screen, with an edge, rather than the
+    // whole page: the point of looking is to see where the words stop.
+    + `.label { width: ${mm.w}mm; height: ${mm.h}mm; margin: 0 auto;`
+    + ` page-break-after: auto; box-shadow: 0 0 0 1px rgba(0,0,0,0.3);`
+    + ` background: #fff; }`
+    + `body { background: transparent; padding: 0; }`
+    + `</style></head><body>${typedLabelHtml(lines)}</body></html>`;
 }

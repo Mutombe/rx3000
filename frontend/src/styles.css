@@ -16464,10 +16464,19 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 /* A LABEL TYPED OUT, WITH NOTHING DISPENSED BEHIND IT.
    The kept list on the left and always visible: the list is the reason this is
    better than a typewriter, so it does not go behind a tab. */
-.ft-modal { max-width: 56rem; }
+/* A SIXTEEN LINE LABEL HAS TO FIT, not nearly fit.
+   The general dialog stops at 90vh, which on a 1366x768 counter screen is 691
+   pixels, and a full label wanted more. This one is a fixed set of fields with
+   a known worst case rather than an arbitrarily long list, so it is allowed
+   the rest of the screen. Measured at every height the guard checks. */
+.ft-modal { max-width: 64rem; max-height: calc(100vh - 2.5rem); }
+/* Three columns: what has been kept, what is being typed, and what will come
+   off the roll. The sticker is the third because it is the answer, and it is
+   sized in millimetres rather than in a fraction of the dialog — the point of
+   looking at it is to judge whether the words fit on a real one. */
 .ft-body {
-  display: grid; grid-template-columns: 16rem 1fr; gap: var(--s4);
-  margin-top: var(--s3);
+  display: grid; grid-template-columns: 14rem minmax(0, 1fr) 62mm;
+  gap: var(--s4); margin-top: var(--s3);
 }
 .ft-kept { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
 .ft-find {
@@ -16476,9 +16485,12 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
   padding: 0 var(--s2);
 }
 .ft-find input { flex: 1; border: 0; outline: 0; background: transparent; }
+/* Capped to what the column beside it is, so a long kept list is the one
+   thing on this dialog that scrolls, inside itself, rather than making the
+   whole dialog scroll. */
 .ft-list {
-  display: flex; flex-direction: column; gap: 2px;
-  max-height: 26rem; overflow-y: auto; overflow-x: clip;
+  display: flex; flex-direction: column; gap: 2px; min-height: 0;
+  max-height: 24rem; overflow-y: auto; overflow-x: clip;
 }
 .ft-item { display: flex; align-items: stretch; gap: 2px; }
 .ft-item > button:first-child {
@@ -16503,32 +16515,77 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 .ft-forget:hover { color: var(--danger); background: var(--danger-soft); }
 .ft-none { font-size: var(--t-sm); padding: var(--s2); margin: 0; }
 
+/* The sticker as it will print. */
+.ft-sticker { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
+.ft-sticker h5 {
+  margin: 0; font-size: var(--t-xs); text-transform: uppercase;
+  letter-spacing: .05em; color: var(--ink-soft);
+}
+.ft-frame {
+  width: 100%; height: 46mm; border: 0; display: block; background: transparent;
+}
+.ft-blank {
+  margin: 0; padding: var(--s3); font-size: var(--t-sm);
+  border: 1px dashed var(--line-strong); border-radius: var(--r-sm);
+  min-height: 42mm;
+}
+/* What the name field is for, under the name field. */
+.ft-why { color: var(--ink-soft); font-size: var(--t-xs); }
+/* How much sticker is left, instead of ten empty boxes showing it. */
+.ft-room { margin: 3px 0 0 2.1rem; font-size: var(--t-xs); color: var(--ink-faint); }
+
 /* Sixteen numbered lines, because somebody composing a label is counting down
    the sticker as they type. */
-.ft-lines { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+/* A 1 pixel gap between rows. The dialog cannot simply be made taller: the
+   backdrop pads 20 pixels all round, so `calc(100vh - 2.5rem)` is already the
+   whole of the room there is. With all sixteen lines typed it was over by
+   four pixels, and fifteen rows of gap is where the four came from. */
+.ft-lines { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .ft-line { display: flex; align-items: center; gap: var(--s2); }
 .ft-no {
   width: 1.6rem; text-align: right; flex-shrink: 0;
   font-size: var(--t-xs); color: var(--ink-faint);
   font-variant-numeric: tabular-nums;
 }
+/* 26 pixels rather than 28, and a 2 pixel gap rather than 3. Sixteen of them
+   is the tallest this dialog ever gets, and five pixels a row is eighty
+   pixels of screen at the only size that matters. */
 .ft-line input {
-  flex: 1; min-width: 0; height: 28px;
+  flex: 1; min-width: 0; height: 26px;
   font-family: var(--font-mono, monospace); font-size: var(--t-sm);
 }
-/* The first line prints bold, so it looks bold here. */
-.ft-line:first-child input { font-weight: 700; }
-.ft-foot {
-  display: flex; align-items: center; gap: var(--s2);
-  margin-top: var(--s3); padding-top: var(--s3);
-  border-top: 1px solid var(--line-soft);
-}
+/* The first line prints bold, so it looks bold here.
+   Marked by the component rather than found by a selector. It was
+   `.ft-line:first-child`, which never matched: the first child of `.ft-lines`
+   is the Called field, so no `.ft-line` was ever the first of anything and
+   line one was drawn at 400 while it printed at 700. `:first-of-type` is the
+   same trap one step along, because it counts by tag and the Called field is
+   a `div` too. */
+.ft-line.is-first input { font-weight: 700; }
+/* The two tools, at the left of the actions row. `margin-right: auto` is the
+   same device `.modal-note` uses to read left while the actions stay right. */
+.ft-tools { display: flex; align-items: center; gap: var(--s2); margin-right: auto; }
 .ft-copies {
   display: flex; align-items: center; gap: var(--s2);
   font-size: var(--t-sm); color: var(--ink-soft);
 }
 .ft-copies input { width: 4.5rem; }
 
+/* A SHORT SCREEN, WHICH IS A REAL ONE. Driven at 1280x720 with all sixteen
+   lines typed, the dialog was over by 34 pixels. Three pixels a row is
+   forty-eight, which is where they come from: a row of monospace at --t-sm
+   still reads at 23 pixels, and the alternative is either a dialog that
+   scrolls or an explanation taken off the screen. */
+@media (max-height: 760px) {
+  .ft-line input { height: 23px; }
+}
+
+/* On a narrower screen the sticker drops under the typing rather than being
+   squeezed: a preview at the wrong size answers the wrong question. */
+@media (max-width: 70rem) {
+  .ft-body { grid-template-columns: 14rem minmax(0, 1fr); }
+  .ft-sticker { grid-column: 1 / -1; }
+}
 @media (max-width: 52rem) {
   .ft-body { grid-template-columns: 1fr; }
   .ft-list { max-height: 12rem; }
