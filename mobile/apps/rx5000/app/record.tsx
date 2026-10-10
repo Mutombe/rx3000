@@ -12,7 +12,7 @@
 import React from "react";
 import { View } from "react-native";
 
-import { patient, type Mine } from "@rx5000/api";
+import { patient, type Fill, type Mine } from "@rx5000/api";
 import {
   Avatar,
   Body,
@@ -24,6 +24,7 @@ import {
   Page,
   Section,
   Small,
+  Stars,
   Trouble,
   space,
   useColours,
@@ -48,6 +49,39 @@ function when(value?: string | null): string {
     month: "short",
     year: "numeric",
   });
+}
+
+/**
+ * The four facts that follow a dispensing, as one line somebody can read.
+ *
+ * IN THE SERVER'S WORDS, NOT THIS SCREEN'S. `how` and `paid` arrive already
+ * worded: "Over the counter", "Collected later", "Delivered", "Cash",
+ * "Medical aid", "Not yet paid". The vocabulary lives in
+ * backend/app/services/supply_facts.py, which is also what the staff screens
+ * and the printed documents read, so a patient and a pharmacist describing
+ * the same handover use the same phrase. Re-wording it here would be a second
+ * vocabulary to disagree with the first.
+ *
+ * WHAT IS LEFT OUT RATHER THAN FILLED IN. A fact the system does not have
+ * about this line is dropped from the sentence; it is never a dash and never
+ * "unknown". An older dispensing from before these were recorded says the date
+ * and nothing else, which is the truth about it.
+ *
+ * `signed` IS ONLY EVER WORTH SAYING WHEN TRUE. The server sets it for a
+ * delivery that somebody signed for, which is the delivery that can be
+ * defended if it is ever disputed. "Not signed for" on a patient's own
+ * history would read as an accusation about their own parcel, and the person
+ * who needs that gap is the pharmacy, on the waybill, where it is shown.
+ */
+function said(h: Fill): string {
+  return [
+    when(h.on),
+    h.how,
+    h.paid,
+    h.signed ? "Signed for" : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 export default function RecordScreen() {
@@ -191,7 +225,13 @@ export default function RecordScreen() {
                 {r.history.slice(0, 8).map((h, i) => (
                   <View key={`${h.product}-${i}`} style={{ gap: 2 }}>
                     <Body>{`${h.product}  ${h.quantity}`}</Body>
-                    <Small>{[when(h.on), h.how].filter(Boolean).join(" · ")}</Small>
+                    <Small>{said(h)}</Small>
+                    {/* The rating they left, where they left one. Reported
+                        rather than asked for: the asking happens once, on
+                        home, about the whole handover. */}
+                    {h.rating > 0 ? (
+                      <Stars value={h.rating} size={13} />
+                    ) : null}
                   </View>
                 ))}
               </Card>

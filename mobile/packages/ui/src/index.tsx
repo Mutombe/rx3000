@@ -497,11 +497,32 @@ export function Middle({ children }: { children: React.ReactNode }) {
 export function Stars({
   value,
   onPick,
+  size = 28,
 }: {
   value: number;
-  onPick: (n: number) => void;
+  /** Omitted where a rating is being REPORTED rather than asked for. */
+  onPick?: (n: number) => void;
+  size?: number;
 }) {
   const c = useColours();
+
+  /* ASKED FOR AND REPORTED ARE THE SAME FIVE STARS AND NOT THE SAME CONTROL.
+     A rating already left, shown on a line of history, must not be five tap
+     targets 44 points tall: it would be the biggest thing on the row, it
+     would invite a tap that does nothing, and a screen reader would offer
+     five buttons where there is nothing to press. So without `onPick` this
+     renders as text and announces itself as the one fact it is. */
+  if (!onPick) {
+    return (
+      <Text
+        accessibilityLabel={`Rated ${value} out of 5`}
+        style={{ fontSize: size, color: c.brand, letterSpacing: 1 }}
+      >
+        {"★".repeat(value) + "☆".repeat(Math.max(0, 5 - value))}
+      </Text>
+    );
+  }
+
   return (
     <View style={{ flexDirection: "row", gap: space.snug }}>
       {[1, 2, 3, 4, 5].map((n) => (
@@ -509,6 +530,8 @@ export function Stars({
           key={n}
           onPress={() => onPick(n)}
           hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={`${n} out of 5`}
           style={{
             minWidth: TAP,
             minHeight: TAP,
@@ -520,7 +543,7 @@ export function Stars({
               person is asked for here and navy stars read as a form. It is
               decoration by the palette's own rule: nothing is wrong because a
               star is red. */}
-          <Text style={{ fontSize: 28, color: n <= value ? c.brand : c.rule }}>
+          <Text style={{ fontSize: size, color: n <= value ? c.brand : c.rule }}>
             {"★"}
           </Text>
         </Pressable>
