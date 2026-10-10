@@ -942,7 +942,39 @@ def dispense(
         item_policy = schedule_policy.policy_for(product.schedule)
         dispensing = Dispensing(
             prescription_item_id=item.id,
-            quantity=item.quantity,
+            # WHAT WENT OVER THE COUNTER, NOT WHAT THE SCRIPT ASKED FOR.
+            #
+            # This was `item.quantity`, so a short supply recorded the full
+            # prescribed amount as having been handed over. Four of ten
+            # dispensed wrote a dispensing of ten, and everything that reads
+            # this column reads it as "how much went out":
+            #
+            #   - the controlled register, which is the legal record of how
+            #     much of a dangerous drug left the premises, and which was
+            #     therefore overstating it while the stock ledger beside it
+            #     said four;
+            #   - services/movement.py and the stock reports, which sum it as
+            #     units moved and so disagreed with the batch consumption in
+            #     the same transaction;
+            #   - services/worklist.py, which decides a line is finished when
+            #     the sum reaches the prescribed quantity, and so dropped a
+            #     line with six still owing off the dispensary's queue;
+            #   - services/script_scan.py and services/scripts.py, which both
+            #     report `outstanding` as prescribed minus this, and so said
+            #     nothing was outstanding;
+            #   - the label, the patient's own record and the app, all of
+            #     which told the patient ten when they were holding four.
+            #
+            # Nothing is lost by recording the true figure: what was
+            # prescribed is on the line itself and every one of those readers
+            # already has it. What was NOT recoverable was the opposite — how
+            # much actually left the shelf, which only the stock movement knew.
+            #
+            # The money is unaffected and deliberately so. The patient is
+            # billed for the whole quantity on the sale line above, and the
+            # balance becomes a to-follow; that is a decision about the debt,
+            # not about the medicine.
+            quantity=supplied,
             dispensed_by_id=user.id,
             is_repeat=is_repeat,
             sale_id=sale.id,
