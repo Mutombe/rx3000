@@ -3445,16 +3445,27 @@ input:disabled, select:disabled, textarea:disabled {
   top: calc(var(--topbar-h) / 2);
   transform: translateY(-50%);
   right: -12px;                 /* straddling the sidebar's right border */
-  /* Above the top bar, which is 30.
+  /* Above everything that shares this corner, and below the modal backdrop.
      The control deliberately hangs over the sidebar's right edge, and moving it
      up to the seam put that overhanging half directly underneath the sticky top
      bar, so the button rendered as a half-disc, sliced down the middle. It is
      not a clipping problem: `.sidebar` sets no z-index, so it creates no
-     stacking context and this button competes with the top bar directly. It has
-     to win, because it is the thing sitting on top of the seam.
-     41 rather than 40, so it also clears the rail's drag handle, which shares
-     this corner. */
-  z-index: 41;
+     stacking context and this button competes with whatever is painted over
+     that corner. It has to win, because it is the thing sitting on top of the
+     seam.
+
+     It was 41: above the top bar at 30, and above the rail's drag handle at 40,
+     which were the only two things here at the time. The demo countdown was
+     added later at 45 and nobody came back to this, so on the demonstration
+     tenancy the same half-disc returned — and worse than before, because a bar
+     painted over a button also takes its clicks. Half of the handle that opens
+     and closes the navigation was not pressable, on the one tenancy real
+     prospects are looking at.
+
+     46, so it clears the countdown as well, and stays under the modal backdrop
+     at 50: a handle floating over a dialogue would be the same fault pointing
+     the other way. Anything new that wants this corner has to be below this. */
+  z-index: 46;
   display: inline-flex; align-items: center; justify-content: center;
   width: 24px; height: 24px; padding: 0;
   border: 1px solid var(--line-strong); border-radius: var(--r-pill);
