@@ -31,10 +31,9 @@ import type { ExpoConfig } from "expo/config";
  */
 const config: ExpoConfig = {
   name: "RX5000",
-  // Matches the EAS project this builds under, which eas requires. The
-  // patient app IS RX5000 as far as anybody outside the pharmacy is
-  // concerned, so it takes the plain slug; the staff app gets its own
-  // project and its own, because two apps are two listings.
+  // Matches the EAS project this builds under, which eas requires. The app
+  // IS RX5000 as far as anybody outside the pharmacy is concerned, so it
+  // takes the plain slug.
   slug: "rx5000",
   scheme: "rx5000",
   version: "1.0.1",
@@ -42,6 +41,14 @@ const config: ExpoConfig = {
   orientation: "portrait",
   userInterfaceStyle: "automatic",
   android: {
+    // STILL `.patient`, AND IT STAYS THAT WAY. This was the patient app's id
+    // before the two apps became one, and an Android package name is the
+    // app's identity rather than a label: changing it does not rename this
+    // app, it declares a different one. Every handset with it installed would
+    // keep the old app, an over-the-air update would never reach them, and
+    // the EAS project and store listing are keyed on it too. So it is a name
+    // that no longer describes what it names, and that is the cheaper of the
+    // two problems by a long way.
     package: "zw.co.rx5000.patient",
     adaptiveIcon: {
       foregroundImage: "./assets/adaptive-icon.png",
