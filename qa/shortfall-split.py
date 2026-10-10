@@ -90,10 +90,24 @@ def main() -> int:
                     total=estimate["total"])
         db.add(sale)
         db.flush()
+        # PRICED PER UNIT, BECAUSE THAT IS HOW A DISPENSING PRICES IT.
+        #
+        # This built its lines off `product.unit_price`, which is what a PACK
+        # sells for despite its name, while `claims_engine.estimate` prices per
+        # unit through `product.per_unit()`. So the two halves of the comparison
+        # below described two different baskets: the sale's lines came to pack
+        # money, the adjudication clamped the approval at `sale.total` and
+        # approved the lot, and the estimate applied the scheme's rule to the
+        # real figure. The check then reported the two a penny apart and blamed
+        # the money, when the only disagreement was in this fixture.
+        #
+        # `prescriptions_router.dispense` writes `unit_price=item.billed_per_unit()`
+        # and `line_total = per_unit * quantity`. Built the same way here.
         for product, qty in basket:
+            each = product.per_unit()
             db.add(SaleItem(sale_id=sale.id, product_id=product.id,
-                            quantity=qty, unit_price=product.unit_price,
-                            line_total=round((product.unit_price or 0.0) * qty, 2)))
+                            quantity=qty, unit_price=each,
+                            line_total=round(each * qty, 2)))
         db.flush()
         db.refresh(sale)
         claim = claims_engine.submit_claim(db, sale, member)
