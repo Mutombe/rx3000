@@ -3,13 +3,6 @@
     {
       "assets": [
         {
-          "contentType": "font/ttf",
-          "fileExtension": ".ttf",
-          "hash": "j1c4TqpOzbcZykkRR9U1BftI3MRFNMYTVTFsJAlmD-8",
-          "key": "2d743919d3b5a055bfd99f0ce0f1469f",
-          "url": "https://github.com/Mutombe/rx3000/releases/download/ota-android/2d743919d3b5a055bfd99f0ce0f1469f.ttf"
-        },
-        {
           "contentType": "image/png",
           "fileExtension": ".png",
           "hash": "mtuMXvypMuK3MrKT2oE70uMZUiYwVrzp4lF_7A8LanY",
@@ -234,15 +227,15 @@
           "url": "https://github.com/Mutombe/rx3000/releases/download/ota-android/b5f20e80cdbd42f9b59820f6c5c2a812.png"
         }
       ],
-      "createdAt": "2026-10-05T13:59:10.917Z",
+      "createdAt": "2026-10-10T06:30:26.928Z",
       "extra": {},
-      "id": "7013b575-10ff-4a52-845d-328bc49aed23",
+      "id": "f3dd802e-2b65-4d69-adbd-757c6583fb3f",
       "launchAsset": {
         "contentType": "application/javascript",
         "fileExtension": ".hbc",
-        "hash": "I5gzA_uDRstiNlTrPcTac974cQNgAynUUSKN_-8esDM",
-        "key": "680f60b9d71e787b08a44a6e14dd784a",
-        "url": "https://github.com/Mutombe/rx3000/releases/download/ota-android/680f60b9d71e787b08a44a6e14dd784a.hbc"
+        "hash": "vGzL0lroTMha-E3Z5BKBUCzgkNX6IQBOqdFnUcZPpBs",
+        "key": "78922ce5f8b2d6b3842211789cce4907",
+        "url": "https://github.com/Mutombe/rx3000/releases/download/ota-android/78922ce5f8b2d6b3842211789cce4907.hbc"
       },
       "metadata": {},
       "platform": "android",
