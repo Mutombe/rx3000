@@ -112,13 +112,20 @@ def _schedule_source(mixture: Mixture, schedule: int) -> str:
 
 
 def prepare(db: Session, mixture: Mixture, user_id: int, batches: float = 1.0,
-            reference: str = "") -> dict:
+            reference: str = "", branch_id: int | None = None) -> dict:
     """Make the preparation up: draw the ingredients and record the result.
 
     Ingredients leave stock through the ordinary FEFO path, so a compound never
     quietly bypasses batch tracking or expiry rules.
+
+    `branch_id` for the reason `cost` gives above it. Without it this asked the
+    group total whether the preparation could be made, and then drew the
+    ingredients through a FEFO walk that only sees this branch — so the two
+    halves of one act were answering about two different shelves. The screen
+    that merely COSTS a mixture was passing a branch already; the one that
+    makes it up was not, which is the wrong way round.
     """
-    summary = cost(db, mixture, batches)
+    summary = cost(db, mixture, batches, branch_id=branch_id)
     if not summary["can_prepare"]:
         raise CompoundingError(
             f"Not enough stock to make up {mixture.name}: short of "

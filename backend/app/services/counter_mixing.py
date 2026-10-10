@@ -52,11 +52,22 @@ def _department(db: Session, pharmacy_id: int | None) -> StockCategory:
     return made
 
 
-def quote(db: Session, *, ingredients: list[dict], fee: float = 0.0) -> dict:
+def quote(db: Session, *, ingredients: list[dict], fee: float = 0.0,
+          branch_id: int | None = None) -> dict:
     """What it would cost, what schedule it would be, and whether stock allows it.
 
     Asked while the dispenser is still typing, so nothing is written and the
     mixture it is costed against never reaches the database.
+
+    `branch_id` IS THE BENCH THE DISPENSER IS STANDING AT, and leaving it out
+    is not harmless. `compounding.cost` falls back to `quantity_on_hand`, the
+    group total, which counts another shop's shelf and stock that is out of
+    date. The note at the top of `compounding.cost` describes both halves of
+    what that costs: a dispenser told every ingredient is in, who starts the
+    preparation and is then refused halfway through by the FEFO walk with a
+    patient waiting; and, in this database, the opposite — a product with
+    nothing in the group column and three thousand in-date units on this
+    branch's shelf, reported as short of stock that is in the room.
     """
     if not ingredients:
         raise MixingError("A preparation needs at least one ingredient.")
@@ -76,7 +87,7 @@ def quote(db: Session, *, ingredients: list[dict], fee: float = 0.0) -> dict:
     # costing walks to are attached by hand.
     for ing, line in zip(draft.ingredients, ingredients):
         ing.product = db.get(Product, int(line["product_id"]))
-    return compounding.cost(db, draft, 1.0)
+    return compounding.cost(db, draft, 1.0, branch_id=branch_id)
 
 
 def make(db: Session, *, name: str, ingredients: list[dict], user_id: int,
@@ -95,7 +106,7 @@ def make(db: Session, *, name: str, ingredients: list[dict], user_id: int,
         raise MixingError("Give the preparation a name the patient will read.")
     if makes < 1:
         raise MixingError("Say how many it makes.")
-    summary = quote(db, ingredients=ingredients, fee=fee)
+    summary = quote(db, ingredients=ingredients, fee=fee, branch_id=branch_id)
     if not summary["can_prepare"]:
         raise MixingError("Not enough stock to make it up: short of "
                           + ", ".join(summary["short_of"]))

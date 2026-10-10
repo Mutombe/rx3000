@@ -14,13 +14,20 @@ router = APIRouter(prefix="/api/compounding", tags=["compounding"],
 # ---------- made up at the counter, while the patient waits ----------
 @router.post("/at-the-counter/quote")
 def quote_counter_mix(body: dict = Body(...), db: Session = Depends(get_db),
-                      _: User = Depends(get_current_user)):
-    """What it would cost and what schedule it would be — writing nothing."""
+                      user: User = Depends(get_current_user)):
+    """What it would cost and what schedule it would be — writing nothing.
+
+    The user is named rather than discarded because the answer depends on who
+    is asking: "can I make this up" is a question about the shelf in the room,
+    and which room that is comes from them.
+    """
+    from ..services import branches as branch_svc
     from ..services import counter_mixing
 
     try:
         return counter_mixing.quote(db, ingredients=body.get("ingredients") or [],
-                                    fee=float(body.get("fee") or 0))
+                                    fee=float(body.get("fee") or 0),
+                                    branch_id=branch_svc.branch_of(db, user.id))
     except counter_mixing.MixingError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -176,7 +183,10 @@ def prepare_mixture(mixture_id: int, batches: float = 1.0, reference: str = "",
     if batches <= 0:
         raise HTTPException(status_code=400, detail="Batches must be positive")
     try:
-        return compounding.prepare(db, mixture, user.id, batches, reference)
+        from ..services import branches as branch_svc
+        return compounding.prepare(
+            db, mixture, user.id, batches, reference,
+            branch_id=branch_svc.branch_of(db, user.id))
     except compounding.CompoundingError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
