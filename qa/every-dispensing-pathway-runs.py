@@ -1445,6 +1445,66 @@ def export_carries_the_facts() -> list[str]:
     return bad
 
 
+@pathway("after", "every filter on the history narrows to exactly what it names")
+def filters_narrow() -> list[str]:
+    """The three facts are filters rather than columns somebody counts by eye.
+
+    That is the whole argument for storing them as columns: "how much of what
+    we do is delivery" is the question, and a column you have to count down
+    does not answer it. The screen offers all three, so each one is asked here
+    for what it names and checked against what came back.
+
+    A filter that silently matches nothing is the failure to look for. It
+    reads as "we never deliver" rather than as a broken screen, and the stored
+    spelling is where it goes wrong: `will_call` and `mobile_money` are this
+    system's own words, and a screen that sends back the sentence it printed
+    matches nothing at all.
+    """
+    bad = []
+    for value in ("counter", "will_call", "delivery"):
+        code, body = call(f"/api/dispensing/history?days=0&per_page=200&supply={value}")
+        if code != 200:
+            bad.append(f"the history refuses supply={value}: {said(body)}")
+            continue
+        stray = {r.get("supply_type") for r in rows_of(body)} - {value}
+        if stray:
+            bad.append(f"supply={value} also returned {sorted(stray)}")
+    for value in ("cash", "card", "mobile_money", "medical_aid", "account",
+                  "split", "unpaid"):
+        code, body = call(f"/api/dispensing/history?days=0&per_page=200&payment={value}")
+        if code != 200:
+            bad.append(f"the history refuses payment={value}: {said(body)}")
+            continue
+        stray = {r.get("payment_type") for r in rows_of(body)} - {value}
+        if stray:
+            bad.append(f"payment={value} also returned {sorted(stray)}")
+    code, body = call("/api/dispensing/history?days=0&per_page=200&rated=unhappy")
+    if code != 200:
+        bad.append(f"the history refuses rated=unhappy: {said(body)}")
+    else:
+        wrong = [r.get("rating") for r in rows_of(body)
+                 if not 1 <= int(r.get("rating") or 0) <= 3]
+        if wrong:
+            bad.append(f"rated=unhappy returned ratings of {wrong[:3]}; it is "
+                       f"three of five or worse, the ones worth a telephone call")
+
+    # And the one that matters most, because it is the one a dispensary asks
+    # every morning: a bag dispensed and not collected has to be findable by
+    # asking for bags dispensed and not collected.
+    rx = script()
+    code, sale = dispense(rx)
+    if code != 200:
+        return bad + [f"dispensing: {said(sale)}"]
+    for param, why in (("supply=will_call", "on the will-call shelf"),
+                       ("payment=unpaid", "not yet paid for")):
+        code, body = call(f"/api/dispensing/history?days=1&per_page=400&{param}")
+        if code == 200 and not any(r.get("rx_number") == rx["rx_number"]
+                                   for r in rows_of(body)):
+            bad.append(f"a script dispensed a moment ago is {why} and asking "
+                       f"the history for exactly that does not find it")
+    return bad
+
+
 @pathway("after", "a dispensing nobody has rated does not claim a rating")
 def review_starts_empty() -> list[str]:
     rx = script(quantity=3)
