@@ -1,5 +1,16 @@
 {
+  /**
+   * The workspace's own typecheck, which must never EMIT.
+   *
+   * `tsc` writes JavaScript beside its sources unless told otherwise, and in
+   * this repository that is not untidiness, it is a broken app: Expo reads
+   * `app.config.js` IN PREFERENCE to `app.config.ts`, so one typecheck left a
+   * compiled copy of the config shadowing the real one, and every later build
+   * read the stale copy. `noEmit` is load bearing. Do not remove it, and do
+   * not run `tsc --build` against this file, which ignores it.
+   */
   "compilerOptions": {
+    "noEmit": true,
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "esModuleInterop": true,
@@ -9,13 +20,15 @@
     "target": "esnext",
     "lib": ["esnext", "dom"],
     "jsx": "react-jsx",
-    "baseUrl": ".",
     "paths": {
-      "@rx5000/ui": ["packages/ui/src/index.ts"],
-      "@rx5000/ui/*": ["packages/ui/src/*"],
-      "@rx5000/api": ["packages/api/src/index.ts"],
-      "@rx5000/api/*": ["packages/api/src/*"]
+      // index.tsx, not index.ts. Pointed at a file that does not exist, this
+      // crashed the compiler outright rather than reporting a missing module.
+      "@rx5000/ui": ["./packages/ui/src/index.tsx"],
+      "@rx5000/ui/*": ["./packages/ui/src/*"],
+      "@rx5000/api": ["./packages/api/src/index.ts"],
+      "@rx5000/api/*": ["./packages/api/src/*"]
     }
   },
+  "include": ["./packages/*/src/**/*", "packages/*/vendor/**/*"],
   "exclude": ["node_modules"]
 }
