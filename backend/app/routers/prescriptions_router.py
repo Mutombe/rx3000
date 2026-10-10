@@ -40,7 +40,7 @@ from ..models import (
 from ..services import (branches, claims_engine, counselling, fefo, holds,
                         messages, paging,
                         permissions, proppharm,
-                        sig, to_follows)
+                        sig, supply_facts, to_follows)
 
 router = APIRouter(prefix="/api", tags=["prescriptions"])
 
@@ -808,6 +808,9 @@ def dispense(
     db.flush()
 
     subtotal = vat_total = 0.0
+    #: The rows written below, so what is true of them can be worked out once
+    #: at the end rather than per line. See the settle call after the claim.
+    made: list[Dispensing] = []
     for position, item in enumerate(items, start=1):
         product = item.product
         # A line retired since the script was written. The picker would not
@@ -996,6 +999,7 @@ def dispense(
             scan_verified=item.id in scanned,
         )
         db.add(dispensing)
+        made.append(dispensing)
 
         if is_repeat:
             item.repeats_used += 1
@@ -1057,6 +1061,34 @@ def dispense(
                     "Could not be adjudicated when dispensed; held at the counter.")
             except Exception:                          # noqa: BLE001
                 pass
+
+    # WHAT IS TRUE OF IT THE MOMENT IT EXISTS.
+    #
+    # `supply_facts.settle` was called wherever a dispensing's story moved on —
+    # paid at the till, collected off the shelf, dispatched on a round, rated
+    # by the patient — and never at the moment the story starts. So a script
+    # dispensed and bagged carried no supply and no payment at all until
+    # something else happened to it.
+    #
+    # Which is the wrong way round, because this is the one state the system
+    # can work out with certainty: dispensed, not collected and not driven
+    # anywhere is the will-call shelf, by definition, and the sale behind it is
+    # pending, which is "not yet paid". `supply_of` and `payment_of` both say
+    # so already. Nothing asked them.
+    #
+    # What that cost: the dispensing history's own filters read these columns,
+    # so "what is sitting on the shelf" and "what has not been paid for" could
+    # not see a single script until it had already stopped being either. The
+    # export said "Not recorded" for a fact the system held, and the patient's
+    # app left the line blank. Every older row looks right only because a
+    # backfill filled it in; three rows on this database were blank, and all
+    # three were dispensed today.
+    #
+    # Inside the transaction and before the commit, so it is one write rather
+    # than a second round trip, and a dispensing that fails later leaves
+    # nothing behind.
+    for row in made:
+        supply_facts.settle(db, row)
 
     db.commit()
     db.refresh(sale)
