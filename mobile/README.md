@@ -111,6 +111,7 @@ The guards in `qa/` that cover this app, each runnable on its own:
 | `a-filled-control-can-be-read.py` | white text on a pale blue button |
 | `a-phone-build-carries-no-emulator-code.py` | emulator only code reaching a handset |
 | `a-compiled-copy-never-shadows-its-source.py` | a `.js` sitting on a `.tsx`, and whatever emitted it |
+| `the-app-does-not-pay-for-icons-it-never-draws.py` | 944 KB of icon font creeping back into the download |
 | `one-box-is-one-scan.mjs` | one tin counted four times |
 
 ## Building

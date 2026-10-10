@@ -24,4 +24,28 @@ config.resolver.nodeModulesPaths = [
   path.resolve(projectRoot, "node_modules"),
   path.resolve(workspaceRoot, "node_modules"),
 ];
+// 944 KB of Google's Material Symbols font, for an icon set no screen in this
+// app draws. It arrives because expo-router requires expo-symbols, which
+// imports the font, and the only caller is the native tab bar converter. This
+// app has no tab bar. Metro does not shake trees, so a reachable require that
+// never runs still brings its assets.
+//
+// Redirected rather than blocked, so the failure is an undefined import at the
+// point of use and not a module resolution error somewhere unrelated. Only the
+// FONT is redirected: expo-symbols itself is autolinked native code and is
+// left exactly as it was. See metro/the-icon-font-no-screen-uses.js for the
+// measurements and for what would make this wrong.
+const UNUSED_FONT = "@expo-google-fonts/material-symbols";
+const STUB = path.resolve(projectRoot, "metro/the-icon-font-no-screen-uses.js");
+
+const upstream = config.resolver.resolveRequest;
+config.resolver.resolveRequest = (context, moduleName, platform) => {
+  if (moduleName === UNUSED_FONT || moduleName.startsWith(UNUSED_FONT + "/")) {
+    return { type: "sourceFile", filePath: STUB };
+  }
+  // Expo sets its own resolveRequest and it must keep running. Calling
+  // context.resolveRequest directly here would skip it.
+  return (upstream ?? context.resolveRequest)(context, moduleName, platform);
+};
+
 module.exports = config;
