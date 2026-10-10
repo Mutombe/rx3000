@@ -632,6 +632,21 @@ export default function Layout({ children }: { children: ReactNode }) {
   }
 
   return (
+    /* THE BAR SPANS BOTH COLUMNS, so the two header bands still read as one.
+       It used to be the first thing inside `.content`, which pushed only that
+       side down: the sidebar's brand row stayed at the top of the screen while
+       the top bar beside it began a bar's height lower, and the one horizontal
+       line the eye follows across the whole application had a step in it. The
+       collapse handle, which is centred on that line, then sat level with the
+       countdown instead of with the seam.
+
+       Above the shell it pushes both columns down together. It keeps its own
+       sticky top because below 861px the page scrolls normally and the clock
+       must not go with it; above that the frame is the viewport and nothing
+       scrolls past it anyway. Renders nothing at all for an ordinary account,
+       in which case the frame is just the shell. */
+    <div className="frame">
+    <DemoBar user={user} />
     <div className={`shell${collapsed ? " is-collapsed" : ""}${rail.dragging ? " is-resizing" : ""}`}>
       {/* Behind an open drawer on a phone. Tapping it closes the drawer, which
           is what everybody tries first and what nothing previously answered. */}
@@ -743,10 +758,6 @@ export default function Layout({ children }: { children: ReactNode }) {
             Rather than at the foot of a rail that collapses to icons. It also
             takes sign-out out of the navigation, where it sat one careless click
             below the last menu item. */}
-        {/* Above the top bar, so the clock cannot be scrolled out of sight.
-            Renders nothing at all for an ordinary account. */}
-        <DemoBar user={user} />
-
         <header className="topbar">
           {/* The way into the navigation on a phone.
               It used to be a tab riding on the edge of the drawer itself, so
@@ -963,6 +974,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       {/* The key map reads the live registry, so it shows the shortcuts of the
           screen somebody is actually on plus the ones that work everywhere. */}
       <KeyMap keys={mapped} open={keymap} onClose={() => setKeymap(false)} />
+    </div>
     </div>
   );
 }

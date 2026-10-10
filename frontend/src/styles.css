@@ -472,6 +472,15 @@ a:hover { opacity: 0.75; }
 
 
 /* ---------- shell ---------- */
+/* The application frame: anything that spans the full width above the two
+   columns, then the columns. Today that is the demonstration countdown and
+   nothing else, and with no countdown the frame is a column of one thing.
+
+   It exists so a full width bar pushes the sidebar and the content down
+   together. Put inside `.content`, as the countdown was, it pushes one side
+   only, and the brand block and the top bar stop being the single horizontal
+   band the rest of the layout is measured from. */
+.frame { display: flex; flex-direction: column; min-height: 100vh; }
 .shell { display: flex; min-height: 100vh; }
 .sidebar {
   width: 232px; flex-shrink: 0;
@@ -3695,7 +3704,14 @@ html, body { max-width: 100%; overflow-x: hidden; }
      `:has(.shell)` makes the lock follow the thing that needs it. */
   html:has(.shell), body:has(.shell) { height: 100%; overflow: hidden; }
 
-  .shell { height: 100vh; min-height: 0; overflow: hidden; }
+  /* The viewport is the frame, and the shell is what is left of it under any
+     full width bar. These were all `100vh` on the shell and its panes, which
+     is the same thing only while nothing sits above them: with the countdown
+     there, 100vh each put a bar's height of the application below the bottom
+     of the screen, where `overflow: hidden` quietly cut it off. Measured by
+     filling the frame instead, so the arithmetic is the browser's. */
+  .frame { height: 100vh; min-height: 0; overflow: hidden; }
+  .shell { flex: 1; height: auto; min-height: 0; overflow: hidden; }
 
   /* min-height: 0 lets a flex child shrink below its content and actually
      scroll. Without it the child stays content-sized and the overflow escapes
@@ -3704,11 +3720,11 @@ html, body { max-width: 100%; overflow-x: hidden; }
      straddles the sidebar's right border. The sidebar itself must not scroll —
      its nav does, so the constraint that was wanted is a fixed height, not a
      clip. `visible` lets the handle sit proud while .nav still scrolls itself. */
-  .shell > .sidebar { height: 100vh; min-height: 0; overflow: visible; }
+  .shell > .sidebar { height: auto; min-height: 0; overflow: visible; }
   .nav { overscroll-behavior: contain; }
 
   .main {
-    height: 100vh;
+    height: auto;
     min-height: 0;
     overflow-y: auto; overflow-x: clip;
     overscroll-behavior: contain;
