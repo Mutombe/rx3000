@@ -204,7 +204,7 @@ export default function Scanner() {
             bottom: "26%",
             borderRadius: radius.card,
             borderWidth: 2,
-            borderColor: pairing ? c.brand : "#ffffff",
+            borderColor: pairing ? c.brand : c.onLens,
             opacity: 0.85,
           }}
         />
@@ -224,7 +224,7 @@ export default function Scanner() {
             label="Light"
           >
             <Flashlight size={22} weight={torch ? "fill" : "regular"}
-                        color="#ffffff" />
+                        color={c.onLens} />
           </Tool>
           {pairing ? (
             <Tool
@@ -236,11 +236,11 @@ export default function Scanner() {
               }}
               label="Unpair"
             >
-              <LinkBreak size={22} color="#ffffff" />
+              <LinkBreak size={22} color={c.onLens} />
             </Tool>
           ) : (
             <Tool onPress={() => setTyping((was) => !was)} label="Type the code">
-              <KeyboardIcon size={22} color="#ffffff" />
+              <KeyboardIcon size={22} color={c.onLens} />
             </Tool>
           )}
         </View>

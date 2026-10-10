@@ -83,6 +83,16 @@ const ink = {
   brand: "#ed3d30",
   /** State, and a different red on purpose. See the note above. */
   stop: "#9e3226",
+  /** What is drawn ON THE CAMERA FEED, which is not a themed surface.
+   *  The viewfinder is whatever the lens is pointing at, so it is dark at a
+   *  counter and bright outdoors and it has no idea which scheme the handset
+   *  is in. White therefore does NOT vary here, and that is the point of
+   *  naming it: the four whites in scanner.tsx read as literals somebody had
+   *  forgotten to tokenise, and a later pass at dark mode would have "fixed"
+   *  them into grey on a dark picture. It is the same in both schemes
+   *  deliberately. See qa/a-filled-control-can-be-read.py.
+   */
+  onLens: "#ffffff",
   go: "#1f6b4f",
 } as const;
 
@@ -118,6 +128,9 @@ const night = {
   // a mark.
   brand: "#ed3d30",
   stop: "#ef9a8a",
+  // The same white, for the same reason: a camera feed is not a surface this
+  // palette controls. See the light scheme's note.
+  onLens: "#ffffff",
   go: "#6fc39d",
 } as const;
 
