@@ -1761,9 +1761,30 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
      PIN row, sign in 526, demo 403. Anything under 534 clips the reset panel;
      much over it and the demo panel is mostly air. Checked by qa/login-fit.mjs,
      which fails on a single pixel of overflow at any screen height, so this
-     number cannot drift away from the content without the check saying so. */
+     number cannot drift away from the content without the check saying so.
+
+     A MINIMUM RATHER THAN A HEIGHT, because the three panels are not the only
+     things that can be in here. A notice can be too.
+
+     It was `height`, and the measurement above counted the panels alone. Come
+     back from an expired demo and the card also carries "Your demo has ended",
+     three lines of it, with nowhere to put them: `.login-body` is centred in
+     whatever room is left, so the overflow went out of BOTH ends at once. The
+     notice rode up over the tagline and clipped its descenders, and the offer
+     at the foot was squeezed until its second line printed through its own
+     border and under the footer links, nineteen pixels of one sitting on the
+     other.
+
+     None of that showed as overflow. The card's own `scrollHeight` equalled
+     its `clientHeight` throughout, because nothing overflowed the CARD: its
+     children overlapped each other inside it. That is why the check passed.
+
+     As a minimum, every panel still comes out at exactly 540 and still ends on
+     the same line, because every one of them is shorter than that. The card
+     only grows when something genuinely does not fit, which is the one case
+     where a taller card is better than a broken one. */
   --login-h: 540px;
-  height: var(--login-h);
+  min-height: var(--login-h);
   display: flex; flex-direction: column;
   box-shadow: var(--shadow);
 }
@@ -1874,7 +1895,21 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
 .login-body {
   flex: 1; min-height: 0;
   display: flex; flex-direction: column; justify-content: center;
+  /* A floor of space before the footer, which `margin-top: auto` cannot hold.
+     Auto gives the footer every spare pixel and nothing when there are none,
+     so on a panel that exactly fills the card the footer's rule came to rest
+     against the bottom border of the offer above it: two lines a pixel apart
+     reading as one thick one. The space has to sit on this side of the pair. */
+  padding-bottom: var(--s4);
 }
+/* And nothing inside it is squashed to make room.
+   A flex child shrinks before it overflows, and these have borders and tinted
+   backgrounds, so shrinking does not hide anything: it draws the box smaller
+   than the words in it and the words come out through the bottom edge. That is
+   what put "No password, nothing switched off" through the offer's own border
+   and under the footer. With the card now sizing to its content there should
+   be nothing to shrink, and this says so rather than relying on it. */
+.login-body > * { flex: none; }
 /* Pushed to the foot of the card, so all three panels end level.
    Qualified with .login-foot on purpose: that rule sets its own margin-top
    further down the file, and at equal specificity the later one wins. */
@@ -6887,7 +6922,11 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
   font-size: var(--t-xs); line-height: 1.5;
 }
 .login-note {
-  margin-bottom: var(--s5); padding: var(--s3) var(--s4);
+  /* Room above it as well as below. It had only a bottom margin, so it sat
+     hard against the tagline it follows: twelve pixels, which is the tag's own
+     margin and none of the notice's. The two read as one wedged block rather
+     than as a line of text and then a thing that happened. */
+  margin: var(--s4) 0 var(--s5); padding: var(--s3) var(--s4);
   border: 1px solid var(--warn-line); border-left: 2px solid var(--warn);
   border-radius: var(--r-sm); background: var(--warn-soft);
   color: var(--ink); font-size: var(--t-sm); line-height: 1.5;
@@ -6934,8 +6973,11 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
    sign-in form above it. */
 .login-alts { margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--line-soft); }
 .alt-card {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
-  width: 100%; height: auto; padding: 8px 12px; margin: 0;
+  /* Two lines that are a heading and its explanation, not a paragraph. At one
+     pixel apart they touched, which is what made the foot of the card look
+     packed even before the notice pushed the footer up into it. */
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+  width: 100%; height: auto; padding: 10px 12px; margin: 0;
   text-align: left; cursor: pointer;
   /* A tinted panel rather than the sunk surface. On dark the sunk step is
      *below* the card, so an offer painted in it receded into the page; a tint
