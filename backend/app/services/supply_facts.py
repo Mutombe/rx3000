@@ -91,15 +91,45 @@ def supply_of(db: Session, d: Dispensing) -> str:
 def payment_of(db: Session, d: Dispensing) -> str:
     """How the sale behind this was settled, in the sale's own words.
 
-    Read from `sale_tenders` rather than asked for, because the money was
-    already recorded properly at the till and a second answer is a second
-    thing to be wrong.
+    Read from `sale_tenders` first, because a sale settled with more than one
+    payment is only described properly there and a second answer typed
+    somewhere else is a second thing to be wrong.
+
+    WHY A TENDER IS NOT ALWAYS THERE, which cost this function its accuracy
+
+    This said that a settled sale with no tender row was an account sale: the
+    money went to the patient's ledger rather than into a drawer. That is one
+    reason for a sale to have no tender. It is not the common one.
+
+    The till writes tender rows when it has more than one payment to record —
+    a split, a part payment, change given, money handed in off a round. The
+    ordinary case, one patient paying one way in full, goes through
+    `_settle_payment`'s single-tender branch, which stamps `payment_method`
+    and `amount_tendered` on the sale and writes no tender at all. That is a
+    deliberate shape and not a bug: nothing asks a fully settled single
+    payment to be broken down again.
+
+    So every ordinary cash sale at the counter was being reported as "On
+    account" — on the patient's own history in the app, on the dispensing
+    history a pharmacist answers a query from, and in the reports and the
+    exports that group by it. Eighteen sales in the development database said
+    `cash` on the sale and `account` on the dispensing behind it, which is how
+    this was found: the two records of one payment disagreeing.
+
+    The sale's own `payment_method` is therefore the fallback, and an account
+    sale is identified by what actually makes it one — `transferred_at`, set
+    by the transfer that moves an unpaid sale onto the customer's ledger.
     """
     if not d.sale_id:
         return ""
     sale = db.get(Sale, d.sale_id)
     if sale is None:
         return ""
+    # Moved onto the customer's ledger. Checked before "unpaid", because a
+    # transferred sale keeps its pending status: the pharmacy is owed the
+    # money on an account rather than still expecting it at the counter.
+    if getattr(sale, "transferred_at", None):
+        return "account"
     if sale.status in ("pending", "part_paid"):
         return "unpaid"
 
@@ -108,13 +138,14 @@ def payment_of(db: Session, d: Dispensing) -> str:
                .filter(SaleTender.sale_id == sale.id,
                        SaleTender.is_change.is_(False)).all()
                if t.method}
-    if not methods:
-        # Settled with no tender against it is an account sale: the money
-        # moved to the patient's ledger rather than into a drawer.
-        return "account"
     if len(methods) > 1:
         return "split"
-    return methods.pop()
+    if methods:
+        return methods.pop()
+    # One payment, in full, through the single-tender path. The sale is the
+    # only record of it, and it is a true one.
+    stamped = (sale.payment_method or "").strip().lower()
+    return stamped if stamped in PAYMENT_SAID else ""
 
 
 def settle(db: Session, d: Dispensing) -> bool:

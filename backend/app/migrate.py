@@ -1692,6 +1692,17 @@ def _how_it_was_supplied(conn, existing_tables: set) -> int:
 
     # How it was paid, from the sale's own tenders.
     if "sale_tenders" in existing_tables and "sales" in existing_tables:
+        # Moved onto the customer's ledger. First, because such a sale keeps
+        # its pending status and would otherwise be called "not yet paid":
+        # the pharmacy is owed the money on an account rather than still
+        # expecting it at the counter. Same order as
+        # services/supply_facts.payment_of, so the backfill and the live code
+        # cannot give one row two different answers.
+        conn.execute(text(
+            "UPDATE dispensings SET payment_type = 'account' "
+            "WHERE (payment_type IS NULL OR payment_type = '') "
+            "AND sale_id IN (SELECT id FROM sales "
+            "                WHERE transferred_at IS NOT NULL)"))
         conn.execute(text(
             "UPDATE dispensings SET payment_type = 'unpaid' "
             "WHERE (payment_type IS NULL OR payment_type = '') "
@@ -1713,12 +1724,64 @@ def _how_it_was_supplied(conn, existing_tables: set) -> int:
             "AND sale_id IS NOT NULL AND ("
             "  SELECT COUNT(DISTINCT t.method) FROM sale_tenders t "
             "  WHERE t.sale_id = dispensings.sale_id AND NOT t.is_change) > 1"))
-        # Settled with no tender against it: the money went to the patient's
-        # ledger rather than into a drawer.
+        # Settled with no tender against it at all.
+        #
+        # THIS SAID 'account', AND THAT WAS WRONG FOR MOST OF THEM.
+        #
+        # The reasoning was that money with no tender behind it went to the
+        # patient's ledger rather than into a drawer. One sale in a hundred is
+        # like that. The ordinary case — one patient paying one way, in full —
+        # goes through the till's single-tender path, which stamps
+        # `payment_method` on the sale and writes no tender, by design:
+        # nothing asks a settled single payment to be broken down again.
+        #
+        # So this labelled every ordinary cash sale in the shop's history "On
+        # account", on the patient's own app, on the dispensing history a
+        # pharmacist answers a query from, and in the report behind "is
+        # delivery worth doing". Eighteen sales on the development database
+        # said `cash` on the sale and `account` on the dispensing behind it.
+        #
+        # The sale's own method is the record of those, and it is a true one.
         conn.execute(text(
-            "UPDATE dispensings SET payment_type = 'account' "
+            "UPDATE dispensings SET payment_type = ("
+            "  SELECT LOWER(s.payment_method) FROM sales s "
+            "  WHERE s.id = dispensings.sale_id) "
             "WHERE (payment_type IS NULL OR payment_type = '') "
-            "AND sale_id IS NOT NULL"))
+            "AND sale_id IS NOT NULL "
+            "AND ("
+            "  SELECT LOWER(COALESCE(s.payment_method, '')) FROM sales s "
+            "  WHERE s.id = dispensings.sale_id) IN "
+            "  ('cash', 'card', 'mobile_money', 'medical_aid', 'loyalty', "
+            "   'account', 'split')"))
+
+        # And correcting the rows the clause above already wrote.
+        #
+        # Narrow on purpose. Only a row this backfill called 'account', whose
+        # sale has no tender to contradict, which was never transferred to a
+        # ledger, and whose sale names a different method. Anything else is
+        # left exactly as it is: a row somebody has since corrected by hand,
+        # or a genuine account sale, must not be rewritten by a repair.
+        #
+        # Safe to re-run, and safe in principle, because `payment_type` is a
+        # cache of a fact the sale holds. Re-deriving a cache from its source
+        # is what supply_facts.settle does every time a sale is settled.
+        corrected = conn.execute(text(
+            "UPDATE dispensings SET payment_type = ("
+            "  SELECT LOWER(s.payment_method) FROM sales s "
+            "  WHERE s.id = dispensings.sale_id) "
+            "WHERE payment_type = 'account' "
+            "AND sale_id IS NOT NULL "
+            "AND NOT EXISTS ("
+            "  SELECT 1 FROM sale_tenders t "
+            "  WHERE t.sale_id = dispensings.sale_id AND NOT t.is_change) "
+            "AND sale_id IN ("
+            "  SELECT id FROM sales WHERE transferred_at IS NULL "
+            "  AND LOWER(COALESCE(payment_method, '')) IN "
+            "  ('cash', 'card', 'mobile_money', 'medical_aid', 'loyalty', "
+            "   'split'))")).rowcount or 0
+        if corrected:
+            log.info("Corrected %d dispensing(s) recorded as paid on account "
+                     "that the sale says were paid another way", corrected)
 
     if filled:
         log.info("Filled in how %d dispensing(s) were supplied", filled)
