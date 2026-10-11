@@ -119,6 +119,8 @@
    * bar would be the one colour rule that contradicts itself. The mark carries
    * the red; the interface carries the navy. */
   --brand: #12306b;
+  --brand-soft: #e9edf5;
+  --brand-line: rgba(18, 48, 107, 0.24);
   --brand-deep: #032153;
   /* Kept as an alias: rules still reference it, and a token that
    * silently resolves to nothing paints an invisible element. */
@@ -876,7 +878,7 @@ a:hover { opacity: 0.75; }
 .cr-caveat {
   display: flex; align-items: flex-start; gap: var(--s2);
   margin: 0 0 var(--s3); padding: var(--s2) var(--s3);
-  border-left: 3px solid var(--warn); border-radius: var(--r-sm);
+  border: 1px solid var(--warn-line); border-radius: var(--r-sm);
   background: var(--warn-soft, var(--surface-sunk));
   font-size: var(--t-base); line-height: 1.5;
 }
@@ -902,8 +904,8 @@ a:hover { opacity: 0.75; }
 }
 .cc-clear > svg { color: var(--ok); flex: 0 0 auto; margin-top: 1px; }
 
-.cc-claim { margin-bottom: var(--s2); border-left: 3px solid var(--warn); }
-.cc-claim.is-stop { border-left-color: var(--danger); }
+.cc-claim { margin-bottom: var(--s2); border-color: var(--warn-line); background: var(--warn-soft); }
+.cc-claim.is-stop { border-color: var(--danger-line); background: var(--danger-soft); }
 .cc-head {
   display: flex; align-items: center; justify-content: space-between;
   gap: var(--s3); flex-wrap: wrap;
@@ -914,11 +916,12 @@ a:hover { opacity: 0.75; }
 
 .cc-list { list-style: none; margin: var(--s3) 0 0; padding: 0; display: grid; gap: var(--s2); }
 .cc-finding {
-  padding-left: var(--s3); border-left: 2px solid var(--line-strong);
+  padding: var(--s2) var(--s3); border: 1px solid var(--line);
+  border-radius: var(--r-sm); background: var(--surface-sunk);
   font-size: var(--t-base); line-height: 1.5;
 }
-.cc-finding.is-stop { border-left-color: var(--danger); }
-.cc-finding.is-warn { border-left-color: var(--warn); }
+.cc-finding.is-stop { border-color: var(--danger-line); background: var(--danger-soft); }
+.cc-finding.is-warn { border-color: var(--warn-line); background: var(--warn-soft); }
 /* The fix reads as the answer to the fault above it rather than as a second
    fault, so it is quieter and tucked under. */
 .cc-finding .muted { margin-top: 1px; }
@@ -957,7 +960,7 @@ a:hover { opacity: 0.75; }
 .ca-finding {
   display: flex; align-items: flex-start; justify-content: space-between;
   gap: var(--s4); margin-bottom: var(--s2);
-  border-left: 3px solid var(--warn);
+  border-color: var(--warn-line); background: var(--warn-soft);
 }
 .ca-finding-said { display: flex; align-items: flex-start; gap: var(--s3); min-width: 0; }
 .ca-finding-said > svg { color: var(--warn); flex: 0 0 auto; margin-top: 1px; }
@@ -981,7 +984,7 @@ a:hover { opacity: 0.75; }
 .cm-line { margin-bottom: var(--s2); }
 /* A match found on a surname and a date, which is the strategy that settles
    the most lines and is the one most likely to have settled the wrong one. */
-.cm-line.is-weak { border-left: 3px solid var(--warn); }
+.cm-line.is-weak { border-color: var(--warn-line); background: var(--warn-soft); }
 .cm-against {
   margin: var(--s2) 0 0; font-size: var(--t-base); line-height: 1.5;
 }
@@ -2997,7 +3000,6 @@ select:disabled { background-color: var(--surface-sunk); opacity: 0.6; }
   display: flex; align-items: flex-start; justify-content: space-between;
   gap: var(--s3);
   border: 1px solid var(--line);
-  border-left: 2px solid var(--line);
   border-radius: var(--r-in-lg-s3);
   padding: var(--s2) var(--s3);
   background: var(--surface-sunk);
@@ -3006,14 +3008,8 @@ select:disabled { background-color: var(--surface-sunk); opacity: 0.6; }
 .msg .msg-body { min-width: 0; }
 .msg .msg-action { flex: 0 0 auto; }
 /* Only the blocking tone raises its voice. */
-.msg.error {
-  border-left-color: var(--danger); border-color: var(--danger-line);
-  background: var(--danger-soft);
-}
-.msg.warn {
-  border-left-color: var(--warn); border-color: var(--warn-line);
-  background: var(--warn-soft);
-}
+.msg.error { border-color: var(--danger-line); background: var(--danger-soft); }
+.msg.warn  { border-color: var(--warn-line);   background: var(--warn-soft); }
 
 /* ---- utility classes the newer pages rely on ------------------------------
  *
@@ -3264,9 +3260,9 @@ tr.row-link:focus-visible { outline: 2px solid var(--accent); outline-offset: -2
  * The ink goes back to the ink everything else uses. The colour stays where
  * colour works, on the mark down the side and on the life bar, which nobody
  * has to read. */
-.toast-ok    { border-left: 2px solid var(--ok);     background: var(--ok-soft); }
-.toast-warn  { border-left: 2px solid var(--warn);   background: var(--warn-soft); }
-.toast-error { border-left: 2px solid var(--danger); background: var(--danger-soft); }
+.toast-ok    { border-color: var(--ok-line);     background: var(--ok-soft); }
+.toast-warn  { border-color: var(--warn-line);   background: var(--warn-soft); }
+.toast-error { border-color: var(--danger-line); background: var(--danger-soft); }
 /* `.toast-life` drains in `currentColor`, which was the status colour while
    the text was. Named again now the text is ink. */
 .toast-ok .toast-life    { background: var(--ok); }
@@ -4069,7 +4065,7 @@ img { -webkit-user-drag: none; user-select: none; }
    continuation of the scan field above it, not a separate thing to read. */
 .scan-catch {
   margin-top: var(--s3); padding: var(--s3);
-  border: 1px solid var(--line-strong); border-left-width: 3px;
+  border: 1px solid var(--line-strong);
   border-radius: var(--r-md); background: var(--surface-sunk);
 }
 .scan-catch-head {
@@ -4462,7 +4458,8 @@ img { -webkit-user-drag: none; user-select: none; }
 .md pre code { background: none; padding: 0; font-size: var(--t-base); }
 .md blockquote {
   margin: 0 0 var(--s3); padding: var(--s2) var(--s3);
-  border-left: 2px solid var(--line-strong); background: var(--surface-sunk);
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--surface-sunk);
   color: var(--ink-mid);
 }
 .md hr { border: 0; border-top: 1px solid var(--line); margin: var(--s4) 0; }
@@ -4694,7 +4691,7 @@ button.wl-stat:disabled:hover {
   height: auto; white-space: normal; text-align: left; align-items: stretch;
   padding: var(--s2) var(--s3); font: inherit; color: var(--ink);
   background: var(--surface-sunk); border: 1px solid var(--line);
-  border-left: 2px solid var(--line-strong); border-radius: var(--r-sm);
+  border-radius: var(--r-sm);
   cursor: pointer;
 }
 .wl-row:hover { background: var(--accent-soft); }
@@ -4738,15 +4735,18 @@ button.wl-stat:disabled:hover {
   background: var(--surface-sunk);
   animation: sk-pulse 1.3s ease-in-out infinite;
 }
-/* Bands. Colour carries the urgency so the eye finds the top of the tray. */
-.wl-band-1 { border-left-color: var(--danger); }
-.wl-band-2 { border-left-color: var(--warn); }
-.wl-band-3 { border-left-color: var(--brand); }
-.wl-band-4 { border-left-color: var(--line-strong); }
-.wl-band-5 { border-left-color: var(--line); }
-.wl-state-overdue { border-left-color: var(--danger); }
-.wl-state-due { border-left-color: var(--warn); }
-.wl-state-on-track { border-left-color: var(--ok); }
+/* Bands. Colour carries the urgency so the eye finds the top of the tray —
+   as the row's own colour, not as a mark down its side. A tint and a border
+   in the same hue is the whole row saying it, which is what every other
+   coloured thing in the product does. */
+.wl-band-1 { border-color: var(--danger-line); background: var(--danger-soft); }
+.wl-band-2 { border-color: var(--warn-line);   background: var(--warn-soft); }
+.wl-band-3 { border-color: var(--brand-line); background: var(--brand-soft); }
+.wl-band-4 { border-color: var(--line-strong); background: var(--surface-sunk); }
+.wl-band-5 { border-color: var(--line);        background: var(--surface-sunk); }
+.wl-state-overdue  { border-color: var(--danger-line); background: var(--danger-soft); }
+.wl-state-due      { border-color: var(--warn-line);   background: var(--warn-soft); }
+.wl-state-on-track { border-color: var(--ok-line);     background: var(--ok-soft); }
 
 /* The dispensary becomes work-plus-worklist above a laptop width, and stacks
    below it — a 300px column on a phone leaves no room for the work itself. */
@@ -5061,7 +5061,7 @@ button.wl-stat:disabled:hover {
 .sig-preview {
   margin: var(--s2) 0 0; padding: var(--s2) var(--s3);
   background: var(--surface-sunk);
-  border-left: 2px solid var(--accent); border-radius: var(--r-sm);
+  border: 1px solid var(--line); border-radius: var(--r-sm);
   font-size: var(--t-base); color: var(--ink);
 }
 .sig-preview-label {
@@ -6389,7 +6389,7 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
    voice: a tinted band, not another line of body text. */
 .lbl-warn {
   margin: 1.4mm 0 0; padding: 1.1mm 1.4mm;
-  background: #f3efe4; border-left: 0.7mm solid #a8873f;
+  background: #f3efe4; border: 0.2mm solid #a8873f;
   border-radius: 0.6mm;
   font-size: 6.9pt; font-weight: 600; line-height: 1.28; color: #4a3c17;
   text-transform: uppercase; letter-spacing: 0.01em;
@@ -6754,10 +6754,11 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
   opacity: 0.65; cursor: default; font-weight: 500;
 }
 .perm-cell.is-moved {
-  /* Changed from what the software ships with. A left edge rather than a
-     different fill, so it stacks with is-on instead of fighting it: a cell can
-     be both granted and non-standard, and both facts have to survive. */
-  border-left-width: 3px; border-left-color: var(--accent);
+  /* Changed from what the software ships with. A rule in the accent all the
+     way round, which stacks with is-on instead of fighting it: is-on changes
+     the fill, this changes the edge, and a cell can be both granted and
+     non-standard with both facts surviving. */
+  border-color: var(--accent);
 }
 
 /* The logo, with its own writing.
@@ -6953,7 +6954,7 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
      margin and none of the notice's. The two read as one wedged block rather
      than as a line of text and then a thing that happened. */
   margin: var(--s4) 0 var(--s5); padding: var(--s3) var(--s4);
-  border: 1px solid var(--warn-line); border-left: 2px solid var(--warn);
+  border: 1px solid var(--warn-line);
   border-radius: var(--r-sm); background: var(--warn-soft);
   color: var(--ink); font-size: var(--t-sm); line-height: 1.5;
 }
@@ -7298,6 +7299,11 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
    * 8.89 for the periwinkle it replaces, and now in the logo's family. */
   --brand-deep: #9ab4e0;
   --indigo: #9ab4e0;
+  /* The navy's tint and rule, on the dark ground. Matched to the weights the
+     other colours use here, which are a wash of the lifted colour rather than
+     the flat paper tints of the light theme. */
+  --brand-soft: rgba(154, 180, 224, 0.13);
+  --brand-line: rgba(154, 180, 224, 0.28);
 
   /* Shadows do almost nothing on a dark ground; the lighter panel is the
      elevation. Kept faint so a card still has a soft edge. */
@@ -7317,12 +7323,12 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
 .ix {
   margin-bottom: var(--s4); padding: var(--s3) var(--s4);
   background: var(--surface-sunk);
-  border: 1px solid var(--line); border-left: 2px solid var(--line-strong);
+  border: 1px solid var(--line);
   border-radius: var(--r-sm);
 }
 .ix-major {
   background: var(--danger-soft);
-  border-color: var(--danger-line); border-left-color: var(--danger);
+  border-color: var(--danger-line);
 }
 .ix-head {
   display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap;
@@ -7467,14 +7473,15 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
 .wc-waiting    { background: var(--info-soft);  color: var(--ink);      border-color: var(--line); }
 .wc-stale      { background: var(--warn-soft);  color: var(--warn);     border-color: var(--warn-line); }
 .wc-abandoned  { background: var(--danger-soft); color: var(--danger);  border-color: var(--danger-line); }
-/* On the summary tiles the same four read as a left edge rather than a fill, so
-   a row of them does not look like four warnings. */
+/* On the summary tiles the hue is the tile's own, in the palest of the three
+   weights the colour comes in: a row of four tints reads as four states, where
+   four fills would read as four warnings. */
 .wl-stat.wc-fresh, .wl-stat.wc-waiting, .wl-stat.wc-stale, .wl-stat.wc-abandoned {
-  background: var(--surface); color: var(--ink); border-left-width: 3px;
+  background: var(--surface); color: var(--ink);
 }
-.wl-stat.wc-waiting   { border-left-color: var(--line-strong); }
-.wl-stat.wc-stale     { border-left-color: var(--warn); }
-.wl-stat.wc-abandoned { border-left-color: var(--danger); }
+.wl-stat.wc-waiting   { border-color: var(--line-strong); background: var(--surface-sunk); }
+.wl-stat.wc-stale     { border-color: var(--warn-line);   background: var(--warn-soft); }
+.wl-stat.wc-abandoned { border-color: var(--danger-line); background: var(--danger-soft); }
 .wl-stat.is-on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 
 /* --- consent, per channel ------------------------------------------------- */
@@ -7487,11 +7494,11 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
 .consent-cell {
   padding: var(--s3);
   background: var(--surface-sunk);
-  border: 1px solid var(--line); border-left: 2px solid var(--line-strong);
+  border: 1px solid var(--line);
   border-radius: var(--r-sm);
   display: flex; flex-direction: column; gap: 2px;
 }
-.consent-cell.is-on { border-left-color: var(--ok); background: var(--ok-soft); }
+.consent-cell.is-on { border-color: var(--ok-line); background: var(--ok-soft); }
 .consent-cell b {
   display: flex; align-items: center; gap: 4px;
   font-size: var(--t-sm); font-weight: 600;
@@ -7522,8 +7529,8 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
 /* The wording they were shown, kept verbatim. Consent to words nobody retained
    is not evidence of anything. */
 .consent-wording {
-  margin-top: 6px; padding-left: var(--s3);
-  border-left: 2px solid var(--line);
+  margin-top: 6px; padding: var(--s2) var(--s3);
+  border-radius: var(--r-sm); background: var(--surface-sunk);
   color: var(--ink-mid); font-size: var(--t-xs); font-style: italic; line-height: 1.5;
 }
 
@@ -7540,7 +7547,7 @@ table.dt.sub th { font-size: var(--t-xs); }
    runs once a month and has to be talked through the first time. */
 .prov-said {
   margin: 0 0 var(--s4); padding: var(--s3) var(--s4);
-  background: var(--tint-weak); border-left: 2px solid var(--line-strong);
+  background: var(--tint-weak); border: 1px solid var(--line);
   border-radius: var(--r-sm);
   color: var(--ink-mid); font-size: var(--t-sm); line-height: 1.55;
   max-width: 78ch;
@@ -8003,14 +8010,14 @@ table.dt.sub th { font-size: var(--t-xs); }
    the leading edge rather than filled: it sits beside a patient's details and
    must be readable at a glance without competing with the medicine. */
 .ins {
-  border: 1px solid var(--line); border-left-width: 3px;
+  border: 1px solid var(--line);
   border-radius: var(--r-md); padding: var(--s3);
   background: var(--surface-sunk); margin: var(--s3) 0;
   font-size: var(--t-sm);
 }
-.ins-ok   { border-left-color: var(--ok); }
-.ins-warn { border-left-color: var(--warn); }
-.ins-muted { border-left-color: var(--line-strong, var(--line)); }
+.ins-ok    { border-color: var(--ok-line);   background: var(--ok-soft); }
+.ins-warn  { border-color: var(--warn-line); background: var(--warn-soft); }
+.ins-muted { border-color: var(--line-strong, var(--line)); }
 .ins-head {
   display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap;
   margin-bottom: var(--s2);
@@ -8520,9 +8527,9 @@ table.dt.sub th { font-size: var(--t-xs); }
 .recon-card .recon-says {
   margin-top: var(--s2); font-size: var(--t-sm); color: var(--ink-soft);
 }
-.recon-card.is-off { border-left: 2px solid var(--danger); }
-.recon-card.is-unrun { border-left: 2px solid var(--warn); }
-.recon-card.is-clean { border-left: 2px solid var(--ok); }
+.recon-card.is-off   { border-color: var(--danger-line); background: var(--danger-soft); }
+.recon-card.is-unrun { border-color: var(--warn-line);   background: var(--warn-soft); }
+.recon-card.is-clean { border-color: var(--ok-line);     background: var(--ok-soft); }
 
 /* ---------- Counselling points, folded ----------
    On a script with four lines this appears four times, so it opens on a press
@@ -8966,7 +8973,7 @@ table.dt.sub th { font-size: var(--t-xs); }
   display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s3) var(--s5);
   padding: var(--s3); margin-bottom: var(--s3);
   background: var(--surface-sunk);
-  border: 1px solid var(--line); border-left: 2px solid var(--accent);
+  border: 1px solid var(--line);
   border-radius: var(--r-md);
 }
 .split-part { display: flex; align-items: baseline; gap: var(--s2); }
@@ -9220,22 +9227,22 @@ table.dt.sub th { font-size: var(--t-xs); }
 .disp-cod {
   margin: var(--s2) 0 0; padding: var(--s3);
   background: var(--surface-sunk);
-  border-left: 2px solid var(--accent); border-radius: var(--r-sm);
+  border: 1px solid var(--line); border-radius: var(--r-sm);
   font-size: var(--t-sm); line-height: 1.5; color: var(--ink-mid);
 }
 .disp-cod b { font-size: var(--t-lg); color: var(--ink); }
 
 /* ---------------------------------------------------- the dispensing sections
-   A stage is marked three ways, in descending loudness: a coloured edge you
-   see without looking, a heading in the hue, and a wash so faint it reads as
-   paper rather than as colour. Nothing else on the card is tinted, because the
-   moment the fields take a colour the warnings stop standing out, and the
-   warnings are the point of the screen.
+   A stage is marked two ways, in descending loudness: a rule in the hue around
+   the whole card, and a wash so faint it reads as paper rather than as colour.
+   Nothing else on the card is tinted, because the moment the fields take a
+   colour the warnings stop standing out, and the warnings are the point of the
+   screen.
 
    Every value is declared. These sit on `.card`, which sets its own surface and
    ink, and a section that inherited would take whichever won. */
 .sec {
-  border-left: 2px solid var(--sec-line, var(--line));
+  border: 1px solid var(--sec-line, var(--line));
   background:
     linear-gradient(var(--sec-soft, transparent), var(--sec-soft, transparent)),
     var(--surface);
@@ -9253,11 +9260,11 @@ table.dt.sub th { font-size: var(--t-xs); }
 .sec-money   { --sec-line: var(--sec-money-line);   --sec-soft: var(--sec-money-soft);   --sec-ink: var(--sec-money); }
 
 /* Delivery is a payment route, so it keeps the money hue and is told apart by
-   its edge: dashed, because the goods have not arrived yet. */
+   its rule: dashed, because the goods have not arrived yet. */
 .sec-delivery {
   --sec-line: var(--sec-money-line); --sec-soft: var(--sec-money-soft);
   --sec-ink: var(--sec-money);
-  border-left-style: dashed;
+  border-style: dashed;
 }
 
 /* ---------------------------------------------------------- the four colours
@@ -10946,7 +10953,7 @@ button.ctx-chip:hover { background: var(--hover); }
   display: grid; grid-template-columns: 20px minmax(0, 1fr) 10.5rem;
   gap: var(--s3); align-items: start;
   padding: var(--s3); border-radius: var(--r-md);
-  border: 1px solid var(--line); border-left: 2px solid var(--line-strong);
+  border: 1px solid var(--line);
   background: var(--surface-sunk);
 }
 /* AN ITEM WITH NO ICON AND NO BUTTON IS ONE COLUMN, NOT THREE.
@@ -10961,10 +10968,10 @@ button.ctx-chip:hover { background: var(--hover); }
 .fin-item:has(> .fin-item-body:only-child) {
   grid-template-columns: minmax(0, 1fr);
 }
-.fin-item.is-stop { border-color: var(--danger); background: var(--danger-soft); }
-.fin-item.is-warn { border-left-color: var(--warn); }
-.fin-item.is-info { border-left-color: var(--ink-soft); }
-.fin-item.is-done { border-left-color: var(--ok); }
+.fin-item.is-stop { border-color: var(--danger-line); background: var(--danger-soft); }
+.fin-item.is-warn { border-color: var(--warn-line);   background: var(--warn-soft); }
+.fin-item.is-info { border-color: var(--line-strong);  background: var(--surface-sunk); }
+.fin-item.is-done { border-color: var(--ok-line);     background: var(--ok-soft); }
 .fin-item-icon { padding-top: 2px; color: var(--ink-soft); line-height: 0; }
 .fin-item.is-stop .fin-item-icon { color: var(--danger); }
 .fin-item.is-warn .fin-item-icon { color: var(--warn); }
@@ -11059,8 +11066,8 @@ button.fin-ack { cursor: pointer; }
 /* The lines behind it. Indented under the total rather than boxed, because it
    is the same list read one level closer, not a separate panel. */
 .fin-breakdown {
-  list-style: none; margin: 2px 0 0; padding: var(--s2) 0 var(--s2) var(--s3);
-  border-left: 2px solid var(--line);
+  list-style: none; margin: 2px 0 0; padding: var(--s2) var(--s3);
+  border-radius: var(--r-sm); background: var(--surface-sunk);
   display: flex; flex-direction: column; gap: 2px;
 }
 .fin-breakdown-row {
@@ -11231,12 +11238,22 @@ button.fin-ack { cursor: pointer; }
 /* A PICKED PATIENT OR PRESCRIBER KEEPS THE COLOUR THE SEARCH HAD.
    The box that replaces the search is the same subject; losing the colour at
    the moment the choice is made is losing it at the moment it is worth
-   remembering. The left edge only, because the box is already bordered and a
-   second full border in a strong colour is a box shouting. */
-.disp-dense .lane-field.is-picked:has(.tone-person)   { border-left: 2px solid var(--e-person); }
-.disp-dense .lane-field.is-picked:has(.tone-medicine) { border-left: 2px solid var(--e-medicine); }
-.disp-dense .lane-field.is-picked:has(.tone-money)    { border-left: 2px solid var(--e-money); }
-.disp-dense .lane-field.is-picked:has(.tone-prescriber) { border-left: 2px solid var(--e-prescriber); }
+   remembering. The box takes the hue itself, in the rule-and-tint weights the
+   colour comes in, rather than wearing a mark down one side. A strong colour
+   all the way round is a box shouting; these two are not strong, which is what
+   they are for. */
+.disp-dense .lane-field.is-picked:has(.tone-person) {
+  border-color: var(--e-person-line); background: var(--e-person-soft);
+}
+.disp-dense .lane-field.is-picked:has(.tone-medicine) {
+  border-color: var(--e-medicine-line); background: var(--e-medicine-soft);
+}
+.disp-dense .lane-field.is-picked:has(.tone-money) {
+  border-color: var(--e-money-line); background: var(--e-money-soft);
+}
+.disp-dense .lane-field.is-picked:has(.tone-prescriber) {
+  border-color: var(--e-prescriber-line); background: var(--e-prescriber-soft);
+}
 
 /* AND THE BASKET, WHICH IS A TABLE OF MEDICINES.
    The first attempt put a medicine edge on every row. Measured, it was 0px
@@ -11464,7 +11481,7 @@ button.fin-ack { cursor: pointer; }
    TIME-CRITICAL badge and the overdue figure on a card, the triangle on a row.
    ======================================================================== */
 .wl .wl-row,
-.wl .wl-row[class*="wl-band-"] { border-left-width: 1px; border-left-color: var(--line); }
+.wl .wl-row[class*="wl-band-"] { border-color: var(--line); background: var(--surface-sunk); }
 .disp-dense .rx-item.is-open > .rx-item-head { box-shadow: none; }
 .disp-dense .rx-item:has(.rx-item-warn.is-major) > .rx-item-head {
   box-shadow: none; background: var(--danger-soft);
@@ -15264,14 +15281,14 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 .sup-findings { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
 .sup-finding {
   padding: var(--s2) var(--s3);
-  border-left: 2px solid var(--line);
-  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
   background: var(--surface-sunk);
   font-size: var(--t-sm); line-height: 1.5; color: var(--ink);
 }
-.sup-finding.is-ok   { border-left-color: var(--ok);     background: var(--ok-soft); }
-.sup-finding.is-warn { border-left-color: var(--warn);   background: var(--warn-soft); }
-.sup-finding.is-bad  { border-left-color: var(--danger); background: var(--danger-soft); }
+.sup-finding.is-ok   { border-color: var(--ok-line);     background: var(--ok-soft); }
+.sup-finding.is-warn { border-color: var(--warn-line);   background: var(--warn-soft); }
+.sup-finding.is-bad  { border-color: var(--danger-line); background: var(--danger-soft); }
 
 /* Whether they answer when asked, which until now was recorded nowhere
    anybody looked. */
@@ -15305,8 +15322,8 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 /* What the supplier themselves wrote, marked as theirs rather than run in
    with our own notes about them. */
 .rfq-who-note {
-  padding-left: var(--s2);
-  border-left: 2px solid var(--line);
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r-sm); background: var(--surface-sunk);
 }
 .rfq-who-acts {
   display: flex; gap: var(--s2); flex-wrap: wrap; margin-top: auto;
@@ -15356,8 +15373,8 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 /* The buyer's own sentence, set apart from our description of it: in six
    weeks it is the only record of why the cheapest did not win. */
 .rfq-approval-reason p {
-  margin: 0; padding-left: var(--s3);
-  border-left: 2px solid var(--line); color: var(--ink);
+  margin: 0; padding: var(--s2) var(--s3);
+  border-radius: var(--r-sm); background: var(--surface-sunk); color: var(--ink);
 }
 .rfq-approval-acts {
   display: flex; gap: var(--s2); justify-content: flex-end; flex-wrap: wrap;
@@ -16124,7 +16141,7 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 .ix-clear.is-unchecked {
   color: var(--warn);
   background: var(--warn-soft);
-  border-left: 3px solid var(--warn);
+  border: 1px solid var(--warn-line);
   border-radius: var(--r-sm);
   padding: var(--s2) var(--s3);
   align-items: flex-start;
@@ -16516,18 +16533,18 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 .mix-note {
   margin: 0; font-size: var(--t-sm); line-height: 1.5;
   padding: 6px var(--s3); border-radius: var(--radius-sm);
-  border-left: 3px solid var(--line);
+  border: 1px solid var(--line); background: var(--surface-sunk);
 }
 /* THREE LEVELS THAT MUST NOT LOOK ALIKE. A dialog that renders a blocking
    fault the same as a note teaches people to read past both. */
 .mix-note.is-blocking {
-  border-left-color: var(--danger); background: var(--danger-soft);
+  border-color: var(--danger-line); background: var(--danger-soft);
   color: var(--danger);
 }
 .mix-note.is-warning {
-  border-left-color: var(--warn); background: var(--warn-soft);
+  border-color: var(--warn-line); background: var(--warn-soft);
 }
-.mix-note.is-information { border-left-color: var(--line); color: var(--ink-soft); }
+.mix-note.is-information { border-color: var(--line); color: var(--ink-soft); }
 .mix-total { margin: 0; font-size: var(--t-sm); }
 .mix-total b { font-variant-numeric: tabular-nums; }
 
@@ -16546,12 +16563,12 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
   margin: 0; font-size: var(--t-sm); line-height: 1.5;
   color: var(--ink-soft);
   padding: 6px var(--s3);
-  border-left: 3px solid var(--line);
+  border: 1px solid var(--line); background: var(--surface-sunk);
   border-radius: var(--radius-sm);
 }
 /* A preparation a dispensary bench cannot make is not a note about it. */
 .mix-implies.is-refused {
-  border-left-color: var(--danger);
+  border-color: var(--danger-line);
   background: var(--danger-soft);
   color: var(--danger);
 }
