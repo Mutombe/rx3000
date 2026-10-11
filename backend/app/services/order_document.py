@@ -140,21 +140,32 @@ FACTS: dict[str, str] = {
 }
 
 
+#: Where a fact's name differs from the attribute holding it.
+#:
+#: `buyer.name` is `Document.buyer` rather than `Document.buyer_name`, and
+#: the branch and the delivery address belong to the order although they
+#: read better under the buyer. Four exceptions, written down rather than
+#: expressed as a condition inside the lookup, where they were a line
+#: nobody could read twice the same way.
+_NAMED: dict[str, str] = {
+    "buyer.name": "buyer",
+    "buyer.branch": "branch",
+    "buyer.deliver_to": "deliver_to",
+    "supplier.name": "supplier",
+}
+
+
 def _of(document: Document, line: Line | None, key: str):
     """One fact, by name. Returns None where the order does not have it."""
+    if key in _NAMED:
+        return getattr(document, _NAMED[key], None)
     where, _, what = key.partition(".")
     if where == "line":
         return getattr(line, what, None) if line is not None else None
     if where == "order":
         return getattr(document, what, None)
-    if where == "buyer":
-        # `buyer.name` is `buyer`; the rest are prefixed on the document.
-        return getattr(document, "buyer" if what == "name" else f"buyer_{what}",
-                       None) if what not in ("branch", "deliver_to") \
-            else getattr(document, what, None)
-    if where == "supplier":
-        return getattr(document, "supplier" if what == "name"
-                       else f"supplier_{what}", None)
+    if where in ("buyer", "supplier"):
+        return getattr(document, f"{where}_{what}", None)
     return None
 
 
