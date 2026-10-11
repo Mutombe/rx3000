@@ -34,19 +34,30 @@ export default function Patients() {
   // The questions a pharmacy walks up to the screen already holding. Each is
   // a whole question, not a field and an operator: a filter nobody can name in
   // a sentence is a filter nobody uses.
+  /* ONE LANE, SO THE WHOLE QUESTION IS IN ONE GLANCE.
+   *
+   * These nine wanted 1,350px and a 1440 laptop gives the row 1,084, so they
+   * wrapped onto a second lane and the list below started 40px further down on
+   * every screen a counter has. A filter that has to be read in two passes is
+   * not nine choices, it is two rows of something.
+   *
+   * The label is the word on the button; the hint is the sentence, and it is
+   * unchanged. "Not Seen in 6 Months" said the whole thing twice, once on the
+   * button and once in the tooltip under it. Each of these keeps the word a
+   * pharmacist would use and leaves the explaining to the hint. */
   const VIEWS: { key: string; label: string; hint: string }[] = [
-    { key: "", label: "Everyone", hint: "Every patient on file" },
+    { key: "", label: "All", hint: "Every patient on file" },
     { key: "aid", label: "Medical Aid", hint: "On a scheme, so their claims are raised here" },
     { key: "private", label: "Private", hint: "No scheme on file, so they pay at the counter" },
-    { key: "recent", label: "Recently Added", hint: "Registered in the last 30 days, newest first" },
-    { key: "lapsed", label: "Not Seen in 6 Months", hint: "Nothing dispensed to them since, which is the only retention signal a pharmacy has" },
+    { key: "recent", label: "Recent", hint: "Registered in the last 30 days, newest first" },
+    { key: "lapsed", label: "Lapsed", hint: "Nothing dispensed to them in six months, which is the only retention signal a pharmacy has" },
     { key: "chronic", label: "Chronic", hint: "A long term condition is recorded against them" },
-    { key: "caregiver", label: "Has a Caregiver", hint: "Somebody else gets the reminder and signs for the delivery" },
+    { key: "caregiver", label: "Caregiver", hint: "Somebody else gets the reminder and signs for the delivery" },
     // WHO CAN USE THE APP. The four digits a patient is given at the counter
     // are the app's front door, so "who still needs one" is a list the shop
     // works through rather than a fact it discovers one patient at a time.
-    { key: "no_app_code", label: "No App Code Yet", hint: "Has a number on file but no four-digit code, so they cannot sign into the app" },
-    { key: "app_ready", label: "Can Use the App", hint: "A number and a code, which is everything the app's sign in asks for" },
+    { key: "no_app_code", label: "No App Code", hint: "Has a number on file but no four-digit code, so they cannot sign into the app" },
+    { key: "app_ready", label: "App Ready", hint: "A number and a code, which is everything the app's sign in asks for" },
   ];
 
   const [view, setView] = useState("");
@@ -198,7 +209,7 @@ export default function Patients() {
                             ? "No patient matches that"
                             : "No patients are on file yet"}>
                   {q.trim() || view
-                    ? "Clear the search, or choose Everyone above, to see the whole list."
+                    ? "Clear the search, or choose All above, to see the whole list."
                     : "Add the first one, or bring an existing list in from the system you are leaving."}
                 </EmptyRow>
               )}
