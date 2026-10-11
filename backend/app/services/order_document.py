@@ -214,10 +214,17 @@ def of_order(db: Session, order: PurchaseOrder) -> Document:
             db.query(SupplierProduct)
             .filter(SupplierProduct.supplier_id == supplier.id,
                     SupplierProduct.product_id.in_(product_ids)).all()}
+    # The medicines in one query, like their codes above. An order of eighty
+    # lines was eighty round trips for something one `IN` answers, and this
+    # runs on every preview, every download and every send.
+    goods: dict[int, Product] = {
+        product.id: product for product in
+        db.query(Product).filter(Product.id.in_(product_ids)).all()
+    } if product_ids else {}
 
     lines: list[Line] = []
     for n, item in enumerate(items, start=1):
-        product = db.get(Product, item.product_id) if item.product_id else None
+        product = goods.get(item.product_id) if item.product_id else None
         pair = theirs.get(item.product_id)
         quantity = int(item.quantity_ordered or 0)
         # Their unit, where their pack is on record and holds more than one of

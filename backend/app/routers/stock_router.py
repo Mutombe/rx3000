@@ -1192,6 +1192,15 @@ def suggest_orders(branch_id: int | None = None, db: Session = Depends(get_db),
     unassigned: list[dict] = []
     miscounted: list[dict] = []
     capped: list[dict] = []
+    # ONE QUERY FOR THE CATALOGUE, NOT ONE PER LINE.
+    #
+    # `demand` has already walked every active product to work out what is
+    # short; fetching each one again inside this loop asked the database for
+    # the same two thousand rows a second time, one at a time, on a screen
+    # somebody opens to decide a morning's buying.
+    goods: dict[int, Product] = {
+        product.id: product for product in
+        db.query(Product).filter(Product.active).all()}
 
     for row in rows.values():
         if row["counted_below_nothing"] is not None:
@@ -1226,7 +1235,7 @@ def suggest_orders(branch_id: int | None = None, db: Session = Depends(get_db),
             if want <= 0:
                 continue
 
-        product = db.get(Product, row["product_id"])
+        product = goods.get(row["product_id"])
         if product is None:
             continue
 
@@ -1363,6 +1372,26 @@ def raise_suggested_orders(body: dict, db: Session = Depends(get_db),
         raise HTTPException(status_code=400,
                             detail="Nothing was chosen, so nothing was ordered.")
 
+    # The chosen lines name a handful of products and suppliers; both are
+    # fetched once rather than per line, for the same reason as above.
+    chosen_products: dict[int, Product] = {}
+    chosen_suppliers: set[int] = set()
+    try:
+        product_ids = {int(line.get("product_id")) for line in wanted}
+        supplier_ids = {int(line.get("supplier_id")) for line in wanted}
+    except (TypeError, ValueError):
+        raise HTTPException(
+            status_code=400,
+            detail="A line was not a product, a supplier and a quantity.")
+    if product_ids:
+        chosen_products = {
+            product.id: product for product in
+            db.query(Product).filter(Product.id.in_(product_ids)).all()}
+    if supplier_ids:
+        chosen_suppliers = {
+            row.id for row in
+            db.query(Supplier.id).filter(Supplier.id.in_(supplier_ids)).all()}
+
     by_supplier: dict[int, list[tuple[Product, int]]] = {}
     for line in wanted:
         try:
@@ -1375,11 +1404,11 @@ def raise_suggested_orders(body: dict, db: Session = Depends(get_db),
                 detail="A line was not a product, a supplier and a quantity.")
         if quantity <= 0:
             continue
-        product = db.get(Product, product_id)
+        product = chosen_products.get(product_id)
         if product is None:
             raise HTTPException(status_code=400,
                                 detail="A line names a product that is not here.")
-        if db.get(Supplier, supplier_id) is None:
+        if supplier_id not in chosen_suppliers:
             raise HTTPException(status_code=400,
                                 detail="A line names a supplier that is not here.")
         by_supplier.setdefault(supplier_id, []).append((product, quantity))

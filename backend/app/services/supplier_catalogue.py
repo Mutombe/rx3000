@@ -69,7 +69,7 @@ def _plain(text: str) -> str:
     return " ".join(said.split())
 
 
-def _index(db: Session) -> tuple[dict, dict, dict]:
+def _index(db: Session) -> tuple[dict, dict, dict, dict]:
     """Everything we stock, keyed the three ways a supplier's file can name it.
 
     EVERY KEY HOLDS A LIST, INCLUDING THE ONES THAT OUGHT TO BE UNIQUE.
@@ -92,8 +92,14 @@ def _index(db: Session) -> tuple[dict, dict, dict]:
     by_barcode: dict[str, list[int]] = {}
     by_code: dict[str, list[int]] = {}
     by_name: dict[str, list[int]] = {}
+    #: Every product by id, so the caller never fetches one a row at a time.
+    #: A price file is thousands of lines and this walk has already loaded
+    #: them all; asking the database again per line is the same work done
+    #: once more, line by line, over a connection in another country.
+    by_id: dict[int, Product] = {}
 
     for product in db.query(Product).filter(Product.active).all():
+        by_id[product.id] = product
         if product.barcode:
             by_barcode.setdefault(product.barcode.strip(), []).append(product.id)
         if product.stock_code:
@@ -113,7 +119,7 @@ def _index(db: Session) -> tuple[dict, dict, dict]:
             if extra.product_id not in found:
                 found.append(extra.product_id)
 
-    return by_barcode, by_code, by_name
+    return by_barcode, by_code, by_name, by_id
 
 
 def _only(found: list[int] | None, how: str,
@@ -158,7 +164,7 @@ def read(db: Session, supplier: Supplier, rows: list[dict]) -> dict:
     Decides nothing. Returns every row with what it was matched to and how,
     so the screen can apply the certain ones and ask about the rest.
     """
-    by_barcode, by_code, by_name = _index(db)
+    by_barcode, by_code, by_name, by_id = _index(db)
     held = {
         pair.product_id: pair for pair in
         db.query(SupplierProduct)
@@ -168,7 +174,7 @@ def read(db: Session, supplier: Supplier, rows: list[dict]) -> dict:
     for n, row in enumerate(rows, start=1):
         their_code = (row.get("line.their_code") or "").strip()
         product_id, how, note = _one(row, by_barcode, by_code, by_name)
-        product = db.get(Product, product_id) if product_id else None
+        product = by_id.get(product_id) if product_id else None
         was = held.get(product_id) if product_id else None
         out.append({
             "row": n,
@@ -219,20 +225,35 @@ def keep(db: Session, supplier: Supplier, rows: list[dict], *,
     """
     kept = 0
     changed = 0
+    # TWO QUERIES, NOT TWO PER LINE.
+    #
+    # Accepting a price file is a bulk operation by nature — four hundred
+    # lines is an ordinary morning — and a `db.get` plus a `db.query` inside
+    # the loop is eight hundred round trips to a database in another country.
+    # Both sides are fetched once, keyed, and looked up.
+    wanted = {int(raw["product_id"]) for raw in rows
+              if raw.get("product_id")}
+    exists = {product.id for product in db.query(Product.id)
+              .filter(Product.id.in_(wanted)).all()} if wanted else set()
+    held = {
+        pair.product_id: pair for pair in
+        db.query(SupplierProduct)
+        .filter(SupplierProduct.supplier_id == supplier.id,
+                SupplierProduct.product_id.in_(wanted)).all()} if wanted else {}
+
     for raw in rows:
         product_id = raw.get("product_id")
         their_code = (raw.get("their_code") or "").strip()
         if not product_id or not their_code:
             continue
-        if db.get(Product, product_id) is None:
+        if int(product_id) not in exists:
             continue
-        pair = (db.query(SupplierProduct)
-                .filter(SupplierProduct.supplier_id == supplier.id,
-                        SupplierProduct.product_id == product_id).first())
+        pair = held.get(int(product_id))
         if pair is None:
             pair = SupplierProduct(supplier_id=supplier.id,
                                    product_id=product_id)
             db.add(pair)
+            held[int(product_id)] = pair
             kept += 1
         elif pair.their_code != their_code:
             changed += 1
