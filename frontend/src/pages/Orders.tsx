@@ -10,6 +10,7 @@ import Pagination, { Paged } from "../components/Pagination";
 import { useClientPage } from "../hooks/useClientPage";
 import { Lightning, Plus } from "@phosphor-icons/react";
 import BusyButton from "../components/BusyButton";
+import BuyingSuggestion from "../components/BuyingSuggestion";
 import ReceiveDelivery from "../components/ReceiveDelivery";
 import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
@@ -18,7 +19,6 @@ import { useRowWork } from "../hooks/useRowWork";
 
 type Tab = "orders" | "low" | "approve";
 
-interface Orphan { product_id: number; product: string; quantity: number }
 
 interface Approvals {
   /** Below zero means this pharmacy has not asked for approvals at all. */
@@ -27,11 +27,6 @@ interface Approvals {
   orders: (PurchaseOrder & { value: number })[];
 }
 
-interface Suggested {
-  orders: PurchaseOrder[];
-  needs_a_supplier: Orphan[];
-  message: string;
-}
 
 export default function Orders() {
   const [orders, setOrders] = useState<PurchaseOrder[]>([]);
@@ -53,9 +48,6 @@ export default function Orders() {
   const [expanded, setExpanded] = useState<number | null>(null);
   const toast = useToast();
   const work = useRowWork();
-  const [busy, setBusy] = useState(false);
-  /** Low lines with nobody to buy them from, after the last sweep. */
-  const [orphans, setOrphans] = useState<Orphan[]>([]);
   /** Orders over the pharmacy's threshold that nobody has signed off. */
   const [approvals, setApprovals] = useState<Approvals | null>(null);
 
@@ -122,26 +114,19 @@ export default function Orders() {
 
   useEffect(load, [page, perPage]);
 
-  async function generate() {
-    setBusy(true);
-    try {
-      const said = await api.post<Suggested>("/api/orders/suggest");
-      toast.ok(said.message);
-      // WHAT COULD NOT BE ORDERED, NAMED.
-      //
-      // A line that is low and has nobody on record used to be ordered from
-      // whichever supplier the database returned first — a real order to a
-      // real wholesaler who does not sell it. It is refused now, which is
-      // right, and refusing silently would be its own kind of wrong: these
-      // are exactly the lines somebody has to make a decision about.
-      setOrphans(said.needs_a_supplier ?? []);
-      load();
-    } catch (e: any) {
-      toast.error(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  }
+  /* THE SWEEP PROPOSES; THE BUYER DECIDES.
+   *
+   * This used to raise a purchase order per supplier on one press and report
+   * a count. The first sight of what had been decided was a list of drafts
+   * already in the database, and the only way to disagree with a line was to
+   * cancel an order. A suggestion nobody sees before it happens is not a
+   * suggestion, and what people do with one is take all of it or none of it.
+   *
+   * The lines that could not be decided — no supplier on record, a count
+   * below nothing, a maximum level set under what a line sells — are shown
+   * on the proposal itself, which is the only place anybody would see them.
+   */
+  const [suggesting, setSuggesting] = useState(false);
 
   /** Send it for real. This used to set the status to "sent" and the order
    *  never left the building. */
@@ -164,6 +149,16 @@ export default function Orders() {
 
   return (
     <>
+      {suggesting && (
+        <BuyingSuggestion
+          onClose={() => setSuggesting(false)}
+          onRaised={(message) => {
+            setSuggesting(false);
+            toast.ok(message);
+            load();
+          }}
+        />
+      )}
       <PageHead
         title="Procurement"
         sub="Purchase orders fully integrated with stock control"
@@ -172,10 +167,9 @@ export default function Orders() {
         take={<ExportButton dataset="orders" />}
         // The sweep covers the routine.
         also={
-          <BusyButton className="btn secondary" onClick={generate}
-                      busyLabel="Working...">
-            <Lightning size={15} weight="fill" /> Generate from reorder levels
-          </BusyButton>
+          <button className="btn secondary" onClick={() => setSuggesting(true)}>
+            <Lightning size={15} weight="fill" /> What is worth buying
+          </button>
         }
         // This covers every reason a pharmacy actually telephones a
         // wholesaler, none of which is routine.
@@ -339,24 +333,6 @@ export default function Orders() {
 
       {tab === "low" && (
         <div className="card">
-          {/* Named after a sweep, because these are the decisions it could
-              not make. Shown here rather than in a toast that disappears:
-              acting on them means finding a supplier for each line. */}
-          {orphans.length > 0 && (
-            <div className="alert warn">
-              <b>{orphans.length} line(s) are low and have no supplier on
-              record</b>, so nothing was ordered for them. Set a supplier on
-              each, or raise an order by hand.
-              <ul className="ord-orphans">
-                {orphans.map((o) => (
-                  <li key={o.product_id}>
-                    <EntityLink to={`/products/${o.product_id}`}>{o.product}</EntityLink>
-                    <span className="muted"> needs {o.quantity}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
           <table>
             <thead><tr><Th>Product</Th><Th className="num">On hand</Th><Th className="num">Reorder level</Th><Th className="num">Suggested qty</Th></tr></thead>
             <tbody>

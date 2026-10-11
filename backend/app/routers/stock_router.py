@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 from .. import auth, helpers, schemas
 from ..auth import get_current_user, require_role
 from ..database import get_db
-from ..services import bins, order_approval, order_send, sold, sourcing, spreadsheet, stock_watch, paging, price_history
+from ..services import bins, demand, order_approval, order_send, sold, sourcing, spreadsheet, stock_watch, paging, price_history
 from ..services import (config, levels, quarantine, stepup, stock_reasons,
                         supplier_returns, valuation)
 from ..services import permissions
@@ -1150,6 +1150,161 @@ def orders_awaiting_approval(db: Session = Depends(get_db),
     }
 
 
+# Declared BEFORE /orders/{order_id}, and it has to stay that way.
+#
+# FastAPI matches paths in the order they are registered, so with the
+# parameterised route first, "suggest" is handed to it as an order id and
+# the buying screen gets a 422 saying "Input should be a valid integer".
+# This was a POST until it became a proposal, which is why it has never
+# collided before: nothing else posts to /orders/{id}. The same trap is
+# written up in pharmacies_router.py, where it cost a screen.
+@router.get("/orders/suggest")
+def suggest_orders(branch_id: int | None = None, db: Session = Depends(get_db),
+                   _user: User = Depends(get_current_user)):
+    """What is worth buying, why, and from whom. Writes nothing.
+
+    THIS USED TO BE A POST THAT RAISED REAL ORDERS AND SHOWED NOBODY ANYTHING
+
+    One press created a purchase order per supplier, committed, and reported a
+    count. The buyer's first sight of what had been decided was a list of
+    drafts already in the database, and the only way to disagree with a line
+    was to go and cancel an order. A suggestion nobody sees before it happens
+    is not a suggestion.
+
+    So the sweep proposes and `POST` accepts. The split matters more here than
+    it looks: the proposal can now carry the reasoning, and the reasoning is
+    the whole of the difference between this and a reorder level. A buyer who
+    cannot see why a line is on the list cannot tell a good suggestion from an
+    arithmetic error, so they either take all of it or none of it, and taking
+    none of it is what happens.
+
+    WHAT IS LEFT OUT, AND SAID
+
+    Lines nobody has ever bought have no supplier to address an order to; they
+    are named rather than guessed at, because an order a wholesaler cannot
+    fill is worse than a line on a list. Lines whose count has drifted below
+    nothing are named too: they are treated as empty for the arithmetic, and
+    the count is what actually needs fixing.
+    """
+    rows = demand.for_branch(db, branch_id=branch_id)
+
+    suppliers: dict[int, dict] = {}
+    unassigned: list[dict] = []
+    miscounted: list[dict] = []
+    capped: list[dict] = []
+
+    for row in rows.values():
+        if row["counted_below_nothing"] is not None:
+            miscounted.append({
+                "product_id": row["product_id"], "product": row["product"],
+                "counted": row["counted_below_nothing"],
+            })
+
+        want = int(round(row["short"]))
+        if want <= 0:
+            continue
+
+        # Never above what the shop has said it wants to hold. A forecast that
+        # ignores the ceiling fills a stockroom on one busy fortnight.
+        #
+        # AND IT SAYS WHEN IT CUT SOMETHING. A maximum below what a line will
+        # actually sell is the stale min-max table this whole sweep exists to
+        # replace, and the only moment anybody could notice is this one. Cut
+        # quietly, the shop runs out and the forecast gets the blame.
+        ceiling = row["max_level"]
+        if ceiling:
+            room = ceiling - row["on_hand"] - row["on_order"]
+            allowed = max(0, int(room))
+            if allowed < want:
+                capped.append({
+                    "product_id": row["product_id"], "product": row["product"],
+                    "wanted": want, "allowed": allowed,
+                    "max_level": ceiling, "on_hand": row["on_hand"],
+                    "on_order": row["on_order"],
+                })
+            want = min(want, allowed)
+            if want <= 0:
+                continue
+
+        product = db.get(Product, row["product_id"])
+        if product is None:
+            continue
+
+        supplier_id = row["supplier_id"]
+        if not supplier_id:
+            # Who has actually supplied this line before, cheapest among those
+            # who deliver what they promised.
+            advice = sourcing.for_product(db, product.id).get("advice") or {}
+            supplier_id = advice.get("supplier_id")
+        if not supplier_id:
+            unassigned.append({
+                "product_id": product.id, "product": product.name,
+                "quantity": want, "why": demand.because(row),
+            })
+            continue
+
+        bucket = suppliers.setdefault(supplier_id, {
+            "supplier_id": supplier_id,
+            "supplier": "",
+            "lines": [],
+            "total": 0.0,
+        })
+        cost = float(product.cost_price or 0.0)
+        bucket["lines"].append({
+            "product_id": product.id,
+            "product": product.name,
+            "quantity": want,
+            "unit_cost": round(cost, 2),
+            "line_total": round(cost * want, 2),
+            "on_hand": row["on_hand"],
+            "on_order": row["on_order"],
+            "expected": row["expected"],
+            "window_days": row["window_days"],
+            "why": demand.because(row),
+        })
+        bucket["total"] = round(bucket["total"] + cost * want, 2)
+
+    named = {s.id: s.name for s in db.query(Supplier).filter(
+        Supplier.id.in_(suppliers.keys())).all()} if suppliers else {}
+    for supplier_id, bucket in suppliers.items():
+        bucket["supplier"] = named.get(supplier_id, "")
+        bucket["lines"].sort(key=lambda line: -line["line_total"])
+
+    proposed = sorted(suppliers.values(), key=lambda b: -b["total"])
+    lines = sum(len(b["lines"]) for b in proposed)
+
+    # Whether the seasonal half of the forecast is doing anything yet, said
+    # once rather than on every line. See services/demand.py: an index built
+    # from one year is not spent against.
+    live = sum(1 for r in rows.values() if r["season_factor"])
+    return {
+        "suppliers": proposed,
+        "lines": lines,
+        "worth": round(sum(b["total"] for b in proposed), 2),
+        "needs_a_supplier": unassigned,
+        "counts_below_nothing": miscounted,
+        #: Lines a maximum level held back, and by how much. A maximum below
+        #: what a line will sell is the stale table this sweep replaces, and
+        #: this is the only moment anybody sees it.
+        "held_back_by_a_maximum": capped,
+        "assumptions": {
+            "history_days": demand.HISTORY_DAYS,
+            "review_days": demand.REVIEW_DAYS,
+            "default_lead_days": demand.DEFAULT_LEAD_DAYS,
+            "seasonal_lines": live,
+            "seasonal_note": (
+                f"{live} line(s) had a season settled enough to spend money on."
+                if live else
+                "No line has a season settled enough to spend money on yet: "
+                "that needs the same months seen in two different years. The "
+                "forecast is running on usage and promised repeats until then."),
+        },
+        "message": (
+            f"{lines} line(s) worth buying from {len(proposed)} supplier(s)."
+            if lines else "Nothing needs ordering."),
+    }
+
+
 @router.get("/orders/{order_id}", response_model=schemas.POOut)
 def get_order(order_id: int, db: Session = Depends(get_db)):
     order = db.get(PurchaseOrder, order_id)
@@ -1189,79 +1344,66 @@ def create_order(body: schemas.POCreate, db: Session = Depends(get_db),
 
 
 @router.post("/orders/suggest")
-def suggest_orders(branch_id: int | None = None, db: Session = Depends(get_db),
-                   user: User = Depends(get_current_user)):
-    """Draft orders for everything at or below its reorder level.
+def raise_suggested_orders(body: dict, db: Session = Depends(get_db),
+                           user: User = Depends(get_current_user)):
+    """Raise drafts for the lines a buyer has accepted.
 
-    THE ARBITRARY SUPPLIER, WHICH WAS A REAL ORDER TO A REAL WHOLESALER
+    Takes what the buyer approved rather than re-running the sweep, because
+    between seeing the proposal and pressing the button they may have changed
+    a quantity, dropped a line, or split one supplier off. Re-computing here
+    would quietly discard all of that and raise something they never saw —
+    which is the fault this split exists to end, in the other direction.
 
-    A product with no supplier on it used to fall to `db.query(Supplier).first()`
-    — whichever row came back first. That is not a default, it is a coin toss
-    that produces a purchase order addressed to a company that does not sell
-    the item. Nothing said it had happened.
-
-    Now the buying record decides. `sourcing` already works out who actually
-    delivers this line and what they last charged, from the orders that have
-    been placed; it simply was never consulted by the code that places them.
-    Where even that is silent — a line nobody has ever bought — it is reported
-    as needing a supplier rather than guessed at. An order nobody can fill is
-    worse than a line on a list.
-
-    BRANCH LEVELS ARE HONOURED
-
-    `levels` resolves what a branch wants of a line over what the group wants,
-    and this swept `Product` directly, so a branch that had deliberately set
-    its own figures was ordered for as though it had not.
+    Everything is still checked: a product has to exist, a supplier has to
+    exist, and a quantity has to be a positive number. A draft is raised, not
+    a sent order, so nothing reaches a wholesaler without the usual step.
     """
-    low = (
-        db.query(Product)
-        .filter(Product.active, Product.category != "airtime")
-        .all()
-    )
+    wanted = body.get("lines") or []
+    if not isinstance(wanted, list) or not wanted:
+        raise HTTPException(status_code=400,
+                            detail="Nothing was chosen, so nothing was ordered.")
 
     by_supplier: dict[int, list[tuple[Product, int]]] = {}
-    unassigned: list[dict] = []
-    for product in low:
-        # What THIS branch wants, falling back to the group's.
-        want = levels.for_product(db, product, branch_id) if branch_id else {
-            f: getattr(product, f, 0) or 0 for f in levels.FIELDS}
-        on_hand = product.quantity_on_hand or 0
-        if on_hand > (want.get("reorder_level") or 0):
+    for line in wanted:
+        try:
+            product_id = int(line.get("product_id"))
+            supplier_id = int(line.get("supplier_id"))
+            quantity = int(line.get("quantity"))
+        except (TypeError, ValueError):
+            raise HTTPException(
+                status_code=400,
+                detail="A line was not a product, a supplier and a quantity.")
+        if quantity <= 0:
             continue
-        # A product with no reorder quantity and no shortfall to make up yields
-        # nothing: ordering it would create a zero line that cannot be received.
-        qty = max(want.get("reorder_quantity") or 0,
-                  (want.get("reorder_level") or 0) - on_hand)
-        if qty <= 0:
-            continue
+        product = db.get(Product, product_id)
+        if product is None:
+            raise HTTPException(status_code=400,
+                                detail="A line names a product that is not here.")
+        if db.get(Supplier, supplier_id) is None:
+            raise HTTPException(status_code=400,
+                                detail="A line names a supplier that is not here.")
+        by_supplier.setdefault(supplier_id, []).append((product, quantity))
 
-        sid = product.supplier_id
-        if not sid:
-            # Who has actually supplied this line before, cheapest among those
-            # who deliver what they promised.
-            advice = sourcing.for_product(db, product.id).get("advice") or {}
-            sid = advice.get("supplier_id")
-        if not sid:
-            unassigned.append({"product_id": product.id, "product": product.name,
-                               "quantity": qty})
-            continue
-        by_supplier.setdefault(sid, []).append((product, qty))
+    if not by_supplier:
+        raise HTTPException(status_code=400,
+                            detail="Every line was for nothing, so nothing was "
+                                   "ordered.")
 
     created = []
     for supplier_id, lines in by_supplier.items():
         order = PurchaseOrder(
             order_number=helpers.next_number(db, PurchaseOrder, "PO", "order_number"),
             supplier_id=supplier_id,
-            notes="Suggested from reorder levels",
+            notes="Raised from the buying suggestion",
             created_by_id=user.id,
         )
         db.add(order)
         db.flush()
-        for product, qty in lines:
+        for product, quantity in lines:
             db.add(PurchaseOrderItem(
                 order_id=order.id,
                 product_id=product.id,
-                quantity_ordered=qty,
+                quantity_ordered=quantity,
                 unit_cost=product.cost_price,
             ))
         created.append(order)
@@ -1272,16 +1414,8 @@ def suggest_orders(branch_id: int | None = None, db: Session = Depends(get_db),
     return {
         "orders": [schemas.POOut.model_validate(o, from_attributes=True).model_dump()
                    for o in created],
-        # Named rather than silently dropped. These are the lines somebody has
-        # to make a decision about, and they are the whole reason the old
-        # version reached for an arbitrary supplier.
-        "needs_a_supplier": unassigned,
-        "message": (
-            f"{len(created)} draft order(s) raised."
-            + (f" {len(unassigned)} line(s) are low and have no supplier on "
-               "record, so nothing was ordered for them." if unassigned else "")
-            if created or unassigned else
-            "Nothing is at its reorder level."),
+        "message": (f"{len(created)} draft order(s) raised. Nothing has been "
+                    f"sent to a wholesaler yet."),
     }
 
 

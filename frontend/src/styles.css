@@ -8922,6 +8922,90 @@ table.dt.sub th { font-size: var(--t-xs); }
   .filter-dim > * { min-width: 0; width: 100%; }
 }
 
+
+/* ========================================================================
+   WHAT IS WORTH BUYING
+   The proposal a buyer reads before any of it becomes an order. Wide,
+   because the argument for a line is a sentence and a sentence wrapped into
+   a 40ch column is one nobody finishes.
+   ======================================================================== */
+.buy-suggest { max-width: 1040px; width: 94vw; }
+.buy-head {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: var(--s4); margin-bottom: var(--s3);
+}
+.buy-head h2 { margin: 0; }
+.buy-head p { margin: var(--s1) 0 0; }
+/* A tone for a statement of fact, as against a warning. The product had
+   `--info-soft` and nothing that used it on an alert. */
+.alert.info {
+  background: var(--info-soft); color: var(--ink);
+  border-color: var(--line);
+}
+.buy-note { align-items: flex-start; line-height: 1.5; }
+
+.buy-block { margin-bottom: var(--s5); }
+.buy-block-head {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: var(--s3); margin-bottom: var(--s2);
+}
+.buy-table { width: 100%; }
+/* A dropped line stays on the page rather than vanishing: a buyer who drops
+   one by accident has to be able to see what they did and put it back. */
+.buy-table tr.is-dropped { opacity: .45; }
+.buy-table tr.is-dropped td:first-child { text-decoration: line-through; }
+/* The reasoning, under the line it belongs to. Full width of the cell and
+   wrapping, because `main td` truncates to one line and this is a sentence. */
+.buy-why-row > td {
+  padding-top: 0; background: var(--surface-sunk);
+}
+.buy-why {
+  margin: 0 0 var(--s2); font-size: var(--t-sm); line-height: 1.55;
+  /* `main td` truncates to one line with an ellipsis, which is right for a
+     column of names and wrong for the sentence explaining a decision. */
+  white-space: normal; max-width: 92ch;
+}
+.buy-qty {
+  width: 6.5rem; height: var(--control-sm); text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+/* A medicine name that opens its own reasoning. A button, because it does
+   something; shaped like the text it sits in, because it is the name. */
+.linky {
+  background: none; border: 0; padding: 0; font: inherit; color: inherit;
+  text-align: left; cursor: pointer; text-decoration: underline;
+  text-decoration-style: dotted; text-underline-offset: 3px;
+}
+.linky:hover { color: var(--accent); }
+.linky:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 2px; }
+
+/* One thing the sweep could not decide. Themed whole rather than marked
+   down one edge: see qa/a-colour-is-the-whole-component.py. */
+.buy-aside {
+  margin: 0 0 var(--s4); padding: var(--s3) var(--s4);
+  border: 1px solid var(--line); border-radius: var(--r-md);
+  background: var(--surface-sunk);
+}
+.buy-aside.is-warn {
+  border-color: var(--warn-line); background: var(--warn-soft);
+}
+.buy-aside.is-danger {
+  border-color: var(--danger-line); background: var(--danger-soft);
+}
+.buy-aside > b { display: flex; align-items: center; gap: var(--s2); }
+.buy-aside > p { margin: var(--s1) 0 var(--s2); line-height: 1.5; }
+.buy-aside-list {
+  margin: 0; padding-left: var(--s5); font-size: var(--t-sm);
+  line-height: 1.6; max-height: 11rem; overflow-y: auto;
+}
+.buy-foot {
+  display: flex; align-items: center; gap: var(--s3);
+  justify-content: flex-end;
+}
+/* The running total sits at the far end, away from the buttons: it is what
+   is being agreed to, not one of the choices. */
+.buy-foot > .muted { margin-right: auto; font-variant-numeric: tabular-nums; }
+
 /* -------------------------------------------------------------- margin tag
    What a line makes, on the line, while the script is being built.
 
