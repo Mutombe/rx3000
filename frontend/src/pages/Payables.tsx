@@ -291,6 +291,16 @@ export default function Payables() {
     }
   }
 
+  /* Ticks, the bar and the export. The rows passed are the ones ON
+     SCREEN, so a filter or a page turn drops the ticks for anything
+     that left; see hooks/useRowPicker.tsx. */
+  const pick = useRowPicker(ageing?.suppliers ?? [], (s) => s.supplier_id, { noun: "payable" });
+
+  /* ABOVE THE REFUSAL, AND IT HAS TO BE. React counts the hooks a component
+     calls and requires the same number every render, so this below the return
+     was one fewer the moment a load failed: the screen threw error #300 and
+     went blank rather than showing the sentence saying what happened. The
+     list it is given is empty in exactly that case. */
   if (failed) return <div className="alert error">{failed}</div>;
 
   const late = ageing
@@ -299,10 +309,6 @@ export default function Payables() {
         .reduce((sum, [, value]) => sum + value, 0)
     : 0;
 
-  /* Ticks, the bar and the export. The rows passed are the ones ON
-     SCREEN, so a filter or a page turn drops the ticks for anything
-     that left; see hooks/useRowPicker.tsx. */
-  const pick = useRowPicker(ageing?.suppliers ?? [], (s) => s.supplier_id, { noun: "payable" });
   return (
     <>
       <PageHead

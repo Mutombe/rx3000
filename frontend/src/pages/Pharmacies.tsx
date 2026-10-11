@@ -23,6 +23,7 @@ import { Figure, Refreshable, TableSkeleton } from "../components/Skeleton";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
+import { useSession } from "../session";
 
 interface Pharmacy {
   id: number; name: string; trading_name: string; registration_no: string;
@@ -79,14 +80,38 @@ export default function Pharmacies() {
   const [loose, setLoose] = useState<Person[]>([]);
   const [moving, setMoving] = useState("");
   const toast = useToast();
+  const session = useSession();
 
   /* The people belonging to no pharmacy, which is a second list on the same
-   * screen and not part of the optimistic one. */
+   * screen and not part of the optimistic one.
+   *
+   * NOT ASKED FOR AT ALL BY SOMEBODY WHO MAY NOT HAVE IT. This screen is
+   * reached by its URL as well as from the menu, and a pharmacy's own
+   * administrator arriving here used to fire two requests, both refused. The
+   * estate list handles its 403 and says what the screen is; this one caught
+   * its own silently, so the only trace was a red 403 in the console that
+   * anybody looking at it would read as a fault in the software.
+   *
+   * The session already carries the same flag the server guards on, so the
+   * question is not asked rather than asked and swallowed.
+   *
+   * WAITED FOR, NOT GUESSED AT. `me` is null on the first render and the flag
+   * then reads as absent, which is the same shape as an api too old to send
+   * it — so asking on the strength of "not false" fired the request before the
+   * session had arrived and the 403 was back in the console. `known` is the
+   * distinction the session exists to draw: still fetching is not the same
+   * answer as no.
+   *
+   * Explicitly false once it is known, because an api deployed before this
+   * field existed sends neither true nor false, and treating that as no would
+   * empty the screen for the one person who runs it. */
+  const maySeeEstate = session.known && session.me?.is_platform_admin !== false;
   const loadLoose = useCallback(() => {
+    if (!maySeeEstate) { setLoose([]); return; }
     api.get<{ items: Person[] }>("/api/pharmacies/unassigned/users")
       .then((d) => setLoose(d.items ?? []))
       .catch(() => setLoose([]));
-  }, []);
+  }, [maySeeEstate]);
   useEffect(() => { loadLoose(); }, [loadLoose]);
 
   const load = useCallback(() => {
@@ -153,6 +178,19 @@ export default function Pharmacies() {
     }
   }
 
+  /* ABOVE THE REFUSAL, AND IT HAS TO BE.
+   *
+   * This sat below the `forbidden` return. React counts the hooks a component
+   * calls and requires the same number every render, so the moment the server
+   * answered 403 and `forbidden` flipped, this render called one hook fewer
+   * than the last one and React threw error #300 — the whole screen went
+   * blank, with the 403 in the console beside it. A page written to explain a
+   * refusal politely could not survive being refused.
+   *
+   * Nothing below an early return may be a hook. This one takes `rows`, which
+   * is an empty list in exactly the case that used to crash. */
+  const pick = useRowPicker(rows ?? [], (p) => p.id, { noun: "pharmacy" });
+
   if (forbidden) {
     return (
       <>
@@ -173,7 +211,6 @@ export default function Pharmacies() {
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
-  const pick = useRowPicker(rows ?? [], (p) => p.id, { noun: "pharmacy" });
   return (
     <>
       <PageHead

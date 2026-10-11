@@ -109,6 +109,25 @@ export default function PatientDetail() {
     loadLog();
   }, [id]);
 
+  /* ABOVE THE REFUSAL BELOW, AND IT HAS TO BE. React counts the hooks a
+     component calls and requires the same number every render, so a hook
+     after an early return is one fewer the moment that return is taken: the
+     screen throws error #300 and goes blank instead of saying what went
+     wrong. A page written to explain a failure politely cannot survive it. */
+  /** The schemes this pharmacy bills, asked for the first time somebody opens
+   *  the cover for editing and not before: most visits to a record do not
+   *  touch it, and a page that fetches a list nobody reads is a page that
+   *  feels slow for no one's benefit. */
+  const [schemes, setSchemes] = useState<MedicalAid[] | null>(null);
+  const loadSchemes = useCallback(() => {
+    if (schemes) return;
+    api.get<MedicalAid[]>("/api/medical-aids").then(setSchemes).catch(() => {
+      // An empty list reads as "this pharmacy bills nobody", which is a
+      // different and wrong answer, so it stays null and says so.
+      toast.error("The schemes could not be loaded.");
+    });
+  }, [schemes, toast]);
+
   if (!patient && missing.patient)
     return (
       <div className="page">
@@ -220,19 +239,6 @@ export default function PatientDetail() {
     setPatient(saved);
   }
 
-  /** The schemes this pharmacy bills, asked for the first time somebody opens
-   *  the cover for editing and not before: most visits to a record do not
-   *  touch it, and a page that fetches a list nobody reads is a page that
-   *  feels slow for no one's benefit. */
-  const [schemes, setSchemes] = useState<MedicalAid[] | null>(null);
-  const loadSchemes = useCallback(() => {
-    if (schemes) return;
-    api.get<MedicalAid[]>("/api/medical-aids").then(setSchemes).catch(() => {
-      // An empty list reads as "this pharmacy bills nobody", which is a
-      // different and wrong answer, so it stays null and says so.
-      toast.error("The schemes could not be loaded.");
-    });
-  }, [schemes, toast]);
 
   async function saveClinical() {
     if (!patient || !clinical) return;
