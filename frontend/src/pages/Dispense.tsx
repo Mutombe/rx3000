@@ -2150,13 +2150,13 @@ export default function Dispense() {
       keys: "Ctrl+N", run: newScript },
     { id: "dispense.new-quote", title: "New quote", group: "Start",
       keys: "Ctrl+Q", run: () => { newScript(); setQuoting(true); } },
-    { id: "dispense.alter", title: "Alter this script", group: "Start",
-      keys: "F7", run: () => setAltering(true) },
+    { id: "dispense.alter", title: "Alter this script", short: "Alter",
+      group: "Start", keys: "F7", run: () => setAltering(true) },
     { id: "dispense.new-patient", title: "Register a new patient",
       group: "Start", keys: "Ctrl+Shift+N", run: () => setNewPatient(true) },
     // ---- working the script ------------------------------------------
-    { id: "dispense.hold", title: "Hold this script", group: "Capture",
-      keys: "F10",
+    { id: "dispense.hold", title: "Hold this script", short: "Hold",
+      group: "Capture", keys: "F10",
       when: () => items.length > 0,
       because: "there is nothing on the script to hold",
       run: () => setHolding(true) },
@@ -2166,8 +2166,8 @@ export default function Dispense() {
     // place a person goes to find out what a thing is called disagreed with
     // the thing. The id keeps `freetype` searchable, because the palette
     // matches on it and a Propharm hand will type that word.
-    { id: "dispense.freetype", title: "Type a label", group: "Capture",
-      keys: "F11", run: () => setTyping(true) },
+    { id: "dispense.freetype", title: "Type a label", short: "Label",
+      group: "Capture", keys: "F11", run: () => setTyping(true) },
     { id: "dispense.mix", title: "Mix a preparation", group: "Capture",
       run: () => setMixing(true) },
     // ---- the worklist, one command per panel -------------------------

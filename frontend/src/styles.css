@@ -2892,7 +2892,17 @@ select:disabled { background-color: var(--surface-sunk); opacity: 0.6; }
 }
 .keybar-item:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
 .keybar-item:disabled { opacity: 0.38; }
-.keybar-label { white-space: nowrap; }
+/* THE WORD GIVES WAY BEFORE IT PRINTS THROUGH THE NEXT KEY.
+   The strip shares its width between the keys, so on a narrow screen a key's
+   box can end up smaller than the word in it. Without this the word simply
+   carried on past the box and over its neighbour: "Add line" across F4, and
+   the last three keys drawn one on top of another. It is clipped with an
+   ellipsis instead, and the full wording is on the button's title either way.
+   The cap never gives way: the number is the landmark the strip exists for. */
+.keybar-label {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+}
+.keybar .keycap { flex: none; }
 
 .keymap-group { margin-bottom: var(--s5); }
 .keymap-group h4 {
@@ -10286,6 +10296,23 @@ table.dt.sub th { font-size: var(--t-xs); }
      problem exists. */
   margin: var(--s3) 0 0 0;
   padding: 2px; gap: 2px;
+  /* COLUMNS, NOT A ROW THAT FIGHTS OVER THE WIDTH.
+     Twelve keys with their words want 866px and a 1366 laptop gives the strip
+     704, so no arrangement of one row holds them: shrinking them to fit left
+     "Mix" showing eight pixels of a twenty-two pixel word. Wrapping a flex row
+     is no better, because the keys on the short row stretch to fill it — F12
+     Finish came out 872px wide beside a 62px F1.
+
+     A column track of at least 100px takes as many keys as the strip can hold
+     and puts the rest on a second line UNDER THE SAME COLUMNS, so the strip
+     still reads as a grid of keys in fixed places and every word is shown in
+     full: six and six at 1366, and all twelve in one line at 1920, where the
+     strip has 1,262px. 100 rather than a rounder number because it is what
+     makes those two come out whole — the widest word on the strip is
+     "Diagnosis" at 91px, and 104 would have left a single F12 alone on a
+     second line at 1920. */
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
   align-items: center;
   background: var(--surface-sunk);
   border: 1px solid var(--line);
@@ -10299,15 +10326,15 @@ table.dt.sub th { font-size: var(--t-xs); }
    63px, which is the 57 needed and six to spare. Nothing is smaller to read:
    the cap and the label keep their size, they simply stop sitting in so much
    air. */
-/* EVERY KEY TAKES AN EQUAL SHARE OF THE STRIP.
-   They were packed to the left at their natural widths, so nine keys sat in a
+/* A KEY FILLS ITS COLUMN.
+   They were packed to the left at their natural widths, so the keys sat in a
    third of the bar with two thirds of it empty beside them — the strip looked
-   like a leftover rather than a row of keys. An equal share each is what the
+   like a leftover rather than a row of keys. Filling the column is what the
    function key strip on the system this replaces looks like, and it puts each
    key in the same place every time, which is the whole reason for having one:
    a dispenser learns where F8 is, not what it says. */
 .disp-dense .keybar .keybar-item {
-  flex: 1 1 0; min-width: 0; justify-content: center;
+  min-width: 0; justify-content: center;
   height: 26px; font-size: var(--t-sm);
   padding: 0 5px; gap: 4px;
 }
