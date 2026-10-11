@@ -3,6 +3,7 @@ import { Archive, ArrowSquareOut, Check, Plus, Trash } from "@phosphor-icons/rea
 import { useToast } from "../components/Toast";
 import FileDrop from "../components/FileDrop";
 import CurrencyRates from "../components/CurrencyRates";
+import WholesalerFormats from "../components/WholesalerFormats";
 import GlobalSettings from "../components/GlobalSettings";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, apiBase, fmtDate, fmtDateTime, getToken, money, errorText  } from "../api";
@@ -30,10 +31,15 @@ const RULE_TYPES = [
   ["deal_task", "Deal task creation"],
 ];
 
-type Tab = "prices" | "currency" | "tenders" | "settings" | "scripts" | "audit" | "approvals" | "switch" | "notices" | "backups" | "automation" | "templates";
+type Tab = "prices" | "wholesalers" | "currency" | "tenders" | "settings" | "scripts" | "audit" | "approvals" | "switch" | "notices" | "backups" | "automation" | "templates";
 
 const TABS: [Tab, string][] = [
-  ["prices", "Price file import"], ["currency", "Currency & rates"],
+  ["prices", "Price file import"],
+  // How each wholesaler wants an order written. Beside the price file import
+  // because they are the two halves of talking to a wholesaler: their file
+  // read in, and ours written out.
+  ["wholesalers", "Wholesaler files"],
+  ["currency", "Currency & rates"],
   ["tenders", "Ways money arrives"],
   ["settings", "Global settings"],
   ["scripts", "Prescriber scripts"],
@@ -638,6 +644,7 @@ export default function Admin() {
         </>
       )}
 
+      {tab === "wholesalers" && <WholesalerFormats />}
       {tab === "currency" && <CurrencyRates />}
       {/* The one list the till and the cash-up both read. */}
       {tab === "tenders" && <PaymentInstruments />}

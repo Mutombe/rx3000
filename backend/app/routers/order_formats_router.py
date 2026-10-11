@@ -227,6 +227,107 @@ def _apply(db: Session, spec: StockFileFormat, body: dict) -> None:
     ]
 
 
+
+#: An order that exercises every awkwardness a real one has, for showing
+#: somebody what their description will write before it is saved.
+#:
+#: Two lines on purpose, and chosen rather than taken from the database: a
+#: name carrying a comma, a line with no catalogue number on record, and a
+#: supplier pack that makes their quantity differ from ours. A sample built
+#: from whatever order happened to be first would be a sample that sometimes
+#: has none of those, and the three of them are what a format gets wrong.
+def _sample() -> order_document.Document:
+    from datetime import datetime
+    return order_document.Document(
+        number="PO261000042", raised_on=datetime(2026, 10, 11, 9, 30),
+        buyer="Care Xpress Pharmacy Central", buyer_registration="PH-4417",
+        buyer_vat="220119823", buyer_address="105 Jason Moyo Avenue, Harare",
+        buyer_phone="0242 700 100", buyer_email="buying@carexpress.co.zw",
+        branch="Central", deliver_to="105 Jason Moyo Avenue, Harare",
+        supplier="A wholesaler", supplier_account="CXP-0091",
+        supplier_email="orders@example.co.zw", supplier_terms="30 days",
+        lines=[
+            order_document.Line(
+                number=1, code="AMOX500", barcode="6001234567890",
+                name="Amoxicillin 500mg, capsules", their_code="PN-4471",
+                their_name="AMOXIL 500", quantity=600, their_quantity=30,
+                pack_size="20s", units_per_pack=20, unit_cost=4.5,
+                line_total=2700.0, schedule=2),
+            order_document.Line(
+                number=2, code="PARA500", barcode="", name="Paracetamol 500mg",
+                their_code="", their_name="", quantity=48, their_quantity=None,
+                pack_size="24s", units_per_pack=24, unit_cost=1.2,
+                line_total=57.6, schedule=0),
+        ])
+
+
+@router.post("/preview")
+def preview_format(body: dict, _user: User = Depends(get_current_user)):
+    """What a description would write, before it is saved.
+
+    WHY THIS TAKES A FORMAT RATHER THAN NAMING ONE
+
+    Building a format blind, saving it, sending an order and finding out from
+    the wholesaler's error report is the loop this whole feature exists to
+    end. The description is rendered as it is being typed, against a sample
+    carrying the three things a format gets wrong: a name with a comma in it,
+    a line with no catalogue number, and a supplier pack that makes their
+    quantity differ from ours.
+
+    Nothing is written and nothing is looked up, so it needs no format to
+    exist and no order to have been raised.
+    """
+    spec = StockFileFormat(
+        name=str(body.get("name") or "Untitled"),
+        kind=str(body.get("kind") or "order"),
+        direction=str(body.get("direction") or "out"),
+        delimiter=body.get("delimiter") if body.get("delimiter") is not None else ",",
+        quote=str(body.get("quote") or ""),
+        line_ending=str(body.get("line_ending") or chr(13) + chr(10)),
+        encoding=str(body.get("encoding") or "utf-8"),
+        has_header=bool(body.get("has_header", True)),
+        preamble=str(body.get("preamble") or ""),
+        postamble=str(body.get("postamble") or ""),
+        filename=str(body.get("filename") or "{kind}-{number}.csv"))
+    known = set(order_document.FACTS)
+    unknown = [f.get("source") for f in (body.get("fields") or [])
+               if f.get("source") and f["source"] not in known
+               and not f.get("literal")]
+    spec.fields = [
+        StockFileField(
+            position=n,
+            source=(raw.get("source") or ""),
+            heading=(raw.get("heading") or ""),
+            width=int(raw.get("width") or 0),
+            align=(raw.get("align") or "left"),
+            decimals=(int(raw["decimals"])
+                      if raw.get("decimals") not in (None, "") else None),
+            date_format=(raw.get("date_format") or "%Y-%m-%d"),
+            letter_case=(raw.get("letter_case") or "none"),
+            when_missing=(raw.get("when_missing") or ""),
+            literal=(raw.get("literal") or ""))
+        for n, raw in enumerate(body.get("fields") or [])
+    ]
+    if not spec.fields:
+        return {"written": "", "filename": "", "note":
+                "Add a column and this will show what the file looks like."}
+
+    document = _sample()
+    written = stock_files.render(document, spec)
+    return {
+        "written": written.replace(chr(13), ""),
+        "filename": stock_files.filename_for(document, spec),
+        "bytes": len(stock_files.as_bytes(written, spec)),
+        # Said rather than refused, because somebody halfway through typing a
+        # column name has not made a mistake yet.
+        "unknown": unknown,
+        "note": (f"{len(unknown)} column(s) ask for something an order does "
+                 f"not know about and will be blank on every line."
+                 if unknown else
+                 "The second line has no catalogue number on purpose: it is "
+                 "what a wholesaler's parser usually refuses a file for."),
+    }
+
 # ---------------------------------------------------------------- one order
 
 orders = APIRouter(prefix="/api/orders", tags=["order formats"])

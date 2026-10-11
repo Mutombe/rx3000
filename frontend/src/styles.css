@@ -9052,6 +9052,38 @@ table.dt.sub th { font-size: var(--t-xs); }
    what a file could NOT be matched to is the half worth reading. */
 .sup-cat-table tr.is-dropped { opacity: .6; }
 
+
+/* Describing how a wholesaler wants an order file. */
+.wf-build > h3 { margin-top: 0; }
+.wf-head {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s4);
+  margin-bottom: var(--s2);
+}
+.wf-head > label { flex: 1 1 11rem; min-width: 0; }
+.wf-head > label.wf-check {
+  flex: 0 0 auto; flex-direction: row; align-items: center; gap: var(--s2);
+  white-space: nowrap;
+}
+.wf-thin { width: 6rem; }
+.wf-table { width: 100%; margin: var(--s4) 0 var(--s2); }
+/* The column list is the part somebody works in, so its cells hold controls
+   rather than text and must not be truncated to one line like a data table. */
+.wf-table td { white-space: normal; vertical-align: top; }
+.wf-table td > input { width: 100%; }
+/* The widest column, and the one that has to be readable: everything else is
+   a number or a short word, and this is the name of the fact the column
+   holds. `min-width` on the cell alone was not enough — the table distributes
+   from the heading row, so the width is asked for there. */
+.wf-table th:first-child { width: 17rem; }
+.wf-source { min-width: 15rem; }
+/* Left, so a fixed dock in the bottom right corner cannot sit on top of the
+   one button that commits the work. */
+.wf-actions {
+  display: flex; gap: var(--s3); align-items: center;
+  margin-top: var(--s5);
+}
+.wf-shows { margin: var(--s5) 0; }
+
 /* -------------------------------------------------------------- margin tag
    What a line makes, on the line, while the script is being built.
 
