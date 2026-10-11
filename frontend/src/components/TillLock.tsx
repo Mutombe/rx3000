@@ -19,8 +19,11 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
+import { Key } from "@phosphor-icons/react";
 import { api, errorText } from "../api";
+import ChooseACode from "./ChooseACode";
 import PinInput from "./PinInput";
+import { useSession } from "../session";
 import type { User } from "../types";
 import { lockGate } from "../lockGate";
 
@@ -87,6 +90,31 @@ export default function TillLock({
   const [busy, setBusy] = useState(false);
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [everywhere, setEverywhere] = useState(false);
+  /** THE PROMPT KNOWS WHO IT IS ASKING.
+   *
+   *  Three different people arrive at this dialog and only one of them should
+   *  be shown four empty boxes and nothing else.
+   *
+   *  A visitor on the demonstration has a code — every demo account is issued
+   *  one, which is why the lock arms for them at all — and nobody has ever
+   *  told them what it is. They were asked for a code that exists, that they
+   *  cannot guess, and that they cannot change, on a tenant built to be looked
+   *  around. The step-up dialog has said the demonstration code on itself
+   *  since the demo could not get past that prompt either; this is the same
+   *  answer for the same reason.
+   *
+   *  Somebody taking the till over who has never set a code is told so by the
+   *  server, in those words, and used to be left holding the sentence. They
+   *  are offered the maker, which is what the step-up prompt does.
+   *
+   *  Everybody else is asked for their code, which is the whole point.
+   *
+   *  Empty for every real session: the server answers nothing to one, so a
+   *  live till can never quote a code at anybody. */
+  const [demo, setDemo] = useState<{ pin: string } | null>(null);
+  const [making, setMaking] = useState(false);
+  const [madeFor, setMadeFor] = useState("");
+  const { me } = useSession();
   const timer = useRef(0);
   const { pathname } = useLocation();
 
@@ -106,6 +134,17 @@ export default function TillLock({
       .then((s) => setEverywhere(s.value === "1" || s.value === "true"))
       .catch(() => setEverywhere(false));
   }, []);
+
+  useEffect(() => {
+    if (!me?.is_demo) { setDemo(null); return; }
+    let live = true;
+    api.get<{ pin: string }>("/api/auth/demo/state")
+      .then((said) => { if (live && said.pin) setDemo({ pin: said.pin }); })
+      // A hint that will not load must never stand between somebody and their
+      // own till.
+      .catch(() => { /* nothing */ });
+    return () => { live = false; };
+  }, [me?.is_demo]);
 
   useEffect(() => {
     let live = true;
@@ -175,6 +214,32 @@ export default function TillLock({
 
   if (!prompting) return null;
 
+  /* The server's own words for "this person has no code", so the offer to make
+     one appears exactly when it is the answer rather than on every refusal. It
+     is only ever reached by somebody taking the till over: the lock does not
+     arm for an account with no code, because locking somebody out of their own
+     session with no way back is the thing this exists to avoid. */
+  const noCodeYet = /no pin is set/i.test(error);
+
+  if (making) {
+    return (
+      <ChooseACode
+        who={(takingOver ? username.trim() : "") || user?.username || ""}
+        comingBackTo="the till"
+        onBack={() => { setMaking(false); setError(""); }}
+        onMade={(said, typed) => {
+          setMaking(false);
+          setMadeFor(said.full_name || said.username || typed);
+          setPin("");
+          if (said.username && said.username !== user?.username) {
+            setTakingOver(true);
+            setUsername(said.username);
+          }
+        }}
+      />
+    );
+  }
+
   return (
     // Dismissible, but the till stays locked underneath: see "Not now" below.
     <div className="lock" role="dialog" aria-modal="true" aria-label="Till locked">
@@ -209,6 +274,19 @@ export default function TillLock({
 
         {error && <div className="alert error">{error}</div>}
 
+        {madeFor && (
+          <div className="alert ok">Code set for {madeFor}. Type it below.</div>
+        )}
+
+        {/* The demonstration's own code, said on the dialog that asks for it.
+            Only a demo session ever gets one: the server answers "" to a real
+            one, so this cannot appear on a live till. */}
+        {demo && (
+          <p className="alert ok su-demo">
+            This is a demonstration. The code is <b>{demo.pin}</b>.
+          </p>
+        )}
+
         <PinInput
           value={pin}
           onChange={(v) => { setPin(v); setError(""); }}
@@ -226,6 +304,21 @@ export default function TillLock({
           >
             {takingOver ? "It is still me" : "Someone else is taking over"}
           </button>
+          {/* ONLY WHEN THERE IS NO CODE, and only once the server has said so.
+              Offered on every prompt it would put "set a code" in front of
+              whoever is standing at the till whether or not the account has
+              one, and changing an existing code belongs on the owner's own
+              profile, where it asks for the code being replaced. */}
+          {noCodeYet && (
+            <button
+              type="button"
+              className="ghost small su-make-offer is-needed"
+              onClick={() => { setMaking(true); setError(""); }}
+            >
+              <Key size={13} weight="fill" />
+              Set a code now
+            </button>
+          )}
           {/* A way out. The till stays locked and reading continues; the next
               thing that would change data brings this back. Anything that was
               already waiting on the gate is let go rather than left pending. */}

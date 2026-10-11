@@ -19,28 +19,22 @@
  *  action requires rather than hard-coding it, so protecting a new action never
  *  means editing the UI.
  *
- *  It also sets a code, in place, for somebody who has not got one.
- *
- *  That is not a settings screen wedged into a dialog: it is the only way the
- *  moment works. A pharmacist walks to a cashier's till to approve an override,
- *  the prompt asks for their code, and they have never set one. Without this
- *  their route is to log the cashier out, sign in, find settings, set a code,
- *  sign out, sign the cashier back in — and by then the transaction is gone and
- *  the patient has been standing at a counter watching it happen. So the thing
- *  they are missing is made here, and the dialog they were in is still open
- *  behind it with everything they had typed.
+ *  It also sets a code, in place, for somebody who has not got one. That is
+ *  `ChooseACode`, which the till lock shows for the same reason, and the note
+ *  on why it belongs in a dialog at all is on that file.
  */
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Key, Warning, X } from "@phosphor-icons/react";
+import { Key, Warning, X } from "@phosphor-icons/react";
 import { api } from "../api";
 import { useSession } from "../session";
 import BusyButton from "./BusyButton";
+import ChooseACode from "./ChooseACode";
 import PinInput from "./PinInput";
 import { toast } from "./Toast";
 
-/** Kept beside the dialog that reads it, so "is the PIN finished" is one fact
- *  rather than a 4 typed in two files that can drift apart. */
-const PIN_LENGTH = 4;
+/** From the maker, so "is the code finished" is one fact rather than a 4 typed
+ *  in two files that can drift apart. */
+import { PIN_LENGTH } from "./ChooseACode";
 
 export interface StepUpAction {
   key: string;
@@ -119,8 +113,6 @@ export default function StepUp({ action, context = "", onGranted, onCancel }: Pr
      this is open, so the approver's username, the action and the context are
      still there when it closes — which is the whole point of doing it here. */
   const [making, setMaking] = useState(false);
-  const [newPin, setNewPin] = useState("");
-  const [againPin, setAgainPin] = useState("");
   const [madeFor, setMadeFor] = useState("");
   const pinBoxes = useRef<HTMLDivElement | null>(null);
 
@@ -149,51 +141,10 @@ export default function StepUp({ action, context = "", onGranted, onCancel }: Pr
 
   function startMaking() {
     setMakeAs(owner);
-    setPassword("");
-    setNewPin("");
-    setAgainPin("");
     setError("");
     setMaking(true);
   }
 
-  async function makeTheCode(e?: React.FormEvent) {
-    e?.preventDefault();
-    if (busy) return;
-    if (newPin.length !== PIN_LENGTH || againPin.length !== PIN_LENGTH) return;
-    if (newPin !== againPin) {
-      // Said before the server is asked. A mismatch is not a refusal and should
-      // not read like one.
-      setError("Those two codes are not the same.");
-      setAgainPin("");
-      return;
-    }
-    setBusy(true);
-    setError("");
-    try {
-      const said = await api.post<{ full_name?: string; username?: string }>(
-        "/api/auth/pin",
-        { pin: newPin, password, username: makeAs.trim() },
-      );
-      // Straight back to what they were doing, with the code they have just
-      // chosen ready to type. Nothing that was filled in has moved.
-      setMaking(false);
-      setMadeFor(said?.full_name || said?.username || makeAs.trim());
-      setPassword("");
-      setNewPin("");
-      setAgainPin("");
-      setPin("");
-      setUsePassword(false);
-      if (needsSecondPerson && said?.username) setApprover(said.username);
-      window.setTimeout(
-        () => pinBoxes.current?.querySelector("input")?.focus(), 60);
-    } catch (err: any) {
-      setError(err.message);
-      setNewPin("");
-      setAgainPin("");
-    } finally {
-      setBusy(false);
-    }
-  }
 
   useEffect(() => {
     api
@@ -280,74 +231,23 @@ export default function StepUp({ action, context = "", onGranted, onCancel }: Pr
      the approver's name are all still held above, so closing this returns to a
      prompt that has not lost anything. */
   if (making) {
-    const matched = newPin.length === PIN_LENGTH && againPin.length === PIN_LENGTH;
     return (
-      <div className="modal-backdrop" onClick={(e) => e.stopPropagation()}>
-        <form className="modal su-make" onClick={(e) => e.stopPropagation()}
-              onSubmit={makeTheCode}>
-          <h2><Key size={18} weight="fill" /> Choose a code</h2>
-          <p className="muted">
-            Four digits, typed instead of a password when something needs
-            approving. It signs one action; it never signs anybody in, so it
-            cannot open a session anywhere.
-          </p>
-          <p className="muted small">
-            You will come straight back to {spec ? spec.name.toLowerCase() : "what you were doing"},
-            with everything still filled in.
-          </p>
-
-          {error && (
-            <div className="alert error su-error" role="alert">
-              <Warning size={16} weight="fill" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          <label htmlFor="su-make-who">
-            Whose code
-            <input id="su-make-who" value={makeAs} autoComplete="off" autoFocus={!makeAs}
-                   onChange={(e) => setMakeAs(e.target.value)} />
-          </label>
-          <label htmlFor="su-make-pass">
-            {/* Their own password, because a code somebody else chose attributes
-                an action to the wrong person, which is the only thing the code
-                is for. */}
-            Their password
-            <input id="su-make-pass" type="password" value={password} autoComplete="off"
-                   autoFocus={!!makeAs}
-                   onChange={(e) => setPassword(e.target.value)} />
-          </label>
-
-          <div className="su-pin">
-            <span className="su-pin-label">New code</span>
-            <PinInput length={PIN_LENGTH} value={newPin} disabled={busy}
-                      onChange={(v) => { setNewPin(v); setError(""); }} />
-          </div>
-          <div className="su-pin">
-            <span className="su-pin-label">Again</span>
-            <PinInput length={PIN_LENGTH} value={againPin} disabled={busy}
-                      invalid={matched && newPin !== againPin}
-                      onChange={(v) => { setAgainPin(v); setError(""); }} />
-          </div>
-
-          <p className="muted small">
-            Not 1234, 0000, or four of the same digit. Those are the first three
-            anybody tries. Five wrong attempts locks it for ten minutes.
-          </p>
-
-          <div className="modal-actions">
-            <button type="button" className="btn ghost"
-                    onClick={() => { setMaking(false); setError(""); setPassword(""); }}><ArrowLeft size={14} weight="bold" /> 
-              Back
-            </button>
-            <BusyButton type="submit" className="btn primary" busyLabel="Setting it…"
-                        disabled={!matched || !password || !makeAs.trim()}
-                        onClick={makeTheCode}>
-              Set the code
-            </BusyButton>
-          </div>
-        </form>
-      </div>
+      <ChooseACode
+        who={makeAs}
+        comingBackTo={spec ? spec.name.toLowerCase() : "what you were doing"}
+        onBack={() => { setMaking(false); setError(""); }}
+        onMade={(said, typed) => {
+          // Straight back to what they were doing, with the code they have just
+          // chosen ready to type. Nothing that was filled in has moved.
+          setMaking(false);
+          setMadeFor(said.full_name || said.username || typed);
+          setPin("");
+          setUsePassword(false);
+          if (needsSecondPerson && said.username) setApprover(said.username);
+          window.setTimeout(
+            () => pinBoxes.current?.querySelector("input")?.focus(), 60);
+        }}
+      />
     );
   }
 
