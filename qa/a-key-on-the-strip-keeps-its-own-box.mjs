@@ -33,6 +33,7 @@ import { chromium } from "file:///C:/Users/PC/AppData/Roaming/npm/node_modules/o
 
 const EXE = "C:/Users/PC/AppData/Local/ms-playwright/chromium_headless_shell-1228/chrome-headless-shell-win64/chrome-headless-shell.exe";
 const BASE = process.env.RX_BASE || "http://localhost:5180";
+const API = process.env.RX_API || "http://localhost:8177";
 
 /** The screens this is actually opened on. 1366 is the tightest real case —
  *  a laptop at a counter with the sidebar and the worklist both out. */
@@ -62,10 +63,18 @@ if (!(await page.locator(".keybar").count())) {
   process.exit(2);
 }
 
-/** What the strip looks like at the size the window is now. */
-async function strip() {
-  return page.evaluate(() => {
+/** What the strip looks like at the size the window is now.
+ *
+ *  The body is named so a second page — the demonstration, which carries a
+ *  bar above the pane — can be read the same way rather than by a second
+ *  copy of it that would drift. */
+const READ_ONE = () => {
     const bar = document.querySelector(".keybar");
+    // Reported, not thrown. A fixed wait is a guess about how long a page
+    // takes, and a demo session seeds a pharmacy before it can draw one —
+    // which crashed the whole run on a null here rather than saying the strip
+    // was not there.
+    if (!bar) return null;
     const box = bar.getBoundingClientRect();
     const keys = [...bar.querySelectorAll(".keybar-item")].map((b) => {
       const r = b.getBoundingClientRect();
@@ -105,12 +114,17 @@ async function strip() {
       rows: new Set(keys.map((k) => k.row)).size,
       keys,
     };
-  });
+};
+
+async function strip() {
+  return page.evaluate(READ_ONE);
 }
 
 /** Everything wrong with the strip as it stands, in words. */
 function faults(s, where) {
   const bad = [];
+  if (!s) return [`${where}: the key strip never appeared, so nothing about `
+    + `it could be measured`];
   for (let i = 0; i < s.keys.length; i++) {
     const k = s.keys[i];
     const next = s.keys[i + 1];
@@ -138,15 +152,106 @@ function faults(s, where) {
 }
 
 const bad = [];
+/** How much room the strip gets with nothing above the pane but the
+ *  top bar. The demonstration is held to this number rather than to a
+ *  threshold somebody picked. */
+let ordinaryClearance = 0;
 for (const [w, h] of SCREENS) {
   await page.setViewportSize({ width: w, height: h });
   await page.waitForTimeout(700);
   const s = await strip();
   const here = faults(s, `${w}x${h}`);
   bad.push(...here);
+  if (w === 1440) ordinaryClearance = s.window - s.bottom;
   console.log(`  ${here.length ? "FAIL" : "ok  "} ${String(w).padStart(4)}x${h}  `
     + `${s.keys.length} keys on ${s.rows} row${s.rows === 1 ? "" : "s"}, `
     + `${s.window - s.bottom}px clear of the bottom`);
+}
+
+// AND THE SESSION THAT ALWAYS HAS A BAR ABOVE IT.
+//
+// Every one of the measurements above is an ordinary sign-in, which is the
+// one case with nothing between the top of the window and the pane. A demo
+// visitor always has the countdown, and the dispensary is sized to the window
+// so that its key strip lands on the last row: a page that subtracts only the
+// top bar puts the strip 34px below the bottom of the screen. It survived on
+// 40px of slack until the strip went to two rows and spent 28 of them, which
+// left six — and six is not a margin, it is luck.
+//
+// So the demonstration, which is the session a prospect sees, is measured
+// too. A session is planted rather than signed into because a demo is issued
+// rather than logged in.
+const demo = await fetch(`${API}/api/auth/demo`, {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ full_name: "Tendai Moyo" }),
+}).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+
+if (!demo?.access_token) {
+  console.log("  note  a demo session could not be started, so the case with a "
+    + "bar above the pane was not measured");
+} else {
+  const faultsBefore = bad.length;
+  const visitor = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await visitor.goto(`${BASE}/login`);
+  await visitor.evaluate((t) => {
+    try { localStorage.setItem("rx5000_token", t); } catch { /* private mode */ }
+  }, demo.access_token);
+  await visitor.goto(`${BASE}/dispense`, { waitUntil: "domcontentloaded" });
+  // Waited for rather than guessed at: a demo session seeds its pharmacy on
+  // the way in, so the dispensary takes longer to draw the first time than
+  // any fixed number anybody would pick.
+  await visitor.locator(".keybar").first()
+    .waitFor({ state: "attached", timeout: 30000 })
+    .catch(() => { /* reported by `faults` below rather than thrown */ });
+  await visitor.waitForTimeout(600);
+  const hasBar = await visitor.locator(".demo-bar").count();
+  const s = await visitor.evaluate(READ_ONE);
+  const here = faults(s, "1440x900 as a demo visitor");
+  bad.push(...here);
+  if (!hasBar) {
+    bad.push("a demo session showed no countdown bar, so the one case this "
+      + "was added for was not actually tested");
+  }
+
+  // THE QUESTION IS NOT "IS IT ON THE SCREEN", IT IS "DOES THE BAR COST
+  // ANYTHING".
+  //
+  // Subtracting only the top bar did not push the strip off the screen: it
+  // left six pixels where there are normally forty. Six is visible, so a
+  // check asking whether the strip is on the screen passes a page that is one
+  // banner away from losing it — and a stale-code banner is 97px tall.
+  //
+  // What has to hold is that a bar above the pane costs the page nothing. The
+  // clearance with the countdown must equal the clearance without it, which
+  // is what a page sized to the window minus what is ACTUALLY above it gives
+  // and what a page sized to the window minus a guess does not.
+  const clear = s ? s.window - s.bottom : -1;
+  if (hasBar && Math.abs(clear - ordinaryClearance) > 1) {
+    bad.push(`1440x900 as a demo visitor: the strip is ${clear}px clear of `
+      + `the bottom where an ordinary session gets ${ordinaryClearance}px, so `
+      + `the countdown is coming out of the page's own margin rather than out `
+      + `of the height it asks for`);
+  }
+  console.log(`  ${bad.length === faultsBefore ? "ok  " : "FAIL"} 1440x900 as `
+    + `a demo visitor: countdown ${hasBar ? "shown" : "ABSENT"}, ${clear}px `
+    + `clear, the same as an ordinary session (${ordinaryClearance}px)`);
+
+  // AND THAT MEASUREMENT IS NOT VACUOUS EITHER. Put back the arithmetic that
+  // subtracts only the top bar, and the strip must go off the bottom.
+  await visitor.addStyleTag({ content:
+    ":root, .frame:has(> .demo-bar) { --above-main: var(--topbar-h, 56px) !important; }" });
+  await visitor.waitForTimeout(400);
+  const spoiled = await visitor.evaluate(READ_ONE);
+  const plantedClear = spoiled ? spoiled.window - spoiled.bottom : -1;
+  if (Math.abs(plantedClear - ordinaryClearance) <= 1) {
+    bad.push("subtracting only the top bar was put back and the clearance did "
+      + "not change, so this cannot see the fault it exists for");
+  } else {
+    console.log(`  ok   planted fault caught: subtracting only the top bar `
+      + `leaves ${plantedClear}px where there should be ${ordinaryClearance}px`);
+  }
+  await visitor.close();
 }
 
 // THE CHECK IS NOT VACUOUS. Put the equal share back at runtime and it must

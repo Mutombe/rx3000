@@ -499,7 +499,24 @@ a:hover { opacity: 0.75; }
 /* 56px, not 68. The bar holds one avatar and a name; the height was paying for
    air above a 32px control. Twelve pixels back on every page, and the first row
    of a table sits that much closer to the top of the screen. */
-:root { --topbar-h: 56px; }
+:root {
+  --topbar-h: 56px;
+  /* The countdown above the shell, as a number the layout can subtract.
+     Applied to the bar as a minimum below, so the token and the bar cannot
+     say different things. */
+  --demo-bar-h: 34px;
+  /* EVERYTHING BETWEEN THE TOP OF THE WINDOW AND THE PANE.
+     A page sized to `100vh` minus the top bar is a page that assumes the top
+     bar is the only thing above it. It is not: a demo visitor always has the
+     countdown, and the dispensary — which is sized exactly to the window so
+     its key strip lands on the last row — then ends 34px below the bottom of
+     the screen. It survived until today only on 40px of slack, and the key
+     strip going to two rows spent 28 of them. */
+  --above-main: var(--topbar-h, 56px);
+}
+.frame:has(> .demo-bar) {
+  --above-main: calc(var(--topbar-h, 56px) + var(--demo-bar-h, 34px));
+}
 
 .brand {
   height: var(--topbar-h);
@@ -7036,6 +7053,10 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
    clock out of sight and then be surprised by the end of it. */
 .demo-bar {
   position: sticky; top: 0; z-index: 45;
+  /* A minimum rather than a height: the token is what the layout subtracts,
+     and a bar that is cut off to match a number is worse than a layout that
+     is 34px generous. See `--above-main`. */
+  min-height: var(--demo-bar-h, 34px); box-sizing: border-box;
   display: flex; align-items: center; gap: var(--s3);
   padding: var(--s2) var(--s5);
   background: var(--info-soft); color: var(--ink);
@@ -9737,7 +9758,7 @@ table.dt.sub th { font-size: var(--t-xs); }
   display: flex;
   flex-direction: column;
   gap: 0;
-  height: calc(100vh - var(--topbar-h, 56px) - var(--s5));
+  height: calc(100vh - var(--above-main, var(--topbar-h, 56px)) - var(--s5));
   min-height: 30rem;
   overflow: auto;
 }
@@ -10546,7 +10567,7 @@ table.dt.sub th { font-size: var(--t-xs); }
    The height subtracts the strip as well, so the last row of the window is the
    strip and nothing is below it. */
 .disp-dense {
-  height: calc(100vh - var(--topbar-h, 56px) - var(--s5) - 42px);
+  height: calc(100vh - var(--above-main, var(--topbar-h, 56px)) - var(--s5) - 42px);
 }
 
 /* Patient, prescriber and medicine on one lane.
@@ -11663,7 +11684,7 @@ button.fin-ack { cursor: pointer; }
    so it is its own row and never touches the bar. The page reserves its height.
    ======================================================================== */
 .disp-dense {
-  height: calc(100vh - var(--topbar-h, 56px) - var(--s5) - 52px);
+  height: calc(100vh - var(--above-main, var(--topbar-h, 56px)) - var(--s5) - 52px);
 }
 
 /* ========================================================================
@@ -12999,7 +13020,7 @@ button.fin-ack { cursor: pointer; }
      below the cut and simply vanished. A definite height gives the flex
      column inside something to resolve against, so the list of lines is what
      shrinks and scrolls. */
-  height: calc(100vh - var(--topbar-h, 56px) - 212px);
+  height: calc(100vh - var(--above-main, var(--topbar-h, 56px)) - 212px);
   min-height: 22rem;
   /* A grid row is sized by its content's minimum unless it is told otherwise,
      so the basket grew past the cap and laid its total across the key strip.
