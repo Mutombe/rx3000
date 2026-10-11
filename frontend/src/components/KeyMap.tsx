@@ -17,9 +17,18 @@ export function KeyCap({ combo }: { combo: string }) {
 
 /** The always-visible strip of primary actions along the bottom of a workflow. */
 export function KeyBar({ keys }: { keys: Hotkey[] }) {
+  // IN KEY ORDER, not in the order the screen happened to declare them. The
+  // strip's whole value is that a key is always in the same place, and the
+  // dispensary declares its eleven bound hotkeys first and the rest of the
+  // flow after, which put F7, F10 and F11 on the far side of F12. Sorting
+  // here means a screen can add a key wherever it reads best in its own
+  // source and the strip still comes out F1 to F12.
+  const strip = keys
+    .filter((k) => /^F\d{1,2}$/i.test(k.combo))
+    .sort((a, b) => Number(a.combo.slice(1)) - Number(b.combo.slice(1)));
   return (
     <div className="keybar">
-      {keys.filter((k) => /^F\d{1,2}$/i.test(k.combo)).map((k) => (
+      {strip.map((k) => (
         <button
           key={k.combo}
           className="keybar-item"
