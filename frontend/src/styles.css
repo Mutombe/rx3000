@@ -7447,9 +7447,9 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
   padding: var(--s3) var(--s4);
 }
 .wc-bands > .wl-stat:first-child { border-left: none; }
-/* A band that carries a tone keeps it, as a mark down its leading edge rather
-   than as a tinted card. On a strip the tint would read as a different
-   surface; a rule reads as this one figure wanting attention. */
+/* A band that carries a tone keeps it, as the band's own wash. The hairline
+   between bands stays a hairline and takes the hue with it, so the strip still
+   reads as one instrument split into cells rather than as four cards. */
 @media (max-width: 1100px) {
   .wc-bands > .wl-stat { border-top: 1px solid var(--line); }
   .wc-bands > .wl-stat:nth-child(-n+3) { border-top: none; }
@@ -8762,6 +8762,20 @@ table.dt.sub th { font-size: var(--t-xs); }
   border: 1px solid var(--line); border-radius: var(--r-md);
   background: var(--surface);
   min-height: var(--control);
+  /* THE TWO ENDS OF THE RAIL ARE NOT THE EDGE OF THE RAIL.
+     Every segment between the hairlines carries its own padding, so the words
+     in the middle of the rail sit clear of the rules either side of them. The
+     two on the ends had nothing holding them off the rail's own border, and
+     what is on the ends is almost always a word rather than a control: the
+     count, the sentence saying how many currencies have claims, "Overdue
+     only", "Update selling prices", "Runs nightly at 23:30". Measured on ten
+     rails across the product, every one of them had its last segment's
+     letters sitting on the border, and six had the first one there too.
+
+     On the rail rather than on the segments, because a segment can be a bare
+     span or a button with a box of its own, and padding added to a button
+     makes the button wider instead of moving it off the edge. */
+  padding-inline: var(--s3);
 }
 /* A hairline between segments, and none before the first. `:first-child` is
    not enough on a row that wraps, so the rule is drawn on the left of each
@@ -8788,31 +8802,25 @@ table.dt.sub th { font-size: var(--t-xs); }
 }
 /* A FOCUS RING FOLLOWS THE SHAPE THE READER CAN SEE.
  *
- * Controls inside the rail give up their own corners — `border-radius: 0` two
- * rules up — because the rail draws the box and they are segments of it. That
- * is right for every segment except the two on the ends, which sit in the
- * rail's own rounded corners. They have no corner of their own to give up:
- * what the reader sees there is the rail's 8px curve.
+ * A cell on the end of a band strip sits in the strip's own rounded corner.
+ * It has no corner of its own to give up: what the reader sees there is the
+ * strip's 8px curve, and a square cell in it leaves a sliver of the strip's
+ * background showing through the bend — visible now that a toned band carries
+ * a wash rather than a mark down its edge.
  *
- * So focusing the search, the first segment on nearly every screen in the
- * product, drew a square 2px ring inside a round corner. It reads as a
- * rendering fault because it is one: the ring is describing a shape that is
- * not on the screen.
+ * Minus the strip's own 1px border, because these sit inside it and two
+ * curves a pixel apart is the other way to get this wrong.
  *
- * Minus the rail's own 1px border, because these sit inside it and two curves
- * a pixel apart is the other way to get this wrong. */
-:is(.filter-bar, .dt-filters, .toolbar, .wc-bands) > :first-child,
-/* And one level in. A dimension filter is a `div` wrapping the control that
-   actually takes focus, so rounding the wrapper alone left the ring square on
-   the thing being focused. */
-:is(.filter-bar, .dt-filters, .toolbar, .wc-bands)
-  > :first-child > :is(input, button, .sel-trigger) {
+ * THE THREE RAILS USED TO BE IN THIS RULE AND NO LONGER NEED TO BE. Their
+ * segments are held off the ends by the rail's own `padding-inline`, so
+ * nothing of theirs is in a corner to round. */
+.wc-bands > :first-child,
+.wc-bands > :first-child > :is(input, button, .sel-trigger) {
   border-start-start-radius: calc(var(--r-md) - 1px);
   border-end-start-radius: calc(var(--r-md) - 1px);
 }
-:is(.filter-bar, .dt-filters, .toolbar, .wc-bands) > :last-child,
-:is(.filter-bar, .dt-filters, .toolbar, .wc-bands)
-  > :last-child > :is(input, button, .sel-trigger) {
+.wc-bands > :last-child,
+.wc-bands > :last-child > :is(input, button, .sel-trigger) {
   border-start-end-radius: calc(var(--r-md) - 1px);
   border-end-end-radius: calc(var(--r-md) - 1px);
 }
@@ -8820,7 +8828,8 @@ table.dt.sub th { font-size: var(--t-xs); }
    an action is not a filter, and drawing it as one is how a rail stops
    reading as a set of narrowings. */
 .filter-bar > .btn, .dt-filters > .btn, .toolbar > .btn { margin: 0 var(--s2); border-left: none; }
-.filter-bar > .btn:first-child, .toolbar > .btn:first-child { margin-left: var(--s3); }
+:is(.filter-bar, .dt-filters, .toolbar) > .btn:first-child { margin-left: 0; }
+:is(.filter-bar, .dt-filters, .toolbar) > .btn:last-child { margin-right: 0; }
 /* The search takes the room; everything else takes what it needs.
  *
  * It did not, for as long as this rule has existed. An earlier
