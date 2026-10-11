@@ -176,6 +176,92 @@ def as_bytes(text: str, spec: StockFileFormat) -> bytes:
     return text.encode(spec.encoding or "utf-8", errors="replace")
 
 
+
+# ------------------------------------------------------------------ reading
+#
+# A format read backwards. The description that says where our quantity goes
+# in their file says, unchanged, where their price is in it — so a supplier's
+# price list is read through the same row a purchase order is written through,
+# and a wholesaler that can be written to can be read from without describing
+# them twice.
+
+
+def _cells(row: str, spec: StockFileFormat,
+           fields: list[StockFileField]) -> list[str]:
+    """One line of their file, split the way this format says it was joined."""
+    delimiter = "," if spec.delimiter is None else spec.delimiter
+    if not delimiter:
+        # Fixed width: cut at the widths the format declares. A column with no
+        # width in a file with no delimiter cannot be found at all, and the
+        # honest answer is nothing rather than a guess at where it ended.
+        out: list[str] = []
+        at = 0
+        for field in fields:
+            width = int(field.width or 0)
+            out.append(row[at:at + width] if width else "")
+            at += width
+        return [cell.strip() for cell in out]
+    if spec.quote:
+        reader = csv.reader([row], delimiter=delimiter[0],
+                            quotechar=spec.quote[0])
+        return [cell.strip() for cell in next(reader, [])]
+    return [cell.strip() for cell in row.split(delimiter)]
+
+
+def parse(text: str, spec: StockFileFormat) -> list[dict]:
+    """Their file, as a list of rows keyed by the facts the format names.
+
+    WHAT IT DOES NOT DO, ON PURPOSE
+
+    It does not decide what any of it means. A row comes back as
+    `{"line.their_code": "PN-4471", "line.name": "AMOXIL 500", ...}` and
+    nothing here looks for a product, because matching a supplier's catalogue
+    to ours is a judgement with degrees of confidence and this is a reader.
+    See services/supplier_catalogue.py, which does that and says how sure it
+    is about each one.
+
+    A column with no source and no literal is skipped rather than guessed at:
+    half the columns in a wholesaler's price file are theirs and mean nothing
+    here, and a format is allowed to say so by leaving the source empty.
+    """
+    fields = sorted(spec.fields or [], key=lambda f: (f.position or 0, f.id or 0))
+    rows: list[dict] = []
+    lines = text.splitlines()
+
+    # The preamble and heading are counted off rather than detected. A file
+    # whose first line happens to look like data is a file this would
+    # otherwise silently drop a row from.
+    skip = len((spec.preamble or "").splitlines()) + (1 if spec.has_header else 0)
+    trailing = len((spec.postamble or "").splitlines())
+    if trailing:
+        lines = lines[:-trailing] if trailing < len(lines) else []
+
+    for raw in lines[skip:]:
+        if not raw.strip():
+            continue
+        cells = _cells(raw, spec, fields)
+        row: dict = {}
+        for n, field in enumerate(fields):
+            if not field.source:
+                continue
+            value = cells[n] if n < len(cells) else ""
+            row[field.source] = _uncased(value, field)
+        if any(v for v in row.values()):
+            rows.append(row)
+    return rows
+
+
+def _uncased(value: str, field: StockFileField) -> str:
+    """Their cell, with the format's own padding taken back off.
+
+    Case is deliberately NOT undone. A format that upper cases a code on the
+    way out tells us nothing about what case their file uses on the way in,
+    and lower casing a catalogue number that is genuinely upper case is how a
+    match fails against a code we hold correctly.
+    """
+    return value.strip()
+
+
 #: The format every pharmacy has without anybody describing one.
 #:
 #: A spreadsheet is not a wholesaler's format and is not meant to be. It is

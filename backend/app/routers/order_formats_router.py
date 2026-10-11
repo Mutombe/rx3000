@@ -22,8 +22,10 @@ from sqlalchemy.orm import Session
 
 from ..auth import get_current_user, require_role
 from ..database import get_db
-from ..models import PurchaseOrder, StockFileField, StockFileFormat, User
-from ..services import order_document, stock_files
+from ..models import (Product, PurchaseOrder, StockFileField,
+                      StockFileFormat, Supplier, SupplierProduct, User)
+from ..services import (order_document, stock_files,
+                        supplier_catalogue)
 
 router = APIRouter(prefix="/api/order-formats", tags=["order formats"])
 
@@ -289,3 +291,87 @@ def download(order_id: int, format: str = BUILT_IN,
         media_type="text/csv; charset=" + (spec.encoding or "utf-8"),
         headers={"Content-Disposition": f'attachment; filename="{name}"'},
     )
+
+
+# ----------------------------------------------------- a supplier's own file
+#
+# The same description, read backwards. A wholesaler that can be written to
+# can be read from without anybody describing them twice, which is the second
+# half of what makes a format worth being a row.
+
+catalogue = APIRouter(prefix="/api/suppliers", tags=["order formats"])
+
+
+@catalogue.post("/{supplier_id}/catalogue/read")
+def read_catalogue(supplier_id: int, body: dict, db: Session = Depends(get_db),
+                   _user: User = Depends(get_current_user)):
+    """Match a supplier's price list against what we stock. Writes nothing.
+
+    The file arrives as text because that is what a paste and an upload both
+    reduce to, and a pharmacy with a file open in Excel pastes it faster than
+    it finds it on disk.
+    """
+    supplier = db.get(Supplier, supplier_id)
+    if supplier is None:
+        raise HTTPException(status_code=404, detail="There is no such supplier.")
+    text = body.get("text") or ""
+    if not text.strip():
+        raise HTTPException(status_code=400,
+                            detail="There was nothing in the file.")
+    spec = _spec(db, str(body.get("format") or BUILT_IN))
+    rows = stock_files.parse(text, spec)
+    if not rows:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Nothing in that file was read as a line. It is described "
+                   f"as {spec.name}; if it came from somewhere else, choose "
+                   f"the format that matches it.")
+    return supplier_catalogue.read(db, supplier, rows)
+
+
+@catalogue.post("/{supplier_id}/catalogue")
+def keep_catalogue(supplier_id: int, body: dict, db: Session = Depends(get_db),
+                   _user: User = Depends(get_current_user),
+                   _may=Depends(require_role("admin", "manager", "pharmacist"))):
+    """Record the pairs somebody accepted."""
+    supplier = db.get(Supplier, supplier_id)
+    if supplier is None:
+        raise HTTPException(status_code=404, detail="There is no such supplier.")
+    rows = body.get("rows") or []
+    if not isinstance(rows, list) or not rows:
+        raise HTTPException(status_code=400,
+                            detail="Nothing was chosen, so nothing was kept.")
+    return supplier_catalogue.keep(db, supplier, rows,
+                                   source=str(body.get("source") or ""))
+
+
+@catalogue.get("/{supplier_id}/catalogue")
+def supplier_catalogue_rows(supplier_id: int, db: Session = Depends(get_db),
+                            _user: User = Depends(get_current_user)):
+    """What we hold for this supplier, and what is still missing.
+
+    The missing count is the number that matters: it is how many lines of an
+    order to them would go out with a blank where their catalogue number
+    belongs, which is what their parser refuses the file for.
+    """
+    supplier = db.get(Supplier, supplier_id)
+    if supplier is None:
+        raise HTTPException(status_code=404, detail="There is no such supplier.")
+    pairs = (db.query(SupplierProduct)
+             .filter(SupplierProduct.supplier_id == supplier_id).all())
+    stocked = db.query(Product).filter(Product.active).count()
+    return {
+        "supplier": supplier.name,
+        "held": len(pairs),
+        "stocked": stocked,
+        "rows": [{
+            "product_id": pair.product_id,
+            "product": pair.product.name if pair.product else "",
+            "their_code": pair.their_code,
+            "their_name": pair.their_name,
+            "pack_size": pair.pack_size,
+            "last_cost": pair.last_cost,
+            "source": pair.source,
+        } for pair in sorted(pairs, key=lambda r: (r.product.name
+                                                   if r.product else ""))],
+    }

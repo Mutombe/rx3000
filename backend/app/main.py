@@ -278,6 +278,7 @@ app.include_router(portal_router.admin)  # staff-side link issuing
 app.include_router(leads_router.public)  # unauthenticated web-to-lead / web-to-case
 app.include_router(price_rules_router.router)
 app.include_router(order_formats_router.orders)  # an order as a file
+app.include_router(order_formats_router.catalogue)  # their codes for our lines
 
 
 log = logging.getLogger("rx5000")
