@@ -67,6 +67,127 @@ MONTHS_FOR_A_SHAPE = 9
 MIN_TYPICAL_MONTH = 4.0
 
 
+def _shape(months: list[float], observed: list[int], *,
+           min_units: float) -> dict | None:
+    """The shape of one line's year, or None where it has not got one.
+
+    EXTRACTED SO THERE IS ONE ANSWER TO "IS THIS SEASONAL".
+
+    This was the body of the loop in `products`, which is a report. The buying
+    side needs the same judgement — a reorder that reaches for a seasonal index
+    has to use the same rules, or the screen and the order disagree about
+    whether a line has a season and the buyer is the one who finds out. See
+    `services/demand.py`, which is the second caller.
+
+    Every rule below was arrived at against the real estate and is unchanged;
+    the comments say which number each one replaced.
+    """
+    # Times it went out across the whole period, not units.
+    total = sum(months)
+    if total < min_units:
+        return None
+    # Divide each month by the years it was actually observed in, or a
+    # product recorded twice in July and once in March looks like a July
+    # medicine when it is only an older one.
+    per_year = [
+        (months[i] / observed[i]) if observed[i] else 0.0
+        for i in range(12)
+    ]
+    active = [v for v, o in zip(per_year, observed) if o]
+    if len(active) < MONTHS_FOR_A_SHAPE:
+        # Too little of the year seen to say anything about its shape. Nine
+        # months, not six: a line seen in half the year has as many missing
+        # months as present ones, and the shape of what is missing is the
+        # thing being claimed.
+        return None
+
+    # Against the MEDIAN month, not the mean, and peak-over-typical rather
+    # than peak-minus-trough.
+    #
+    # The first version used (peak - trough) / mean and called 534 of 537
+    # lines seasonal, which is the same as calling none of them seasonal.
+    # One thin month drags the trough to nearly zero and the mean down with
+    # it, so every line with a quiet August looked like it had a season. A
+    # median is not moved by one quiet month, which is exactly the property
+    # wanted: a season is a month that stands out from a TYPICAL month, and
+    # the typical month is what a median is.
+    ordered = sorted(active)
+    middle = len(ordered) // 2
+    median = (ordered[middle] if len(ordered) % 2
+              else (ordered[middle - 1] + ordered[middle]) / 2)
+    # A typical month has to hold enough units for a busier one to mean
+    # anything. A line averaging one or two a month gives an index of
+    # thirty the first time three go out together, and thirty is a number
+    # somebody would act on - it is noise wearing a decimal point.
+    #
+    # This is the guard that took the report from "302 of 340 lines are
+    # seasonal", which is the same statement as "none of them are", down to
+    # something a buyer can read.
+    if median < MIN_TYPICAL_MONTH:
+        return None
+
+    index = [round(v / median, 2) if observed[i] else None
+             for i, v in enumerate(per_year)]
+    peak_i = max(range(12), key=lambda i: per_year[i] if observed[i] else -1)
+    trough_i = min(range(12),
+                   key=lambda i: per_year[i] if observed[i] else 1e18)
+    swing = round(per_year[peak_i] / median - 1, 2)
+
+    # Is this a season, or one month we happened to see once?
+    confident = (min(o for o in observed if o) >= YEARS_FOR_A_SEASON
+                 if any(observed) else False)
+
+    return {
+        "total": total,
+        "observed": observed,
+        "per_year": per_year,
+        "median": median,
+        "index": index,
+        "peak_i": peak_i,
+        "trough_i": trough_i,
+        "swing": swing,
+        "confident": confident,
+        "peak_years": observed[peak_i],
+    }
+
+
+def monthly_index(db: Session, *, branch_id: int | None = None,
+                  min_units: float = 24.0) -> dict[int, dict]:
+    """Each line's twelve monthly indexes, for whoever is doing the buying.
+
+    `products` above ranks and trims for a screen somebody reads. This answers
+    a different question - "what does this one line do in November" - about
+    every line at once, and leaves the judging to the caller.
+
+    The index is 1.0 for a typical month, so a figure of 1.6 in November means
+    half again as much goes out then. `confident` is the honest half: it is
+    false where the months behind the figure were seen in fewer than
+    YEARS_FOR_A_SEASON years, and a buyer must not commit money to a shape seen
+    once. `demand` refuses to apply an index that is not confident.
+    """
+    data = _monthly(db, branch_id=branch_id)
+    units, years = data["units"], data["years"]
+
+    by_product: dict[int, list[float]] = defaultdict(lambda: [0.0] * 12)
+    year_count: dict[int, list[int]] = defaultdict(lambda: [0] * 12)
+    for (product_id, month), n in units.items():
+        by_product[product_id][month - 1] = n
+        year_count[product_id][month - 1] = len(years[(product_id, month)])
+
+    out: dict[int, dict] = {}
+    for product_id, months in by_product.items():
+        shape = _shape(months, year_count[product_id], min_units=min_units)
+        if shape is None:
+            continue
+        out[product_id] = {
+            "index": shape["index"],
+            "observed": shape["observed"],
+            "confident": shape["confident"],
+            "swing": shape["swing"],
+        }
+    return out
+
+
 def _monthly(db: Session, *, branch_id: int | None,
              years_back: int = 3) -> dict:
     """Units out per product per calendar month, from sales and dispensings.
@@ -169,63 +290,15 @@ def products(db: Session, *, branch_id: int | None = None,
 
     rows = []
     for product_id, months in by_product.items():
-        # Times it went out across the whole period, not units.
-        total = sum(months)
-        if total < min_units:
+        shape = _shape(months, year_count[product_id], min_units=min_units)
+        if shape is None:
             continue
-        # Divide each month by the years it was actually observed in, or a
-        # product recorded twice in July and once in March looks like a July
-        # medicine when it is only an older one.
-        observed = year_count[product_id]
-        per_year = [
-            (months[i] / observed[i]) if observed[i] else 0.0
-            for i in range(12)
-        ]
-        active = [v for v, o in zip(per_year, observed) if o]
-        if len(active) < MONTHS_FOR_A_SHAPE:
-            # Too little of the year seen to say anything about its shape. Nine
-            # months, not six: a line seen in half the year has as many missing
-            # months as present ones, and the shape of what is missing is the
-            # thing being claimed.
-            continue
-
-        # Against the MEDIAN month, not the mean, and peak-over-typical rather
-        # than peak-minus-trough.
-        #
-        # The first version used (peak − trough) / mean and called 534 of 537
-        # lines seasonal, which is the same as calling none of them seasonal.
-        # One thin month drags the trough to nearly zero and the mean down with
-        # it, so every line with a quiet August looked like it had a season. A
-        # median is not moved by one quiet month, which is exactly the property
-        # wanted: a season is a month that stands out from a TYPICAL month, and
-        # the typical month is what a median is.
-        ordered = sorted(active)
-        middle = len(ordered) // 2
-        median = (ordered[middle] if len(ordered) % 2
-                  else (ordered[middle - 1] + ordered[middle]) / 2)
-        # A typical month has to hold enough units for a busier one to mean
-        # anything. A line averaging one or two a month gives an index of
-        # thirty the first time three go out together, and thirty is a number
-        # somebody would act on — it is noise wearing a decimal point.
-        #
-        # This is the guard that took the report from "302 of 340 lines are
-        # seasonal", which is the same statement as "none of them are", down to
-        # something a buyer can read.
-        if median < MIN_TYPICAL_MONTH:
-            continue
-        mean = median
-
-        index = [round(v / median, 2) if observed[i] else None
-                 for i, v in enumerate(per_year)]
-        peak_i = max(range(12), key=lambda i: per_year[i] if observed[i] else -1)
-        trough_i = min(range(12),
-                       key=lambda i: per_year[i] if observed[i] else 1e18)
-        swing = round(per_year[peak_i] / median - 1, 2)
-
-        # Is this a season, or one month we happened to see once?
-        confident = min(o for o in observed if o) >= YEARS_FOR_A_SEASON \
-            if any(observed) else False
-        peak_years = observed[peak_i]
+        observed, per_year = shape["observed"], shape["per_year"]
+        index, median, total = (shape["index"], shape["median"],
+                                shape["total"])
+        peak_i, trough_i, swing = (shape["peak_i"], shape["trough_i"],
+                                   shape["swing"])
+        confident, peak_years = shape["confident"], shape["peak_years"]
 
         name, category_id = names.get(product_id, ("", None))
         rows.append({

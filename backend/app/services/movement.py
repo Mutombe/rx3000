@@ -73,13 +73,23 @@ def _class(per_month: float, on_hand: int) -> str:
     return "none"
 
 
-def analyse(db: Session, *, days: int = 90, branch_id: int | None = None,
-            limit: int = 200, category_id: int | None = None) -> dict:
-    """Every line that moved, with what it earned and how fast it turns."""
-    end = datetime.utcnow()
-    start = end - timedelta(days=max(1, days))
-    months = max(days / MONTH, 0.1)
+def _stats(db: Session, *, start: datetime, end: datetime,
+           branch_id: int | None) -> tuple[dict[int, dict], int]:
+    """What left the shelf between two dates, per line, and what paid for it.
 
+    EXTRACTED SO USAGE HAS ONE DEFINITION.
+
+    This was the first half of `analyse`, which is a report. The buying
+    side needs the same number — `services/demand.py` forecasts from it —
+    and a second query would have had to repeat the two subtleties below
+    and would have stopped repeating them the first time one was corrected
+    in only one place. The branch attribution in particular has already
+    been wrong once here, in a way that made every per-branch figure in
+    the product dead without saying so.
+
+    Returns the per line statistics and the count of dispensings that
+    belong to no branch, which the caller has to say out loud.
+    """
     # ---- what sold, at the cost frozen on the sale ------------------------
     sold = (
         db.query(SaleItem.product_id,
@@ -171,6 +181,18 @@ def analyse(db: Session, *, days: int = 90, branch_id: int | None = None,
         # right basis for usage, cover and reordering — a scheme script empties
         # a shelf exactly as a cash sale does.
         s["out_units"] = s["sold_units"] + s["unpriced"]
+    return stats, unattributed
+
+
+def analyse(db: Session, *, days: int = 90, branch_id: int | None = None,
+            limit: int = 200, category_id: int | None = None) -> dict:
+    """Every line that moved, with what it earned and how fast it turns."""
+    end = datetime.utcnow()
+    start = end - timedelta(days=max(1, days))
+    months = max(days / MONTH, 0.1)
+
+    stats, unattributed = _stats(db, start=start, end=end,
+                                 branch_id=branch_id)
 
     products = (db.query(Product).filter(Product.active))
     if category_id:
@@ -383,3 +405,18 @@ def by_branch(db: Session, *, days: int = 90, limit: int = 12) -> dict:
             if best and worst and best is not worst else
             "Not enough branch trade to compare."),
     }
+
+
+def units_out(db: Session, *, days: int = 90,
+              branch_id: int | None = None) -> dict[int, float]:
+    """Units of each line that left the shelf over `days`, whatever paid.
+
+    The reorder side wants one number per line for every line, where `analyse`
+    wants twenty numbers for the two hundred most profitable. Same query, same
+    definition of "left the shelf": a scheme script empties a shelf exactly as
+    a cash sale does, so both halves count.
+    """
+    end = datetime.utcnow()
+    start = end - timedelta(days=max(1, days))
+    stats, _unattributed = _stats(db, start=start, end=end, branch_id=branch_id)
+    return {pid: s["out_units"] for pid, s in stats.items()}
