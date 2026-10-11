@@ -58,6 +58,7 @@ from .routers import (
     seasons_router,
     compliance_router,
     hq_router,
+    order_formats_router,
     rfq_router,
 )
 from .seed import (
@@ -267,7 +268,7 @@ for router_module in (
     seasons_router,
     compliance_router,
     hq_router,
-    rfq_router,
+    order_formats_router, rfq_router,
     freetype_router,
 ):
     app.include_router(router_module.router)
@@ -276,6 +277,7 @@ app.include_router(samples_router.router)
 app.include_router(portal_router.admin)  # staff-side link issuing
 app.include_router(leads_router.public)  # unauthenticated web-to-lead / web-to-case
 app.include_router(price_rules_router.router)
+app.include_router(order_formats_router.orders)  # an order as a file
 
 
 log = logging.getLogger("rx5000")

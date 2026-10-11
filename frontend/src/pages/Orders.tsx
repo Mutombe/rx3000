@@ -11,6 +11,7 @@ import { useClientPage } from "../hooks/useClientPage";
 import { Lightning, Plus } from "@phosphor-icons/react";
 import BusyButton from "../components/BusyButton";
 import BuyingSuggestion from "../components/BuyingSuggestion";
+import OrderFile from "../components/OrderFile";
 import ReceiveDelivery from "../components/ReceiveDelivery";
 import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
@@ -127,6 +128,8 @@ export default function Orders() {
    * on the proposal itself, which is the only place anybody would see them.
    */
   const [suggesting, setSuggesting] = useState(false);
+  /** The order somebody is looking at as a file, if any. */
+  const [asFile, setAsFile] = useState<PurchaseOrder | null>(null);
 
   /** Send it for real. This used to set the status to "sent" and the order
    *  never left the building. */
@@ -158,6 +161,10 @@ export default function Orders() {
             load();
           }}
         />
+      )}
+      {asFile && (
+        <OrderFile orderId={asFile.id} orderNumber={asFile.order_number}
+                   onClose={() => setAsFile(null)} />
       )}
       <PageHead
         title="Procurement"
@@ -237,6 +244,12 @@ export default function Orders() {
                         <td className="num">{o.items.length}</td>
                         <td className="num">{money(value)}</td>
                         <td className="actions" onClick={(e) => e.stopPropagation()}>
+                          {/* The order as the wholesaler's own system reads
+                              it. Offered on every order, not only a draft: the
+                              question "what exactly did we send them" is asked
+                              about one already sent. */}
+                          <button className="ghost small"
+                                  onClick={() => setAsFile(o)}>File</button>
                           {o.status === "draft" && <BusyButton className="small" busyLabel="Sending…" onClick={() => send(o)}>Send</BusyButton>}
                           {o.status === "sent" && <button className="small" onClick={() => setReceiving(o)}>Receive</button>}
                           {o.status !== "received" && o.status !== "cancelled" && (

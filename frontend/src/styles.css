@@ -9006,6 +9006,33 @@ table.dt.sub th { font-size: var(--t-xs); }
    is being agreed to, not one of the choices. */
 .buy-foot > .muted { margin-right: auto; font-variant-numeric: tabular-nums; }
 
+
+/* An order as the file a wholesaler's system reads. */
+.order-file { max-width: 760px; width: 92vw; }
+.of-pick {
+  display: flex; align-items: center; gap: var(--s3);
+  margin-bottom: var(--s4); font-size: var(--t-sm); color: var(--ink-soft);
+  /* The label is two words and was breaking across two lines, which left the
+     picker beside a column of text rather than beside a label. */
+  white-space: nowrap;
+}
+.of-pick > :last-child { flex: 1 1 auto; min-width: 0; }
+.of-said {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: var(--s3); margin-bottom: var(--s2);
+}
+/* THE FILE, MONOSPACED AND NOT WRAPPED.
+   What anybody is looking for here is a column in the wrong place, and a
+   proportional font hides exactly that. Scrolled sideways rather than
+   wrapped, because a wrapped line looks like two records. */
+.of-preview {
+  margin: 0; padding: var(--s3);
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--surface-sunk);
+  font-family: var(--font-mono); font-size: var(--t-sm); line-height: 1.6;
+  white-space: pre; overflow-x: auto; max-height: 16rem; overflow-y: auto;
+}
+
 /* -------------------------------------------------------------- margin tag
    What a line makes, on the line, while the script is being built.
 
