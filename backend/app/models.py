@@ -2989,6 +2989,180 @@ class SupplierReturnLine(Base, TenantMixin):
         return round((self.quantity or 0) * (self.unit_cost or 0.0), 2)
 
 
+class SupplierProduct(Base, TenantMixin):
+    """What one supplier calls a line we stock, and how they sell it.
+
+    THE THING THAT MAKES AN ORDER MACHINE READABLE
+
+    A purchase order leaves here with OUR stock code on it. A wholesaler's
+    ordering system matches on THEIRS, and the two have never been the same
+    number. Today the gap is closed by a person at an order desk reading the
+    description and typing their own code, which works, costs a few minutes
+    an order, and is why every order has to be read by a human at the other
+    end. Nothing in the product has ever held the other half of that pair.
+
+    It is not only for the file. A supplier's price list arrives keyed on
+    their code too, so importing one means the same lookup in reverse, and
+    "what did they actually charge us for this" is a question about a line
+    identified their way.
+
+    AND HOW THEY SELL IT, WHICH IS NOT HOW WE DISPENSE IT
+
+    A wholesaler sells a case of twenty boxes of thirty tablets; the shelf
+    holds boxes and the patient gets tablets. `pack_size` here is what ONE of
+    their units contains in ours, so an order for 600 tablets becomes an order
+    for one case rather than six hundred of something. Defaulting to 1 means a
+    supplier nobody has told us about behaves exactly as today.
+
+    ONE ROW PER SUPPLIER PER LINE. Two would be two answers to "what do they
+    call it", and whichever the query returned first would win.
+    """
+    __tablename__ = "supplier_products"
+    __table_args__ = (
+        UniqueConstraint("supplier_id", "product_id",
+                         name="uq_supplier_product"),
+    )
+    id = Column(Integer, primary_key=True)
+    supplier_id = Column(Integer, ForeignKey("suppliers.id"), nullable=False,
+                         index=True)
+    product_id = Column(Integer, ForeignKey("products.id"), nullable=False,
+                        index=True)
+    #: Their catalogue number. The whole point of the row.
+    their_code = Column(String(60), default="", index=True)
+    #: What their own file calls it, kept verbatim. Useful when their code
+    #: changes and somebody has to work out which line this was.
+    their_name = Column(String(200), default="")
+    #: How many of OUR units are in one of THEIRS. See the note above.
+    pack_size = Column(Integer, default=1)
+    #: What they last quoted, per one of their units. Not a price list: the
+    #: buying record in `sourcing` is still what decides who to buy from.
+    last_cost = Column(Float, default=0.0)
+    #: Where this came from: typed, or the name of the price file it was read
+    #: out of. A code nobody can account for is one nobody will trust.
+    source = Column(String(60), default="")
+    updated_at = Column(DateTime, default=datetime.utcnow)
+
+    supplier = relationship("Supplier")
+    product = relationship("Product")
+
+
+class StockFileFormat(Base, TenantMixin):
+    """How one wholesaler wants a file, as a row rather than as code.
+
+    WHY THIS IS DATA
+
+    The system this replaces has one menu item per wholesaler — X-Procure,
+    Orderwise, Order Direct, Order Dynamics and three more — and behind each
+    one is a function somebody wrote. That is why it took twenty years to
+    accumulate and why the eighth wholesaler is a release rather than an
+    afternoon.
+
+    The files themselves are not interesting. They are a few columns of code,
+    quantity and description, separated by something, in an order somebody
+    decided. What differs between them is entirely describable: which columns,
+    in which order, with what between them, with or without a heading line.
+    So it is described, and one renderer reads the description.
+
+    WHAT IS DELIBERATELY NOT HERE
+
+    Anything conditional. The moment a format needs "if the line is a
+    controlled drug then", this stops being a description and becomes a
+    programming language with no debugger, which is a worse way to write code
+    than code. A wholesaler that needs logic gets a renderer with its name on
+    it, and the fact that none has yet is the point.
+    """
+    __tablename__ = "stock_file_formats"
+    id = Column(Integer, primary_key=True)
+    #: Who it is for, as a person would say it: "X-Procure".
+    name = Column(String(80), nullable=False)
+    #: What it is for. order | stock | price. An order goes out, a stock file
+    #: says what is on the shelf, a price file comes back in.
+    kind = Column(String(16), default="order", index=True)
+    #: out | in. Reading a supplier's file is the same description backwards,
+    #: and a format that can only be written is half a format.
+    direction = Column(String(4), default="out")
+    #: The supplier this belongs to, where it belongs to one. Null is a format
+    #: anybody can use — the spreadsheet every order desk can open.
+    supplier_id = Column(Integer, ForeignKey("suppliers.id"), nullable=True,
+                         index=True)
+
+    #: What goes between fields. A literal, so a tab is a tab and not the word.
+    delimiter = Column(String(8), default=",")
+    #: What wraps a field containing the delimiter. Empty means nothing does,
+    #: which is what a fixed width or tab separated file wants.
+    quote = Column(String(2), default='"')
+    #: CRLF by default, because these are read by Windows order desks and a
+    #: bare newline is the commonest reason a file "will not open".
+    line_ending = Column(String(4), default="\r\n")
+    encoding = Column(String(20), default="utf-8")
+    #: A heading row, where the other end expects one.
+    has_header = Column(Boolean, default=True)
+    #: What to put at the top and bottom, verbatim. Some order systems want a
+    #: line saying who sent it and how many lines follow.
+    preamble = Column(Text, default="")
+    postamble = Column(Text, default="")
+    #: What the file should be called when it is written, with the usual
+    #: stand-ins. "ORD{order_number}.csv".
+    filename = Column(String(120), default="{kind}-{number}.csv")
+
+    active = Column(Boolean, default=True, index=True)
+    #: Where the description came from: a sample file, their documentation, or
+    #: somebody's best guess. A format nobody can account for is one nobody
+    #: should send an order through.
+    source = Column(String(200), default="")
+    notes = Column(Text, default="")
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    fields = relationship("StockFileField", back_populates="format",
+                          cascade="all, delete-orphan",
+                          order_by="StockFileField.position")
+    supplier = relationship("Supplier")
+
+
+class StockFileField(Base, TenantMixin):
+    """One column of one format.
+
+    `source` names a fact on the canonical document rather than a column in a
+    table, so a format is written against what an order IS rather than against
+    how it happens to be stored. See services/order_document.py for the list,
+    which is also what the screen offers: a format cannot name a fact that
+    does not exist, because there is nowhere to type one.
+    """
+    __tablename__ = "stock_file_fields"
+    #: A field belongs to whichever pharmacy its format does.
+    TENANT_PARENT = "format"
+    id = Column(Integer, primary_key=True)
+    format_id = Column(Integer, ForeignKey("stock_file_formats.id"),
+                       nullable=False, index=True)
+    #: Left to right. Not the id: fields get reordered, and an order that
+    #: depends on insertion is one that changes when somebody fixes a typo.
+    position = Column(Integer, default=0, index=True)
+    #: What this column holds. One of the keys in order_document.FACTS.
+    source = Column(String(40), nullable=False)
+    #: What the heading row calls it, where there is one.
+    heading = Column(String(60), default="")
+    #: A fixed width field is padded to this. Zero means it takes what it
+    #: takes, which is what a delimited file wants.
+    width = Column(Integer, default=0)
+    #: left | right. Which end a fixed width field is padded at: numbers right,
+    #: words left, and getting it the wrong way round is the commonest reason
+    #: a fixed width file is rejected.
+    align = Column(String(6), default="left")
+    #: Decimal places for a number. Null leaves it as it is.
+    decimals = Column(Integer, nullable=True)
+    #: strftime for a date.
+    date_format = Column(String(30), default="%Y-%m-%d")
+    #: upper | lower | none. Some catalogues are keyed on upper case codes.
+    letter_case = Column(String(6), default="none")
+    #: What to write where the fact is missing. Empty by default, because a
+    #: wholesaler's parser usually prefers a blank to the word "None".
+    when_missing = Column(String(40), default="")
+    #: Written instead of the fact, where the column is the same on every line.
+    literal = Column(String(80), default="")
+
+    format = relationship("StockFileFormat", back_populates="fields")
+
+
 class BinMove(Base, TenantMixin):
     """A line changing shelf: where it was, where it went, who moved it.
 
