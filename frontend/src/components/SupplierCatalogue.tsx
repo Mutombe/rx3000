@@ -245,6 +245,16 @@ export default function SupplierCatalogue({ supplierId, supplierName, onClose }:
                     </td>
                   </tr>
                 ))}
+                {said.rows.length === 0 && (
+                  <tr>
+                    {/* It should not happen — the server refuses a file it
+                        read no lines from — but a table that renders nothing
+                        and says nothing reads as a screen that failed. */}
+                    <td colSpan={6} className="muted pad">
+                      Nothing in that file was read as a line.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
             {said.needs_a_look > 0 && (

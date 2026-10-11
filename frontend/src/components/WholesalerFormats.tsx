@@ -285,7 +285,7 @@ export default function WholesalerFormats() {
           <div className="wf-shows">
             <div className="of-said">
               <span><b>{written.filename}</b></span>
-              <span className="muted">what it will write</span>
+              <span className="muted">What it will write</span>
             </div>
             <pre className="of-preview">{written.written || "(nothing yet)"}</pre>
             <p className={written.unknown?.length ? "alert warn" : "muted small"}>
@@ -345,7 +345,12 @@ export default function WholesalerFormats() {
                 {f.delimiter ? "" : ", fixed width"}
               </td>
               <td className="num">{f.fields.length}</td>
-              <td className="muted small">{f.source || "—"}</td>
+              {/* NOT A DASH. A format whose description nobody can
+                  account for is one nobody should send a real order
+                  through, and a dash says that as decoration. */}
+              <td className="muted small">
+                {f.source || (f.editable ? "Nobody said" : "Built in")}
+              </td>
               <td className="actions">
                 {f.editable ? (
                   <>
@@ -355,7 +360,7 @@ export default function WholesalerFormats() {
                             onClick={() => void retire(f)}>Retire</button>
                   </>
                 ) : (
-                  <span className="muted small">built in</span>
+                  <span className="muted small">Built in</span>
                 )}
               </td>
             </tr>

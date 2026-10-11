@@ -22,6 +22,12 @@ backend/*.db
 /*.db
 backend/*.db-shm
 backend/*.db-wal
+# And the same for the formulary, which IS committed on purpose as reference
+# data. Its journal files are not: a -wal holds whatever was last written
+# through that connection, and the reason given above applies to any SQLite
+# file, not only the ones called .db. A guard run leaves both behind.
+*.sqlite-shm
+*.sqlite-wal
 *.before-repair
 
 # Vite writes these while resolving its config; they are build scratch.
