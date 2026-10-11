@@ -9017,7 +9017,12 @@ table.dt.sub th { font-size: var(--t-xs); }
 .buy-aside > p { margin: var(--s1) 0 var(--s2); line-height: 1.5; }
 .buy-aside-list {
   margin: 0; padding-left: var(--s5); font-size: var(--t-sm);
-  line-height: 1.6; max-height: 11rem; overflow-y: auto;
+  line-height: 1.6; max-height: 11rem;
+  /* Both said. Declaring one and leaving the other makes CSS choose `auto`
+     for it, so the box scrolls sideways the moment a long medicine name is a
+     pixel too wide — a sideways scrollbar inside a list of names is a list
+     somebody thinks is broken. The names wrap instead. */
+  overflow-y: auto; overflow-x: clip;
 }
 .buy-foot {
   display: flex; align-items: center; gap: var(--s3);
@@ -9059,7 +9064,12 @@ table.dt.sub th { font-size: var(--t-xs); }
 .sup-cat { max-width: 920px; width: 94vw; }
 .sup-cat-paste {
   width: 100%; font-family: var(--font-mono); font-size: var(--t-sm);
-  line-height: 1.55; white-space: pre; overflow-x: auto;
+  line-height: 1.55; white-space: pre;
+  /* Sideways because a price file's lines are long and must not be re-wrapped
+     into something that looks like two records; downwards because it is a
+     file of thousands of lines in a box eight rows tall. Saying only one
+     leaves the other at CSS's choice. */
+  overflow-x: auto; overflow-y: auto;
 }
 .sup-cat-table { width: 100%; }
 .sup-cat-table td, .sup-cat-table th { vertical-align: top; }
