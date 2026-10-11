@@ -196,6 +196,31 @@ check(all(key in order_document.FACTS for key in (
     "buyer.name", "supplier.account")),
       "every fact a format can name is on the published list")
 
+# AND EVERY FACT ON THE LIST ACTUALLY RESOLVES.
+#
+# `FACTS` is what the builder offers and `order_document.fact` is what reads
+# one. They are two lists in two places and nothing has ever required them to
+# agree. A fact added to the offered list and not wired into the reader is a
+# column somebody chooses, saves, sends, and finds blank on every line of
+# every order — and the only way to notice is to try all of them.
+everything = a_format(
+    name="One column per fact", kind="order", direction="out",
+    delimiter=chr(9), quote="", line_ending=chr(10), has_header=False,
+    fields=[{"source": key} for key in order_document.FACTS])
+cells = stock_files.render(ORDER, everything).splitlines()[0].split(chr(9))
+check(len(cells) == len(order_document.FACTS),
+      f"a column per fact comes out a cell per fact "
+      f"({len(cells)} of {len(order_document.FACTS)})")
+#: The one fact this sample genuinely has not got. Named, so the check stays
+#: honest rather than being loosened to "mostly".
+EMPTY_ON_PURPOSE = {"order.notes", "line.their_code", "line.their_quantity",
+                    "line.barcode", "line.their_name"}
+blank = [key for key, cell in zip(order_document.FACTS, cells)
+         if not cell.strip() and key not in EMPTY_ON_PURPOSE]
+check(not blank,
+      f"and every one of them reads something "
+      f"{'(blank: ' + ', '.join(blank) + ')' if blank else ''}")
+
 print("\n  and the floor format needs nobody's permission\n")
 
 floor = stock_files.spreadsheet_format()
