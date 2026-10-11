@@ -9033,6 +9033,25 @@ table.dt.sub th { font-size: var(--t-xs); }
   white-space: pre; overflow-x: auto; max-height: 16rem; overflow-y: auto;
 }
 
+
+/* Teaching the system what a supplier calls our lines. */
+.sup-cat { max-width: 920px; width: 94vw; }
+.sup-cat-paste {
+  width: 100%; font-family: var(--font-mono); font-size: var(--t-sm);
+  line-height: 1.55; white-space: pre; overflow-x: auto;
+}
+.sup-cat-table { width: 100%; }
+.sup-cat-table td, .sup-cat-table th { vertical-align: top; }
+/* THE SENTENCE SAYING WHY A LINE DID NOT MATCH IS THE POINT OF ITS ROW.
+   `main td` truncates to one line with an ellipsis, which is right for a
+   column of names and wrong here: "4 of our lines sha…" is the half that
+   tells somebody what to do, and it was the half being cut. */
+.sup-cat-table td:nth-child(3),
+.sup-cat-table td:nth-child(4) { white-space: normal; line-height: 1.45; }
+/* A row that matched nothing stays on the page rather than being hidden:
+   what a file could NOT be matched to is the half worth reading. */
+.sup-cat-table tr.is-dropped { opacity: .6; }
+
 /* -------------------------------------------------------------- margin tag
    What a line makes, on the line, while the script is being built.
 

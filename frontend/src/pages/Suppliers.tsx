@@ -20,7 +20,7 @@
  *  stops appearing on the ageing is a debt nobody pays.
  */
 import { useEffect, useMemo, useState } from "react";
-import { Archive, ArrowCounterClockwise, PencilSimple, Plus, Warning, X } from "@phosphor-icons/react";
+import { Archive, ArrowCounterClockwise, Barcode, PencilSimple, Plus, Warning, X } from "@phosphor-icons/react";
 
 import { api, errorText } from "../api";
 import { useConfirm } from "../components/Confirm";
@@ -28,6 +28,7 @@ import Checkbox from "../components/Checkbox";
 import { EntityLink, FilterToggle } from "../components/Filters";
 import { Refreshable, TableSkeleton } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
+import SupplierCatalogue from "../components/SupplierCatalogue";
 import BusyButton from "../components/BusyButton";
 import { useOptimisticList, rowClass } from "../hooks/useOptimisticList";
 import Person from "../components/Person";
@@ -76,6 +77,8 @@ export default function Suppliers() {
   const [showRetired, setShowRetired] = useState(false);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Supplier | null>(null);
+  /** The supplier whose catalogue numbers somebody is teaching us. */
+  const [teaching, setTeaching] = useState<Supplier | null>(null);
 
   const list = useOptimisticList<Supplier>({
     load: () => api.get<Supplier[]>("/api/suppliers"),
@@ -134,6 +137,11 @@ export default function Suppliers() {
   const pick = useRowPicker(shown ?? [], (s) => s.id, { noun: "supplier" });
   return (
     <>
+      {teaching && (
+        <SupplierCatalogue supplierId={teaching.id}
+                           supplierName={teaching.name}
+                           onClose={() => setTeaching(null)} />
+      )}
       <PageHead
         title="Suppliers"
         sub="Who this pharmacy buys from, and how they are paid"
@@ -231,6 +239,13 @@ export default function Suppliers() {
                                 disabled={list.isPending(s)}
                                 onClick={() => setEditing(s)}><PencilSimple size={14} weight="bold" /> 
                           Edit
+                        </button>
+                        {/* What they call our lines. An order to them carries
+                            their own catalogue number where we hold it, and
+                            goes out with that column blank where we do not. */}
+                        <button className="btn ghost small"
+                                onClick={() => setTeaching(s)}>
+                          <Barcode size={14} weight="bold" /> Their codes
                         </button>
                         {s.active === false ? (
                           <button className="btn ghost small"
