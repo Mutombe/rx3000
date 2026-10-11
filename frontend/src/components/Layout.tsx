@@ -140,6 +140,15 @@ interface NavLinkDef {
    * control that refuses. An empty screen reads as a broken screen.
    */
   groupWide?: true;
+  /**
+   * Whoever operates RX5000, not a customer's administrator.
+   *
+   * Separate from `needs` because it cannot be a capability: `can` is resolved
+   * from roles and `admin` passes every role check, so a capability for this
+   * would be granted to exactly the people it exists to keep out. The server
+   * guards these screens on `is_platform_admin`, and this reads the same flag.
+   */
+  platform?: true;
 }
 
 const NAV: { section: string; links: NavLinkDef[] }[] = [
@@ -339,13 +348,18 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       { to: "/admin", label: "Control Panel", icon: SlidersHorizontal, needs: "staff.manage" },
       { to: "/system", label: "This Till", page: "This till", icon: Desktop },
       // Platform-level: creating pharmacies and deciding who belongs to which.
-      // A pharmacy's own administrator gets a 403 and the page explains why, so
-      // it sits in Administration rather than under Stock, where it had no
-      // business being at all.
+      // It sits in Administration rather than under Stock, where it had no
+      // business being at all, and only whoever operates RX5000 is offered it.
+      // A pharmacy's own administrator used to be shown it and told, on
+      // arrival, that it was not for them — and the screen made two requests
+      // on the way to saying so, both refused, one of them landing in the
+      // console as a 403 anybody looking would read as a fault. A menu item
+      // whose only possible outcome is a refusal is not a menu item.
       // The estate, and the controls above it: freezing a branch, acting
       // as somebody, and bounded authority.
       { to: "/head-office", label: "Head office", icon: Buildings, groupWide: true },
-      { to: "/pharmacies", label: "Pharmacies", icon: Buildings, groupWide: true },
+      { to: "/pharmacies", label: "Pharmacies", icon: Buildings, groupWide: true,
+        platform: true },
     ],
   },
 ];
@@ -420,6 +434,12 @@ export default function Layout({ children }: { children: ReactNode }) {
       links: group.links.filter((l) => {
         if (l.needs && !session.can(l.needs)) return false;
         if (l.groupWide && !session.me?.all_branches) return false;
+        // Explicitly false, not merely absent. An api deployed before this
+        // field existed sends neither true nor false, and treating that as no
+        // would hide the estate from the one person who runs it during exactly
+        // the window where the app has deployed and the api has not — which is
+        // the same trap `session.known` exists for a few lines down.
+        if (l.platform && session.me?.is_platform_admin === false) return false;
         return true;
       }),
     })).filter((group) => group.links.length > 0);

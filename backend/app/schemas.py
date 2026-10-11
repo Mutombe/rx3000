@@ -122,6 +122,15 @@ class UserOut(ORM):
     # then insists there is an hour left after the server has closed the demo.
     is_demo: bool = False
     demo_expires_at: datetime | None = None
+    #: Whoever operates RX5000, as against a pharmacy's own administrator.
+    #:
+    #: Carried so the screens can stop offering what the server will refuse.
+    #: It is a flag rather than a role on purpose — `require_role` treats
+    #: `admin` as passing everything, which is right inside a pharmacy and
+    #: exactly wrong for the one part of the system that crosses tenants — so
+    #: it cannot be answered out of `can`, which is built from roles. The
+    #: client reads the same fact `require_platform_admin` reads.
+    is_platform_admin: bool = False
 
 
 class BranchBrief(BaseModel):

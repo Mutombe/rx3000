@@ -45,6 +45,14 @@ export interface Me {
   avatar_seed?: string;
   is_demo?: boolean;
   demo_expires_at?: string | null;
+  /** Whoever operates RX5000, as against a pharmacy's own administrator.
+   *
+   *  Not in `can`, and it cannot be: `can` is resolved from roles and `admin`
+   *  passes every role check, which is right inside a pharmacy and exactly
+   *  wrong for the part of the system that crosses tenants. The server guards
+   *  that part on this flag, so this is the same fact rather than a second
+   *  opinion about it. */
+  is_platform_admin?: boolean;
   /** capability key -> may they. Resolved by the server. */
   can: Record<string, boolean>;
   /** The shops this person may see. */
