@@ -1,7 +1,7 @@
-/** The way into the product, for four different people.
+/** The way into the product, for three different people.
  *
  *  It is one screen because they arrive at the same URL, and one screen with
- *  three panels rather than three routes because the person who came to sign in
+ *  two panels rather than two routes because the person who came to sign in
  *  and could not is the same person who then needs the reset, and a page load
  *  between those two is where somebody gives up and telephones the pharmacy.
  *
@@ -11,8 +11,17 @@
  *      which every one of them already has and which is already rate limited.
  *      There is no email address on a user in this product and there should not
  *      be: it runs on a pharmacy own machines, often with no mail server at all.
- *    - **A prospect who wants to look.** Four hours, no password, no call.
  *    - **Somebody who landed here by mistake**, who wants the way back out.
+ *
+ *  THE SELF-SERVICE DEMO USED TO BE THE THIRD PANEL AND IS NOT OFFERED HERE.
+ *
+ *  A visitor could name themselves and be handed a four hour account in the
+ *  demonstration pharmacy, with no password and nothing switched off. It is
+ *  tabled rather than deleted: `services/demo` and the banner that counts a
+ *  session down are untouched, and `Settings.DEMOS_OPEN` is what puts the
+ *  panel back in front of anybody. What is gone from this screen is the offer,
+ *  because a button that starts something the server will refuse is worse than
+ *  no button, and an evaluation is being arranged by a person for now.
  */
 import { FormEvent, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -22,7 +31,7 @@ import { api, errorText, setToken } from "../api";
 import PinInput from "../components/PinInput";
 import { User } from "../types";
 
-type Panel = "signin" | "reset" | "demo";
+type Panel = "signin" | "reset";
 
 interface Auth { access_token: string; user: User }
 
@@ -61,26 +70,15 @@ export default function Login() {
   const [pin, setPin] = useState("");
   const [newPassword, setNewPassword] = useState("");
 
-  // Demo panel
-  const [demoName, setDemoName] = useState("");
-  const [demoHours, setDemoHours] = useState(4);
-
   const navigate = useNavigate();
   const location = useLocation();
 
-  /* A demo that ran out sends the operator back here. Saying so is the whole
-     point: without it the screen looks like an ordinary sign-in, and the last
-     thing the product does is appear to have forgotten them. */
+  /* A demo that ran out sends the operator back here. Kept although this
+     screen no longer starts one: `DemoBar` still redirects any session that
+     reaches its end, and the alternative is that the last thing the product
+     does is look like an ordinary sign-in page and appear to have forgotten
+     them. */
   const endedDemo = (location.state as { demoEnded?: boolean } | null)?.demoEnded;
-
-  useEffect(() => {
-    // The length of a demo is decided by the server. Quoting a number the
-    // frontend invented is how "two hours" ends up written in six files and
-    // wrong in four of them.
-    api.get<{ hours: number }>("/api/auth/demo/length")
-      .then((d) => setDemoHours(d.hours))
-      .catch(() => { /* the default in state is the same number */ });
-  }, []);
 
   async function land(res: Auth) {
     setToken(res.access_token);
@@ -122,16 +120,6 @@ export default function Login() {
     } catch (err) {
       setError(errorText(err, "That username and PIN were not accepted."));
       setPin("");
-    } finally { setBusy(false); }
-  }
-
-  async function submitDemo(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true); setError("");
-    try {
-      land(await api.post<Auth>("/api/auth/demo", { full_name: demoName }));
-    } catch (err) {
-      setError(errorText(err, "The demo could not be started just now."));
     } finally { setBusy(false); }
   }
 
@@ -245,37 +233,6 @@ export default function Login() {
           </form>
         )}
 
-        {panel === "demo" && (
-          <form onSubmit={submitDemo}>
-            <p className="login-lead">
-              A full account for {demoHours} hours. Nothing switched off.
-            </p>
-            <div className="field">
-              <label htmlFor="dm-name">Your name</label>
-              <input id="dm-name" value={demoName} autoFocus placeholder="Tendai Moyo"
-                     onChange={(e) => setDemoName(e.target.value)} />
-            </div>
-            <button className="login-go" disabled={busy}>
-              {busy ? "Setting it up…" : `Start the ${demoHours} hour demo`}
-            </button>
-            <p className="login-small">
-              When the time is up the account stops and your work is kept.
-            </p>
-            <button type="button" className="link-btn" onClick={() => go("signin")}>
-              <ArrowLeft size={13} /> Back to sign in
-            </button>
-          </form>
-        )}
-
-        {panel === "signin" && (
-          <div className="login-alts">
-            <button type="button" className="alt-card" onClick={() => go("demo")}>
-              <b>Try it for {demoHours} hours</b>
-              <span>No password, nothing switched off</span>
-            </button>
-          </div>
-        )}
-
         </div>
 
         <div className="login-foot login-push">
@@ -288,9 +245,9 @@ export default function Login() {
             is a published list of working credentials. The administrator's
             among them. Shown to anybody who opens the sign-in page.
 
-            Nothing replaces them. Somebody evaluating the product takes the
-            demo above, which hands out a real account with real data and no
-            password to keep; somebody who works here has their own login. */}
+            Nothing replaces them. Somebody who works here has their own
+            login, and somebody evaluating the product is shown it by a person
+            rather than handed a self-service account. */}
       </div>
     </div>
   );

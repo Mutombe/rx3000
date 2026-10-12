@@ -7012,29 +7012,6 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
 .link-btn:where(:hover) { background: transparent; color: var(--ink); text-decoration: underline; }
 .link-btn:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 2px; }
 
-/* The demo offer. A card rather than a link, because it is a second way in and
-   not a footnote, and it sits under a rule so it never reads as part of the
-   sign-in form above it. */
-.login-alts { margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--line-soft); }
-.alt-card {
-  /* Two lines that are a heading and its explanation, not a paragraph. At one
-     pixel apart they touched, which is what made the foot of the card look
-     packed even before the notice pushed the footer up into it. */
-  display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
-  width: 100%; height: auto; padding: 10px 12px; margin: 0;
-  text-align: left; cursor: pointer;
-  /* A tinted panel rather than the sunk surface. On dark the sunk step is
-     *below* the card, so an offer painted in it receded into the page; a tint
-     lifts in both themes because it is a step of the theme's own ink. */
-  background: var(--tint-weak); color: var(--ink);
-  border: 1px solid var(--line); border-radius: var(--r-sm); box-shadow: none;
-}
-.alt-card:where(:hover) {
-  background: var(--hover); color: var(--ink); border-color: var(--line-strong);
-}
-.alt-card b { font-size: var(--t-sm); font-weight: 600; }
-.alt-card span { color: var(--ink-soft); font-size: var(--t-xs); font-weight: 400; line-height: 1.4; }
-
 .login-foot {
   display: flex; flex-wrap: wrap; gap: var(--s4);
   margin-top: var(--s4); padding-top: var(--s3);
