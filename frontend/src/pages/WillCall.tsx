@@ -441,6 +441,13 @@ export default function WillCall() {
               </table>
             </div>
             <Pagination meta={page.meta} onPage={page.setPage} />
+            {/* The bar the ticks act through. It was missing, and a tick with
+                nowhere to act is worse than no tick at all: somebody picks out
+                the eleven bags they are about to ring around and the screen
+                answers with nothing. The export is the point here — a shelf
+                chased by telephone needs the names and the numbers on a sheet,
+                which is what this picker's columns are for. */}
+            {pick.bar}
           </>
         )}
       </div>

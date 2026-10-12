@@ -405,6 +405,12 @@ export default function DispensingHistory() {
             </table>
             </div>
             {data && <Pagination meta={data} onPage={setPage} noun="dispensings" />}
+            {/* The bar the ticks act through. It was missing, and a tick with
+                nowhere to act is worse than no tick at all: the operator does
+                the work of choosing eleven rows and the screen answers with
+                nothing, which reads as the page being broken rather than as a
+                feature that is absent. */}
+            {pick.bar}
             </Refreshable>
           </>
         )}
