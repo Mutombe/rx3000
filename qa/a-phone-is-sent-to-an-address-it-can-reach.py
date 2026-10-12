@@ -11,14 +11,19 @@ something, and nothing happens. There is no error anywhere — not on the
 counter, not on the handset, not in the server log — because the request that
 would have failed was never made to this deployment at all.
 
-THE THREE ANSWERS, AND WHY THERE ARE THREE
+THE FOUR ANSWERS, AND WHY THERE ARE FOUR
 
   1. `scanner.base_url` on the pharmacy, for a shop running RX5000 on its own
      machine, whose phones must reach it by its address on the LAN.
-  2. `SCANNER_BASE_URL` in the deployment's environment, which is how the
-     hosted product sends every tenant to the small page on the marketing
-     site rather than the application's whole bundle.
-  3. Derived from `portal.base_url`, the one public web address a pharmacy
+  2. `SCANNER_BASE_URL` in the deployment's environment, for a deployment
+     nobody has written down that serves the page from an address of its own.
+  3. `FAST_PAGES`, for a deployment this product DOES know: the hosted service
+     has a far smaller scanner page on the marketing site, and both halves of
+     that pair are already stated elsewhere in the product, so it is known
+     rather than asked for. This tier exists because the version before it
+     needed an environment variable set by hand, and a deployment where nobody
+     had set it drew a QR of the application's own route.
+  4. Derived from `portal.base_url`, the one public web address a pharmacy
      already keeps correct, so the feature works with nothing configured.
 
 The order is the whole design and it is the thing that breaks silently. If the
@@ -110,7 +115,7 @@ tenancy.set_current_pharmacy(shop_id)
 db = job_session()
 
 try:
-    print("\n  with nothing configured at all\n")
+    print("\n  a pharmacy hosting its own copy, with nothing configured\n")
     settings.SCANNER_BASE_URL = ""
     config_svc.put(db, "portal.base_url", "https://books.example.co.zw")
     db.commit()
@@ -118,6 +123,25 @@ try:
     plain = scanner_link.address(db, "A2C4EF")
     check(plain == "https://books.example.co.zw/scanner?pair=A2C4EF",
           f"the address is derived from the public web address ({plain})")
+    check("rx5000.com" not in plain,
+          "a shop hosting its own copy is not sent to the marketing site, "
+          "which talks to the hosted API about codes it has never heard of")
+
+    print("\n  the hosted deployment, also with nothing configured\n")
+    # THE CHECK THAT ANSWERS "WHY DID IT STILL SEND ME TO THE APPLICATION".
+    #
+    # This used to need an environment variable set by hand, and a deployment
+    # where nobody had set it drew a QR of the application's own route — which
+    # works, and downloads the whole dispensary to show one viewfinder. The
+    # pairing of these two addresses is a fact the product already states in
+    # two other files, so it is known rather than asked for.
+    for public in (scanner_link.rfq.DEFAULT_PORTAL_BASE,
+                   scanner_link.rfq.DEFAULT_PORTAL_BASE + "/"):
+        config_svc.put(db, "portal.base_url", public)
+        db.commit()
+        hosted = scanner_link.address(db, "A2C4EF")
+        check(hosted == "https://rx5000.com/scanner/?pair=A2C4EF",
+              f"{public} reaches the small page with nothing set ({hosted})")
 
     print("\n  with the deployment pointed at the marketing site\n")
     settings.SCANNER_BASE_URL = HOSTED
@@ -156,6 +180,12 @@ try:
     # the correct answer from the tier below, and called it a failure.
     settings.SCANNER_BASE_URL = ""
     config_svc.put(db, "scanner.base_url", "")
+    # And back to a shop hosting its own copy, so the bottom tier is the
+    # derived address rather than the known fast page. Twice now this check
+    # has read a correct answer from a tier left set by the block above it and
+    # called it a failure; the state a check depends on is worth stating in
+    # the check rather than inheriting.
+    config_svc.put(db, "portal.base_url", "https://books.example.co.zw")
     db.commit()
     emptied = scanner_link.address(db, "A2C4EF")
     check(emptied == "https://books.example.co.zw/scanner?pair=A2C4EF",

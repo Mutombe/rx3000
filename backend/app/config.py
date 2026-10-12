@@ -89,29 +89,28 @@ class Settings:
     PHARMACY_ADDRESS: str = os.getenv("PHARMACY_ADDRESS", "")
     PHARMACY_PHONE: str = os.getenv("PHARMACY_PHONE", "")
 
-    # Where the pairing QR sends a phone, for the whole deployment.
+    # Where the pairing QR sends a phone, for a deployment that serves the
+    # scanner page from somewhere of its own.
     #
-    # WHY THIS IS NOT A SETTING IN THE DATABASE
+    # USUALLY NOTHING, AND THAT IS THE POINT.
     #
-    # It nearly was. `Setting` is scoped per pharmacy — uniqueness is on
-    # (pharmacy_id, key) and the reasons are written on the model — so a row
-    # would have fixed one tenant and left every other one, and every future
-    # signup, pointing somewhere slower. The scanner page's address is a fact
-    # about the DEPLOYMENT: every pharmacy on the hosted service reaches the
-    # same marketing site at the same URL.
+    # The hosted product does not need this set. `scanner_link.FAST_PAGES`
+    # already knows that the deployment at rx3000-app.onrender.com has a much
+    # smaller scanner page at rx5000.com/scanner/, because the product asserts
+    # both of those addresses elsewhere without asking anybody, and making an
+    # administrator type a fact the software already knows is the thing this
+    # product does not do. A pharmacy hosting its own copy needs it even less:
+    # it falls through to its own /scanner route, which is correct.
     #
-    # On the hosted product this is https://rx5000.com/scanner/, which serves
-    # a single self-contained page instead of the application's whole bundle —
-    # a phone on a Zimbabwean mobile connection should not download the
-    # dispensary to show one viewfinder.
+    # So this is for the case neither of those covers — a deployment nobody
+    # has written down, serving the page from a third address. It is scoped to
+    # the whole deployment rather than kept in `Setting`, which is per
+    # pharmacy, because a row there would fix one tenant and leave every other
+    # one, and every future signup, pointing elsewhere.
     #
-    # Left empty everywhere else, deliberately. A shop running RX5000 on its
-    # own server must NOT send phones to rx5000.com, because that page talks
-    # to the hosted API and would claim codes against a database that has
-    # never heard of them. Unset, the address is derived from the public web
-    # address the deployment already keeps correct. See
-    # services/scanner_link.address, which a pharmacy can still override
-    # one at a time for an install on a shop's own network.
+    # One shop whose phones must reach one machine on a LAN overrides it
+    # anyway, with `scanner.base_url` on that pharmacy. See
+    # services/scanner_link.address for the order.
     SCANNER_BASE_URL: str = os.getenv("SCANNER_BASE_URL", "")
 
     # Which regulatory pack this installation runs under (see jurisdictions.py).

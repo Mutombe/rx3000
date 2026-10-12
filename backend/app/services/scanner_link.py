@@ -205,6 +205,35 @@ def roll(db: Session, link: ScannerLink) -> ScannerLink:
 #: where the phone has to reach that machine by its address on the LAN.
 SCANNER_PATH = "/scanner"
 
+#: Deployments that serve a smaller scanner page from somewhere other than the
+#: application, keyed on the public web address of the application itself.
+#:
+#: WHY THIS IS A TABLE AND NOT A SETTING TO FILL IN
+#:
+#: It was a setting, and that was wrong, because the product already asserts
+#: both halves of this pair in two different files and neither of them asks
+#: anybody. `rfq.DEFAULT_PORTAL_BASE` is where the hosted application lives,
+#: and `SCANNER_ADDRESS` in `ScannerChip.tsx` is the address the counter reads
+#: out loud to somebody holding a phone — rx5000.com/scanner/, which serves one
+#: self-contained page instead of the application's whole bundle, because a
+#: phone on a Zimbabwean mobile connection should not download the dispensary
+#: to show one viewfinder.
+#:
+#: Asking an administrator to type a fact the software already knows is the
+#: thing this product does not do. So the pairing lives here, once, and the
+#: hosted deployment needs no configuration at all.
+#:
+#: A SHOP'S OWN INSTALL IS NOT IN THIS TABLE AND MUST NOT BE
+#:
+#: rx5000.com/scanner/ talks to the hosted API. A pharmacy running RX5000 on
+#: its own server has its own public address, which does not match a key here,
+#: so it falls through to its own `/scanner` route — the right answer, because
+#: a phone sent to the marketing site would be claiming codes against a
+#: database that has never heard of that shop.
+FAST_PAGES: dict[str, str] = {
+    "https://rx3000-app.onrender.com": "https://rx5000.com/scanner/",
+}
+
 
 def address(db: Session, code: str) -> str:
     """The link a phone's camera should offer to open.
@@ -214,15 +243,17 @@ def address(db: Session, code: str) -> str:
     1. `scanner.base_url` on this pharmacy, for one shop whose phones have to
        reach one machine — an install on a shop's own network, where the
        counter is on a LAN address nothing outside the building can see.
-    2. `SCANNER_BASE_URL` in the deployment's environment, which is how the
-       hosted product points every tenant at the small page on the marketing
-       site rather than the application's whole bundle. It belongs here rather
-       than in the database because `Setting` is scoped per pharmacy, so a row
-       would have fixed one tenant and left every other one, and every future
-       signup, pointing somewhere slower.
-    3. The public web address the deployment already keeps correct, plus the
+    2. `SCANNER_BASE_URL` in the deployment's environment, for a deployment
+       this file has never heard of that serves the page from somewhere of its
+       own. It belongs in the environment rather than the database because
+       `Setting` is scoped per pharmacy, so a row would fix one tenant and
+       leave every other one, and every future signup, pointing elsewhere.
+    3. `FAST_PAGES`, for a deployment this file DOES know, which is how the
+       hosted product reaches the small page on the marketing site without
+       anybody configuring anything.
+    4. The public web address the deployment already keeps correct, plus the
        scanner's own route. This is what makes the feature work with nothing
-       configured at all, including on a laptop.
+       configured at all, including for a pharmacy hosting its own.
 
     DECIDED HERE RATHER THAN IN THE BROWSER
 
@@ -247,8 +278,11 @@ def address(db: Session, code: str) -> str:
     if not base:
         base = (settings.SCANNER_BASE_URL or "").strip()
     if not base:
-        base = (config.text(db, "portal.base_url", rfq.DEFAULT_PORTAL_BASE)
-                .rstrip("/") + SCANNER_PATH)
+        public = (config.text(db, "portal.base_url", rfq.DEFAULT_PORTAL_BASE)
+                  .rstrip("/"))
+        # The small page where this deployment is known to serve one, and the
+        # application's own route everywhere else.
+        base = FAST_PAGES.get(public) or public + SCANNER_PATH
     joiner = "&" if "?" in base else "?"
     return f"{base}{joiner}pair={code}"
 
