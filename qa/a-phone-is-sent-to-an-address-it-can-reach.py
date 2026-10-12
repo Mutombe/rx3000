@@ -26,30 +26,59 @@ environment ever won over the pharmacy's own setting, a shop on a private
 network would have its phones sent to rx5000.com — a page that talks to the
 hosted API, about codes that exist only inside their building.
 
-WHAT ELSE IS CHECKED
+ITS OWN DATABASE, AND THAT IS NOT TIDINESS
 
-That the trailing slash is left exactly as it was typed. `rx5000.com/scanner/`
-reads its own directory index; `rx5000.com/scanner` is a 301 that some
-handsets hold a poisoned permanent cache entry for. The reasoning is in
-`ScannerChip.tsx`, it cost a day, and a `.rstrip("/")` in the wrong place
-would quietly undo it with every check above still passing.
+The first version of this guard read and wrote `settings` in whatever database
+was configured, and put the values back afterwards. It took the dev API down,
+and the way it did so is worth writing out, because nothing about it was
+obvious:
+
+  * It built its session with a bare `SessionLocal()`. The tenancy stamp that
+    gives a new row its pharmacy is registered PER SESSION, in `get_db` and
+    `job_session`, deliberately — the comment there says it is bound to that
+    session's identity map. So reads were scoped and writes were not stamped,
+    and every row it wrote belonged to nobody.
+  * It "restored" an absent setting by writing an empty string, which is not
+    absence — it is a row.
+  * On the next boot, the migration that gives every setting a pharmacy copied
+    those two orphan rows to all thirty-two tenants and then died on the
+    unique constraint it had just violated against itself. The API did not
+    start. The symptom was a pharmacy that could not open, nowhere near
+    anything to do with scanners.
+
+Nothing of value was lost, because both rows were empty and `config.text`
+reads empty as unset. The lesson is the one already written in
+`background-servers-exhaust-memory`: a guard's own writes reach other things.
+So this builds a throwaway database the way `tenant-isolation.py` does, before
+the app is imported, and touches no shared state at all.
 """
-from __future__ import annotations
-
+import os
+import pathlib
 import sys
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "backend"))
+SCRATCH = pathlib.Path(os.environ.get("SCRATCH", ".")) / "scanner-address.sqlite"
+if SCRATCH.exists():
+    SCRATCH.unlink()
+# SET BEFORE THE APP IS IMPORTED, which is the whole trick: `app.database`
+# reads DATABASE_URL at import time, so a later assignment is ignored and the
+# guard runs against the real database without saying so.
+os.environ["DATABASE_URL"] = f"sqlite:///{SCRATCH.as_posix()}"
+os.environ["SCANNER_BASE_URL"] = ""
+
+BACKEND = pathlib.Path(__file__).resolve().parents[1] / "backend"
+sys.path.insert(0, str(BACKEND))
 
 try:
-    from app.config import settings
-    from app.database import SessionLocal
-    from app.services import config as config_svc
-    from app.services import scanner_link
-except Exception as e:                                  # pragma: no cover
+    from app.config import settings                        # noqa: E402
+    from app.database import Base, engine, job_session  # noqa: E402
+    from app import models, tenancy                        # noqa: E402
+    from app.services import config as config_svc          # noqa: E402
+    from app.services import scanner_link                  # noqa: E402
+except Exception as e:                                      # pragma: no cover
     print(f"cannot run: the backend would not import ({e})")
     sys.exit(2)
+
+Base.metadata.create_all(engine)
 
 failures: list[str] = []
 
@@ -63,21 +92,26 @@ def check(ok: bool, said: str) -> None:
 HOSTED = "https://rx5000.com/scanner/"
 ON_THE_LAN = "http://192.168.1.14:5180/scanner"
 
-db = SessionLocal()
-was_env = settings.SCANNER_BASE_URL
-# WRITTEN AND PUT BACK, because this is a real session against a real
-# database. `scanner.base_url` is almost always absent and must be absent
-# again afterwards: left behind, it would send this machine's own phones
-# somewhere invented for the rest of the day.
-had_row = config_svc.text(db, "scanner.base_url", "")
-had_portal = config_svc.text(db, "portal.base_url", "")
+# One pharmacy, and a tenant in force for every write below. Settings are
+# scoped per pharmacy — that is the reason this setting is not where the
+# address for a whole deployment belongs — so a write with no pharmacy makes
+# an orphan rather than a setting.
+with tenancy.unscoped():
+    db = job_session()
+    shop = models.Pharmacy(name="Mbare Chemists")
+    db.add(shop)
+    db.commit()
+    shop_id = shop.id
+    db.close()
+
+tenancy.set_current_pharmacy(shop_id)
+# `job_session`, not `SessionLocal`. See the note above: the stamp that gives
+# a new row its pharmacy is installed on the session, not on the class.
+db = job_session()
 
 try:
     print("\n  with nothing configured at all\n")
     settings.SCANNER_BASE_URL = ""
-    if had_row:
-        config_svc.put(db, "scanner.base_url", "")
-        db.commit()
     config_svc.put(db, "portal.base_url", "https://books.example.co.zw")
     db.commit()
 
@@ -91,7 +125,7 @@ try:
     check(hosted == f"{HOSTED}?pair=A2C4EF",
           f"the environment is used ({hosted})")
     check("/scanner/?" in hosted,
-          "the trailing slash survives, which is the one that every phone "
+          "the trailing slash survives, which is the one address every phone "
           "reads and none has cached as a redirect")
 
     print("\n  with one shop on its own network\n")
@@ -110,18 +144,26 @@ try:
     joined = scanner_link.address(db, "A2C4EF")
     check(joined == "https://shop.example/go?from=qr&pair=A2C4EF",
           f"the code is added rather than replacing what is there ({joined})")
-finally:
-    settings.SCANNER_BASE_URL = was_env
-    config_svc.put(db, "scanner.base_url", had_row)
-    config_svc.put(db, "portal.base_url", had_portal)
+
+    print("\n  and a setting emptied again falls through every tier\n")
+    # THE SHAPE OF THE MISTAKE THAT TOOK THE API DOWN.
+    #
+    # A row holding "" is not an unset setting, and a resolver that treated
+    # the two differently would send a phone to "?pair=CODE" with no host in
+    # front of it. The environment is cleared here as well, so this is the
+    # whole chain falling through to the derived address rather than one step
+    # of it — the first version of this check left the environment set, read
+    # the correct answer from the tier below, and called it a failure.
+    settings.SCANNER_BASE_URL = ""
+    config_svc.put(db, "scanner.base_url", "")
     db.commit()
-    left = config_svc.text(db, "scanner.base_url", "")
-    # Said out loud, because a guard that leaves a pharmacy pointed at
-    # 192.168.1.14 has done more harm than the fault it was looking for.
-    print(f"\n  put back: scanner.base_url is "
-          f"{left or 'unset, as it was'}, portal.base_url is "
-          f"{config_svc.text(db, 'portal.base_url', '') or 'unset, as it was'}")
+    emptied = scanner_link.address(db, "A2C4EF")
+    check(emptied == "https://books.example.co.zw/scanner?pair=A2C4EF",
+          f"an emptied setting falls all the way through rather than sending "
+          f"a phone to nowhere ({emptied})")
+finally:
     db.close()
+    tenancy.set_current_pharmacy(None)
 
 print()
 if failures:
