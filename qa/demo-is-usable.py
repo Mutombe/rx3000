@@ -30,11 +30,21 @@ a live user is told no code, and the demo code opens nothing of theirs.
 """
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parents[1] / "backend"
 sys.path.insert(0, str(BACKEND))
+
+# THE DEMONSTRATION IS CLOSED IN THE PRODUCT AND OPEN TO THIS GUARD.
+#
+# `Settings.DEMOS_OPEN` is off by default, so nothing can hand itself a four
+# hour account on a deployment nobody configured. The capability it guards is
+# not gone, and this file is what says it still works for the day it is wanted
+# back. Set before `app.config` is imported, because that module reads the
+# environment once at import and never looks again.
+os.environ["DEMOS_OPEN"] = "1"
 
 from fastapi.testclient import TestClient          # noqa: E402
 

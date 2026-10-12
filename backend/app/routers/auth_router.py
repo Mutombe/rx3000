@@ -3,6 +3,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from .. import audit, auth, schemas
+from ..config import settings
 from ..auth import get_current_user, verify_password
 from .periods_router import require_step_up
 from ..database import get_db
@@ -477,7 +478,25 @@ def start_demo(full_name: str = Body(default="", embed=True),
     Deliberately not rate-limited by IP here. A pharmacy evaluating this is
     usually behind one address with several people on it, and locking the second
     person out of a demo is a worse failure than a handful of extra rows.
+
+    CLOSED UNLESS `DEMOS_OPEN` SAYS OTHERWISE, AND CLOSED HERE RATHER THAN ON
+    THE SIGN-IN PAGE.
+
+    The offer has been taken off the sign-in page, and a route that still
+    answers is still a way in: the address is in the landing page's history,
+    in four of the guards, and in anybody's bookmarks, and it needs no
+    credential to call. Two hundred and sixty eight accounts were started this
+    way, every one of them from our own three addresses, so what the open door
+    was actually doing was filling the shared demonstration pharmacy up.
+
+    Refused rather than hidden. A 404 on a route that exists would have the
+    next person reading this file looking for a deleted endpoint.
     """
+    if not settings.DEMOS_OPEN:
+        raise HTTPException(
+            status_code=403,
+            detail="Self-service demonstrations are closed just now. Ask us "
+                   "for an account and somebody will walk you through it.")
     user, expires = demo.start(db, full_name)
     return schemas.TokenResponse(access_token=auth.create_token(user, db), user=user)
 
@@ -490,8 +509,13 @@ def demo_length():
     read rather than written into the frontend so the number lives in one place;
     the alternative is "four hours" hardcoded across a login form, a banner, two
     emails and a landing page, and wrong in most of them the day it changes.
+
+    Also says whether one can be started at all, so a caller does not have to
+    find out by being refused. Nothing asks this today: the sign-in page no
+    longer offers a demonstration. It is left answering because a session
+    already running still counts itself down against this number.
     """
-    return {"hours": demo.DEMO_HOURS}
+    return {"hours": demo.DEMO_HOURS, "open": settings.DEMOS_OPEN}
 
 
 @router.get("/demo/state")

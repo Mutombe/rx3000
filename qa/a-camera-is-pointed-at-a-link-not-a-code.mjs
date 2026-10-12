@@ -83,7 +83,9 @@ const started = await fetch(`${API}/api/auth/demo`, {
 }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
 if (!started?.access_token) {
-  console.log("cannot run: a demo session could not be started against " + API);
+  console.log("cannot run: a demo session could not be started against " + API
+    + ". Self-service demonstrations are closed by default now, so start the "
+    + "dev API with DEMOS_OPEN=1 to run this.");
   process.exit(2);
 }
 const token = started.access_token;

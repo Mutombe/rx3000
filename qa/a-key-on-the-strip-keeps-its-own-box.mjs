@@ -189,7 +189,8 @@ const demo = await fetch(`${API}/api/auth/demo`, {
 
 if (!demo?.access_token) {
   console.log("  note  a demo session could not be started, so the case with a "
-    + "bar above the pane was not measured");
+    + "bar above the pane was not measured. Demonstrations are closed unless "
+    + "the API was started with DEMOS_OPEN=1.");
 } else {
   const faultsBefore = bad.length;
   const visitor = await browser.newPage({ viewport: { width: 1440, height: 900 } });

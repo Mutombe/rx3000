@@ -52,9 +52,11 @@ ALLOWED: dict[tuple[str, str], str] = {
         "the same, by the name the application itself uses",
     ("POST", "/api/auth/demo"):
         "a visitor asking for a demonstration. They have no account yet, "
-        "which is the entire point of it",
+        "which is the entire point of it. Public and, unless DEMOS_OPEN is "
+        "set, refusing: the offer is tabled and the route says so rather "
+        "than vanishing",
     ("GET", "/api/auth/demo/length"):
-        "how long a demo lasts, quoted on the sign-in screen",
+        "how long a demo lasts, and whether one can be started at all",
     ("POST", "/api/auth/reset-with-pin"):
         "recovering a forgotten password with the till PIN. Somebody locked "
         "out cannot sign in to ask",

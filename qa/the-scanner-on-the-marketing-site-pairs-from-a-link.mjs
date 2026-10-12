@@ -113,7 +113,9 @@ try {
     body: JSON.stringify({ full_name: "Shamiso Dube" }),
   }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   if (!demo?.access_token) {
-    console.log("cannot run: a demo session could not be started against " + API);
+    console.log("cannot run: a demo session could not be started against " + API
+      + ". Demonstrations are closed by default now; start the dev API with "
+      + "DEMOS_OPEN=1 to run this.");
     process.exit(2);
   }
   const counter = {

@@ -81,6 +81,23 @@ class Settings:
     # nobody wants a hundred and eighty invented patients in their register.
     SEED_DEMO_DATA: bool = os.getenv("SEED_DEMO_DATA", "1") not in ("0", "false", "False")
 
+    # Whether anybody can hand THEMSELVES a four hour account.
+    #
+    # Off, and off by default, which is the whole point of the flag. The
+    # self-service demonstration was a real way in: name yourself on the
+    # sign-in page and be inside the demonstration pharmacy, admin, nothing
+    # switched off, for four hours. It is tabled rather than deleted, because
+    # `services/demo` works and the capability is wanted again later. What is
+    # not wanted is it answering while nothing offers it.
+    #
+    # DEFAULT CLOSED, NOT DEFAULT OPEN WITH PRODUCTION TURNING IT OFF.
+    #
+    # The other way round, every deployment that nobody remembers to configure
+    # goes on minting admin accounts in a shared tenant. A flag that is only
+    # safe when somebody remembers an environment variable is not a closed
+    # door. Set DEMOS_OPEN=1 on the deployment that is actually demonstrating.
+    DEMOS_OPEN: bool = os.getenv("DEMOS_OPEN", "0") not in ("0", "false", "False")
+
     PHARMACY_NAME: str = os.getenv("PHARMACY_NAME", "RX5000 Pharmacy")
     PHARMACY_REG_NO: str = os.getenv("PHARMACY_REG_NO", "Y123456")
     # Printed at the foot of every dispensing label. A patient holding a box of
