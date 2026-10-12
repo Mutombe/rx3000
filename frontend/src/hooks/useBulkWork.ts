@@ -129,9 +129,14 @@ export function useBulkWork(): BulkWork {
       toast.error(firstReason
         || `Nothing ${plan.refused}. Nothing has changed.`);
     } else if (refusedRows.length) {
+      // NOT "and they stay ticked". The bar behind this toast has already
+      // narrowed to those rows and says so in its own count, and a sentence
+      // repeating what the screen is showing is one more clause between the
+      // operator and the names, which are the part they need. Several pages
+      // also end `refused` with a clause of their own, and "are still owed
+      // money and stay on the list and stay ticked" is what that produced.
       toast.warn(`${plan.ok(done)} ${refusedRows.length} `
-        + `${plan.refused} and ${refusedRows.length === 1 ? "stays" : "stay"} `
-        + `ticked${naming(refusedNames)}`);
+        + `${plan.refused}${naming(refusedNames)}`);
     } else {
       toast.ok(plan.ok(done));
     }
