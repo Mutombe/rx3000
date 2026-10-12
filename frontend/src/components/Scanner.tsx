@@ -670,6 +670,15 @@ interface ScanBarProps {
    *  prevent. */
   onCorrect?: (fix: { was: number; applied: number; result: ScanResult;
                       agreed: boolean }) => void;
+  /** The screen answers an unknown code itself.
+   *
+   *  The bar draws its own panel for a miss — search the catalogue, attach
+   *  the code — and for most screens that is the whole of what can be done
+   *  about one. Inventory can do more: it can create the product. Two panels
+   *  offering overlapping halves of one decision is worse than either, so a
+   *  screen that passes this gets the miss handed over and the bar draws
+   *  nothing. */
+  onMiss?: (result: ScanResult) => void;
 }
 
 /** The scan input: a wedge target, a typed fallback, and a camera button.
@@ -681,7 +690,7 @@ export function ScanBar({
   onResolved, context, branchId, orderId,
   placeholder = "Scan a barcode, or type a code or name…",
   enabled = true, autoFocus = false, value, onValueChange, inputRef: externalRef,
-  cameraFeed, cameraTitle, onCorrect,
+  cameraFeed, cameraTitle, onCorrect, onMiss,
 }: ScanBarProps) {
   const toast = useToast();
   const { online } = useConnection();
@@ -794,7 +803,12 @@ export function ScanBar({
         if (!result.found) {
           // A miss is the start of a workflow, not the end of one. Offer to
           // attach the code to a product rather than leaving a dead end.
-          setMiss(result);
+          //
+          // Handed over where the screen said it answers these itself, which
+          // is how Inventory gets to offer "or it is new" in the same breath
+          // without this drawing a second, narrower panel beside it.
+          if (onMiss) onMiss(result);
+          else setMiss(result);
           // The message, not the whole result. `errorText` treats anything it
           // does not recognise as a defect: it logged "unhandled failure" with
           // the scan object in it and then showed "That did not work" instead
@@ -815,7 +829,7 @@ export function ScanBar({
         inputRef.current?.focus();
       }
     },
-    [resolve, onResolved, toast, online, confirm],
+    [resolve, onResolved, toast, online, confirm, onMiss],
   );
 
   // Looking for the product an unknown code belongs to.

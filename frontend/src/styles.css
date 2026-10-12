@@ -12980,6 +12980,22 @@ button.fin-ack { cursor: pointer; }
 }
 .attach-picked > span { flex: 1 1 auto; min-width: 0; }
 
+/* The other answer: the medicine is not in the catalogue either.
+   A row rather than a button in the action bar, because it is a third
+   destination and not a third opinion about the two buttons below it. Dashed,
+   so it reads as the thing you take when the list above came back empty. */
+.attach-new {
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; height: auto; margin: 0; padding: 9px 10px;
+  text-align: left; white-space: normal; cursor: pointer;
+  background: transparent; color: var(--ink);
+  border: 1px dashed var(--line-strong); border-radius: var(--r-sm);
+  box-shadow: none;
+}
+.attach-new:where(:hover) { background: var(--hover); color: var(--ink); }
+.attach-new > span { flex: 1 1 auto; min-width: 0; font-size: var(--t-sm); }
+.attach-new b { font-weight: 600; }
+
 /* ==========================================================================
    THE TILL, SIZED LIKE THE DISPENSARY
 

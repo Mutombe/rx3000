@@ -17,6 +17,7 @@ import PageTabs, { TabDef, usePageTabs } from "../components/PageTabs";
 import ExportButton from "../components/ExportButton";
 import { Product, StockBatch, StockMovement, Supplier } from "../types";
 import { Paged } from "../components/Pagination";
+import AttachBarcode from "../components/AttachBarcode";
 import { ScanBar, ScanResult } from "../components/Scanner";
 import { useScanFeed } from "../components/ScannerHub";
 import Checkbox from "../components/Checkbox";
@@ -198,8 +199,41 @@ export default function Stock() {
     }
   }
 
+  /** A code nothing in the catalogue answers to.
+   *
+   *  THIS SCREEN USED TO DROP IT ON THE FLOOR.
+   *
+   *  `onScanned` returned on `!found` and said nothing, which was survivable
+   *  from the scan box — the bar drew its own little panel underneath — and
+   *  silent from a paired phone, which comes in through `fromPhone` and never
+   *  touches the bar. A dispenser scanning an unrecognised pack from the
+   *  shelf with a phone got no sound, no message and no screen: the product
+   *  looked broken and the code looked unreadable, when in fact the catalogue
+   *  simply did not have it.
+   *
+   *  A third of this catalogue has no barcode at all, so this is the ordinary
+   *  case, not the error case, and there are exactly two honest answers to
+   *  it: the medicine is in there and the code is not, or neither is. Both
+   *  are offered together, because the operator holding the pack is the only
+   *  one who can tell them apart. */
+  const [unknown, setUnknown] = useState<ScanResult | null>(null);
+  /** Set while the product form is being filled in for a pack that was
+   *  scanned, holding whatever the code itself carried. Null when somebody
+   *  pressed New product, because then there is no pack and nothing to carry.
+   *  It is what makes the adjustment open afterwards: the operator scanned a
+   *  pack on the stock screen, so the stock figure is what they are here
+   *  about, and the catalogue line was only in the way. */
+  const [fromScan, setFromScan] =
+    useState<{ code: string; batch: string; expiry: string } | null>(null);
+
   function onScanned(r: ScanResult) {
-    if (!r.found || !r.product) return;
+    if (!r.found || !r.product) {
+      // `kind` tells these apart: a script scanned here is not an unknown
+      // pack, and offering to make a product out of a prescription number is
+      // how a catalogue fills up with rubbish.
+      if (!r.found && r.kind !== "prescription" && r.code) setUnknown(r);
+      return;
+    }
     setAdjusting(r.product as unknown as Product);
     setAdjQty(String(r.quantity_multiplier || 1));
     setAdjBatch(r.batch_number || "");
@@ -576,9 +610,29 @@ export default function Stock() {
     } catch (err: any) { toast.error(errorText(err)); }
   }
 
-  function openNew() { setEditing(null); setForm({ ...EMPTY }); setShowForm(true); }
+  function openNew() {
+    setEditing(null); setForm({ ...EMPTY });
+    setFromScan(null);
+    setShowForm(true);
+  }
+
+  /** The second answer to an unknown pack: it is not in the catalogue.
+   *
+   *  The form opens with the barcode already on it, because the operator is
+   *  holding a machine that just read it and typing thirteen digits off a
+   *  pack by hand is where the wrong digit comes from. Everything else is
+   *  theirs to fill in: nothing about a barcode says what the medicine is. */
+  function newFromScan(r: ScanResult) {
+    setEditing(null);
+    setForm({ ...EMPTY, barcode: r.code });
+    setFromScan({ code: r.code, batch: r.batch_number || "",
+                  expiry: r.expiry_date || "" });
+    setUnknown(null);
+    setShowForm(true);
+  }
   function openEdit(p: Product) {
     setEditing(p);
+    setFromScan(null);
     setForm({ ...p, supplier_id: p.supplier_id ?? "", category_id: p.category_id ?? "" });
     setShowForm(true);
   }
@@ -598,7 +652,26 @@ export default function Stock() {
         delete body.quantity_on_hand;
         await api.put(`/api/products/${editing.id}`, body);
       } else {
-        await api.post("/api/products", body);
+        const made = await api.post<Product>("/api/products", body);
+        // STRAIGHT ON TO THE QUANTITY, WHERE THIS STARTED WITH A PACK.
+        //
+        // Somebody scanned a box on the stock screen. Teaching the catalogue
+        // what it is was the obstacle, not the errand, so the adjustment the
+        // scan would have opened had the line existed opens now, with the
+        // batch and the expiry already read off the code. Leaving them on the
+        // list instead means finding the row they just made and pressing
+        // Adjust, and typing a batch number they are holding in their hand.
+        if (fromScan && made?.id) {
+          setAdjusting(made);
+          setAdjType("receive");
+          setAdjQty("");
+          setAdjBatch(fromScan.batch);
+          setAdjExpiry(fromScan.expiry);
+          setAdjNotes(`First stock of ${made.name}, scanned in.`);
+          toast.ok(`${made.name} is in the catalogue and answers to `
+                   + `${fromScan.code}.`);
+        }
+        setFromScan(null);
       }
       load();
     } catch (err: any) { toast.error(errorText(err)); }
@@ -736,6 +809,10 @@ export default function Stock() {
       {tab === "products" && (
         <div className="stock-scan-row" style={{ marginBottom: "var(--s3)" }}>
           <ScanBar
+            /* Handed over rather than answered in the bar: this screen can
+               also create the line, and the two answers belong in one
+               decision. */
+            onMiss={setUnknown}
             context="stock"
             onResolved={onScanned}
             placeholder="Scan a pack to adjust it, or type a code…"
@@ -1013,6 +1090,41 @@ export default function Stock() {
             </form>
           </div>
         </div>
+      )}
+
+      {/* AN UNRECOGNISED PACK, WITH BOTH ANSWERS IN ONE PLACE.
+
+          Shown for a code from any of the four ways one arrives here: the
+          scan box, a wedge, the camera, or a phone paired to this counter.
+          They used to differ, and the phone was the one that said nothing at
+          all. */}
+      {unknown && (
+        <AttachBarcode
+          code={unknown.code}
+          scope="catalogue"
+          carried={{ batch: unknown.batch_number,
+                     expiry: unknown.expiry_date }}
+          onClose={() => setUnknown(null)}
+          onAttached={(p) => {
+            // Exactly where the successful scan would have gone, including
+            // the batch and expiry the code carried. Teaching the catalogue
+            // was the detour.
+            setUnknown(null);
+            setAdjusting(p);
+            setAdjType("receive");
+            setAdjQty(String(unknown.quantity_multiplier || 1));
+            setAdjBatch(unknown.batch_number || "");
+            setAdjExpiry(unknown.expiry_date || "");
+            setAdjNotes("");
+            load();
+          }}
+          /* Only for somebody who may add a line. Without the capability the
+             door is not drawn at all, rather than drawn and refused by the
+             server after they have filled the form in. */
+          onNew={session.can("stock.create")
+            ? () => newFromScan(unknown)
+            : undefined}
+        />
       )}
     </>
   );
