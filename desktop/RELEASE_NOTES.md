@@ -1,59 +1,92 @@
-The mixture dialog reads what you are making, the code book is no longer cut
-off, and a typed label shows you the sticker before it prints.
+This build catches the till application up with four months of work. The
+browser version has had all of it; the download had not, and was a hundred and
+sixty days behind. The headlines, in the order a pharmacy is likely to notice
+them.
 
-**The mixture dialog works out what is being made**
+**Medical aid claiming is now its own part of the product**
 
-It asked you what you were making directly underneath the box you had just
-typed "Calamine lotion" into. It reads the name now. Type a name that says what
-it is and the category appears at the top right of the dialog, with the words
-it read, so you can see it is right without going looking. Where the name says
-nothing, the ingredient marked *q.s.* answers instead, because a vehicle is
-named for the form: Aqueous Cream BP, Syrup BP, White Soft Paraffin.
+A screen that says what is owed, by funder, with the age of it, because a claim
+at ninety days is a different conversation from one at nine. The advice a
+scheme actually sends can be read in: the spreadsheet goes in, the payments are
+matched against the claims they belong to on the patient and the day, and what
+is left over is a list you can work rather than a difference you have to find.
+Part payment is understood, so "paid, but not in full" shows the few reasons
+before the many lines. A payment put against the wrong claim can be taken off
+it. Scripts a funder refused can be sent back, and before a claim goes at all
+the system says what that funder is likely to refuse about it.
 
-Eye drops are read as eye drops, not as drops. That distinction decides whether
-a counter may make the preparation at all, so it is the one the system is most
-careful about.
+**Reordering asks what will be needed**
 
-If it reads it wrong, press the category and correct it in one go. Nothing is
-decided for you and nothing is hidden.
+It used to ask which lines had fallen below a number somebody typed once. It
+now works from what actually moves, and it shows you the orders it proposes
+before anything is raised. A wholesaler's price list can be read in, and it
+teaches the system what that wholesaler calls your lines, so the next order
+leaves as the file their own system reads instead of as an email somebody
+retypes. A new wholesaler's format can be described by typing, without waiting
+for a new version of this program.
 
-The dialog also no longer has to be scrolled. Four fields came off the body and
-the ingredients have the room instead.
+**Preparations: a formula is saved as its strengths**
 
-**The direction code book is all there**
+So the same formula can be made at any size, and the quantities follow. A
+percentage becomes a weight and the dialog says what it assumed to get there.
+The preparation carries a form and a route rather than a word from a list, and
+the direction code book is each dispenser's own, reachable without going four
+levels down.
 
-Opened from the mixture dialog, most of it was not on the screen. The panel
-hung off the bottom of the dialog and the dialog cut it off, so the codes below
-the cut were not scrolled away, they were gone. It now opens over the screen,
-above the field when there is no room below it, and never taller than the room
-there is.
+**Labels and receipts**
 
-**Personalise my codes** really is beside **Print the code sheet** now. It was
-meant to be in 1.7.0 and sat underneath it instead.
+A label can be typed and printed with nothing dispensed behind it, and the
+sticker is shown before it goes to the printer. The till receipt can be told
+how wide its roll is, carries the pharmacy's logo, and no longer runs the
+shop's name off the edge of a 58mm roll.
 
-**A dialog opened from inside a dialog**
+**Standing agreements are written down instead of remembered**
 
-"Make these codes yours" opened with its heading cut off above the edge of the
-dialog behind it, which is how it was reported: half a sentence floating in the
-middle of the screen with nothing to say what it belonged to. Every dialog that
-opens on top of another one was affected. They cover the screen properly.
+Price rules: who gets what off which lines, written once, applied by the
+system. The X read and the Z read are there, and money that used to sit under
+no heading at all now has one.
 
-**Type a label shows you the label**
+**Tick the rows you want and act on exactly those**
 
-The typed label screen was sixteen empty boxes and a Print button, and nothing
-on it showed what would come off the roll.
+Across forty five lists. The bulk bar names the rows rather than the page, and
+the action it offers follows what you ticked: ticking a mix of open and closed
+periods offers to close five and lock fifteen, not one button that would refuse
+half of them. Anything refused stays ticked and says why, so what is left on
+the bar is what is left to do.
 
-The sticker is now on the screen beside what you type, at the size it prints,
-built from the same thing the printer is given rather than a drawing of it. The
-first line shows bold because it prints bold.
+**Correct a fact on the page that is showing it to you**
 
-You get the lines you are using, not sixteen empty ones, and it says how many
-more will fit. **Copies** sits beside **Print**. **Called** says what it is
-for, which is finding the label again in the list: it is not printed on the
-sticker.
+Patients, prescribers, products and a dozen other records can be edited where
+they are read, instead of being found again on a settings screen.
 
-The whole dialog fits the screen now, including a full sixteen line label,
-which it did not before.
+**A phone pairs by opening a link**
 
-It is reached by **F11**, by the **Type a label** button beside *New Script*,
-or by pressing **Ctrl+K** and typing "label".
+The pairing panel draws a link rather than six characters to type, it refreshes
+while anybody is looking at it, and a phone that arrives on the link is already
+paired. Scanning a pack the catalogue does not hold now leads somewhere from
+every screen that takes a scan: attach the code to the medicine it belongs to,
+or, on the stock screen, create the line with the barcode already on it. A GS1
+pack hands over its batch and expiry and those are carried through.
+
+**Deliveries leave a record**
+
+How the medicine reached the patient, how it was paid for, and what they
+thought of it, kept against the dispensing rather than in a system of its own.
+A goods receipt is written down between the order and the invoice.
+
+**Reports that agree with the till**
+
+Department sales reconcile. The cancelled sales report includes refunds, which
+it did not. An empty report says where its rows would have come from instead of
+leaving you to guess whether it is broken or the dates are wrong.
+
+**A smaller download that tells you what it is doing**
+
+944 KB of this program was an icon font no screen draws. Every download shows
+how far along it is, and a file downloaded in the till application lands
+somewhere you can find and says where it went.
+
+**Self-service demonstrations are closed**
+
+The sign-in page no longer offers to hand out a four hour account. An
+evaluation is arranged with us now.
