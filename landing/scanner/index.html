@@ -282,8 +282,29 @@ const panel = $("panel");
 
 let pairing = null;
 try { pairing = JSON.parse(localStorage.getItem(HELD) || "null"); } catch {}
+
+/* ------------------------------------------------- arriving already invited
+
+   The counter draws its pairing code as a QR of THIS address carrying the
+   code, so the ordinary way in is the phone's own camera app: point it at the
+   counter, open what it offers, and this page pairs as it loads. Nobody has
+   to find this page first, which was the one step no symbol could remove.
+
+   The code is read out of the address and taken straight out again, before it
+   is used. A code left in the address bar is one that gets reloaded,
+   bookmarked and forwarded, and because it is single use every one of those
+   is a refusal in front of somebody who did nothing wrong. */
+let invited = "";
+try {
+  invited = (new URLSearchParams(location.search).get("pair") || "")
+    .trim().toUpperCase();
+  if (invited) history.replaceState({}, "", location.pathname);
+} catch {}
 let shots = [];
 let problem = "";
+/* True only while a code is being claimed, so the panel can say so rather
+   than showing instructions for a thing that has already been done. */
+let claiming = false;
 let lastHit = { code: "", at: 0 };
 let track = null;
 
@@ -568,6 +589,7 @@ async function claim(raw) {
     return;
   }
   problem = "";
+  claiming = true;
   draw();
   try {
     const said = await ask("/api/scanner/claim",
@@ -579,6 +601,8 @@ async function claim(raw) {
   } catch (e) {
     problem = e.message;
     beep(false);
+  } finally {
+    claiming = false;
   }
   draw();
 }
@@ -631,10 +655,18 @@ function draw() {
   const alert = problem ? `<p class="alert">${esc(problem)}</p>` : "";
 
   if (!pairing) {
+    /* Somebody who arrived on a link has already done the one thing this
+       asks of anybody. Being shown the instructions for doing it reads as
+       having failed, at the moment it is working. If it does fail, `problem`
+       says why and `pairing` is still null, so the instructions come back —
+       which is right, because pointing at the counter is then the thing to
+       do. */
     panel.innerHTML = `
-      <p class="say">On the counter screen press the phone icon in the top bar.
-         Point this at the code it shows and this phone becomes a scanner for
-         that station.</p>
+      ${claiming
+        ? `<p class="say">Pairing this phone to the counter&#8230;</p>`
+        : `<p class="say">On the counter screen press the phone icon in the top
+             bar. Point this at the code it shows and this phone becomes a
+             scanner for that station.</p>`}
       ${alert}
       <form id="pairform">
         <label class="lbl" for="code">or type the six characters</label>
@@ -733,10 +765,21 @@ function draw() {
 }
 
 /* A pairing left in a pocket overnight should say so rather than swallowing
-   scans, so it is checked once on open. */
+   scans, so it is checked once on open.
+
+   An invitation in the address is claimed INSTEAD of that check, not after
+   it: a phone arriving on a link while still holding yesterday's dead pairing
+   would otherwise claim a good one and then throw it away for the old one
+   being dead. A pairing claimed a second ago does not need asking after.
+
+   The camera starts either way, and that is the point of doing this first: a
+   phone that arrives paired opens straight into a viewfinder that is already
+   sending to the counter, which is what the person walked over to do. */
 (async () => {
   draw();
-  if (pairing) {
+  if (invited) {
+    await claim(invited);
+  } else if (pairing) {
     try {
       const said = await ask("/api/scanner/paired", undefined, pairing.token);
       if (said.status !== "live") forget();

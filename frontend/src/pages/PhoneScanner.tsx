@@ -21,12 +21,22 @@
  *  So the screen says how many it has sent and what the last one looked like,
  *  because a person needs to know a scan registered — and nothing else.
  *
- *  PAIRING IS ITSELF A SCAN
+ *  THREE WAYS IN, AND THE FIRST ONE NEVER REACHES THIS SCREEN'S CAMERA
  *
- *  The counter draws its pairing code as a Code 128, because this product can
- *  already draw one and this page can already read one. Point the phone at the
- *  screen and it is paired. Nobody types anything, and the camera that is
- *  about to do the work is the thing that sets it up.
+ *  The counter draws its pairing code as a QR of a LINK to this page carrying
+ *  that code. So the ordinary route is the phone's OWN camera app: point it at
+ *  the counter, open what it offers, and this page claims the pairing as it
+ *  loads. Nobody finds this page first, and nobody types anything.
+ *
+ *  That matters because of the step it removes. This page's own viewfinder
+ *  could always read a pairing code, and that was no help to somebody who was
+ *  not on this page yet — they had to find it, from a phone, at a counter,
+ *  before the camera was worth anything.
+ *
+ *  The other two remain, because the first one has conditions. A phone whose
+ *  camera app will not open links, a counter on an address the phone cannot
+ *  reach, a cracked lens: for those, this page still reads a pairing code
+ *  through its own viewfinder, and still takes the six characters typed.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -78,6 +88,35 @@ async function ask<T>(path: string, body?: unknown, token?: string): Promise<T> 
 
 /** The pairing, kept so a phone that locks its screen comes back to work. */
 const HELD = "scanner_pairing";
+
+/** A pairing code handed over in the address, or "".
+ *
+ *  WHY THE CODE TRAVELS IN A QUERY AND NOT A PATH SEGMENT
+ *
+ *  `/scanner/K7M2PQ` is the tidier address and it is the one that breaks. The
+ *  marketing site answers any path it does not recognise with a permanent
+ *  redirect to /index.html, and a code in the path is by definition a path
+ *  nobody declared; `/scanner/` is a directory that has always answered 200.
+ *  The whole history is in `ScannerChip.tsx` and it cost a day. A query string
+ *  is carried through by every host, every redirect and every rewrite rule
+ *  there is, which on the one address this product reads out loud to somebody
+ *  holding a phone is worth more than a tidy path.
+ *
+ *  A pairing code is not personal data and this is the one place a URL
+ *  parameter is the right home for a credential: it is single use, it is
+ *  worthless the moment it is claimed, it is rotated every half minute while
+ *  it is on screen, and it buys a token that can post a string and read
+ *  nothing. It is also removed from the address bar immediately below, so it
+ *  does not sit in history to be shared or reloaded.
+ */
+function invitation(): string {
+  try {
+    return (new URLSearchParams(window.location.search).get("pair") || "")
+      .trim().toUpperCase();
+  } catch {
+    return "";
+  }
+}
 
 // The pairing code's shape and the one box one scan rule both live in
 // utils/oneScan.ts now, which the app's scanner shares. See that file: the
@@ -166,9 +205,22 @@ export default function PhoneScanner() {
     boxes.current.clear();
   }, []);
 
+  /** A code the address arrived with, from a camera that read the symbol. */
+  const invited = useRef(invitation());
+
   // Check the pairing is still live when the page opens. A phone left in a
   // pocket overnight should say so rather than swallowing scans.
   useEffect(() => {
+    // SKIPPED WHEN THE ADDRESS CARRIES A CODE, AND IT HAD TO BE.
+    //
+    // This effect and the one below both run on mount, and this one ends in
+    // `forget()`. A phone arriving on a link while holding yesterday's dead
+    // pairing would race: the invitation claims a good one, this says the old
+    // one is dead and throws the new one away, and the person is looking at
+    // "point this at the counter" having just done exactly that. Nothing is
+    // lost by skipping it — a pairing claimed one second ago does not need
+    // asking after.
+    if (invited.current) return;
     if (!pairing) return;
     ask<{ status: string; station: string }>("/api/scanner/paired", undefined,
                                             pairing.token)
@@ -177,6 +229,31 @@ export default function PhoneScanner() {
       })
       .catch(() => forget());
   }, [pairing?.token, forget]);
+
+  // PAIRED BY ARRIVING, WHICH IS THE WHOLE FEATURE.
+  //
+  // Somebody pointed a camera at the counter and opened what it offered. They
+  // have already done the only action this asks of anybody, so nothing here
+  // waits for a tap, and a pairing already held is replaced rather than kept:
+  // the address names a counter, that is an instruction, and it is a later one
+  // than whatever is in storage.
+  useEffect(() => {
+    const code = invited.current;
+    if (!code) return;
+    // OUT OF THE ADDRESS BAR BEFORE IT IS USED.
+    //
+    // A code left in the address is a code that gets reloaded, bookmarked and
+    // forwarded, and every one of those is a refusal in front of somebody who
+    // did nothing wrong — the code is single use, so the second attempt always
+    // fails. Replaced rather than pushed, so Back does not return to it.
+    try {
+      window.history.replaceState({}, "", window.location.pathname);
+    } catch { /* an address bar that cannot be rewritten is not a reason to
+                 refuse the pairing */ }
+    void claim(code);
+    // Once, on arrival. `claim` is hoisted and reads the current state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function claim(code: string) {
     // IS THIS EVEN A PAIRING CODE?
@@ -287,10 +364,27 @@ export default function PhoneScanner() {
         onScan={(code) => { if (!busy) void claim(code); }}
         onClose={() => { /* there is nothing to close back to */ }}
       >
+        {/* ARRIVING ON A LINK IS A DIFFERENT SITUATION, SO IT IS TOLD A
+            DIFFERENT THING.
+
+            Somebody who followed the symbol with their phone's own camera has
+            already done the one action this asks for. Showing them the
+            instructions for doing it reads as having failed, at the exact
+            moment it is working. They get "pairing this phone" and, a beat
+            later, the counter's name.
+
+            If it does fail — a code claimed by another phone, a code older
+            than its grace window — `problem` says which, and the camera below
+            is open and pointed at the counter already, which is the thing to
+            do next. */}
         <p className="ph-say">
-          On the counter screen press <b>Use a phone as a scanner</b>. Point
-          this at the code it shows and this phone becomes a scanner for that
-          station.
+          {busy && invited.current
+            ? <>Pairing this phone to the counter…</>
+            : <>
+                On the counter screen press <b>Use a phone as a scanner</b>.
+                Point this at the code it shows and this phone becomes a
+                scanner for that station.
+              </>}
         </p>
         {problem && <p className="alert error">{problem}</p>}
 
