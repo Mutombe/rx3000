@@ -26,29 +26,52 @@
  *
  *  WHAT IT SUPPORTS, AND WHAT IT DOES NOT
  *
- *  Version 1 through 4 at error correction level M, alphanumeric mode only:
- *  digits, capitals, space and `$%*+-./:`. That covers the pairing alphabet
- *  with room to spare and nothing else. It is deliberately not a general QR
- *  encoder, because a general one is a great deal more code to get wrong and
- *  nothing here needs it. `qrSvg` returns "" for anything it cannot encode,
- *  so a caller falls back to showing the characters rather than drawing a
- *  symbol that will not read.
+ *  Version 1 through 6 at error correction level M, in two of the four modes:
+ *  alphanumeric where the payload happens to be digits, capitals, space and
+ *  `$%*+-./:`, and otherwise bytes. It is deliberately not a general QR
+ *  encoder — no kanji, no structured append, no other correction level —
+ *  because a general one is a great deal more code to get wrong and nothing
+ *  here needs it. `qrSvg` returns "" for anything it cannot encode, so a
+ *  caller falls back to showing the characters rather than drawing a symbol
+ *  that will not read.
+ *
+ *  WHY BYTE MODE HAD TO EXIST, HAVING BEEN LEFT OUT ONCE
+ *
+ *  The first version of this file encoded the six character pairing code and
+ *  stopped there, and alphanumeric mode covers that alphabet exactly. Then the
+ *  symbol had to carry a LINK rather than a code, so that a phone's own camera
+ *  app has somewhere to send the person — and alphanumeric mode has no
+ *  lowercase, no `?` and no `=`. There is no such thing as a URL it can hold.
+ *
+ *  Byte mode is also the simpler of the two, which is worth saying: eight bits
+ *  a character, no pairing, no 45s. The capacity is what it costs — 42
+ *  characters at version 3 against 61 — and that is why the versions go to 6:
+ *  a deployment whose address is long should still get a symbol rather than a
+ *  fallback.
  */
 
 /** Alphanumeric mode's character set. The index IS the value. */
 const ALNUM = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
 
 /** Data codewords available at error correction level M, by version. */
-const DATA_CODEWORDS: Record<number, number> = { 1: 16, 2: 28, 3: 44, 4: 64 };
+const DATA_CODEWORDS: Record<number, number> =
+  { 1: 16, 2: 28, 3: 44, 4: 64, 5: 86, 6: 108 };
 
 /** Error correction codewords per block at level M, by version. */
-const EC_CODEWORDS: Record<number, number> = { 1: 10, 2: 16, 3: 26, 4: 18 };
+const EC_CODEWORDS: Record<number, number> =
+  { 1: 10, 2: 16, 3: 26, 4: 18, 5: 24, 6: 16 };
 
 /** How many blocks the data is split into at level M, by version. */
-const EC_BLOCKS: Record<number, number> = { 1: 1, 2: 1, 3: 1, 4: 2 };
+const EC_BLOCKS: Record<number, number> =
+  { 1: 1, 2: 1, 3: 1, 4: 2, 5: 2, 6: 4 };
 
 /** Where the alignment pattern centres sit, by version. Version 1 has none. */
-const ALIGN: Record<number, number[]> = { 1: [], 2: [6, 18], 3: [6, 22], 4: [6, 26] };
+const ALIGN: Record<number, number[]> = {
+  1: [], 2: [6, 18], 3: [6, 22], 4: [6, 26], 5: [6, 30], 6: [6, 34],
+};
+
+/** The versions this file knows, smallest first. */
+const VERSIONS = [1, 2, 3, 4, 5, 6];
 
 // ----------------------------------------------------------------- GF(256)
 //
@@ -123,25 +146,63 @@ class Bits {
   get length(): number { return this.out.length; }
 }
 
-/** The payload as alphanumeric-mode bits, or null if it does not fit. */
-function encode(text: string, version: number): number[] | null {
-  const values: number[] = [];
-  for (const ch of text) {
-    const at = ALNUM.indexOf(ch);
-    if (at < 0) return null;
-    values.push(at);
-  }
-  const capacity = DATA_CODEWORDS[version] * 8;
-  const countBits = version <= 9 ? 9 : 11;      // alphanumeric, versions 1-9
+/** Is every character of `text` in alphanumeric mode's set? */
+function alnumOnly(text: string): boolean {
+  for (const ch of text) if (ALNUM.indexOf(ch) < 0) return false;
+  return true;
+}
 
+// THE COUNT FIELD IS NINE BITS AND EIGHT BITS BECAUSE OF `VERSIONS`.
+//
+// Both widths below are the ones the spec gives for versions 1 to 9, and this
+// file stops at 6. Adding version 10 means widening them — alphanumeric to 11
+// and bytes to 16 — and the symbol is unreadable rather than wrong if that is
+// missed, which is a hard fault to read back from a phone that just says
+// nothing happened. So it is written here rather than left to be noticed.
+
+/** The payload as alphanumeric-mode bits. Two characters to eleven bits. */
+function alnumBits(text: string): Bits {
+  const values = [...text].map((ch) => ALNUM.indexOf(ch));
   const bits = new Bits();
   bits.push(0b0010, 4);                          // alphanumeric mode
-  bits.push(values.length, countBits);
+  bits.push(values.length, 9);
   for (let i = 0; i + 1 < values.length; i += 2) {
     bits.push(values[i] * 45 + values[i + 1], 11);
   }
   if (values.length % 2) bits.push(values[values.length - 1], 6);
+  return bits;
+}
 
+/** The payload as byte-mode bits, or null for anything outside ISO-8859-1.
+ *
+ *  A URL is ASCII, so this refuses only a caller that passed prose with an
+ *  accent or a dash in it. Said as null rather than quietly substituted,
+ *  because a symbol that decodes to almost the right address is worse than no
+ *  symbol at all: the person scanning it gets an error page from somewhere
+ *  else instead of falling back to the six characters printed underneath.
+ */
+function byteBits(text: string): Bits | null {
+  const bytes: number[] = [];
+  for (const ch of text) {
+    const code = ch.codePointAt(0) ?? 0;
+    if (code > 0xff) return null;
+    bytes.push(code);
+  }
+  const bits = new Bits();
+  bits.push(0b0100, 4);                          // byte mode
+  bits.push(bytes.length, 8);
+  for (const byte of bytes) bits.push(byte, 8);
+  return bits;
+}
+
+/** The data codewords for `text` at `version`, or null if it does not fit. */
+function encode(text: string, version: number): number[] | null {
+  // Alphanumeric where it can be, which is a third fewer bits for the pairing
+  // code on its own, and bytes for everything else.
+  const bits = alnumOnly(text) ? alnumBits(text) : byteBits(text);
+  if (bits === null) return null;
+
+  const capacity = DATA_CODEWORDS[version] * 8;
   if (bits.length > capacity) return null;
 
   // Terminator, then pad to a byte, then the alternating pad bytes.
@@ -397,8 +458,16 @@ function penalty(grid: Grid): number {
 
 /** The finished module grid for `text`, or null if it cannot be encoded. */
 export function qrMatrix(text: string): (0 | 1)[][] | null {
-  const want = text.trim().toUpperCase();
-  for (const version of [1, 2, 3, 4]) {
+  // NOT UPPERCASED ANY MORE, AND THAT WAS A REAL CHANGE.
+  //
+  // It used to be, because alphanumeric mode has no lowercase and the only
+  // caller passed a pairing code that was already uppercase. The moment the
+  // payload became a URL, uppercasing it was corruption: a host is case
+  // insensitive but a PATH is not, and `HTTPS://RX5000.COM/SCANNER/` is a 404
+  // on every static host there is. Still trimmed, because whitespace off the
+  // end of a template is nobody's intention.
+  const want = text.trim();
+  for (const version of VERSIONS) {
     const words = codewords(want, version);
     if (!words) continue;
 
