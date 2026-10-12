@@ -36,9 +36,9 @@
 import type { ReactNode } from "react";
 
 import BulkBar, { SelectAll, SelectRow } from "../components/BulkBar";
+import { BulkExport } from "../components/BulkAction";
 import { useSelection, type RowKey } from "./useSelection";
 import { exportRows, fieldsOf, type ExportColumn } from "../exportRows";
-import { DownloadSimple } from "@phosphor-icons/react";
 
 export interface RowPicker<T> {
   /** The header tick. Goes first in the `<tr>`. */
@@ -52,6 +52,9 @@ export interface RowPicker<T> {
   ids: RowKey[];
   count: number;
   clear: () => void;
+  /** Narrow the ticks to exactly these rows. A bulk action hands it the ones
+   *  the server refused, so the bar is left holding the work that is left. */
+  keepOnly: (rows: T[]) => void;
 }
 
 export function useRowPicker<T>(
@@ -72,7 +75,14 @@ export function useRowPicker<T>(
      *  the screen left out are often the ones that question needs. */
     columns?: ExportColumn<T>[];
     /** Anything this list can do to many rows at once, beyond taking them
-     *  away. Delete, message, assign — whatever the screen is for. */
+     *  away. Delete, message, assign — whatever the screen is for.
+     *
+     *  `BulkAction` is how these are written. The test for whether something
+     *  belongs here is whether ONE decision honestly covers every ticked row:
+     *  "submit these six claims" does, "record a movement against these six
+     *  samples" does not, because each needs its own quantity. Where it does
+     *  not, the row's own button stays the right place and this bar carries
+     *  the export alone, which is not a gap. */
     actions?: (picked: T[], clear: () => void) => ReactNode;
   },
 ): RowPicker<T> {
@@ -88,20 +98,18 @@ export function useRowPicker<T>(
     ids: picked.ids,
     count: picked.count,
     clear: picked.clear,
+    keepOnly: (rows: T[]) => picked.keepOnly(rows.map(id)),
     bar: (
       <BulkBar count={picked.count} noun={options.noun} onClear={picked.clear}>
         {options.actions ? options.actions(picked.rows, picked.clear) : null}
-        <button type="button" className="btn ghost sm"
-                onClick={() => {
-                  const columns = options.columns
-                    ?? fieldsOf(picked.rows as Record<string, unknown>[]);
-                  if (exportRows(picked.rows, columns as ExportColumn<T>[],
-                                 options.noun)) {
-                    picked.clear();
-                  }
-                }}><DownloadSimple size={14} weight="bold" /> 
-          Export
-        </button>
+        <BulkExport onExport={() => {
+          const columns = options.columns
+            ?? fieldsOf(picked.rows as Record<string, unknown>[]);
+          if (exportRows(picked.rows, columns as ExportColumn<T>[],
+                         options.noun)) {
+            picked.clear();
+          }
+        }} />
       </BulkBar>
     ),
   };

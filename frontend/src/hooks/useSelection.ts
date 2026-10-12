@@ -59,6 +59,14 @@ export function useSelection<T>(rows: T[], key: (row: T) => RowKey) {
 
   const clear = useCallback(() => setChosen(new Set()), []);
 
+  /** Narrow the ticks to exactly these, which is what a bulk action wants
+   *  afterwards. The rows that worked are done with; the ones the server
+   *  refused are what somebody still has to deal with, so those stay ticked
+   *  and everything else lets go. Clearing the lot would hide the refusals
+   *  among four hundred rows, and clearing nothing would invite a second
+   *  press on the ones that already landed. */
+  const keepOnly = useCallback((ids: RowKey[]) => setChosen(new Set(ids)), []);
+
   return {
     chosen,
     ids: useMemo(() => [...chosen], [chosen]),
@@ -67,6 +75,7 @@ export function useSelection<T>(rows: T[], key: (row: T) => RowKey) {
     toggle,
     all,
     clear,
+    keepOnly,
     allChosen: present.size > 0 && chosen.size === present.size,
     /** The rows themselves, for an action that needs more than the id. */
     rows: useMemo(() => rows.filter((r) => chosen.has(key(r))),

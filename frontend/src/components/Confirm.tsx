@@ -34,7 +34,7 @@ import {
   createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState,
 } from "react";
 
-interface Ask {
+export interface Ask {
   title: string;
   /** What will actually happen. Written as a sentence, not a label. */
   body?: ReactNode;

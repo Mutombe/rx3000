@@ -9,8 +9,48 @@
  *  bulk action is the one place where pressing the wrong thing is expensive by
  *  definition: it is the same mistake, multiplied.
  */
-import type { ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { X } from "@phosphor-icons/react";
+
+/** The plural the bar prints, which was `noun + "s"` and said "25 pharmacys".
+ *
+ *  Three nouns in this product end in a consonant and a y, three in a ch, and
+ *  one is two words. Adding an s to any of them produces a word that is not
+ *  one, in the largest text on a bar whose whole job is to be read before
+ *  something irreversible happens. A count somebody mistrusts is a count they
+ *  recount by hand.
+ *
+ *  Only the last word changes, so "stock category" becomes "stock categories"
+ *  rather than "stocks category". These are the English rules that are worth
+ *  having; the irregulars (person, batch of mice) are not nouns any table in
+ *  this product is keyed by, and a page needing one can say so in its noun.
+ */
+function plural(noun: string): string {
+  const words = noun.trim().split(" ");
+  const last = words[words.length - 1];
+  const many = /[^aeiou]y$/.test(last) ? `${last.slice(0, -1)}ies`
+    : /(s|x|z|ch|sh)$/.test(last) ? `${last}es`
+    : `${last}s`;
+  return [...words.slice(0, -1), many].join(" ");
+}
+
+/** Which action in this bar is running, if any.
+ *
+ *  ONE AT A TIME, AND THE REASON IS THE ROWS. Every action in a bar acts on
+ *  the SAME ticked rows. Retire pressed while Restore is still going is two
+ *  opposite writes racing over one list, and the row order decides which one
+ *  wins. So the bar carries what is running and everything else in it goes
+ *  quiet until that finishes.
+ */
+const Running = createContext<{
+  running: string;
+  setRunning: (what: string) => void;
+}>({ running: "", setRunning: () => undefined });
+
+/** For an action button: what is running in this bar, and how to claim it. */
+export function useBarRunning() {
+  return useContext(Running);
+}
 
 export default function BulkBar({
   count, noun, onClear, children,
@@ -22,14 +62,19 @@ export default function BulkBar({
   /** The actions. Buttons, in the order somebody would reach for them. */
   children: ReactNode;
 }) {
+  const [running, setRunning] = useState("");
   if (!count) return null;
   return (
     <div className="bulk-bar" role="region" aria-label="Selected rows">
       <span className="bulk-count">
-        <b>{count.toLocaleString()}</b> {noun}{count === 1 ? "" : "s"} selected
+        <b>{count.toLocaleString()}</b> {count === 1 ? noun.trim() : plural(noun)}{" "}
+        selected
       </span>
-      <div className="bulk-actions">{children}</div>
-      <button className="btn ghost sm" onClick={onClear} title="Clear selection">
+      <Running.Provider value={{ running, setRunning }}>
+        <div className="bulk-actions">{children}</div>
+      </Running.Provider>
+      <button className="btn ghost sm" onClick={onClear} title="Clear selection"
+              disabled={!!running}>
         <X size={13} weight="bold" />
       </button>
     </div>
