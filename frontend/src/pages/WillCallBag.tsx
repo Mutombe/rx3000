@@ -11,7 +11,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { scheduleRange, useScheduleCodes } from "../schedules";
-import { ArrowUUpLeft, Phone, Printer, Warning } from "@phosphor-icons/react";
+import { ArrowUUpLeft, HandArrowDown, Phone, Printer, Warning } from "@phosphor-icons/react";
 import { api, errorText, fmtDateTime, money } from "../api";
 import BusyButton from "../components/BusyButton";
 import { EntityLink } from "../components/Filters";
@@ -24,6 +24,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import Person from "../components/Person";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
+import BulkAction from "../components/BulkAction";
 
 interface Alongside {
   dispensing_id: number; product: string; quantity: number; dispensed_at: string;
@@ -116,7 +117,45 @@ export default function WillCallBag() {
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
-  const pick = useRowPicker(bag?.alongside ?? [], (a) => a.dispensing_id, { noun: "bag" });
+  /* The patient is at the counter for THIS bag and three more of theirs are on
+     the shelf behind it. Handing those over meant opening each one and typing
+     the same name into each form, with the patient waiting, which is how two
+     of them stay on the shelf for another fortnight.
+
+     Who collected is asked once and recorded against every bag, because it is
+     the same person at the same counter and that name is the record. A bag
+     whose schedule demands an identity document is refused by the server
+     rather than waved through here: it is named afterwards and stays ticked,
+     and it is opened on its own, where the number goes in its own field. */
+  const pick = useRowPicker(bag?.alongside ?? [], (a) => a.dispensing_id, {
+    noun: "bag",
+    actions: (picked, picker) => (
+      <BulkAction rows={picked} label={`Hand over ${picked.length}`}
+                  icon={<HandArrowDown size={14} weight="bold" />}
+                  plan={{
+                    ask: {
+                      title: `Hand over ${picked.length} more bag`
+                           + `${picked.length === 1 ? "" : "s"}?`,
+                      body: `These leave the shelf as collected, along with `
+                          + `whatever is recorded for the bag on screen. `
+                          + `Anything needing an identity document is refused `
+                          + `and stays where it is.`,
+                      field: "Who is collecting",
+                      placeholder: bag?.patient.name ?? "The patient",
+                      required: true,
+                      confirmLabel: "Hand them over",
+                    },
+                    each: (a, who) => api.post(
+                      `/api/dispensing/will-call/${a.dispensing_id}/collect`,
+                      { taken_by: who, id_seen: idSeen.trim() }),
+                    name: (a) => a.product,
+                    ok: (n) => `${n} more bag${n === 1 ? "" : "s"} handed over.`,
+                    refused: "could not be handed over and stay on the shelf",
+                    after: load,
+                    settle: picker.keepOnly,
+                  }} />
+    ),
+  });
   return (
     <RecordPage
       trail={[{ label: "Dashboard", to: "/" },

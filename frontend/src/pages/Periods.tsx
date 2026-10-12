@@ -23,6 +23,7 @@ import Th from "../components/Th";
 import { EmptyRow } from "../components/Empty";
 import { ArrowCounterClockwise, ArrowSquareOut, Lock, X } from "@phosphor-icons/react";
 import { useRowPicker } from "../hooks/useRowPicker";
+import BulkAction from "../components/BulkAction";
 
 interface VatReturn {
   period_code: string; period_name: string; period_status: string;
@@ -188,7 +189,66 @@ export default function Periods() {
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
-  const pick = useRowPicker(periods ?? [], (p) => p.code, { noun: "period" });
+  /* A pharmacy that has not closed off since March closes six months in one
+     sitting, in order, and that was six presses with a page reload between
+     each. Closing and locking are offered separately because they are not the
+     same decision: a closed month can still be reopened, a locked one cannot.
+     Reopening stays off this bar on purpose. It takes a reason, that reason is
+     the record of why a signed off month was touched again, and one reason
+     covering six months is not a record of anything. */
+  const pick = useRowPicker(periods ?? [], (p) => p.code, {
+    noun: "period",
+    actions: (picked, picker) => {
+      const open = picked.filter((p) => p.status === "open");
+      const closed = picked.filter((p) => p.status === "closed");
+      const named = (list: Period[]) =>
+        list.length === 1 ? list[0].name : `${list.length} periods`;
+      return (
+        <>
+          {open.length > 0 && (
+            <BulkAction rows={open} label={`Close ${open.length}`}
+                        icon={<X size={14} weight="bold" />}
+                        plan={{
+                          ask: {
+                            title: `Close ${named(open)}?`,
+                            body: "Nothing can be posted into a closed period. "
+                                + "It can still be reopened. A period with a "
+                                + "shift still open is refused by the server, "
+                                + "named afterwards, and stays ticked.",
+                            confirmLabel: "Close them",
+                          },
+                          each: (p) => api.post(`/api/periods/${p.code}/close`, {}),
+                          name: (p) => p.name,
+                          ok: (n) => `${n} period${n === 1 ? "" : "s"} closed.`,
+                          refused: "could not be closed",
+                          after: load, settle: picker.keepOnly,
+                        }} />
+          )}
+          {closed.length > 0 && (
+            <BulkAction rows={closed} label={`Lock ${closed.length}`}
+                        icon={<Lock size={14} weight="bold" />} tone="danger"
+                        plan={{
+                          ask: {
+                            title: `Lock ${named(closed)}?`,
+                            body: "This is the one that does not come back. A "
+                                + "locked period cannot be reopened and nothing "
+                                + "in it can be corrected afterwards. Lock what "
+                                + "has been signed off, not what is merely "
+                                + "finished.",
+                            confirmLabel: "Lock them",
+                            destructive: true,
+                          },
+                          each: (p) => api.post(`/api/periods/${p.code}/lock`, {}),
+                          name: (p) => p.name,
+                          ok: (n) => `${n} period${n === 1 ? "" : "s"} locked.`,
+                          refused: "could not be locked",
+                          after: load, settle: picker.keepOnly,
+                        }} />
+          )}
+        </>
+      );
+    },
+  });
   return (
     <div className="page">
       <PageHead

@@ -26,6 +26,8 @@ import Person from "../components/Person";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
+import BulkAction from "../components/BulkAction";
+import { useBulkWork } from "../hooks/useBulkWork";
 
 interface Hit {
   batch_id: number; batch_number: string; product: string;
@@ -66,6 +68,7 @@ export default function Recall() {
   const traceRef = useRef<HTMLDivElement | null>(null);
   const toast = useToast();
   const confirm = useConfirm();
+  const bulk = useBulkWork();
 
   const search = useCallback(async (term: string) => {
     if (!term.trim()) { setHits([]); return; }
@@ -213,33 +216,26 @@ export default function Recall() {
       confirmLabel: `Send ${reachable.length}`,
     });
     if (!ok) return;
-    let sent = 0;
-    const failedFor: string[] = [];
-    for (const r of reachable) {
-      try {
-        await api.post("/api/messages", {
-          patient_id: r.patient_id,
-          channel: "sms",
-          subject: "Important: medicine recall",
-          body: `Good day ${r.patient}. Please stop taking the `
-              + `${trace.batch.product} you collected from us and bring it back `
-              + `to the pharmacy. The batch has been recalled by the `
-              + `manufacturer. We will replace it. Please telephone us if you `
-              + `have any questions.`,
-        });
-        sent += 1;
-      } catch {
-        failedFor.push(r.patient);
-      }
-    }
-    if (failedFor.length) {
-      toast.warn(`${sent} told. ${failedFor.length} did not go and must be `
-                 + `reached by hand: ` + failedFor.slice(0, 3).join(", ")
-                 + (failedFor.length > 3 ? ` and ${failedFor.length - 3} more.` : "."));
-    } else {
-      toast.ok(`${sent} ${sent === 1 ? "person has" : "people have"} been told to `
-               + `stop taking it.`);
-    }
+    // The loop, the count and the naming of who was not reached are
+    // `useBulkWork`. This screen and the will call shelf had each written that
+    // by hand, slightly differently, and the difference showed: one of them
+    // said what was not done and the other said how many.
+    await bulk.run(reachable, {
+      each: (r) => api.post("/api/messages", {
+        patient_id: r.patient_id,
+        channel: "sms",
+        subject: "Important: medicine recall",
+        body: `Good day ${r.patient}. Please stop taking the `
+            + `${trace.batch.product} you collected from us and bring it back `
+            + `to the pharmacy. The batch has been recalled by the `
+            + `manufacturer. We will replace it. Please telephone us if you `
+            + `have any questions.`,
+      }),
+      name: (r) => r.patient,
+      ok: (n) => `${n} ${n === 1 ? "person has" : "people have"} been told to `
+               + `stop taking it.`,
+      refused: "did not go and must be reached by hand",
+    });
   }
 
   const qty = trace?.quantities;
@@ -247,7 +243,44 @@ export default function Recall() {
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
-  const pick = useRowPicker(hits ?? [], (h) => h.batch_id, { noun: "batch" });
+  /* A manufacturer does not recall one batch. It recalls a product across six
+     batch numbers, which is exactly what this search returns, and the first
+     thing to do with all six is stop them leaving the shelf. That was a trace
+     and a hold, one batch at a time, while the stock stayed dispensable
+     between presses.
+
+     Only the batches with something left are offered: holding an empty one
+     changes nothing and would spend a refusal saying so. Telling the patients
+     stays on the trace, where the list of who actually got it is, and each
+     batch's recipients are a different set of people.
+
+     No confirmation, for the reason the single hold gives: a confirmation here
+     asks somebody to agree that recalled stock should stop being dispensed. */
+  const pick = useRowPicker(hits ?? [], (h) => h.batch_id, {
+    noun: "batch",
+    actions: (picked, picker) => {
+      const left = picked.filter((h) => h.quantity_remaining > 0);
+      if (!left.length) return null;
+      return (
+        <BulkAction rows={left} label={`Hold ${left.length}`}
+                    icon={<Prohibit size={14} weight="bold" />}
+                    plan={{
+                      each: (h) => api.post(
+                        `/api/stock/batches/${h.batch_id}/quarantine`,
+                        { reason: "recalled",
+                          note: `Recall of ${h.batch_number}. Held from the `
+                              + `recall screen.` }),
+                      name: (h) => h.batch_number || h.product,
+                      ok: (n) => `${n} batch${n === 1 ? "" : "es"} held. `
+                               + `Nothing in them can be dispensed, sold or `
+                               + `transferred.`,
+                      refused: "could not be held and are still on the shelf",
+                      after: () => search(q),
+                      settle: picker.keepOnly,
+                    }} />
+      );
+    },
+  });
   return (
     <>
       <PageHead title="Recall" sub="Trace a batch to who received it, and to where it came from" />

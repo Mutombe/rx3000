@@ -1,5 +1,5 @@
 import { ChangeEvent, useEffect, useMemo, useState } from "react";
-import { Archive, ArrowSquareOut, Check, Plus, Trash } from "@phosphor-icons/react";
+import { Archive, ArrowSquareOut, Check, Pause, Plus, Trash } from "@phosphor-icons/react";
 import { useToast } from "../components/Toast";
 import FileDrop from "../components/FileDrop";
 import CurrencyRates from "../components/CurrencyRates";
@@ -22,6 +22,7 @@ import { FilterToggle } from "../components/Filters";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
+import BulkAction from "../components/BulkAction";
 
 const RULE_TYPES = [
   ["lead_assignment", "Lead assignment"],
@@ -479,7 +480,65 @@ export default function Admin() {
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
-  const pick = useRowPicker(rules ?? [], (r) => r.id, { noun: "automation rule" });
+  /* Rules are the one thing on this page somebody changes a dozen of at once,
+     and always in the same two situations: a campaign ends and its rules go
+     quiet together, or a set that was paused for a month comes back. Both were
+     a row at a time through a toggle. Switching off is offered without a
+     question because it is reversible by the button beside it and stops
+     nothing that has already happened; deleting asks, because a rule carries
+     how many times it has fired and that count does not come back. */
+  const pick = useRowPicker(rules ?? [], (r) => r.id, {
+    noun: "automation rule",
+    actions: (picked, picker) => {
+      const live = picked.filter((r) => r.active);
+      const paused = picked.filter((r) => !r.active);
+      const set = (active: boolean) => (r: AutomationRule) =>
+        api.put(`/api/crm/automation/${r.id}`, { ...r, active });
+      return (
+        <>
+          {live.length > 0 && (
+            <BulkAction rows={live} label={`Switch off ${live.length}`}
+                        icon={<Pause size={14} weight="bold" />}
+                        plan={{
+                          each: set(false), name: (r) => r.name,
+                          ok: (n) => `${n} rule${n === 1 ? "" : "s"} switched off.`,
+                          refused: "could not be switched off",
+                          after: loadRules, settle: picker.keepOnly,
+                        }} />
+          )}
+          {paused.length > 0 && (
+            <BulkAction rows={paused} label={`Switch on ${paused.length}`}
+                        icon={<Check size={14} weight="bold" />}
+                        plan={{
+                          each: set(true), name: (r) => r.name,
+                          ok: (n) => `${n} rule${n === 1 ? "" : "s"} switched on.`,
+                          refused: "could not be switched on",
+                          after: loadRules, settle: picker.keepOnly,
+                        }} />
+          )}
+          <BulkAction rows={picked} label="Delete" tone="danger"
+                      icon={<Trash size={14} weight="bold" />}
+                      plan={{
+                        ask: {
+                          title: `Delete ${picked.length} rule`
+                               + `${picked.length === 1 ? "" : "s"}?`,
+                          body: "What they have already done stays done. The "
+                              + "rules themselves go, and so does the count of "
+                              + "how many times each one fired. Switching them "
+                              + "off instead keeps both.",
+                          confirmLabel: "Delete them",
+                          destructive: true,
+                        },
+                        each: (r) => api.delete(`/api/crm/automation/${r.id}`),
+                        name: (r) => r.name,
+                        ok: (n) => `${n} rule${n === 1 ? "" : "s"} deleted.`,
+                        refused: "could not be deleted",
+                        after: loadRules, settle: picker.keepOnly,
+                      }} />
+        </>
+      );
+    },
+  });
   return (
     <>
       <PageHead title="Control Panel" sub="Global settings, supplier price files, user activity audit, database backups, CRM automation rules and message templates" />

@@ -43,6 +43,7 @@ import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
+import BulkAction from "../components/BulkAction";
 
 interface BranchRow {
   branch_id: number; branch: string; code: string; city: string;
@@ -214,7 +215,71 @@ export default function HeadOffice() {
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
-  const pick = useRowPicker(estate?.branches ?? [], (b) => b.branch_id, { noun: "branch" });
+  /* Head office freezes a group of branches for ONE reason: a stock take
+     across the eastern shops, a system of theirs that cannot be trusted this
+     morning, keys not returned at a set of sites. The reason is asked for once
+     and written against each branch, so the estate screen afterwards says the
+     same true thing beside all of them instead of whatever was typed the
+     fourth time. Releasing them is the same decision in reverse and asks only
+     once that it is meant. */
+  const pick = useRowPicker(estate?.branches ?? [], (b) => b.branch_id, {
+    noun: "branch",
+    actions: (picked, picker) => {
+      const trading = picked.filter((b) => !b.frozen);
+      const frozen = picked.filter((b) => b.frozen);
+      return (
+        <>
+          {trading.length > 0 && (
+            <BulkAction rows={trading} label={`Freeze ${trading.length}`}
+                        icon={<Snowflake size={14} weight="bold" />} tone="danger"
+                        plan={{
+                          ask: {
+                            title: `Stop ${trading.length} branch`
+                                 + `${trading.length === 1 ? "" : "es"} trading?`,
+                            body: "Nobody at any of them will be able to take a "
+                                + "sale, dispense, move stock or cash up until "
+                                + "it is released. Reading stays open, because a "
+                                + "branch that cannot check an allergy works "
+                                + "around the freeze on paper where head office "
+                                + "cannot see it at all.",
+                            field: "Why",
+                            placeholder: "Stock take, investigation, keys not returned",
+                            required: true,
+                            confirmLabel: "Freeze them",
+                            destructive: true,
+                          },
+                          each: (b, why) => api.post(
+                            `/api/hq/branches/${b.branch_id}/freeze`,
+                            { reason: why }),
+                          name: (b) => b.branch,
+                          ok: (n) => `${n} branch${n === 1 ? "" : "es"} stopped.`,
+                          refused: "could not be stopped and are still trading",
+                          after: load, settle: picker.keepOnly,
+                        }} />
+          )}
+          {frozen.length > 0 && (
+            <BulkAction rows={frozen} label={`Release ${frozen.length}`}
+                        icon={<LockOpen size={14} weight="bold" />}
+                        plan={{
+                          ask: {
+                            title: `Let ${frozen.length} branch`
+                                 + `${frozen.length === 1 ? "" : "es"} trade again?`,
+                            body: "Tills, dispensing, stock moves and cash up "
+                                + "come back at every one of them.",
+                            confirmLabel: "Release them",
+                          },
+                          each: (b) => api.post(
+                            `/api/hq/branches/${b.branch_id}/unfreeze`, {}),
+                          name: (b) => b.branch,
+                          ok: (n) => `${n} branch${n === 1 ? "" : "es"} trading again.`,
+                          refused: "could not be released",
+                          after: load, settle: picker.keepOnly,
+                        }} />
+          )}
+        </>
+      );
+    },
+  });
   return (
     <div className="page">
       <PageHead

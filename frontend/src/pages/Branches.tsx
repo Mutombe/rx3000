@@ -36,6 +36,7 @@ import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
+import BulkAction from "../components/BulkAction";
 
 /** A verdict, in the badge tone it deserves. Only two of the four are alarms:
  *  a shop that may not trade, and one that cannot prove it may. */
@@ -363,7 +364,60 @@ export default function Branches() {
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
-  const pick = useRowPicker(asked ?? [], (a) => a.id, { noun: "request" });
+  /* A branch that has been short all week asks for six things, and whoever
+     holds the stock answers all six in one sitting. That was six round trips
+     through two buttons at the end of a row. Approving sends the stock, so the
+     count and the value are put in front of somebody first; refusing takes
+     nothing away and says so without asking twice. */
+  const pick = useRowPicker(asked ?? [], (a) => a.id, {
+    noun: "request",
+    actions: (picked, picker) => {
+      const worth = picked.reduce((sum, a) => sum + (a.value || 0), 0);
+      return (
+        <>
+          <BulkAction rows={picked} label={`Approve ${picked.length}`}
+                      icon={<Check size={14} weight="bold" />}
+                      plan={{
+                        ask: {
+                          title: `Send stock for ${picked.length} request`
+                               + `${picked.length === 1 ? "" : "s"}?`,
+                          body: `${money(worth)} of stock leaves the branches `
+                              + `holding it and goes on the road. A request `
+                              + `whose branch no longer has the quantity is `
+                              + `refused by the server, named afterwards, and `
+                              + `stays ticked.`,
+                          confirmLabel: "Send them",
+                        },
+                        each: (a) => api.post(
+                          `/api/branches/transfers/${a.id}/approve`, {}),
+                        name: (a) => a.reference,
+                        ok: (n) => `${n} transfer${n === 1 ? "" : "s"} sent.`,
+                        refused: "could not be sent",
+                        after: load, settle: picker.keepOnly,
+                      }} />
+          <BulkAction rows={picked} label="Refuse" tone="danger"
+                      icon={<Prohibit size={14} weight="bold" />}
+                      plan={{
+                        ask: {
+                          title: `Refuse ${picked.length} request`
+                               + `${picked.length === 1 ? "" : "s"}?`,
+                          body: "No stock moves. The branch that asked can ask "
+                              + "again, so this is a no for today rather than a "
+                              + "no for good.",
+                          confirmLabel: "Refuse them",
+                          destructive: true,
+                        },
+                        each: (a) => api.post(
+                          `/api/branches/transfers/${a.id}/refuse`, {}),
+                        name: (a) => a.reference,
+                        ok: (n) => `${n} request${n === 1 ? "" : "s"} refused.`,
+                        refused: "could not be refused",
+                        after: load, settle: picker.keepOnly,
+                      }} />
+        </>
+      );
+    },
+  });
   return (
     <>
       <PageHead

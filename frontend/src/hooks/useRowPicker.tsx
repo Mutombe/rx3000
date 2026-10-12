@@ -82,8 +82,17 @@ export function useRowPicker<T>(
      *  "submit these six claims" does, "record a movement against these six
      *  samples" does not, because each needs its own quantity. Where it does
      *  not, the row's own button stays the right place and this bar carries
-     *  the export alone, which is not a gap. */
-    actions?: (picked: T[], clear: () => void) => ReactNode;
+     *  the export alone, which is not a gap.
+     *
+     *  The handles come in as an argument rather than off `pick`, because this
+     *  callback runs while `useRowPicker` is still building its return value
+     *  and `pick` does not exist yet. Reaching for it here throws. */
+    actions?: (picked: T[], picker: {
+      clear: () => void;
+      /** Hand this to a `BulkAction` as `settle` and the rows the server
+       *  refused are what stays ticked. */
+      keepOnly: (rows: T[]) => void;
+    }) => ReactNode;
   },
 ): RowPicker<T> {
   const picked = useSelection(rows, id);
@@ -101,7 +110,12 @@ export function useRowPicker<T>(
     keepOnly: (rows: T[]) => picked.keepOnly(rows.map(id)),
     bar: (
       <BulkBar count={picked.count} noun={options.noun} onClear={picked.clear}>
-        {options.actions ? options.actions(picked.rows, picked.clear) : null}
+        {options.actions
+          ? options.actions(picked.rows, {
+              clear: picked.clear,
+              keepOnly: (rows: T[]) => picked.keepOnly(rows.map(id)),
+            })
+          : null}
         <BulkExport onExport={() => {
           const columns = options.columns
             ?? fieldsOf(picked.rows as Record<string, unknown>[]);

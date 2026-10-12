@@ -29,6 +29,8 @@ import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
+import BulkAction from "../components/BulkAction";
+import { useBulkWork } from "../hooks/useBulkWork";
 
 interface Bag {
   dispensing_id: number;
@@ -72,6 +74,7 @@ export default function WillCall() {
   const [band, setBand] = useState("");
   const toast = useToast();
   const ask = useAsk();
+  const bulk = useBulkWork();
 
   /** THE BAND IS ASKED FOR, NOT SIFTED OUT OF WHAT ARRIVED.
    *
@@ -122,6 +125,51 @@ export default function WillCall() {
       { header: "Bagged by", value: (b) => b.dispensed_by },
       { header: "Outstanding", value: (b) => b.outstanding },
     ],
+    /* "Tell everybody" above sends to the two hundred oldest bags on the
+       shelf, which is the right thing on a Monday and far too blunt the rest
+       of the week. This is the same message to the people somebody chose:
+       the four who have been waiting a fortnight, or everything for one
+       prescriber, or the band the filter is already showing.
+
+       Only the bags with a telephone number are offered, because the rest
+       cannot be told by this and counting them in would promise something
+       that did not happen. They stay on the list to be rung by hand. */
+    actions: (picked, picker) => {
+      const reachable = picked.filter((b) => b.phone.trim() && b.patient_id);
+      if (!reachable.length) return null;
+      const quiet = picked.length - reachable.length;
+      return (
+        <BulkAction rows={reachable} label={`Tell ${reachable.length}`}
+                    icon={<Phone size={14} weight="bold" />}
+                    plan={{
+                      ask: {
+                        title: `Tell ${reachable.length} `
+                             + `${reachable.length === 1 ? "person" : "people"} `
+                             + `their medicine is ready?`,
+                        body: quiet > 0
+                          ? `Each gets one message naming what is bagged for `
+                            + `them. The other ${quiet} have no number on file `
+                            + `and stay on the list to be rung by hand.`
+                          : "Each gets one message naming what is bagged for "
+                            + "them and asking them to come in.",
+                        confirmLabel: `Send ${reachable.length}`,
+                      },
+                      each: (b) => api.post("/api/messages", {
+                        patient_id: b.patient_id,
+                        channel: "sms",
+                        subject: "Your medicine is ready",
+                        body: `Good day ${b.patient}. Your ${b.product} is `
+                            + `bagged and waiting for you at the pharmacy. `
+                            + `Please come in when you can.`,
+                      }),
+                      name: (b) => b.patient,
+                      ok: (n) => `${n} ${n === 1 ? "person has" : "people have"} `
+                               + `been told.`,
+                      refused: "did not go and must be rung by hand",
+                      settle: picker.keepOnly,
+                    }} />
+      );
+    },
   });
 
   async function collect(bag: Bag) {
@@ -184,6 +232,11 @@ export default function WillCall() {
    *  Sent one at a time rather than as one call, because there is no bulk
    *  endpoint and inventing one to save a round trip would hide a partial
    *  failure. Counted, so what comes back is the truth.
+   *
+   *  The loop, the count and the naming of what did not go are `useBulkWork`
+   *  now. This screen and the recall screen had each written that by hand,
+   *  slightly differently, and neither could lend it to the thirty eight bulk
+   *  bars that had no actions at all.
    */
   async function textEveryone() {
     const reachable = rows.filter((b) => b.phone.trim());
@@ -194,62 +247,49 @@ export default function WillCall() {
         : "There is nobody on the shelf to tell.");
       return;
     }
-    const ok = await ask({
-      title: `Tell ${reachable.length} ${reachable.length === 1 ? "person" : "people"} their medicine is ready?`,
-      body: (
-        <>
-          <p>
-            Each of them gets one message saying what is bagged for them and
-            asking them to come in. It goes to the number on their profile.
-          </p>
-          {without > 0 && (
-            <p className="muted">
-              {without} of the {rows.length} have no number on file and are
-              skipped. They stay on the list to be rung by hand.
+    await bulk.run(reachable, {
+      ask: {
+        title: `Tell ${reachable.length} ${reachable.length === 1 ? "person" : "people"} their medicine is ready?`,
+        body: (
+          <>
+            <p>
+              Each of them gets one message saying what is bagged for them and
+              asking them to come in. It goes to the number on their profile.
             </p>
-          )}
-          {/* THE SHELF IS BIGGER THAN THE PAGE, AND THIS SAYS SO.
-              The list holds the two hundred oldest bags and the tile above
-              counts the whole shelf, so a button reading "Tell 200" on a shelf
-              of 658 is one somebody presses believing everybody has been told.
-              Which 200 is not a detail: they are the oldest, which is the
-              right two hundred, and that is worth saying out loud. */}
-          {shelf?.more && (
-            <p className="muted">
-              These are the {rows.length} that have been waiting longest, of{" "}
-              {shelf.total} on the shelf. Telling the rest means asking again
-              once these are handed over, or narrowing to a band above.
-            </p>
-          )}
-        </>
-      ),
-      confirmLabel: `Send ${reachable.length}`,
+            {without > 0 && (
+              <p className="muted">
+                {without} of the {rows.length} have no number on file and are
+                skipped. They stay on the list to be rung by hand.
+              </p>
+            )}
+            {/* THE SHELF IS BIGGER THAN THE PAGE, AND THIS SAYS SO.
+                The list holds the two hundred oldest bags and the tile above
+                counts the whole shelf, so a button reading "Tell 200" on a shelf
+                of 658 is one somebody presses believing everybody has been told.
+                Which 200 is not a detail: they are the oldest, which is the
+                right two hundred, and that is worth saying out loud. */}
+            {shelf?.more && (
+              <p className="muted">
+                These are the {rows.length} that have been waiting longest, of{" "}
+                {shelf.total} on the shelf. Telling the rest means asking again
+                once these are handed over, or narrowing to a band above.
+              </p>
+            )}
+          </>
+        ),
+        confirmLabel: `Send ${reachable.length}`,
+      },
+      each: (bag) => api.post("/api/messages", {
+        patient_id: bag.patient_id,
+        channel: "sms",
+        subject: "Your medicine is ready",
+        body: `Good day ${bag.patient}. Your ${bag.product} is bagged and `
+            + `waiting for you at the pharmacy. Please come in when you can.`,
+      }),
+      name: (bag) => bag.patient,
+      ok: (n) => `${n} ${n === 1 ? "person has" : "people have"} been told.`,
+      refused: "did not go",
     });
-    if (!ok) return;
-
-    let sent = 0;
-    const failedFor: string[] = [];
-    for (const bag of reachable) {
-      try {
-        await api.post("/api/messages", {
-          patient_id: bag.patient_id,
-          channel: "sms",
-          subject: "Your medicine is ready",
-          body: `Good day ${bag.patient}. Your ${bag.product} is bagged and `
-              + `waiting for you at the pharmacy. Please come in when you can.`,
-        });
-        sent += 1;
-      } catch {
-        failedFor.push(bag.patient);
-      }
-    }
-    if (failedFor.length) {
-      toast.warn(`${sent} sent. ${failedFor.length} did not go: `
-                 + failedFor.slice(0, 3).join(", ")
-                 + (failedFor.length > 3 ? ` and ${failedFor.length - 3} more.` : "."));
-    } else {
-      toast.ok(`${sent} ${sent === 1 ? "person has" : "people have"} been told.`);
-    }
   }
 
   return (

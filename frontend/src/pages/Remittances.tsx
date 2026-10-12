@@ -28,12 +28,13 @@ import { useDebounced } from "../hooks/useDebounced";
 import { useToast } from "../components/Toast";
 
 import { EntityLink } from "../components/Filters";
-import { CloudArrowDown } from "@phosphor-icons/react";
+import { CloudArrowDown, Prohibit, UserCircle } from "@phosphor-icons/react";
 import BusyButton from "../components/BusyButton";
 import { TabStrip } from "../components/PageTabs";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
+import BulkAction from "../components/BulkAction";
 type Tab = "outstanding" | "advices" | "import";
 
 interface Line {
@@ -220,7 +221,73 @@ export default function Remittances() {
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
-  const pick = useRowPicker(open?.lines ?? [], (l) => l.id, { noun: "shortfall" });
+  /* A remittance comes back short on forty lines for ONE reason, which is why
+     these are ticked rather than opened: the scheme applied a rule, and the
+     pharmacy either absorbs it or passes it on, once, for all of them. The
+     note is asked for once and written against every line, which is the point.
+     That column already says "uneconomic" eight times because the row button
+     hardcodes its note; a reason somebody typed while looking at forty lines
+     is worth more six months later than the same phrase repeated. */
+  const pick = useRowPicker(open?.lines ?? [], (l) => l.id, {
+    noun: "shortfall",
+    actions: (picked, picker) => {
+      const total = picked.reduce((sum, l) => sum + (l.variance || 0), 0);
+      const settle = (action: "bill_patient" | "write_off") =>
+        (l: Line, note: string) => api.post(
+          `/api/remittances/lines/${l.id}/resolve?action=${action}`
+          + `&note=${encodeURIComponent(note)}`, {});
+      return (
+        <>
+          <BulkAction rows={picked} label="Bill the patients"
+                      icon={<UserCircle size={14} weight="bold" />}
+                      plan={{
+                        ask: {
+                          title: `Bill ${money(total)} to the patients?`,
+                          body: `Each member becomes liable for the shortfall `
+                              + `on their own claim. ${picked.length} line`
+                              + `${picked.length === 1 ? "" : "s"}, and the `
+                              + `note below goes against every one of them.`,
+                          confirmLabel: "Bill them",
+                          field: "Why",
+                          placeholder: "billed to patient",
+                          required: true,
+                          maxLength: 120,
+                        },
+                        each: settle("bill_patient"),
+                        name: (l) => l.claim_reference,
+                        ok: (n) => `${money(total)} billed across ${n} line`
+                                 + `${n === 1 ? "" : "s"}.`,
+                        refused: "could not be billed",
+                        after: load, settle: picker.keepOnly,
+                      }} />
+          <BulkAction rows={picked} label="Write off" tone="danger"
+                      icon={<Prohibit size={14} weight="bold" />}
+                      plan={{
+                        ask: {
+                          title: `Write off ${money(total)}?`,
+                          body: `The pharmacy absorbs the shortfall on `
+                              + `${picked.length} claim`
+                              + `${picked.length === 1 ? "" : "s"}. It goes to `
+                              + `the write-off account and shows in the margin, `
+                              + `not in debtors.`,
+                          confirmLabel: "Write it off",
+                          destructive: true,
+                          field: "Why",
+                          placeholder: "Uneconomic to pursue",
+                          required: true,
+                          maxLength: 120,
+                        },
+                        each: settle("write_off"),
+                        name: (l) => l.claim_reference,
+                        ok: (n) => `${money(total)} written off across ${n} line`
+                                 + `${n === 1 ? "" : "s"}.`,
+                        refused: "could not be written off",
+                        after: load, settle: picker.keepOnly,
+                      }} />
+        </>
+      );
+    },
+  });
   return (
     <>
       <PageHead

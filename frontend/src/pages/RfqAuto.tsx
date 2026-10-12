@@ -25,6 +25,7 @@ import Th from "../components/Th";
 import { EmptyRow } from "../components/Empty";
 import { Plus, X } from "@phosphor-icons/react";
 import { useRowPicker } from "../hooks/useRowPicker";
+import { BulkOnce } from "../components/BulkAction";
 
 interface Waiting {
   product_id: number;
@@ -114,7 +115,33 @@ export default function RfqAuto({ onClose, onRaised }: {
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
-  const pick = useRowPicker(auto?.waiting ?? [], (w) => w.product_id, { noun: "product" });
+  /* ONE REQUEST WITH THE TICKED LINES ON IT, not one request each.
+     The button above raises everything waiting, which is the right thing at a
+     quarter past seven and the wrong thing at eleven, when a buyer reading
+     this preview can see that four of these come from one wholesaler and the
+     rest can wait for the month end order. Ticking them and raising a request for
+     those four is the whole reason the preview is shown at all.
+
+     The draft opens straight away, because a request nobody looks at is a
+     request nobody sends, and sending is still a person's decision. */
+  const pick = useRowPicker(auto?.waiting ?? [], (w) => w.product_id, {
+    noun: "product",
+    actions: (picked) => (
+      <BulkOnce rows={picked} label={`Ask about these ${picked.length}`}
+                icon={<Plus size={14} weight="bold" />}
+                run={async (rows) => {
+                  const made = await api.post<{ id: number; message: string }>(
+                    "/api/rfqs", {
+                      notes: "Raised from what is waiting to be asked about.",
+                      lines: rows.map((w) => ({ product_id: w.product_id,
+                                                quantity: w.wanted })),
+                    });
+                  onRaised();
+                  if (made.id) go(`/rfqs/${made.id}`);
+                  return made.message;
+                }} />
+    ),
+  });
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal rfq-auto" onClick={(e) => e.stopPropagation()}>

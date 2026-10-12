@@ -36,6 +36,7 @@ import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
+import BulkAction from "../components/BulkAction";
 
 interface Supplier {
   id: number;
@@ -134,7 +135,61 @@ export default function Suppliers() {
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
-  const pick = useRowPicker(shown ?? [], (s) => s.id, { noun: "supplier" });
+  /* THE BUTTONS FOLLOW THE TICKS, NOT THE PAGE.
+     Retiring a supplier who is already retired is not an action, it is a
+     refusal waiting to happen, and a bar offering both verbs at once makes the
+     operator work out which of their eleven rows each one applies to. So each
+     verb appears only while something ticked can take it, and acts only on
+     those rows. Ticking the whole list with "show retired" on therefore offers
+     both, and neither touches a row that is already the way it asks for. */
+  const pick = useRowPicker(shown ?? [], (s) => s.id, {
+    noun: "supplier",
+    actions: (picked, picker) => {
+      const working = picked.filter((s) => s.active !== false);
+      const retired = picked.filter((s) => s.active === false);
+      return (
+        <>
+          {working.length > 0 && (
+            <BulkAction rows={working} label={`Retire ${working.length}`}
+                        icon={<Archive size={14} weight="bold" />} tone="danger"
+                        plan={{
+                          ask: {
+                            title: `Retire ${working.length} supplier`
+                                 + `${working.length === 1 ? "" : "s"}?`,
+                            body: "They stay on every order they ever filled. "
+                                + "They simply stop being offered when a new "
+                                + "order is raised. The server refuses this for "
+                                + "anybody who is still owed money, and those "
+                                + "are named afterwards and stay ticked.",
+                            confirmLabel: "Retire them",
+                            destructive: true,
+                          },
+                          each: (s) => api.delete(`/api/suppliers/${s.id}`),
+                          name: (s) => s.name,
+                          ok: (n) => `${n} supplier${n === 1 ? "" : "s"} retired.`,
+                          refused: "are still owed money and stay on the list",
+                          after: () => list.reload(),
+                          settle: picker.keepOnly,
+                        }} />
+          )}
+          {retired.length > 0 && (
+            <BulkAction rows={retired} label={`Restore ${retired.length}`}
+                        icon={<ArrowCounterClockwise size={14} weight="bold" />}
+                        plan={{
+                          each: (s) => api.put(`/api/suppliers/${s.id}`,
+                                               { active: true }),
+                          name: (s) => s.name,
+                          ok: (n) => `${n} supplier${n === 1 ? "" : "s"} `
+                                   + `back on the list.`,
+                          refused: "could not be restored",
+                          after: () => list.reload(),
+                          settle: picker.keepOnly,
+                        }} />
+          )}
+        </>
+      );
+    },
+  });
   return (
     <>
       {teaching && (

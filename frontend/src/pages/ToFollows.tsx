@@ -30,6 +30,7 @@ import Person from "../components/Person";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
+import BulkAction from "../components/BulkAction";
 
 interface Owed {
   id: number;
@@ -129,8 +130,72 @@ export default function ToFollows() {
      anything that left. The columns are what the table shows, as plain facts:
      a promise is chased in a spreadsheet against a supplier's delivery note,
      so what leaves here has to be the reference, the person and the count. */
+  /* THE BAR OFFERS WHAT THE STOCK ALLOWS, NOT WHAT WAS TICKED.
+     A delivery lands and somebody ticks the whole overdue list, but only the
+     promises with stock behind them can be handed over. `can_settle_now` is
+     already on every row and is what the row's own button reads, so the bar
+     counts them and says "Hand over 9" against twenty five ticks rather than
+     attempting sixteen writes the server will refuse one at a time.
+
+     Handing over settles the whole outstanding quantity. A part hand over is a
+     number somebody types while looking at one patient, so it stays on the row
+     where that number belongs. */
   const pick = useRowPicker(page.items, (o) => o.id, {
     noun: "promise",
+    actions: (picked, picker) => {
+      const ready = picked.filter((o) => o.can_settle_now);
+      return (
+        <>
+          {ready.length > 0 && (
+            <BulkAction rows={ready} label={`Hand over ${ready.length}`}
+                        icon={<Check size={14} weight="bold" />}
+                        plan={{
+                          ask: ready.length === picked.length ? undefined : {
+                            title: `Hand over ${ready.length} of `
+                                 + `${picked.length}?`,
+                            body: `The other `
+                                + `${picked.length - ready.length} have no `
+                                + `stock behind them yet and are left exactly `
+                                + `as they are.`,
+                            confirmLabel: `Hand over ${ready.length}`,
+                          },
+                          each: (o) => api.post(
+                            `/api/to-follows/${o.id}/settle`,
+                            { quantity: o.quantity_outstanding }),
+                          name: (o) => o.reference,
+                          ok: (n) => `${n} promise${n === 1 ? "" : "s"} `
+                                   + `handed over.`,
+                          refused: "could not be handed over",
+                          after: load, settle: picker.keepOnly,
+                        }} />
+          )}
+          <BulkAction rows={picked} label="Write off" tone="danger"
+                      icon={<X size={14} weight="bold" />}
+                      plan={{
+                        ask: {
+                          title: `Write off ${picked.length} promise`
+                               + `${picked.length === 1 ? "" : "s"}?`,
+                          body: "The pharmacy stops owing these. The patients "
+                              + "are not told by this, so anybody still "
+                              + "expecting their medicine needs a telephone "
+                              + "call as well.",
+                          confirmLabel: "Write them off",
+                          destructive: true,
+                          field: "Why",
+                          placeholder: "Never came back for it",
+                          required: true,
+                          maxLength: 120,
+                        },
+                        each: (o, why) => api.post(
+                          `/api/to-follows/${o.id}/cancel`, { reason: why }),
+                        name: (o) => o.reference,
+                        ok: (n) => `${n} promise${n === 1 ? "" : "s"} written off.`,
+                        refused: "could not be written off",
+                        after: load, settle: picker.keepOnly,
+                      }} />
+        </>
+      );
+    },
     columns: [
       { header: "Reference", value: (o) => o.reference },
       { header: "Patient", value: (o) => o.patient_name },

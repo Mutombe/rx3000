@@ -23,6 +23,8 @@ import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
 import { EmptyRow } from "../components/Empty";
 import { useRowPicker } from "../hooks/useRowPicker";
+import BulkAction from "../components/BulkAction";
+import { PaperPlaneTilt } from "@phosphor-icons/react";
 
 interface Deferred {
   id: number;
@@ -126,7 +128,26 @@ export default function DeferredClaims() {
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
-  const pick = useRowPicker(shown ?? [], (c) => c.id, { noun: "deferred claim" });
+  /* "Send everything held" is the run for when the switch comes back. This is
+     the other half of it: one scheme is answering and three are not, so the
+     claims for that scheme get ticked and sent, and the rest stay held. The
+     page already knew how to send one and how to send the lot, and had no way
+     to say which ones. */
+  const pick = useRowPicker(shown ?? [], (c) => c.id, {
+    noun: "deferred claim",
+    actions: (picked, picker) => (
+      <BulkAction rows={picked} label="Send now"
+                  icon={<PaperPlaneTilt size={14} weight="bold" />}
+                  plan={{
+                    each: (c) => api.post(`/api/claims/${c.id}/submit`),
+                    name: (c) => c.claim_number,
+                    ok: (n) => `${n} claim${n === 1 ? "" : "s"} sent.`,
+                    refused: "could not be sent and stay held",
+                    after: load,
+                    settle: picker.keepOnly,
+                  }} />
+    ),
+  });
   return (
     <div className="page">
       <PageHead

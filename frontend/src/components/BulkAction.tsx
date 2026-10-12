@@ -22,10 +22,13 @@
  *  every ticked row; where it does not, the row's own button is the right
  *  place and this bar should offer the export alone.
  */
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { DownloadSimple } from "@phosphor-icons/react";
 
+import { errorText } from "../api";
+import { useAsk, type Ask } from "./Confirm";
+import { useToast } from "./Toast";
 import { useBarRunning } from "./BulkBar";
 import { useBulkWork, type BulkPlan } from "../hooks/useBulkWork";
 
@@ -83,6 +86,67 @@ export function BulkExport({ onExport }: { onExport: () => void }) {
     <button type="button" className="btn ghost sm" disabled={!!bar.running}
             onClick={onExport}>
       <DownloadSimple size={14} weight="bold" /> Export
+    </button>
+  );
+}
+
+/** One request made FROM the ticked rows, rather than one per row.
+ *
+ *  The difference is not a detail. "Submit these six claims" is six writes and
+ *  six separate answers, and six is what the operator sees if two are refused.
+ *  "Raise a request for these six products" is ONE document with six lines on
+ *  it, and a loop would produce six requests, which is the opposite of what
+ *  somebody ticking six products is asking for.
+ *
+ *  So this does not report refusals by name, because there is only one answer
+ *  to report: either the thing was made or it was not.
+ */
+export function BulkOnce<T>({
+  rows, label, icon, tone, ask, run, after,
+}: {
+  rows: T[];
+  label: string;
+  icon?: ReactNode;
+  tone?: "danger";
+  /** Put before the write, as `BulkAction` does. */
+  ask?: Ask;
+  /** The one request. What it returns is what gets said. */
+  run: (rows: T[], said: string) => Promise<string | void>;
+  after?: () => void;
+}) {
+  const bar = useBarRunning();
+  const [working, setWorking] = useState(false);
+  const toast = useToast();
+  const request = useAsk();
+
+  async function press() {
+    if (bar.running) return;
+    let said = "";
+    if (ask) {
+      const answer = await request(ask);
+      if (!answer.ok) return;
+      said = answer.value;
+    }
+    bar.setRunning(label);
+    setWorking(true);
+    try {
+      const told = await run(rows, said);
+      if (told) toast.ok(told);
+      after?.();
+    } catch (e) {
+      toast.error(errorText(e, "That could not be done."));
+    } finally {
+      setWorking(false);
+      bar.setRunning("");
+    }
+  }
+
+  return (
+    <button type="button"
+            className={`btn sm${tone === "danger" ? " danger" : ""}`}
+            disabled={!!bar.running} onClick={press}>
+      {icon}
+      {working ? "Working…" : label}
     </button>
   );
 }
