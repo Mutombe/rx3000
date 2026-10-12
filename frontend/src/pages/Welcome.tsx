@@ -5,8 +5,17 @@
  *  Written for a pharmacy owner rather than a buyer of software: what it does on
  *  a Tuesday, what it stops going wrong, and what it costs them to try.
  *
- *  Deliberately short. A prospect who wants more detail should be inside the
- *  demo, not further down a page.
+ *  Deliberately short. Somebody who wants more detail than this wants to be
+ *  shown the product, not to read further down a page.
+ *
+ *  THIS PAGE USED TO SELL THE SELF-SERVICE DEMONSTRATION.
+ *
+ *  "Try it for four hours" was the one loud button on it, and it went to a
+ *  panel on the sign-in page that handed out an account. That offer is tabled,
+ *  so the button is gone: a page that promises four hours and lands somebody
+ *  on a form asking for a username they do not have is worse than one that
+ *  says plainly what this is. Reaching it is the pharmacy's own business now,
+ *  and whoever runs this install issues the logins.
  */
 import { Link } from "react-router-dom";
 import { ArrowRight, ClipboardText, Coins, Package, Prescription, Receipt, ShieldCheck, SignIn } from "@phosphor-icons/react";
@@ -70,12 +79,14 @@ export default function Welcome() {
           the register in order.
         </p>
         <div className="pub-cta">
-          <Link to="/login" className="btn primary">Try it for four hours <ArrowRight size={14} /></Link>
+          <Link to="/login" className="btn primary">Sign in <ArrowRight size={14} /></Link>
           <Link to="/training" className="btn secondary">Training material</Link>
         </div>
         <p className="pub-fine">
-          No card, no call, and nothing switched off. When the four hours are up
-          the account stops and everything you entered is kept.
+          Your login comes from whoever runs this pharmacy's system, and the
+          training material above opens without one. If you are weighing the
+          product up rather than working here, ask us and we will take you
+          through it on your own numbers.
         </p>
       </section>
 
