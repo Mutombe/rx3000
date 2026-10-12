@@ -15463,16 +15463,11 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 }
 .sw-kinds button { flex: 0 0 auto; }
 
-/* Putting stock on shelves in bulk: the search and the choose-all sit with
-   the list, the shelf box sits with the button that uses it. */
+/* Putting stock on shelves in bulk: the search sits with the list. The shelf
+   box and the button that uses it moved into the bulk bar's own question, so
+   the footer that held them is gone and `.ub-foot` with it. */
 .ub-tools { display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; }
 .ub-tools input { width: 12rem; }
-.ub-foot {
-  display: flex; align-items: center; justify-content: space-between;
-  gap: var(--s4); flex-wrap: wrap;
-}
-.ub-foot-acts { display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; }
-.ub-foot-acts input { width: 11rem; }
 
 /* A shelf whose counts add up to less than nothing. */
 .bins-card-units.is-wrong { color: var(--danger); font-weight: 600; }

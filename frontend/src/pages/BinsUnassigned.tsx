@@ -23,16 +23,16 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, MapPin, Trash } from "@phosphor-icons/react";
+import { ArrowLeft, MapPin } from "@phosphor-icons/react";
 
 import { api, errorText, money } from "../api";
-import BusyButton from "../components/BusyButton";
 import { EntityLink } from "../components/Filters";
 import RecordPage, { Panel } from "../components/RecordPage";
 import { Figure, Refreshable, TableSkeleton } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
+import { BulkOnce } from "../components/BulkAction";
 
 interface Loose {
   product_id: number;
@@ -46,14 +46,11 @@ export default function BinsUnassigned() {
   const toast = useToast();
   const [rows, setRows] = useState<Loose[] | null>(null);
   const [error, setError] = useState("");
-  const [picked, setPicked] = useState<Set<number>>(new Set());
   const [q, setQ] = useState("");
-  const [bin, setBin] = useState("");
-  const [saving, setSaving] = useState(false);
 
   const load = useCallback(() => {
     api.get<{ lines: Loose[] }>("/api/stock/bins/unbinned")
-      .then((r) => { setRows(r.lines); setPicked(new Set()); })
+      .then((r) => setRows(r.lines))
       .catch((e) => setError(errorText(e, "That list could not be read.")));
   }, []);
   useEffect(load, [load]);
@@ -66,48 +63,66 @@ export default function BinsUnassigned() {
       || r.stock_code.toLowerCase().includes(needle));
   }, [rows, q]);
 
-  function toggle(id: number) {
-    setPicked((was) => {
-      const next = new Set(was);
-      if (next.has(id)) next.delete(id); else next.add(id);
-      return next;
-    });
-  }
-
-  /** Every line the search is currently showing, which is the useful "all":
-   *  somebody searches "amox", ticks the lot, and puts them on one shelf. */
-  function chooseShown() {
-    setPicked(new Set(shown.map((r) => r.product_id)));
-  }
-
-  async function place() {
-    const ids = [...picked];
-    if (!ids.length || !bin.trim()) return;
-    setSaving(true);
-    try {
-      const said = await api.post<{ message: string }>("/api/stock/bins/move", {
-        product_ids: ids, bin: bin.trim(), slot: 1,
-        reason: "Placed from the unplaced list",
-      });
-      toast.ok(said.message);
-      setBin("");
-      load();
-    } catch (e) {
-      toast.error(errorText(e, "Those lines could not be placed."));
-    } finally {
-      setSaving(false);
-    }
-  }
-
   const worth = (rows ?? []).reduce((sum, r) => sum + r.value, 0);
-  const chosenWorth = (rows ?? [])
-    .filter((r) => picked.has(r.product_id))
-    .reduce((sum, r) => sum + r.value, 0);
 
-  /* Ticks, the bar and the export. The rows passed are the ones ON
-     SCREEN, so a filter or a page turn drops the ticks for anything
-     that left; see hooks/useRowPicker.tsx. */
-  const pick = useRowPicker(shown ?? [], (r) => r.product_id, { noun: "product" });
+  /* ONE SELECTION, AND IT USED TO BE TWO.
+     This screen had ticks of its own, with a footer card holding the shelf
+     field, before the picker was added to the same table. Nothing removed the
+     first set, so every row drew two checkboxes side by side and ticking one
+     left the other unmoved: the footer counted its own ticks and the bar
+     counted the picker's, so "40 lines chosen" and "12 products selected"
+     could be true of one screen at one moment.
+
+     The picker's ticks are the ones that stayed, because they are the ones
+     that drop a row when a search removes it from the screen. The header tick
+     takes everything the search is showing, which is what the "Choose these
+     40" button did, so that button went with the duplicate.
+
+     The shelf field moved into the bar's own question. The footer's argument
+     for staying put was that hunting for somewhere to type the shelf is how
+     somebody gives up halfway down a list, and that argument is served better
+     here: the bar is fixed to the bottom of the screen, and the field opens
+     focused and ready to type. */
+  const pick = useRowPicker(shown ?? [], (r) => r.product_id, {
+    noun: "product",
+    actions: (picked, picker) => {
+      const chosenWorth = picked.reduce((sum, r) => sum + r.value, 0);
+      return (
+        <BulkOnce rows={picked} label="Put on a shelf"
+                  icon={<MapPin size={13} />}
+                  ask={{
+                    title: `Where do these ${picked.length} go?`,
+                    body: <>
+                      <p>
+                        The stock does not move. What changes is that somebody
+                        can now be sent to fetch it.
+                      </p>
+                      {chosenWorth > 0 && (
+                        <p className="muted">
+                          {money(chosenWorth)} of stock nobody can currently
+                          find.
+                        </p>
+                      )}
+                    </>,
+                    field: "The shelf they go on",
+                    placeholder: "Shelf, e.g. A14",
+                    required: true,
+                    maxLength: 20,
+                    confirmLabel: "Put them there",
+                  }}
+                  run={async (lines, shelf) => {
+                    const said = await api.post<{ message: string }>(
+                      "/api/stock/bins/move", {
+                        product_ids: lines.map((r) => r.product_id),
+                        bin: shelf, slot: 1,
+                        reason: "Placed from the unplaced list",
+                      });
+                    return said.message;
+                  }}
+                  after={() => { picker.clear(); load(); }} />
+      );
+    },
+  });
   return (
     <RecordPage
       trail={[{ label: "Dashboard", to: "/" },
@@ -160,10 +175,6 @@ export default function BinsUnassigned() {
               <div className="ub-tools">
                 <input className="st-control" value={q} placeholder="Find a line"
                        onChange={(e) => setQ(e.target.value)} />
-                <button type="button" className="btn secondary small"
-                        onClick={chooseShown} disabled={!shown.length}>
-                  Choose these {shown.length}
-                </button>
               </div>
             }
           >
@@ -175,7 +186,6 @@ export default function BinsUnassigned() {
                   <thead>
                     <tr>
               {pick.head}
-                      <th className="bulk-tick" />
                       <Th className="col-med">Line</Th>
                       <Th className="mono col-code">Code</Th>
                       <Th className="num">On hand</Th>
@@ -186,11 +196,6 @@ export default function BinsUnassigned() {
                     {shown.map((r) => (
                       <tr key={r.product_id}>
                 {pick.cell(r)}
-                        <td className="bulk-tick">
-                          <input type="checkbox" checked={picked.has(r.product_id)}
-                                 aria-label={`Choose ${r.name}`}
-                                 onChange={() => toggle(r.product_id)} />
-                        </td>
                         <td>
                           <EntityLink to={`/products/${r.product_id}`}>
                             {r.name}
@@ -210,38 +215,6 @@ export default function BinsUnassigned() {
             </Refreshable>
           </Panel>
 
-          {/* THE POINT OF THE SCREEN, AND IT STAYS PUT.
-              Ticking forty lines and then hunting for somewhere to type the
-              shelf is how somebody gives up halfway down a list. */}
-          {picked.size > 0 && (
-            <div className="card ub-foot">
-              <div>
-                <b>{picked.size} line(s) chosen</b>
-                {chosenWorth > 0 && (
-                  <span className="muted"> · {money(chosenWorth)}</span>
-                )}
-                <div className="muted small">
-                  The stock does not move. What changes is that somebody can
-                  now be sent to fetch it.
-                </div>
-              </div>
-              <div className="ub-foot-acts">
-                <input className="st-control" value={bin} maxLength={20}
-                       aria-label="The shelf they go on"
-                       placeholder="Shelf, e.g. A14"
-                       onChange={(e) => setBin(e.target.value)} />
-                <button type="button" className="btn secondary"
-                        onClick={() => setPicked(new Set())}><Trash size={14} weight="bold" /> 
-                  Clear
-                </button>
-                <BusyButton className="btn primary" onClick={place}
-                            disabled={!bin.trim() || saving}
-                            busyLabel="Placing…">
-                  <MapPin size={13} /> Put them on {bin.trim() || "a shelf"}
-                </BusyButton>
-              </div>
-            </div>
-          )}
         </>
       )}
     </RecordPage>
