@@ -407,6 +407,21 @@ export default function POS() {
           .catch(() => toast.error(
             "That code was recognised but the product could not be loaded. "
             + "Nothing was added. Scan it again."));
+      } else {
+        // AND THE OTHER BRANCH, WHICH WAS SILENT FROM A PHONE.
+        //
+        // The scan bar draws its own panel for a code it could not place, so
+        // a wedge, the camera and a typed code all said something. A paired
+        // phone does not go through the bar: it arrives at `fromPhone` and
+        // ends here, and with no suggestions, or several, this returned
+        // without a word. The cashier held a pack at a counter, the phone
+        // beeped, and the till did nothing visible at all.
+        //
+        // Said, and no more than said. A cashier mid-sale is not the person
+        // who teaches the catalogue or invents a product, which is why the
+        // two doors on the stock screen are not here.
+        toast.error(result.message
+          || "That code is not one this pharmacy stocks. Nothing was added.");
       }
       return;
     }

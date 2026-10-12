@@ -57,6 +57,22 @@ export default function ReceiveByScan({ orderId, orderNumber, onReceived }: Prop
     try {
       const r = await api.post<ScanResult>(
         "/api/scan", { code, context: "receive", order_id: orderId, source });
+      // SAID HERE AND NOT IN `onResolved`, BECAUSE OF WHICH ROUTE THIS IS.
+      //
+      // `onResolved` is shared with the scan box, and the box draws its own
+      // panel for a code it could not place, so returning quietly there is
+      // right. A phone does not go through the box: it lands here, and a
+      // miss arriving this way said nothing at all. Somebody working down a
+      // pallet scanned a carton, heard the beep, and the delivery did not
+      // move — which looks like the scanner failing rather than the pack
+      // being one this pharmacy has never bought.
+      if (!r.found || !r.product) {
+        toast.error(r.message
+          || "That pack is not one this pharmacy stocks, so there is nothing "
+             + "on this order to book it against. Use the scan box to attach "
+             + "the code to the product it belongs to.");
+        return;
+      }
       onResolved(r);
     } catch (e) {
       toast.error(errorText(e, "That pack could not be read."));
