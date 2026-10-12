@@ -169,7 +169,7 @@ export default function SchemeCalendar() {
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
-  const pick = useRowPicker(schemes ?? [], (s) => s.id, { noun: "scheme calendar" });
+  const pick = useRowPicker(schemes ?? [], (s) => s.id, { noun: "scheme" });
   return (
     <>
       <PageHead

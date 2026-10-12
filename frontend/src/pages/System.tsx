@@ -99,7 +99,7 @@ export default function System() {
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
-  const pick = useRowPicker(backups?.files ?? [], (f) => f.name, { noun: "system" });
+  const pick = useRowPicker(backups?.files ?? [], (f) => f.name, { noun: "backup" });
   return (
     <div className="page">
       <header className="page-head">

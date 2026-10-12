@@ -114,7 +114,7 @@ export default function RfqAuto({ onClose, onRaised }: {
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
-  const pick = useRowPicker(auto?.waiting ?? [], (w) => w.product_id, { noun: "rfq auto" });
+  const pick = useRowPicker(auto?.waiting ?? [], (w) => w.product_id, { noun: "product" });
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal rfq-auto" onClick={(e) => e.stopPropagation()}>

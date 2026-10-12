@@ -116,7 +116,7 @@ export default function WillCallBag() {
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
-  const pick = useRowPicker(bag?.alongside ?? [], (a) => a.dispensing_id, { noun: "will call bag" });
+  const pick = useRowPicker(bag?.alongside ?? [], (a) => a.dispensing_id, { noun: "bag" });
   return (
     <RecordPage
       trail={[{ label: "Dashboard", to: "/" },

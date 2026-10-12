@@ -102,7 +102,7 @@ export default function Shifts() {
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
-  const pick = useRowPicker(takings?.currencies ?? [], (c) => c.currency, { noun: "shift" });
+  const pick = useRowPicker(takings?.currencies ?? [], (c) => c.currency, { noun: "currency" });
   return (
     <>
       <PageHead

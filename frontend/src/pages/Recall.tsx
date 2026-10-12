@@ -247,7 +247,7 @@ export default function Recall() {
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
-  const pick = useRowPicker(hits ?? [], (h) => h.batch_id, { noun: "recall" });
+  const pick = useRowPicker(hits ?? [], (h) => h.batch_id, { noun: "batch" });
   return (
     <>
       <PageHead title="Recall" sub="Trace a batch to who received it, and to where it came from" />

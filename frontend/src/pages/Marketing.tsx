@@ -119,7 +119,7 @@ export default function Marketing() {
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
-  const pick = useRowPicker(shown ?? [], (c) => c.id, { noun: "marketing" });
+  const pick = useRowPicker(shown ?? [], (c) => c.id, { noun: "campaign" });
   return (
     <>
       <PageHead title="Campaigns" sub="Segment your patient base and run SMS or email campaigns, consent-aware" />

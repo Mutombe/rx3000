@@ -192,7 +192,7 @@ export default function ComplianceDocument() {
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
-  const pick = useRowPicker(doc?.replaced ?? [], (r) => r.id ?? 0, { noun: "compliance document" });
+  const pick = useRowPicker(doc?.replaced ?? [], (r) => r.id ?? 0, { noun: "version" });
   return (
     <RecordPage
       trail={[{ to: "/branches", label: "Branches" },

@@ -114,7 +114,7 @@ export default function Seasons() {
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
-  const pick = useRowPicker(basket?.branches ?? [], (b) => b.branch_id ?? "none", { noun: "season" });
+  const pick = useRowPicker(basket?.branches ?? [], (b) => b.branch_id ?? "none", { noun: "branch" });
   return (
     <div className="page">
       <PageHead

@@ -172,7 +172,7 @@ export default function Reports() {
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
-  const pick = useRowPicker(daily ?? [], (d) => d.day, { noun: "report" });
+  const pick = useRowPicker(daily ?? [], (d) => d.day, { noun: "day" });
   return (
     <>
       <PageHead

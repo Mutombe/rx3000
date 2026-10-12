@@ -219,7 +219,7 @@ export default function Compliance() {
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
-  const pick = useRowPicker(overview?.branches ?? [], (b) => b.branch_id, { noun: "compliance" });
+  const pick = useRowPicker(overview?.branches ?? [], (b) => b.branch_id, { noun: "branch" });
   return (
     <div className="page">
       <PageHead

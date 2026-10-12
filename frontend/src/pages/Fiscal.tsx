@@ -204,7 +204,7 @@ export default function Fiscal() {
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
-  const pick = useRowPicker(receipts?.items ?? [], (r) => r.id, { noun: "fiscal" });
+  const pick = useRowPicker(receipts?.items ?? [], (r) => r.id, { noun: "receipt" });
   return (
     <>
       <PageHead title="Fiscalisation" sub="The trading day, the receipts filed with the authority, and proof that none has been altered" />

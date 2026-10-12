@@ -74,7 +74,7 @@ export function AwaitingApproval({ award, onApprove, onSendBack }: {
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
-  const pick = useRowPicker(award?.dearer_lines ?? [], (d) => d.rfq_line_id, { noun: "rfq award" });
+  const pick = useRowPicker(award?.dearer_lines ?? [], (d) => d.rfq_line_id, { noun: "line" });
   return (
     <div className="card rfq-approval">
       <div className="rfq-approval-head">

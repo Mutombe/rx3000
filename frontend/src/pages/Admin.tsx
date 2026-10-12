@@ -479,7 +479,7 @@ export default function Admin() {
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
-  const pick = useRowPicker(rules ?? [], (r) => r.id, { noun: "admin" });
+  const pick = useRowPicker(rules ?? [], (r) => r.id, { noun: "automation rule" });
   return (
     <>
       <PageHead title="Control Panel" sub="Global settings, supplier price files, user activity audit, database backups, CRM automation rules and message templates" />

@@ -128,7 +128,7 @@ export default function StockPerformance() {
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
-  const pick = useRowPicker(shown ?? [], (p) => p.product_id, { noun: "stock performance" });
+  const pick = useRowPicker(shown ?? [], (p) => p.product_id, { noun: "product" });
   /** Which page of the products.
    *
    *  There was none: a hundred and forty nine products went down one scroll,

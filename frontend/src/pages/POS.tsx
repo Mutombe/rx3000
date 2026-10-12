@@ -1227,7 +1227,7 @@ export default function POS() {
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
-  const pick = useRowPicker(pending ?? [], (s) => s.id, { noun: "p o " });
+  const pick = useRowPicker(pending ?? [], (s) => s.id, { noun: "held sale" });
   return (
     <>
       {/* One line, not a masthead. A till is looked at all day by somebody who

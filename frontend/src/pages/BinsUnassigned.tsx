@@ -107,7 +107,7 @@ export default function BinsUnassigned() {
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
-  const pick = useRowPicker(shown ?? [], (r) => r.product_id, { noun: "bins unassigned" });
+  const pick = useRowPicker(shown ?? [], (r) => r.product_id, { noun: "product" });
   return (
     <RecordPage
       trail={[{ label: "Dashboard", to: "/" },
