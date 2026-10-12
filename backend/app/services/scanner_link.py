@@ -63,6 +63,7 @@ from fastapi import HTTPException
 from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
+from ..config import settings
 from ..models import ScannerLink, ScannerScan, User
 from . import config, portal_tokens, rfq
 
@@ -208,6 +209,21 @@ SCANNER_PATH = "/scanner"
 def address(db: Session, code: str) -> str:
     """The link a phone's camera should offer to open.
 
+    THREE ANSWERS, NARROWEST FIRST
+
+    1. `scanner.base_url` on this pharmacy, for one shop whose phones have to
+       reach one machine — an install on a shop's own network, where the
+       counter is on a LAN address nothing outside the building can see.
+    2. `SCANNER_BASE_URL` in the deployment's environment, which is how the
+       hosted product points every tenant at the small page on the marketing
+       site rather than the application's whole bundle. It belongs here rather
+       than in the database because `Setting` is scoped per pharmacy, so a row
+       would have fixed one tenant and left every other one, and every future
+       signup, pointing somewhere slower.
+    3. The public web address the deployment already keeps correct, plus the
+       scanner's own route. This is what makes the feature work with nothing
+       configured at all, including on a laptop.
+
     DECIDED HERE RATHER THAN IN THE BROWSER
 
     The obvious alternative is `location.origin` off the desktop that is
@@ -228,6 +244,8 @@ def address(db: Session, code: str) -> str:
     quietly undo it.
     """
     base = config.text(db, "scanner.base_url", "").strip()
+    if not base:
+        base = (settings.SCANNER_BASE_URL or "").strip()
     if not base:
         base = (config.text(db, "portal.base_url", rfq.DEFAULT_PORTAL_BASE)
                 .rstrip("/") + SCANNER_PATH)
