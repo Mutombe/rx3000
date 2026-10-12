@@ -47,6 +47,12 @@ const HELD = "scanner_link";
 export interface Link {
   id: number; code: string; status: string; station: string;
   device: string; expires_at: string;
+  /** The address the symbol carries, so a phone's own camera has somewhere to
+   *  send the person. Decided by the server, which knows what address this
+   *  deployment is reachable on from outside; see `scanner_link.address`. */
+  url?: string;
+  /** What claimed it, in words, where the phone said enough to tell. */
+  device_said?: string;
 }
 
 interface Listener {
@@ -67,6 +73,8 @@ interface Hub {
   /** What the scan would currently land in, or "" when nothing is listening. */
   target: string;
   offer: () => Promise<void>;
+  /** A fresh code on the same pairing, for a panel somebody is looking at. */
+  roll: () => Promise<void>;
   stop: () => Promise<void>;
   subscribe: (l: Listener) => () => void;
   bump: (id: number, patch: Partial<Listener>) => void;
@@ -151,6 +159,28 @@ export function ScannerProvider({ children }: { children: React.ReactNode }) {
       setAsking(false);
     }
   }, [topMost, toast]);
+
+  /** Replace the code on an unclaimed pairing.
+   *
+   *  The id does not change, so the open event stream and the stored pairing
+   *  both survive it — which is the whole reason the server mutates the row
+   *  rather than issuing a new one.
+   *
+   *  Silent on failure, deliberately. This runs on a timer behind a panel
+   *  somebody is reading, and the code already on screen stays valid for its
+   *  full three minutes, so a dropped rotation costs nothing and a toast for
+   *  it would interrupt the one thing the person is trying to do. The one
+   *  case worth acting on is a pairing that has been claimed while the panel
+   *  was open, and the stream says so.
+   */
+  const roll = useCallback(async () => {
+    const id = link?.id;
+    if (!id || link?.status !== "pending") return;
+    try {
+      const said = await api.post<Link>(`/api/scanner/roll/${id}`, {});
+      setLink((was) => (was && was.id === id ? said : was));
+    } catch { /* the code on screen is still good */ }
+  }, [link?.id, link?.status]);
 
   const stop = useCallback(async () => {
     const id = link?.id;
@@ -238,7 +268,19 @@ export function ScannerProvider({ children }: { children: React.ReactNode }) {
             // `open` only means the stream is up, which is true while the code
             // still sits unclaimed on screen. Only `paired` means a phone
             // actually took it.
-            if (kind === "paired") setLive(true);
+            if (kind === "paired") {
+              setLive(true);
+              // What took it, for the counter to name. Folded into the link
+              // rather than held separately: it is a fact about the pairing,
+              // and the panel already has the link in hand.
+              try {
+                const said = JSON.parse(data) as { device_said?: string };
+                if (said.device_said) {
+                  setLink((was) => (was
+                    ? { ...was, device_said: said.device_said } : was));
+                }
+              } catch { /* being told it paired is the part that matters */ }
+            }
             if (kind === "closed") { setLive(false); setLink(null); writeStored(HELD, null); }
             if (kind === "scan") {
               try {
@@ -263,9 +305,9 @@ export function ScannerProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<Hub>(() => ({
     link, live, asking, target: topMost()?.station ?? "",
-    offer, stop, subscribe, bump,
+    offer, roll, stop, subscribe, bump,
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [link, live, asking, offer, stop, subscribe, bump, topMost, listeners.current.length]);
+  }), [link, live, asking, offer, roll, stop, subscribe, bump, topMost, listeners.current.length]);
 
   return <HubContext.Provider value={value}>{children}</HubContext.Provider>;
 }

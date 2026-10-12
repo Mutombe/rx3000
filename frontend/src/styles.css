@@ -15227,9 +15227,15 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
   .sc-pulse, .sc-wait { animation: none; }
 }
 
+/* WIDER THAN IT WAS, BECAUSE THE SYMBOL CARRIES MORE THAN IT DID.
+   It held a QR of six characters, 21 modules square. It now holds a QR of an
+   address, which is 29 or 33 depending on how long the deployment's hostname
+   is — and a module that was 11px became 5.6px in the same box, which is
+   inside the range where a phone at arm's length sometimes reads it and
+   sometimes does not. 21rem puts it back above 7px. */
 .sc-pop {
   position: absolute; top: calc(100% + 8px); right: 0; z-index: 60;
-  width: 17rem; max-width: calc(100vw - 32px);
+  width: 21rem; max-width: calc(100vw - 32px);
   padding: var(--s3);
   background: var(--surface); color: var(--ink);
   border: 1px solid var(--line); border-radius: var(--r-md);
@@ -15246,13 +15252,42 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 }
 .sc-pop-x:hover { background: var(--surface-sunk); color: var(--ink); }
 .sc-pop p { margin: 0 0 var(--s2); }
-/* White ground and real quiet zones whatever the theme: a camera reading a
-   screen needs the contrast, and a QR on a dark panel does not decode. */
+/* White ground whatever the theme: a camera reading a screen needs the
+   contrast, and a QR on a dark panel does not decode.
+
+   THE QUIET ZONE IS IN THE SYMBOL, NOT IN THIS PADDING.
+
+   There was 8px of white here as well, which was the same job done twice and
+   done worse: the symbol already draws the four module border the
+   specification asks for, and that one scales with the symbol while a fixed
+   8px does not. Eight pixels is a module and a half at this size, so the
+   padding was buying nothing and spending width the modules needed. The
+   border stays, as a frame against a light theme. */
 .sc-pop-symbol {
-  background: #ffffff; padding: 8px; border-radius: var(--r-sm);
+  background: #ffffff; border-radius: var(--r-sm);
   border: 1px solid var(--line);
+  /* AS BIG AS THE WINDOW ALLOWS, WHICH IS NOT ALWAYS AS BIG AS THE PANEL.
+     Widening the panel to 21rem gave the symbol 308px and pushed the whole
+     popover 7px off the bottom of a 1366x768 laptop — measured, and the same
+     fault that was reported against the dispensary key strip earlier.
+
+     Clamped on the WIDTH rather than the height, which is the part that took
+     two attempts. A max-height on a square whose width is already 100% does
+     not make it smaller; it squashes or letterboxes it, and the panel scrolls
+     instead. Constraining the width is what a square follows.
+
+     The 22rem is everything else in the panel: the heading, two sentences,
+     the characters and the button. */
+  max-width: calc(100vh - 22rem); margin-inline: auto;
 }
 .sc-pop-symbol svg { display: block; width: 100%; height: auto; aspect-ratio: 1; }
+/* A backstop, for a window shorter than anything worth designing for. The
+   symbol has stopped shrinking by then and something has to give; a panel
+   that scrolls is worse than one that fits and better than one with its
+   Cancel button off the bottom of the screen. */
+.sc-pop {
+  max-height: calc(100vh - var(--topbar-h, 56px) - 16px); overflow: auto;
+}
 .sc-pop-code {
   margin: var(--s2) 0 0; text-align: center;
   font-size: var(--t-lg); font-weight: 600; letter-spacing: 0.22em;

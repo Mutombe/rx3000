@@ -85,6 +85,47 @@ import { useScannerHub } from "./ScannerHub";
  */
 const SCANNER_ADDRESS = "rx5000.com/scanner/";
 
+/** How often the code on an open panel is replaced.
+ *
+ *  Kept in step with `ROLL_SECONDS` in `services/scanner_link.py`, which is
+ *  where the reasoning lives. Rotating faster than the server's grace window
+ *  would be the only way to get this wrong, and `qa/a-pairing-code-does-not-
+ *  go-stale-while-it-is-watched.py` checks the two against each other.
+ */
+const ROLL_SECONDS = 30;
+
+/** How long a code is offered for, from the server's `PAIRING_SECONDS`.
+ *
+ *  Used to work out the AGE of the code the server just handed over, which is
+ *  not otherwise knowable: `offer` returns an existing unclaimed offer rather
+ *  than making a new one — press the button twice and you get the same code,
+ *  which is right — so a panel opened an hour later would show a code that
+ *  died 57 minutes ago. The remaining life says which case this is.
+ */
+const PAIRING_SECONDS = 180;
+
+/** How long an offered code has left, from the server's naive UTC stamp.
+ *
+ *  THE Z IS NOT DECORATION, AND LEAVING IT OFF COST A ROTATION PER OPEN.
+ *
+ *  The server sends `2026-10-12T08:47:44.573554` with no zone, and a browser
+ *  reads that as LOCAL time. In Harare, which is UTC+2, a code offered a
+ *  second ago therefore appeared to have expired two hours before it was
+ *  made. Every open of the panel read its own fresh code as stale and
+ *  replaced it immediately — harmless, because the one it replaced goes on
+ *  working, and wrong, and invisible without measuring it. Caught by
+ *  `qa/a-camera-is-pointed-at-a-link-not-a-code.mjs` noticing that the
+ *  characters on screen and the ones inside the symbol disagreed.
+ *
+ *  `DemoBar.tsx` already carried this exact lesson about this exact field
+ *  shape. Two places now; a third should become a helper.
+ */
+function secondsLeft(expires: string): number {
+  const at = Date.parse(expires.endsWith("Z") ? expires : `${expires}Z`);
+  if (Number.isNaN(at)) return 0;
+  return Math.max(0, Math.round((at - Date.now()) / 1000));
+}
+
 export default function ScannerChip() {
   const hub = useScannerHub();
   const [open, setOpen] = useState(false);
@@ -112,11 +153,55 @@ export default function ScannerChip() {
     };
   }, [open]);
 
+  // A FRESH CODE FOR AS LONG AS SOMEBODY IS LOOKING AT IT.
+  //
+  // Two problems, one answer. A code handed back from an earlier offer can be
+  // minutes old, and somebody scanning it is told it expired — which reads as
+  // the feature being broken rather than as a code having a life. And a code
+  // that sits still on a dispensary screen for three minutes can be
+  // photographed and carried off; one that changes every half minute cannot.
+  //
+  // Only while the panel is open. A closed panel has nothing on screen to go
+  // stale and nothing to photograph, so rotating behind it would be a request
+  // a minute, every minute, for nobody.
+  const rollRef = useRef(hub?.roll);
+  rollRef.current = hub?.roll;
+  const leftOnOpen = hub?.link?.expires_at
+    ? secondsLeft(hub.link.expires_at) * 1000 : 0;
+  const pendingNow = Boolean(hub?.link && !hub.live);
+  useEffect(() => {
+    if (!open || !pendingNow) return;
+    // Already older than one rotation when the panel opened, so it is
+    // replaced before anybody has had time to raise a phone at it.
+    if (leftOnOpen < (PAIRING_SECONDS - ROLL_SECONDS) * 1000) {
+      void rollRef.current?.();
+    }
+    const timer = window.setInterval(() => { void rollRef.current?.(); },
+                                     ROLL_SECONDS * 1000);
+    return () => window.clearInterval(timer);
+    // `leftOnOpen` is read at the moment the panel opens and must not
+    // re-arm the interval every time the link changes, which rotation itself
+    // causes — that would reset the clock on every tick and never fire.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, pendingNow]);
+
   if (!hub) return null;
 
   const { link, live, asking, target, offer, stop } = hub;
   const pending = Boolean(link && !live);
-  const symbol = pending && link?.code ? qrSvg(link.code) : "";
+  // THE SYMBOL CARRIES THE LINK, NOT THE CODE.
+  //
+  // A phone's own camera app acts on a URL and on nothing else: six
+  // characters are not somewhere to go, so a camera that read them perfectly
+  // offered the person nothing and they had to find the scanner page first.
+  // That was the whole step this removes.
+  //
+  // The code alone is the fallback for a server too old to send an address.
+  // It still pairs — the scanner page reads it through its own viewfinder,
+  // which is what every phone did before this — so an old API degrades to the
+  // previous behaviour instead of showing nothing.
+  const symbol = pending && link
+    ? qrSvg(link.url || link.code || "") : "";
 
   const label = live
     ? `A phone is scanning into ${target || "this workstation"}. Click to stop it.`
@@ -161,6 +246,16 @@ export default function ScannerChip() {
           {live ? (
             <>
               <p className="muted small">
+                {/* WHAT TOOK IT, WHERE THE PHONE SAID ENOUGH TO TELL.
+                    A pairing code sits on a screen other people can see, so
+                    the one question worth answering here is whether the phone
+                    that took it is the one in this person's hand. "an iPhone"
+                    answers that for somebody holding an Android, and Stop is
+                    directly underneath. Left unsaid rather than guessed when
+                    the phone named nothing known. */}
+                {link?.device_said
+                  ? <>Paired to {link.device_said}. </>
+                  : null}
                 Scans land in <b>{target || "whatever is open"}</b>. Move to
                 another screen and they follow, the same as the scanner plugged
                 into this machine.
@@ -173,14 +268,28 @@ export default function ScannerChip() {
           ) : (
             <>
               <p className="muted small">
-                On the phone open <b>{SCANNER_ADDRESS}</b> and point it at
-                this code.
+                Point the phone's camera at this. It opens the scanner already
+                paired to this counter.
               </p>
               <div className="sc-pop-symbol"
                    aria-label={`Pairing code ${link.code}`}
                    dangerouslySetInnerHTML={{ __html: symbol }} />
               <p className="sc-pop-code">{link.code}</p>
-              <p className="muted small sc-pop-or">or type it on the phone</p>
+              {/* THE CODE IS NOT DEAD WEIGHT UNDER THE SYMBOL.
+                  It is what somebody uses when the camera will not focus on a
+                  glossy monitor, or the lens is cracked, or the shop is dim —
+                  all of which happen, and all of which leave a person holding
+                  a code they can read perfectly well. So the second route is
+                  said rather than left to be worked out.
+
+                  The rotation is mentioned because a code that changes while
+                  somebody is reading it, with nothing said, reads as a fault.
+                  One line, in words, and no control: nobody needs to ask for
+                  a new one, which is the point of it refreshing itself. */}
+              <p className="muted small sc-pop-or">
+                or open <b>{SCANNER_ADDRESS}</b> and type that code. It
+                refreshes itself, so whatever is on screen will work.
+              </p>
               <button type="button" className="btn ghost sc-pop-go"
                       onClick={() => { void stop(); setOpen(false); }}><X size={14} weight="bold" /> 
                 Cancel
