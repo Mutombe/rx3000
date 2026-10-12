@@ -495,6 +495,15 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         # existed came off a barcode decoder, which is what the default says.
         "source": "VARCHAR(12) DEFAULT 'barcode'",
     },
+    "scanner_links": {
+        # The code this pairing showed before the last rotation, and how long
+        # it goes on working. A camera reads the symbol, then a PERSON taps
+        # the banner their phone put up, and that gap is seconds: without a
+        # grace window a rotation landing inside it refuses the scan.
+        # Null on every existing row, which is correct — none of them rolled.
+        "prior_code": "VARCHAR(16)",
+        "prior_until": "DATETIME",
+    },
     "messages": {"campaign_id": "INTEGER"},
     "deals": {"campaign_id": "INTEGER"},
     "dispensings": {

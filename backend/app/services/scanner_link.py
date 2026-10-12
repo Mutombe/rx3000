@@ -6,8 +6,8 @@ taken in somebody's hand appears on the screen they are standing at.
 
 THE SHAPE OF IT
 
-    desktop asks for a code   ->  draws it as a Code 128
-    phone scans that code     ->  claims the pairing, gets a scoped token
+    desktop asks for a code   ->  draws a QR of a LINK carrying that code
+    phone points its camera   ->  opens the link, claims the pairing on arrival
     phone scans a pack        ->  posts the string, is told "sent"
     desktop is watching       ->  the string arrives and it resolves it
 
@@ -17,11 +17,34 @@ is dispensing or receiving, and which has a pharmacist in front of it — is
 what turns that string into a patient or a pack. A phone left on a counter can
 put a code onto one screen somebody is looking at. It cannot read a record.
 
-WHY THE CODE IS A BARCODE AND NOT A QR
+WHY THE SYMBOL CARRIES A LINK AND NOT JUST THE CODE
 
-This product can already draw a Code 128 and the phone can already read one. A
-QR would have meant writing a second encoder for no gain, since the phone is
-about to use that same camera for everything else anyway.
+It used to be a Code 128 of the six characters, on the reasoning that this
+product could already draw one and the phone's own page could already read
+one. Both were true and the conclusion was still wrong, because it left a step
+in front of the person that no symbol can remove: they had to find the scanner
+page FIRST, and only then point the camera at the counter.
+
+A phone's own camera app is the thing people actually point at a square on a
+screen, and it will act on exactly one kind of payload — a URL. Six characters
+are not somewhere to go, and a Code 128 is not a symbol a camera app surfaces
+at all. So the counter now draws a QR of an address that carries the code, the
+phone's camera offers to open it, and the page claims the pairing as it loads.
+One action, from a cold phone, with nothing typed and nothing found first.
+
+The six characters and the old behaviour are both kept: the code is printed
+under the symbol for somebody whose camera will not focus, and the scanner
+page still pairs from a code read through its own viewfinder. All three are
+the same code, so none of them is a second path to maintain.
+
+WHAT THAT TRADES AWAY, SAID PLAINLY
+
+Anybody who can see the counter screen can now pair a phone to it by pointing
+a camera, where before they would also have had to know about the scanner
+page. Three things carry that weight: a code is single use, a paired phone is
+a write-only input that can post a string and read nothing, and a code on an
+open panel is rotated every few seconds, so a photograph of the screen is
+worth nothing by the time anybody walks away with it.
 
 WHY THE QUEUE IS A TABLE
 
@@ -37,10 +60,11 @@ import secrets
 from datetime import datetime, timedelta
 
 from fastapi import HTTPException
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from ..models import ScannerLink, ScannerScan, User
-from . import portal_tokens
+from . import config, portal_tokens, rfq
 
 #: How long an unclaimed code is worth offering. It is on a screen in a
 #: dispensary, not in an email, so this is minutes rather than hours.
@@ -51,6 +75,23 @@ PAIRING_SECONDS = 180
 #: and the phone.
 IDLE_SECONDS = 4 * 60 * 60
 
+#: How often the counter replaces the code on a panel somebody has open.
+#:
+#: Thirty seconds is the shortest interval that is not noticeable. The symbol
+#: is read in well under a second, so a rotation is never seen mid-scan; what
+#: it protects against is the screen being photographed, and a photograph of
+#: this is worthless before anybody has walked out of the dispensary.
+ROLL_SECONDS = 30
+
+#: How long the code a rotation replaced goes on being claimable.
+#:
+#: Longer than the rotation itself, and that is the point: at any moment the
+#: current code and the one before it both work, so the gap between a camera
+#: reading the symbol and a person tapping the banner their phone put up can
+#: be as long as it likes without a rotation refusing the scan. It costs one
+#: extra live code at a time, both single use, both dying on their own.
+GRACE_SECONDS = 45
+
 #: The token kind, so a scanner token cannot be presented as a patient link or
 #: the other way round. `portal_tokens` puts this inside the signature.
 TOKEN_KIND = "scanner"
@@ -59,11 +100,26 @@ TOKEN_KIND = "scanner"
 ALPHABET = "ACDEFGHJKLMNPQRTUVWXY2345679"
 
 
+def _claimable(code: str, now: datetime):
+    """Where `code` would be accepted: as a pairing's code, or its last one.
+
+    One expression, used by the lookup in `claim` and by the clash check in
+    `_fresh_code`, because those two have to agree. They did not have to
+    before rotation existed — there was one column — and a new code colliding
+    with a grace-window code that is still good would hand two counters the
+    same credential.
+    """
+    return or_(ScannerLink.code == code,
+               and_(ScannerLink.prior_code == code,
+                    ScannerLink.prior_until > now))
+
+
 def _fresh_code(db: Session) -> str:
+    now = datetime.utcnow()
     for _ in range(24):
         code = "".join(secrets.choice(ALPHABET) for _ in range(6))
         clash = (db.query(ScannerLink)
-                 .filter(ScannerLink.code == code,
+                 .filter(_claimable(code, now),
                          ScannerLink.status != "closed").first())
         if clash is None:
             return code
@@ -99,6 +155,86 @@ def offer(db: Session, *, user: User, station: str = "",
     return link
 
 
+def roll(db: Session, link: ScannerLink) -> ScannerLink:
+    """A new code on the SAME pairing, and a fresh three minutes to use it.
+
+    WHY THE ROW IS REUSED RATHER THAN REPLACED
+
+    The desktop is holding this link's id: its event stream is open on it and
+    its own storage remembers it across a reload. Issuing a new row would mean
+    tearing that stream down and opening another, and the `paired` event is
+    sent once, at the moment a phone claims the code — a stream that
+    reconnects a second later never sees it. That exact mistake is written up
+    in `ScannerHub`, where the counter sat on "Pair a phone" while the phone
+    said it was paired. So the code changes and the pairing does not.
+
+    WHY ROTATE AT ALL
+
+    Two reasons, and the second is the one that mattered.
+
+    An offer is handed back rather than remade — press the button twice and
+    you get the same code — which is right, and it means a panel opened an
+    hour after the last one shows a code that died 57 minutes ago. The person
+    scans it and is told it expired, which reads as the feature being broken.
+
+    And a code that sits still for three minutes is a code that can be
+    photographed off a screen and walked away with. One that changes every few
+    seconds cannot. Rotating while somebody is looking at the panel is
+    therefore not a cost paid for freshness; it is the security of the thing.
+    """
+    if link.status != "pending":
+        raise HTTPException(
+            409, "That pairing is already in use, so its code cannot change.")
+    now = datetime.utcnow()
+    link.prior_code = link.code
+    link.prior_until = now + timedelta(seconds=GRACE_SECONDS)
+    link.code = _fresh_code(db)
+    link.expires_at = now + timedelta(seconds=PAIRING_SECONDS)
+    db.flush()
+    return link
+
+
+#: Where to send a phone that reads the symbol, when nobody has said.
+#:
+#: The same host the patient and supplier links are sent to, which is the one
+#: address a pharmacy already keeps correct, plus the scanner's own route.
+#: `scanner.base_url` overrides it for the two deployments where it is wrong:
+#: the hosted product, whose marketing site serves a far smaller scanner page
+#: at rx5000.com/scanner/, and a desktop install on a shop's own network,
+#: where the phone has to reach that machine by its address on the LAN.
+SCANNER_PATH = "/scanner"
+
+
+def address(db: Session, code: str) -> str:
+    """The link a phone's camera should offer to open.
+
+    DECIDED HERE RATHER THAN IN THE BROWSER
+
+    The obvious alternative is `location.origin` off the desktop that is
+    drawing the symbol, and it is wrong in the case that matters: a counter
+    reaching the application on `localhost`, or on a hostname that resolves
+    only inside the shop's own domain, would hand the phone an address the
+    phone cannot reach. The failure is silent — the camera opens something
+    that never loads — and it happens on exactly the installs least able to
+    debug it. The server already knows the address it is reached on from
+    outside, because it sends patient and wholesaler links to it.
+
+    THE TRAILING SLASH IS NOT TOUCHED
+
+    `scanner.base_url` is used exactly as it was typed. rx5000.com/scanner/
+    reads its own directory index; rx5000.com/scanner is a 301 that some
+    handsets hold a poisoned cache entry for. The reasoning is written out in
+    `ScannerChip.tsx`, it cost a day, and normalising the slash here would
+    quietly undo it.
+    """
+    base = config.text(db, "scanner.base_url", "").strip()
+    if not base:
+        base = (config.text(db, "portal.base_url", rfq.DEFAULT_PORTAL_BASE)
+                .rstrip("/") + SCANNER_PATH)
+    joiner = "&" if "?" in base else "?"
+    return f"{base}{joiner}pair={code}"
+
+
 def claim(db: Session, *, code: str, device: str = "") -> tuple[ScannerLink, str]:
     """A phone takes the pairing. Returns the link and the phone's own token.
 
@@ -111,8 +247,11 @@ def claim(db: Session, *, code: str, device: str = "") -> tuple[ScannerLink, str
     wanted = (code or "").strip().upper()
     if not wanted:
         raise HTTPException(400, "Enter the code shown on the screen.")
+    # The code OR the one it replaced a moment ago. See `prior_code` on the
+    # model: the delay this covers is a person reading the banner their own
+    # camera put up, not a network round trip.
     link = (db.query(ScannerLink)
-            .filter(ScannerLink.code == wanted).first())
+            .filter(_claimable(wanted, datetime.utcnow())).first())
     if link is None:
         raise HTTPException(
             404, "That code is not one this pharmacy is showing. Check the "
@@ -232,14 +371,57 @@ def close(db: Session, link: ScannerLink) -> ScannerLink:
     return link
 
 
-def shape(link: ScannerLink) -> dict:
-    """One pairing, as either end needs to see it."""
+#: A user agent, reduced to the one phrase worth putting on a counter screen.
+#:
+#: Ordered, because a user agent names several of these at once: every Android
+#: browser also claims "Linux", and Chrome on iOS says "CriOS" while still
+#: carrying "iPhone". The first match down this list is the answer.
+_DEVICES: tuple[tuple[str, str], ...] = (
+    ("iPhone", "an iPhone"),
+    ("iPad", "an iPad"),
+    ("Android", "an Android phone"),
+    ("Windows", "a Windows computer"),
+    ("Macintosh", "a Mac"),
+)
+
+
+def device_said(agent: str) -> str:
+    """What claimed the pairing, in words, or "" where it did not say.
+
+    The counter needs this for one question, asked quietly and rarely: a
+    pairing code is on a screen other people can see, so if the wrong phone
+    takes it, the pharmacist should be able to tell at a glance and end it.
+    "an iPhone" answers that where the person pairing is holding an Android.
+
+    Not the raw user agent, which is 120 characters of version numbers and
+    answers nothing. Empty rather than guessed when the string names nothing
+    known: "a phone" asserted over something that might be a laptop is worse
+    than the screen saying it was not told.
+    """
+    for needle, said in _DEVICES:
+        if needle in (agent or ""):
+            return said
+    return ""
+
+
+def shape(link: ScannerLink, url: str = "") -> dict:
+    """One pairing, as either end needs to see it.
+
+    `url` is passed in rather than worked out here because it needs a database
+    session to read the deployment's address, and three of the four callers
+    are showing a pairing that is already claimed, where there is nothing left
+    to point a camera at.
+    """
     return {
         "id": link.id,
         "code": link.code if link.status == "pending" else "",
+        # The link the symbol carries, blank once the code has been used: a
+        # QR of a dead code is a worse thing to leave on a screen than none.
+        "url": url if link.status == "pending" else "",
         "status": link.status,
         "station": link.station or "",
         "device": link.device or "",
+        "device_said": device_said(link.device or ""),
         "expires_at": link.expires_at.isoformat() if link.expires_at else "",
         "claimed_at": link.claimed_at.isoformat() if link.claimed_at else "",
     }

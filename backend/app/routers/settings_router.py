@@ -58,6 +58,14 @@ class Declared:
 ELSEWHERE: dict[str, str] = {
     "rfqs.auto": "Quotes, under Asking by itself",
     "portal.base_url": "set by whoever configures the public web address",
+    # The address the pairing QR sends a phone to. Derived from
+    # portal.base_url, which is the one web address a pharmacy already keeps
+    # correct, so there is nothing to ask for here in the ordinary case. It is
+    # set by hand for two deployments: the hosted product, where a far smaller
+    # scanner page is served from the marketing site, and an install on a
+    # shop's own network, where the phone must reach that machine by its
+    # address on the LAN. See services/scanner_link.address.
+    "scanner.base_url": "set by whoever configures the public web address",
 }
 
 

@@ -53,10 +53,31 @@ def pair(body: dict = Body(default={}), db: Session = Depends(get_db),
                               station=str(body.get("station") or "")[:60],
                               branch_id=branch_id)
     db.commit()
-    said = scanner_link.shape(link)
-    said["message"] = ("Scan this code with the phone's camera to use it as a "
-                       "scanner at this counter.")
+    said = scanner_link.shape(link, scanner_link.address(db, link.code))
+    said["message"] = ("Point the phone's camera at this code. It will offer "
+                       "to open the scanner, already paired to this counter.")
     return said
+
+
+@router.post("/roll/{link_id}")
+def roll(link_id: int, db: Session = Depends(get_db),
+         user: User = Depends(get_current_user)):
+    """A new code on a pairing nobody has claimed yet.
+
+    Called by the counter while its pairing panel is open, so what is on the
+    screen is never a code that has gone stale and never one worth
+    photographing. See `services/scanner_link.roll` for why the row is reused.
+
+    A pairing that has already been claimed is refused rather than quietly
+    left alone: the caller believes it is showing a code, and the honest
+    answer is that there is nothing there to change.
+    """
+    link = db.get(ScannerLink, link_id)
+    if link is None or link.user_id != user.id:
+        raise HTTPException(404, "That pairing is not one of yours.")
+    scanner_link.roll(db, link)
+    db.commit()
+    return scanner_link.shape(link, scanner_link.address(db, link.code))
 
 
 @router.get("/links")
@@ -178,8 +199,16 @@ async def stream(link_id: int, request: Request,
                         said_paired = True
                         quiet = 0.0
                         yield ("event: paired\ndata: "
-                               + json.dumps({"station": link.station or "",
-                                             "device": link.device or ""})
+                               + json.dumps({
+                                   "station": link.station or "",
+                                   "device": link.device or "",
+                                   # In words, because the counter puts this
+                                   # on screen: the pharmacist's one question
+                                   # is whether the phone that took the code
+                                   # is the one in their hand.
+                                   "device_said": scanner_link.device_said(
+                                       link.device or ""),
+                               })
                                + "\n\n")
                     # Pending is a pairing still waiting to be claimed, which
                     # is not a reason to hang up on the counter showing it.

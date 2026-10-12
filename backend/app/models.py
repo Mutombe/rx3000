@@ -4636,24 +4636,53 @@ class ScannerLink(Base, TenantMixin):
     forwarded to somebody who should not have it, can put a code into one
     screen that a pharmacist is looking at. It cannot read a record.
 
-    WHY THE PAIRING CODE IS A BARCODE
+    WHY THE PAIRING CODE IS DRAWN AS A QR OF A LINK
 
-    Because this product can already draw one and the phone can already read
-    one. The desktop shows a Code 128 of the pairing code, the phone scans it
-    with the camera it is about to use for everything else, and nobody types
-    anything. A QR would have meant writing a second encoder.
+    It was a Code 128 of the six characters, because this product could
+    already draw one and the scanner page could already read one. That was
+    true and it still left the step this feature exists to remove: the phone
+    had to be ON the scanner page before its camera was any use, so somebody
+    had to find the page first and point second.
 
-    WHY IT EXPIRES TWICE
+    A phone's own camera app acts on one kind of payload, a URL, and will not
+    surface a Code 128 at all. So the symbol is now a QR of an address
+    carrying the code: point the camera, open what it offers, and the page
+    pairs as it loads. The characters are still printed under it and the
+    scanner page still reads a code through its own viewfinder, so the
+    original two routes survive as the fallbacks they always were.
+
+    WHY IT EXPIRES THREE TIMES
 
     `expires_at` is how long an unclaimed code is worth offering — minutes,
     because it is on a screen in a dispensary. `closed_at` is the end of the
     session itself. A pairing that lives until somebody remembers to end it is
     a pairing that outlives the shift, the member of staff, and the phone.
+
+    `prior_until` is the third, and it is there because the code now rotates
+    while somebody is looking at it. See the two columns themselves.
     """
     __tablename__ = "scanner_links"
     id = Column(Integer, primary_key=True)
     #: Short, single use, and only useful before it is claimed.
     code = Column(String(16), nullable=False, index=True)
+    #: The code this one replaced, still claimable until `prior_until`.
+    #:
+    #: WHY A ROTATING CODE NEEDS A MEMORY
+    #
+    #: The code changes every half minute while the pairing panel is open, so
+    #: that what is on the screen is never stale and never worth
+    #: photographing. Between a camera reading the symbol and the phone
+    #: actually claiming it there is a PERSON: the camera shows a banner, they
+    #: look at it, they tap it, the page loads. That is seconds, sometimes
+    #: ten, and a rotation landing inside it would refuse the one scan with
+    #: "that code is not one this pharmacy is showing" — at the first thing a
+    #: new user is ever asked to do.
+    #:
+    #: So the code it replaced goes on working for a window longer than any
+    #: plausible human delay. Both are single use and both still die; what
+    #: this buys is that the rotation is invisible rather than a coin toss.
+    prior_code = Column(String(16), nullable=True, index=True)
+    prior_until = Column(DateTime, nullable=True)
     #: pending | live | closed
     status = Column(String(10), default="pending", nullable=False, index=True)
     #: Whose session this is. Scans arrive as though this person had scanned.
