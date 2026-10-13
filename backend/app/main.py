@@ -36,6 +36,7 @@ from .routers import (
     scorecard_router,
     pharmacies_router,
     detail_router,
+    edit_router,
     messages_router,
     patients_router,
     periods_router, pos_router,
@@ -270,6 +271,7 @@ for router_module in (
     hq_router,
     order_formats_router, rfq_router,
     freetype_router,
+    edit_router,
 ):
     app.include_router(router_module.router)
 app.include_router(samples_router.router)

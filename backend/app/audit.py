@@ -53,6 +53,11 @@ DESCRIPTIONS: list[tuple[str, str, str]] = [
     ("PUT", "/api/patients", "Updated a patient"),
     ("POST", "/api/products", "Created a product"),
     ("PUT", "/api/products", "Updated a product"),
+    # The middleware can only see the route. What was actually corrected is
+    # written by `services/editable.py` as a NOTE on the request's own
+    # transaction, naming the record, the fact, and what it was before. This
+    # line is so the middleware's row is not the only one and blank.
+    ("PATCH", "/api/edit", "Corrected a value where it was read"),
     ("POST", "/api/shifts", "Shift operation"),
     ("POST", "/api/admin/price-import", "Imported a supplier price file"),
     ("POST", "/api/admin/backup", "Created a database backup"),
