@@ -434,6 +434,17 @@ def link(body: LinkIn, db: Session = Depends(get_db), user: User = Depends(get_c
             detail="That code is another product's main barcode. Change it there first.",
         )
 
+    # ALREADY ITS MAIN BARCODE, SO THERE IS NOTHING TO TEACH.
+    #
+    # Without this a second row appears carrying the same string as the
+    # product's own barcode, and the two become impossible to tell apart: one
+    # of them is a code the system lent to the product and one is a code
+    # somebody typed, and removing either should do a different thing. Refusing
+    # the duplicate keeps `adopted_primary` the whole truth about which it is.
+    if (product.barcode or "").strip() == scan.code:
+        return {"ok": True, "already": True,
+                "message": f"That is already {product.name}'s main barcode."}
+
     row = ProductBarcode(
         product_id=product.id,
         code=scan.code,
@@ -445,9 +456,11 @@ def link(body: LinkIn, db: Session = Depends(get_db), user: User = Depends(get_c
     )
     db.add(row)
     # A product with no barcode at all should adopt the first one it is taught,
-    # so shelf labels and the product page stop showing a blank.
+    # so shelf labels and the product page stop showing a blank. Recorded as a
+    # loan, not a gift: `remove_code` gives it back.
     if not (product.barcode or "").strip() and row.pack_size == 1:
         product.barcode = scan.code
+        row.adopted_primary = True
     db.commit()
     return {
         "ok": True,
@@ -473,6 +486,11 @@ def codes_for(product_id: int, db: Session = Depends(get_db)):
             {
                 "id": r.id, "code": r.code, "pack_size": r.pack_size,
                 "label": r.label, "source": r.source,
+                # True where this row is the one the product is wearing as its
+                # main barcode, so the screen can say that removing it takes
+                # the main barcode with it.
+                "is_primary": bool(r.adopted_primary
+                                   and (product.barcode or "") == r.code),
             }
             for r in rows
         ],
@@ -481,12 +499,39 @@ def codes_for(product_id: int, db: Session = Depends(get_db)):
 
 @router.delete("/codes/{code_id}")
 def remove_code(code_id: int, db: Session = Depends(get_db)):
+    """Take a code off a product, including the copy the product is wearing.
+
+    Removing the row was half the job. The other half is `Product.barcode`: a
+    product that had no barcode adopted the first code it was taught, and
+    deleting the taught row left that copy behind, so `_match` went on finding
+    the product by its own column. The code was gone from the list, the screen
+    said it would no longer find this product, and the next scan found it
+    anyway. That is the worst version of this bug, because the stated outcome
+    and the real one disagree and nothing looks wrong.
+
+    Only the lent copy is released. A barcode somebody entered by hand is the
+    pharmacy's own data and stays, which is what `adopted_primary` is for.
+    """
     row = db.query(ProductBarcode).get(code_id)
     if not row:
         raise HTTPException(status_code=404, detail="That code has already been removed.")
+
+    product = db.query(Product).get(row.product_id)
+    released = bool(row.adopted_primary and product
+                    and (product.barcode or "") == row.code)
+    if released:
+        product.barcode = ""
     db.delete(row)
     db.commit()
-    return {"ok": True, "message": "That code will no longer find this product."}
+    return {
+        "ok": True,
+        "released_primary": released,
+        "message": ("That code will no longer find this product, and it is off "
+                    "the product as its main barcode too, so the next scan of "
+                    "that pack will come back unknown."
+                    if released else
+                    "That code will no longer find this product."),
+    }
 
 
 class ReceiveLineIn(BaseModel):

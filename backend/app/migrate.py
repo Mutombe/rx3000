@@ -466,6 +466,13 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         # before there were three, which is what they all were.
         "slot": "INTEGER DEFAULT 1",
     },
+    "product_barcodes": {
+        # Whether the product's main barcode is this row's code, lent rather
+        # than typed. See ProductBarcode.adopted_primary: it is what lets the
+        # code be taken back when the row is removed, without deleting a
+        # barcode a person entered themselves.
+        "adopted_primary": "BOOLEAN DEFAULT 0",
+    },
     "rfqs": {
         # Whether the nightly job raised it or a person did. 0 on every
         # existing row, which is what they all were.
@@ -2124,6 +2131,39 @@ def _demos_say_so(conn) -> int:
     return 1 if marked else 0
 
 
+def _codes_say_what_they_lent(conn) -> int:
+    """Mark the taught codes a product is wearing as its main barcode.
+
+    Adoption is older than the flag that records it. Any product with no
+    barcode took the first code it was taught, and nothing wrote down that the
+    code had been borrowed rather than entered, so removing the taught code
+    left the product still answering to it with no row to show why.
+
+    Reconstructed rather than guessed: `link` has always been the only writer
+    of this table and `product.barcode = scan.code` the only adoption, and it
+    only ever happened for a single-unit code onto a product whose barcode was
+    blank. A row whose code is now its product's main barcode, at pack size
+    one, is that adoption and nothing else.
+
+    Advisory. Until it runs, the codes already adopted behave as they did
+    before: removing one leaves the main barcode behind.
+    """
+    result = conn.execute(text("""
+        UPDATE product_barcodes
+           SET adopted_primary = TRUE
+         WHERE adopted_primary <> TRUE
+           AND pack_size = 1
+           AND EXISTS (SELECT 1 FROM products p
+                        WHERE p.id = product_barcodes.product_id
+                          AND p.barcode = product_barcodes.code
+                          AND p.barcode <> '')
+    """))
+    marked = result.rowcount or 0
+    if marked:
+        log.info("Marked %s taught code(s) as the product's main barcode", marked)
+    return 1 if marked else 0
+
+
 def run_migrations(engine: Engine) -> int:
     inspector = inspect(engine)
     applied = 0
@@ -2201,6 +2241,8 @@ def run_migrations(engine: Engine) -> int:
         ("taking imported dispensings off the shelf", "dispensings",
          lambda conn, _f=_imported_dispensings_are_not_on_the_shelf: _f(conn, existing_tables)),
         ("marking the demonstration tenants", "pharmacies", _demos_say_so),
+        ("marking which taught codes were adopted", "product_barcodes",
+         _codes_say_what_they_lent),
     ]:
         if needs not in existing_tables:
             continue

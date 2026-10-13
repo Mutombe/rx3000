@@ -915,6 +915,20 @@ class ProductBarcode(Base, TenantMixin):
     pack_size = Column(Integer, default=1)
     label = Column(String(80), default="")       # "Outer carton", "Cipla pack"
     source = Column(String(20), default="manual")  # manual | learned | import
+    # TRUE WHEN THE SYSTEM PUT THIS CODE ON THE PRODUCT ITSELF.
+    #
+    # A product with no barcode at all adopts the first code it is taught, so
+    # that shelf labels and the product page stop showing a blank. That is
+    # convenient and it created an asymmetry: taking the taught code off left
+    # the adopted copy behind in `Product.barcode`, and the scan carried on
+    # resolving to a product nobody could see a code for.
+    #
+    # The flag is what makes releasing it safe. A barcode somebody typed in by
+    # hand is theirs and is left alone; one this table lent to the product is
+    # taken back when the row goes. Without it the two cases are
+    # indistinguishable, and guessing means either a code that will not die or
+    # a pharmacy's own data quietly deleted.
+    adopted_primary = Column(Boolean, default=False)
     created_at = Column(DateTime, default=datetime.utcnow)
     created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
 

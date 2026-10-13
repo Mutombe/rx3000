@@ -27,17 +27,28 @@ import { Figure } from "./Skeleton";
 interface Code {
   id: number; code: string; pack_size: number | null;
   label: string; source: string;
+  /** This row is the code the product is also wearing as its main barcode,
+   *  lent to it when it had none. Removing the row takes that with it. */
+  is_primary: boolean;
 }
 
 /** Where a code came from, in words. "epos" tells nobody anything. */
 const SOURCE: Record<string, string> = {
   epos: "learned at the till",
+  learned: "taught when a scan missed",
   manual: "entered by hand",
   import: "from a price file",
   receive: "scanned on a delivery",
 };
 
-export default function ProductBarcodes({ productId }: { productId: number }) {
+export default function ProductBarcodes({ productId, onChanged }: {
+  productId: number;
+  /** Called when removing a code also took the product's main barcode with
+   *  it. The field is printed by the page above this card, and a screen that
+   *  still shows a barcode the product no longer has is the same lie this
+   *  whole change was about, one level up. */
+  onChanged?: () => void;
+}) {
   const list = useOptimisticList<Code>({
     load: useCallback(async () => {
       const d = await api.get<{ primary: string; codes: Code[] }>(
@@ -81,7 +92,8 @@ export default function ProductBarcodes({ productId }: { productId: number }) {
         <table className="dt">
           <thead>
             <tr>
-              <Th>Code</Th><Th>Pack</Th><Th>Label</Th><Th>Where it came from</Th>
+              <Th>Code</Th><Th>Pack</Th><Th>Label</Th>
+              <Th>Where it came from</Th>
               <th className="actions" />
             </tr>
           </thead>
@@ -91,15 +103,40 @@ export default function ProductBarcodes({ productId }: { productId: number }) {
                 <td className="mono"><b>{c.code}</b></td>
                 <td>{c.pack_size || <span className="muted">None</span>}</td>
                 <td>{c.label || <span className="muted">None</span>}</td>
-                <td className="muted small">{SOURCE[c.source] ?? c.source}</td>
+                <td className="muted small">
+                  {SOURCE[c.source] ?? c.source}
+                  {/* THE ONE FACT THAT DECIDES WHETHER THIS ROW IS A MISTAKE.
+                      A code taught against the wrong product is read once, by
+                      whoever taught it, and never again; the pack's real code
+                      is read every week. Nobody can tell those apart by
+                      looking at thirteen digits. */}
+                  {/* `cell-note`, not a badge. A `.badge.muted` inside a cell
+                      is flattened onto the line above it by the house rule, so
+                      it read "taught when a scan missedalso its main
+                      barcode" — two facts with nothing between them. */}
+                  {c.is_primary && (
+                    <div className="cell-note">also its main barcode</div>
+                  )}
+                </td>
                 <td className="actions">
                   <BusyButton
                     className="btn small ghost"
-                    title="This code will no longer find this product"
+                    title={c.is_primary
+                      ? "This code will no longer find this product, and it "
+                        + "comes off as the main barcode too"
+                      : "This code will no longer find this product"}
                     onClick={() => list.remove(
                       c.id,
-                      () => api.delete(`/api/scan/codes/${c.id}`),
-                      `${c.code} will no longer find this product.`,
+                      async () => {
+                        const r = await api.delete<{ released_primary?: boolean }>(
+                          `/api/scan/codes/${c.id}`);
+                        if (r?.released_primary) onChanged?.();
+                        return r;
+                      },
+                      c.is_primary
+                        ? `${c.code} will no longer find this product, and it is `
+                          + "off as the main barcode too."
+                        : `${c.code} will no longer find this product.`,
                     )}
                   >
                     <Trash size={13} />

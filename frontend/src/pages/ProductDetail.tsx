@@ -486,7 +486,7 @@ export default function ProductDetail() {
       {/* Every code that finds this product, and the way to take a wrong one
           off. A code learned against the wrong medicine is silent and, until
           now, permanent. */}
-      <ProductBarcodes productId={pid} />
+      <ProductBarcodes productId={pid} onChanged={load} />
 
       {/* What to say when this is handed over.
           The endpoint has written these since it was added and nothing could
