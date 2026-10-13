@@ -370,7 +370,7 @@ async function request<T>(
      * The path is what tells them apart: only the sign-in routes carry
      * credentials, so only they can be the first kind.
      */
-    const askingToBeLetIn = /^\/api\/auth\/(login|pin|demo|refresh)/.test(path);
+    const askingToBeLetIn = /^\/api\/auth\/(login|pin|demo|refresh)\b/.test(path);
 
     let said = "";
     try {
