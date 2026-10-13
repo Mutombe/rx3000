@@ -21,6 +21,22 @@
  *    - and a printer nobody recognises is NOT sent ZPL, because guessing wrong
  *      in that direction prints pages of rubbish.
  *
+ *  And then the case where the pharmacy has set NOTHING, which is every till
+ *  on the day it is installed and was the state the print dialog kept
+ *  appearing in:
+ *
+ *    - a roll that announces itself in its driver is adopted even when the
+ *      Windows default is something else, because adopting "Microsoft Print
+ *      to PDF" writes a dispensing label into a file,
+ *    - with no roll at all, the Windows default is used, since that is the
+ *      printer the dialog would have offered first,
+ *    - with two rolls and neither of them the default, NOTHING is adopted:
+ *      two counters with a roll each is a real arrangement, and guessing
+ *      prints a patient's label in the other room,
+ *    - and what was worked out is a label roll and nothing else, so a receipt
+ *      is never sent to it. ESC/POS to a Zebra is a job the printer takes and
+ *      discards, with the customer standing there.
+ *
  *  Run by exit code. Nought is a pass.
  */
 import { execFileSync } from "node:child_process";
@@ -71,8 +87,10 @@ function bundle() {
 function stub() {
   window.__SENT__ = [];
   window.__PRINTERS__ = [];
+  window.__DEFAULT__ = "";
   window.__TAURI__ = { core: { invoke: async (cmd, args) => {
     if (cmd === "list_printers") return window.__PRINTERS__;
+    if (cmd === "default_printer") return window.__DEFAULT__;
     window.__SENT__.push({
       cmd, printer: args.printer, bytes: args.data.length,
       head: String.fromCharCode(...args.data.slice(0, 3)),
@@ -141,7 +159,35 @@ try {
       [{ name: "Brother QL-800", driver: "Brother QL-800", port: "USB004" }],
       (r) => r.choosePrinter("Brother QL-800", 32));
 
-    return { three, routes, renamed, unknown };
+    // NOTHING SET, WHICH IS HOW EVERY TILL ARRIVES.
+    //
+    // The storage is cleared and the module's memory of what it worked out
+    // with it, so each of these starts on a machine nobody has configured.
+    const fresh = async (printers, theirDefault) => {
+      localStorage.clear();
+      roll.forgetPrinters();
+      window.__PRINTERS__ = printers;
+      window.__DEFAULT__ = theirDefault;
+      window.__SENT__ = [];
+      const adopted = await roll.labelRouteReady();
+      return { adopted, receipt: roll.printerFor("receipt"),
+               chosen: roll.chosenPrinter() };
+    };
+
+    const TO_PDF = { name: "Microsoft Print to PDF",
+                     driver: "Microsoft Print To PDF", port: "PORTPROMPT:" };
+    const SECOND = { name: "Counter 2 roll",
+                     driver: "ZDesigner GK420d (EPL)", port: "USB005" };
+
+    const bare = {
+      roll_over_default: await fresh([TO_PDF, ZEBRA], TO_PDF.name),
+      only_a_laser: await fresh([TO_PDF, LASER], LASER.name),
+      two_rolls: await fresh([SECOND, ZEBRA, TO_PDF], TO_PDF.name),
+      two_rolls_one_default: await fresh([SECOND, ZEBRA], ZEBRA.name),
+      nothing_at_all: await fresh([TO_PDF], TO_PDF.name),
+    };
+
+    return { three, routes, renamed, unknown, bare };
   }, LABEL);
 
   const zebra = "ZDesigner ZD421-203dpi ZPL";
@@ -163,6 +209,28 @@ try {
 
   say(got.unknown.mode !== "zpl" && !(got.unknown.sent[0]?.head === "^XA"),
       `a printer nobody recognises is not sent ZPL on a guess`);
+
+  const bare = got.bare;
+  say(bare.roll_over_default.adopted === zebra,
+      `with nothing set, the roll is adopted over the Windows default `
+      + `(got ${JSON.stringify(bare.roll_over_default.adopted)})`);
+  say(bare.roll_over_default.chosen === "",
+      `and nothing is written into the setting, so a pharmacy's own choice `
+      + `still wins and a printer unplugged tomorrow is not remembered`);
+  say(bare.roll_over_default.receipt === "",
+      `a receipt is NOT sent to the roll that was worked out `
+      + `(got ${JSON.stringify(bare.roll_over_default.receipt)})`);
+  say(bare.only_a_laser.adopted === "HP LaserJet M404",
+      `with no roll, the Windows default is used, which is the printer the `
+      + `dialog would have offered first`);
+  say(bare.two_rolls.adopted === "",
+      `two rolls and neither the default: nothing is adopted and the dialog `
+      + `asks (got ${JSON.stringify(bare.two_rolls.adopted)})`);
+  say(bare.two_rolls_one_default.adopted === zebra,
+      `two rolls, one of them the default: the default breaks the tie`);
+  say(bare.nothing_at_all.adopted === "",
+      `a machine with only a PDF writer adopts nothing, because a label `
+      + `written to a file is not a label`);
 } finally {
   await browser.close();
   fs.rmSync(WORK, { recursive: true, force: true });

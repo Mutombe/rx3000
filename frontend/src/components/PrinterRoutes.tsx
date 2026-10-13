@@ -91,8 +91,10 @@ export default function PrinterRoutes() {
       .then((found) => { setDetail(found); setPrinters(found.map((p) => p.name)); })
       .catch(() => setPrinters([]))
       .finally(() => setLoading(false));
-    // Asked again here rather than trusted from startup: this screen is where
-    // somebody comes having just plugged a printer in.
+    // Asked again from scratch rather than trusted from startup: this screen
+    // is where somebody comes having just plugged a printer in, and every
+    // answer held in memory is a reading of the hardware as it was.
+    roll.forgetPrinters();
     roll.adoptPrinter().then(() => setWorked(roll.adoptedPrinter()))
       .catch(() => undefined);
     const current: Record<string, string> = {};

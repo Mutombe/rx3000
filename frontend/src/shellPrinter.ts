@@ -318,6 +318,21 @@ export function adoptedPrinter(): string {
   return readStored(CHOSEN) ? "" : adopted;
 }
 
+/** Forget everything this machine was asked about its printers.
+ *
+ *  For the settings screen, where somebody has just plugged a roll in and is
+ *  looking at the screen that ought to notice, and for a guard that has to
+ *  start each case on a machine nobody has configured. Everything here is a
+ *  reading of the hardware, so the only honest way to refresh it is to throw
+ *  it away and ask again.
+ */
+export function forgetPrinters() {
+  known = [];
+  adopted = "";
+  itsDefault = null;
+  working = null;
+}
+
 /** A printer that is not a printer: it writes a file or asks for a filename.
  *
  *  Named because adopting one is the worst outcome available here. "Microsoft
@@ -378,12 +393,29 @@ export async function defaultPrinter(): Promise<string> {
  *  Returns the printer, or empty where the machine cannot tell — which is the
  *  signal to open the dialog. Never overwrites a choice somebody made.
  */
-export async function adoptPrinter(): Promise<string> {
+export function adoptPrinter(): Promise<string> {
   const chosen = readStored(CHOSEN);
-  if (chosen) return chosen;
-  if (!canPrintDirect()) return "";
-  if (adopted) return adopted;
+  if (chosen) return Promise.resolve(chosen);
+  if (!canPrintDirect()) return Promise.resolve("");
+  if (adopted) return Promise.resolve(adopted);
+  // ONE ENUMERATION, HOWEVER MANY ASK.
+  //
+  // Startup asks so the screens can SAY where a label goes, and the screen
+  // that has a printer button on it asks on the way in, and the two land in
+  // the same millisecond. Each then found nothing remembered and went off to
+  // Windows: two printer enumerations and two default lookups on every till,
+  // for one answer. The promise is held, not the result, so the second caller
+  // waits on the first instead of starting again.
+  //
+  // The promise and not the value, because the value is the thing being
+  // worked out.
+  working ??= work().finally(() => { working = null; });
+  return working;
+}
 
+let working: Promise<string> | null = null;
+
+async function work(): Promise<string> {
   const all = known.length ? known : await listPrinterInfo();
   const real = all.filter((p) => !isVirtual(p));
   const rolls = real.filter(looksLikeLabelRoll);
