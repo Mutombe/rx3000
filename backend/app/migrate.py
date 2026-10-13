@@ -854,6 +854,12 @@ WANTED_INDEXES: list[tuple[str, str, tuple[str, ...]]] = [
     ("messages", "ix_messages_patient_id", ("patient_id",)),
     ("ticket_messages", "ix_ticket_messages_ticket_id", ("ticket_id",)),
     ("journal_entries", "ix_journal_entries_created_by", ("created_by_id",)),
+
+    # The scan history grows by one row per scan, which is the fastest-growing
+    # table in a busy shop, and both questions asked of it are narrow slices of
+    # it: the misses, newest first, and everything one product answered to.
+    ("scan_events", "ix_scan_events_found_created", ("found", "created_at")),
+    ("scan_events", "ix_scan_events_product_created", ("product_id", "created_at")),
 ]
 
 

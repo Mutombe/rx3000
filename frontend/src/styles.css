@@ -16939,3 +16939,22 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
   white-space: nowrap; flex-shrink: 0;
 }
 .dl-open:hover { background: var(--hover); border-color: var(--line-strong); }
+
+/* THE SCAN LOG'S COLUMNS, DECLARED BECAUSE FIXED LAYOUT WILL NOT GUESS.
+   These tables size every column from the header row alone, so a column whose
+   width is never stated takes a share of whatever is left and the cell below
+   it clips mid-word. Four of the five here know exactly how wide they are: a
+   barcode, a count, a date and a name. What is left over goes to the one
+   column that genuinely varies, which is what the pack carried. */
+/* And the same for the codes on a product. Six narrow columns inside a card
+   is where fixed layout cuts words in half: "taught when a scan ..." in one
+   and "Never since it was ..." in the next, both of which are the answer
+   somebody came to the card for. */
+.pb-source { width: 13rem; }
+.pb-read   { width: 11rem; }
+
+.sl-code  { width: 13rem; }
+.sl-times { width: 7rem; }
+.sl-when  { width: 11rem; }
+.sl-where { width: 9rem; }
+.sl-who   { width: 11rem; }

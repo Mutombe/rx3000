@@ -11,6 +11,7 @@ import Bins from "../components/Bins";
 import Quarantine from "../components/Quarantine";
 import SupplierReturns from "../components/SupplierReturns";
 import GoodsReceipts from "../components/GoodsReceipts";
+import ScanLog from "../components/ScanLog";
 import DataTable, { Column } from "../components/DataTable";
 import { applyFilters, emptyFilters, EntityLink, FilterBar, FilterState, FilterToggle } from "../components/Filters";
 import PageTabs, { TabDef, usePageTabs } from "../components/PageTabs";
@@ -30,7 +31,7 @@ import Person from "../components/Person";
 import PageHead from "../components/PageHead";
 import { packsMatter, perPackOf, saidLong, saidShort } from "../packs";
 
-type Tab = "products" | "watch" | "bins" | "quarantine" | "deliveries" | "returns" | "batches" | "movements" | "reconcile" | "upload";
+type Tab = "products" | "watch" | "bins" | "quarantine" | "deliveries" | "returns" | "batches" | "movements" | "scans" | "reconcile" | "upload";
 
 const CATEGORIES = ["medicine", "front_shop", "airtime", "consumable"];
 
@@ -170,6 +171,11 @@ export default function Stock() {
       count: loading ? null : batches.length },
     { key: "movements", label: "Movement history",
       count: loading ? null : movements.length },
+    // Beside the movement history, because it is the other history of the
+    // same shelf: what was read off a pack, as against what then moved.
+    { key: "scans", label: "Scans",
+      hint: "Every code read at this pharmacy, and the packs nothing in the "
+            + "catalogue answers to yet" },
     // Beside the movements, because that is what explains a difference: the
     // two counts disagree and the history is where the reason is.
     { key: "reconcile", label: "Reconciliation",
@@ -623,10 +629,19 @@ export default function Stock() {
    *  pack by hand is where the wrong digit comes from. Everything else is
    *  theirs to fill in: nothing about a barcode says what the medicine is. */
   function newFromScan(r: ScanResult) {
+    newFromCode(r.code, r.batch_number || "", r.expiry_date || "");
+  }
+  /** The same door, opened from a code that was read some other day.
+   *
+   *  The Scans tab lists codes nothing answered to, and one of them is as
+   *  good a reason to add a product as the pack in somebody's hand. The only
+   *  difference is that the batch and expiry came off the pack at the time
+   *  rather than this minute, and they are offered the same way: the first
+   *  receipt is prefilled and whoever is standing there can correct it. */
+  function newFromCode(code: string, batch: string, expiry: string) {
     setEditing(null);
-    setForm({ ...EMPTY, barcode: r.code });
-    setFromScan({ code: r.code, batch: r.batch_number || "",
-                  expiry: r.expiry_date || "" });
+    setForm({ ...EMPTY, barcode: code });
+    setFromScan({ code, batch, expiry });
     setUnknown(null);
     setShowForm(true);
   }
@@ -873,6 +888,18 @@ export default function Stock() {
       {tab === "quarantine" && <Quarantine />}
       {tab === "deliveries" && <GoodsReceipts />}
     {tab === "returns" && <SupplierReturns />}
+      {/* The new-product door is handed in rather than built there, so an
+          unrecognised code read last Tuesday opens exactly the form a pack in
+          somebody's hand does, first stock receipt and all. Withheld from
+          anybody who may not add a line, same as the scan panel. */}
+      {tab === "scans" && (
+        <ScanLog onNew={session.can("stock.create")
+          ? (code, batch, expiry) => {
+              setTab("products");
+              newFromCode(code, batch, expiry);
+            }
+          : undefined} />
+      )}
       {tab === "reconcile" && <StockReconcile />}
 
       {tab === "upload" && <StockUpload onDone={load} />}

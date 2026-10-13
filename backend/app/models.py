@@ -935,6 +935,80 @@ class ProductBarcode(Base, TenantMixin):
     product = relationship("Product", back_populates="barcodes")
 
 
+class ScanEvent(Base, TenantMixin):
+    """Every code read anywhere in the pharmacy, and what it turned out to be.
+
+    WHY A TABLE OF ITS OWN
+
+    There was already a record of sorts. `AuditMiddleware` logs state-changing
+    calls, and because resolving a scan is a POST it has been writing one row
+    per scan for months: "POST /api/scan, 200". It names nobody's pack, no
+    product, and not whether anything was found, so the one question it could
+    have answered it cannot. It is the highest-volume line in the audit log and
+    the least informative.
+
+    What is actually asked, by real people, after a scan has gone wrong:
+
+    - *This code rings up the wrong medicine. Who taught it that?* A code
+      learned against the wrong product is silent and permanent, and the only
+      later sign is a stock count that will not reconcile. The pairing is in
+      `product_barcodes`; who scanned what, when, and at which till is here.
+    - *What are we scanning that we do not stock?* Every miss is either a
+      catalogue gap or a line nobody has got round to teaching, and until now
+      each one vanished the moment the operator closed the dialog. Thirty of
+      them in a week is a buying list.
+    - *The phone says it sent it and nothing happened.* `ScannerScan` proves
+      the phone's side. This proves what the station then made of it.
+
+    APPEND-ONLY, AND NOTHING DERIVED IS STORED
+
+    A row is written once and never touched again. In particular there is no
+    "resolved" flag on a miss: whether a code is still unknown is a question
+    about the catalogue right now, not about what was true when it was scanned,
+    so it is answered by looking the code up again at the moment somebody asks.
+    A code taught on Tuesday stops appearing on the list on Tuesday, without
+    anything having to go back and amend the history.
+
+    WHAT IS DELIBERATELY NOT HERE
+
+    No scan of a patient's own record or a staff card, because nothing scans
+    those. No raw image. And the string is kept as read rather than only
+    normalised, because "the scanner is reading one digit short" is a question
+    this table should be able to answer, and a normalised code has already
+    thrown that away.
+    """
+    __tablename__ = "scan_events"
+
+    id = Column(Integer, primary_key=True)
+    #: The article number as `barcodes.read` normalised it. Blank where the
+    #: string carried nothing usable at all.
+    code = Column(String(200), nullable=False, index=True)
+    #: The whole string off the reader, including any GS1 application
+    #: identifiers around the article number.
+    raw = Column(String(400), default="")
+    symbology = Column(String(12), default="plain")   # plain | gs1 | ean13 | upc | itf14
+    #: What it turned out to mean: a pack, or one of our own script labels.
+    kind = Column(String(16), default="product")      # product | prescription
+    context = Column(String(16), default="")          # pos | stock | receive | dispense
+    source = Column(String(12), default="barcode")    # barcode | ocr | typed
+    found = Column(Boolean, default=False, index=True)
+    product_id = Column(Integer, ForeignKey("products.id"), nullable=True, index=True)
+    #: How it was recognised, in the same words the station was given: the
+    #: product's own barcode, an alternate code's label, a NAPPI code, a script
+    #: number. Blank on a miss.
+    matched_on = Column(String(40), default="")
+    #: Read off the pack where the code carried them, so a miss can hand its
+    #: batch and expiry to whatever the operator does next.
+    batch_number = Column(String(40), default="")
+    expiry_date = Column(Date, nullable=True)
+    branch_id = Column(Integer, ForeignKey("branches.id"), nullable=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+    product = relationship("Product")
+    user = relationship("User")
+
+
 class Prescription(Base, TenantMixin):
     __tablename__ = "prescriptions"
     id = Column(Integer, primary_key=True)

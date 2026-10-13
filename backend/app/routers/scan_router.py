@@ -18,21 +18,25 @@ the operator a dead end; this returns `found: false` along with the closest
 candidates and the batch data we did manage to read, so the next tap is a choice
 rather than a retype.
 """
-from datetime import date, datetime
+import logging
+from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, nulls_last, or_
-from sqlalchemy.orm import Session
+from sqlalchemy import and_, func, nulls_last, or_
+from sqlalchemy.orm import Session, joinedload
 
 from .. import auth as _auth, schedule_policy
 from ..auth import get_current_user
 from ..database import get_db
 from ..models import (Product, ProductBarcode, PrescriptionItem, PurchaseOrderItem,
-                      StockBatch, User)
+                      ScanEvent, StockBatch, User)
 from ..services import barcodes as bc
 from ..services import branches as branch_svc
+from ..services import paging
 from ..services import script_scan
+
+log = logging.getLogger("rx5000.scan")
 
 router = APIRouter(prefix="/api/scan", tags=["scan"], dependencies=[Depends(get_current_user)])
 
@@ -223,8 +227,54 @@ def _suggestions(db: Session, scan: bc.Scan, limit: int = 5) -> list[dict]:
 
 @router.post("")
 def resolve(body: ScanIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Answer the scan, then write down that it happened.
+
+    Two steps rather than one function, and the split is the point. `_answer`
+    has four ways out of it — a script, a miss, a product, a product on an
+    order — and a history written at each of them is a history missing the
+    branch somebody adds next year. Recording it HERE means the answer and the
+    record cannot drift apart, whatever shape the answer takes.
+    """
     scan = bc.read(body.code)
     branch_id = body.branch_id or branch_svc.default_branch(db).id
+    out = _answer(body, scan, branch_id, db, user)
+    _remember(db, body, scan, out, user, branch_id)
+    return out
+
+
+def _remember(db: Session, body: "ScanIn", scan: bc.Scan, out: dict,
+              user: User, branch_id: int | None) -> None:
+    """File the scan, and never let the filing cost somebody the scan.
+
+    A till that refuses a pack because a log row would not write is worse than
+    no log at all, so this swallows its own failure and says so in the server's
+    log rather than to the operator. Everything it records is already decided
+    and in `out`; it asks the database no questions of its own.
+    """
+    try:
+        db.add(ScanEvent(
+            code=(scan.code or scan.raw or "")[:200],
+            raw=(scan.raw or "")[:400],
+            symbology=scan.symbology,
+            kind=out.get("kind") or "product",
+            context=(body.context or "")[:16],
+            source=(body.source or "")[:12],
+            found=bool(out.get("found")),
+            product_id=(out.get("product") or {}).get("id"),
+            matched_on=(out.get("matched_on") or "")[:40],
+            batch_number=(scan.batch or "")[:40],
+            expiry_date=scan.expiry,
+            branch_id=branch_id,
+            user_id=user.id,
+        ))
+        db.commit()
+    except Exception:  # noqa: BLE001 - the scan is the job; the note is not
+        db.rollback()
+        log.exception("Could not file a scan of %r", (scan.code or scan.raw)[:40])
+
+
+def _answer(body: "ScanIn", scan: bc.Scan, branch_id: int | None,
+            db: Session, user: User) -> dict:
     product, pack_multiplier, matched_on = _match(db, scan.keys)
 
     warnings = list(scan.warnings)
@@ -433,7 +483,6 @@ def link(body: LinkIn, db: Session = Depends(get_db), user: User = Depends(get_c
             status_code=409,
             detail="That code is another product's main barcode. Change it there first.",
         )
-
     # ALREADY ITS MAIN BARCODE, SO THERE IS NOTHING TO TEACH.
     #
     # Without this a second row appears carrying the same string as the
@@ -480,8 +529,35 @@ def codes_for(product_id: int, db: Session = Depends(get_db)):
         .order_by(ProductBarcode.created_at.asc())
         .all()
     )
+    # HOW OFTEN EACH CODE IS ACTUALLY SCANNED, WHICH IS WHAT SORTS THE REAL
+    # ONES FROM THE MISTAKES. A code taught against the wrong product is
+    # usually scanned once, by the person who taught it, and then never again;
+    # the pack's true code is scanned every week. Somebody deciding which of
+    # four codes to delete cannot tell them apart by looking at the digits.
+    known = [r.code for r in rows]
+    if product.barcode:
+        known.append(product.barcode)
+    seen: dict[str, tuple[int, datetime]] = {}
+    if known:
+        seen = {
+            code: (int(times or 0), last)
+            for code, times, last in (
+                db.query(ScanEvent.code, func.count(ScanEvent.id),
+                         func.max(ScanEvent.created_at))
+                .filter(ScanEvent.code.in_(known))
+                .group_by(ScanEvent.code)
+                .all()
+            )
+        }
+
+    def _history(code: str) -> dict:
+        times, last = seen.get(code, (0, None))
+        return {"times_seen": times,
+                "last_seen": last.isoformat() if last else None}
+
     return {
         "primary": product.barcode or "",
+        "primary_history": _history(product.barcode or ""),
         "codes": [
             {
                 "id": r.id, "code": r.code, "pack_size": r.pack_size,
@@ -491,6 +567,7 @@ def codes_for(product_id: int, db: Session = Depends(get_db)):
                 # the main barcode with it.
                 "is_primary": bool(r.adopted_primary
                                    and (product.barcode or "") == r.code),
+                **_history(r.code),
             }
             for r in rows
         ],
@@ -532,6 +609,145 @@ def remove_code(code_id: int, db: Session = Depends(get_db)):
                     if released else
                     "That code will no longer find this product."),
     }
+
+
+def _still_unknown(db: Session, codes: list[str]) -> set[str]:
+    """Of these codes, the ones nothing in the catalogue answers to NOW.
+
+    The history says what was true when the pack was scanned. Whether a code is
+    still a gap is a question about the catalogue today, so it is asked today:
+    one query, three columns, and a code taught this morning drops off the list
+    this morning without anything having to go back and amend what happened.
+    """
+    if not codes:
+        return set()
+    taken: set[str] = set()
+    for (code,) in db.query(ProductBarcode.code).filter(
+            ProductBarcode.code.in_(codes)).all():
+        taken.add(code)
+    for code, nappi in db.query(Product.barcode, Product.nappi_code).filter(
+            or_(Product.barcode.in_(codes), Product.nappi_code.in_(codes))).all():
+        if code:
+            taken.add(code)
+        if nappi:
+            taken.add(nappi)
+    return set(codes) - taken
+
+
+@router.get("/unknown")
+def unknown_codes(days: int = 90, limit: int = 100,
+                  db: Session = Depends(get_db)):
+    """The packs that have been scanned here and that we do not stock.
+
+    This is the scan history turned into work. Every one of these is either a
+    line the pharmacy sells and has never catalogued, or a code on a pack it
+    does sell that nothing has been taught yet, and until the history existed
+    each one disappeared the moment the operator closed the dialog. The ones
+    scanned most often are the ones costing the counter the most time.
+
+    Codes somebody has since taught are gone from the list, because being
+    unknown is checked against the catalogue rather than remembered.
+    """
+    since = datetime.utcnow() - timedelta(days=max(1, min(days, 730)))
+    want = max(1, min(limit, 200))
+    groups = (
+        db.query(ScanEvent.code,
+                 func.count(ScanEvent.id).label("times"),
+                 func.max(ScanEvent.id).label("latest"),
+                 func.min(ScanEvent.created_at).label("first_seen"),
+                 func.max(ScanEvent.created_at).label("last_seen"))
+        .filter(ScanEvent.found.is_(False))
+        .filter(ScanEvent.kind == "product")
+        .filter(ScanEvent.code != "")
+        .filter(ScanEvent.created_at >= since)
+        .group_by(ScanEvent.code)
+        .order_by(func.max(ScanEvent.created_at).desc())
+        # Three times the asked-for number before the taught ones are dropped,
+        # so a shop that has been tidying up still fills a page.
+        .limit(want * 3)
+        .all()
+    )
+    open_codes = _still_unknown(db, [g.code for g in groups])
+    groups = [g for g in groups if g.code in open_codes][:want]
+
+    # The most recent scan of each, by id, which is one query for the lot and
+    # carries the batch and expiry so whatever is done next does not ask the
+    # operator to read the pack a second time.
+    latest = {
+        e.code: e for e in (
+            db.query(ScanEvent)
+            .options(joinedload(ScanEvent.user))
+            .filter(ScanEvent.id.in_([g.latest for g in groups]))
+            .all()
+        )
+    } if groups else {}
+
+    out = []
+    for g in groups:
+        last = latest.get(g.code)
+        out.append({
+            "code": g.code,
+            "times_seen": int(g.times or 0),
+            "first_seen": g.first_seen.isoformat() if g.first_seen else None,
+            "last_seen": g.last_seen.isoformat() if g.last_seen else None,
+            "context": (last.context if last else "") or "",
+            "source": (last.source if last else "") or "",
+            "symbology": (last.symbology if last else "") or "",
+            "batch_number": (last.batch_number if last else "") or "",
+            "expiry_date": (last.expiry_date.isoformat()
+                            if last and last.expiry_date else None),
+            "by": (last.user.full_name if last and last.user else ""),
+        })
+    return {"items": out, "days": days,
+            "truncated": len(open_codes) > len(out)}
+
+
+@router.get("/history")
+def history(product_id: int | None = None, outcome: str = "", context: str = "",
+            code: str = "", days: int = 30, page: int = 1, per_page: int = 50,
+            db: Session = Depends(get_db)):
+    """Every scan, newest first, with who made it and what it came back as.
+
+    Paged through `services.paging` rather than a bare limit, because this is
+    the table that grows by a row per scan and a list cut silently short is
+    exactly how somebody concludes a pack was never scanned.
+    """
+    since = datetime.utcnow() - timedelta(days=max(1, min(days, 730)))
+    q = (db.query(ScanEvent)
+         .options(joinedload(ScanEvent.product), joinedload(ScanEvent.user))
+         .filter(ScanEvent.created_at >= since))
+    if product_id:
+        q = q.filter(ScanEvent.product_id == product_id)
+    if code:
+        q = q.filter(ScanEvent.code == code.strip())
+    if context:
+        q = q.filter(ScanEvent.context == context)
+    if outcome == "found":
+        q = q.filter(ScanEvent.found.is_(True))
+    elif outcome == "missed":
+        q = q.filter(ScanEvent.found.is_(False))
+    q = q.order_by(ScanEvent.created_at.desc(), ScanEvent.id.desc())
+
+    def shape(e: ScanEvent) -> dict:
+        return {
+            "id": e.id,
+            "code": e.code,
+            "raw": e.raw if e.raw and e.raw != e.code else "",
+            "symbology": e.symbology or "",
+            "kind": e.kind or "product",
+            "context": e.context or "",
+            "source": e.source or "",
+            "found": bool(e.found),
+            "matched_on": e.matched_on or "",
+            "product_id": e.product_id,
+            "product": e.product.name if e.product else "",
+            "batch_number": e.batch_number or "",
+            "expiry_date": e.expiry_date.isoformat() if e.expiry_date else None,
+            "by": e.user.full_name if e.user else "",
+            "at": e.created_at.isoformat() if e.created_at else None,
+        }
+
+    return paging.page(q, page=page, per_page=per_page).envelope(shape)
 
 
 class ReceiveLineIn(BaseModel):

@@ -18,7 +18,7 @@
  */
 import { useCallback } from "react";
 import { Barcode, Trash } from "@phosphor-icons/react";
-import { api } from "../api";
+import { api, fmtDate } from "../api";
 import BusyButton from "./BusyButton";
 import { useOptimisticList, rowClass } from "../hooks/useOptimisticList";
 import Th from "./Th";
@@ -30,6 +30,8 @@ interface Code {
   /** This row is the code the product is also wearing as its main barcode,
    *  lent to it when it had none. Removing the row takes that with it. */
   is_primary: boolean;
+  times_seen: number;
+  last_seen: string | null;
 }
 
 /** Where a code came from, in words. "epos" tells nobody anything. */
@@ -93,7 +95,8 @@ export default function ProductBarcodes({ productId, onChanged }: {
           <thead>
             <tr>
               <Th>Code</Th><Th>Pack</Th><Th>Label</Th>
-              <Th>Where it came from</Th>
+              <Th className="pb-source">Where it came from</Th>
+              <Th className="pb-read">How often it is read</Th>
               <th className="actions" />
             </tr>
           </thead>
@@ -117,6 +120,17 @@ export default function ProductBarcodes({ productId, onChanged }: {
                   {c.is_primary && (
                     <div className="cell-note">also its main barcode</div>
                   )}
+                </td>
+                <td className="small">
+                  {c.times_seen === 0
+                    ? <span className="muted">Never read yet</span>
+                    : <>
+                        {c.times_seen.toLocaleString()}
+                        {c.times_seen === 1 ? " time" : " times"}
+                        {c.last_seen && (
+                          <div className="muted">last {fmtDate(c.last_seen)}</div>
+                        )}
+                      </>}
                 </td>
                 <td className="actions">
                   <BusyButton
