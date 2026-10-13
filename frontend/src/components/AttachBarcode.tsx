@@ -30,7 +30,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { Barcode, Check, MagnifyingGlass, Plus, Warning, X } from "@phosphor-icons/react";
-import { api, errorText } from "../api";
+import { api, errorText, fmtDate } from "../api";
 import BusyButton from "./BusyButton";
 import { useToast } from "./Toast";
 import { Product } from "../types";
@@ -123,7 +123,10 @@ export default function AttachBarcode({
             The code also carried
             {carried.batch ? <> batch <span className="mono">{carried.batch}</span></> : null}
             {carried.batch && carried.expiry ? " and" : null}
-            {carried.expiry ? <> an expiry of <b>{carried.expiry}</b></> : null}
+            {/* Through `fmtDate`, like every other date in the product.
+                The code carries it as 2027-06-30 and that is the one shape
+                nobody in a pharmacy reads a date in. */}
+            {carried.expiry ? <> an expiry of <b>{fmtDate(carried.expiry)}</b></> : null}
             , which is kept for whatever this becomes.
           </p>
         )}
