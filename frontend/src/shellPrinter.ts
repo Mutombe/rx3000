@@ -68,14 +68,44 @@ function noPrinter(kind: DocKind): Error {
     + `Choose one under This till, Printers.`);
 }
 
+/** The label roll: what somebody chose, or what the machine worked out.
+ *
+ *  Two answers in one function because every caller wants the same thing —
+ *  "where does a label go on this till" — and only the settings screen cares
+ *  which of the two it is. A human choice always wins and is never overwritten
+ *  by what was worked out; see `adoptPrinter`.
+ */
+export function labelPrinter(): string {
+  return readStored(CHOSEN) || adopted;
+}
+
 /** Which printer this kind goes to. Falls back to the label roll.
  *
  *  The fallback is what makes this safe to ship: a till that has only ever
  *  chosen one printer keeps printing everything on it, exactly as before, and
  *  nothing has to be configured for the upgrade to be invisible.
+ *
+ *  `||` rather than `??`, which was a quiet fault: choosing "Same as the
+ *  dispensing label" in the settings WRITES an empty string, and an empty
+ *  string is a stored value, so the fallback never ran and that kind printed
+ *  nowhere. The setting says in words that empty means "follow the roll", so
+ *  empty has to mean that here.
+ *
+ *  WHAT THE MACHINE WORKED OUT IS A LABEL ROLL, AND ONLY A LABEL ROLL.
+ *
+ *  A printer somebody CHOSE is a statement about this pharmacy and everything
+ *  may fall back to it, which is the paragraph above. A printer the machine
+ *  worked out is a reading of a driver that said "ZPL", and a receipt sent to
+ *  a Zebra as ESC/POS is a job the printer takes and discards: nothing comes
+ *  out, nothing says so, and the customer is standing there without a receipt.
+ *  So the last line is not `labelPrinter()`.
  */
 export function printerFor(kind: DocKind): string {
-  return readStored(keyFor(kind)) ?? readStored(CHOSEN) ?? "";
+  const own = readStored(keyFor(kind));
+  if (own) return own;
+  const chosen = readStored(CHOSEN);
+  if (chosen) return chosen;
+  return kind === "label" ? adopted : "";
 }
 
 /** Point one kind of document at a printer. "" means "follow the label roll". */
@@ -151,7 +181,13 @@ export async function listPrinters(): Promise<string[]> {
   return (await listPrinterInfo()).map((p) => p.name);
 }
 
-/** Which printer this till sends labels to, if somebody has chosen one. */
+/** Which printer this till sends labels to, if somebody has chosen one.
+ *
+ *  Deliberately NOT `labelPrinter`: this is the setting, and the settings
+ *  screen has to be able to show an empty box where nobody has chosen
+ *  anything, even while labels are already coming off a roll the machine
+ *  worked out for itself.
+ */
 export function chosenPrinter(): string {
   return readStored(CHOSEN) ?? "";
 }
@@ -251,6 +287,135 @@ export function dpiOf(printer: string, driver = ""): number {
   return dpi === 203 || dpi === 300 || dpi === 600 ? dpi : 203;
 }
 
+/** THE PRINTER NOBODY CHOSE.
+ *
+ *  Everything above is the setting. This is what happens when there is no
+ *  setting, which on a fresh install is every till in the pharmacy: the label
+ *  printer is "not chosen.", so the first script dispensed opens a Windows
+ *  print dialog in front of a patient, and does so again for every script
+ *  after it until somebody finds This till, Printers.
+ *
+ *  That question has an answer the machine already holds. Windows names a
+ *  label printer after its driver and the driver names the make, so a roll
+ *  announces itself; and where it does not, the printer the dialog would have
+ *  PRE-SELECTED is the Windows default — so sending the document straight
+ *  there is what pressing Enter in that dialog does, without the keystroke.
+ *
+ *  Three rules, and the third is as important as the other two: where the
+ *  machine cannot tell, it says nothing and the dialog opens as before. A
+ *  guess that prints a patient's label on the wrong counter's roll is worse
+ *  than a dialog.
+ *
+ *  Held in memory and never written down. It is a reading of what is plugged
+ *  in now, and a stored copy would outlive the printer it named — the one
+ *  fault this is meant to prevent, in slower motion.
+ */
+let adopted = "";
+
+/** What the machine worked out, as against what somebody chose. Empty where
+ *  nothing was worked out, or where a person has chosen. */
+export function adoptedPrinter(): string {
+  return readStored(CHOSEN) ? "" : adopted;
+}
+
+/** A printer that is not a printer: it writes a file or asks for a filename.
+ *
+ *  Named because adopting one is the worst outcome available here. "Microsoft
+ *  Print to PDF" is the default printer on a great many Windows machines, and
+ *  a dispensing label silently written to a PDF — or, worse, a Save As dialog
+ *  in front of a patient — is not printing automatically by any reading.
+ */
+function isVirtual(p: PrinterInfo): boolean {
+  const said = `${p.name} ${p.driver}`.toLowerCase();
+  const port = p.port.toLowerCase();
+  if (/portprompt:|^file:|^nul:|shrfax:/.test(port)) return true;
+  return /print to pdf|xps|onenote|fax|pdf24|cutepdf|adobe pdf|bullzip|dopdf|pdfcreator|\bpdf printer\b/
+    .test(said);
+}
+
+/** True where the printer's own name and driver say it is a label roll.
+ *
+ *  Deliberately a list of makes rather than the word "label", because what
+ *  Windows shows is the DRIVER's name: "ZDesigner ZD421-203dpi ZPL",
+ *  "TSC TTP-244 Pro", "DYMO LabelWriter 450". A pharmacy that renamed its roll
+ *  to "Counter 2" still has that driver underneath it.
+ *
+ *  A receipt printer is NOT matched. It is also a thermal roll and it is also
+ *  by the counter, but the paper in it is receipt paper, and a pharmacy with
+ *  both would find its labels on the receipt roll. Where it is the only
+ *  printer on the machine the rule below picks it up anyway, which is the case
+ *  where there is nothing else it could have meant.
+ */
+export function looksLikeLabelRoll(p: PrinterInfo): boolean {
+  const said = `${p.name} ${p.driver}`.toLowerCase();
+  if (isVirtual(p)) return false;
+  return /zdesigner|zebra|\bzpl\b|\bepl\b|\btsc\b|godex|argox|\bsato\b|intermec|labelwriter|brother ql|\bql-\d|citizen cl-|bixolon slp|\blabel\b/
+    .test(said);
+}
+
+/** The printer Windows would have used if nobody chose one.
+ *
+ *  Asked of the shell once per run and remembered, because the answer is a
+ *  machine setting and this is consulted in the middle of a dispensing.
+ *  Empty on an older shell that has no such command, which is why the failure
+ *  is swallowed: a till that has not been updated keeps the behaviour it had.
+ */
+let itsDefault: string | null = null;
+
+export async function defaultPrinter(): Promise<string> {
+  if (itsDefault !== null) return itsDefault;
+  if (!canPrintDirect()) { itsDefault = ""; return ""; }
+  try {
+    itsDefault = (await invoke<string>("default_printer")) || "";
+  } catch {
+    itsDefault = "";
+  }
+  return itsDefault;
+}
+
+/** Work out which printer the labels should come off, and remember it.
+ *
+ *  Returns the printer, or empty where the machine cannot tell — which is the
+ *  signal to open the dialog. Never overwrites a choice somebody made.
+ */
+export async function adoptPrinter(): Promise<string> {
+  const chosen = readStored(CHOSEN);
+  if (chosen) return chosen;
+  if (!canPrintDirect()) return "";
+  if (adopted) return adopted;
+
+  const all = known.length ? known : await listPrinterInfo();
+  const real = all.filter((p) => !isVirtual(p));
+  const rolls = real.filter(looksLikeLabelRoll);
+  const theirs = await defaultPrinter();
+
+  // One roll on the machine: there is nothing else it could be.
+  if (rolls.length === 1) adopted = rolls[0].name;
+  // Several rolls: only the default breaks the tie. Two counters with a roll
+  // each is a real arrangement and guessing between them is how a patient's
+  // label prints in another room.
+  else if (rolls.length > 1) adopted = rolls.find((p) => p.name === theirs)?.name ?? "";
+  // No roll at all: the printer the dialog would have offered first, and
+  // failing that the only printer there is.
+  else adopted = real.find((p) => p.name === theirs)?.name
+    ?? (real.length === 1 ? real[0].name : "");
+
+  return adopted;
+}
+
+/** Where a label is about to go, having asked the machine if nobody has said.
+ *
+ *  The one call a screen should make before printing a label. Everything that
+ *  prints labels used to ask `labelsGoStraightToRoll`, which can only read
+ *  what is already known and therefore answered "no printer" on every till
+ *  that had never opened the settings — the whole of the fault this fixes.
+ */
+export async function labelRouteReady(): Promise<string> {
+  const now = printerFor("label");
+  if (now) return now;
+  return adoptPrinter();
+}
+
 /** The sticker on the roll, in millimetres. The label is drawn to this, so it
  *  is the one measurement that has to match the physical paper. */
 export function sticker(): { wide: number; tall: number } {
@@ -287,10 +452,13 @@ export function goesStraightToPrinter(kind: DocKind = "label"): boolean {
   return canPrintDirect() && Boolean(printerFor(kind));
 }
 
-/** True when labels will go straight to a roll with no dialog. */
-export function labelsGoStraightToRoll(): boolean {
-  return canPrintDirect() && Boolean(chosenPrinter());
-}
+/* `labelsGoStraightToRoll` was here, and it is gone rather than kept for
+   compatibility. It answered "will a label print without a dialog" by reading
+   `chosenPrinter` — the SETTING — so on every till where nobody had opened the
+   settings screen it said no, and three screens believed it. A function that
+   answers the right question with the wrong fact is worse than no function:
+   its name is a promise. `labelRun.labelRoute` answers it by asking the
+   machine. */
 
 /** Print one label. Throws with the printer's own complaint if it refuses.
  *

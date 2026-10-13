@@ -83,11 +83,18 @@ export default function PrinterRoutes() {
     }
   }
 
+  /** What the machine worked out for itself, where nobody has chosen. */
+  const [worked, setWorked] = useState(roll.adoptedPrinter());
+
   useEffect(() => {
     roll.listPrinterInfo()
       .then((found) => { setDetail(found); setPrinters(found.map((p) => p.name)); })
       .catch(() => setPrinters([]))
       .finally(() => setLoading(false));
+    // Asked again here rather than trusted from startup: this screen is where
+    // somebody comes having just plugged a printer in.
+    roll.adoptPrinter().then(() => setWorked(roll.adoptedPrinter()))
+      .catch(() => undefined);
     const current: Record<string, string> = {};
     for (const d of roll.DOC_KINDS) current[d.kind] = roll.explicitRoute(d.kind);
     setRoutes(current);
@@ -96,6 +103,13 @@ export default function PrinterRoutes() {
   function set(kind: roll.DocKind, name: string) {
     roll.routeTo(kind, name);
     setRoutes((r) => ({ ...r, [kind]: name }));
+    // Clearing the label roll hands the question back to the machine, so what
+    // it worked out has to be asked again — otherwise this screen reports a
+    // printer nobody has chosen and nothing has worked out either.
+    if (kind === "label" && !name) {
+      roll.adoptPrinter().then(() => setWorked(roll.adoptedPrinter()))
+        .catch(() => undefined);
+    }
   }
 
   // What the label roll says about itself. A driver called
@@ -130,6 +144,19 @@ export default function PrinterRoutes() {
         dialogue at the counter is a question asked in front of a patient.
       </p>
 
+      {/* WHAT THE MACHINE WORKED OUT, said plainly.
+          Nothing here has to be filled in: where Windows can say which
+          printer is the label roll, the labels already go to it. This exists
+          so that is visible rather than mysterious, and so somebody with two
+          rolls can see which one was picked and say otherwise. */}
+      {worked && (
+        <p className="alert ok">
+          Nobody has chosen a label printer on this till, so the labels are
+          going to <b>{worked}</b>, which is what Windows says is connected
+          here. Choose one below to send them somewhere else.
+        </p>
+      )}
+
       {loading ? (
         <p className="muted">Asking Windows what is connected…</p>
       ) : printers.length === 0 ? (
@@ -153,9 +180,11 @@ export default function PrinterRoutes() {
                     Said in words, because a blank select reads as unfinished
                     and invites somebody to fill in all four. */}
                 <option value="">
-                  {d.kind === "label"
-                    ? "not chosen."
-                    : "Same as the dispensing label"}
+                  {d.kind !== "label"
+                    ? "Same as the dispensing label"
+                    : worked
+                      ? `Whichever Windows says is the roll (${worked})`
+                      : "not chosen."}
                 </option>
                 {printers.map((p) => <option key={p} value={p}>{p}</option>)}
               </select>

@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect } from "react";
 import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
 
 import { watchEscape } from "./escape";
+import { adoptPrinter } from "./shellPrinter";
 import Layout from "./components/Layout";
 // 645 KB, and it used to be imported by `main.tsx`, which every
 // portal loads too. A patient opening a link from an SMS on a
@@ -162,6 +163,24 @@ function EscapeGoesBack() {
   return null;
 }
 
+/** ASK THE MACHINE WHAT IS PLUGGED INTO IT, ONCE, ON THE WAY IN.
+ *
+ *  Nothing on a till should have to wait for this, and nothing does: it is one
+ *  question to the shell, answered in a millisecond, and its only purpose is
+ *  that the screens which have to SAY where a label is going have an answer
+ *  before somebody presses the button rather than after.
+ *
+ *  The printing itself does not depend on it — `labelRun` asks for itself if
+ *  nobody has — so a failure here costs a tooltip and not a label.
+ *
+ *  A browser tab returns immediately with nothing, which is correct: a browser
+ *  cannot choose a printer, and this must not make it look as though it can.
+ */
+function LearnThePrinters() {
+  useEffect(() => { void adoptPrinter(); }, []);
+  return null;
+}
+
 export default function Staff() {
   return (
     <ToastProvider>
@@ -172,6 +191,7 @@ export default function Staff() {
     <ConnectionProvider>
       <ScannerProvider>
     <EscapeGoesBack />
+    <LearnThePrinters />
     <Routes>
       <Route path="/login" element={<Login />} />
       {/* Public, because the person reading either of these has no account yet.

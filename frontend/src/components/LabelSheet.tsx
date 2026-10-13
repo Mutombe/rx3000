@@ -15,11 +15,11 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "../api";
-import { labelPreviewDoc, printLabels, refusedSummary, splitPrintable } from "../print";
+import { labelPreviewDoc, refusedSummary, splitPrintable } from "../print";
 import { asText } from "../escpos";
 import * as roll from "../shellPrinter";
-import { canPrintLabels, labelLines, printLabelsOnAgent, probe } from "../deviceAgent";
-import type { AgentStatus } from "../deviceAgent";
+import * as labelRun from "../labelRun";
+import { labelLines } from "../deviceAgent";
 import type { Label } from "../types";
 import { useToast } from "./Toast";
 import IconButton from "./IconButton";
@@ -42,8 +42,20 @@ export default function LabelSheet({
   // What hardware this till has. Asked once when the dialog opens rather than
   // at print time, so the button can say where the labels are going before
   // somebody presses it.
-  const [agent, setAgent] = useState<AgentStatus | null>(null);
-  useEffect(() => { probe().then(setAgent).catch(() => setAgent(null)); }, []);
+  //
+  // One question now — "where would a label go from here" — because this
+  // dialog had its own copy of the answer and the copies disagreed: it read
+  // the SETTING, so a till that had never opened the settings screen was told
+  // the print dialog would open while the dispensary was printing to a roll
+  // the machine had worked out for itself.
+  const [route, setRoute] = useState<{ how: string; where: string } | null>(null);
+  useEffect(() => {
+    let live = true;
+    labelRun.labelRoute()
+      .then((r) => { if (live) setRoute(r); })
+      .catch(() => { if (live) setRoute({ how: "dialog", where: "" }); });
+    return () => { live = false; };
+  }, []);
 
   // Which printers this machine has, and which one this till uses for labels.
   // A per-machine choice, not a per-pharmacy one: the roll is plugged in here
@@ -54,6 +66,11 @@ export default function LabelSheet({
      same to somebody who has opened this to print a label, and the second is
      the one where pressing again works. */
   const [printersUnknown, setPrintersUnknown] = useState(false);
+  /** Held while the printer is being talked to, so the button cannot be
+   *  pressed twice. Two presses on a reprint is two stickers and two lines in
+   *  the reprint trail, which is exactly the thing the trail exists to make
+   *  somebody explain. */
+  const [sending, setSending] = useState(false);
   useEffect(() => {
     roll.listPrinters()
       .then((ps) => { setPrinters(ps); setPrintersUnknown(false); })
@@ -106,15 +123,13 @@ export default function LabelSheet({
     );
   }
 
-  const agentRoll = canPrintLabels(agent);
-  const onRoll = roll.labelsGoStraightToRoll() || agentRoll;
+  const onRoll = Boolean(route && route.how !== "dialog");
   // Only an ESC/POS roll is given lines of text. A Zebra is sent the designed
   // sticker as a picture, and a driver is sent it as a PDF, so for both of
   // those the preview below is the sticker itself.
-  const asLinesOfText = agentRoll
-    || (roll.labelsGoStraightToRoll() && roll.resolvedLabelMode() === "raw");
-  const rollName = roll.chosenPrinter()
-    || agent?.printers?.label?.port || agent?.printers?.receipt?.port || "";
+  const asLinesOfText = route?.how === "agent"
+    || (route?.how === "shell" && roll.resolvedLabelMode(route.where) === "raw");
+  const rollName = route?.where ?? "";
 
   /** The label roll if this till has one, the browser dialog otherwise.
    *
@@ -127,70 +142,38 @@ export default function LabelSheet({
     return labelLines(l, roll.printerWidth());
   }
 
-  /** Write down that this happened.
-   *
-   *  The endpoint has recorded reprints since it was written and nothing ever
-   *  called it, so every label reprinted in this product so far is unrecorded.
-   *  Deliberately not blocking: the medicine is in the bag and the sticker has
-   *  to go on it, so a failure to record must never stop a label printing. It
-   *  is reported, not swallowed, so a pharmacy is not told a compliance record
-   *  exists when it does not.
-   */
-  async function record() {
-    try {
-      await api.post("/api/reprints", {
-        kind: "label", prescription_id: rxId, reason: reason.trim(),
-      });
-    } catch {
-      toast.warn("The label printed, but the reprint could not be recorded.");
-    }
-  }
-
   async function send() {
     // Guarded here rather than relying on where this sits in the file: the
     // dialog renders an empty state while the labels are still loading, and
     // the button is only reachable after they arrive.
     if (!labels || labels.length === 0) { onClose(); return; }
-    // Only what may print goes to any printer; the rest are already listed on
-    // this dialog with the reason, and said again as it closes.
-    const { printable: ready, refused: held } = splitPrintable(labels);
-    if (ready.length === 0) { toast.warn(refusedSummary(held)); return; }
-    if (held.length) toast.warn(refusedSummary(held));
-    // The shell first: it needs no separate service on the machine, which is
-    // the difference between a pharmacy downloading one thing and two.
-    if (roll.labelsGoStraightToRoll()) {
-      try {
-        // THE SAME ROUTE THE DISPENSARY TAKES, decided in one place.
-        //
-        // This called `printLines` directly, which is ESC/POS bytes whatever
-        // the till is set to. On a Zebra that is a job the printer accepts and
-        // discards: the toast said the labels had printed and the roll never
-        // moved. A reprint screen is exactly where that is hardest to spot,
-        // because somebody is already reprinting something that did not come
-        // out the first time.
-        await roll.printLabelsDirect(ready, copies);
-        await record();
-        toast.ok(`${ready.length * copies} label(s) printed.`);
-        onClose();
-        return;
-      } catch (e) {
-        toast.error(errorText(e, "The label printer did not take it. Using the print dialog."));
-      }
+    setSending(true);
+    try {
+      // THE SAME ROUTE THE DISPENSARY TAKES, decided in one place.
+      //
+      // This screen used to decide for itself, and it decided differently: it
+      // sent ESC/POS bytes whatever the till was set to, which on a Zebra is a
+      // job the printer accepts and discards. The toast said the labels had
+      // printed and the roll never moved — on the one screen where that is
+      // hardest to spot, because somebody is already reprinting something that
+      // did not come out the first time.
+      //
+      // The labels are handed over rather than fetched again: they are on
+      // screen in the preview, and asking twice invites the preview and the
+      // print to be two different documents.
+      const sent = await labelRun.sendLabels(rxId, {
+        labels, copies, reason, record: true,
+      });
+      if (sent.refused.length) toast.warn(refusedSummary(sent.refused));
+      if (sent.printed === 0) return;
+      if (sent.trouble) toast.warn(`${sent.trouble} Using the print dialog.`);
+      else toast.ok(sent.said);
+      onClose();
+    } catch (e) {
+      toast.error(errorText(e, "Those labels could not be printed."));
+    } finally {
+      setSending(false);
     }
-    if (agentRoll) {
-      try {
-        await printLabelsOnAgent(ready, copies, agent?.printers?.label?.width ?? 32);
-        await record();
-        toast.ok(`${ready.length * copies} label(s) sent to the roll.`);
-        onClose();
-        return;
-      } catch (e) {
-        toast.error(errorText(e, "The label roll did not answer. Using the print dialog."));
-      }
-    }
-    printLabels(ready, copies);
-    await record();
-    onClose();
   }
 
   return (
@@ -287,7 +270,14 @@ export default function LabelSheet({
                 roll.choosePrinter(e.target.value, roll.printerWidth());
               }}
             >
-              <option value="">Ask me each time (print dialog)</option>
+              {/* Empty is no longer "ask me": where Windows can say which
+                  printer is the label roll, the labels go to it with nothing
+                  set. Said as what will happen rather than as a blank. */}
+              <option value="">
+                {roll.adoptedPrinter()
+                  ? `Whichever Windows says is the roll (${roll.adoptedPrinter()})`
+                  : "Ask me each time (print dialog)"}
+              </option>
               {printers.map((name) => (
                 <option key={name} value={name}>{name}</option>
               ))}
@@ -347,7 +337,7 @@ export default function LabelSheet({
               : "No label roll on this till. The print dialog will ask"}
           </span>
           <button className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
-          <IconButton action="print" onClick={send} />
+          <IconButton action="print" onClick={send} disabled={sending} />
         </div>
       </div>
     </div>
