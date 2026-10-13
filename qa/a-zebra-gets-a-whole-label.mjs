@@ -78,11 +78,19 @@ function bundle() {
   const win = process.platform === "win32";
   const exe = path.join(FRONT, "node_modules", "@esbuild",
                         win ? "win32-x64/esbuild.exe" : "linux-x64/bin/esbuild");
+  // Vite's own globals, which esbuild does not define. Without this the
+  // bundle throws on `import.meta.env.DEV` the moment it is loaded, `window.RX`
+  // is never set, and the guard dies reading a property of undefined — which
+  // says nothing about labels and is why this sat failing. The sibling guard
+  // `the-printer-settings-are-obeyed.mjs` has always passed it.
+  const vite = `--define:import.meta.env={"DEV":false,"PROD":true,`
+             + `"MODE":"production","BASE_URL":"/"}`;
   execFileSync(fs.existsSync(exe) ? exe : "npx",
                fs.existsSync(exe)
-                 ? [entry, "--bundle", `--outfile=${out}`, "--format=iife", "--log-level=error"]
+                 ? [entry, "--bundle", `--outfile=${out}`, "--format=iife",
+                    "--log-level=error", vite]
                  : ["esbuild", entry, "--bundle", `--outfile=${out}`, "--format=iife",
-                    "--log-level=error"],
+                    "--log-level=error", vite],
                { cwd: FRONT, stdio: ["ignore", "ignore", "inherit"], shell: !fs.existsSync(exe) });
   return out;
 }
