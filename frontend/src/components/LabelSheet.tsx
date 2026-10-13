@@ -165,8 +165,13 @@ export default function LabelSheet({
         labels, copies, reason, record: true,
       });
       if (sent.refused.length) toast.warn(refusedSummary(sent.refused));
-      if (sent.printed === 0) return;
-      if (sent.trouble) toast.warn(`${sent.trouble} Using the print dialog.`);
+      // Nothing printed, and the dialog stays open: the printer is chosen on
+      // this dialog, so closing it would take away the thing to do about it.
+      if (sent.how === "none") {
+        if (sent.said) toast.warn(sent.said);
+        return;
+      }
+      if (sent.trouble) toast.warn(sent.trouble);
       else toast.ok(sent.said);
       onClose();
     } catch (e) {
@@ -334,7 +339,11 @@ export default function LabelSheet({
           <span className="muted small">
             {onRoll
               ? `To the label roll on this till${rollName ? ` (${rollName})` : ""}`
-              : "No label roll on this till. The print dialog will ask"}
+              : route?.how === "dialog"
+                ? "A browser cannot print without asking, so the print dialog "
+                  + "will open"
+                : "No printer is set for labels on this till. Choose one above, "
+                  + "or nothing will print"}
           </span>
           <button className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <IconButton action="print" onClick={send} disabled={sending} />

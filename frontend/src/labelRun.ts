@@ -46,8 +46,12 @@ export interface Sent {
   printed: number;
   /** Labels held back, each with the reason. Never silently dropped. */
   refused: RefusedLabel[];
-  /** Which route took it. "dialog" means somebody still has to press Print. */
-  how: "shell" | "agent" | "dialog";
+  /** Which route took it.
+   *
+   *  "dialog" means somebody still has to press Print, which only happens in a
+   *  browser tab. "none" means nothing printed and nothing was going to: this
+   *  till has no printer set, and `said` is the sentence that says so. */
+  how: "shell" | "agent" | "dialog" | "none";
   /** The printer's name, where it went to a named one. */
   where: string;
   /** How often this script's labels have now been printed, this run included.
@@ -104,8 +108,19 @@ export async function labelRoute(): Promise<{ how: Sent["how"]; where: string }>
       where: bench?.printers?.label?.port || bench?.printers?.receipt?.port || "",
     };
   }
-  return { how: "dialog", where: "" };
+  // On a till, nothing. In a browser tab, the dialog, because there the dialog
+  // is not a fallback: it is the only printer there is.
+  return { how: roll.canPrintDirect() ? "none" : "dialog", where: "" };
 }
+
+/** What a screen says where this till has no printer for its labels.
+ *
+ *  One sentence, in one place, so the toast after pressing the button and the
+ *  hint on the button before it is pressed cannot drift apart.
+ */
+export const NO_PRINTER =
+  "No printer is set for the dispensing label on this till, so nothing was "
+  + "printed. Choose one under This till, Printers.";
 
 /** True where pressing print will print, with nothing else to answer.
  *
@@ -115,7 +130,8 @@ export async function labelRoute(): Promise<{ how: Sent["how"]; where: string }>
  *  screen — which is every till on the day it is installed.
  */
 export async function labelsPrintThemselves(): Promise<boolean> {
-  return (await labelRoute()).how !== "dialog";
+  const { how } = await labelRoute();
+  return how === "shell" || how === "agent";
 }
 
 export interface Run {
@@ -144,12 +160,12 @@ export async function sendLabels(rxId: number, run: Run = {}): Promise<Sent> {
   // name the box that will be without a sticker.
   const { printable, refused } = splitPrintable(labels);
   if (printable.length === 0) {
-    return { printed: 0, refused, how: "dialog", where: "", times: 0,
+    return { printed: 0, refused, how: "none", where: "", times: 0,
              said: "", trouble: "" };
   }
 
   const sheets = printable.length * Math.max(1, copies);
-  let how: Sent["how"] = "dialog";
+  let how: Sent["how"] = "none";
   let where = "";
   let trouble = "";
 
@@ -166,7 +182,7 @@ export async function sendLabels(rxId: number, run: Run = {}): Promise<Sent> {
     }
   }
 
-  if (how === "dialog") {
+  if (how === "none") {
     const bench = await agent();
     if (canPrintLabels(bench)) {
       try {
@@ -181,12 +197,29 @@ export async function sendLabels(rxId: number, run: Run = {}): Promise<Sent> {
     }
   }
 
-  if (how === "dialog") printLabels(printable, copies);
+  // NO PRINTER MEANS NO PRINTER, AND NOT A PRINT DIALOG.
+  //
+  // This fell back to the browser's dialog, which on a desktop till is the
+  // worst of the three outcomes and was by far the commonest: a dialog on a
+  // counter screen, in front of a patient, laying the sticker out the way a
+  // web page prints rather than the way the label was designed. A pharmacy
+  // reasonably read that as the software being unable to print.
+  //
+  // Nothing is printed instead, and the screen says which setting is empty. A
+  // browser tab is the one exception, because there the dialog is not a
+  // fallback, it is the only printer there is.
+  if (how === "none" && !roll.canPrintDirect()) {
+    printLabels(printable, copies);
+    how = "dialog";
+  }
 
-  const times = record ? await write(rxId, reason) : 0;
+  // Not recorded where nothing was printed. A reprint trail that counts the
+  // times somebody pressed a button is not a record of labels in the world.
+  const times = record && how !== "none" ? await write(rxId, reason) : 0;
 
   return {
-    printed: sheets, refused, how, where, times, trouble,
+    printed: how === "none" ? 0 : sheets,
+    refused, how, where, times, trouble,
     said: sentenceFor(sheets, how, where, times),
   };
 }
@@ -263,6 +296,13 @@ async function write(rxId: number, reason: string): Promise<number> {
  */
 function sentenceFor(sheets: number, how: Sent["how"], where: string,
                      times: number): string {
+  // NOTHING PRINTED, AND WHAT TO DO ABOUT IT.
+  //
+  // Named as a setting and a place rather than as a failure, because it is
+  // neither the printer's fault nor the dispenser's: nobody has said which
+  // printer the labels come off on this machine, and that is one choice made
+  // once.
+  if (how === "none") return NO_PRINTER;
   const many = sheets === 1 ? "The label" : `${sheets} labels`;
   const head = how === "dialog"
     ? `${many} ${sheets === 1 ? "has" : "have"} gone to the print dialog.`

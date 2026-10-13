@@ -2367,11 +2367,20 @@ export default function Dispense() {
       // Said before the good news: which box is going out without a sticker
       // is the part somebody has to act on.
       if (sent.refused.length) toast.warn(refusedSummary(sent.refused));
-      if (sent.printed === 0) return;
+      // NOTHING PRINTED IS SAID OUT LOUD, every time.
+      //
+      // This returned in silence, so a till with no printer dispensed a script
+      // and said nothing at all about the sticker that did not come out. The
+      // sentence names the setting that is empty rather than reporting a
+      // failure, because nothing failed: nobody has said which printer.
+      if (sent.how === "none") {
+        if (sent.said) toast.warn(sent.said);
+        return;
+      }
       // The medicine is already in the bag. A roll that would not take the
       // job must not cost the label, so a complaint from the printer is said
-      // and the slower route still runs.
-      if (sent.trouble) toast.warn(`${sent.trouble} Using the print dialog.`);
+      // out loud rather than swallowed.
+      if (sent.trouble) toast.warn(sent.trouble);
       else if (sent.how !== "dialog") toast.ok(sent.said);
     } catch (e: any) { toast.error(errorText(e)); }
   }

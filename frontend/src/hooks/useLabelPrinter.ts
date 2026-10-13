@@ -56,6 +56,13 @@ export function useLabelPrinter(
   }, []);
 
   const print = useCallback(async (rxId: number) => {
+    // NOTHING SET MEANS A SENTENCE, NOT A DIALOG.
+    //
+    // Said without asking the server for labels nobody can print, and said in
+    // the same words the button was already carrying.
+    if (route && route.how === "none") { toast.warn(labelRun.NO_PRINTER); return; }
+    // A browser tab has no printer to set, so the reprint dialog is where it
+    // goes: that is where the preview and the copies are.
     if (route && route.how === "dialog") { onDialog(rxId); return; }
     setSending(rxId);
     try {
@@ -65,8 +72,11 @@ export function useLabelPrinter(
       // Said first: which box is going out without a sticker is the part
       // somebody has to do something about.
       if (sent.refused.length) toast.warn(refusedSummary(sent.refused));
-      if (sent.printed === 0) return;
-      if (sent.trouble) toast.warn(`${sent.trouble} Using the print dialog.`);
+      if (sent.how === "none") {
+        if (sent.said) toast.warn(sent.said);
+        return;
+      }
+      if (sent.trouble) toast.warn(sent.trouble);
       else toast.ok(sent.said);
     } catch (e) {
       toast.error(errorText(e, "Those labels could not be prepared."));
@@ -92,9 +102,13 @@ export function useLabelPrinter(
  */
 function says(route: { how: string; where: string } | null): string {
   if (!route) return "Print the labels for this dispensing";
+  if (route.how === "none") {
+    return "No printer is set for labels on this till, so nothing will print. "
+      + "Choose one under This till, Printers";
+  }
   if (route.how === "dialog") {
-    return "Print the labels. No printer is set on this till, so the print "
-      + "dialog will open and you can choose one there";
+    return "Print the labels. This is a browser, which cannot print without "
+      + "asking, so the print dialog will open";
   }
   return route.where
     ? `Print the labels straight to ${route.where}`
