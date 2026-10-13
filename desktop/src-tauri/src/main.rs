@@ -109,6 +109,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             rx5000_server,
             printing::list_printers,
+            printing::default_printer,
             printing::print_raw,
             printing::print_page,
             saving::save_download,

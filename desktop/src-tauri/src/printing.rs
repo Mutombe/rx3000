@@ -39,6 +39,7 @@ mod windows_impl {
 
     #[link(name = "winspool")]
     extern "system" {
+        fn GetDefaultPrinterW(buffer: *mut u16, chars: *mut u32) -> i32;
         fn OpenPrinterW(name: *mut u16, handle: *mut *mut c_void, defaults: *mut c_void) -> i32;
         fn ClosePrinter(handle: *mut c_void) -> i32;
         fn StartDocPrinterW(handle: *mut c_void, level: u32, info: *mut DocInfo1) -> u32;
@@ -119,6 +120,37 @@ mod windows_impl {
 
     fn wide(value: &str) -> Vec<u16> {
         std::ffi::OsStr::new(value).encode_wide().chain(once(0)).collect()
+    }
+
+    /// The printer Windows would print to if nobody chose one.
+    ///
+    /// WHY THE SHELL HAS TO ANSWER THIS.
+    ///
+    /// `list` says what is installed and nothing about which one matters. A
+    /// till with four printers and no label roll chosen has to fall back on
+    /// something, and the only defensible something is the one the print
+    /// dialog itself would have pre-selected: sending the document straight
+    /// there is what pressing Enter in that dialog does, minus the keystroke.
+    ///
+    /// Empty rather than an error when there is no default. A machine with no
+    /// printers at all is a normal state, not a fault to report.
+    pub fn default_name() -> String {
+        unsafe {
+            // The first call is expected to fail with ERROR_INSUFFICIENT_BUFFER
+            // and sets `chars` to the length it wants, the null included.
+            let mut chars = 0u32;
+            GetDefaultPrinterW(std::ptr::null_mut(), &mut chars);
+            if chars == 0 {
+                return String::new();
+            }
+            let mut buffer = vec![0u16; chars as usize];
+            if GetDefaultPrinterW(buffer.as_mut_ptr(), &mut chars) == 0 {
+                return String::new();
+            }
+            // `chars` now counts the characters written, the null among them.
+            let used = (chars as usize).min(buffer.len()).saturating_sub(1);
+            String::from_utf16_lossy(&buffer[..used])
+        }
     }
 
     /// Every printer this machine can see, local and networked.
@@ -315,6 +347,10 @@ mod windows_impl {
         Ok(Vec::new())
     }
 
+    pub fn default_name() -> String {
+        String::new()
+    }
+
     pub fn print_raw(_printer: &str, _data: &[u8]) -> Result<usize, String> {
         Err("Direct printing is only wired up for Windows on this build.".into())
     }
@@ -322,6 +358,15 @@ mod windows_impl {
     pub fn print_page(_printer: &str, _data: &[u8]) -> Result<(), String> {
         Err("Direct printing is only wired up for Windows on this build.".into())
     }
+}
+
+/// The printer Windows would have used if nobody chose one.
+///
+/// Empty where there is none, which is not a fault: it means the application
+/// has nothing to fall back on and will open the dialog, exactly as before.
+#[tauri::command]
+pub fn default_printer() -> String {
+    windows_impl::default_name()
 }
 
 /// Printers this machine can see. Empty means "use the print dialog".
