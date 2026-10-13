@@ -7,7 +7,7 @@ import { api, errorText, fmtDateTime, money } from "../api";
 import DataTable, { Column } from "../components/DataTable";
 import { EntityLink } from "../components/Filters";
 import { Highlights } from "../components/record";
-import { printReceipt } from "../print";
+import * as labelRun from "../labelRun";
 import { Patient, Sale, SaleItem } from "../types";
 import { usePharmacy } from "../hooks/usePharmacy";
 import { ArrowLeft, ArrowUUpLeft, Printer, Receipt, UserCircle } from "@phosphor-icons/react";
@@ -269,7 +269,8 @@ export default function SaleDetail() {
       actions={
         <>
           <button className="secondary" disabled={!sale}
-                  onClick={() => sale && printReceipt(sale, pharmacy)}
+                  onClick={() => sale && void labelRun.sendReceipt(sale, pharmacy)
+                    .then((complaint) => { if (complaint) toast.warn(complaint); })}
                   aria-label="Print this receipt again" title="Print this receipt again">
             <Printer size={14} weight="bold" />
           </button>

@@ -32,12 +32,14 @@
  *  dialog is slower but it works.
  */
 import { api, errorText } from "./api";
-import { canPrintLabels, printLabelsOnAgent, probe } from "./deviceAgent";
+import { canPrintLabels, printLabelsOnAgent, printReceiptOnAgent, probe }
+  from "./deviceAgent";
 import type { AgentStatus } from "./deviceAgent";
-import { printLabels, splitPrintable } from "./print";
+import type { PharmacyIdentity } from "./hooks/usePharmacy";
+import { printLabels, printReceipt, splitPrintable } from "./print";
 import type { RefusedLabel } from "./print";
 import * as roll from "./shellPrinter";
-import type { Label } from "./types";
+import type { Label, Sale } from "./types";
 
 /** How the labels went, in enough detail for a screen to say so. */
 export interface Sent {
@@ -187,6 +189,46 @@ export async function sendLabels(rxId: number, run: Run = {}): Promise<Sent> {
     printed: sheets, refused, how, where, times, trouble,
     said: sentenceFor(sheets, how, where, times),
   };
+}
+
+/** A receipt, by the same three routes, for the same reason.
+ *
+ *  Not a label, and in this module anyway: the question is identical and it
+ *  had three answers. The till asked the shell, then the agent, then the
+ *  dialog; the dispensary's script path asked the shell and then gave up to
+ *  the dialog; and the dispensary's COUNTER path asked nothing at all and went
+ *  straight to the dialog, so a pharmacy with a receipt roll got a Windows
+ *  dialog every time somebody bought a packet of paracetamol.
+ *
+ *  Never throws. The money is taken and the sale is recorded by the time this
+ *  runs, so a receipt that will not print is a warning and never a failure.
+ *  What it returns is the complaint, or empty where there was none.
+ */
+export async function sendReceipt(sale: Sale,
+                                  shop: PharmacyIdentity): Promise<string> {
+  if (roll.goesStraightToPrinter("receipt")) {
+    try {
+      await roll.printReceiptDirect(sale, shop);
+      return "";
+    } catch (e) {
+      const said = errorText(e, "The receipt printer did not take it.");
+      printReceipt(sale, shop);
+      return `${said} Opening the print dialogue instead.`;
+    }
+  }
+  const bench = await agent();
+  if (bench?.printer?.ready) {
+    try {
+      await printReceiptOnAgent(sale, shop);
+      return "";
+    } catch (e) {
+      const said = errorText(e, "The receipt roll did not answer.");
+      printReceipt(sale, shop);
+      return `${said} Opening the print dialogue instead.`;
+    }
+  }
+  printReceipt(sale, shop);
+  return "";
 }
 
 /** Write down that a label was printed again.

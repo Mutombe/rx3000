@@ -11,7 +11,7 @@ import { useScanFeed } from "../components/ScannerHub";
 import { useConnection } from "../components/Connection";
 import * as queue from "../offline/queue";
 import * as deviceAgent from "../deviceAgent";
-import { printReceipt } from "../print";
+import * as labelRun from "../labelRun";
 import { usePharmacy } from "../hooks/usePharmacy";
 import { CurrencyState, Patient, Product, Sale } from "../types";
 import Select from "../components/Select";
@@ -1218,25 +1218,11 @@ export default function POS() {
     // reasons are things a cashier can fix in seconds: out of paper, switched
     // off, paused. The sale is already settled either way, so this is a
     // warning and the dialog still follows.
-    if (roll.goesStraightToPrinter("receipt")) {
-      roll.printReceiptDirect(paid, pharmacy)
-        .catch((e) => {
-          toast.warn(errorText(e, "The receipt printer did not take it. "
-                                + "Opening the print dialogue instead."));
-          printReceipt(paid, pharmacy);
-        });
-      return;
-    }
-    if (agent?.printer.ready) {
-      deviceAgent.printReceiptOnAgent(paid, pharmacy)
-        .catch((e) => {
-          toast.warn(errorText(e, "The receipt roll did not answer. "
-                                + "Opening the print dialogue instead."));
-          printReceipt(paid, pharmacy);
-        });
-      return;
-    }
-    printReceipt(paid, pharmacy);
+    // The shell, then the agent, then the dialog, decided in one place. The
+    // dispensary asked the same question and had two different answers to it,
+    // one of which was to ask nobody and open the dialog.
+    void labelRun.sendReceipt(paid, pharmacy)
+      .then((complaint) => { if (complaint) toast.warn(complaint); });
   }
 
   /* Ticks, the bar and the export. The rows passed are the ones ON
@@ -2005,7 +1991,13 @@ export default function POS() {
               </div>
             )}
             <div style={{ marginTop: 10, display: "flex", gap: 8 }}>
-              <button className="small" onClick={() => printReceipt(receipt, pharmacy)}
+              {/* A second copy of a receipt is still a receipt, so it takes
+                  the roll like the first one did. This opened the browser's
+                  dialog on a till whose receipt printer had just printed the
+                  original without one. */}
+              <button className="small"
+                  onClick={() => void labelRun.sendReceipt(receipt, pharmacy)
+                    .then((complaint) => { if (complaint) toast.warn(complaint); })}
                   aria-label="Print the receipt" title="Print the receipt"><Printer size={14} /></button>
               <button className="secondary small" onClick={() => setReceipt(null)}>Dismiss</button>
             </div>

@@ -61,10 +61,19 @@ ROUTER = "labelRun.ts"
 ALSO = {"PrinterRoutes.tsx"}
 
 #: Where each of these is defined, and so allowed to name itself.
+#:
+#: The receipt is here for the same reason the label is. The till asked the
+#: shell, then the agent, then the dialog; the dispensary's script path asked
+#: the shell and gave up to the dialog; and the dispensary's COUNTER path
+#: asked nothing at all, so a pharmacy with a receipt roll got a Windows print
+#: dialog every time somebody bought a packet of paracetamol.
 DEFINED_IN = {
     "printLabelsDirect": "shellPrinter.ts",
     "printLabelsOnAgent": "deviceAgent.ts",
     "printLabels": "print.ts",
+    "printReceiptDirect": "shellPrinter.ts",
+    "printReceiptOnAgent": "deviceAgent.ts",
+    "printReceipt": "print.ts",
 }
 
 #: Reading a setting to decide whether printing will work. The name is gone
@@ -106,13 +115,15 @@ def one_route() -> list:
             for name, home in DEFINED_IN.items():
                 if path.name == home:
                     continue
-                # `printLabels(` also matches `printLabelsDirect(`, so the
-                # longer names are required not to be a prefix match.
-                if re.search(rf"\b{name}\s*\(", line) and not re.search(
-                        rf"\b{name}(Direct|OnAgent)\s*\(", line) or (
-                        name != "printLabels"
-                        and re.search(rf"\b{name}\s*\(", line)):
-                    faults.append((path, number, name, bare))
+                # `printLabels(` also matches the start of `printLabelsDirect(`,
+                # and `printReceipt(` matches both of its longer cousins, so
+                # the two bare names are required not to be a prefix match.
+                if not re.search(rf"\b{name}\s*\(", line):
+                    continue
+                if name in ("printLabels", "printReceipt") and re.search(
+                        rf"\b{name}(Direct|OnAgent)\s*\(", line):
+                    continue
+                faults.append((path, number, name, bare))
     return faults
 
 
@@ -169,9 +180,10 @@ def main() -> int:
         for path, number, name, line in bad_route:
             print(f"    {path.relative_to(ROOT).as_posix()}:{number}  {name}")
             print(f"      {line[:120]}")
-        print("\n  Call labelRun.sendLabels instead. It decides between the "
-              "shell, the\n  device agent and the dialog, falls through when "
-              "one refuses, and writes\n  the reprint down.")
+        print("\n  Call labelRun.sendLabels, or labelRun.sendReceipt. Those "
+              "decide between\n  the shell, the device agent and the dialog, "
+              "fall through when one of them\n  refuses, and write the reprint "
+              "down.")
 
     if bad_setting:
         print("\nSomething is asking a stored setting whether printing will "

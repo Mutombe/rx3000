@@ -58,7 +58,7 @@ import PatientHistoryModal from "../components/PatientHistoryModal";
 import PatientCardModal from "../components/PatientCardModal";
 import type { FocusEvent as ReactFocusEvent, KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent } from "react";
-import { linesForTheRoll, printReceipt, printTypedLabels, refusedSummary } from "../print";
+import { linesForTheRoll, printTypedLabels, refusedSummary } from "../print";
 import PrintMenu, { type PrintAction } from "../components/PrintMenu";
 import FreetypeLabel from "../components/FreetypeLabel";
 import * as roll from "../shellPrinter";
@@ -1536,7 +1536,15 @@ export default function Dispense() {
    *  forgotten on the one sale it mattered for.
    */
   function printDefault(kind: roll.DocKind) {
-    if (kind === "label") return true;
+    // A COUNTER SALE HAS NO SCRIPT, SO IT HAS NO DISPENSING LABEL.
+    //
+    // The label is built from a prescription — its number, its prescriber, its
+    // repeats — and a basket with nothing in it that needs a prescription
+    // never becomes one. The tile was on anyway, and the button underneath it
+    // read "Dispense 1 item, and print 1" and printed nothing at all. A
+    // promise on a button is worse than a missing feature: nobody checks the
+    // roll for a sticker they were told was coming.
+    if (kind === "label") return needsScript;
     // No receipt, because no money is taken here any more. A receipt is the
     // document that follows a payment, and the payment now happens at the till,
     // which prints its own. Printing one here would hand the patient a receipt
@@ -2896,7 +2904,13 @@ export default function Dispense() {
         if (out.sale_id) {
         try {
           const sale = await api.get<Sale>(`/api/pos/sales/${out.sale_id}`);
-          printReceipt(sale, pharmacy);
+          // The till's own receipt roll where there is one. This went straight
+          // to the browser's dialog, so a pharmacy with a receipt printer got
+          // a Windows dialog every time somebody bought a packet of
+          // paracetamol, while the same receipt raised at the till came off
+          // the roll.
+          const complaint = await labelRun.sendReceipt(sale, pharmacy);
+          if (complaint) toast.warn(complaint);
         } catch {
           // A receipt that will not print is not a sale that did not happen.
         }
@@ -3262,22 +3276,14 @@ export default function Dispense() {
         if (prints.label) await printRxLabels(rx.id);
         // The receipt for money taken here, off the sale the dispensing raised.
         if (prints.receipt && sale) {
-          try {
-            // The till's own receipt printer where one is set, exactly as the
-            // POS does it, so a receipt raised at the dispensary and one taken
-            // at the counter come off the same roll.
-            if (roll.goesStraightToPrinter("receipt")) {
-              await roll.printReceiptDirect(sale, pharmacy);
-            } else {
-              printReceipt(sale, pharmacy);
-            }
-          } catch (e) {
-            // A receipt that will not print must not undo a dispensing, but it
-            // must not be silent either: the customer is standing there without
-            // one, and the reason is usually paper or a switched off printer.
-            toast.warn(errorText(e, "The medicine went out. The receipt did not "
-                                  + "print."));
-          }
+          // The till's own receipt printer where one is set, by the same
+          // routing the front shop uses, so a receipt raised at the dispensary
+          // and one taken at the counter come off the same roll. A receipt
+          // that will not print must not undo a dispensing, but it must not be
+          // silent either: the customer is standing there without one, and the
+          // reason is usually paper or a switched off printer.
+          const complaint = await labelRun.sendReceipt(sale, pharmacy);
+          if (complaint) toast.warn(`The medicine went out. ${complaint}`);
         }
         // The script's barcode, on its own sticker. Never fatal: the medicine
         // has gone out, and a barcode that would not print is reprinted from
@@ -5996,7 +6002,16 @@ ${d.action}`}
                                   : d.kind === "delivery" ? Truck
                                   : d.kind === "barcode" ? Barcode
                                   : d.kind === "receipt" ? Receipt : Tag;
-                                const where = roll.goesStraightToPrinter(d.kind)
+                                // Nothing to print rather than nowhere to print
+                                // it, which are different sentences: one is a
+                                // printer to set up and the other is a counter
+                                // sale with no script behind it.
+                                const absent = d.kind === "label" && !needsScript
+                                  ? "A counter sale has no script, so there is no "
+                                    + "dispensing label to print."
+                                  : "";
+                                const where = absent ? absent
+                                  : roll.goesStraightToPrinter(d.kind)
                                   ? (roll.printerFor(d.kind) || "Label printer")
                                   : d.paper === "page" ? "Opens as a PDF" : "Print dialog";
                                 // One word each. Five tiles across a dialog that
@@ -6008,8 +6023,9 @@ ${d.action}`}
                                   : d.kind === "receipt" ? "Receipt" : "Price";
                                 return (
                                   <button key={d.kind} type="button" role="switch" aria-checked={on}
+                                          disabled={!!absent}
                                           className={`fin-print is-${d.kind}${on ? " is-on" : ""}`}
-                                          title={`${d.hint} ${on ? "Prints" : "Does not print"} · ${where}`}
+                                          title={absent || `${d.hint} ${on ? "Prints" : "Does not print"} · ${where}`}
                                           onClick={() => setPrintPick((p) => ({ ...p, [d.kind]: !on }))}>
                                     <span className="fin-print-icon"><Icon size={16} weight={on ? "fill" : "regular"} /></span>
                                     {/* The name only. Where it comes out is on
