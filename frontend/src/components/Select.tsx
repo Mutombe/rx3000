@@ -32,7 +32,7 @@ const SEARCH_THRESHOLD = 8;
 
 export default function Select({
   value, onChange, options, placeholder = "Select…", disabled,
-  searchable, clearable, id, invalid, ariaLabel,
+  searchable, clearable, id, invalid, ariaLabel, openOnMount, onDismiss,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -44,8 +44,23 @@ export default function Select({
   id?: string;
   invalid?: boolean;
   ariaLabel?: string;
+  /** Open the list as soon as this appears.
+   *
+   *  For a chooser that was summoned rather than filled in. Double-clicking a
+   *  value to change it put a CLOSED select where the value had been, so the
+   *  one gesture became two: open the editor, then open the editor's list. A
+   *  control that is on a form from the start must stay shut -- a page of
+   *  seven selects all hanging open is not a form. */
+  openOnMount?: boolean;
+  /** The list was closed without a choice being made.
+   *
+   *  Only meaningful with `openOnMount`: a chooser that was summoned to change
+   *  one value has nowhere to go once it is dismissed, and leaving a closed
+   *  select sitting where the value used to be is a screen that cannot get
+   *  back to what it was showing a moment ago. */
+  onDismiss?: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(Boolean(openOnMount));
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [rect, setRect] = useState<{ top: number; left: number; width: number; above: boolean } | null>(null);
@@ -99,15 +114,16 @@ export default function Select({
     return () => document.removeEventListener("mousedown", onPointer);
   }, [open]);
 
-  function close() {
+  function close(chose = false) {
     setOpen(false);
     setQuery("");
+    if (!chose) onDismiss?.();
   }
 
   function pick(option: Option) {
     if (option.disabled) return;
     onChange(option.value);
-    close();
+    close(true);
     triggerRef.current?.focus();
   }
 

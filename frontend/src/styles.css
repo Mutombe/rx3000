@@ -16958,3 +16958,24 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 .sl-when  { width: 11rem; }
 .sl-where { width: 9rem; }
 .sl-who   { width: 11rem; }
+
+/* CORRECTING A CELL IN A LIST.
+
+   The pencil comes out of the text flow in a table. Inline, it costs every
+   cell in the column fifteen pixels whether anybody hovers it or not, and
+   these tables lay out at a fixed width, so fifteen pixels is the difference
+   between a shelf reading "B12-04" and reading "B12-0…" on every row. */
+.dt td > .jit-cell { display: block; position: relative; }
+.dt td > .jit-cell > .clip { display: block; }
+.dt td > .jit-cell > .jit-pen {
+  position: absolute; right: 0; top: 50%; transform: translateY(-50%);
+  padding: 0;
+}
+/* A number is flush against the right edge of its column, so the pencil goes
+   to the other side of it rather than over the last digit. */
+.dt td.num > .jit-cell > .jit-pen { right: auto; left: 0; }
+/* The editor fills the cell it opened in and takes the column's alignment.
+   `.pt-edit` is right aligned for the record header it was written for, and a
+   shelf code typed from the right edge of a left aligned column reads as a
+   different field. */
+.dt td .pt-edit { max-width: 100%; text-align: inherit; }

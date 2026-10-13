@@ -11,16 +11,29 @@
  *
  *  So: double-click the value, change it, Enter. The dispensary's patient card
  *  already worked like this and it was the fastest screen in the product; this
- *  is the same gesture made available to every record page, through the frame
- *  they all share.
+ *  is the same gesture made available to every record page and every table,
+ *  through the frames they all share.
+ *
+ *  TWO WAYS TO SAY WHAT A FACT IS, AND ONE OF THEM IS BETTER
+ *
+ *  `change` names the record and the field and lets the server answer the rest
+ *  — what it is called, which control fits, whether this person may change it
+ *  at all. That is the one to use. See `editable.ts` for why the browser is
+ *  not the place to decide any of those.
+ *
+ *  `edit` is the older form, where the caller states all of it and provides
+ *  the save itself. It stays for the facts that are not plain columns on a
+ *  record — a scheme's contact number behind its own endpoint, a value that
+ *  three other things have to be recalculated from. A page that can use
+ *  `change` should.
  *
  *  WHAT IT WILL NOT DO
  *
- *  Invent an editor. The caller says what KIND of fact it is and this renders
- *  the control that fits — a line of text, a number, a date, a choice from a
- *  list, a vocabulary. A fact that needs a control nobody has written yet is
- *  not quietly turned into a text box, because a text box over a lookup is how
- *  "Penicilin" with one L gets saved against an allergy check.
+ *  Invent an editor. The kind of fact decides the control — a line of text, a
+ *  number, a date, a choice from a list, a vocabulary. A fact that needs a
+ *  control nobody has written yet is not quietly turned into a text box,
+ *  because a text box over a lookup is how "Penicilin" with one L gets saved
+ *  against an allergy check.
  *
  *  And it will not pretend. If the save fails the old value stays on screen and
  *  the failure is said out loud, because a value that silently did not save is
@@ -30,6 +43,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { PencilSimpleLine } from "@phosphor-icons/react";
 import { errorText } from "../api";
+import { useChange, type Change } from "../editable";
 import Select, { type Option } from "./Select";
 import TermSelect from "./TermSelect";
 import { useToast } from "./Toast";
@@ -47,12 +61,21 @@ export interface Editable {
   options?: Option[];
   /** For `terms` — "allergy", "condition". */
   vocabulary?: string;
+  /** What the fact is for, where its name does not say. Added to the hover,
+   *  which is where somebody looks when they are not sure what they are about
+   *  to change. */
+  note?: string;
   /** Keep it. Throwing reports a failure; the old value stays on screen.
+   *
+   *  A returned sentence is what gets said. The server's own wording names the
+   *  record and the new value — "Nomsa Dube: telephone number is now +263 77
+   *  911 6611" — where this component can only manage "Telephone number
+   *  saved", which is true of every save and says nothing about this one.
    *
    *  Left out where `refuse` is given: a fact that cannot be changed has no
    *  save, and requiring one meant six pages carrying a function written only
    *  to satisfy a type and guaranteed never to run. */
-  save?: (value: string) => Promise<void>;
+  save?: (value: string) => Promise<void | string>;
   /** Called the moment somebody starts editing, before the control is shown.
    *
    *  For the lists that back a choice. A scheme list, a prescriber list, a
@@ -69,39 +92,58 @@ export interface Editable {
   refuse?: string;
 }
 
-export default function JitValue({ edit, children, mono }: {
+export default function JitValue({ edit, change, children, mono, cell }: {
+  /** The caller states the fact and owns the save. */
   edit?: Editable;
+  /** The server states the fact. Preferred — see the note above. */
+  change?: Change;
   children: ReactNode;
   mono?: boolean;
+  /** Inside a table cell.
+   *
+   *  The pencil moves out of the text flow and sits over the right edge of the
+   *  cell. Inline, it costs every cell in the column fifteen pixels of width
+   *  whether or not anybody ever hovers it, and these tables lay out at a
+   *  fixed width — fifteen pixels is the difference between a bin location
+   *  reading "B12-04" and reading "B12-0…" on every row. */
+  cell?: boolean;
 }) {
   const toast = useToast();
+  const fromServer = useChange(change);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const fact = edit ?? fromServer;
 
   useEffect(() => {
     if (open && inputRef.current) inputRef.current.focus();
   }, [open]);
 
-  if (!edit) return <>{children}</>;
+  if (!fact) return <>{children}</>;
 
-  if (edit.refuse) {
-    return (
-      <span className="jit-fixed" title={edit.refuse}>{children}</span>
-    );
+  if (fact.refuse) {
+    /* In a table, nothing is drawn on it.
+       The dotted underline says "this one is finished, ask why" on a header
+       where it is the exception. Down a column of fifty rows it is fifty
+       statements of the same rule, and the rule belongs to the column rather
+       than to any row in it. The reason is still there on a hover. */
+    return cell
+      ? <span title={fact.refuse}>{children}</span>
+      : <span className="jit-fixed" title={fact.refuse}>{children}</span>;
   }
 
   async function keep(value: string) {
     setOpen(false);
-    if (value === edit!.current) return;
-    if (!edit!.save) return;
+    if (value === fact!.current) return;
+    if (!fact!.save) return;
     setSaving(true);
     try {
-      await edit!.save(value);
-      toast.ok(`${edit!.label} saved.`);
+      const said = await fact!.save(value);
+      toast.ok(typeof said === "string" && said
+        ? said : `${fact!.label} saved.`);
     } catch (e) {
-      toast.error(errorText(e, `${edit!.label} could not be saved. `
+      toast.error(errorText(e, `${fact!.label} could not be saved. `
         + `It is unchanged.`));
     } finally {
       setSaving(false);
@@ -109,28 +151,29 @@ export default function JitValue({ edit, children, mono }: {
   }
 
   function start() {
-    edit!.onOpen?.();
-    setDraft(edit!.current);
+    fact!.onOpen?.();
+    setDraft(fact!.current);
     setOpen(true);
   }
 
   if (open) {
-    if (edit.kind === "select") {
+    if (fact.kind === "select") {
       return (
-        <Select value={draft} options={edit.options ?? []} searchable
-                ariaLabel={edit.label}
+        <Select value={draft} options={fact.options ?? []} searchable
+                ariaLabel={fact.label} openOnMount
+                onDismiss={() => setOpen(false)}
                 onChange={(v) => void keep(v)} />
       );
     }
-    if (edit.kind === "terms") {
+    if (fact.kind === "terms") {
       return (
-        <TermSelect kind={edit.vocabulary ?? "allergy"} value={draft}
+        <TermSelect kind={fact.vocabulary ?? "allergy"} value={draft}
                     onChange={(v) => void keep(v)} />
       );
     }
     return (
-      <input ref={inputRef} className="pt-edit" aria-label={edit.label}
-             type={edit.kind ?? "text"}
+      <input ref={inputRef} className="pt-edit" aria-label={fact.label}
+             type={fact.kind ?? "text"}
              value={draft}
              onChange={(e) => setDraft(e.target.value)}
              onBlur={() => void keep(draft.trim())}
@@ -142,17 +185,28 @@ export default function JitValue({ edit, children, mono }: {
   }
 
   return (
-    <span className={`pt-typeable jit-value${mono ? " mono" : ""}`}
-          title={`Double-click to change the ${edit.label.toLowerCase()}`}
+    <span className={`pt-typeable jit-value${cell ? " jit-cell" : ""}`
+                     + `${mono ? " mono" : ""}`}
+          title={`Double-click to change the ${fact.label.toLowerCase()}`
+                 + (fact.note ? `. ${fact.note}` : "")}
           onDoubleClick={start}>
       {children}
       {saving
         ? <span className="jit-saving" aria-live="polite"> saving…</span>
         : <button type="button" className="jit-pen" tabIndex={-1}
-                  aria-label={`Change the ${edit.label.toLowerCase()}`}
+                  aria-label={`Change the ${fact.label.toLowerCase()}`}
+                  /* The pencil carries the sentence as well as the wrapper,
+                     because the wrapper's often loses. A table cell clips its
+                     text and puts the whole value in a `title` of its own, and
+                     the innermost title is the one the browser shows, so on
+                     every clipping cell the explanation was being swallowed by
+                     a tooltip repeating the value already on screen. */
+                  title={`Change the ${fact.label.toLowerCase()}`
+                         + (fact.note ? `. ${fact.note}` : "")}
                   onClick={start}>
             <PencilSimpleLine size={11} />
           </button>}
     </span>
   );
 }
+

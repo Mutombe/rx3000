@@ -12,6 +12,7 @@
 import type { ReactNode } from "react";
 import Breadcrumbs, { Crumb } from "./Breadcrumbs";
 import JitValue, { type Editable } from "./JitValue";
+import type { Change } from "../editable";
 import { Block } from "./Skeleton";
 import { Highlights } from "./record";
 import { labelTone } from "../entityTone";
@@ -61,6 +62,17 @@ export interface Meta {
    *  it is. Left out, it is read-only exactly as before, so no page changes
    *  until it asks to. See JitValue. */
   edit?: Editable;
+  /** THE SAME, WITH THE SERVER DECIDING WHAT THE FACT IS.
+   *
+   *  `edit` above makes the page state the label, the control and the save.
+   *  That is four decisions per field on forty eight record pages, and the
+   *  fourth one -- may this person change this -- was being answered in the
+   *  browser, where it is a second opinion about a permission the server holds.
+   *
+   *  This names the record and the field and nothing else. See `editable.ts`.
+   *  Prefer it; `edit` stays for the facts that are not plain columns on a
+   *  record. */
+  change?: Change;
 }
 
 export default function RecordPage({
@@ -139,7 +151,9 @@ export default function RecordPage({
                   <dd className={m.mono ? "mono" : undefined}>
                     {loading
                       ? <Block w="8ch" h="1em" className="sk-val" />
-                      : <JitValue edit={m.edit}>{m.value}</JitValue>}
+                      : <JitValue edit={m.edit} change={m.change}>
+                          {m.value}
+                        </JitValue>}
                   </dd>
                 </div>
               ))}

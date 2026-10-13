@@ -14,6 +14,8 @@ import { TableSkeleton } from "./Skeleton";
 import BulkBar, { SelectAll, SelectRow } from "./BulkBar";
 import { exportRows } from "../exportRows";
 import { useSelection, type RowKey } from "../hooks/useSelection";
+import JitValue from "./JitValue";
+import { useFacts, type Change } from "../editable";
 
 export interface Column<T> {
   key: string;
@@ -35,6 +37,28 @@ export interface Column<T> {
   /** Column total shown in the footer when `totals` is on. */
   total?: (row: T) => number;
   totalRender?: (sum: number) => ReactNode;
+  /** DOUBLE-CLICK A CELL IN THIS COLUMN TO CORRECT IT.
+   *
+   *  Needs the table's `editable`, which says what kind of record a row is.
+   *  The field defaults to the column's own `key`, because that is already the
+   *  name the default renderer reads the value by, so a plain column opts in
+   *  with `edit: true` and says nothing twice. Where the column shows one
+   *  thing and edits another — a scheme's NAME against its id — name the field
+   *  and where the editable value comes from.
+   *
+   *  NOT ON THE COLUMN A ROW IS OPENED BY.
+   *
+   *  A double-click starts with a single click, and a single click on a row in
+   *  these tables opens the record, so an editable cell has to swallow it. On
+   *  the product name — the thing everybody clicks to open a product — that
+   *  trades a door everybody uses for an editor nobody asked for there. Edit
+   *  the name on its own page, where it is the heading; edit the price, the
+   *  shelf and the reorder level here, in the list where you are comparing
+   *  them, which is the whole reason to want it in a table at all. */
+  edit?: true | {
+    field?: string;
+    value?: (row: T) => string | number | null;
+  };
 }
 
 type Density = "compact" | "comfortable" | "spacious";
@@ -153,7 +177,7 @@ function defaultValue<T>(row: T, key: string) {
 export default function DataTable<T>({
   columns, rows, rowKey, rowHref, onRowClick, empty = "Nothing to show",
   toolbar, totals = false, initialSort, pageSize: initialPageSize = 25, dense, server,
-  loading = false, select, exportName,
+  loading = false, select, exportName, editable,
 }: {
   /** True until the first answer lands.
    *
@@ -196,6 +220,24 @@ export default function DataTable<T>({
   };
   /** What the exported file is called. Defaults to the table's noun. */
   exportName?: string;
+  /** WHAT KIND OF RECORD A ROW IS, SO ITS CELLS CAN BE CORRECTED.
+   *
+   *  One declaration for the table; the columns that may be edited say so
+   *  individually with `edit`. The server decides the rest — the label, the
+   *  control, the choices, and whether this person may change that field at
+   *  all — so a table cannot offer an edit that is going to be refused, and a
+   *  permission is not restated here where it would drift. See `editable.ts`.
+   *
+   *  `onSaved` is for what the table cannot work out: a changed cost price
+   *  moves the margin column beside it, and only the caller knows that. The
+   *  edited cell itself updates without it. */
+  editable?: {
+    /** "product", "patient", "supplier", "prescriber". */
+    entity: string;
+    /** Which record a row is. Defaults to `rowKey`. */
+    id?: (row: T) => number | string;
+    onSaved?: (row: T, field: string) => void;
+  };
   totals?: boolean;
   initialSort?: { key: string; dir: "asc" | "desc" };
   pageSize?: number;
@@ -321,6 +363,54 @@ export default function DataTable<T>({
   const picked = useSelection(view, idOf);
   const clickable = Boolean(rowHref || onRowClick);
 
+  // WHAT HAS BEEN CORRECTED SINCE THE LIST WAS FETCHED.
+  //
+  // Held per row rather than per cell, as the fields the server says it kept.
+  // A refetch drops the lot, because the rows that arrive are better than
+  // anything remembered here.
+  // Asked once for the table, not once per cell, and only where a table says
+  // its rows are records of a kind. See `editable.ts`.
+  const facts = useFacts(editable?.entity);
+  const [kept, setKept] = useState<Record<string, Record<string, unknown>>>({});
+  useEffect(() => {
+    // Guarded against an already empty set, so a caller that recomputes `rows`
+    // on every render — `rows={all.filter(...)}` written inline, which is most
+    // of them — does not set state in a loop through here.
+    setKept((k) => (Object.keys(k).length ? {} : k));
+  }, [rows]);
+
+  /** The record and field behind one cell, or nothing if it is not editable.
+   *
+   *  Nothing is also the answer while the server has not said yet, and for a
+   *  field this person may not change. Both of those have to be known HERE
+   *  rather than inside the cell, because an editable cell swallows the click
+   *  that would open the row and one that is not editable must not: an
+   *  assistant looking at a price they may not move would get a cell that
+   *  neither edits nor opens, which is a dead patch in the middle of a list.
+   */
+  function changeFor(c: Column<T>, row: T): Change | undefined {
+    if (!editable || !c.edit) return undefined;
+    const spec = c.edit === true ? {} : c.edit;
+    const field = spec.field ?? c.key;
+    if (!facts || !facts.facts[field] || facts.facts[field].refuse) {
+      return undefined;
+    }
+    const value = spec.value ? spec.value(row) : defaultValue(row, field);
+    return {
+      entity: editable.entity,
+      id: editable.id ? editable.id(row) : rowKey(row),
+      field,
+      value: value as string | number | null,
+      onSaved: (saved) => {
+        setKept((k) => ({
+          ...k,
+          [String(rowKey(row))]: { ...k[String(rowKey(row))], [field]: saved },
+        }));
+        editable.onSaved?.(row, field);
+      },
+    };
+  }
+
   return (
     <div className="card datatable">
       <div className="dt-toolbar">
@@ -395,7 +485,19 @@ export default function DataTable<T>({
             </tr>
           </thead>
           <tbody>
-            {view.map((row) => (
+            {view.map((given) => {
+              // THE ROW AS IT IS NOW, WHICH IS NOT ALWAYS THE ROW AS IT CAME.
+              //
+              // A cell corrected in place has a value the fetched list does
+              // not know about yet. Carrying it as the row's own field rather
+              // than as text over the one cell means the column renders it
+              // the way it renders everything else — money as money, a date
+              // as a date — and means a column DERIVED from the changed one
+              // moves with it, so correcting a cost price updates the margin
+              // beside it without the caller arranging anything.
+              const patch = kept[String(rowKey(given))];
+              const row = patch ? { ...given, ...patch } : given;
+              return (
               <tr
                 key={rowKey(row)}
                 className={clickable ? "row-click" : undefined}
@@ -406,6 +508,7 @@ export default function DataTable<T>({
                              onChange={() => picked.toggle(idOf(row))} />
                 )}
                 {columns.map((c) => {
+                  const change = changeFor(c, row);
                   const raw = c.render
                     ? c.render(row)
                     : c.truncate
@@ -424,16 +527,30 @@ export default function DataTable<T>({
                     ? String(c.value(row))
                     : (!c.render ? String(defaultValue(row, c.key)) : "");
                   const numeric = c.align === "right";
+                  const shown = c.wrap || numeric
+                    ? raw
+                    : <span className="clip" title={plain || undefined}>{raw}</span>;
                   return (
-                    <td key={c.key} className={`${numeric ? "num" : c.align === "center" ? "center" : ""}${isActions(c) ? " actions" : ""}`.trim()}>
-                      {c.wrap || numeric
-                        ? raw
-                        : <span className="clip" title={plain || undefined}>{raw}</span>}
+                    <td key={c.key} className={`${numeric ? "num" : c.align === "center" ? "center" : ""}${isActions(c) ? " actions" : ""}`.trim()}
+                        // AN EDITABLE CELL IS NOT A DOOR.
+                        //
+                        // A double-click opens with a single click, and a
+                        // single click on one of these rows navigates, so
+                        // without this the record page arrives before the
+                        // second click lands and the editor never opens. The
+                        // rest of the row still opens it. See `Column.edit`
+                        // for why the column people click to open is not one
+                        // of these.
+                        onClick={change ? (e) => e.stopPropagation() : undefined}>
+                      {change
+                        ? <JitValue cell change={change}>{shown}</JitValue>
+                        : shown}
                     </td>
                   );
                 })}
               </tr>
-            ))}
+              );
+            })}
           </tbody>
           {totals && view.length > 0 && (
             <tfoot>
