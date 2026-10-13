@@ -58,10 +58,11 @@ import PatientHistoryModal from "../components/PatientHistoryModal";
 import PatientCardModal from "../components/PatientCardModal";
 import type { FocusEvent as ReactFocusEvent, KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent } from "react";
-import { linesForTheRoll, printLabels, printReceipt, printTypedLabels, refusedSummary, splitPrintable } from "../print";
+import { linesForTheRoll, printReceipt, printTypedLabels, refusedSummary } from "../print";
 import PrintMenu, { type PrintAction } from "../components/PrintMenu";
 import FreetypeLabel from "../components/FreetypeLabel";
 import * as roll from "../shellPrinter";
+import * as labelRun from "../labelRun";
 import { deliveryLabelLines, priceLabelLines } from "../deviceAgent";
 import type { Line } from "../escpos";
 import { labelLines } from "../deviceAgent";
@@ -2346,29 +2347,24 @@ export default function Dispense() {
   async function printRxLabels(rxId: number) {
     setLastRxId(rxId);
     try {
-      // A label that cannot name its batch and expiry does not print, on any
-      // route — and the dispenser is told which box is still without one.
-      const { printable: labels, refused } = splitPrintable(
-        await api.get<Label[]>(`/api/prescriptions/${rxId}/labels`));
-      if (refused.length) toast.warn(refusedSummary(refused));
-      if (labels.length === 0) return;
-      if (roll.labelsGoStraightToRoll()) {
-        try {
-          // However this till is set up: a PDF through the printer's own
-          // driver, which works on anything Windows can see, or ESC/POS bytes
-          // where the pharmacy has said it has a receipt-style roll. The
-          // choice is `shellPrinter`'s, so no screen has its own opinion.
-          await roll.printLabelsDirect(labels);
-          toast.ok(`${labels.length} label(s) printed.`);
-          return;
-        } catch (e) {
-          // The medicine is already in the bag. A roll that will not take the
-          // job must not cost the label, so the dialog is the fallback rather
-          // than the error being the end of it.
-          toast.error(errorText(e, "The label printer did not take it. Using the print dialog."));
-        }
-      }
-      printLabels(labels);
+      // HOW, AND TO WHICH PRINTER, IS NOT THIS SCREEN'S BUSINESS.
+      //
+      // It was: this asked `labelsGoStraightToRoll`, which reads the setting
+      // and nothing else — so on a till where nobody had opened This till,
+      // Printers it answered "no roll" and every script dispensed raised a
+      // Windows print dialog in front of a patient. `sendLabels` asks the
+      // machine what is plugged into it instead, and the dialog is what
+      // happens where even that cannot say.
+      const sent = await labelRun.sendLabels(rxId);
+      // Said before the good news: which box is going out without a sticker
+      // is the part somebody has to act on.
+      if (sent.refused.length) toast.warn(refusedSummary(sent.refused));
+      if (sent.printed === 0) return;
+      // The medicine is already in the bag. A roll that would not take the
+      // job must not cost the label, so a complaint from the printer is said
+      // and the slower route still runs.
+      if (sent.trouble) toast.warn(`${sent.trouble} Using the print dialog.`);
+      else if (sent.how !== "dialog") toast.ok(sent.said);
     } catch (e: any) { toast.error(errorText(e)); }
   }
 

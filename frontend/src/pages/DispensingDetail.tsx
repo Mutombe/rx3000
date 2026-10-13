@@ -16,7 +16,7 @@
 import { useCallback, useEffect, useState } from "react";
 import RepeatValue from "../components/RepeatValue";
 import { Link, useParams } from "react-router-dom";
-import { ArrowRight, ArrowSquareOut, CheckCircle, HandArrowDown, Warning, XCircle } from "@phosphor-icons/react";
+import { ArrowRight, ArrowSquareOut, CheckCircle, HandArrowDown, Printer, Warning, XCircle } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, fmtDateTime, money } from "../api";
 import { EntityLink } from "../components/Filters";
 import RecordPage, { Panel } from "../components/RecordPage";
@@ -27,6 +27,8 @@ import { useToast } from "../components/Toast";
 import { useScheduleCodes } from "../schedules";
 import Person from "../components/Person";
 import Th from "../components/Th";
+import LabelSheet from "../components/LabelSheet";
+import { useLabelPrinter } from "../hooks/useLabelPrinter";
 
 interface Detail {
   id: number; quantity: number; dispensed_at: string; is_repeat: boolean;
@@ -75,6 +77,10 @@ export default function DispensingDetail() {
   const { id } = useParams();
   const [d, setData] = useState<Detail | null>(null);
   const [error, setError] = useState("");
+  /** The reprint dialog, opened only where this machine has no printer set —
+   *  which is also where the printer gets chosen. */
+  const [reprint, setReprint] = useState<number | null>(null);
+  const label = useLabelPrinter(setReprint);
 
   const load = useCallback(() => {
     api.get<Detail>(`/api/dispensings/${id}`)
@@ -162,6 +168,22 @@ export default function DispensingDetail() {
                   to={`/prescriptions/${d.prescription.id}`}><ArrowRight size={14} weight="bold" /> 
               The script
             </Link>
+          )}
+          {/* THE SCREEN THIS IS ASKED FOR ON, and it could not do it.
+              A dispensing's own record is where somebody lands from the
+              history, and the one thing they came to do about an old
+              dispensing — print the sticker again, because the box came back
+              or the first one smudged — was only possible from the list they
+              had just left. */}
+          {d.prescription && (
+            <button className="btn secondary"
+                    disabled={label.busy(d.prescription.id)}
+                    onClick={() => d.prescription
+                      && void label.print(d.prescription.id)}
+                    aria-label={label.says} title={label.says}>
+              <Printer size={14} weight="bold" />
+              {label.busy(d.prescription.id) ? "Printing…" : "Print the label"}
+            </button>
           )}
         </div>
       )}
@@ -501,6 +523,9 @@ export default function DispensingDetail() {
           </table>
         </div>
       </Panel>
+      {reprint !== null && (
+        <LabelSheet rxId={reprint} onClose={() => setReprint(null)} />
+      )}
     </RecordPage>
   );
 }

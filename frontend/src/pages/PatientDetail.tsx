@@ -12,8 +12,9 @@ import { letterhead } from "../letterhead";
 import AiStreamBlock from "../components/AiStreamBlock";
 import ConsentPanel from "../components/ConsentPanel";
 import PageTabs, { TabDef, usePageTabs } from "../components/PageTabs";
-import { printLabels, refusedSummary } from "../print";
-import { Label, MedicalAid, Patient, Prescription, Sale, TimelineEntry } from "../types";
+import LabelSheet from "../components/LabelSheet";
+import { useLabelPrinter } from "../hooks/useLabelPrinter";
+import { MedicalAid, Patient, Prescription, Sale, TimelineEntry } from "../types";
 import { DRAFT_SCRIPT } from "../terms";
 import Select from "../components/Select";
 import { useToast } from "../components/Toast";
@@ -47,6 +48,10 @@ export default function PatientDetail() {
   const toast = useToast();
   const pharmacy = usePharmacy();
   const [link, setLink] = useState<PortalLink | null>(null);
+  /** The reprint dialog, for a till with no printer set — which is also where
+   *  the printer gets chosen, so it is the right place to land. */
+  const [reprint, setReprint] = useState<number | null>(null);
+  const label = useLabelPrinter(setReprint);
   const [asPatient, setAsPatient] = useState<any | null>(null);
   const [patient, setPatient] = useState<Patient | null>(null);
   const [clinical, setClinical] =
@@ -548,21 +553,16 @@ export default function PatientDetail() {
                           </span>
                         )}
                         {" · "}{fmtDate(rx.date_prescribed)} · {rx.doctor?.name}
-                        <button className="ghost small" onClick={() =>
-                          api.get<Label[]>(`/api/prescriptions/${rx.id}/labels`)
-                            .then((labels) => {
-                              // Held-back labels are named rather than silently
-                              // missing from the sheet: somebody is standing
-                              // there with the box.
-                              const { refused } = printLabels(labels);
-                              if (refused.length) toast.warn(refusedSummary(refused));
-                            })
-                            // Pressing Labels and having nothing happen is the
-                            // whole complaint this button exists to answer.
-                            .catch(() => toast.error(
-                              "The labels for this prescription could not be built, so "
-                              + "nothing was sent to the printer."))}
-                  aria-label="Print this patient's labels" title="Print this patient's labels">
+                        {/* This went to the browser's print dialog and
+                            nowhere else, on a till with a label roll plugged
+                            into it. Held-back labels are still named rather
+                            than silently missing from the sheet, which is
+                            what `sendLabels` returns them for: somebody is
+                            standing there with the box. */}
+                        <button className="ghost small"
+                                disabled={label.busy(rx.id)}
+                                onClick={() => void label.print(rx.id)}
+                                aria-label={label.says} title={label.says}>
                           <Printer size={13} weight="bold" />
                         </button>
                       </td>
@@ -850,6 +850,9 @@ export default function PatientDetail() {
       {asPatient && (
         <PatientPortalPreview record={asPatient}
           onClose={() => setAsPatient(null)} />
+      )}
+      {reprint !== null && (
+        <LabelSheet rxId={reprint} onClose={() => setReprint(null)} />
       )}
     </RecordPage>
   );

@@ -12,12 +12,13 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { useScheduleCodes } from "../schedules";
-import { ArrowClockwise, Pill, Printer, X } from "@phosphor-icons/react";
+import { ArrowClockwise, CircleNotch, Pill, Printer, X } from "@phosphor-icons/react";
 import { prefetchRoute, api, errorText, fmtDate, fmtDateTime, money,
   sentence } from "../api";
 import { EntityLink } from "../components/Filters";
 import RowLink from "../components/RowLink";
 import LabelSheet from "../components/LabelSheet";
+import { useLabelPrinter } from "../hooks/useLabelPrinter";
 import Pagination, { Paged } from "../components/Pagination";
 import Select from "../components/Select";
 import { useToast } from "../components/Toast";
@@ -124,6 +125,20 @@ export default function DispensingHistory() {
   const [loading, setLoading] = useState(true);
   const [reprint, setReprint] = useState<number | null>(null);
   const toast = useToast();
+
+  /** ONE CLICK, AND THE LABEL COMES OFF THE ROLL.
+   *
+   *  This button opened the reprint dialog, which is right where somebody is
+   *  deciding how many stickers they need for which item — and wrong for what
+   *  people actually do on this screen, which is print the label for a script
+   *  that went out this morning. That was a dialog, a preview nobody read and
+   *  a Print button, to produce exactly what the row's printer button had
+   *  already described.
+   *
+   *  The dialog is still where a till with no printer lands, because the
+   *  dialog is also where the printer gets chosen.
+   */
+  const label = useLabelPrinter(setReprint);
 
   const load = useCallback(() => {
     setSpinning(true);
@@ -390,13 +405,20 @@ export default function DispensingHistory() {
                         : <span className="badge warn">On the shelf</span>}
                     </td>
                     <td className="actions">
+                      {/* WHERE IT GOES IS ON THE BUTTON, not discovered after
+                          pressing it. One sentence, and it is the difference
+                          between a button somebody trusts and a button
+                          somebody opens a dialog from to check. */}
                       <button
                         className="btn small secondary"
-                        disabled={!r.prescription_id}
-                        onClick={() => r.prescription_id && setReprint(r.prescription_id)}
-                      
-                  aria-label="Print the labels for this dispensing" title="Print the labels for this dispensing">
-                        <Printer size={13} />
+                        disabled={!r.prescription_id || label.busy(r.prescription_id)}
+                        onClick={() => r.prescription_id
+                          && void label.print(r.prescription_id)}
+                        aria-label={label.says}
+                        title={label.says}>
+                        {r.prescription_id && label.busy(r.prescription_id)
+                          ? <CircleNotch size={13} className="spin" />
+                          : <Printer size={13} />}
                       </button>
                     </td>
                   </RowLink>

@@ -16,6 +16,7 @@ import { api, errorText, fmtDateTime, money } from "../api";
 import BusyButton from "../components/BusyButton";
 import { EntityLink } from "../components/Filters";
 import LabelSheet from "../components/LabelSheet";
+import { useLabelPrinter } from "../hooks/useLabelPrinter";
 import RecordPage, { Panel } from "../components/RecordPage";
 import { Figure, GhostRows } from "../components/Skeleton";
 import { useConfirm } from "../components/Confirm";
@@ -57,6 +58,10 @@ export default function WillCallBag() {
   const [takenBy, setTakenBy] = useState("");
   const [idSeen, setIdSeen] = useState("");
   const [labels, setLabels] = useState(false);
+  /** The bag is in somebody's hand and the sticker on it has smudged. One
+   *  click sends another to the roll; the dialog is what a till with no
+   *  printer set gets, because that is where the printer gets chosen. */
+  const label = useLabelPrinter(() => setLabels(true));
   const toast = useToast();
   const confirm = useConfirm();
   const navigate = useNavigate();
@@ -188,8 +193,12 @@ export default function WillCallBag() {
           value: <Figure ready={!!bag} w="16ch">{bag && fmtDateTime(bag.dispensed_at)}</Figure> },
       ]}
       actions={bag && !bag.collected_at
-        ? <button className="btn secondary" onClick={() => setLabels(true)}
-                  aria-label="Print the labels for this bag" title="Print the labels for this bag">
+        ? <button className="btn secondary"
+                  disabled={!bag.prescription_id
+                            || label.busy(bag.prescription_id)}
+                  onClick={() => bag.prescription_id
+                    && void label.print(bag.prescription_id)}
+                  aria-label={label.says} title={label.says}>
             <Printer size={15} />
           </button>
         : undefined}
