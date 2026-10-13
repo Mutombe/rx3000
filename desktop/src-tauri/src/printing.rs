@@ -37,6 +37,37 @@ mod windows_impl {
         ) -> *mut c_void;
     }
 
+    // Drawing ON a printer, as against handing the spooler a finished job.
+    //
+    // This is the route that needs nothing installed on the till. A printer is
+    // a drawing surface like any other in Windows: open a device context for it
+    // by name, draw, and the DRIVER turns what was drawn into whatever that
+    // printer speaks. No file type, no handler, no dialog, no reader.
+    #[link(name = "gdi32")]
+    extern "system" {
+        fn CreateDCW(driver: *const u16, device: *const u16, port: *const u16,
+                     init: *const c_void) -> *mut c_void;
+        fn DeleteDC(dc: *mut c_void) -> i32;
+        fn GetDeviceCaps(dc: *mut c_void, index: i32) -> i32;
+        fn StartDocW(dc: *mut c_void, info: *const DocInfoW) -> i32;
+        fn EndDoc(dc: *mut c_void) -> i32;
+        fn StartPage(dc: *mut c_void) -> i32;
+        fn EndPage(dc: *mut c_void) -> i32;
+        fn StretchDIBits(dc: *mut c_void, x: i32, y: i32, w: i32, h: i32,
+                         src_x: i32, src_y: i32, src_w: i32, src_h: i32,
+                         bits: *const c_void, info: *const u8,
+                         usage: u32, rop: u32) -> i32;
+    }
+
+    #[repr(C)]
+    struct DocInfoW {
+        size: i32,
+        doc_name: *const u16,
+        output_file: *const u16,
+        datatype: *const u16,
+        kind: u32,
+    }
+
     #[link(name = "winspool")]
     extern "system" {
         fn GetDefaultPrinterW(buffer: *mut u16, chars: *mut u32) -> i32;
@@ -268,6 +299,154 @@ mod windows_impl {
         outcome
     }
 
+    /// Print a picture of the label on a named printer, through its driver.
+    ///
+    /// WHY THIS EXISTS, WHEN `print_page` ALREADY PRINTS THROUGH THE DRIVER.
+    ///
+    /// `print_page` reaches the driver by asking Windows to open a PDF with
+    /// the "printto" verb, and "printto" has to be registered by whatever
+    /// application owns PDFs. On Windows 11 that is Edge, and Edge does not
+    /// register it: the call returns 31, SE_ERR_NOASSOC. So on a stock machine
+    /// the label was laid out correctly and handed to a door with nothing
+    /// behind it, and the dispensary fell back to the browser's print dialog —
+    /// which is the dialog that keeps appearing on a till that HAS chosen a
+    /// printer.
+    ///
+    /// Nothing about that is the printer's fault and nothing about it can be
+    /// fixed by choosing a different one. The fix is to stop going through a
+    /// file: open the printer as a drawing surface and put the label on it.
+    /// That is what every Windows application does, it needs nothing
+    /// installed, and it works on a label roll and an A4 laser alike.
+    ///
+    /// The picture is one bit a dot, which is what a thermal head prints and
+    /// what the same label is already reduced to for a Zebra. One drawing,
+    /// two deliveries: the bytes for a printer that speaks ZPL, this for every
+    /// other printer Windows can see.
+    ///
+    /// `wide_mm` and `tall_mm` are the sticker, so the label comes out at its
+    /// true size rather than stretched to whatever paper is loaded. Windows
+    /// puts the origin of a printer surface at the top left of the PRINTABLE
+    /// area, so a label roll starts at the edge of the sticker and a sheet
+    /// starts inside its margin, both of which are right.
+    pub fn print_raster(printer: &str, width: u32, height: u32,
+                        wide_mm: f64, tall_mm: f64, bits: &[u8])
+                        -> Result<(), String> {
+        if printer.trim().is_empty() {
+            return Err("No printer was named.".into());
+        }
+        if width == 0 || height == 0 || bits.is_empty() {
+            return Err("There was nothing to print.".into());
+        }
+        // One bit a dot, each row starting on a byte.
+        let packed = ((width + 7) / 8) as usize;
+        if bits.len() < packed * height as usize {
+            return Err("The label picture was shorter than it said it was.".into());
+        }
+
+        // A DIB's rows start on a four byte boundary, which the drawing does
+        // not know about, so the rows are copied into an aligned buffer here
+        // rather than every caller being taught a Windows rule.
+        let stride = (((width + 31) / 32) * 4) as usize;
+        let mut dib = vec![0u8; stride * height as usize];
+        for y in 0..height as usize {
+            let from = y * packed;
+            dib[y * stride..y * stride + packed]
+                .copy_from_slice(&bits[from..from + packed]);
+        }
+
+        // BITMAPINFOHEADER, then the two colours a one bit picture has.
+        // A negative height means the rows run top to bottom, which is the
+        // order they were drawn in; the default is bottom up and would print
+        // the label upside down.
+        let mut info = Vec::with_capacity(40 + 8);
+        info.extend_from_slice(&40u32.to_le_bytes());            // size
+        info.extend_from_slice(&(width as i32).to_le_bytes());   // width
+        info.extend_from_slice(&(-(height as i32)).to_le_bytes()); // height, top down
+        info.extend_from_slice(&1u16.to_le_bytes());             // planes
+        info.extend_from_slice(&1u16.to_le_bytes());             // bits per dot
+        info.extend_from_slice(&0u32.to_le_bytes());             // BI_RGB
+        info.extend_from_slice(&(dib.len() as u32).to_le_bytes());
+        info.extend_from_slice(&0i32.to_le_bytes());             // x dots per metre
+        info.extend_from_slice(&0i32.to_le_bytes());             // y dots per metre
+        info.extend_from_slice(&2u32.to_le_bytes());             // colours used
+        info.extend_from_slice(&2u32.to_le_bytes());             // colours that matter
+        // Blue, green, red, nothing. A nought bit is paper and a one is ink,
+        // which is the way the label was drawn.
+        info.extend_from_slice(&[0xFF, 0xFF, 0xFF, 0x00]);
+        info.extend_from_slice(&[0x00, 0x00, 0x00, 0x00]);
+
+        const LOGPIXELSX: i32 = 88;
+        const LOGPIXELSY: i32 = 90;
+        const DIB_RGB_COLORS: u32 = 0;
+        const SRCCOPY: u32 = 0x00CC_0020;
+
+        unsafe {
+            let device = wide(printer);
+            let dc = CreateDCW(std::ptr::null(), device.as_ptr(),
+                               std::ptr::null(), std::ptr::null());
+            if dc.is_null() {
+                return Err(format!(
+                    "Windows would not open \"{printer}\" to print on. It may have \
+                     been renamed, switched off or unplugged. Choose it again \
+                     under This till, Printers."));
+            }
+
+            // Everything from here closes the device context on the way out.
+            let outcome = (|| -> Result<(), String> {
+                let dots_x = GetDeviceCaps(dc, LOGPIXELSX).max(1);
+                let dots_y = GetDeviceCaps(dc, LOGPIXELSY).max(1);
+                // At its true size where the sticker said one, and dot for dot
+                // otherwise, which is the best that can be done without one.
+                let dest_w = if wide_mm > 0.0 {
+                    (wide_mm / 25.4 * dots_x as f64).round() as i32
+                } else { width as i32 };
+                let dest_h = if tall_mm > 0.0 {
+                    (tall_mm / 25.4 * dots_y as f64).round() as i32
+                } else { height as i32 };
+
+                let name = wide("RX5000 label");
+                let doc = DocInfoW {
+                    size: std::mem::size_of::<DocInfoW>() as i32,
+                    doc_name: name.as_ptr(),
+                    output_file: std::ptr::null(),
+                    // Null, not "RAW": the whole point of this route is that
+                    // the driver does the work.
+                    datatype: std::ptr::null(),
+                    kind: 0,
+                };
+                if StartDocW(dc, &doc) <= 0 {
+                    return Err(format!(
+                        "\"{printer}\" would not take the job. It is usually \
+                         switched off, out of paper, or paused in Windows. \
+                         Check the printer, then print again."));
+                }
+                if StartPage(dc) <= 0 {
+                    EndDoc(dc);
+                    return Err(format!(
+                        "\"{printer}\" took the job and then would not start a \
+                         label. Check the roll is loaded and the cover is shut."));
+                }
+                let drawn = StretchDIBits(
+                    dc, 0, 0, dest_w.max(1), dest_h.max(1),
+                    0, 0, width as i32, height as i32,
+                    dib.as_ptr() as *const c_void, info.as_ptr(),
+                    DIB_RGB_COLORS, SRCCOPY);
+                EndPage(dc);
+                EndDoc(dc);
+                if drawn == 0 {
+                    return Err(format!(
+                        "\"{printer}\" would not take the picture of the label. \
+                         If it is a label printer, set This till, Printers to \
+                         ZPL."));
+                }
+                Ok(())
+            })();
+
+            DeleteDC(dc);
+            outcome
+        }
+    }
+
     pub fn print_raw(printer: &str, data: &[u8]) -> Result<usize, String> {
         if printer.trim().is_empty() {
             return Err("No printer was named.".into());
@@ -358,6 +537,12 @@ mod windows_impl {
     pub fn print_page(_printer: &str, _data: &[u8]) -> Result<(), String> {
         Err("Direct printing is only wired up for Windows on this build.".into())
     }
+
+    pub fn print_raster(_printer: &str, _width: u32, _height: u32,
+                        _wide_mm: f64, _tall_mm: f64, _bits: &[u8])
+                        -> Result<(), String> {
+        Err("Direct printing is only wired up for Windows on this build.".into())
+    }
 }
 
 /// The printer Windows would have used if nobody chose one.
@@ -386,6 +571,25 @@ pub fn list_printers() -> Result<Vec<windows_impl::Printer>, String> {
 #[tauri::command]
 pub fn print_raw(printer: String, data: Vec<u8>) -> Result<usize, String> {
     windows_impl::print_raw(&printer, &data)
+}
+
+/// Draw a label straight onto a named printer, with no dialog and nothing
+/// installed on the till.
+///
+/// The route for every printer that does not speak ZPL. `print_page` reaches
+/// the driver through the PDF handler's "printto" verb, which Edge does not
+/// register, so on a stock Windows 11 it fails and the application falls back
+/// to the browser's print dialog. This opens the printer as a drawing surface
+/// instead, which is what every Windows application does and what nothing can
+/// un-register.
+///
+/// The picture is one bit a dot, rows packed most significant bit first, a one
+/// meaning ink: the same reduction the label already goes through to reach a
+/// Zebra. The millimetres are the sticker, so it prints at its true size.
+#[tauri::command]
+pub fn print_raster(printer: String, width: u32, height: u32,
+                    wide_mm: f64, tall_mm: f64, bits: Vec<u8>) -> Result<(), String> {
+    windows_impl::print_raster(&printer, width, height, wide_mm, tall_mm, &bits)
 }
 
 /// Print a page document — a PDF — on a named printer, through its driver.

@@ -225,7 +225,10 @@ export default function PrinterRoutes() {
             }}>
               <option value="auto">Whatever it says it speaks{spoken ? ` (${spoken})` : ""}</option>
               <option value="zpl">ZPL (Zebra and compatible)</option>
-              <option value="page">Its own Windows driver (needs a PDF reader installed)</option>
+              {/* No longer a PDF, and so no longer anything to install. The
+                  label is drawn onto the printer through its driver, which is
+                  what every Windows application does. */}
+              <option value="page">Its own Windows driver (any printer Windows can see)</option>
               <option value="raw">Raw ESC/POS bytes (thermal receipt rolls)</option>
             </select>
           </label>

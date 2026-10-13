@@ -112,6 +112,7 @@ fn main() {
             printing::default_printer,
             printing::print_raw,
             printing::print_page,
+            printing::print_raster,
             saving::save_download,
             saving::reveal_download,
         ])

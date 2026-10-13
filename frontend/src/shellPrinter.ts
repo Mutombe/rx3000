@@ -15,7 +15,7 @@ import { labelLines, receiptLines } from "./deviceAgent";
 import { render, type Line, type Raster, dotsAcross, rasterise, MARGIN_CHARS }
   from "./escpos";
 import { barcodePdf, labelPdf } from "./labelPdf";
-import { labelZpl, zplBytes } from "./labelZpl";
+import { labelZpl, rasterise as rasteriseLabel, zplBytes } from "./labelZpl";
 import { readStored, writeStored } from "./storage";
 import type { Label, Sale } from "./types";
 
@@ -221,11 +221,16 @@ export function textWidth(): number {
  *          Zebra speaks. Nothing has to be installed on the till for it to
  *          work, because the driver is bypassed entirely.
  *
- *  "page"  the label is a small PDF handed to the printer's own Windows driver.
- *          Right in principle for any printer Windows can see — but only
- *          reachable where something on the machine has registered the
- *          "printto" verb for PDFs. Edge does not. See `print_page` and
- *          `labelZpl.ts`, which is why "auto" no longer chooses this blind.
+ *  "page"  the label is drawn straight onto the printer through its own
+ *          Windows driver, as a picture: the right answer for any printer
+ *          Windows can see, and it needs nothing installed on the till.
+ *
+ *          It used to be a small PDF handed to Windows to print, which needs
+ *          the "printto" verb registered by whatever owns PDFs. On Windows 11
+ *          that is Edge, and Edge does not register it, so this route failed
+ *          on a stock machine and the dispensary fell back to the browser's
+ *          print dialog — on a till that HAD chosen a printer. See
+ *          `print_raster` in the shell.
  *
  *  "raw"   the label is ESC/POS bytes written straight to the spooler. Faster
  *          and what a receipt-style thermal head wants, and complete nonsense
@@ -521,8 +526,8 @@ export async function printLines(lines: Line[], copies = 1,
 /** How a label will actually be sent, with "auto" worked out.
  *
  *  Exported because a preview has to show what the printer is about to be
- *  given. ZPL and a PDF are both the designed sticker; ESC/POS is lines of
- *  text and looks nothing like it.
+ *  given. ZPL and a picture through the driver are both the designed sticker;
+ *  ESC/POS is lines of text and looks nothing like it.
  */
 export function resolvedLabelMode(printer = printerFor("label")): "zpl" | "page" | "raw" {
   const chosen = labelMode();
@@ -566,13 +571,83 @@ export async function printLabelsDirect(labels: Label[], copies = 1): Promise<nu
     return done;
   }
 
+  // EVERY OTHER PRINTER WINDOWS CAN SEE.
+  //
+  // This made a small PDF and asked Windows to print the FILE to the chosen
+  // printer, which needs the "printto" verb registered by whatever owns PDFs.
+  // On Windows 11 that is Edge, and Edge does not register it: the call comes
+  // back 31, SE_ERR_NOASSOC. So on a stock machine the label was drawn
+  // correctly and handed to a door with nothing behind it, and the dispensary
+  // fell back to the browser's print dialog — on a till that HAD chosen a
+  // printer, which made the choosing look as though it did nothing.
+  //
+  // The same label, as the same picture the Zebra gets, drawn straight onto
+  // the printer through its driver. Nothing has to be installed and nothing
+  // can be un-registered.
+  const dpi = pageDpi(printer, info.driver);
   for (let i = 0; i < Math.max(1, copies); i += 1) {
     for (const label of labels) {
-      await printPage(labelPdf(label, paper), "label");
+      const picture = rasteriseLabel(label, paper, dpi);
+      try {
+        await invoke<void>("print_raster", {
+          printer,
+          width: picture.width,
+          height: picture.height,
+          wideMm: paper.wide,
+          tallMm: paper.tall,
+          bits: Array.from(flatten(picture)),
+        });
+      } catch (e) {
+        // A SHELL THAT PREDATES THIS COMMAND.
+        //
+        // A pharmacy with four tills updates them one at a time, and an
+        // unknown command across the bridge is an error like any other. The
+        // old route is tried rather than the label being lost: it worked
+        // wherever somebody happened to have a PDF reader installed, which is
+        // exactly the population that never reported this fault.
+        if (!unknownCommand(e)) throw e;
+        await printPage(labelPdf(label, paper), "label");
+      }
       done += 1;
     }
   }
   return done;
+}
+
+/** Whether the shell simply does not have that command.
+ *
+ *  Tauri answers an unregistered command with a sentence rather than a code,
+ *  so this reads the sentence. Wrong in the safe direction: taking a real
+ *  failure for an old shell costs one more attempt down a route that will also
+ *  fail, and the complaint the caller reports is the second one.
+ */
+function unknownCommand(e: unknown): boolean {
+  return /not (?:found|allowed|exist)|unknown command|no such command|not implemented/i
+    .test(String((e as { message?: string })?.message ?? e));
+}
+
+/** What to draw the label at for a printer that is not a label printer.
+ *
+ *  A label roll says its own resolution in its driver and 203 is the usual
+ *  answer. Anything else is a page printer, where 300 is sharp enough for
+ *  5.5pt type on a 58mm sticker and small enough to cross the bridge quickly:
+ *  a 58 by 42 sticker at 300 is about forty kilobytes, and at 600 it is four
+ *  times that for a difference nobody can see on a thermal or laser sticker.
+ */
+function pageDpi(printer: string, driver: string): number {
+  return languageOf(printer, driver) === "zpl" ? dpiOf(printer, driver) : 300;
+}
+
+/** The picture as one run of bytes, which is what crosses to the shell.
+ *
+ *  Rows are already packed a bit to the dot; the shell pads them out to what
+ *  Windows wants, so that rule lives on the side that cares about it.
+ */
+function flatten(picture: { width: number; height: number; rows: Uint8Array[] }): Uint8Array {
+  const wide = picture.rows[0]?.length ?? 0;
+  const out = new Uint8Array(wide * picture.rows.length);
+  picture.rows.forEach((row, i) => out.set(row, i * wide));
+  return out;
 }
 
 /** Print a receipt on the receipt printer, with no dialog.

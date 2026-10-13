@@ -19,7 +19,13 @@
  *    - a Zebra somebody has RENAMED is still sent ZPL, because the driver says
  *      so even when the name no longer does,
  *    - and a printer nobody recognises is NOT sent ZPL, because guessing wrong
- *      in that direction prints pages of rubbish.
+ *      in that direction prints pages of rubbish. It is DRAWN ON instead,
+ *      through its own driver, which is the route that needs nothing
+ *      installed on the till. It used to be sent a PDF for Windows to print,
+ *      which needs the "printto" verb that Edge does not register, so on a
+ *      stock Windows 11 the label was laid out correctly and then lost to the
+ *      browser's print dialog, on a till that HAD chosen a printer. That is
+ *      the fault a pharmacy reported as "it still opens the window".
  *
  *  And then the case where the pharmacy has set NOTHING, which is every till
  *  on the day it is installed and was the state the print dialog kept
@@ -91,11 +97,16 @@ function stub() {
   window.__TAURI__ = { core: { invoke: async (cmd, args) => {
     if (cmd === "list_printers") return window.__PRINTERS__;
     if (cmd === "default_printer") return window.__DEFAULT__;
+    // A picture carries its dots rather than a stream of bytes, so what is
+    // recorded about it is its size on the paper.
+    const data = args.data ?? args.bits ?? [];
     window.__SENT__.push({
-      cmd, printer: args.printer, bytes: args.data.length,
-      head: String.fromCharCode(...args.data.slice(0, 3)),
+      cmd, printer: args.printer, bytes: data.length,
+      head: String.fromCharCode(...data.slice(0, 3)),
+      width: args.width ?? 0, height: args.height ?? 0,
+      wideMm: args.wideMm ?? 0, tallMm: args.tallMm ?? 0,
     });
-    return args.data.length;
+    return data.length;
   } } };
 }
 
@@ -209,6 +220,20 @@ try {
 
   say(got.unknown.mode !== "zpl" && !(got.unknown.sent[0]?.head === "^XA"),
       `a printer nobody recognises is not sent ZPL on a guess`);
+
+  const drawn = got.unknown.sent[0] ?? {};
+  say(drawn.cmd === "print_raster",
+      `a printer that does not speak ZPL is drawn on through its own driver, `
+      + `not handed a PDF for Windows to find a reader for (got `
+      + `${JSON.stringify(drawn.cmd)})`);
+  say(drawn.wideMm === 58 && drawn.tallMm === 42,
+      `and told the sticker's size in millimetres, so it prints at its true `
+      + `size rather than stretched to the paper (got ${drawn.wideMm} by `
+      + `${drawn.tallMm})`);
+  // 58mm at 300 dots an inch is 685 dots across, which is what the label was
+  // drawn at. A picture an inch wide would mean the resolution was lost.
+  say(drawn.width > 600 && drawn.height > 400,
+      `at a resolution the type survives (${drawn.width} by ${drawn.height} dots)`);
 
   const bare = got.bare;
   say(bare.roll_over_default.adopted === zebra,
