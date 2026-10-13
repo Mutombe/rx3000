@@ -11,7 +11,7 @@ import { EntityLink } from "../components/Filters";
 import RecordPage, { Panel } from "../components/RecordPage";
 import { Figure, GhostRows } from "../components/Skeleton";
 import BusyButton from "../components/BusyButton";
-import { useAsk, useConfirm } from "../components/Confirm";
+import { useConfirm } from "../components/Confirm";
 import { useToast } from "../components/Toast";
 import { useParams } from "react-router-dom";
 import Person from "../components/Person";
@@ -44,41 +44,7 @@ export default function PrescriberDetail() {
   useEffect(load, [load]);
 
   const toast = useToast();
-  const ask = useAsk();
   const confirm = useConfirm();
-  /** Correct the practice number, which is what a funder adjudicates on.
-   *
-   *  Typed wrong it was permanent, and every claim carrying this prescriber
-   *  was rejected for as long as the record stood — the only escape being a
-   *  second prescriber with the same name.
-   */
-  async function editField(field: "practice_number" | "ahfoz_number" | "phone" | "speciality",
-                           label: string, current: string) {
-    if (!d) return;
-    const answer = await ask({
-      title: `${label} for ${d.name}`,
-      body: field === "practice_number"
-        ? "This is what a funder adjudicates on. A claim carrying the wrong "
-          + "one is rejected every time."
-        : field === "ahfoz_number"
-          ? "The prescriber's AHFoZ provider number. A funder that cannot "
-            + "identify who wrote the script will not pay the claim."
-          : undefined,
-      field: label,
-      placeholder: current || undefined,
-      required: field === "practice_number",
-      confirmLabel: "Save",
-    });
-    if (!answer.ok) return;
-    try {
-      await api.put(`/api/doctors/${d.id}`, { [field]: answer.value });
-      toast.ok(`${label} saved.`);
-      load();
-    } catch (e) {
-      toast.error(errorText(e));
-    }
-  }
-
   async function retire() {
     if (!d) return;
     const ok = await confirm({
@@ -104,49 +70,57 @@ export default function PrescriberDetail() {
               { label: d?.name ?? "This prescriber" }]}
       eyebrow="Prescriber"
       title={d?.name ?? ""}
-      subtitle={d && [d.speciality, d.practice_number, d.phone]
-        .filter(Boolean).join(" · ")}
+      /* THE SUBTITLE IS GONE AND THE THREE BUTTONS WITH IT.
+         It read "Dermatology · 0812345 · 0772123456": three kinds of fact run
+         together in one grey line with dots between them, which is a sentence
+         to be read rather than a set of fields to be scanned, and nothing said
+         which number was the practice number. The same three were ALSO in the
+         figures strip below, and ALSO behind three header buttons that each
+         opened a modal to change one of them.
+         They are identifiers, not figures -- how this prescriber is found and
+         quoted, which is what `meta` is for -- and they are corrected where
+         they are read. One list, read once, editable in place. */
       loading={!d && !error}
       error={error}
+      meta={[
+        { label: "Speciality",
+          value: !d ? "" : d.speciality
+            || <span className="muted">Not recorded</span>,
+          change: d && { entity: "prescriber", id: d.id, field: "speciality",
+                         value: d.speciality, onSaved: load } || undefined },
+        { label: "Practice number", mono: true,
+          value: !d ? "" : d.practice_number
+            || <span className="muted">Not on file</span>,
+          change: d && { entity: "prescriber", id: d.id,
+                         field: "practice_number",
+                         value: d.practice_number, onSaved: load } || undefined },
+        { label: "AHFoZ number", mono: true,
+          value: !d ? "" : d.ahfoz_number
+            || <span className="muted">Not on file</span>,
+          change: d && { entity: "prescriber", id: d.id, field: "ahfoz_number",
+                         value: d.ahfoz_number, onSaved: load } || undefined },
+        { label: "Telephone",
+          value: !d ? "" : d.phone
+            ? <a href={`tel:${d.phone}`}>{d.phone}</a>
+            : <span className="muted">Not on file</span>,
+          change: d && { entity: "prescriber", id: d.id, field: "phone",
+                         value: d.phone, onSaved: load } || undefined },
+        { label: "Email",
+          value: !d ? "" : d.email
+            || <span className="muted">Not on file</span>,
+          change: d && { entity: "prescriber", id: d.id, field: "email",
+                         value: d.email, onSaved: load } || undefined },
+      ]}
       actions={d && (
-        <div className="page-actions">
-          <BusyButton className="btn secondary"
-            onClick={() => editField("practice_number", "Practice number",
-                                     d.practice_number)}
-            busyLabel="Saving…">
-            {d.practice_number ? "Practice number" : "Add a practice number"}
-          </BusyButton>
-          <BusyButton className="btn secondary" busyLabel="Saving…"
-            onClick={() => editField("ahfoz_number", "AHFoZ number", d.ahfoz_number)}>
-            {d.ahfoz_number ? "AHFoZ number" : "Add an AHFoZ number"}
-          </BusyButton>
-          <BusyButton className="btn secondary" busyLabel="Saving…"
-            onClick={() => editField("phone", "Phone", d.phone)}>
-            Phone
-          </BusyButton>
-          <BusyButton className="btn ghost" onClick={retire} busyLabel="Retiring…"><Archive size={14} weight="bold" /> 
-            Retire
-          </BusyButton>
-        </div>
+        <BusyButton className="btn ghost" onClick={retire} busyLabel="Retiring…"><Archive size={14} weight="bold" /> 
+          Retire
+        </BusyButton>
       )}
       facts={[
-        /* The same five things are asked of every prescriber, and asking them
-           costs nothing, so the words are up before the doctor is. Only the
-           count and the numbers beside them wait. */
+        /* One figure, because one of these was ever a figure. The rest moved
+           up to the identifiers, where they are now corrected in place. */
         { label: "Scripts sent in",
           value: <Figure ready={!!d} w="4ch">{d?.script_count}</Figure> },
-        { label: "Practice number",
-          value: <span className="mono">
-            <Figure ready={!!d} w="12ch">{d && (d.practice_number || "none")}</Figure>
-          </span> },
-        { label: "AHFoZ number",
-          value: <span className="mono">
-            <Figure ready={!!d} w="12ch">{d && (d.ahfoz_number || "none")}</Figure>
-          </span> },
-        { label: "Telephone",
-          value: <Figure ready={!!d} w="13ch">{d && (d.phone || "none")}</Figure> },
-        { label: "Email",
-          value: <Figure ready={!!d} w="16ch">{d && (d.email || "none")}</Figure> },
       ]}
     >
       {/* A prescriber page always has these two panels and always has these

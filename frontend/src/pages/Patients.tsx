@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, MouseEvent, useEffect, useState } from "react";
 import { useToast } from "../components/Toast";
 import RowLink, { RowActions } from "../components/RowLink";
 import Person from "../components/Person";
@@ -17,6 +17,8 @@ import ImportPatients from "../components/ImportPatients";
 import { ChatCircleText, UploadSimple } from "@phosphor-icons/react";
 import BulkBar, { SelectAll, SelectRow } from "../components/BulkBar";
 import { useSelection } from "../hooks/useSelection";
+import JitValue from "../components/JitValue";
+import { useFacts } from "../editable";
 import MessageThese from "../components/MessageThese";
 import { EmptyRow } from "../components/Empty";
 
@@ -130,6 +132,27 @@ export default function Patients() {
   const picked = useSelection(patients, (row) => row.id);
   const [messaging, setMessaging] = useState(false);
 
+  /* CORRECTING A PATIENT FROM THE LIST.
+   *
+   * What may be changed, and by whom, is asked once for the whole page rather
+   * than once per cell -- fifty rows with four correctable cells each is two
+   * hundred subscriptions to one answer. The server owns that answer; this
+   * page only says which record and which field. See `editable.ts`.
+   *
+   * `correctable` is asked BEFORE the cell is drawn, because an editable cell
+   * has to stop the click that opens the patient and a cell that is not
+   * editable must not: a row with a dead patch in the middle of it is worse
+   * than one with nothing new in it at all. */
+  const facts = useFacts("patient");
+  const correctable = (field: string) =>
+    Boolean(facts?.facts[field] && !facts.facts[field].refuse);
+  const stop = (e: MouseEvent) => e.stopPropagation();
+  /** Keep what the server said it kept. The list is the state, so the row is
+   *  corrected in it rather than the page being fetched again. */
+  const kept = (id: number, field: keyof Patient) => (value: unknown) =>
+    setPatients((rows) => rows.map((r) =>
+      r.id === id ? ({ ...r, [field]: value } as Patient) : r));
+
   return (
     <>
       <PageHead
@@ -234,19 +257,54 @@ export default function Patients() {
                   {/* Named, not "none": a blank cell and the word "none" both
                       leave the reader wondering whether the software lost it
                       or nobody ever wrote it down. */}
-                  <td className="mono">
-                    {p.id_number || <span className="muted">Not on file</span>}
+                  {/* CORRECTED HERE, WHICH IS WHERE IT IS FOUND TO BE WRONG.
+                      An ID number and a telephone number are read out loud at
+                      a counter, which is the moment anybody discovers they are
+                      wrong, and the list is where they are read out from. The
+                      cell swallows the click that would open the patient --
+                      the name beside it still does that -- and only while the
+                      field really is editable, so an older server leaves these
+                      cells exactly as they were. */}
+                  <td className="mono"
+                      onClick={correctable("id_number") ? stop : undefined}>
+                    <JitValue cell change={{
+                      entity: "patient", id: p.id, field: "id_number",
+                      value: p.id_number, onSaved: kept(p.id, "id_number"),
+                    }}>
+                      {p.id_number || <span className="muted">Not on file</span>}
+                    </JitValue>
                   </td>
-                  <td>
-                    <span className="clip" title={p.phone}>{p.phone}</span>
-                    <span className="clip muted" title={p.email}>{p.email}</span>
+                  <td onClick={correctable("phone") ? stop : undefined}>
+                    <JitValue cell change={{
+                      entity: "patient", id: p.id, field: "phone",
+                      value: p.phone, onSaved: kept(p.id, "phone"),
+                    }}>
+                      <span className="clip" title={p.phone}>
+                        {p.phone || <span className="muted">No number</span>}
+                      </span>
+                    </JitValue>
+                    <JitValue cell change={{
+                      entity: "patient", id: p.id, field: "email",
+                      value: p.email, onSaved: kept(p.id, "email"),
+                    }}>
+                      <span className="clip muted" title={p.email}>{p.email}</span>
+                    </JitValue>
                   </td>
-                  <td>
+                  <td onClick={correctable("medical_aid_number") ? stop : undefined}>
                     {p.medical_aid ? (
                       <>
                         <span className="badge clip" title={p.medical_aid.name}
                           style={{ maxWidth: "10rem" }}>{p.medical_aid.name}</span>
-                        <div className="muted mono clip">{p.medical_aid_number}</div>
+                        <JitValue cell change={{
+                          entity: "patient", id: p.id,
+                          field: "medical_aid_number",
+                          value: p.medical_aid_number,
+                          onSaved: kept(p.id, "medical_aid_number"),
+                        }}>
+                          <span className="muted mono clip">
+                            {p.medical_aid_number}
+                          </span>
+                        </JitValue>
                       </>
                     ) : <span className="badge muted">Private</span>}
                   </td>

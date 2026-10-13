@@ -149,6 +149,16 @@ export default function SupplierDetail() {
     }
   };
 
+  /** Keep what the server says it kept, rather than refetching the account.
+   *
+   *  The answer carries the value it stored, and nothing else on this page is
+   *  derived from a contact name or a telephone number -- the orders, the
+   *  invoices and the behaviour findings below do not move because somebody
+   *  corrected a spelling. Fetching the whole account again to learn what we
+   *  were just told is a round trip for nothing. */
+  const kept = (field: keyof Data) => (value: unknown) =>
+    setD((x) => (x ? ({ ...x, [field]: value } as Data) : x));
+
   useEffect(() => {
     setD(null);
     api.get<Data>(`/api/suppliers/${id}`)
@@ -165,9 +175,36 @@ export default function SupplierDetail() {
               { label: d?.name ?? "This supplier" }]}
       eyebrow="Supplier"
       title={d?.name ?? ""}
-      subtitle={d && [d.contact_person, d.phone, d.email].filter(Boolean).join(" · ")}
+      /* The contact, the number and the address were a grey line with dots
+         between them under the name. Three kinds of fact run together read as
+         a sentence rather than as fields, and they are the three most likely
+         to be wrong, because a wholesaler changes its rep and nobody tells the
+         pharmacy. Corrected here, where they are read.
+         A manager's or an administrator's, which the server decides and this
+         page does not restate: an assistant sees the value and no pencil. */
       loading={!d && !error}
       error={error}
+      meta={[
+        { label: "Contact",
+          value: !d ? "" : d.contact_person
+            || <span className="muted">Nobody named</span>,
+          change: d && { entity: "supplier", id: d.id, field: "contact_person",
+                         value: d.contact_person,
+                         onSaved: kept("contact_person") } || undefined },
+        { label: "Telephone",
+          value: !d ? "" : d.phone
+            ? <a href={`tel:${d.phone}`}>{d.phone}</a>
+            : <span className="muted">Not on file</span>,
+          change: d && { entity: "supplier", id: d.id, field: "phone",
+                         value: d.phone,
+                         onSaved: kept("phone") } || undefined },
+        { label: "Email",
+          value: !d ? "" : d.email
+            || <span className="muted">Not on file</span>,
+          change: d && { entity: "supplier", id: d.id, field: "email",
+                         value: d.email,
+                         onSaved: kept("email") } || undefined },
+      ]}
       actions={d && (
         <>
           {/* THE LINK THAT STOPS THE TELEPHONE CALL.

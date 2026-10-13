@@ -354,6 +354,14 @@ export default function Stock() {
        column does not need 136px to show $20.00, and the product name can give
        back what it does not use. Sized so the whole table fits without scrolling
        at 1280px, which is the width of the tills this runs on. */
+    /* THE SCHEDULE IS NOT EDITED HERE, AND A CHOICE RARELY SHOULD BE.
+       It was, briefly. This column is 84px because a schedule code is three
+       characters, and a chooser needs room for its longest option and its
+       search box: the control rendered as a button reading "P.." with a
+       dropdown the width of the cell, which is a chooser you cannot read the
+       choices in. A line of text shrinks to its column and a chooser does
+       not. Set it on the product's own page, where the header has the width,
+       or on the form. */
     { key: "schedule", header: "Sched.", sortable: true, width: 84,
       render: (p) => (p.schedule > 0
         ? <span className={`badge ${p.schedule >= 5 ? "sched" : "muted"}`}>{sched(p.schedule)}</span>
@@ -363,8 +371,8 @@ export default function Stock() {
        search box above already matches on it, and as a column it took 130px
        from a table that did not have 130px to spare, pushing "On hand" off the
        screen entirely on a 1280px till. */
-    { key: "unit_price", width: 104, header: "Price", align: "right", sortable: true, render: (p) => money(p.unit_price) },
-    { key: "cost_price", width: 104, header: "Cost", align: "right", sortable: true, render: (p) => money(p.cost_price) },
+    { key: "unit_price", edit: true, width: 104, header: "Price", align: "right", sortable: true, render: (p) => money(p.unit_price) },
+    { key: "cost_price", edit: true, width: 104, header: "Cost", align: "right", sortable: true, render: (p) => money(p.cost_price) },
     /* ONE NUMBER, AND IT MEANS WHAT YOU CAN REACH.
        This showed the group total, and a `here` was added beside it so both
        were on the row. That is the abstraction leaking: two numbers with two
@@ -847,6 +855,17 @@ export default function Stock() {
           rows={shownProducts}
           rowKey={(p) => p.id}
           rowHref={(p) => `/products/${p.id}`}
+          /* CORRECTED WHERE THEY ARE COMPARED.
+             A price, a cost and a schedule are the three things somebody
+             notices are wrong while looking down the list rather than while
+             looking at one product, because being wrong is something a number
+             only is next to its neighbours. Double-click the cell. The server
+             decides who may: a price is a manager's, and an assistant sees the
+             value and no pencil.
+             On hand is not here and will not be. Stock moves by adjustment,
+             with a reason and a trail, which is what the button at the end of
+             the row is for. */
+          editable={{ entity: "product" }}
           totals
           empty="No products match these filters"
           toolbar={

@@ -134,18 +134,16 @@ export default function ProductDetail() {
    * the server tells us; they are written below and are the same for every
    * product in the shop. The render runs with `data` null now, and only the
    * figures pulse. */
-  /** Keep one changed fact about this product, from the header that shows it.
+  /** Keep what the server says it kept, rather than fetching the line again.
    *
-   *  `PUT /api/products/{id}` REPLACES: it rewrites every field whether or not
-   *  it moved, so the whole product goes with the one field swapped. Extra
-   *  keys on the body are ignored, which is what lets the record be sent back
-   *  as it arrived rather than rebuilt field by field here. */
-  async function saveOne(field: string, value: unknown) {
-    if (!data?.product) return;
-    const saved = await api.put<Product>(`/api/products/${data.product.id}`,
-      { ...data.product, [field]: value });
-    setData((d) => (d ? { ...d, product: saved } : d));
-  }
+   *  The answer carries the value it stored. Nothing else on this page is
+   *  derived from a stock code or a barcode -- the batches, the movements and
+   *  the shelf below are about quantities -- so there is nothing to recompute
+   *  and nothing to go and ask. */
+  const kept = (field: keyof Product) => (value: unknown) =>
+    setData((d) => (d
+      ? { ...d, product: { ...d.product, [field]: value } as Product }
+      : d));
 
   const p = data?.product;
   // Absent from an older server, and the page still renders: the figures
@@ -260,23 +258,53 @@ export default function ProductDetail() {
          codes this line actually carries is an answer; that a product is the
          sort of thing that has a stock code is not. */
       meta={[
+        /* Each of these says only which record and which field now. What they
+           are called, which control fits, who may change them and what else
+           has to happen is the server's, written down once in
+           `services/editable.py` -- see `editable.ts` for why that is not the
+           browser's to decide.
+           It is not only tidier. `saveOne` below sends the WHOLE product back
+           with one field swapped, which is the only thing
+           `PUT /api/products/{id}` accepts, and that endpoint refuses a save
+           carrying a price the sender is not allowed to move. Correct a
+           barcode from a record fetched before somebody else repriced the
+           line and a pharmacist is told that changing the selling price is a
+           manager's decision, about a barcode. One fact at a time cannot do
+           that. It also gets the barcode collision check, which the form has
+           never had: the form will happily put a code on a second product. */
         ...(!p || p.stock_code
           ? [{ label: "Stock code", value: p?.stock_code ?? "", mono: true,
-               edit: p && { label: "Stock code", current: p.stock_code ?? "",
-                            save: (v: string) => saveOne("stock_code", v) } || undefined }] : []),
+               change: p && { entity: "product", id: p.id,
+                              field: "stock_code", value: p.stock_code,
+                              onSaved: kept("stock_code") } || undefined }] : []),
         ...(!p || p.nappi_code
           ? [{ label: "AHFoZ code", value: p?.nappi_code ?? "", mono: true,
-               edit: p && { label: "AHFoZ code", current: p.nappi_code ?? "",
-                            save: (v: string) => saveOne("nappi_code", v) } || undefined }] : []),
+               change: p && { entity: "product", id: p.id,
+                              field: "nappi_code", value: p.nappi_code,
+                              onSaved: kept("nappi_code") } || undefined }] : []),
         ...(!p || p.barcode
           ? [{ label: "Barcode", value: p?.barcode ?? "", mono: true,
-               edit: p && { label: "Barcode", current: p.barcode ?? "",
-                            save: (v: string) => saveOne("barcode", v) } || undefined }] : []),
-        { label: "Pack size", value: p ? p.pack_size || "Not recorded" : "" },
+               change: p && { entity: "product", id: p.id,
+                              field: "barcode", value: p.barcode,
+                              onSaved: kept("barcode") } || undefined }] : []),
+        { label: "Pack size", value: p ? p.pack_size || "Not recorded" : "",
+          change: p && { entity: "product", id: p.id, field: "pack_size",
+                         value: p.pack_size,
+                         onSaved: kept("pack_size") } || undefined },
         { label: "Department",
           value: !p ? ""
             : departments.find((d) => d.id === p.category_id)?.name
-              ?? <span className="muted">Not filed</span> },
+              ?? <span className="muted">Not filed</span>,
+          /* A DROPDOWN IS STILL NOT SITTING IN THE HEADER.
+             The note below is about a `<select>` drawn here whether or not
+             anybody wanted it, which took the header to 142px against 93 on
+             every other record page. This draws nothing until somebody
+             double-clicks the department, and the list of departments comes
+             with the answer that said it was editable, so the page no longer
+             fetches them to render a control most visits never open. */
+          change: p && { entity: "product", id: p.id, field: "category_id",
+                         value: p.category_id ?? "",
+                         onSaved: kept("category_id") } || undefined },
       ]}
       /* THE DEPARTMENT DROPDOWN IS NOT HERE ANY MORE.
          A form control sitting inside the title block is the one thing a
