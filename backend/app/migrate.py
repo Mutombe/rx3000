@@ -441,18 +441,31 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         # Up to three places one line is kept. See Product.bins().
         "bin_location_2": "VARCHAR(20) DEFAULT ''",
         "bin_location_3": "VARCHAR(20) DEFAULT ''",
+        # THESE FIVE SPENT A WHILE UNDER "bin_moves", WHICH IS A TABLE OF
+        # SHELF MOVES AND HAS NO OPINION ABOUT A MANUFACTURER. A closing brace
+        # landed one line early, so five product columns were declared against
+        # the wrong table: `bin_moves` grew them and `products` never did.
+        #
+        # Nothing broke, because every database in service was built by
+        # `create_all` from the model, which has them. It would have broken the
+        # first time one of these ran against a database old enough to predate
+        # them, and the symptom would have been GET /api/products answering 500
+        # for every product — the exact failure the note on `bin_location`
+        # above was written about.
+        "manufacturer": "VARCHAR(120) DEFAULT ''",
+        "sep_price": "DOUBLE PRECISION DEFAULT 0",
+        "mmap_price": "FLOAT DEFAULT 0",
+        "active_ingredient": "VARCHAR(160) DEFAULT ''",
+        # How many tablets are in the tub. DEFAULT 1 is doing real work: it
+        # means every existing row prices and stocks exactly as it did before
+        # this column arrived, so the migration alone changes nothing.
+        "units_per_pack": "INTEGER DEFAULT 1",
     },
     "bin_moves": {
         # Which of the three shelves a move was about. 1 on every row written
         # before there were three, which is what they all were.
         "slot": "INTEGER DEFAULT 1",
-        "manufacturer": "VARCHAR(120) DEFAULT ''",
-        "sep_price": "DOUBLE PRECISION DEFAULT 0","mmap_price": "FLOAT DEFAULT 0",
-        "active_ingredient": "VARCHAR(160) DEFAULT ''",
-        # How many tablets are in the tub. DEFAULT 1 is doing real work: it
-        # means every existing row prices and stocks exactly as it did before
-        # this column arrived, so the migration alone changes nothing.
-        "units_per_pack": "INTEGER DEFAULT 1"},
+    },
     "rfqs": {
         # Whether the nightly job raised it or a person did. 0 on every
         # existing row, which is what they all were.
