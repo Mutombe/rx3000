@@ -105,11 +105,25 @@ def run() -> None:
     work = pathlib.Path(tempfile.mkdtemp(prefix="label-pdf-"))
     bundle = work / "labelPdf.mjs"
     build = work / "build.mjs"
+    # VITE'S OWN GLOBALS, WHICH ESBUILD KNOWS NOTHING ABOUT.
+    #
+    # `labelPdf.ts` imports `api.ts`, which has imported `lockGate.ts` since
+    # August, and that file reads `import.meta.env.DEV` at module scope. Under
+    # esbuild with nothing defined, `import.meta.env` is undefined and the
+    # bundle throws the instant it is loaded: "Cannot read properties of
+    # undefined (reading 'DEV')". Nothing about that mentions labels, which is
+    # why this check sat failing on any machine that had esbuild installed and
+    # skipping on every machine that did not.
+    #
+    # The sibling guard `a-zebra-gets-a-whole-label.mjs` had the same fault and
+    # the same fix. Both now define the handful of globals Vite would.
+    vite = {"DEV": False, "PROD": True, "MODE": "production", "BASE_URL": "/"}
     build.write_text(f"""
       const esbuild = await import({json.dumps(ESBUILD.as_uri())});
       await (esbuild.default ?? esbuild).build({{
         entryPoints: [{json.dumps(str(SRC))}], bundle: true, format: "esm",
         platform: "node", outfile: {json.dumps(str(bundle))}, logLevel: "silent",
+        define: {{ "import.meta.env": {json.dumps(json.dumps(vite))} }},
       }});
     """, encoding="utf-8")
     subprocess.run([node, str(build)], check=True, capture_output=True)
