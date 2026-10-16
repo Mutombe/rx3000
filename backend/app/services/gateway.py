@@ -25,7 +25,19 @@ from sqlalchemy.orm import Session
 from .. import icd10, integrations
 from ..models import DiagnosisCode, Funder, GatewayTransaction, Tariff
 
-SWITCH_TIMEOUT_SECONDS = 15
+#: How long to hold a claim connection open before giving up on it.
+#:
+#: Sixty, because that is what the switch asks for. NH263's specification
+#: (clause 6.2) says adjudication normally finishes inside ten seconds, may take
+#: thirty, and that a vendor "should keep the connection open for at least 60s".
+#:
+#: This was fifteen, which is the dangerous kind of wrong. A claim abandoned at
+#: fifteen seconds has not failed: it is still being adjudicated, and the switch
+#: either answers into a closed socket or rolls the claim back. Either way the
+#: pharmacy is told the claim did not go while the funder may well have it, and
+#: the only safe thing left to do is ask a human to check before resubmitting.
+#: Waiting is cheap; an uncertain claim is not.
+SWITCH_TIMEOUT_SECONDS = 60
 
 # Gateway error vocabulary -> HTTP status. One place, so a caller can rely on it.
 ERRORS = {
