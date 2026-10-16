@@ -128,17 +128,27 @@ register(Integration(
 
 register(Integration(
     key="switch.health263", name="Health 263 claims switch", category="switch",
-    state="blocked", module="app/services/gateway.py:Health263Switch",
+    state="unproven", module="app/services/gateway.py:Health263Switch",
     blocked_on=(
-        "Health 263's REST integration specification: endpoint URLs, request "
-        "envelope, authentication scheme and response/error codes",
+        "One claim actually sent, with NEXUS_* credentials set and "
+        "NEXUS_LIVE_CLAIMS left off, so it is adjudicated in their test mode",
+        "The systemIdentifier and authKey NH263 issues, which their "
+        "specification requires on every call and does not say how to obtain",
+        "Their message code list: section 5.21 gives the seven claim response "
+        "codes and nothing documents the message codes beside them",
     ),
-    unblocks="Real-time claims, eligibility, authorisations and remittance "
-             "advice for funders that sit behind Health 263.",
-    notes="Onboarding runs through the pharmacy: the HSP contract obliges them "
-          "to put their software provider in touch with Health 263. "
-          "Authorisations and remittance advice are built and work against the "
-          "simulator; advices can be imported as CSV until the adapter lands.",
+    unblocks="Real-time claims and reversals for the sixty-one funds in their "
+             "register, which is most of the medical aid money in the country.",
+    notes="Written from their consolidated specification v1.4 of 18 August "
+          "2026 and never run against them, which is what unproven means here. "
+          "Claim submission and reversal are mapped and tested against their "
+          "own published pharmacy example, including the detail that every "
+          "amount and quantity is an integer of hundredths. Member lookup is "
+          "deliberately not done: their reply carries a balance per benefit "
+          "and this product has one global limit to put it in, so the shape is "
+          "settled before it is written. The one-hour supporting document "
+          "window is not built, and a claim that misses it is reversed by "
+          "them automatically.",
 ))
 
 register(Integration(
@@ -159,11 +169,15 @@ register(Integration(
 register(Integration(
     key="biometric.health263", name="Health 263 fingerprint reader", category="device",
     state="blocked", module="device-agent/biometric.py:Health263Reader",
-    blocked_on=("The make and model of the reader they issue, and its capture SDK",
-                "The template format identifier the switch expects",
-                "Whether enrolment is driven from the till or from their portal"),
+    blocked_on=("The make and model of the reader they issue, and its capture SDK",),
     unblocks="Member verification at the counter for funders that require it.",
-    notes="The reader is Health 263's property, supplied free on connection.",
+    notes="The reader is Health 263's property, supplied free on connection. "
+          "Two of the three things this was waiting on arrived with their "
+          "specification v1.4: the template formats are ISO_19794_2 minutiae, "
+          "ANSI378 or SG400 for a finger, and enrolment is driven from the "
+          "till, since they publish an enrolment endpoint and require six "
+          "prints to use it. What is still missing is only the hardware, which "
+          "no document can supply.",
 ))
 
 register(Integration(
