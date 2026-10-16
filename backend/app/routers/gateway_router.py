@@ -104,9 +104,25 @@ def submit_claim(body: schemas.ClaimRequest, db: Session = Depends(get_db)):
         if not body.claim_lines:
             raise gateway.GatewayError("VALIDATION_FAILED", "A claim needs at least one line.")
 
+        # A MEDICINE IS NOT PRICED OUT OF THE TARIFF BOOK.
+        #
+        # The tariff book is the negotiated price list for SERVICES: a
+        # consultation, a dressing, a dispensing fee. A dispensed medicine is
+        # adjudicated on its NAPPI code against the funder's own formulary and
+        # is not in that book at all, so checking it here rejected every
+        # dispensing line with "not in the AHFoZ tariff book", which is true and
+        # entirely beside the point.
+        #
+        # Nothing has to declare which kind a line is: a line carrying a NAPPI
+        # code is a medicine. What a medicine is still checked for is that its
+        # own arithmetic adds up, which is the part of `validate_tariff` that
+        # was never about tariffs.
         year = gateway.current_financial_year()
         for line in body.claim_lines:
-            gateway.validate_tariff(db, line, year, currency)
+            if (line.nappi_code or "").strip():
+                gateway.validate_line_arithmetic(line)
+            else:
+                gateway.validate_tariff(db, line, year, currency)
 
         declared = round(sum(line.total_price for line in body.claim_lines), 2)
         if abs(declared - body.totals.gross_amount) > 0.01:

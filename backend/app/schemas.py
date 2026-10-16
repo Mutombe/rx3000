@@ -2176,6 +2176,20 @@ class PatientDetails(BaseModel):
     dependent_code: str = "00"
     first_name: str = ""
     last_name: str = ""
+    # WHO THE PATIENT IS, WHICH A REAL SWITCH ASKS FOR AND A SIMULATOR DOES NOT.
+    #
+    # NH263's Record 15 makes the first name, the gender and the date of birth
+    # compulsory on every claim, and their adjudication matches on them: a
+    # dependant code alone does not identify which of four children on a policy
+    # was dispensed to. Optional here because the simulator never needed them
+    # and existing callers must keep working; the adapter that needs them
+    # refuses by name rather than sending a blank.
+    date_of_birth: Optional[date] = None
+    gender: str = ""                     # M | F | U
+    id_number: str = ""
+    id_type: str = ""                    # ID | PS | UN
+    title: str = ""
+    initials: str = ""
 
 
 class ClinicalData(BaseModel):
@@ -2192,6 +2206,23 @@ class ClaimLine(BaseModel):
     quantity: float = 1
     unit_price: float
     total_price: float
+    # A DISPENSED MEDICINE IS NOT A TARIFF, AND A SWITCH TREATS THEM DIFFERENTLY.
+    #
+    # A funder adjudicates a medicine on its NAPPI code and a service on its
+    # tariff code. They are different code books, they are validated against
+    # different things, and NH263 carries them in different records: a tariff is
+    # a service, a medicine is a consumable hanging underneath one.
+    #
+    # So a line carrying a NAPPI is a dispensed medicine, and a line carrying
+    # only a tariff code is a service. Nothing has to say which it is.
+    nappi_code: str = ""
+    # Compulsory on a consumable, and the funder uses it to decide whether this
+    # supply is early. Zero means it was not stated, not that it is nought days.
+    supply_days: int = 0
+    # The diagnosis this particular line is for, where it differs from the one
+    # on the claim. A patient on four medicines is often on them for more than
+    # one reason, and a funder pays per line against the line's own code.
+    icd10_code: str = ""
 
 
 class ClaimTotals(BaseModel):
@@ -2207,6 +2238,19 @@ class ClaimRequest(BaseModel):
     claim_lines: list[ClaimLine]
     totals: ClaimTotals
     biometric: Optional[BiometricCapture] = None
+    # The pharmacy's own number for this claim, which is the script number.
+    #
+    # A reversal has to name the claim it reverses, and it names it by this.
+    # Where it is left out the gateway's transaction reference is sent instead,
+    # which works but ties the funder's record to ours rather than to the script
+    # a pharmacist can find on a shelf.
+    claim_number: str = ""
+    # Why this claim carries no fingerprint.
+    #
+    # Blank means it does, or that the funder's linking rule covers it. A reason
+    # here is a deliberate bypass, which NH263 allows per provider and logs, so
+    # it is never the default and never inferred: somebody says it.
+    bypass_reason: str = ""
 
 
 class AdjudicationSummary(BaseModel):

@@ -1,0 +1,619 @@
+"""Turning one of our claims into one of theirs, and their answer back again.
+
+The gateway's own payload is flat: a patient, a diagnosis, and a list of lines.
+NH263's is a tree of nineteen numbered record types, and a pharmacy claim is a
+particular shape of that tree. This module is the translation, and nothing else
+in the gateway needs to know their shape exists.
+
+THE THING TO GET RIGHT BEFORE ANYTHING ELSE: EVERY NUMBER IS AN INTEGER
+
+Money is sent in cents and quantities are sent multiplied by a hundred. Their
+section 2.1 types money as "2 implied decimal places"; the clincher is in their
+own samples, where a single consultation is `chargeableQuantity: 100` and a $20
+fee is `grossAmount: 2000`.
+
+This is the most expensive mistake available here, and it fails silently in the
+worse direction: sending 24.00 where 2400 is meant claims twenty-four cents for
+a twenty-four dollar item, the funder pays twenty-four cents, and the shortfall
+turns up weeks later as an unexplained write-off. Sending 240000 for 2400 would
+at least be refused. So every amount and every quantity goes through `cents()`,
+and the records in section 5.20 are typed "Decimal" in their own dictionary
+while being integers in their own examples — a contradiction worth one question
+to them, resolved here in favour of the examples.
+
+A PHARMACY CLAIM IS ONE SERVICE WITH MEDICINES UNDERNEATH IT
+
+Not a list of lines. A dispensing is a single service of type S, "script fill",
+whose own money is zero, carrying one consumable per medicine, each with its
+own quantity, days' supply, dispensed date, diagnosis and money. A line with a
+tariff code and no NAPPI is a service in its own right, type T, which is how a
+dispensing fee or a consultation travels. One claim can hold both.
+
+THREE WAYS A CLAIM PROVES WHO IT WAS FOR
+
+Their section 6.3, and a vendor is required to support all three:
+
+  biometric   a print on this claim, type FPI
+  bypass      type BR carrying the literal WRKFW, allowed per provider, logged
+  link        no biometric object at all, which the funder resolves against a
+              verification in the last 12, 24 or 36 hours, or against the
+              beneficiary being a child or having no readable prints
+
+Which one is used is decided by what the caller supplied and never guessed:
+a print makes it the first, a stated reason makes it the second, and neither
+makes it the third.
+"""
+from __future__ import annotations
+
+from datetime import date, datetime
+
+#: Record 01 field 1. Their dictionary says 2.1; every sample they supply sends
+#: 2.2, including the pharmacy one. The samples are what has been run.
+WIRE_VERSION = "2.2"
+
+#: Record 01 field 2.
+CLAIM = "CL"
+REVERSAL = "RV"
+
+#: Their section 5.21. What the funder decided, and what it means for the money.
+#:
+#: The distinction that matters to a pharmacy is between a claim that will not
+#: be paid and one that has not been paid yet. D is pended: a human at the
+#: funder has to look at it, the amount is zero today and may not be tomorrow,
+#: and treating it as a rejection writes off money that is still coming.
+RESPONSE = {
+    "A": ("APPROVED", "Accepted in full"),
+    "P": ("PARTIAL", "Accepted in part"),
+    "D": ("PENDED", "Held for a person at the funder to look at"),
+    "S": ("SETTLED", "Settled in a payment run"),
+    "R": ("REJECTED", "Rejected"),
+    "Z": ("REVERSED", "Reversed off the funder's system"),
+    "Y": ("REVERSAL_FAILED", "The funder could not reverse it"),
+}
+
+#: Record 09 field 9. A dispensary line.
+DISPENSARY = "D"
+#: Record 06 field 6 and Record 09: units rather than days or kilometres.
+UNITS = "U"
+#: Their default, and a pharmacy's: the funder pays the pharmacy.
+PROVIDER = "P"
+
+
+class Short(ValueError):
+    """A claim that cannot be sent because something compulsory is absent.
+
+    Carries the field in the words a dispenser would use, not the words NH263
+    uses, because the person who has to supply it is looking at a patient
+    record and not at a specification.
+    """
+
+
+def cents(amount) -> int:
+    """Money or a quantity, as the integer they expect. See the note above."""
+    return int(round(float(amount or 0) * 100))
+
+
+def stamp(when) -> str:
+    """Their Timestamp: yyyymmddhhmmss."""
+    if isinstance(when, str):
+        return when
+    if isinstance(when, datetime):
+        return when.strftime("%Y%m%d%H%M%S")
+    if isinstance(when, date):
+        return when.strftime("%Y%m%d") + "000000"
+    return datetime.now().strftime("%Y%m%d%H%M%S")
+
+
+def day(when) -> str:
+    """Their Date: yyyymmdd."""
+    if isinstance(when, str):
+        # An ISO date from JSON. Their own member lookup replies in this form
+        # while their dictionary asks for the other, so both are accepted and
+        # only one is ever sent.
+        return when.replace("-", "")[:8]
+    if isinstance(when, (datetime, date)):
+        return when.strftime("%Y%m%d")
+    return ""
+
+
+def gender(value: str) -> str:
+    """Record 15 field 5: M, F or U, and U is a real answer rather than a gap."""
+    first = (value or "").strip().upper()[:1]
+    return first if first in ("M", "F") else "U"
+
+
+def _diagnosis(code: str) -> list:
+    code = (code or "").strip().upper()
+    return [{"stage": "P", "codeSet": "ICD", "code": code}] if code else []
+
+
+# ---------------------------------------------------------------------------
+# Our claim into theirs
+# ---------------------------------------------------------------------------
+
+def build(payload: dict, funder, *, transaction_number: str,
+          system_identifier: str, software_identifier: str,
+          test_indicator: str, destination_code: str = "",
+          kind: str = CLAIM, reverses: str = "") -> dict:
+    """The whole request body, ready to be posted to /api/claim/process."""
+    header = payload.get("transaction_header") or {}
+    provider = payload.get("provider_details") or {}
+    patient = payload.get("patient_details") or {}
+    clinical = payload.get("clinical_data") or {}
+    totals = payload.get("totals") or {}
+    lines = payload.get("claim_lines") or []
+    currency = (totals.get("currency") or funder.currency_code or "USD").upper()
+
+    practice = str(provider.get("ahfoz_number") or "").strip()
+    if not practice:
+        raise Short("the pharmacy's practice number, which every claim is "
+                    "filed under")
+    if not patient.get("first_name"):
+        raise Short("the patient's first name")
+    if not patient.get("date_of_birth"):
+        raise Short("the patient's date of birth, which the funder matches the "
+                    "beneficiary on")
+    if not lines:
+        raise Short("at least one line to claim for")
+
+    fund = (funder.switch_fund_code or "").strip()
+    if not fund:
+        raise Short(f"the fund code NH263 knows {funder.name} by, which is not "
+                    f"recorded against this funder")
+
+    services, consumables = _services(lines, clinical, currency)
+    when = stamp(header.get("timestamp"))
+
+    request = {
+        "transaction": {
+            "versionNumber": WIRE_VERSION,
+            "type": kind,
+            "number": transaction_number,
+            # Their field 4 is "a predefined code provided by NH263". Where
+            # they have not issued one, their own pharmacy sample puts the fund
+            # code here, so that is the fallback rather than a blank.
+            "destinationCode": destination_code or fund,
+            "softwareIdentifier": software_identifier,
+            "originalSoftwareIdentifier": None,
+            "dateTime": when,
+            # Field 8, and only on an amendment or a reversal: the claim being
+            # undone. Sending it on an ordinary claim would link it to nothing.
+            "transactionLink": reverses or None,
+            "testClaimIndicator": test_indicator,
+            "countryISOCode": "ZW",
+            "timeZone": "Africa/Harare",
+        },
+        "provider": {
+            "role": "SP",
+            "practiceNumber": practice,
+            "practiceName": provider.get("facility_name") or "",
+            "contact": None,
+            "country": None,
+        },
+        "member": {
+            "medicalSchemeNumber": str(patient.get("policy_number") or "").strip(),
+            # Their Record 03 field 2 is compulsory and we do not ask a caller
+            # for it: the funder row already knows what the scheme is called,
+            # and asking twice is how the two come to disagree.
+            "medicalSchemeName": funder.name,
+            "medicalSchemePlan": None,
+            "medicalSchemeOption": None,
+            "personal": None,
+        },
+        "patient": {
+            "dependantCode": str(patient.get("dependent_code") or "00").strip(),
+            "newBornIndicator": "N",
+            "personal": {
+                "title": patient.get("title") or None,
+                "surname": patient.get("last_name") or None,
+                "firstName": patient.get("first_name"),
+                "initials": (patient.get("initials")
+                             or (patient.get("first_name") or " ")[:1].upper()),
+                "gender": gender(patient.get("gender")),
+                "idNumber": patient.get("id_number") or None,
+                "idType": patient.get("id_type") or None,
+                "dateOfBirth": day(patient.get("date_of_birth")),
+            },
+        },
+        "claimHeader": {
+            "claimNumber": (payload.get("claim_number") or transaction_number),
+            "claimDateTime": when,
+            "totalServices": len(services),
+            # Their Record 05 field 4 says consumables excluding the
+            # ingredients of a mixture, which is why this counts what was sent
+            # rather than what was dispensed.
+            "totalConsumables": consumables,
+            "whomToPay": PROVIDER,
+            "inHospitalIndicator": "N",
+            "mvaIndicator": None,
+            "iodIndicator": None,
+            "accidentIndicator": None,
+            "emergencyIndicator": None,
+            "dateOfAccident": None,
+            "wcaNo": None,
+            "batchNumber": None,
+            "batchDateTime": None,
+            "authorisation": _authorisation(clinical),
+            "admission": None,
+            "discharge": None,
+            "message": [],
+            "totalValues": _money(totals.get("gross_amount"), currency),
+        },
+        "service": services,
+    }
+
+    biometric = _biometric(payload)
+    if biometric is not None:
+        request["patient"]["biometricData"] = biometric
+
+    return {"request": request}
+
+
+def _authorisation(clinical: dict) -> list:
+    """Record 16. A referral number is the authorisation a pharmacy holds."""
+    number = (clinical.get("referral_number") or "").strip()
+    if not number:
+        return []
+    return [{"preAuthorisationNumber": None, "authorisationNumber": number,
+             "authorisationDate": None}]
+
+
+def _biometric(payload: dict) -> dict | None:
+    """Which of their three claim modes this claim is, per section 6.3.
+
+    Returns None for the linking rule, which is expressed by sending no
+    biometric object at all rather than by sending an empty one.
+    """
+    reason = (payload.get("bypass_reason") or "").strip()
+    block = payload.get("biometric") or {}
+    template = (block.get("template") or "").strip() if isinstance(block, dict) else ""
+
+    if template:
+        return {
+            # Their pharmacy and GP samples both send FPI for a fingerprint on
+            # a claim, which is not one of the five codes their biometric API
+            # lists (FIP, FIM, FIF, IIF, MOB). The claim API and the biometric
+            # API are not using the same vocabulary; this follows the claim
+            # samples, because this is a claim.
+            "type": "FPI",
+            "data": template,
+            "overrideIndicator": "N",
+            "overrideReason": "",
+        }
+    if reason:
+        # WRKFW is a literal, not an abbreviation to fill in: it is the token
+        # their switch recognises as "retrospective billing, allowed for this
+        # provider". The pharmacy's own reason travels beside it so the bypass
+        # can be accounted for at this end too.
+        return {"type": "BR", "data": "WRKFW",
+                "overrideIndicator": "Y", "overrideReason": reason[:40]}
+    return None
+
+
+def _money(gross, currency: str, *, nett=None, patient_pays=0) -> dict:
+    """Record 19. Every field present, because a missing one reads as zero."""
+    return {
+        "grossAmount": cents(gross),
+        "nettAmount": cents(nett) if nett is not None else None,
+        "receiptAmount": None,
+        "levyAmount": None,
+        "discountAmount": None,
+        "genericSurchargeAmount": None,
+        "patientPayAmount": cents(patient_pays),
+        "overChargeAmount": None,
+        "containerFeeAmount": None,
+        "dispensingFeeAmount": None,
+        "professionalFeeAmount": None,
+        "varianceAmount": None,
+        "currency": currency,
+    }
+
+
+def _services(lines: list, clinical: dict, currency: str) -> tuple[list, int]:
+    """Our flat lines as their tree: medicines under one script fill, tariffs beside it."""
+    fallback = clinical.get("primary_icd10") or ""
+    medicines = [ln for ln in lines if (ln.get("nappi_code") or "").strip()]
+    tariffs = [ln for ln in lines if not (ln.get("nappi_code") or "").strip()]
+
+    services: list = []
+    number = 0
+
+    if medicines:
+        number += 1
+        consumables = []
+        for position, line in enumerate(medicines, start=1):
+            consumables.append(_consumable(line, position, fallback, currency))
+        gross = sum(float(ln.get("total_price") or 0) for ln in medicines)
+        services.append({
+            "type": "S",                     # script fill
+            "number": number,
+            "codeSet": "OTHER",
+            "code": None,
+            "codeDescription": None,
+            "chargeableUnit": UNITS,
+            "chargeableQuantity": cents(1),
+            "sectionType": None,
+            # Their dictionary marks these compulsory and their own pharmacy
+            # sample sends null for both. A real date cannot be wrong
+            # information where a null is documented as not allowed, so the
+            # date is sent. If their switch refuses it this is the one line to
+            # change, and it is worth asking them which they meant.
+            "serviceStartDateTime": stamp(_first_date(medicines)),
+            "serviceEndDateTime": stamp(_first_date(medicines)),
+            "externalReferenceNumber": None,
+            "benefitCode": None,
+            "benefitDescription": None,
+            "numberOfConsumables": len(consumables),
+            "identifier": None,
+            "numberOfLaboratoryRecords": 0,
+            "numberOfToothRecords": 0,
+            "numberOfDentalLaboratoryRecords": 0,
+            "numberOfOptometryRecords": 0,
+            "whomToPay": PROVIDER,
+            "updateIndicator": None,
+            "authorisation": [],
+            "procedure": [],
+            "provider": [],
+            "diagnosis": _diagnosis(fallback),
+            # The script fill itself holds no money: it is all on the medicines
+            # underneath, which is how their own sample carries it and how the
+            # funder adjudicates line by line.
+            "subTotalValues": _money(0, currency, nett=0),
+            "consumable": consumables,
+            "laboratory": [],
+            "toothDetail": [],
+            "dentalLaboratory": [],
+            "optometry": [],
+            "message": [],
+            "totalValues": _money(gross, currency, nett=gross),
+        })
+
+    for line in tariffs:
+        number += 1
+        amount = float(line.get("total_price") or 0)
+        services.append({
+            "type": "T",                     # a tariff in its own right
+            "number": number,
+            "codeSet": "OTHER",
+            "code": str(line.get("tariff_code") or "").strip(),
+            "codeDescription": line.get("description") or None,
+            "chargeableUnit": UNITS,
+            "chargeableQuantity": cents(line.get("quantity") or 1),
+            "sectionType": None,
+            "serviceStartDateTime": stamp(line.get("service_date")),
+            "serviceEndDateTime": stamp(line.get("service_date")),
+            "externalReferenceNumber": None,
+            "benefitCode": None,
+            "benefitDescription": None,
+            "numberOfConsumables": 0,
+            # Their field 15, "could be used for internal mapping at provider",
+            # and that is exactly what it is used for: the line number comes
+            # back on the response and is how a funder's answer is put against
+            # the right line of ours.
+            "identifier": line.get("line_number"),
+            "numberOfLaboratoryRecords": 0,
+            "numberOfToothRecords": 0,
+            "numberOfDentalLaboratoryRecords": 0,
+            "numberOfOptometryRecords": 0,
+            "whomToPay": PROVIDER,
+            "updateIndicator": None,
+            "authorisation": [],
+            "procedure": [],
+            "provider": [],
+            "diagnosis": _diagnosis(line.get("icd10_code") or fallback),
+            "subTotalValues": _money(amount, currency, nett=amount),
+            "consumable": [],
+            "laboratory": [],
+            "toothDetail": [],
+            "dentalLaboratory": [],
+            "optometry": [],
+            "message": [],
+            "totalValues": _money(amount, currency, nett=amount),
+        })
+
+    return services, sum(s["numberOfConsumables"] for s in services)
+
+
+def _consumable(line: dict, position: int, fallback_icd: str, currency: str) -> dict:
+    """Record 09. One dispensed medicine."""
+    code = (line.get("nappi_code") or "").strip()
+    amount = float(line.get("total_price") or 0)
+    return {
+        "type": "L",                         # a line, not a mixture ingredient
+        "number": position,
+        "codeSet": "N",                      # NAPPI
+        "code": code,
+        "description": line.get("description") or "",
+        "ingredientNumber": None,
+        "quantity": cents(line.get("quantity") or 0),
+        # Their field 8 is compulsory. Zero here means nobody said, and saying
+        # nothing is better than inventing thirty days: a funder reads this to
+        # decide whether a repeat is early, and a wrong number is the kind of
+        # refusal that takes a fortnight to understand.
+        "daysSupply": int(line.get("supply_days") or 0),
+        "sectionType": DISPENSARY,
+        "benefitCode": None,
+        "benefitDescription": None,
+        "dispensedDate": day(line.get("service_date")),
+        "whomToPay": PROVIDER,
+        "identifier": line.get("line_number"),
+        "updateIndicator": None,
+        "authorisation": None,
+        "diagnosis": _diagnosis(line.get("icd10_code") or fallback_icd),
+        "message": None,
+        "totalValues": _money(amount, currency, nett=amount),
+    }
+
+
+def _first_date(lines: list):
+    for line in lines:
+        if line.get("service_date"):
+            return line["service_date"]
+    return datetime.now()
+
+
+# ---------------------------------------------------------------------------
+# Their answer into ours
+# ---------------------------------------------------------------------------
+
+def read(reply: dict, payload: dict) -> dict:
+    """What the funder decided, in the gateway's own vocabulary.
+
+    Returns the pieces `SwitchResult` is made of. Building the dataclass is left
+    to the adapter so this module does not import the gateway that imports it.
+    """
+    body = _unwrap(reply)
+    response = body.get("response") or {}
+    head = response.get("claimHeaderResponse") or {}
+    code = str(head.get("responseCode") or "").strip().upper()
+    known = code in RESPONSE
+    status, meaning = RESPONSE.get(
+        code, ("REJECTED", f"Nexus answered with response code "
+                           f"{code or 'nothing at all'}, which this software does "
+                           f"not recognise. Treated as a rejection, and worth "
+                           f"asking NH263 about."))
+
+    totals = head.get("totalValues") or {}
+    # Nett is what the funder will pay. On a pended claim it is nought and that
+    # is not a rejection: see the note on RESPONSE above.
+    approved = _amount(totals.get("nettAmount"))
+
+    messages = _messages(head.get("message")) + _messages(response.get("message"))
+    said = "; ".join(m for m in messages if m)
+    # AN UNRECOGNISED CODE IS SAID OUT LOUD, even where the funder sent words of
+    # its own. Their words describe the claim; the unknown code describes their
+    # platform having moved, and that is the part somebody here has to act on.
+    # Letting the funder's sentence stand alone hides it completely.
+    if not known:
+        said = f"{meaning} It also said: {said}" if said else meaning
+
+    transaction = response.get("transactionResponse") or {}
+    lines = _lines(response, payload)
+
+    return {
+        "reference": str(transaction.get("number") or "").strip(),
+        # Their referenceNumber is per consumable rather than per claim, so the
+        # claim's own funder reference is the authorisation number where there
+        # is one and the first line's reference where there is not. A pharmacy
+        # chasing a payment quotes whichever the funder's own letter quotes.
+        "funder_reference": (str(head.get("authorisationNumber") or "").strip()
+                             or _first_reference(lines)),
+        "status": status,
+        "approved": approved,
+        "lines": lines,
+        "message": said or meaning,
+        "rejection_reason": (said or meaning) if status in (
+            "REJECTED", "REVERSAL_FAILED") else None,
+        "response_code": code,
+    }
+
+
+def _unwrap(reply: dict) -> dict:
+    """Find the claim inside however many envelopes it arrived in.
+
+    Their replies come wrapped three different ways across their own examples:
+    bare, inside `data`, and inside `body.data`. All three are unwrapped,
+    because a pharmacy should not see "no response code" because a gateway in
+    front of theirs added a layer.
+    """
+    if not isinstance(reply, dict):
+        return {}
+    seen = reply
+    for _ in range(4):
+        if "response" in seen:
+            return seen
+        for key in ("body", "data"):
+            inner = seen.get(key)
+            if isinstance(inner, dict):
+                seen = inner
+                break
+        else:
+            return seen
+    return seen
+
+
+def _amount(value) -> float:
+    """One of their integers back into money."""
+    if value in (None, ""):
+        return 0.0
+    try:
+        return round(float(value) / 100.0, 2)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _messages(block) -> list:
+    if isinstance(block, list):
+        return [str(m.get("description") or "").strip() if isinstance(m, dict)
+                else str(m).strip() for m in block]
+    if isinstance(block, str):
+        return [block.strip()]
+    return []
+
+
+def _lines(response: dict, payload: dict) -> list:
+    """Their nested answer, flattened back onto the lines we sent.
+
+    Matched on `identifier`, which is the line number we put in the request, and
+    falling back to position where a funder did not echo it. Without that the
+    money comes back correct in total and attached to the wrong medicines, which
+    is worse than not attaching it at all.
+    """
+    sent = {int(ln["line_number"]): ln for ln in (payload.get("claim_lines") or [])
+            if str(ln.get("line_number") or "").strip().isdigit()
+            or isinstance(ln.get("line_number"), int)}
+    out: list = []
+    position = 0
+
+    for service in response.get("serviceResponse") or []:
+        consumables = service.get("consumableResponse") or []
+        if consumables:
+            for entry in consumables:
+                position += 1
+                out.append(_line(entry, sent, position))
+        else:
+            position += 1
+            out.append(_line(service, sent, position))
+    return out
+
+
+def _line(entry: dict, sent: dict, position: int) -> dict:
+    totals = entry.get("totalValues") or {}
+    approved = _amount(totals.get("nettAmount"))
+    claimed = _amount(totals.get("grossAmount"))
+    said = "; ".join(m for m in _messages(entry.get("message")) if m)
+
+    identifier = entry.get("identifier")
+    try:
+        number = int(identifier)
+    except (TypeError, ValueError):
+        number = position
+    if number not in sent and position in sent:
+        number = position
+
+    if approved <= 0 and claimed > 0:
+        status = "REJECTED"
+    elif approved < claimed:
+        status = "PART_PAID"
+    else:
+        status = "PAID"
+
+    return {
+        "line_number": number,
+        "status": status,
+        "approved_amount": approved,
+        "msg": said,
+        # Kept because the funder's own reference for a line is what a query
+        # about that line is answered with, and it is per line rather than per
+        # claim. Nothing else in the gateway carries it yet.
+        "funder_reference": str(entry.get("referenceNumber") or "").strip(),
+        "authorisation_number": str(entry.get("authorisationNumber") or "").strip(),
+        "patient_pays": _amount(totals.get("patientPayAmount")),
+    }
+
+
+def _first_reference(lines: list) -> str:
+    for line in lines:
+        if line.get("funder_reference"):
+            return line["funder_reference"]
+    return ""

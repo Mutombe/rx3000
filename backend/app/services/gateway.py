@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 
 from .. import icd10, integrations
 from ..models import DiagnosisCode, Funder, GatewayTransaction, Tariff
+from . import nexus, nexus_claim
 
 #: How long to hold a claim connection open before giving up on it.
 #:
@@ -169,7 +170,18 @@ def validate_tariff(db: Session, line, financial_year: int, currency: str) -> Ta
             line.line_number,
         )
 
-    # units ok: an order line's own price against its own quantity.
+    validate_line_arithmetic(line)
+    return tariff
+
+
+def validate_line_arithmetic(line) -> None:
+    """A line's own price against its own quantity.
+
+    Separated out because it is the one check that applies to a dispensed
+    medicine as much as to a tariff: a line whose total does not match its
+    quantity times its price is a line somebody will have to explain, whichever
+    code book priced it.
+    """
     expected = round(line.unit_price * line.quantity, 2)
     if abs(expected - line.total_price) > 0.01:
         raise GatewayError(
@@ -178,7 +190,6 @@ def validate_tariff(db: Session, line, financial_year: int, currency: str) -> Ta
             f"{line.quantity} × {line.unit_price:.2f} is {expected:.2f}.",
             line.line_number,
         )
-    return tariff
 
 
 # A fingerprint below this is a sensor problem, not an identity problem. Sending
@@ -480,24 +491,150 @@ class SimulatorSwitch(SwitchAdapter):
 
 
 class Health263Switch(SwitchAdapter):
-    """Health 263 — REST/JSON.
+    """Health 263, trading as NH263 Nexus. REST and JSON.
 
-    NOT IMPLEMENTED. Their integration specification defines the endpoint URLs,
-    the request envelope, the authentication scheme and the response codes.
-    Those are the only unknowns; map them here and nothing else in the gateway
-    changes.
+    Written from their consolidated Provider Integration API Specification
+    v1.4, 18 August 2026, and the JWT guide that ships with it.
+
+    NEVER RUN AGAINST THEM. Every line here is from a document, and that is a
+    different thing from working: `integrations.py` calls this state `unproven`
+    for exactly this case, and the first real claim should be somebody's
+    decision rather than a surprise. The shape of their payload is in
+    `nexus_claim`, the token and the headers are in `nexus`, and what is left in
+    this class is only the gateway's side of the contract.
     """
 
     switch_id = "HEALTH_263"
 
+    #: Their section 8.1.
+    CLAIM_PATH = "/api/claim/process"
+
     def eligibility(self, payload: dict, funder: Funder) -> dict:
-        raise GatewayError("SWITCH_UNAVAILABLE",
-                           "The Health 263 adapter is not implemented, supply their "
-                           "REST specification and this adapter is the only change.")
+        # A MEMBER LOOKUP IS NOT THE SAME QUESTION AS "HOW MUCH IS LEFT".
+        #
+        # Their /api/member/lookup is written and works; what is unresolved is
+        # this method's own answer. `BenefitDetails` promises one global limit
+        # and a balance against it, and Nexus publishes neither: it returns a
+        # balance per benefit, several per member, with no ceiling anywhere.
+        #
+        # Mapping that onto one number means either summing balances that are
+        # not summable or inventing a limit, and a benefit screen that invents a
+        # limit is worse than one that says it does not know. So the shape is
+        # settled first, on purpose, and nothing is guessed in the meantime.
+        raise GatewayError(
+            "SWITCH_UNAVAILABLE",
+            "Checking a Nexus member's benefits is not implemented yet. Their "
+            "member lookup returns a balance for each benefit rather than one "
+            "limit for the membership, and this product has nowhere to put that "
+            "yet. Claims to Nexus do not depend on it.")
 
     def claim(self, payload: dict, funder: Funder) -> SwitchResult:
-        raise GatewayError("SWITCH_UNAVAILABLE",
-                           "The Health 263 adapter is not implemented.")
+        return self._send(payload, funder, kind=nexus_claim.CLAIM)
+
+    def reverse(self, payload: dict, funder: Funder, *, claim_number: str) -> SwitchResult:
+        """Take back a claim the funder has already accepted.
+
+        Their section 6.5: the same endpoint, the transaction type set to RV,
+        and the original claim number named. A reversal is how a cancelled
+        dispensing stops being owed, and without it the pharmacy is paid for
+        medicine it has back on the shelf.
+        """
+        if not claim_number:
+            raise GatewayError(
+                "VALIDATION_FAILED",
+                "A reversal has to name the claim it reverses, and none was given.")
+        return self._send(payload, funder, kind=nexus_claim.REVERSAL,
+                          reverses=claim_number)
+
+    def _send(self, payload: dict, funder: Funder, *, kind: str,
+              reverses: str = "") -> SwitchResult:
+        creds = nexus.Credentials()
+        try:
+            creds.require()
+        except nexus.NexusError as exc:
+            # The gateway's callers are promised GatewayError and nothing else.
+            # A NexusError escaping here is a 500 at a counter instead of a
+            # sentence naming the credential nobody has been given.
+            raise GatewayError(exc.code, exc.detail) from None
+
+        header = payload.get("transaction_header") or {}
+        number = str(header.get("transaction_id") or "").strip() or new_transaction_id()
+
+        try:
+            body = nexus_claim.build(
+                payload, funder,
+                transaction_number=number,
+                system_identifier=creds.nexus_system_identifier,
+                software_identifier=creds.software_identifier,
+                test_indicator=nexus.test_indicator(),
+                destination_code=creds.destination_code,
+                kind=kind, reverses=reverses,
+            )
+        except nexus_claim.Short as exc:
+            # Something compulsory is absent. Named in the words of the record
+            # it is missing from rather than the words of their specification,
+            # because the person who has to supply it is looking at a patient.
+            raise GatewayError(
+                "VALIDATION_FAILED",
+                f"Nexus will not take this claim without {exc}.") from None
+
+        # Their authKey is a per-call key for the integrated system, carried in
+        # the body rather than a header. Added after the payload is built so it
+        # is never part of what `nexus_claim` can be tested against, and so a
+        # test fixture cannot accidentally contain a real one.
+        body["request"]["authToken"] = creds.nexus_auth_key
+
+        try:
+            reply = nexus.call(self.CLAIM_PATH, body,
+                               timeout=SWITCH_TIMEOUT_SECONDS)
+        except nexus.NexusError as exc:
+            raise GatewayError(exc.code, exc.detail) from None
+
+        answer = nexus_claim.read(reply, payload)
+        self._refuse_known_rejections(answer)
+
+        return SwitchResult(
+            reference=answer["reference"] or number,
+            funder_reference=answer["funder_reference"],
+            # The gateway publishes three statuses and Nexus has seven. Pended,
+            # settled and reversed are real outcomes that are not any of the
+            # three, so they are carried through rather than flattened: a
+            # pended claim called REJECTED is money written off that is still
+            # coming. Callers that only know three see the status and the
+            # message together, which is what the screens read.
+            status=answer["status"],
+            approved=answer["approved"],
+            lines=answer["lines"],
+            message=answer["message"],
+            rejection_reason=answer["rejection_reason"],
+        )
+
+    @staticmethod
+    def _refuse_known_rejections(answer: dict) -> None:
+        """Turn the rejections that have their own gateway code into that code.
+
+        ONLY THE ONES THAT CAN BE RECOGNISED. NH263's specification lists the
+        seven claim response codes and does not publish the message codes that
+        come with them: the examples show NX0950, NX1222, NX4001, 130, 151 and
+        a bare 6 with no key anywhere. So this reads their words, which is
+        fragile, and is deliberately narrow for that reason. Everything it does
+        not recognise stays a rejection carrying the funder's own sentence,
+        which is the honest outcome.
+
+        Their message code list is the one thing still worth asking them for.
+        """
+        if answer["status"] not in ("REJECTED",):
+            return
+        said = (answer.get("message") or "").lower()
+        if "arrear" in said or "suspend" in said or "lapsed" in said:
+            raise GatewayError("MEMBER_SUSPENDED", answer["message"])
+        if "biometric" in said and ("not match" in said or "mismatch" in said
+                                    or "failed" in said):
+            raise GatewayError("BIOMETRIC_FAILED", answer["message"])
+        if "biometric" in said and "requir" in said:
+            raise GatewayError("BIOMETRIC_REQUIRED", answer["message"])
+        if "authoris" in said and "requir" in said:
+            raise GatewayError("AUTH_REQUIRED", answer["message"])
 
     def authorisation(self, payload: dict, funder: Funder) -> dict:
         # Health 263 does offer this - clause 1.1.4 of the HSP contract - so it
