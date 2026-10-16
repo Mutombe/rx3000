@@ -47,6 +47,14 @@ ERRORS = {
     "TARIFF_UNKNOWN":     (422, "The tariff code is not in the active AHFoZ tariff book."),
     "SWITCH_TIMEOUT":     (504, "The switch did not reply within the timeout."),
     "SWITCH_UNAVAILABLE": (502, "The switch could not be reached."),
+    # The two ways a switch refuses US rather than the claim. Separated from
+    # SWITCH_UNAVAILABLE because they are nothing the counter can act on and
+    # nothing that will clear by waiting: one is a pharmacy that has not been
+    # onboarded yet, the other is a credential somebody has to go and fix.
+    # Folded into "could not be reached" they read as a line problem, and a
+    # pharmacy spends the morning restarting a router.
+    "SWITCH_NOT_CONFIGURED":      (503, "This pharmacy has no credentials for that switch yet."),
+    "SWITCH_REJECTED_CREDENTIALS": (502, "The switch did not accept this system's sign-in."),
     "UNKNOWN_FUNDER":     (400, "No funder is registered under that identifier."),
     "CURRENCY_MISMATCH":  (422, "The claim currency does not match the funder's pool currency."),
     "VALIDATION_FAILED":  (400, "The payload failed validation."),

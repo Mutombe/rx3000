@@ -1,0 +1,481 @@
+"""Talking to NH263 Nexus: the token, the organisation header, and the call.
+
+This is the transport half of the Health 263 integration. The claim itself is
+shaped elsewhere; what lives here is everything that has to be right before a
+payload can be sent at all.
+
+WHAT THE SPECIFICATION SAYS, AND WHERE IT CONTRADICTS ITSELF
+
+NH263's consolidated specification (v1.4, 18 August 2026) and the JWT guide
+that ships with it disagree in four places. Each disagreement is a 401 that
+looks like a credential problem, so the resolution is written down here rather
+than discovered again later:
+
+* **The scope.** Four different strings across the two documents, and the
+  change log for v1.3 claims the scopes were "corrected". The one used here is
+  the one from the cURL request that NH263 supplied already working, because a
+  request somebody has run beats a table somebody has typed. Overridable with
+  NEXUS_SCOPE so a correction does not need a release.
+
+* **The host.** Section 1 prose and section 8.1 both put the token endpoint on
+  `nexus.peek…`; the section 1.1 table and the working request put it on
+  `iams.peek…`. It is `iams`, a different host from the one the APIs are on,
+  which is why there are two base addresses below instead of one.
+
+* **The form.** The JWT guide's pseudocode posts the token request as JSON.
+  OAuth2's password grant is form-urlencoded, and so is the working request.
+  Sent as a form.
+
+* **The organisation header.** The sample requests put a vendor name in
+  `x-nexus-org`; the JWT guide derives it from the `organization` claim in the
+  token, taking the code from inside parentheses where there are any, and
+  falling back to the literal `nexus_org`. The guide is followed, because it
+  needs nothing hardcoded and degrades to a documented default.
+
+TEST CLAIMS ARE THE DEFAULT
+
+There is no separate test host. The same production endpoint adjudicates a test
+claim or a real one depending on a one-character flag in the payload, which
+means a forgotten environment variable is the difference between a rehearsal
+and a filing. So this defaults to test and a deployment has to say
+NEXUS_LIVE_CLAIMS=1 to file for real. The expensive mistake is only possible in
+one direction.
+
+NOTHING HERE IS LOGGED
+
+Section 8 of their guide asks for it and it is right: an access token in a log
+file is a token anybody with the log can use until it expires. The token never
+appears in an exception message, a transaction record or a print.
+"""
+from __future__ import annotations
+
+import base64
+import json
+import os
+import re
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+import jwt
+
+#: Their identity service. A different host from the APIs, deliberately.
+TOKEN_URL = os.getenv("NEXUS_TOKEN_URL",
+                      "https://iams.peek.health263.co.zw/oauth2/token")
+#: Everything else.
+API_BASE = os.getenv("NEXUS_API_BASE",
+                     "https://nexus.peek.health263.co.zw").rstrip("/")
+
+#: From the request NH263 supplied working. See the note above.
+SCOPE = os.getenv("NEXUS_SCOPE", "openid nexus-access profile groups nexus-web")
+
+#: Clause 6.2: under ten seconds normally, up to thirty, hold for sixty.
+CALL_TIMEOUT = 60
+#: A token call is not an adjudication and should not take this long.
+TOKEN_TIMEOUT = 30
+
+#: Ask for a new token this long before the old one expires.
+#:
+#: Not at expiry. A token that is valid when the request is built and expired
+#: when the switch reads it fails as a 401, at a counter, with a patient
+#: waiting, and the retry succeeds — which is the signature of a fault nobody
+#: can reproduce. Sixty seconds of margin costs one extra token call an hour.
+EXPIRY_MARGIN = 60
+
+#: What the JWT guide falls back to when the token carries no organisation.
+DEFAULT_ORG = "nexus_org"
+
+#: "Some Pharmacy Group (SPG001)" -> "SPG001". No parentheses, use as-is.
+_ORG_CODE = re.compile(r"\(([^)]+)\)")
+
+
+class NexusError(RuntimeError):
+    """A failure to talk to Nexus, carrying a gateway error code.
+
+    The code is one of the keys in `gateway.ERRORS`, as a string rather than an
+    import: the adapter that raises `GatewayError` lives in `gateway`, and
+    `gateway` is what imports this module. Coupling by vocabulary instead of by
+    import keeps the dependency pointing one way.
+    """
+
+    def __init__(self, code: str, detail: str):
+        self.code = code
+        self.detail = detail
+        super().__init__(detail)
+
+
+# ---------------------------------------------------------------------------
+# Configuration
+# ---------------------------------------------------------------------------
+
+class Credentials:
+    """What NH263 issues, and what to say when a pharmacy has not got it yet.
+
+    Read on every use rather than captured once at import, so a deployment that
+    sets a variable and restarts the worker does not also need a release, and
+    so the tests can set them.
+    """
+
+    #: The variable, and what to call it when asking somebody to find it.
+    WANTED = (
+        ("NEXUS_CLIENT_ID", "the client id from the Nexus onboarding pack"),
+        ("NEXUS_CLIENT_SECRET", "the client secret from the same pack"),
+        ("NEXUS_USERNAME", "the provider user account NH263 issued"),
+        ("NEXUS_PASSWORD", "that account's password"),
+        ("NEXUS_SYSTEM_IDENTIFIER", "the systemIdentifier NH263 assigned to RX5000"),
+        ("NEXUS_AUTH_KEY", "the authKey that goes with that systemIdentifier"),
+    )
+
+    def __init__(self):
+        for name, _ in self.WANTED:
+            setattr(self, name.lower(), os.getenv(name, "").strip())
+        #: Record 01 field 5. Theirs to issue; falls back to the product name,
+        #: which is what it would be called anyway.
+        self.software_identifier = os.getenv("NEXUS_SOFTWARE_IDENTIFIER", "RX5000").strip()
+        #: Record 01 field 4, "predefined code provided by NH263". Where it is
+        #: unset the fund's own code is used, which is what their own pharmacy
+        #: sample does.
+        self.destination_code = os.getenv("NEXUS_DESTINATION_CODE", "").strip()
+
+    @property
+    def missing(self) -> list[str]:
+        return [name for name, _ in self.WANTED if not getattr(self, name.lower())]
+
+    @property
+    def complete(self) -> bool:
+        return not self.missing
+
+    def require(self) -> None:
+        """Refuse clearly, naming what to go and find."""
+        if self.complete:
+            return
+        wanted = dict(self.WANTED)
+        lines = "; ".join(f"{name} ({wanted[name]})" for name in self.missing)
+        raise NexusError(
+            "SWITCH_NOT_CONFIGURED",
+            "This pharmacy has not been given its Nexus credentials yet, so no "
+            f"claim can be sent. Still needed: {lines}.")
+
+
+def live_claims() -> bool:
+    """Whether claims are filed for real. Off unless a deployment says so."""
+    return os.getenv("NEXUS_LIVE_CLAIMS", "0") not in ("0", "false", "False", "")
+
+
+def test_indicator() -> str:
+    """The one character that decides whether a claim is a rehearsal."""
+    return "N" if live_claims() else "Y"
+
+
+# ---------------------------------------------------------------------------
+# The token
+# ---------------------------------------------------------------------------
+
+class _Session:
+    """One access token, shared by every pharmacy this server serves.
+
+    The credentials are the VENDOR'S, not a pharmacy's: NH263 issues one
+    provider user account to RX5000, and which pharmacy a call is about is
+    carried by the practice number in the payload. So one token serves them
+    all, and minting one per claim would be a round trip bought for nothing.
+
+    Locked because the server is threaded and the first claim of the morning is
+    not the only one: without it, six tills opening at once mint six tokens and
+    five of them are thrown away.
+    """
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._access = ""
+        self._refresh = ""
+        self._expires_at = 0.0
+        self._org = ""
+
+    def forget(self) -> None:
+        """Drop what is held. Used by the tests, and after a 401."""
+        with self._lock:
+            self._access = ""
+            self._refresh = ""
+            self._expires_at = 0.0
+            self._org = ""
+
+    def headers(self) -> dict:
+        """A bearer token and an organisation, both current."""
+        token, org = self._token()
+        return {
+            "Authorization": "Bearer " + token,
+            "x-nexus-org": org or DEFAULT_ORG,
+            "Content-Type": "application/json",
+        }
+
+    def _token(self) -> tuple[str, str]:
+        with self._lock:
+            if self._access and time.time() < self._expires_at - EXPIRY_MARGIN:
+                return self._access, self._org
+            # A refresh grant is cheaper than a password grant and is what
+            # their section 1.4 note asks for. Where it fails, fall through to
+            # the password grant rather than surfacing it: a refresh token that
+            # has itself expired is an ordinary event, not a fault.
+            if self._refresh:
+                try:
+                    self._mint({"grant_type": "refresh_token",
+                                "refresh_token": self._refresh})
+                    return self._access, self._org
+                except NexusError:
+                    self._refresh = ""
+            creds = Credentials()
+            creds.require()
+            self._mint({
+                "grant_type": "password",
+                "username": creds.nexus_username,
+                "password": creds.nexus_password,
+                "scope": SCOPE,
+            })
+            return self._access, self._org
+
+    def _mint(self, form: dict) -> None:
+        """POST the token endpoint and keep what comes back. Caller holds the lock."""
+        creds = Credentials()
+        basic = base64.b64encode(
+            f"{creds.nexus_client_id}:{creds.nexus_client_secret}".encode()).decode()
+        request = urllib.request.Request(TOKEN_URL, method="POST")
+        request.add_header("Authorization", "Basic " + basic)
+        request.add_header("Content-Type", "application/x-www-form-urlencoded")
+        body = urllib.parse.urlencode(form).encode()
+
+        try:
+            with urllib.request.urlopen(request, data=body,
+                                        timeout=TOKEN_TIMEOUT) as response:
+                grant = json.loads(response.read() or b"{}")
+        except urllib.error.HTTPError as exc:
+            raise _token_refusal(exc) from None
+        except OSError as exc:
+            raise NexusError(
+                "SWITCH_UNAVAILABLE",
+                "The Nexus identity service could not be reached, so no claim "
+                f"can be sent at the moment: {exc}.") from None
+
+        access = (grant.get("access_token") or "").strip()
+        if not access:
+            raise NexusError(
+                "SWITCH_UNAVAILABLE",
+                "Nexus answered the sign-in without an access token, so there "
+                "is nothing to send a claim with.")
+
+        payload = decode(access)
+        self._access = access
+        self._refresh = (grant.get("refresh_token") or "").strip()
+        self._org = organisation(payload)
+        # Their own expiry if the token carries one, the grant's lifetime if
+        # not, and a conservative hour if neither. `expires_in` is relative and
+        # `exp` is absolute; preferring `exp` avoids drift on a till whose clock
+        # is wrong, which in this country is most of them.
+        if payload.get("exp"):
+            self._expires_at = float(payload["exp"])
+        else:
+            self._expires_at = time.time() + float(grant.get("expires_in") or 3600)
+
+
+def _token_refusal(exc: urllib.error.HTTPError) -> NexusError:
+    """Turn an OAuth2 error into a sentence naming whose problem it is.
+
+    Their section 1.4 lists five. None of them is anything a dispenser can act
+    on, so all five say so rather than reading as something done wrong at the
+    counter.
+    """
+    raw = exc.read().decode(errors="replace")
+    try:
+        body = json.loads(raw)
+    except json.JSONDecodeError:
+        body = {}
+    oauth = (body.get("error") or "").strip()
+    described = (body.get("error_description") or "").strip()
+
+    said = {
+        "invalid_client":
+            "Nexus did not accept the client id and secret this system signs in "
+            "with. The credentials need checking with NH263; nothing is wrong at "
+            "the counter.",
+        "invalid_grant":
+            "Nexus did not accept the user account this system signs in with. It "
+            "may have been locked or the password changed. NH263 has to reset it; "
+            "nothing is wrong at the counter.",
+        "insufficient_scope":
+            "The account this system signs in with has not been granted the "
+            "permissions claiming needs. NH263 has to widen it.",
+        "unsupported_grant_type":
+            "Nexus refused the way this system asked for a token, which is a "
+            "fault in this software rather than in anything a pharmacy set.",
+        "invalid_request":
+            "Nexus rejected the sign-in request as malformed, which is a fault in "
+            "this software rather than in anything a pharmacy set.",
+    }.get(oauth)
+
+    if said:
+        return NexusError("SWITCH_REJECTED_CREDENTIALS", said)
+    return NexusError(
+        "SWITCH_REJECTED_CREDENTIALS",
+        f"Nexus refused the sign-in with HTTP {exc.code}"
+        + (f": {described}" if described else "")
+        + ". The credentials need checking with NH263.")
+
+
+#: Module-level on purpose: see the note on `_Session`.
+_session = _Session()
+
+
+def forget_token() -> None:
+    """Drop the held token. Called by the tests, and after a 401 on a call."""
+    _session.forget()
+
+
+def headers() -> dict:
+    """Everything a Nexus request needs on it, token included."""
+    return _session.headers()
+
+
+def decode(token: str) -> dict:
+    """The claims inside a JWT, without verifying who signed it.
+
+    DELIBERATELY UNVERIFIED, and safe here for one reason: this is the client,
+    and the token came back down a TLS connection to the identity service we
+    asked. Nothing is being authorised on the strength of these claims. They
+    are read for two facts of our own housekeeping, when to ask for a new token
+    and which organisation header to send, and a forged token would simply fail
+    at the switch.
+
+    Verifying would mean holding NH263's signing key and tracking its rotation,
+    for no gain. The server-side advice in their section 8 is advice to NH263.
+    """
+    try:
+        return jwt.decode(token, options={"verify_signature": False})
+    except Exception:
+        # Their guide decodes by hand and would raise on the same input. An
+        # unreadable token is not fatal: without `exp` the grant's own lifetime
+        # is used, and without `organization` the documented default is sent.
+        return {}
+
+
+def organisation(payload: dict) -> str:
+    """The `x-nexus-org` value, per their guide's steps 4 and 5."""
+    claim = payload.get("organization")
+    if isinstance(claim, (list, tuple)):
+        # Not in their guide, but an identity service that can hold one
+        # organisation can hold two, and silently sending `['A', 'B']` as a
+        # header value is worse than taking the first.
+        claim = claim[0] if claim else ""
+    claim = str(claim or "").strip()
+    if not claim:
+        return DEFAULT_ORG
+    found = _ORG_CODE.search(claim)
+    return (found.group(1).strip() if found else claim) or DEFAULT_ORG
+
+
+# ---------------------------------------------------------------------------
+# The call
+# ---------------------------------------------------------------------------
+
+def call(path: str, body: dict, *, timeout: int = CALL_TIMEOUT) -> dict:
+    """POST a payload to Nexus and return what it says.
+
+    Retried once, and only on a 401. A token can expire between being chosen
+    and being read, and the switch cannot tell us that in advance; everything
+    else is either an answer or a failure, and retrying a claim is how a
+    pharmacy ends up having claimed twice.
+    """
+    url = f"{API_BASE}{path if path.startswith('/') else '/' + path}"
+    for attempt in (1, 2):
+        request = urllib.request.Request(url, method="POST")
+        for name, value in headers().items():
+            request.add_header(name, value)
+        data = json.dumps(body).encode()
+        try:
+            with urllib.request.urlopen(request, data=data, timeout=timeout) as response:
+                return json.loads(response.read() or b"{}")
+        except urllib.error.HTTPError as exc:
+            if exc.code == 401 and attempt == 1:
+                forget_token()
+                continue
+            raise _call_refusal(exc, path) from None
+        except TimeoutError:
+            raise NexusError(
+                "SWITCH_TIMEOUT",
+                f"Nexus did not answer within {timeout} seconds. The claim may "
+                "still be with the funder, so check before sending it again."
+            ) from None
+        except OSError as exc:
+            raise NexusError(
+                "SWITCH_UNAVAILABLE",
+                f"Nexus could not be reached: {exc}.") from None
+    raise NexusError("SWITCH_UNAVAILABLE", "Nexus refused the token twice.")
+
+
+def _call_refusal(exc: urllib.error.HTTPError, path: str) -> NexusError:
+    """What to tell a counter when Nexus answers with a status rather than a claim."""
+    raw = exc.read().decode(errors="replace")
+    try:
+        body = json.loads(raw)
+    except json.JSONDecodeError:
+        body = {}
+    said = _said(body) or raw.strip()[:300]
+
+    if exc.code == 401:
+        return NexusError(
+            "SWITCH_REJECTED_CREDENTIALS",
+            "Nexus would not accept this system's sign-in for that request. The "
+            "credentials need checking with NH263.")
+    if exc.code == 403:
+        return NexusError(
+            "SWITCH_REJECTED_CREDENTIALS",
+            "Nexus accepted the sign-in but not the permission to do that. NH263 "
+            "has to widen what this account may do.")
+    if exc.code == 404:
+        return NexusError(
+            "SWITCH_UNAVAILABLE",
+            f"Nexus has no {path} to call. Either the address has moved or this "
+            "software is older than their platform.")
+    if exc.code in (408, 504):
+        return NexusError(
+            "SWITCH_TIMEOUT",
+            "Nexus timed out while the funder was deciding. The claim may still "
+            "have reached them, so check before sending it again."
+            + (f" It said: {said}" if said else ""))
+    if exc.code >= 500:
+        return NexusError(
+            "SWITCH_UNAVAILABLE",
+            "Nexus had a fault of its own and could not answer"
+            + (f": {said}" if said else "") + ".")
+    return NexusError(
+        "VALIDATION_FAILED",
+        "Nexus rejected the request as it was sent"
+        + (f": {said}" if said else f" with HTTP {exc.code}") + ".")
+
+
+def _said(body: dict) -> str:
+    """The sentence inside a Nexus reply, wherever that reply has put it.
+
+    Their envelope is `{"data": …, "messages": […]}`, their message entries are
+    `{"type", "code", "description"}`, and several of their own examples carry
+    the explanation in a bare `message` instead. All three are read, because the
+    alternative is showing a counter an HTTP status.
+    """
+    if not isinstance(body, dict):
+        return ""
+    for key in ("messages", "message"):
+        block = body.get(key)
+        if isinstance(block, list):
+            parts = [str(m.get("description") or m.get("message") or "").strip()
+                     if isinstance(m, dict) else str(m).strip()
+                     for m in block]
+            joined = "; ".join(p for p in parts if p)
+            if joined:
+                return joined
+        elif isinstance(block, str) and block.strip():
+            return block.strip()
+    for key in ("error_description", "error", "detail", "title"):
+        value = body.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return ""
