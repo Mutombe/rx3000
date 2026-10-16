@@ -313,6 +313,31 @@ class Funder(Base):
     biometric_required = Column(Boolean, default=False)
     active = Column(Boolean, default=True)
 
+    # WHAT THE SWITCH CALLS THIS FUND. THREE CODES, AND THEY ARE NOT THE SAME.
+    #
+    # A switch does not know a fund by its name or by `funder_id`, which is
+    # ours. NH263's register gives each of its sixty-eight funds three separate
+    # codes and they are used in different places:
+    #
+    #   switch_funder_code      the administrator, shared by all its funds
+    #                           (Alliance Health is AHA for four of them)
+    #   switch_submission_code  the submission route for this one fund
+    #   switch_fund_code        the fund itself, and what a claim carries as
+    #                           its destinationCode
+    #
+    # Named for the switch rather than for NH263 because `switch_id` already
+    # says whose dialect these are in, and Mediswitch will have its own codes
+    # for the same funds. A funder routes to one switch, so one set of three
+    # columns serves either.
+    #
+    # THE SAME SCHEME IN TWO CURRENCIES IS TWO FUNDS HERE, which is not a
+    # modelling choice but theirs: Cimas USD and Cimas MAIN carry different
+    # codes, claim separately and settle separately. `currency_code` above is
+    # what tells them apart.
+    switch_funder_code = Column(String(20), default="")
+    switch_submission_code = Column(String(20), default="")
+    switch_fund_code = Column(String(20), default="")
+
     medical_aid = relationship("MedicalAid")
 
 

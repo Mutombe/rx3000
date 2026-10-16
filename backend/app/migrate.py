@@ -323,7 +323,14 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         "unit_cost": "FLOAT DEFAULT 0",
         "prescription_item_id": "INTEGER",
     },
-    "funders": {"biometric_required": "BOOLEAN DEFAULT 0"},
+    "funders": {
+        "biometric_required": "BOOLEAN DEFAULT 0",
+        # What the switch calls this fund: the administrator, the submission
+        # route and the fund itself. See the note on `models.Funder`.
+        "switch_funder_code": "VARCHAR(20) DEFAULT ''",
+        "switch_submission_code": "VARCHAR(20) DEFAULT ''",
+        "switch_fund_code": "VARCHAR(20) DEFAULT ''",
+    },
     "prescription_items": {
         "icd10_code": "VARCHAR(12) DEFAULT ''",
         "supply_days": "INTEGER DEFAULT 30",
