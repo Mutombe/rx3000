@@ -94,6 +94,32 @@ def run(switch_id: str) -> dict:
     except GatewayError as exc:
         implemented = False
         result = None
+
+        # AN ADAPTER THIS MACHINE HAS NO CREDENTIALS FOR IS NOT AN UNFINISHED
+        # ADAPTER, and this harness used to be unable to tell the difference.
+        #
+        # It was written when there were two outcomes, working and not written.
+        # There is a third: written, and refusing because nobody has been given
+        # the keys. Reported as a failure it reads as "the work is not done",
+        # which sends somebody to write code that already exists.
+        #
+        # Nothing about the contract can be checked from here either way, so
+        # this says which of the two it is and stops, rather than guessing.
+        if exc.code == "SWITCH_NOT_CONFIGURED":
+            record("an adapter with no credentials says so, and says which ones",
+                   len(exc.detail) > 30, exc.detail[:70])
+            passed = sum(1 for c in checks if c.passed)
+            return {
+                "switch_id": adapter.switch_id, "ran": True, "implemented": True,
+                "ready": False, "configured": False,
+                "message": ("This adapter is written. It cannot be exercised on "
+                            "this machine because no credentials are set for it, "
+                            "so nothing about the contract has been checked "
+                            "here. Set them and run this again."),
+                "checks": [c.__dict__ for c in checks],
+                "passed": passed, "failed": len(checks) - passed,
+            }
+
         record("an unimplemented adapter says so in the gateway vocabulary",
                exc.code in ("SWITCH_UNAVAILABLE", "SWITCH_TIMEOUT"),
                f"raised {exc.code}", fatal=True)
