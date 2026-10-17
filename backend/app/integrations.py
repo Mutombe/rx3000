@@ -162,9 +162,12 @@ register(Integration(
         "token they issue says the vendor is RX5000",
         "One claim actually sent, with NEXUS_LIVE_CLAIMS left off so it is "
         "adjudicated in their test mode",
-        "Their message code list. NX5000 is the only one observed and it is "
-        "coarse: the same code covers a fund that does not exist and a "
-        "pharmacy not enabled for one that does",
+        "Their message code list, and a reason on a refused claim. NX5000 is "
+        "the only code observed. Their member lookup says what it refused; "
+        "their claim endpoint answers every rejection with that one code and "
+        "\"There was a problem processing the request on Nexus\", including "
+        "for a fund code their own lookup names precisely - so the one call a "
+        "counter makes is the one that cannot say what is wrong",
     ),
     unblocks="Real-time claims and reversals for the sixty-one funds in their "
              "register, which is most of the medical aid money in the country.",

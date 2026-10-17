@@ -613,10 +613,18 @@ def _call_refusal(exc: urllib.error.HTTPError, path: str) -> NexusError:
 #: fund", which are a typing mistake and an onboarding step. So the code says
 #: whether it is a refusal and their words say which refusal.
 MESSAGES = {
-    # Observed, 17 October 2026, from a member lookup.
-    "NX5000": ("R", "A refusal from their platform. Seen for a fund code they "
-                    "do not know, and for a pharmacy not yet enabled for a "
-                    "fund that does exist."),
+    # Observed, 17 October 2026, from four member lookups and three claims.
+    #
+    # ONE CODE FOR EVERYTHING, AND THE CLAIM ENDPOINT SAYS LESS THAN THE
+    # LOOKUP. /api/member/lookup names what it refused: "Fund with code
+    # NOTAFUND not found", "Provider not launched for soft-launch fund/funder:
+    # ALHUZWA". /api/claim/process, sent the same unknown fund code, answers
+    # "There was a problem processing the request on Nexus" and nothing else -
+    # so the one call a pharmacy makes at a counter is the one that cannot say
+    # what is wrong with it. That is the first thing to raise with them.
+    "NX5000": ("R", "A refusal from their platform. On a member lookup it is "
+                    "specific; on a claim it is the only thing they say, "
+                    "whatever the cause."),
     # Published in their sections 9.9, 9.12 and 9.13.
     "NX0950": ("I", "The transaction was processed in their test environment."),
     "NX1222": ("I", "The claim was allowed without biometrics and may be "
@@ -643,6 +651,17 @@ REFUSALS = (
      "Nexus does not recognise something this request named. Where that is a "
      "fund code it is recorded against the funder in this system and can be "
      "corrected here."),
+    # Their claim endpoint's only refusal, whatever the cause. Answering a
+    # counter with their sentence alone leaves a dispenser reading "there was a
+    # problem" with a patient waiting, so the two things that have to be in
+    # place are named - as the things to check, not as a diagnosis, because
+    # Nexus has not made one.
+    ("problem processing the request", "VALIDATION_FAILED",
+     "Nexus refused this claim without saying why, which is all their claim "
+     "endpoint ever says. The two things that have to be in place are the "
+     "pharmacy's AHFoZ provider number and NH263 having enabled it for this "
+     "fund. Their member lookup will say which is missing; nothing at the "
+     "counter can fix either."),
 )
 
 

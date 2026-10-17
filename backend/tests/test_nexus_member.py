@@ -272,6 +272,30 @@ def test_a_fund_code_they_do_not_know_is_not_reported_as_their_fault():
     raise AssertionError("a fund code typed wrong read as the switch being down")
 
 
+def test_the_only_thing_their_claim_endpoint_ever_says_names_what_to_check():
+    """Observed: the same generic refusal for a fund code their own lookup
+    names precisely. A dispenser reading "there was a problem" with a patient
+    waiting needs to know what to go and look at."""
+    import io
+    import urllib.error
+
+    _setup([urllib.error.HTTPError(
+        "https://nexus.peek.health263.co.zw/api/claim/process", 500, "no", {},
+        io.BytesIO(json.dumps({"data": None, "messages": [
+            {"type": "R", "code": "NX5000",
+             "description": "There was a problem processing the request on "
+                            "Nexus"}]}).encode()))])
+    try:
+        gateway.ADAPTERS["HEALTH_263"].eligibility(ENQUIRY, _Funder())
+    except gateway.GatewayError as exc:
+        assert exc.code == "VALIDATION_FAILED", exc.code
+        assert "without saying why" in exc.detail, exc.detail
+        assert "provider number" in exc.detail, exc.detail
+        assert "nothing at the counter" in exc.detail, exc.detail
+        return
+    raise AssertionError("their only refusal was read as an answer")
+
+
 def test_a_five_hundred_with_nothing_in_it_is_still_the_switch_being_down():
     """The distinction is their `type`, not the status: a fault has no words."""
     import io
