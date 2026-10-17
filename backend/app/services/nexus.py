@@ -378,19 +378,67 @@ def organisation(payload: dict) -> str:
 # ---------------------------------------------------------------------------
 
 def call(path: str, body: dict, *, timeout: int = CALL_TIMEOUT) -> dict:
-    """POST a payload to Nexus and return what it says.
+    """POST a JSON payload to Nexus and return what it says."""
+    return _post(path, json.dumps(body).encode(), "application/json", timeout)
+
+
+def post_multipart(path: str, parts: list, *, timeout: int = CALL_TIMEOUT) -> dict:
+    """POST a multipart/form-data body to Nexus and return what it says.
+
+    One of their five endpoints wants a form rather than a document: the
+    supporting-document upload carries the metadata in a JSON part beside the
+    files themselves, so there is no way to send it as a body.
+
+    `parts` is a list of (name, filename, content_type, bytes). A filename of
+    "" makes it an ordinary field rather than an attachment, which is how the
+    JSON metadata travels.
+    """
+    boundary = "----RX5000" + base64.urlsafe_b64encode(os.urandom(18)).decode().strip("=")
+    body = _form(boundary, parts)
+    return _post(path, body, f"multipart/form-data; boundary={boundary}", timeout)
+
+
+def _form(boundary: str, parts: list) -> bytes:
+    """Encode a multipart body by hand, because this project has no http library.
+
+    stdlib has no multipart encoder, and the one thing worth being careful
+    about is the headers: a filename carrying a quote or a newline would let
+    the file's own name rewrite the envelope around it, and a document filename
+    comes from whatever a pharmacy scanned the prescription as. So the four
+    characters that could do that are removed rather than escaped, and the name
+    is cut to the sixty characters their dictionary allows for it.
+    """
+    out = bytearray()
+    for name, filename, content_type, payload in parts:
+        safe = re.sub(r'[\r\n"\\]', "", str(filename or ""))[:60]
+        out += f"--{boundary}\r\n".encode()
+        disposition = f'form-data; name="{name}"'
+        if safe:
+            disposition += f'; filename="{safe}"'
+        out += f"Content-Disposition: {disposition}\r\n".encode()
+        out += f"Content-Type: {content_type}\r\n\r\n".encode()
+        out += payload if isinstance(payload, bytes) else str(payload).encode()
+        out += b"\r\n"
+    out += f"--{boundary}--\r\n".encode()
+    return bytes(out)
+
+
+def _post(path: str, data: bytes, content_type: str, timeout: int) -> dict:
+    """The request itself, however the body was built.
 
     Retried once, and only on a 401. A token can expire between being chosen
     and being read, and the switch cannot tell us that in advance; everything
     else is either an answer or a failure, and retrying a claim is how a
-    pharmacy ends up having claimed twice.
+    pharmacy ends up having claimed twice. A 401 is safe to retry because it is
+    refused before anything is filed or stored.
     """
     url = f"{API_BASE}{path if path.startswith('/') else '/' + path}"
     for attempt in (1, 2):
         request = urllib.request.Request(url, method="POST")
         for name, value in headers().items():
-            request.add_header(name, value)
-        data = json.dumps(body).encode()
+            # The token and the organisation are the same whatever the body is;
+            # only the content type depends on how it was built.
+            request.add_header(name, content_type if name == "Content-Type" else value)
         try:
             with urllib.request.urlopen(request, data=data, timeout=timeout) as response:
                 return json.loads(response.read() or b"{}")
@@ -402,8 +450,8 @@ def call(path: str, body: dict, *, timeout: int = CALL_TIMEOUT) -> dict:
         except TimeoutError:
             raise NexusError(
                 "SWITCH_TIMEOUT",
-                f"Nexus did not answer within {timeout} seconds. The claim may "
-                "still be with the funder, so check before sending it again."
+                f"Nexus did not answer within {timeout} seconds. What was sent "
+                "may still have reached them, so check before sending it again."
             ) from None
         except OSError as exc:
             raise NexusError(

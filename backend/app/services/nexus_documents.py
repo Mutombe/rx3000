@@ -1,0 +1,276 @@
+"""The hour after a claim: getting the prescription to NH263 before they reverse it.
+
+THE DEADLINE IS THE WHOLE POINT
+
+Their section 7: "After a claim is submitted the provider has one (1) hour to
+upload supporting documents. If the window elapses the claim is automatically
+reversed." Nobody is told. The claim was accepted, the medicine has gone out,
+the money was counted as receivable, and an hour later the funder quietly owes
+nothing. It reappears as an unexplained shortfall at the next reconciliation,
+weeks later, by which time the prescription is in a box.
+
+That is why this is a queued obligation with a deadline rather than a function
+somebody remembers to call. The upload is attempted the moment the claim is
+accepted; if it fails it is retried until the hour is nearly up, and then it is
+recorded as missed in words rather than left looking sent. See
+`claim_documents.py` for the queue; this module is only their wire format.
+
+WHAT THEIR OWN DOCUMENTS DISAGREE ABOUT, AND WHAT IS SENT
+
+* **A form or a body.** Section 7.1 says multipart/form-data, and their first
+  sample sends `--form payload=...` with the file beside it. Their second
+  sample sends the same metadata as a JSON body with `--data`, no file at all,
+  and invalid JSON. A document API that takes no document cannot be the one
+  they meant, so it goes as a form.
+
+* **The suffix.** Section 7.2 calls it `dependantSuffix`; both samples send
+  `memberSuffix`. Both are sent, which is safe here for a reason their own
+  samples establish: the samples carry `transactionNumber`, `countryCode` and
+  `systemIdentifier`, none of which section 7.2 documents, so their endpoint
+  tolerates fields it did not ask for.
+
+* **The document type.** Section 7.3 names the type in prose as "PRESCRIPTION,
+  INVOICE, REFERRAL, ..."; the Document Details table beneath it gives a
+  codified enumeration where a digitised prescription is `ORIGPAPPRS`; one
+  sample sends `PRESCRIPTION` and the other sends `" SUPPORTING"` with a
+  leading space. The enumeration is followed, because it is the table with
+  definitions against each value rather than a gloss, and `SUPPORTING` is the
+  one value both readings agree on. The prescription code is the single place
+  they genuinely contradict each other, so it is the single thing overridable
+  without a release.
+
+WHAT WE ACTUALLY HAVE TO SEND, AND WHAT IT IS HONESTLY CALLED
+
+A pharmacy that scanned the paper script has a digitisation of the original
+prescription, and that is `ORIGPAPPRS`. What RX5000 renders itself is a claim
+copy: its own statement of what was dispensed, which is a supporting document
+and not a digitisation of anything. Sending that as a prescription would be
+telling the funder a scan exists, so it goes as `SUPPORTING`.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from datetime import datetime, timedelta, timezone
+
+from . import nexus
+
+#: Their section 7.1 and 8.1.
+DOCUMENT_PATH = "/api/v1/claim/{claim}/documents"
+
+#: Their section 7. One hour from the claim being submitted.
+WINDOW = timedelta(hours=1)
+
+#: Stop trying this long before the window shuts, and say so while somebody can
+#: still do something about it. An upload that fails at the fifty-ninth minute
+#: is indistinguishable from one that was never attempted.
+MARGIN = timedelta(minutes=5)
+
+#: Their section 7: "Accepted formats are PDF and JPEG." Nothing else is
+#: offered, so nothing else is sent: a funder's virus scan refusing an
+#: unexpected format inside the hour costs the claim.
+ACCEPTED = {
+    "application/pdf": b"%PDF-",
+    "image/jpeg": b"\xff\xd8\xff",
+}
+
+#: Their Document Details enumeration, by what the document actually is.
+SUPPORTING = "SUPPORTING"                 # anything this software renders
+PAPER_CLAIM = "ORIGPAPCLM"                # a digitised paper claim form
+AUTHORISATION = "AUTHLETTER"              # a funder's authorisation letter
+#: A digitised original prescription. The one value their two tables disagree
+#: on, so the one value a deployment can correct without a release.
+PRESCRIPTION = os.getenv("NEXUS_DOCUMENT_TYPE_PRESCRIPTION", "ORIGPAPPRS")
+
+TYPES = (SUPPORTING, PAPER_CLAIM, AUTHORISATION, "ERA", "ORIGPTHREQ", "ORIGRADREQ")
+
+#: Their A60 on `originalFileName`, enforced here rather than at the boundary
+#: so a long scan name is shortened once and the same name is recorded.
+NAME_LIMIT = 60
+
+#: Eight megabytes. Their specification sets no limit, which is not the same as
+#: there not being one, and a phone camera photograph of a script is routinely
+#: four. Refusing a file that is too large, in words, beats discovering inside
+#: the hour that their gateway refuses it without saying why.
+SIZE_LIMIT = 8 * 1024 * 1024
+
+
+class Unsendable(ValueError):
+    """A document that cannot be sent, in the words of the person holding it."""
+
+
+def digest(content: bytes) -> str:
+    """The sha256 of what we are sending.
+
+    Their reply carries a sha256 of what they stored. Comparing the two is the
+    only proof available that the bytes that arrived are the bytes that left,
+    and it costs nothing to keep.
+    """
+    return hashlib.sha256(content or b"").hexdigest()
+
+
+def mime_of(content: bytes) -> str:
+    """The format the bytes actually are, not the format somebody called them.
+
+    A JPEG renamed .pdf is a rejection inside an hour that reads as a fault in
+    the upload. Sniffing the first few bytes is enough to tell their two
+    accepted formats apart, and anything else is refused here where a person is
+    still looking at it.
+    """
+    for mime, signature in ACCEPTED.items():
+        if (content or b"").startswith(signature):
+            return mime
+    return ""
+
+
+def check(file_name: str, content: bytes) -> tuple[str, str]:
+    """A document's name and real format, or a refusal naming the problem."""
+    if not content:
+        raise Unsendable("the file is empty, so there is nothing to attach")
+    if len(content) > SIZE_LIMIT:
+        raise Unsendable(
+            f"the file is {len(content) / 1048576:.1f}MB and Nexus is only sent "
+            f"files up to {SIZE_LIMIT // 1048576}MB. Scan it at a lower quality "
+            "or attach it in parts")
+    mime = mime_of(content)
+    if not mime:
+        raise Unsendable(
+            "the file is neither a PDF nor a JPEG, and those are the only two "
+            "formats NH263 accept")
+    name = (file_name or "").strip() or "document"
+    return name[:NAME_LIMIT], mime
+
+
+def iso(when: datetime | None = None) -> str:
+    """Their ISO timestamps, which their samples send in UTC with a Z."""
+    moment = when or datetime.now(timezone.utc)
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.") \
+        + f"{moment.microsecond // 1000:03d}Z"
+
+
+def descriptor(file_name: str, mime: str, document_type: str, *,
+               transaction_id: str, correlation_id: str = "",
+               when: datetime | None = None) -> dict:
+    """Their section 7.3, one entry per attachment."""
+    moment = iso(when)
+    return {
+        "originalFileName": file_name,
+        "mimeType": mime,
+        "documentType": document_type,
+        "transactionId": transaction_id,
+        # Their sample sends a user name here. A scheduled upload has no user
+        # behind it and the software is the honest answer; inventing a
+        # dispenser's name for a machine's action is worse than saying so.
+        "createdBy": "RX5000",
+        "createdAtIso": moment,
+        "processedAtIso": moment,
+        "correlationId": correlation_id or transaction_id,
+    }
+
+
+def payload(*, claim_number: str, funder_code: str, provider_number: str,
+            member_number: str, suffix: str, transaction_number: str,
+            system_identifier: str, documents: list) -> dict:
+    """Their section 7.2. The metadata part of the form."""
+    if not claim_number:
+        raise Unsendable(
+            "the claim number NH263 gave this claim, which is what the document "
+            "is filed against")
+    if not documents:
+        raise Unsendable("at least one document to attach")
+    return {
+        "claimNumber": str(claim_number),
+        "funderCode": funder_code,
+        "providerNumber": provider_number,
+        "memberNumber": member_number,
+        # Both spellings. See the note at the top of this module.
+        "memberSuffix": suffix or "00",
+        "dependantSuffix": suffix or "00",
+        "transactionNumber": transaction_number,
+        "systemIdentifier": system_identifier,
+        "countryCode": "ZW",
+        "documents": documents,
+    }
+
+
+def send(claim_number: str, body: dict, files: list, *,
+         timeout: int = nexus.CALL_TIMEOUT) -> dict:
+    """Post the form and return what they say.
+
+    `files` is a list of (file_name, mime, bytes) in the same order as the
+    descriptors in `body["documents"]`. Their sample names the file part
+    `files`, singular payload beside it, and matches on the filename rather
+    than the order; both are honoured, because a funder matching on order and a
+    funder matching on name must both find the same thing.
+    """
+    parts = [("payload", "", "application/json", json.dumps(body).encode())]
+    for file_name, mime, content in files:
+        parts.append(("files", file_name, mime, content))
+    path = DOCUMENT_PATH.format(claim=str(claim_number))
+    return nexus.post_multipart(path, parts, timeout=timeout)
+
+
+def read(reply: dict) -> dict:
+    """Their answer: one outcome per file, and whether the document is theirs now.
+
+    Their own example answers with four informational messages per file, one of
+    which is the virus scan. None of them is an error and all of them are worth
+    keeping, because the one case this has to be able to answer later is a
+    funder saying they never received the prescription.
+    """
+    body = _unwrap(reply)
+    outcomes = []
+    for entry in body.get("outcomes") or []:
+        if not isinstance(entry, dict):
+            continue
+        said = "; ".join(
+            part for part in (
+                str(m.get("description") or "").strip()
+                for m in entry.get("messages") or [] if isinstance(m, dict)
+            ) if part)
+        outcomes.append({
+            "file_name": str(entry.get("originalFileName") or "").strip(),
+            "storage_key": str(entry.get("storageKey") or "").strip(),
+            "sha256": str(entry.get("sha256") or "").strip().lower(),
+            "ok": bool(entry.get("success")),
+            "said": said,
+        })
+
+    # NO OUTCOMES IS NOT SUCCESS. An empty list means their gateway answered
+    # without saying what became of the file, and treating that as stored is
+    # how the queue would mark an obligation discharged that nobody has
+    # discharged.
+    return {
+        "claim_number": str(body.get("claimNumber") or "").strip(),
+        "outcomes": outcomes,
+        "ok": bool(outcomes) and all(o["ok"] for o in outcomes),
+        "said": "; ".join(o["said"] for o in outcomes if o["said"]) or (
+            "" if outcomes else
+            "Nexus answered the upload without saying what became of the file."),
+    }
+
+
+def _unwrap(reply: dict) -> dict:
+    """Find the answer inside however many envelopes it arrived in.
+
+    The same three shapes their claim replies come in, for the same reason:
+    their document example is wrapped in `body.data`, their claim examples are
+    sometimes bare.
+    """
+    if not isinstance(reply, dict):
+        return {}
+    seen = reply
+    for _ in range(4):
+        if "outcomes" in seen or "claimNumber" in seen:
+            return seen
+        for key in ("body", "data"):
+            inner = seen.get(key)
+            if isinstance(inner, dict):
+                seen = inner
+                break
+        else:
+            return seen
+    return seen
