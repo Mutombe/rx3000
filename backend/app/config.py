@@ -3,14 +3,39 @@ import sys
 from pathlib import Path
 
 # Minimal .env loader (no external dependency)
-_env_path = Path(__file__).resolve().parent.parent / ".env"
-if _env_path.exists():
-    for line in _env_path.read_text().splitlines():
+#
+# TWO FILES, AND THE ONE OUTSIDE THE CHECKOUT WINS.
+#
+# `backend/.env` is the ordinary one: ports, flags, a local database. It is
+# ignored by git and it lives inside the working tree, which is fine for a
+# setting and wrong for a credential. A secret in the working tree is one
+# `git add -f`, one zip of the folder or one screen share away from being
+# published, and a switch credential cannot be un-published: it has to be
+# rotated by telephone with the counterparty while claims do not go out.
+#
+# So credentials belong in `~/.rx5000/secrets.env`, outside every checkout,
+# beside the updater signing key that lives there for the same reason. It is
+# read FIRST, so the one copy of a rotated secret takes effect even where an
+# old checkout still carries the previous one in its own .env.
+#
+# A real environment variable still beats both: that is how the hosted
+# deployment supplies them, and nothing here overwrites what is already set.
+_env_files = (
+    Path.home() / ".rx5000" / "secrets.env",
+    Path(__file__).resolve().parent.parent / ".env",
+)
+for _env_path in _env_files:
+    if not _env_path.exists():
+        continue
+    for line in _env_path.read_text(encoding="utf-8", errors="replace").splitlines():
         line = line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, _, value = line.partition("=")
-        os.environ.setdefault(key.strip(), value.strip())
+        # Quotes are stripped because a password with a space in it has to be
+        # quotable, and a value that arrives with its quotes still on fails
+        # authentication in a way nothing explains.
+        os.environ.setdefault(key.strip(), value.strip().strip("'\""))
 
 
 def env(name: str, default: str = "") -> str:

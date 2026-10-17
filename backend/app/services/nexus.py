@@ -116,6 +116,12 @@ class Credentials:
     Read on every use rather than captured once at import, so a deployment that
     sets a variable and restarts the worker does not also need a release, and
     so the tests can set them.
+
+    WHERE THEY LIVE. In the environment, and on a workstation that means
+    `~/.rx5000/secrets.env`, which is outside every checkout: see the note at
+    the top of `app/config.py`. `tools/nexus_credentials.py` puts NH263's own
+    onboarding request there without printing any of it, and `--check` says
+    which are still missing without saying what the others are.
     """
 
     #: The variable, and what to call it when asking somebody to find it.
