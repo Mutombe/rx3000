@@ -147,8 +147,13 @@ register(Integration(
           "deliberately not done: their reply carries a balance per benefit "
           "and this product has one global limit to put it in, so the shape is "
           "settled before it is written. The one-hour supporting document "
-          "window is not built, and a claim that misses it is reversed by "
-          "them automatically.",
+          "window is built: the obligation is queued with its deadline as the "
+          "claim is filed, uploaded immediately, retried while the hour lasts "
+          "and recorded in words when it runs out, because a claim that misses "
+          "the window is reversed by them automatically and silently. What is "
+          "still missing there is not code: nothing in the dispensary calls "
+          "the gateway yet, so the only caller that can attach a prescription "
+          "is the gateway's own API.",
 ))
 
 register(Integration(

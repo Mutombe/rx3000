@@ -3,7 +3,11 @@
 The contract is what the caller sees: one unified payload, one error vocabulary,
 and clean HTTP statuses regardless of which switch answered.
 """
+import base64
+import binascii
+import logging
 import time
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import desc, or_
@@ -16,9 +20,84 @@ from ..database import get_db
 from ..services import paging
 from ..models import Funder, GatewayTransaction, Tariff, User
 from .. import integrations, parity
-from ..services import gateway
+from ..services import claim_documents, gateway
 
 router = APIRouter(prefix="", tags=["gateway"])
+
+log = logging.getLogger("rx5000.claims")
+
+
+def _owe_the_documents(db: Session, body: schemas.ClaimRequest, funder,
+                       adapter, result, txn: str) -> dict:
+    """Queue what the switch is owed behind an accepted claim, and try at once.
+
+    THIS RUNS AFTER THE CLAIM IS FILED AND MUST NOT RAISE. The claim is already
+    with the funder; a fault here would turn a filed claim into a 500 at the
+    counter, and the dispenser would submit it again.
+
+    The first upload attempt happens here rather than on the scheduler's next
+    pass, because the hour is already running and the caller is the only one
+    still holding the file. The queue is the retry, not the first try.
+    """
+    window = adapter.DOCUMENT_WINDOW
+    if not window:
+        return {"required": False}
+
+    number = (result.claim_number or result.reference or txn)
+    patient = body.patient_details
+    rows = []
+
+    try:
+        # Nothing supplied is itself an obligation, recorded with the
+        # consequence spelled out. See `claim_documents.owe`.
+        for document in list(body.documents) or [None]:
+            name, kind, content = "", "", b""
+            if document is not None:
+                name = document.file_name or "document"
+                kind = document.document_type
+                try:
+                    content = base64.b64decode(document.content_base64 or "",
+                                               validate=True)
+                except (binascii.Error, ValueError):
+                    # Not a refusal of the claim, which is already filed. The
+                    # row records it as unsendable, which is the truth.
+                    content = b""
+            row = claim_documents.owe(
+                db, switch_id=adapter.switch_id, claim_number=number,
+                file_name=name, content=content, document_type=kind,
+                # Their funderCode, which is the fund's own identifier at the
+                # switch rather than our funder_id. The submission and fund
+                # codes beside it address a claim; this addresses the funder.
+                funder_code=(getattr(funder, "switch_funder_code", "")
+                             or getattr(funder, "switch_fund_code", "") or ""),
+                provider_number=body.provider_details.ahfoz_number,
+                member_number=patient.policy_number,
+                suffix=patient.dependent_code,
+                transaction_number=txn)
+            if row is not None:
+                rows.append(row)
+
+        for row in rows:
+            if row.state == "waiting":
+                claim_documents.deliver(db, row)
+    except Exception as exc:                                   # noqa: BLE001
+        # THE CLAIM IS ALREADY WITH THE FUNDER. A fault here must not become a
+        # 500, because the dispenser would read that as "it did not go" and
+        # send it again.
+        log.exception("The document obligation for claim %s was not recorded", number)
+        return {"required": True, "documents": [],
+                "said": ("This claim was filed, but recording the supporting "
+                         f"document it needs failed: {exc}. Upload the "
+                         "prescription through the claim itself.")}
+
+    now = datetime.utcnow()
+    outstanding = [row for row in rows if row.state != "uploaded"]
+    return {
+        "required": True,
+        "deadline": min((row.due_at for row in rows if row.due_at), default=None),
+        "documents": [claim_documents.describe(row, now=now) for row in rows],
+        "said": "; ".join(row.last_error for row in outstanding if row.last_error),
+    }
 
 
 def _fail(exc: gateway.GatewayError) -> HTTPException:
@@ -157,6 +236,10 @@ def submit_claim(body: schemas.ClaimRequest, db: Session = Depends(get_db)):
             "rejection_reason": result.rejection_reason,
         },
         "adjudicated_lines": result.lines,
+        # The hour starts now, so it is answered now rather than left for
+        # somebody to ask about. See `_owe_the_documents`.
+        "supporting_documents": _owe_the_documents(db, body, funder, adapter,
+                                                   result, txn),
     }
     gateway.record(db, transaction_id=txn, kind="claim", funder_id=funder.funder_id,
                    switch_id=adapter.switch_id, status=result.status, http_status=200,
@@ -221,6 +304,25 @@ def list_transactions_paged(kind: str = "", page: int = 1,
     """
     result = paging.page(_txn_query(db, kind), page=page, per_page=per_page)
     return result.envelope(_txn_row)
+
+
+@router.get("/api/gateway/claims/documents", dependencies=[Depends(get_current_user)])
+def list_document_obligations(db: Session = Depends(get_db)):
+    """Every claim whose supporting documents have not got where they must.
+
+    Waiting, unsendable and out of time together, soonest deadline first,
+    because they are one question: which claims are about to stop being owed,
+    or already have. A claim reversed for want of a prescription is money the
+    pharmacy has spent and will not be paid for, and until something asks this
+    the only place it is written down is the log.
+    """
+    rows = claim_documents.unresolved(db)
+    return {
+        "obligations": rows,
+        "waiting": sum(1 for r in rows if r["state"] == "waiting"),
+        "out_of_time": sum(1 for r in rows if r["state"] == "missed"),
+        "unsendable": sum(1 for r in rows if r["state"] == "unsendable"),
+    }
 
 
 @router.get("/api/integrations", dependencies=[Depends(get_current_user)])

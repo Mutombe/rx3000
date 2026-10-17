@@ -43,6 +43,12 @@ EVENTS = {
     "submitted": "The claim was sent to the funder",
     "acknowledged": "The funder confirmed receiving it",
     "adjudicated": "The funder assessed it",
+    # A switch that gives an hour to upload the prescription behind a claim is
+    # giving the pharmacy an hour to lose the claim in, so whether the
+    # documents arrived is part of what happened to it and not a detail of the
+    # upload. The second one is the event a disputed reversal turns on.
+    "documents_sent": "The supporting documents reached the funder",
+    "documents_late": "The supporting documents did not reach the funder in time",
     "queried": "The pharmacy asked the funder about it",
     "paid": "Money arrived against it",
     "short_paid": "Money arrived, less than was claimed",
@@ -99,7 +105,10 @@ def record(db: Session, claim_id: int, what: str, *,
 #: first.
 LIFECYCLE = {"created": 0, "submitted": 1, "acknowledged": 2, "adjudicated": 3,
              "queried": 4, "rejected": 5, "short_paid": 5, "paid": 5,
-             "reversed": 6, "reconciled": 7}
+             "reversed": 6, "reconciled": 7,
+             # Both belong to the hour after submission, before anybody has
+             # assessed anything.
+             "documents_sent": 2, "documents_late": 2}
 
 #: How close two events have to be before the clock stops deciding between
 #: them. A second: anything further apart really did happen in that order.

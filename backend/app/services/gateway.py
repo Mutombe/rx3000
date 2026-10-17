@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 
 from .. import icd10, integrations
 from ..models import DiagnosisCode, Funder, GatewayTransaction, Tariff
-from . import nexus, nexus_claim
+from . import nexus, nexus_claim, nexus_documents
 
 #: How long to hold a claim connection open before giving up on it.
 #:
@@ -94,6 +94,16 @@ class SwitchResult:
     lines: list
     message: str = ""
     rejection_reason: str | None = None
+    #: The number the claim is known by AT THE SWITCH, where that is not the
+    #: same thing as the reference it answered with.
+    #:
+    #: NH263's supporting-document upload is addressed by claim number, and the
+    #: claim number is the one we sent rather than one they issue: their own
+    #: sample uses the same placeholder in the claim and in the upload. A reply
+    #: carries a transaction reference, which is a different thing, so the
+    #: adapter says which value to file documents against rather than leaving a
+    #: caller to guess between two.
+    claim_number: str = ""
 
 
 # ---------------------------------------------------------------------------
@@ -261,6 +271,37 @@ def resolve_funder(db: Session, funder_id: str) -> Funder:
 
 class SwitchAdapter:
     switch_id = "BASE"
+
+    #: How long this switch gives a provider to upload the documents behind a
+    #: claim, or None where it asks for none.
+    #:
+    #: A deadline rather than a flag because the deadline is the consequence:
+    #: NH263 reverse an undocumented claim when the hour is up. Anything that
+    #: queues the obligation needs to know when it expires, and only the
+    #: adapter knows.
+    DOCUMENT_WINDOW = None
+
+    def check_document(self, file_name: str, content: bytes) -> tuple:
+        """The name and format this switch will accept the file as, or a refusal.
+
+        Called before anything is queued, so a file the switch would refuse is
+        refused while somebody is still holding it rather than at the end of a
+        window they cannot see.
+        """
+        raise GatewayError(
+            "NOT_SUPPORTED",
+            f"{self.switch_id} does not take supporting documents.")
+
+    def upload_documents(self, claim: dict, documents: list) -> dict:
+        """Send the documents behind one claim.
+
+        `claim` names what they are filed against; each document carries its
+        own name, format, type and bytes. Returns what the switch said: `ok`,
+        and one outcome per document.
+        """
+        raise GatewayError(
+            "NOT_SUPPORTED",
+            f"{self.switch_id} does not take supporting documents.")
 
     def eligibility(self, payload: dict, funder: Funder) -> dict:
         raise NotImplementedError
@@ -489,6 +530,50 @@ class SimulatorSwitch(SwitchAdapter):
             "total_paid": round(paid_total, 2),
         }]
 
+    # --- supporting documents, so the hour can be rehearsed ----------------
+    #
+    # The simulator carries the same one-hour window as the real switch,
+    # because the thing worth exercising is not the upload, it is what happens
+    # when the upload does not work: the queue, the retries, and a claim that
+    # ends up recorded as undocumented. None of that is reachable against an
+    # adapter that takes no documents.
+    DOCUMENT_WINDOW = timedelta(hours=1)
+
+    def check_document(self, file_name: str, content: bytes) -> tuple:
+        if not content:
+            raise GatewayError("VALIDATION_FAILED",
+                               "There is nothing in that file to send.")
+        return (file_name or "document")[:60], "application/pdf"
+
+    def upload_documents(self, claim: dict, documents: list) -> dict:
+        """Accept them and fabricate a storage key. Nothing is filed anywhere.
+
+        A filename containing the word "reject" is refused, so the unhappy path
+        has a trigger rather than being unreachable, exactly as a policy
+        ending 000 is suspended above.
+        """
+        self._refuse_in_production()
+        outcomes = []
+        for document in documents:
+            name = document.get("file_name") or "document"
+            refused = "reject" in name.lower()
+            outcomes.append({
+                "file_name": name,
+                "storage_key": "" if refused else
+                               f"simulated/{claim.get('claim_number')}/{name}",
+                "sha256": hashlib.sha256(document.get("content") or b"").hexdigest(),
+                "ok": not refused,
+                "said": "This simulator filed nothing with anybody."
+                        if not refused else
+                        "Refused by the simulator because the filename says so.",
+            })
+        return {
+            "claim_number": str(claim.get("claim_number") or ""),
+            "outcomes": outcomes,
+            "ok": bool(outcomes) and all(o["ok"] for o in outcomes),
+            "said": "; ".join(o["said"] for o in outcomes),
+        }
+
 
 class Health263Switch(SwitchAdapter):
     """Health 263, trading as NH263 Nexus. REST and JSON.
@@ -508,6 +593,61 @@ class Health263Switch(SwitchAdapter):
 
     #: Their section 8.1.
     CLAIM_PATH = "/api/claim/process"
+
+    #: Their section 7. One hour from submission, then they reverse the claim.
+    DOCUMENT_WINDOW = nexus_documents.WINDOW
+
+    def check_document(self, file_name: str, content: bytes) -> tuple:
+        try:
+            return nexus_documents.check(file_name, content)
+        except nexus_documents.Unsendable as exc:
+            raise GatewayError(
+                "VALIDATION_FAILED",
+                f"Nexus will not take this document because {exc}.") from None
+
+    def upload_documents(self, claim: dict, documents: list) -> dict:
+        """Their section 7, and the hour it has to happen in.
+
+        Raises rather than returning a failure where the upload did not get as
+        far as an answer, so the queue can tell "they refused it" from "it
+        never arrived" and retry only the second.
+        """
+        creds = nexus.Credentials()
+        try:
+            creds.require()
+        except nexus.NexusError as exc:
+            raise GatewayError(exc.code, exc.detail) from None
+
+        number = str(claim.get("claim_number") or "")
+        try:
+            descriptors = [
+                nexus_documents.descriptor(
+                    document["file_name"], document["mime_type"],
+                    document.get("document_type") or nexus_documents.SUPPORTING,
+                    transaction_id=claim.get("transaction_number") or "",
+                    when=document.get("created_at"))
+                for document in documents]
+            body = nexus_documents.payload(
+                claim_number=number,
+                funder_code=claim.get("funder_code") or "",
+                provider_number=claim.get("provider_number") or "",
+                member_number=claim.get("member_number") or "",
+                suffix=claim.get("dependant_suffix") or "",
+                transaction_number=claim.get("transaction_number") or "",
+                system_identifier=creds.nexus_system_identifier,
+                documents=descriptors)
+        except nexus_documents.Unsendable as exc:
+            raise GatewayError(
+                "VALIDATION_FAILED",
+                f"Nexus will not take this document without {exc}.") from None
+
+        files = [(d["file_name"], d["mime_type"], d["content"]) for d in documents]
+        try:
+            reply = nexus_documents.send(number, body, files,
+                                        timeout=SWITCH_TIMEOUT_SECONDS)
+        except nexus.NexusError as exc:
+            raise GatewayError(exc.code, exc.detail) from None
+        return nexus_documents.read(reply)
 
     def eligibility(self, payload: dict, funder: Funder) -> dict:
         # A MEMBER LOOKUP IS NOT THE SAME QUESTION AS "HOW MUCH IS LEFT".
@@ -607,6 +747,9 @@ class Health263Switch(SwitchAdapter):
             lines=answer["lines"],
             message=answer["message"],
             rejection_reason=answer["rejection_reason"],
+            # What `nexus_claim.build` put in claimHeader.claimNumber, which is
+            # what their document upload has to be addressed to.
+            claim_number=(str(payload.get("claim_number") or "").strip() or number),
         )
 
     @staticmethod

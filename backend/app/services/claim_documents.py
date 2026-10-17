@@ -1,0 +1,397 @@
+"""The hour after a claim is submitted, kept rather than hoped for.
+
+WHAT THIS IS FOR
+
+A switch that gives a provider one hour to upload the prescription behind a
+claim is giving the pharmacy one hour to lose the claim in. NH263 reverse an
+undocumented claim automatically when the window shuts and nobody is told: the
+medicine has gone out, the receivable is on the books, and the funder owes
+nothing. It turns up weeks later as a shortfall with no reason beside it.
+
+So the obligation is written down with its deadline at the moment the claim is
+accepted, the upload is attempted straight away, and a row still waiting when
+the hour is up says so in words. Nothing here depends on anybody remembering.
+
+ONE UPLOAD PER DOCUMENT, NOT PER CLAIM
+
+Their endpoint takes several files in one form and nothing requires it. A claim
+with a prescription and a photographed authorisation sends two uploads, so one
+file their virus scanner dislikes does not take the other down with it, and so
+a retry retries the file that failed rather than the file that did not.
+
+WHAT IS KEPT AFTERWARDS
+
+The bytes are held until the switch confirms a digest that matches what was
+sent, and then dropped: the digest is what answers "you say you sent the
+prescription, prove it", and keeping a PDF per claim for ever to say the same
+thing grows the table without end. Where their answer carries no digest, or one
+that does not match, the bytes stay and the row says why - a document stored at
+the funder that is not the document we sent is the one case where having it back
+matters.
+"""
+from __future__ import annotations
+
+import logging
+from datetime import datetime, timedelta
+
+from sqlalchemy.orm import Session
+
+from ..models import SwitchDocument
+from . import claim_trail, gateway, nexus_documents
+
+log = logging.getLogger("rx5000.claims")
+
+#: How long before a deadline a waiting document is worth shouting about.
+#: Borrowed from the Nexus module rather than restated, because it is their
+#: window this is measured against.
+MARGIN = nexus_documents.MARGIN
+
+#: How many to work in one sweep. A pharmacy sending a few hundred claims a day
+#: never reaches this; a backlog after an outage would, and working two hundred
+#: and coming back in five minutes beats holding a transaction open over
+#: thousands.
+BATCH = 200
+
+
+# ---------------------------------------------------------------------------
+# Taking on the obligation
+# ---------------------------------------------------------------------------
+
+def owe(db: Session, *, switch_id: str, claim_number: str, file_name: str,
+        content: bytes, funder_code: str = "", provider_number: str = "",
+        member_number: str = "", suffix: str = "", transaction_number: str = "",
+        document_type: str = "", claim_id: int | None = None,
+        submitted_at: datetime | None = None) -> SwitchDocument | None:
+    """Record that a switch is owed this document, and by when.
+
+    Returns None where the switch asks for no documents, which is most of them:
+    nothing is owed, so nothing is queued.
+
+    NEVER RAISES FOR A DOCUMENT IT CANNOT SEND. A file that is the wrong format
+    or too large still leaves the claim facing the same deadline, so the row is
+    written in the `unsendable` state carrying the reason, and the caller can
+    say so to whoever is holding the file. Raising instead would leave the
+    obligation unrecorded, which is the silence this module exists to break.
+    """
+    adapter = gateway.ADAPTERS.get((switch_id or "").upper())
+    if adapter is None or not adapter.DOCUMENT_WINDOW:
+        return None
+
+    submitted = submitted_at or datetime.utcnow()
+    row = SwitchDocument(
+        switch_id=adapter.switch_id,
+        transaction_id=(transaction_number or "")[:40],
+        claim_id=claim_id,
+        claim_number=(claim_number or "")[:40],
+        funder_code=(funder_code or "")[:40],
+        provider_number=(provider_number or "")[:40],
+        member_number=(member_number or "")[:40],
+        dependant_suffix=(suffix or "00")[:4],
+        document_type=(document_type or nexus_documents.SUPPORTING)[:20],
+        file_name=(file_name or "document")[:80],
+        byte_count=len(content or b""),
+        content=content,
+        state="waiting",
+        due_at=submitted + adapter.DOCUMENT_WINDOW,
+    )
+
+    if not content and not (file_name or "").strip():
+        # NOTHING WAS SUPPLIED AT ALL, which is not the same as a file that
+        # cannot be sent and must not be reported as one. The claim is facing
+        # the same deadline either way, so the obligation is recorded with the
+        # consequence spelled out rather than left out because there was
+        # nothing to attach.
+        row.state = "unsendable"
+        row.file_name = ""
+        row.last_error = (
+            "No supporting document was supplied with this claim, and "
+            f"{adapter.switch_id} reverses a claim that is not documented "
+            f"within {_window_words(adapter.DOCUMENT_WINDOW)}. Send the "
+            "prescription and resubmit, or the claim will not be paid.")
+        log.error("Claim %s was submitted with no document at all", claim_number)
+    else:
+        try:
+            name, mime = adapter.check_document(file_name, content)
+            row.file_name, row.mime_type = name[:80], mime[:40]
+            row.sha256 = nexus_documents.digest(content)
+        except gateway.GatewayError as exc:
+            row.state = "unsendable"
+            row.last_error = exc.detail[:500]
+            log.error("Claim %s has no sendable document: %s",
+                      claim_number, exc.detail)
+
+    if not (claim_number or "").strip():
+        # Without their claim number there is no address to upload to. The row
+        # is still written, because the claim is still going to be reversed and
+        # the reason has to be somewhere a person can find it.
+        row.state = "unsendable"
+        row.last_error = ("The switch did not give this claim a number, so there "
+                          "is nothing to file the document against.")
+
+    if row.state == "unsendable":
+        # Nothing will ever send these bytes, and a file the switch refuses is
+        # not evidence of anything. The size and the reason are kept, which is
+        # what somebody looking at the row needs.
+        row.content = None
+
+    db.add(row)
+    db.commit()
+    return row
+
+
+def owed_by(switch_id: str) -> timedelta | None:
+    """How long that switch gives, for a caller deciding whether to ask at all."""
+    adapter = gateway.ADAPTERS.get((switch_id or "").upper())
+    return adapter.DOCUMENT_WINDOW if adapter else None
+
+
+def _window_words(window: timedelta | None) -> str:
+    """A deadline in the words somebody would say it in, with no article.
+
+    "one hour", so that it reads both as "within one hour" and as "the one hour
+    this switch allows". Two helpers for one phrase is how two screens come to
+    describe the same deadline differently.
+    """
+    if not window:
+        return "no stated time"
+    minutes = window.total_seconds() / 60.0
+    if abs(minutes - 60) < 0.5:
+        return "one hour"
+    if minutes < 90:
+        return f"{minutes:.0f} minutes"
+    return f"{minutes / 60.0:.0f} hours"
+
+
+# ---------------------------------------------------------------------------
+# Discharging it
+# ---------------------------------------------------------------------------
+
+def deliver(db: Session, row: SwitchDocument, *, now: datetime | None = None) -> bool:
+    """One attempt at one document. True where the switch now has it."""
+    now = now or datetime.utcnow()
+    adapter = gateway.ADAPTERS.get((row.switch_id or "").upper())
+    if adapter is None:
+        _note(db, row, f"No adapter is registered for {row.switch_id!r}, so this "
+                       "document cannot be sent by this software at all.")
+        return False
+    if row.content is None:
+        _note(db, row, "The document itself is no longer held, so there is "
+                       "nothing left to send.")
+        return False
+
+    row.attempts = (row.attempts or 0) + 1
+    row.last_attempt_at = now
+
+    claim = {
+        "claim_number": row.claim_number,
+        "funder_code": row.funder_code,
+        "provider_number": row.provider_number,
+        "member_number": row.member_number,
+        "dependant_suffix": row.dependant_suffix,
+        "transaction_number": row.transaction_id,
+    }
+    document = {
+        "file_name": row.file_name,
+        "mime_type": row.mime_type,
+        "document_type": row.document_type,
+        "content": row.content,
+        "created_at": row.created_at,
+    }
+
+    try:
+        answer = adapter.upload_documents(claim, [document])
+    except gateway.GatewayError as exc:
+        _note(db, row, exc.detail)
+        return False
+    except Exception as exc:                                   # noqa: BLE001
+        # A fault in this software must not stop the sweep: the next row may be
+        # a different claim with its own hour running.
+        log.exception("The upload for claim %s raised", row.claim_number)
+        _note(db, row, f"The upload failed unexpectedly: {exc}")
+        return False
+
+    if not answer.get("ok"):
+        _note(db, row, answer.get("said")
+              or "The switch did not say the document was stored.")
+        return False
+
+    outcome = (answer.get("outcomes") or [{}])[0]
+    theirs = (outcome.get("sha256") or "").lower()
+    said = answer.get("said") or ""
+
+    row.state = "uploaded"
+    row.uploaded_at = now
+    row.storage_key = (outcome.get("storage_key") or "")[:255]
+    row.their_sha256 = theirs[:64]
+    row.last_error = ""
+
+    if theirs and row.sha256 and theirs != row.sha256:
+        # THE DOCUMENT THEY HAVE IS NOT THE DOCUMENT THAT WAS SENT. Still
+        # uploaded, because they have accepted something and the claim will not
+        # be reversed for want of a document. Said out loud, and the bytes are
+        # kept, because this is the one case where producing the original later
+        # is the only way to settle what happened.
+        said = (f"{said} The funder's digest of what they stored does not match "
+                f"what was sent, so the original is kept here.").strip()
+        log.error("Claim %s: the funder stored a different document (%s, not %s)",
+                  row.claim_number, theirs[:12], (row.sha256 or "")[:12])
+    elif theirs:
+        row.content = None
+    else:
+        said = (f"{said} The funder confirmed no digest, so the original is kept "
+                f"here.").strip()
+
+    row.said = said[:2000]
+    db.commit()
+
+    if row.claim_id:
+        claim_trail.record(db, row.claim_id, "documents_sent", at=now,
+                           source="switch", reference=row.storage_key,
+                           said=f"{row.file_name} reached the funder")
+        db.commit()
+    return True
+
+
+def work(db: Session, *, now: datetime | None = None) -> dict:
+    """Send what is due, give up on what is out of time, and say what is close.
+
+    Safe to run as often as the scheduler likes: a row is only ever attempted
+    while it is waiting, and the attempt itself is what moves it on.
+    """
+    now = now or datetime.utcnow()
+    rows = (db.query(SwitchDocument)
+            .filter(SwitchDocument.state == "waiting")
+            .order_by(SwitchDocument.due_at)
+            .limit(BATCH).all())
+
+    sent = failed = late = 0
+    at_risk: list[SwitchDocument] = []
+
+    for row in rows:
+        if row.due_at and now >= row.due_at:
+            _out_of_time(db, row, now)
+            late += 1
+            continue
+        if deliver(db, row, now=now):
+            sent += 1
+            continue
+        failed += 1
+        if row.due_at and row.due_at - now <= MARGIN:
+            at_risk.append(row)
+
+    for row in at_risk:
+        # Loud, and while there is still time to do something about it. An
+        # upload that fails quietly for fifty-five minutes and then expires is
+        # the failure this whole module is here to prevent.
+        log.error("Claim %s has %.0f minutes left to be documented and the last "
+                  "attempt failed: %s", row.claim_number,
+                  (row.due_at - now).total_seconds() / 60.0, row.last_error)
+
+    return {"sent": sent, "failed": failed, "out_of_time": late,
+            "at_risk": len(at_risk), "looked_at": len(rows)}
+
+
+def _note(db: Session, row: SwitchDocument, said: str) -> None:
+    """Record why an attempt did not work, leaving the row waiting."""
+    row.last_error = (said or "")[:500]
+    db.commit()
+
+
+def _out_of_time(db: Session, row: SwitchDocument, now: datetime) -> None:
+    """The window has shut. Say so where somebody will find it."""
+    row.state = "missed"
+    row.last_error = (
+        f"The {_window_words(owed_by(row.switch_id))} this switch allows for "
+        f"supporting documents elapsed at {row.due_at:%H:%M on %d %B %Y} after "
+        f"{row.attempts or 0} attempt(s). The funder will have reversed this "
+        f"claim, so it has to be resubmitted with the document attached. The "
+        f"last failure was: {row.last_error or 'nothing was recorded'}")[:500]
+    db.commit()
+    log.error("Claim %s went undocumented: %s", row.claim_number, row.last_error)
+    if row.claim_id:
+        claim_trail.record(db, row.claim_id, "documents_late",
+                           at=row.due_at or now, source="us",
+                           said=row.last_error)
+        db.commit()
+
+
+# ---------------------------------------------------------------------------
+# What anybody looking would want to know
+# ---------------------------------------------------------------------------
+
+def outstanding(db: Session, *, now: datetime | None = None) -> list[dict]:
+    """Every claim whose documents have not got there yet, soonest first."""
+    now = now or datetime.utcnow()
+    rows = (db.query(SwitchDocument)
+            .filter(SwitchDocument.state.in_(("waiting", "unsendable")))
+            .order_by(SwitchDocument.due_at).all())
+    return [describe(row, now=now) for row in rows]
+
+
+def unresolved(db: Session, *, since: datetime | None = None,
+               now: datetime | None = None) -> list[dict]:
+    """Everything that needs a person: out of time, or unsendable, or waiting."""
+    now = now or datetime.utcnow()
+    query = db.query(SwitchDocument).filter(
+        SwitchDocument.state.in_(("waiting", "unsendable", "missed")))
+    if since:
+        query = query.filter(SwitchDocument.created_at >= since)
+    rows = query.order_by(SwitchDocument.due_at).all()
+    return [describe(row, now=now) for row in rows]
+
+
+def describe(row: SwitchDocument, *, now: datetime | None = None) -> dict:
+    """One obligation, in the shape a screen or an API answer reads.
+
+    Public because the caller that submitted the claim is told where its
+    document stands in the claim's own answer, and two descriptions of one row
+    is how two screens come to disagree about a deadline.
+    """
+    now = now or datetime.utcnow()
+    left = (row.due_at - now).total_seconds() / 60.0 if row.due_at else None
+    return {
+        "id": row.id,
+        "switch_id": row.switch_id,
+        "claim_number": row.claim_number,
+        "transaction_id": row.transaction_id,
+        "file_name": row.file_name,
+        "state": row.state,
+        "attempts": row.attempts or 0,
+        "due_at": row.due_at,
+        # Minutes, and negative where the window has already shut. Not a dash:
+        # a screen showing this needs to be able to say "eleven minutes left"
+        # or "forty minutes ago" in words.
+        "minutes_left": round(left, 1) if left is not None else None,
+        "said": row.said or row.last_error or "",
+        "storage_key": row.storage_key,
+    }
+
+
+def run() -> str:
+    """The scheduled sweep, one pharmacy at a time.
+
+    Per pharmacy rather than unscoped because these rows belong to one shop and
+    the trail written beside them does too: worked with no pharmacy in force,
+    the query finds nothing and reports, truthfully and uselessly, that there
+    is nothing waiting.
+    """
+    from ..database import job_session
+    from . import scheduler
+
+    db = job_session()
+    totals = {"sent": 0, "failed": 0, "out_of_time": 0, "at_risk": 0}
+    try:
+        for _ in scheduler.each_pharmacy(db):
+            done = work(db)
+            for key in totals:
+                totals[key] += done[key]
+        if not any(totals.values()):
+            return "nothing was waiting for a document"
+        return (f"{totals['sent']} document(s) uploaded, {totals['failed']} "
+                f"attempt(s) failed, {totals['at_risk']} close to the deadline, "
+                f"{totals['out_of_time']} out of time")
+    except Exception as exc:                                   # noqa: BLE001
+        log.exception("The supporting-document sweep did not finish")
+        return f"the supporting-document sweep failed: {exc}"
+    finally:
+        db.close()

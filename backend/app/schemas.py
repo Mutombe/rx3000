@@ -2230,6 +2230,22 @@ class ClaimTotals(BaseModel):
     gross_amount: float
 
 
+class SupportingDocument(BaseModel):
+    """A file that has to follow a claim to the switch, and quickly.
+
+    NH263 give one hour from submitting a claim to uploading the prescription
+    behind it and then reverse the claim automatically, so a document is not an
+    attachment to be added later: it is part of the claim arriving at all. It
+    travels base64 because this is a JSON endpoint and the alternative is a
+    second request that can be the one that goes missing.
+    """
+    file_name: str
+    content_base64: str
+    #: Their vocabulary, and blank is the right default: what this software
+    #: renders is a supporting document, not a digitisation of a prescription.
+    document_type: str = ""
+
+
 class ClaimRequest(BaseModel):
     transaction_header: TransactionHeader
     provider_details: ProviderDetails
@@ -2251,6 +2267,13 @@ class ClaimRequest(BaseModel):
     # here is a deliberate bypass, which NH263 allows per provider and logs, so
     # it is never the default and never inferred: somebody says it.
     bypass_reason: str = ""
+    #: The prescription, and anything else the funder is owed behind this claim.
+    #:
+    #: Empty is allowed and is not ignored: where the switch gives a window and
+    #: nothing was supplied, the claim is recorded as undocumented with the
+    #: deadline it is facing, because a claim that will be reversed in an hour
+    #: should not look like a claim that succeeded.
+    documents: list[SupportingDocument] = []
 
 
 class AdjudicationSummary(BaseModel):
@@ -2268,6 +2291,29 @@ class AdjudicatedLine(BaseModel):
     msg: str = ""
 
 
+class DocumentObligation(BaseModel):
+    """What the switch is still owed behind this claim, and by when."""
+    file_name: str
+    state: str                       # waiting | uploaded | missed | unsendable
+    said: str = ""
+    due_at: Optional[datetime] = None
+    minutes_left: Optional[float] = None
+
+
+class SupportingDocuments(BaseModel):
+    """Whether this claim has a document deadline, and where it stands.
+
+    Part of the claim's own answer rather than a separate enquiry: the caller
+    that submitted the claim is the only one that still has the prescription in
+    its hands, and the hour starts now.
+    """
+    required: bool = False
+    deadline: Optional[datetime] = None
+    documents: list[DocumentObligation] = []
+    #: What to tell whoever is standing there, where there is anything to tell.
+    said: str = ""
+
+
 class ClaimResponse(BaseModel):
     gateway_status: str
     transaction_id: str
@@ -2275,6 +2321,7 @@ class ClaimResponse(BaseModel):
     funder_reference: str
     adjudication_summary: AdjudicationSummary
     adjudicated_lines: list[AdjudicatedLine]
+    supporting_documents: SupportingDocuments = SupportingDocuments()
 
 
 class FunderOut(ORM):

@@ -334,6 +334,24 @@ def ask_around() -> str:
         db.close()
 
 
+def chase_the_documents() -> str:
+    """Get the prescription behind each claim to the switch before it is too late.
+
+    Every four minutes, and the interval is not arbitrary: NH263 give one hour
+    from submitting a claim to uploading the documents behind it, and then
+    reverse the claim automatically. A sweep slower than the five-minute margin
+    in `claim_documents` could let a failing upload run out of time between two
+    runs without anybody being told, which is the whole failure this guards
+    against.
+
+    The first attempt happens when the claim is submitted, not here. This is
+    the retry, and the thing that notices a claim about to go undocumented.
+    """
+    from . import claim_documents
+
+    return claim_documents.run()
+
+
 def start() -> None:
     scheduler.add_job(queue_repeat_reminders, "cron", hour=7, minute=0, id="repeats")
     scheduler.add_job(queue_birthday_messages, "cron", hour=7, minute=5, id="birthdays")
@@ -347,6 +365,9 @@ def start() -> None:
     # the request is raised against this morning's shelves rather than
     # yesterday's. Drafts only: nothing is emailed by a machine.
     scheduler.add_job(ask_around, "cron", hour=7, minute=15, id="auto-rfq")
+    # All day, not once a night: an unuploaded document costs the claim within
+    # the hour. See `chase_the_documents`.
+    scheduler.add_job(chase_the_documents, "interval", minutes=4, id="claim-documents")
     scheduler.start()
     log.info("Scheduler started")
 

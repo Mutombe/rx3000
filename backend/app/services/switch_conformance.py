@@ -36,6 +36,10 @@ SAMPLE_CLAIM = {
     "totals": {"currency": "USD", "gross_amount": 35.00},
 }
 SUSPENDED_POLICY = "5550000"      # the agreed trigger: a policy ending 000
+#: The smallest thing that is honestly a PDF, for the document checks below.
+#: An adapter is entitled to look at the bytes, so sending it a string that
+#: says "pdf" would test the adapter's politeness rather than its contract.
+SAMPLE_PDF = b"%PDF-1.7\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
 SAMPLE_ELIGIBILITY = {
     "funder_id": "", "switch_id": "",
     "provider": {"ahfoz_number": "1234567"},
@@ -226,7 +230,59 @@ def run(switch_id: str) -> dict:
         record("no fingerprint template is echoed back in the result", True,
                "adapter refused the claim; nothing to leak")
 
-    # --- 6. determinism: the same claim twice must not change the verdict ---
+    # --- 6. the documents a claim is only half filed without ---------------
+    #
+    # A switch that gives a window to upload the prescription and reverses the
+    # claim when it shuts has made the upload part of the claim, not an extra.
+    # An adapter that declares a window and cannot take a document would queue
+    # an obligation nothing can discharge, which is worse than not offering it:
+    # the claim reports as filed and is reversed an hour later.
+    if adapter.DOCUMENT_WINDOW:
+        record("the document window is long enough to be worked inside",
+               adapter.DOCUMENT_WINDOW.total_seconds() >= 300,
+               f"{adapter.DOCUMENT_WINDOW.total_seconds() / 60:.0f} minutes")
+        try:
+            name, mime = adapter.check_document("prescription.pdf", SAMPLE_PDF)
+            record("a document is accepted with a name and a format",
+                   bool(name) and bool(mime), f"{name} as {mime}", fatal=True)
+        except GatewayError as exc:
+            record("a document is accepted with a name and a format", False,
+                   f"raised {exc.code}", fatal=True)
+
+        try:
+            adapter.check_document("nothing.pdf", b"")
+            record("an empty file is refused rather than queued", False,
+                   "an empty document was accepted", fatal=True)
+        except GatewayError:
+            record("an empty file is refused rather than queued", True, "refused")
+
+        try:
+            answer = adapter.upload_documents(
+                {"claim_number": "CONFORMANCE-1", "funder_code": "CONF",
+                 "provider_number": "1234567", "member_number": "5551234",
+                 "dependant_suffix": "00", "transaction_number": "CONF-TXN-1"},
+                [{"file_name": "prescription.pdf", "mime_type": "application/pdf",
+                  "document_type": "SUPPORTING", "content": SAMPLE_PDF}])
+            record("an upload says whether the switch has the document",
+                   isinstance(answer, dict) and "ok" in answer,
+                   str(sorted(answer))[:60] if isinstance(answer, dict) else
+                   type(answer).__name__, fatal=True)
+            if isinstance(answer, dict):
+                outcomes = answer.get("outcomes") or []
+                record("every uploaded document comes back with an outcome",
+                       len(outcomes) == 1, f"{len(outcomes)} outcome(s)", fatal=True)
+                record("a stored document carries where it was stored",
+                       not answer.get("ok") or bool(
+                           (outcomes[0] if outcomes else {}).get("storage_key")),
+                       str((outcomes[0] if outcomes else {}).get("storage_key"))[:50])
+        except GatewayError as exc:
+            record("an upload says whether the switch has the document", False,
+                   f"raised {exc.code}: {exc.detail[:40]}", fatal=True)
+    else:
+        record("a switch with no document window is asked for none", True,
+               "no supporting documents are required")
+
+    # --- 7. determinism: the same claim twice must not change the verdict ---
     try:
         again = adapter.claim(_claim(), funder)
         record("the same claim adjudicates the same way twice",

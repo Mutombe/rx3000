@@ -2,8 +2,8 @@ import json
 from datetime import datetime, date
 
 from sqlalchemy import (
-    Boolean, Column, Date, DateTime, Float, ForeignKey, Integer, String, Text,
-    UniqueConstraint,
+    Boolean, Column, Date, DateTime, Float, ForeignKey, Integer, LargeBinary,
+    String, Text, UniqueConstraint,
 )
 from sqlalchemy.orm import relationship
 
@@ -382,6 +382,83 @@ class GatewayTransaction(Base, TenantMixin):
     request_json = Column(Text, default="")
     response_json = Column(Text, default="")
     duration_ms = Column(Integer, default=0)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
+class SwitchDocument(Base, TenantMixin):
+    """A supporting document a switch is owed, and by when.
+
+    WHY A QUEUE AND NOT A FUNCTION CALL
+
+    NH263 give a provider one hour from submitting a claim to upload the
+    prescription behind it. Miss the hour and they reverse the claim
+    automatically and tell nobody: the medicine has gone out, the receivable is
+    on the books, and the funder owes nothing. It surfaces weeks later as an
+    unexplained shortfall, by which time the script is in a box.
+
+    An upload that is simply attempted once would therefore fail in the worst
+    available way — silently, after the money was counted. So the obligation is
+    written down with its deadline before anything is sent, the attempt is
+    retried while the hour lasts, and a row still waiting when the hour is up
+    says so in words instead of looking sent.
+
+    WHY THE BYTES ARE HERE AND THEN NOT
+
+    The document that is sent has to be the document that was meant, so it is
+    held rather than re-rendered at upload time: a claim copy rebuilt an hour
+    later from a changed shelf price is a different document, and re-rendering
+    is also one more thing that can fail inside the hour.
+
+    Once the switch has it, `content` is dropped and the digest stays. The
+    digest is what answers the only question anybody asks later — "you say you
+    sent the prescription, prove it" — and keeping megabytes of PDF per claim
+    to say the same thing would grow this table without end.
+    """
+    __tablename__ = "switch_documents"
+    id = Column(Integer, primary_key=True)
+    switch_id = Column(String(40), default="", index=True)
+    #: Our own reference for the claim this belongs to, as the gateway issued it.
+    transaction_id = Column(String(40), default="", index=True)
+    #: The claim row where there is one. There is not always: the gateway can
+    #: be called for a claim this product did not raise.
+    claim_id = Column(Integer, ForeignKey("claims.id"), nullable=True, index=True)
+    #: THEIRS. What the document is filed against at the far end, and the one
+    #: field without which an upload cannot be addressed at all.
+    claim_number = Column(String(40), default="", index=True)
+    funder_code = Column(String(40), default="")
+    provider_number = Column(String(40), default="")
+    member_number = Column(String(40), default="")
+    dependant_suffix = Column(String(4), default="00")
+
+    #: Their vocabulary: SUPPORTING, ORIGPAPPRS and the rest.
+    document_type = Column(String(20), default="SUPPORTING")
+    file_name = Column(String(80), default="")
+    mime_type = Column(String(40), default="")
+    byte_count = Column(Integer, default=0)
+    #: Ours, of what was sent.
+    sha256 = Column(String(64), default="")
+    #: Dropped once the switch has it. See the note above.
+    content = Column(LargeBinary, nullable=True)
+
+    #: waiting | uploaded | missed | unsendable
+    #:
+    #: `unsendable` is the one that saves an hour: a file that is neither a PDF
+    #: nor a JPEG, or is too large, is refused here and now rather than
+    #: attempted every five minutes until the window shuts.
+    state = Column(String(12), default="waiting", index=True)
+    #: When the switch stops accepting it. Nothing about this is ours to set
+    #: past the moment the claim was submitted.
+    due_at = Column(DateTime, nullable=True, index=True)
+    attempts = Column(Integer, default=0)
+    last_attempt_at = Column(DateTime, nullable=True)
+    last_error = Column(Text, default="")
+
+    uploaded_at = Column(DateTime, nullable=True)
+    #: Theirs: where they put it, and their digest of what they stored.
+    storage_key = Column(String(255), default="")
+    their_sha256 = Column(String(64), default="")
+    #: What they said about it, virus scan and all, for a later dispute.
+    said = Column(Text, default="")
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
 
 
