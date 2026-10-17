@@ -49,6 +49,32 @@ from app.models import (Branch, Claim, ClaimEvent, Funder,           # noqa: E40
 from app import tenancy                                              # noqa: E402
 from app.services import claim_switch, claims_engine, nexus          # noqa: E402
 
+# THE SCRATCH DATABASE HAS TO HAVE WON, AND ON 17 OCTOBER 2026 IT DID NOT.
+#
+# The line above sets DATABASE_URL at module import, which works when this file
+# is run on its own and silently does nothing when it is not. Under `pytest
+# tests/`, a suite collected earlier has already imported `app.database`, the
+# engine is bound by then, and this module's `engine` is whatever that was -
+# on a workstation, the 100MB development database.
+#
+# That matters because `setup_function` below deletes Pharmacy, Product,
+# Patient, Sale and SaleItem unscoped. Pointed at a developer's own database it
+# empties the shop. The only reason it did not is that `batch_allocations` holds
+# a foreign key into `sale_items`, so the sweep failed at the fifth table and
+# the transaction rolled back. That is luck, not safety, and it runs out the
+# first time the table is empty.
+#
+# So this refuses to run rather than run somewhere else.
+_intended = f"sqlite:///{_scratch.as_posix()}"
+if str(engine.url) != _intended:
+    raise RuntimeError(
+        "This suite deletes whole tables unscoped and must only ever do that "
+        f"in its own scratch database.\n  it wanted: {_intended}\n  it got:    "
+        f"{engine.url}\nSomething imported app.database before this file did, "
+        "so the scratch setting came too late. Run this file on its own:\n  "
+        "python tests/test_the_dispensary_claims_through_the_switch.py\n"
+        "or pass it to pytest as the only argument.")
+
 Base.metadata.create_all(bind=engine)
 
 CREDS = {

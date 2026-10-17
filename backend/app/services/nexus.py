@@ -141,8 +141,40 @@ class Credentials:
         ("NEXUS_USERNAME", "the provider user account NH263 issued"),
         ("NEXUS_PASSWORD", "that account's password"),
         ("NEXUS_SYSTEM_IDENTIFIER", "the systemIdentifier NH263 assigned to RX5000"),
-        ("NEXUS_AUTH_KEY", "the authKey that goes with that systemIdentifier"),
+        ("NEXUS_AUTH_KEY",
+         "the 64-character authKey NH263 issue for the systemIdentifier RX5000 "
+         "- ask whether it is the client secret, because it is not assumed"),
     )
+
+    # THE AUTHKEY, AND WHY IT IS NOT QUIETLY THE CLIENT SECRET.
+    #
+    # Their section 2.2 field 9: S 64, compulsory, "Key for the System
+    # Identifier". NH263 confirmed on 17 October 2026 that the systemIdentifier
+    # is RX5000, and said of the authKey only "Its in the curl request txt".
+    #
+    # That file holds seven values, so the candidate set is closed, and two of
+    # them are eliminated by the field's own length: the Basic blob is 100
+    # characters and the id:secret pair it decodes to is 73, against a limit of
+    # 64. Of what remains, exactly one value is a key at all - the client
+    # secret, at 44 characters. The affinity cookie, the client id, the
+    # username and the password are all the wrong kind of thing.
+    #
+    # That is a strong guess and it stays a guess. Sent one at a time as the
+    # authKey on an otherwise identical member lookup, all seven answered with
+    # the same bytes - and so did an empty authKey, and so did 64 characters of
+    # nonsense. The field is not read on that call today, so their platform
+    # cannot be asked which value it wants, and nothing is blocked for want of
+    # it.
+    #
+    # So defaulting this to the client secret would buy a field nobody reads,
+    # at the price of putting an OAuth client secret in a JSON body. A client
+    # secret belongs in the Authorization header over TLS and nowhere else; the
+    # authKey rides in the body of every claim and every lookup, where their
+    # platform, their load balancer and their support tooling may log it. If
+    # the guess were wrong that exposure would be permanent and ours. It is a
+    # one-word question to NH263 and it waits for the word.
+    #
+    # `qa/the-client-secret-is-not-the-auth-key.py` holds this line.
 
     #: WHAT A MEMBER LOOKUP NEEDS, established by making one.
     #:
@@ -151,6 +183,10 @@ class Credentials:
     #: on 17 October 2026, was not refused for either: it reached their
     #: provider and fund checks and failed there. Sent again with the
     #: systemIdentifier filled in, the answer was identical.
+    #:
+    #: Asked again the same afternoon with seven different authKeys, one of
+    #: them 64 characters of nonsense, the answer was the same bytes every
+    #: time. The field is not read on this call.
     #:
     #: So neither is enforced on this call, or both are checked after the
     #: provider is. Requiring the authKey here would mean refusing, in this

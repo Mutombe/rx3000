@@ -33,6 +33,20 @@ from app.models import (Claim, ClaimEvent, MedicalAid, Patient,  # noqa: E402
                         Sale, SwitchDocument)
 from app.services import claim_documents, gateway, nexus_documents  # noqa: E402
 
+# AND THE SCRATCH SETTING HAS TO HAVE WON. It only does when this file is the
+# first thing to import app.database; under `pytest tests/` an earlier suite
+# has already bound the engine and the line above does nothing at all. Since
+# `setup_function` deletes whole tables, running anywhere else empties a real
+# database - see the longer note in
+# test_the_dispensary_claims_through_the_switch.py, where it nearly did.
+_intended = f"sqlite:///{_scratch.as_posix()}"
+if str(engine.url) != _intended:
+    raise RuntimeError(
+        "This suite deletes whole tables and must only do that in its own "
+        f"scratch database.\n  it wanted: {_intended}\n  it got:    "
+        f"{engine.url}\nRun it on its own:\n  python "
+        "tests/test_the_hour_a_claim_has_to_be_documented_in.py")
+
 Base.metadata.create_all(bind=engine)
 
 PDF = b"%PDF-1.7\nthe prescription\n%%EOF\n"
