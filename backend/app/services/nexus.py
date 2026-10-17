@@ -61,6 +61,16 @@ import urllib.request
 
 import jwt
 
+# IMPORTED FOR WHAT IT DOES, NOT FOR WHAT IT EXPORTS.
+#
+# Every credential below is read from the environment, and on a workstation the
+# environment is populated by `config.py`, which reads ~/.rx5000/secrets.env at
+# import. The server imports it early and always has. Anything else that
+# reaches this module without importing it - a script, a job, a test harness -
+# would find every variable empty and report that this pharmacy has not been
+# given its credentials, which is a lie in the one direction nobody checks.
+from ..config import settings as _settings_loaded_for_its_side_effect  # noqa: F401
+
 #: Their identity service. A different host from the APIs, deliberately.
 TOKEN_URL = os.getenv("NEXUS_TOKEN_URL",
                       "https://iams.peek.health263.co.zw/oauth2/token")
@@ -134,6 +144,19 @@ class Credentials:
         ("NEXUS_AUTH_KEY", "the authKey that goes with that systemIdentifier"),
     )
 
+    #: WHAT SIGNING IN ACTUALLY NEEDS, which is four of the six.
+    #:
+    #: The systemIdentifier and the authKey are carried inside a claim or a
+    #: member lookup, not in the token request: section 2.2 fields 8 and 9 and
+    #: the `request.authToken` on a claim. Demanding them before a token can be
+    #: minted blocks the one thing a vendor can prove before NH263 have issued
+    #: them - that the client id, the secret, the user account and the scope are
+    #: right and that the identity service accepts this software at all. That
+    #: test is worth having on its own, so it is not held hostage to the half of
+    #: the pack that arrives later.
+    FOR_TOKEN = ("NEXUS_CLIENT_ID", "NEXUS_CLIENT_SECRET",
+                 "NEXUS_USERNAME", "NEXUS_PASSWORD")
+
     def __init__(self):
         for name, _ in self.WANTED:
             setattr(self, name.lower(), os.getenv(name, "").strip())
@@ -145,20 +168,29 @@ class Credentials:
         #: sample does.
         self.destination_code = os.getenv("NEXUS_DESTINATION_CODE", "").strip()
 
+    def missing_from(self, names) -> list[str]:
+        return [name for name, _ in self.WANTED
+                if name in names and not getattr(self, name.lower())]
+
     @property
     def missing(self) -> list[str]:
-        return [name for name, _ in self.WANTED if not getattr(self, name.lower())]
+        return self.missing_from([name for name, _ in self.WANTED])
 
     @property
     def complete(self) -> bool:
         return not self.missing
 
-    def require(self) -> None:
-        """Refuse clearly, naming what to go and find."""
-        if self.complete:
+    def require(self, only=None) -> None:
+        """Refuse clearly, naming what to go and find.
+
+        `only` names the subset this particular call needs, so a token request
+        is not refused for want of a key that belongs in a claim.
+        """
+        absent = self.missing_from(only) if only else self.missing
+        if not absent:
             return
         wanted = dict(self.WANTED)
-        lines = "; ".join(f"{name} ({wanted[name]})" for name in self.missing)
+        lines = "; ".join(f"{name} ({wanted[name]})" for name in absent)
         raise NexusError(
             "SWITCH_NOT_CONFIGURED",
             "This pharmacy has not been given its Nexus credentials yet, so no "
@@ -232,7 +264,8 @@ class _Session:
                 except NexusError:
                     self._refresh = ""
             creds = Credentials()
-            creds.require()
+            # Only what signing in needs. See Credentials.FOR_TOKEN.
+            creds.require(Credentials.FOR_TOKEN)
             self._mint({
                 "grant_type": "password",
                 "username": creds.nexus_username,
@@ -475,6 +508,30 @@ def _call_refusal(exc: urllib.error.HTTPError, path: str) -> NexusError:
         body = {}
     said = _said(body) or raw.strip()[:300]
 
+    # THEIR HTTP STATUS DOES NOT SAY WHOSE PROBLEM IT IS. Observed against
+    # their platform on 17 October 2026, from two member lookups that differed
+    # only in the fund code:
+    #
+    #   400  {"data":null,"messages":[{"type":"R","code":"NX5000",
+    #         "description":"Provider not launched for soft-launch fund/funder: ALHUZWA"}]}
+    #   500  {"data":null,"messages":[{"type":"R","code":"NX5000",
+    #         "description":"Fund with code NOTAFUND not found"}]}
+    #
+    # The same message code, one refusal each, and a 500 for the one that is
+    # purely a bad request. Reported as a 5xx is reported, the second reads as
+    # "the switch is broken, wait and try again", and a pharmacy waits for a
+    # morning over a fund code somebody typed wrong.
+    #
+    # `type` is the field that is honest: R is a rejection they have decided,
+    # which is a thing to fix rather than a thing to wait out. So a 5xx
+    # carrying a rejection is reported as a rejection, and a 5xx carrying no
+    # words of theirs stays what it looks like.
+    refusal = _rejection(body)
+    if refusal and exc.code >= 500:
+        return _by_their_words(refusal)
+    if refusal and 400 <= exc.code < 500 and exc.code not in (401, 403, 404):
+        return _by_their_words(refusal)
+
     if exc.code == 401:
         return NexusError(
             "SWITCH_REJECTED_CREDENTIALS",
@@ -505,6 +562,81 @@ def _call_refusal(exc: urllib.error.HTTPError, path: str) -> NexusError:
         "VALIDATION_FAILED",
         "Nexus rejected the request as it was sent"
         + (f": {said}" if said else f" with HTTP {exc.code}") + ".")
+
+
+#: Every message code seen from NH263, published or observed, and what it is.
+#:
+#: WHY THIS EXISTS AS A TABLE. Their section 5.21 publishes the seven claim
+#: response codes and nothing documents the message codes that travel beside
+#: them, so the gateway reads their English to recognise a suspended member -
+#: which is fragile, and is written down as fragile where it happens. This is
+#: the list being assembled from their own samples and from what their platform
+#: has actually said, so that reading English becomes the fallback rather than
+#: the method.
+#:
+#: The lesson of NX5000 is that the codes are coarser than hoped: one code
+#: covers "this fund does not exist" and "this pharmacy is not enabled for that
+#: fund", which are a typing mistake and an onboarding step. So the code says
+#: whether it is a refusal and their words say which refusal.
+MESSAGES = {
+    # Observed, 17 October 2026, from a member lookup.
+    "NX5000": ("R", "A refusal from their platform. Seen for a fund code they "
+                    "do not know, and for a pharmacy not yet enabled for a "
+                    "fund that does exist."),
+    # Published in their sections 9.9, 9.12 and 9.13.
+    "NX0950": ("I", "The transaction was processed in their test environment."),
+    "NX1222": ("I", "The claim was allowed without biometrics and may be "
+                    "checked by the funder."),
+    "NX4001": ("I", "Link the prescription and do not send a paper claim."),
+    "130": ("I", "The fingerprint matched the beneficiary."),
+    "151": ("R", "The fingerprint matched the beneficiary."),
+    "6": ("W", "The amount claimed exceeds the tariff amount."),
+    "3200": ("I", "The claim the document is being filed against was found."),
+    "3565": ("I", "The uploaded document passed their virus scan."),
+    "3110": ("I", "The document was uploaded, stored and linked."),
+    "APID": ("I", "Their own reference for the request, for a query later."),
+}
+
+#: Their words, and what the gateway should call that refusal. Narrow on
+#: purpose: each line is a condition somebody has actually seen, and anything
+#: unrecognised stays a validation failure carrying their own sentence.
+REFUSALS = (
+    ("not launched", "SWITCH_NOT_CONFIGURED",
+     "NH263 have not enabled this pharmacy for that fund yet, so nothing can "
+     "be sent for it. They call it a soft launch, and only they can switch it "
+     "on. Nothing is wrong at the counter."),
+    ("not found", "VALIDATION_FAILED",
+     "Nexus does not recognise something this request named. Where that is a "
+     "fund code it is recorded against the funder in this system and can be "
+     "corrected here."),
+)
+
+
+def _rejection(body) -> dict | None:
+    """Their first message of type R, where their answer carries one."""
+    if not isinstance(body, dict):
+        return None
+    for key in ("messages", "message"):
+        block = body.get(key)
+        if not isinstance(block, list):
+            continue
+        for entry in block:
+            if isinstance(entry, dict) and str(entry.get("type") or "").upper() == "R":
+                return entry
+    return None
+
+
+def _by_their_words(refusal: dict) -> NexusError:
+    """One of their rejections, as the nearest thing in the gateway's vocabulary."""
+    description = str(refusal.get("description") or "").strip()
+    code = str(refusal.get("code") or "").strip()
+    lower = description.lower()
+    for fragment, gateway_code, sentence in REFUSALS:
+        if fragment in lower:
+            return NexusError(gateway_code, f"{sentence} Nexus said: {description}")
+    known = MESSAGES.get(code)
+    words = description or (known[1] if known else "") or f"message code {code}"
+    return NexusError("VALIDATION_FAILED", f"Nexus refused this request: {words}.")
 
 
 def _said(body: dict) -> str:

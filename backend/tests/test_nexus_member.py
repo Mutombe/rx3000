@@ -178,13 +178,40 @@ def _ask(answer, enquiry=None):
 def test_the_enquiry_carries_every_field_their_dictionary_requires():
     stub, _ = _ask(AS_THE_DICTIONARY_HAS_IT)
     sent = stub.calls[-1]["body"]
-    for field in ("operation", "funderCode", "fundCode", "lookupBy",
-                  "includeBenefits", "member", "practiceNumber",
-                  "systemIdentifier", "authKey", "countryCode", "testIndicator"):
+    for field in ("operation", "lookupBy", "includeBenefits", "member",
+                  "practiceNumber", "systemIdentifier", "authKey",
+                  "countryCode", "testIndicator"):
         assert field in sent, f"section 2.2 field {field} was not sent"
     assert sent["operation"] == "MEMBER_LOOKUP", sent["operation"]
     assert sent["lookupBy"] == "MEMBER_NUMBER", sent["lookupBy"]
     assert sent["includeBenefits"] is True, "benefits were not asked for"
+
+
+def test_exactly_one_fund_identifier_goes_because_they_refuse_two():
+    """Their live validator, 17 October 2026: "Provide exactly one of
+    fundCode or funderCode." Section 2.2 marks both compulsory. The sample
+    sends only fundCode, so the sample is right and the table is wrong."""
+    stub, _ = _ask(AS_THE_DICTIONARY_HAS_IT)
+    sent = stub.calls[-1]["body"]
+    assert sent["fundCode"] == "CIMAS01", sent.get("fundCode")
+    assert "funderCode" not in sent, "both identifiers were sent and they refuse that"
+    assert sent["exactlyOneFundIdentifierProvided"] is True, sent
+
+
+def test_a_fund_whose_own_code_is_unrecorded_falls_back_to_the_funders():
+    class _OnlyFunder(_Funder):
+        switch_fund_code = ""
+        switch_funder_code = "CIMAS"
+
+    _setup([AS_THE_DICTIONARY_HAS_IT])
+    # The adapter refuses without a fund code, so the request builder is asked
+    # directly: this is the shape for a funder that has one code and not three.
+    sent = nexus_member.request(
+        {"policy_number": "2015548568"}, practice_number="1234567",
+        funder_code="CIMAS", fund_code="", system_identifier="RX5000",
+        auth_key="k", test_indicator="Y")
+    assert sent["funderCode"] == "CIMAS", sent.get("funderCode")
+    assert "fundCode" not in sent, sent
 
 
 def test_the_enquiry_goes_to_the_member_lookup():
@@ -198,10 +225,67 @@ def test_an_enquiry_defaults_to_their_test_environment():
         "a member enquiry went to their live environment by default"
 
 
-def test_the_flag_whose_meaning_contradicts_their_dictionary_is_not_sent():
-    """`exactlyOneFundIdentifierProvided`, with both codes compulsory."""
-    stub, _ = _ask(AS_THE_DICTIONARY_HAS_IT)
-    assert "exactlyOneFundIdentifierProvided" not in stub.calls[-1]["body"]
+def test_a_fund_this_pharmacy_is_not_launched_for_is_not_a_broken_switch():
+    """Observed: a 400 and a 500 carrying the same code, one refusal each.
+
+    NH263 enable a provider per fund, which they call a soft launch and which
+    no section of their specification mentions. Told as a 4xx or a 5xx it reads
+    as something to wait out; it is something only they can switch on.
+    """
+    import io
+    import urllib.error
+
+    for status in (400, 500):
+        _setup([urllib.error.HTTPError(
+            "https://nexus.peek.health263.co.zw/api/member/lookup", status,
+            "no", {}, io.BytesIO(json.dumps({"data": None, "messages": [
+                {"type": "R", "code": "NX5000",
+                 "description": "Provider not launched for soft-launch "
+                                "fund/funder: ALHUZWA"}]}).encode()))])
+        try:
+            gateway.ADAPTERS["HEALTH_263"].eligibility(ENQUIRY, _Funder())
+        except gateway.GatewayError as exc:
+            assert exc.code == "SWITCH_NOT_CONFIGURED", (status, exc.code)
+            assert "soft launch" in exc.detail, exc.detail
+            assert "nothing is wrong at the counter" in exc.detail.lower(), exc.detail
+            continue
+        raise AssertionError(f"a {status} refusal was read as an answer")
+
+
+def test_a_fund_code_they_do_not_know_is_not_reported_as_their_fault():
+    """The same NX5000, arriving as a 500, for a fund code typed wrong here."""
+    import io
+    import urllib.error
+
+    _setup([urllib.error.HTTPError(
+        "https://nexus.peek.health263.co.zw/api/member/lookup", 500, "no", {},
+        io.BytesIO(json.dumps({"data": None, "messages": [
+            {"type": "R", "code": "NX5000",
+             "description": "Fund with code NOTAFUND not found"}]}).encode()))])
+    try:
+        gateway.ADAPTERS["HEALTH_263"].eligibility(ENQUIRY, _Funder())
+    except gateway.GatewayError as exc:
+        assert exc.code == "VALIDATION_FAILED", exc.code
+        assert "NOTAFUND" in exc.detail, exc.detail
+        assert "corrected here" in exc.detail, exc.detail
+        return
+    raise AssertionError("a fund code typed wrong read as the switch being down")
+
+
+def test_a_five_hundred_with_nothing_in_it_is_still_the_switch_being_down():
+    """The distinction is their `type`, not the status: a fault has no words."""
+    import io
+    import urllib.error
+
+    _setup([urllib.error.HTTPError(
+        "https://nexus.peek.health263.co.zw/api/member/lookup", 502, "no", {},
+        io.BytesIO(b"<html>Bad Gateway</html>"))])
+    try:
+        gateway.ADAPTERS["HEALTH_263"].eligibility(ENQUIRY, _Funder())
+    except gateway.GatewayError as exc:
+        assert exc.code == "SWITCH_UNAVAILABLE", exc.code
+        return
+    raise AssertionError("a gateway fault was read as something to fix here")
 
 
 def test_a_national_identity_number_is_the_other_way_to_ask():

@@ -129,10 +129,26 @@ def request(member: dict, *, practice_number: str, funder_code: str,
     """Their section 2.2, with the sample's extras where they can be derived."""
     key = lookup_by(member)
     suffix = str(member.get("dependent_code") or "").strip()
+
+    # EXACTLY ONE OF THE TWO FUND CODES, WHICH THEIR DICTIONARY GETS WRONG.
+    #
+    # Section 2.2 marks funderCode (field 2) and fundCode (field 3) both
+    # compulsory. Sending both is refused by their live validator, in these
+    # words: "Provide exactly one of fundCode or funderCode." That is also what
+    # the undocumented `exactlyOneFundIdentifierProvided` flag in their sample
+    # is about, and their sample request carries fundCode and no funderCode at
+    # all - so the sample is right and the table above it is wrong.
+    #
+    # The fund code is the one sent, because it is the more specific of the two
+    # (a fund sits under a funder) and because it is the one their sample uses.
+    # The funder code is the fallback for a fund whose own code nobody has
+    # recorded yet.
+    identifier = ({"fundCode": fund_code} if str(fund_code or "").strip()
+                  else {"funderCode": funder_code})
+
     body = {
         "operation": OPERATION,
-        "funderCode": funder_code,
-        "fundCode": fund_code,
+        **identifier,
         "lookupBy": key,
         "includeBenefits": include_benefits,
         "member": {
@@ -154,12 +170,10 @@ def request(member: dict, *, practice_number: str, funder_code: str,
         "timezone": "Africa/Harare",
         "testIndicator": test_indicator,
         # Their sample's own flags, derived from the enquiry rather than
-        # hardcoded true as the sample has them. `exactlyOneFundIdentifier-
-        # Provided` is deliberately absent: section 2.2 makes both the funder
-        # code and the fund code compulsory, so there is no reading of it that
-        # is true of a valid request, and guessing at a flag their validator
-        # may act on is worse than omitting one their dictionary never
-        # documented.
+        # hardcoded true as the sample has them. The last one was left out
+        # until their validator explained it: see the note on the fund code
+        # above. It is now sent, and it is true, because exactly one is sent.
+        "exactlyOneFundIdentifierProvided": True,
         "criteriaValidForLookupType": True,
         "nationalIdLookup": key == BY_NATIONAL_ID,
         "membershipLookup": key == BY_MEMBER,

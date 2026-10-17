@@ -218,16 +218,43 @@ def test_a_dead_refresh_token_falls_back_to_signing_in_again():
 # --- what a counter is told when it goes wrong -----------------------------
 
 def test_missing_credentials_name_what_to_go_and_find():
-    _setup([], NEXUS_CLIENT_SECRET=None, NEXUS_AUTH_KEY=None)
+    _setup([], NEXUS_CLIENT_SECRET=None)
     try:
         nexus.headers()
     except nexus.NexusError as exc:
         assert exc.code == "SWITCH_NOT_CONFIGURED"
         assert "NEXUS_CLIENT_SECRET" in exc.detail
-        assert "NEXUS_AUTH_KEY" in exc.detail
         assert "NEXUS_USERNAME" not in exc.detail, "named a variable that is set"
     else:
-        raise AssertionError("sent a claim with no credentials")
+        raise AssertionError("signed in with no client secret")
+
+
+def test_signing_in_does_not_wait_for_the_half_of_the_pack_a_claim_needs():
+    """The one test a vendor can run before NH263 issue the rest.
+
+    The systemIdentifier and the authKey travel inside a claim, not in the
+    token request. Demanding them to sign in made the only provable thing
+    unprovable, which is how this was found: against their real identity
+    service, with four of the six in hand.
+    """
+    stub = _setup([{"access_token": _token(), "expires_in": 3600}],
+                  NEXUS_SYSTEM_IDENTIFIER=None, NEXUS_AUTH_KEY=None)
+    headers = nexus.headers()
+    assert headers["Authorization"].startswith("Bearer "), headers
+    assert len(stub.calls) == 1, "it did not reach the token endpoint"
+
+
+def test_a_claim_still_wants_all_six():
+    _setup([{"access_token": _token(), "expires_in": 3600}],
+           NEXUS_AUTH_KEY=None)
+    creds = nexus.Credentials()
+    assert creds.missing == ["NEXUS_AUTH_KEY"], creds.missing
+    try:
+        creds.require()
+    except nexus.NexusError as exc:
+        assert "NEXUS_AUTH_KEY" in exc.detail, exc.detail
+        return
+    raise AssertionError("a claim was allowed without the authKey it carries")
 
 
 def test_a_wrong_client_secret_does_not_read_as_the_counters_fault():

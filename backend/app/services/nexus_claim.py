@@ -480,6 +480,16 @@ def read(reply: dict, payload: dict) -> dict:
 
     messages = _messages(head.get("message")) + _messages(response.get("message"))
     said = "; ".join(m for m in messages if m)
+    # WHY A REJECTION IS NOT TOLD IN EVERY WORD THEY SENT.
+    #
+    # Their messages carry a type: R is a refusal they have decided, W a
+    # warning, I something informational. Every test claim comes back carrying
+    # "Transaction processed in test environment", and a rejection reason that
+    # opens with that buries the one sentence a dispenser has to act on. So the
+    # reason prefers their refusals and warnings, and `message` still carries
+    # everything they said.
+    pointed = "; ".join(m for m in _messages(head.get("message"), kinds=("R", "W"))
+                        + _messages(response.get("message"), kinds=("R", "W")) if m)
     # AN UNRECOGNISED CODE IS SAID OUT LOUD, even where the funder sent words of
     # its own. Their words describe the claim; the unknown code describes their
     # platform having moved, and that is the part somebody here has to act on.
@@ -502,7 +512,7 @@ def read(reply: dict, payload: dict) -> dict:
         "approved": approved,
         "lines": lines,
         "message": said or meaning,
-        "rejection_reason": (said or meaning) if status in (
+        "rejection_reason": (pointed or said or meaning) if status in (
             "REJECTED", "REVERSAL_FAILED") else None,
         "response_code": code,
     }
@@ -542,10 +552,24 @@ def _amount(value) -> float:
         return 0.0
 
 
-def _messages(block) -> list:
+def _messages(block, *, kinds=()) -> list:
+    """Their message descriptions, optionally only the types asked for.
+
+    An entry with no type at all is kept whatever is asked for: several of
+    their own samples send a bare string, and a message that does not say what
+    kind it is cannot be ruled out of a rejection.
+    """
     if isinstance(block, list):
-        return [str(m.get("description") or "").strip() if isinstance(m, dict)
-                else str(m).strip() for m in block]
+        out = []
+        for entry in block:
+            if not isinstance(entry, dict):
+                out.append(str(entry).strip())
+                continue
+            kind = str(entry.get("type") or "").strip().upper()
+            if kinds and kind and kind not in kinds:
+                continue
+            out.append(str(entry.get("description") or "").strip())
+        return out
     if isinstance(block, str):
         return [block.strip()]
     return []
