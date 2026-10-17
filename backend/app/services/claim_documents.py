@@ -61,7 +61,8 @@ def owe(db: Session, *, switch_id: str, claim_number: str, file_name: str,
         content: bytes, funder_code: str = "", provider_number: str = "",
         member_number: str = "", suffix: str = "", transaction_number: str = "",
         document_type: str = "", claim_id: int | None = None,
-        submitted_at: datetime | None = None) -> SwitchDocument | None:
+        submitted_at: datetime | None = None,
+        commit: bool = True) -> SwitchDocument | None:
     """Record that a switch is owed this document, and by when.
 
     Returns None where the switch asks for no documents, which is most of them:
@@ -135,7 +136,10 @@ def owe(db: Session, *, switch_id: str, claim_number: str, file_name: str,
         row.content = None
 
     db.add(row)
-    db.commit()
+    # `commit=False` where the caller owns the transaction: a claim queued in
+    # the middle of settling a sale must not commit the sale. The row still has
+    # an id, so the caller can report where the obligation stands.
+    db.commit() if commit else db.flush()
     return row
 
 

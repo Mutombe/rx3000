@@ -215,3 +215,77 @@ def build(*, pharmacy: str, pharmacy_reg: str = "", pharmacy_address: str = "",
 
     doc.build(flow, onFirstPage=furniture, onLaterPages=furniture)
     return buf.getvalue()
+
+
+def for_sale(db, sale, *, rx=None, user=None) -> bytes:
+    """The claim copy for one dispensing, assembled from its own rows.
+
+    WHY THIS IS HERE AND NOT IN THE ROUTER
+
+    There are two readers of this document now. A pharmacist asking for it, and
+    the switch: NH263 give one hour from a claim to upload the prescription
+    behind it and reverse the claim when the hour is up, so the same page the
+    pharmacy files is the page the funder is sent. Assembled twice it would
+    drift, and the copy a pharmacy holds would stop being the copy the funder
+    holds - which is the one thing a disputed claim turns on.
+
+    `user` only affects how directions are expanded, and a scheduled upload has
+    no user behind it; without one the directions are shown as they were typed.
+    """
+    from ..config import settings
+    from ..models import Pharmacy, PrescriptionItem
+    from . import branches, sig
+
+    if rx is None:
+        link = next((item.prescription_item for item in sale.items
+                     if getattr(item, "prescription_item", None)), None)
+        rx = link.prescription if link is not None else None
+
+    directions = ({item.id: (item.dosage_instructions or "") for item in rx.items}
+                  if rx is not None else {})
+
+    def written(item) -> str:
+        text = directions.get(item.prescription_item_id, "")
+        if not text:
+            return ""
+        if user is None:
+            return text
+        return sig.expand(db, text, user_id=user.id,
+                          branch_id=getattr(user, "branch_id", None))
+
+    lines = [{
+        "description": item.description,
+        "quantity": item.quantity,
+        "unit_price": item.unit_price or 0.0,
+        "line_total": item.line_total or 0.0,
+        "directions": written(item),
+    } for item in sale.items]
+
+    pharmacy = db.get(Pharmacy, sale.pharmacy_id) if sale.pharmacy_id else None
+    branch = branches.default_branch(db)
+    patient = sale.patient if getattr(sale, "patient", None) else None
+    doctor = rx.doctor if rx is not None else None
+
+    return build(
+        pharmacy=(pharmacy.name if pharmacy else settings.PHARMACY_NAME),
+        pharmacy_reg=(pharmacy.registration_no if pharmacy else
+                      settings.PHARMACY_REG_NO),
+        pharmacy_address=(pharmacy.address if pharmacy else
+                          settings.PHARMACY_ADDRESS),
+        rx_number=((rx.rx_number if rx is not None else "")
+                   or sale.sale_number or f"#{sale.id}"),
+        dispensed_at=sale.created_at,
+        patient_name=(f"{patient.first_name} {patient.last_name}".strip()
+                      if patient else ""),
+        patient_id=(patient.id_number or "") if patient else "",
+        medical_aid=(patient.medical_aid.name
+                     if patient and patient.medical_aid else ""),
+        membership_no=(patient.medical_aid_number or "") if patient else "",
+        doctor_name=(doctor.name or "") if doctor else "",
+        doctor_practice=(doctor.practice_number or "") if doctor else "",
+        doctor_ahfoz=(getattr(doctor, "ahfoz_number", "") or "") if doctor else "",
+        branch=(branch.name if branch else ""),
+        dispensed_by=((user.full_name or user.username) if user else ""),
+        lines=lines,
+        total=sale.total or 0.0,
+    )

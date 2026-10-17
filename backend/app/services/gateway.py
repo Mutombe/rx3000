@@ -986,7 +986,16 @@ def new_transaction_id() -> str:
 def record(db: Session, *, transaction_id: str, kind: str, funder_id: str, switch_id: str,
            status: str, http_status: int, request: dict, response: dict,
            started: float, error_code: str = "", claimed: float = 0.0,
-           approved: float = 0.0, switch_ref: str = "", funder_ref: str = "") -> None:
+           approved: float = 0.0, switch_ref: str = "", funder_ref: str = "",
+           commit: bool = True) -> None:
+    """Keep the evidence. `commit=False` where the caller owns the transaction.
+
+    The gateway's own endpoints are one call per request and commit here, which
+    is what has always happened. The dispensary is not: a claim is written in
+    the middle of settling a sale, and committing from inside that would save a
+    half-settled sale if anything after it failed. So that caller flushes and
+    its own commit covers this row too.
+    """
     db.add(GatewayTransaction(
         transaction_id=transaction_id, kind=kind, funder_id=funder_id, switch_id=switch_id,
         status=status, error_code=error_code, http_status=http_status,
@@ -996,7 +1005,10 @@ def record(db: Session, *, transaction_id: str, kind: str, funder_id: str, switc
         response_json=json.dumps(response, default=str)[:8000],
         duration_ms=int((time.monotonic() - started) * 1000),
     ))
-    db.commit()
+    if commit:
+        db.commit()
+    else:
+        db.flush()
 
 
 def current_financial_year(today: date | None = None) -> int:

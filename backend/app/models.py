@@ -4012,6 +4012,19 @@ class Branch(Base, TenantMixin):
     # Its own registration: a branch is licensed in its own right, and the
     # number that prints on a receipt is the branch's, not the group's.
     registration_no = Column(String(40), default="")
+    #: THE NUMBER A FUNDER PAYS, where this shop has its own.
+    #:
+    #: AHFoZ issue a provider number per premises and every claim is
+    #: adjudicated against it: it is what NH263 call `practiceNumber` and what
+    #: tells the funder which pharmacy to pay. The prescriber's own has been on
+    #: `Doctor` since the beginning; the pharmacy's own had nowhere to go,
+    #: which did not matter while claims were adjudicated in this software and
+    #: is the first thing a real switch asks for.
+    #:
+    #: Blank means this shop claims under the business's number, which is the
+    #: ordinary case and is kept with the pharmacy's other statutory
+    #: identifiers in the company profile rather than repeated here.
+    ahfoz_number = Column(String(40), default="")
     phone = Column(String(40), default="")
     email = Column(String(120), default="")
     address = Column(Text, default="")

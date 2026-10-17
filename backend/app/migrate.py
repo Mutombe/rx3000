@@ -65,6 +65,8 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         "frozen_reason": "VARCHAR(300) DEFAULT ''",
         "latitude": "FLOAT",
         "longitude": "FLOAT",
+        # The number a funder pays, where a group holds one per premises.
+        "ahfoz_number": "VARCHAR(40) DEFAULT ''",
     },
     # Who was REALLY doing it. Without this, an action taken by head office
     # while signed in as a branch user is recorded against that user, so the

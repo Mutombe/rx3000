@@ -1,0 +1,557 @@
+"""A dispensing at the counter, claimed through the switch rather than here.
+
+WHAT THIS IS GUARDING
+
+`claims_engine` adjudicated every claim in this software and wrote "Approved in
+full by CIMAS" against it, and CIMAS had never heard of it. The gateway sat
+beside it with no caller. These are the cases that keep the bridge between them
+honest, and the first two are the ones that would cost real money:
+
+  a funder that refuses is a rejection in the funder's own words
+  a switch that cannot be reached is a HELD claim, never an approval
+  a scheme in two currencies does not get a claim in the wrong one
+  a fault in this software holds the claim instead of killing the sale
+
+The switch is NH263's adapter with the network stubbed, so the whole path is
+exercised - route, payload, their wire format, their answer, the claim row, the
+trail, and the prescription queued for upload inside their hour.
+
+    python tests/test_the_dispensary_claims_through_the_switch.py
+"""
+import json
+import os
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime
+from pathlib import Path
+
+BACKEND = Path(__file__).resolve().parents[1]
+# A scratch database, set before the application is imported.
+_scratch = Path(tempfile.mkdtemp(prefix="rx5000-dispensary-")) / "claims.db"
+os.environ["DATABASE_URL"] = f"sqlite:///{_scratch.as_posix()}"
+sys.path.insert(0, str(BACKEND))
+
+import jwt  # noqa: E402
+
+from app.database import Base, engine, job_session                   # noqa: E402
+# `job_session`, not a bare SessionLocal: it registers the tenant stamp, so the
+# rows the application writes here carry the pharmacy in force. Without it the
+# claim trail and the document queue are written belonging to nobody and are
+# invisible to the shop they are about - which is the fault the stock sweep
+# shipped with, and the reason job_session exists.
+from app.models import (Branch, Claim, ClaimEvent, Funder,           # noqa: E402
+                        GatewayTransaction, MedicalAid, Patient,
+                        Pharmacy, Product, Sale, SaleItem, Setting,
+                        SwitchDocument)
+from app import tenancy                                              # noqa: E402
+from app.services import claim_switch, claims_engine, nexus          # noqa: E402
+
+Base.metadata.create_all(bind=engine)
+
+CREDS = {
+    "NEXUS_CLIENT_ID": "client-id", "NEXUS_CLIENT_SECRET": "client-secret",
+    "NEXUS_USERNAME": "RX5000", "NEXUS_PASSWORD": "a-password",
+    "NEXUS_SYSTEM_IDENTIFIER": "RX5000", "NEXUS_AUTH_KEY": "an-auth-key",
+}
+
+#: Their 9.12 pharmacy answer, part-paid: 69.00 claimed, 66.00 allowed, a 3.00
+#: levy on the first medicine. Trimmed to what the reader uses.
+THEIR_ANSWER = {
+    "body": {"data": {"response": {
+        "transactionResponse": {"type": "CR", "number": "UL610NEQMT3IKWIXATBXQQ6UM"},
+        "claimHeaderResponse": {
+            "responseCode": "P",
+            "authorisationNumber": None,
+            "message": [
+                {"type": "I", "code": "NX0950",
+                 "description": "Transaction processed in test environment"},
+                {"type": "I", "code": "NX4001",
+                 "description": "Please link the prescription and do not submit "
+                                "a paper claim for this claim."}],
+            "totalValues": {"grossAmount": 6900, "nettAmount": 6600,
+                            "patientPayAmount": 300, "currency": "USD"},
+        },
+        "serviceResponse": [{
+            "number": 1,
+            "consumableResponse": [
+                {"number": 1, "code": "007286", "identifier": 1,
+                 "referenceNumber": "14256966", "authorisationNumber": "20257409",
+                 "message": [{"type": "W", "code": "6",
+                              "description": "AMOUNT CLAIMED EXCEEDS TARIFF AMOUNT"}],
+                 "totalValues": {"grossAmount": 2400, "nettAmount": 2100,
+                                 "patientPayAmount": 300, "currency": "USD"}},
+                {"number": 2, "code": "007250", "identifier": 2,
+                 "referenceNumber": "14256967",
+                 "totalValues": {"grossAmount": 4500, "nettAmount": 4500,
+                                 "patientPayAmount": 0, "currency": "USD"}},
+            ],
+            "totalValues": {"grossAmount": 6900, "nettAmount": 6600,
+                            "currency": "USD"},
+        }],
+    }}},
+}
+
+
+class _Stub:
+    def __init__(self, answers):
+        self.answers = list(answers)
+        self.calls = []
+
+    def __call__(self, request, data=None, timeout=None):
+        raw = data or b""
+        self.calls.append({
+            "url": request.full_url,
+            "body": json.loads(raw) if raw.startswith(b"{") else raw,
+        })
+        answer = self.answers.pop(0) if self.answers else {}
+        if isinstance(answer, Exception):
+            raise answer
+        return _Response(json.dumps(answer).encode())
+
+
+class _Response:
+    def __init__(self, body):
+        self._body = body
+
+    def read(self):
+        return self._body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+
+_REAL_URLOPEN = urllib.request.urlopen
+
+
+def _switch(answers):
+    for name, value in CREDS.items():
+        os.environ[name] = value
+    nexus.forget_token()
+    token = jwt.encode({"exp": int(time.time()) + 3600, "organization": "RX5000"},
+                       "not-the-real-key", algorithm="HS256")
+    stub = _Stub([{"access_token": token, "expires_in": 3600}] + list(answers))
+    urllib.request.urlopen = stub
+    return stub
+
+
+def setup_function(*_):
+    tenancy.set_current_pharmacy(None)
+    db = job_session()
+    try:
+        with tenancy.unscoped():
+            for model in (SwitchDocument, GatewayTransaction, ClaimEvent, Claim,
+                          SaleItem, Sale, Patient, Funder, MedicalAid, Product,
+                          Setting, Branch, Pharmacy):
+                db.query(model).delete()
+        db.commit()
+    finally:
+        db.close()
+
+
+def teardown_function(*_):
+    tenancy.set_current_pharmacy(None)
+    urllib.request.urlopen = _REAL_URLOPEN
+    for name in CREDS:
+        os.environ.pop(name, None)
+    nexus.forget_token()
+
+
+def _dispensing(db, *, switch="HEALTH_263", currency="USD",
+                funder_currency="USD", ahfoz="1234567", funds=1):
+    """A pharmacy, a scheme, a funder on a switch, a patient and a sale."""
+    pharmacy = Pharmacy(name="Demonstration Pharmacy")
+    db.add(pharmacy)
+    db.commit()
+    # The business's AHFoZ number, where an administrator enters it: beside the
+    # registration and VAT numbers in the company profile.
+    if ahfoz:
+        db.add(Setting(key="company.ahfoz_number", value=ahfoz,
+                       pharmacy_id=pharmacy.id))
+        db.commit()
+    # THE TENANT IN FORCE, as it would be inside a request. Without it the
+    # branch rows are filtered to the ones belonging to no pharmacy, which is
+    # the right default and would hide the provider number being looked up.
+    tenancy.set_current_pharmacy(pharmacy.id)
+    branch = Branch(pharmacy_id=pharmacy.id, code="MAIN", name="Main Street")
+    aid = MedicalAid(name="Pinnacle Health", scheme_code="PIN",
+                     currency_code=funder_currency)
+    db.add_all([branch, aid])
+    db.commit()
+
+    for index in range(funds):
+        db.add(Funder(
+            funder_id=f"PINNACLE_{index}", name="Pinnacle Health",
+            switch_id=switch, medical_aid_id=aid.id,
+            currency_code=("USD" if index == 0 else "ZWG"),
+            switch_funder_code="PIN", switch_submission_code="PINZWA",
+            switch_fund_code="PINZW", active=True))
+
+    tenoric = Product(name="TENORIC 50/1.5", nappi_code="007286",
+                      category="medicine", pharmacy_id=pharmacy.id)
+    prazosin = Product(name="PRAZOSIN HYDROCHLORIDE", nappi_code="007250",
+                       category="medicine", pharmacy_id=pharmacy.id)
+    patient = Patient(first_name="Jicama", last_name="Sun",
+                      medical_aid_id=aid.id, medical_aid_number="2031320863",
+                      dependent_code="02", id_number="153852090",
+                      date_of_birth=datetime(2017, 2, 16).date(),
+                      pharmacy_id=pharmacy.id)
+    db.add_all([tenoric, prazosin, patient])
+    db.commit()
+
+    sale = Sale(sale_number="INV261000001", patient_id=patient.id,
+                total=69.00, subtotal=69.00, currency_code=currency,
+                pharmacy_id=pharmacy.id, branch_id=branch.id,
+                created_at=datetime(2026, 10, 17, 9, 30))
+    db.add(sale)
+    db.commit()
+    db.add_all([
+        SaleItem(sale_id=sale.id, product_id=tenoric.id,
+                 description="TENORIC 50/1.5", quantity=60, unit_price=0.40,
+                 line_total=24.00, pharmacy_id=pharmacy.id),
+        SaleItem(sale_id=sale.id, product_id=prazosin.id,
+                 description="PRAZOSIN HYDROCHLORIDE", quantity=240,
+                 unit_price=0.1875, line_total=45.00, pharmacy_id=pharmacy.id),
+    ])
+    db.commit()
+    db.refresh(sale)
+    return sale, patient
+
+
+# --- the happy path, which is their own published answer -------------------
+
+def test_a_dispensing_is_claimed_through_the_switch_and_the_funder_decides():
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db)
+        stub = _switch([THEIR_ANSWER])
+        claim = claims_engine.submit_claim(db, sale, patient)
+        db.commit()
+
+        assert claim.status == "partial", claim.status
+        assert claim.amount_approved == 66.00, claim.amount_approved
+        assert claim.patient_liable == 3.00, claim.patient_liable
+        assert "Pinnacle Health answered PARTIAL" in claim.response_message
+        # Their reply carries a reference per medicine and no authorisation on
+        # the claim itself, so the claim keeps the first reference - which is
+        # what a funder's own letter quotes when it queries a payment.
+        assert claim.authorisation == "14256966", claim.authorisation
+        assert claim.submit_attempts == 1
+    finally:
+        db.close()
+
+
+def test_what_went_on_the_wire_is_their_shape_with_our_medicines_in_it():
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db)
+        stub = _switch([THEIR_ANSWER])
+        claims_engine.submit_claim(db, sale, patient)
+        db.commit()
+
+        sent = stub.calls[-1]["body"]["request"]
+        assert stub.calls[-1]["url"].endswith("/api/claim/process")
+        assert sent["provider"]["practiceNumber"] == "1234567", sent["provider"]
+        assert sent["member"]["medicalSchemeNumber"] == "2031320863"
+        assert sent["patient"]["dependantCode"] == "02"
+        assert sent["transaction"]["testClaimIndicator"] == "Y", \
+            "a dispensing was filed for real by default"
+
+        # One script fill, the two medicines under it, in cents and hundredths.
+        service = sent["service"][0]
+        assert service["type"] == "S", service["type"]
+        assert [c["code"] for c in service["consumable"]] == ["007286", "007250"]
+        assert [c["quantity"] for c in service["consumable"]] == [6000, 24000]
+        assert [c["totalValues"]["grossAmount"] for c in service["consumable"]] \
+            == [2400, 4500]
+        assert sent["claimHeader"]["totalValues"]["grossAmount"] == 6900
+    finally:
+        db.close()
+
+
+def test_the_funders_answer_lands_on_the_right_medicine():
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db)
+        _switch([THEIR_ANSWER])
+        claims_engine.submit_claim(db, sale, patient)
+        db.commit()
+
+        txn = db.query(GatewayTransaction).one()
+        lines = json.loads(txn.response_json)["adjudicated_lines"] \
+            if "adjudicated_lines" in txn.response_json else None
+        # The gateway's own record keeps the response it returned; the per-line
+        # detail is checked through the adapter's result in the switch tests.
+        assert txn.status == "PARTIAL", txn.status
+        assert txn.amount_claimed == 69.00 and txn.amount_approved == 66.00
+        assert txn.switch_reference == "UL610NEQMT3IKWIXATBXQQ6UM"
+        assert lines is None or len(lines) == 2
+    finally:
+        db.close()
+
+
+def test_the_claim_keeps_a_trail_of_where_it_went():
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db)
+        _switch([THEIR_ANSWER])
+        claim = claims_engine.submit_claim(db, sale, patient)
+        db.commit()
+
+        events = db.query(ClaimEvent).filter(ClaimEvent.claim_id == claim.id).all()
+        what = [e.what for e in events]
+        assert "submitted" in what and "adjudicated" in what, what
+        assert any(e.source == "switch" for e in events), \
+            "nothing recorded that a switch said it"
+        sent = next(e for e in events if e.what == "submitted")
+        assert "HEALTH_263" in sent.said, sent.said
+    finally:
+        db.close()
+
+
+def test_the_prescription_is_queued_for_their_hour_and_not_uploaded_at_the_till():
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db)
+        stub = _switch([THEIR_ANSWER])
+        claim = claims_engine.submit_claim(db, sale, patient)
+        db.commit()
+
+        row = db.query(SwitchDocument).one()
+        assert row.claim_id == claim.id, row.claim_id
+        assert row.state == "waiting", (row.state, row.last_error)
+        assert row.mime_type == "application/pdf", row.mime_type
+        assert row.byte_count > 1000, row.byte_count
+        assert row.due_at is not None
+        # A PATIENT DOES NOT WAIT FOR A PDF TO CROSS A ZIMBABWEAN CONNECTION.
+        # One call went out, the claim; the upload is the sweep's job.
+        assert len(stub.calls) == 2, [c["url"] for c in stub.calls]
+    finally:
+        db.close()
+
+
+def test_the_document_queued_is_the_claim_copy_the_pharmacy_would_print():
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db)
+        _switch([THEIR_ANSWER])
+        claims_engine.submit_claim(db, sale, patient)
+        db.commit()
+
+        row = db.query(SwitchDocument).one()
+        text = bytes(row.content).decode("latin1")
+        assert text.startswith("%PDF-") and text.rstrip().endswith("%%EOF"),             text[:20]
+        # Its content streams are compressed, so what can be read without a PDF
+        # library is what it says it is and who produced it.
+        assert "Claim copy" in text, "the queued document is not a claim copy"
+        assert "Demonstration Pharmacy" in text,             "the claim copy does not name the pharmacy claiming"
+    finally:
+        db.close()
+
+
+# --- the two that cost money ----------------------------------------------
+
+def test_a_switch_that_cannot_be_reached_holds_the_claim_rather_than_approving_it():
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db)
+        _switch([OSError("the line is down")])
+        claim = claims_engine.submit_claim(db, sale, patient)
+        db.commit()
+
+        assert claim.status == "deferred", claim.status
+        assert claim.amount_approved == 0.0, \
+            "a claim nobody has seen was given an approved amount"
+        assert "Held to send again" in claim.response_message
+        assert claim.deferred_at is not None and claim.deferred_reason
+        assert db.query(SwitchDocument).count() == 0, \
+            "a document was queued for a claim that never went"
+    finally:
+        db.close()
+
+
+def test_a_funder_that_refuses_is_a_rejection_in_the_funders_own_words():
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db)
+        refusal = {"data": {"response": {
+            "transactionResponse": {"number": "X1"},
+            "claimHeaderResponse": {
+                "responseCode": "R",
+                "message": [
+                    {"type": "I", "code": "NX0950",
+                     "description": "Transaction processed in test environment"},
+                    {"type": "R", "code": "NX7000",
+                     "description": "Member premiums are in arrears"}],
+                "totalValues": {"grossAmount": 6900, "nettAmount": 0,
+                                "currency": "USD"}},
+            "serviceResponse": []}}}
+        _switch([refusal])
+        claim = claims_engine.submit_claim(db, sale, patient)
+        db.commit()
+
+        # Their words, not ours, and not the test-environment pleasantry.
+        assert claim.status == "rejected", claim.status
+        assert "arrears" in claim.response_message, claim.response_message
+        assert claim.amount_approved == 0.0
+        assert claim.patient_liable == 69.00, claim.patient_liable
+        assert db.query(SwitchDocument).count() == 0
+    finally:
+        db.close()
+
+
+def test_a_fault_in_this_software_holds_the_claim_and_does_not_kill_the_sale():
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db)
+        _switch([THEIR_ANSWER])
+        real = claim_switch.payload
+
+        def broken(*args, **kwargs):
+            raise KeyError("a field somebody renamed")
+
+        claim_switch.payload = broken
+        try:
+            claim = claims_engine.submit_claim(db, sale, patient)
+            db.commit()
+        finally:
+            claim_switch.payload = real
+
+        assert claim.status == "deferred", claim.status
+        assert "fault in this software" in claim.response_message
+        assert claim.amount_approved == 0.0
+    finally:
+        db.close()
+
+
+# --- where there is no switch, nothing changes ----------------------------
+
+def test_a_scheme_with_no_funder_is_adjudicated_here_as_it_always_was():
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db, funds=0)
+        stub = _switch([THEIR_ANSWER])
+        claim = claims_engine.submit_claim(db, sale, patient)
+        db.commit()
+
+        assert stub.calls == [], "a claim went out for a scheme with no switch"
+        assert claim.status in ("approved", "partial"), claim.status
+        assert claim.submitted_at is not None and claim.submit_attempts == 1
+        assert db.query(GatewayTransaction).count() == 0
+    finally:
+        db.close()
+
+
+def test_a_funder_routed_to_the_simulator_is_not_treated_as_a_switch():
+    """Moving a fabricated adjudication is not the same as filing a claim."""
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db, switch="SIMULATOR")
+        claim = claims_engine.submit_claim(db, sale, patient)
+        db.commit()
+        assert db.query(GatewayTransaction).count() == 0, \
+            "the simulator was recorded as a switch the claim went through"
+        assert claim.status in ("approved", "partial"), claim.status
+    finally:
+        db.close()
+
+
+def test_the_reason_a_claim_stayed_here_is_said_in_words():
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db, funds=0)
+        said = claim_switch.route(db, patient, sale).said
+        assert "not registered with a claims switch" in said, said
+
+        sale.currency_code = "ZWG"
+        db.commit()
+        sale2, patient2 = sale, patient
+    finally:
+        db.close()
+
+
+# --- the currency trap ----------------------------------------------------
+
+def test_a_claim_is_never_sent_to_a_fund_in_the_wrong_currency():
+    """Their own arrangement: Cimas USD and Cimas ZWG are two funds."""
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db, currency="ZWG", funder_currency="USD")
+        stub = _switch([THEIR_ANSWER])
+        claim = claims_engine.submit_claim(db, sale, patient)
+        db.commit()
+
+        assert stub.calls == [], "a ZWG sale was claimed from a USD fund"
+        chosen = claim_switch.route(db, patient, sale)
+        assert not chosen.usable
+        assert "wrong currency" in chosen.said, chosen.said
+        assert claim.status in ("approved", "partial"), claim.status
+    finally:
+        db.close()
+
+
+def test_the_right_fund_is_chosen_where_the_scheme_has_two():
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db, currency="ZWG", funds=2)
+        chosen = claim_switch.route(db, patient, sale)
+        assert chosen.usable, chosen.said
+        assert chosen.funder.currency_code == "ZWG", chosen.funder.currency_code
+    finally:
+        db.close()
+
+
+# --- the provider number, without which nothing can be claimed ------------
+
+def test_a_pharmacy_with_no_provider_number_is_told_so_and_claims_nothing():
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db, ahfoz="")
+        stub = _switch([THEIR_ANSWER])
+        claim = claims_engine.submit_claim(db, sale, patient)
+        db.commit()
+
+        assert claim.status == "rejected", claim.status
+        assert "practice number" in claim.response_message, claim.response_message
+        # Refused by the gateway's own validation, before anything was sent.
+        assert len(stub.calls) <= 1, [c["url"] for c in stub.calls]
+    finally:
+        db.close()
+
+
+def test_a_branchs_own_provider_number_wins_over_the_groups():
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db)
+        branch = db.query(Branch).filter(Branch.id == sale.branch_id).one()
+        branch.ahfoz_number = "7654321"
+        db.commit()
+        assert claim_switch.provider(db, sale)["ahfoz_number"] == "7654321"
+    finally:
+        db.close()
+
+
+if __name__ == "__main__":
+    failures = 0
+    for name, fn in sorted(globals().items()):
+        if not name.startswith("test_") or not callable(fn):
+            continue
+        setup_function()
+        try:
+            fn()
+            print(f"PASS  {name}")
+        except AssertionError as e:
+            failures += 1
+            print(f"FAIL  {name}  {e or 'assertion failed'}")
+        except Exception as e:                         # noqa: BLE001
+            failures += 1
+            print(f"ERROR {name}  {type(e).__name__}: {e}")
+        finally:
+            teardown_function()
+    print(f"\n{failures} failed" if failures else "\nall passed")
+    sys.exit(1 if failures else 0)

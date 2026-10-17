@@ -127,15 +127,39 @@ register(Integration(
 ))
 
 register(Integration(
+    key="switch.dispensary_rule", name="The dispensary's own adjudication",
+    category="switch", state="simulated",
+    module="app/services/claims_engine.py:_adjudicate",
+    blocked_on=("Register a funder against the scheme, routed to a real "
+                "switch, and the claim goes there instead",),
+    unblocks="A dispensing at the counter claimed from the funder rather than "
+             "assessed in this software.",
+    notes="THE SECOND SIMULATOR, and the one a counter actually used all day. "
+          "A claim for a scheme with no switch is adjudicated against a rule "
+          "in this software and recorded as approved by the scheme, which has "
+          "never heard of it. It is registered here because it was not: the "
+          "guard in this module covered the gateway's simulator while the "
+          "dispensary had a second one nothing pointed at. `claim_switch` now "
+          "sends the claim to the switch wherever a funder is routed to one, "
+          "and this is what still happens where none is.",
+))
+
+register(Integration(
     key="switch.health263", name="Health 263 claims switch", category="switch",
     state="unproven", module="app/services/gateway.py:Health263Switch",
     blocked_on=(
-        "One claim actually sent, with NEXUS_* credentials set and "
-        "NEXUS_LIVE_CLAIMS left off, so it is adjudicated in their test mode",
-        "The systemIdentifier and authKey NH263 issues, which their "
-        "specification requires on every call and does not say how to obtain",
-        "Their message code list: section 5.21 gives the seven claim response "
-        "codes and nothing documents the message codes beside them",
+        "The systemIdentifier and authKey NH263 issues. Their section 2.2 "
+        "makes both compulsory on a claim and on a member lookup, their "
+        "specification does not say how to obtain them, and signing in does "
+        "not need them - which is how the token was proven without them",
+        "NH263 enabling this pharmacy for each fund it claims from. They call "
+        "it a soft launch, no section of their specification mentions it, and "
+        "until they do every call for that fund is refused",
+        "One claim actually sent, with NEXUS_LIVE_CLAIMS left off so it is "
+        "adjudicated in their test mode",
+        "Their message code list. NX5000 is the only one observed and it is "
+        "coarse: the same code covers a fund that does not exist and a "
+        "pharmacy not enabled for one that does",
     ),
     unblocks="Real-time claims and reversals for the sixty-one funds in their "
              "register, which is most of the medical aid money in the country.",
@@ -154,9 +178,11 @@ register(Integration(
           "claim is filed, uploaded immediately, retried while the hour lasts "
           "and recorded in words when it runs out, because a claim that misses "
           "the window is reversed by them automatically and silently. What is "
-          "still missing there is not code: nothing in the dispensary calls "
-          "the gateway yet, so the only caller that can attach a prescription "
-          "is the gateway's own API.",
+          "still missing there is a first real claim, not more code: the "
+          "dispensary now claims through the gateway wherever a funder is "
+          "routed to this switch, so a dispensing at the counter reaches NH263 "
+          "and its claim copy is queued for their hour. The token itself is "
+          "proven against them; nothing else has been.",
 ))
 
 register(Integration(

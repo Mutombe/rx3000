@@ -30,6 +30,13 @@ COMPANY_FIELDS = {
     "trading_name": "The name the pharmacy trades under",
     "legal_name": "The registered legal entity",
     "registration_no": "Pharmacy council registration number",
+    # THE NUMBER A FUNDER PAYS. A claim is adjudicated against it and cannot be
+    # filed without it, which did not show up while claims were adjudicated in
+    # this software: the prescriber's AHFoZ number has always been recorded and
+    # the pharmacy's own had nowhere to go. It sits here, with the pharmacy's
+    # other statutory identifiers, because that is the screen an administrator
+    # already fills in; a branch with its own number overrides it on its row.
+    "ahfoz_number": "AHFoZ provider number, which funders pay against",
     "vat_no": "VAT registration number",
     "tax_no": "Income tax number",
     "phone": "Telephone",

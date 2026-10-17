@@ -257,7 +257,20 @@ def _adjudicate(claim: Claim, sale: Sale, patient: Patient) -> None:
             )
 
 
-def submit_claim(db: Session, sale: Sale, patient: Patient) -> Claim:
+def submit_claim(db: Session, sale: Sale, patient: Patient, *, user=None) -> Claim:
+    """Claim for a dispensing: through the switch where there is one.
+
+    THE SWITCH FIRST, AND THE LOCAL RULE ONLY IF THERE IS NO SWITCH.
+
+    Everything below the `claim_switch.send` call is what this function has
+    always done, and it still runs for every pharmacy that has not got a funder
+    routed to a real switch - which today is all of them. What it produces is
+    an adjudication made in this software, so it is a stand-in and not an
+    answer; `claim_switch` is where a real one comes from, and the register in
+    `integrations.py` is where the difference is written down.
+    """
+    from . import claim_switch
+
     claim = Claim(
         claim_number=_next_claim_number(db),
         sale_id=sale.id,
@@ -266,10 +279,21 @@ def submit_claim(db: Session, sale: Sale, patient: Patient) -> Claim:
         amount_claimed=sale.total,
         currency_code=(sale.currency_code or "").upper(),
     )
+    # ADDED BEFORE THE SWITCH IS ASKED, because the claim has to exist for its
+    # own trail and for the supporting document queued against it to point at
+    # anything. Nothing is committed here: the sale around this is unfinished.
+    db.add(claim)
+    db.flush()
+
+    sent = claim_switch.send(db, sale, patient, claim, user=user)
+    if sent is not None:
+        # The funder answered, or refused, or could not be reached, and
+        # `claim_switch` has recorded which on the claim and in its trail.
+        return claim
+
     _adjudicate(claim, sale, patient)
     claim.submitted_at = datetime.utcnow()
     claim.submit_attempts = 1
-    db.add(claim)
     db.flush()
 
     # THE TRAIL, FROM THE FIRST EVENT. `submitted_at` holds the LAST
