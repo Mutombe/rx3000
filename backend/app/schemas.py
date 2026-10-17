@@ -2142,11 +2142,55 @@ class EligibilityRequest(BaseModel):
     biometric: Optional[BiometricCapture] = None
 
 
+class Benefit(BaseModel):
+    """One pot of cover, with its own remaining balance.
+
+    A funder that publishes cover this way does not have an overall limit to
+    publish. See `services/nexus_member.py`: a member with $40 of chronic
+    medicine left and $300 of dental cover cannot buy $340 of anything, so the
+    balances are carried as they arrive and never added up.
+    """
+    code: str
+    description: str = ""
+    currency: str = ""
+    #: None where the funder published the benefit without a balance, which is
+    #: different from a balance of nothing.
+    balance: Optional[float] = None
+    quantity_left: Optional[float] = None
+
+
 class BenefitDetails(BaseModel):
-    global_limit: float
-    available_balance: float
-    co_payment_required: bool = False
-    co_payment_percentage: float = 0.0
+    """What is left, in whichever of the two shapes the funder publishes.
+
+    One limit and a balance against it, which is what AHFoZ funders send, or a
+    list of benefits each with its own balance, which is what NH263 send. The
+    fields are optional because a null is the only honest way to say "this
+    funder does not publish that", and a zero in a limit reads as "no cover"
+    while a zero in a co-payment reads as "nothing to pay" - both of which are
+    assertions nobody made.
+    """
+    global_limit: Optional[float] = None
+    available_balance: Optional[float] = None
+    co_payment_required: Optional[bool] = None
+    co_payment_percentage: Optional[float] = None
+    benefits: list[Benefit] = []
+    #: What a screen says where there is no overall figure to show. Never a
+    #: dash: the absence of a number is a fact about the funder and has to be
+    #: readable as one.
+    said: str = ""
+
+
+class MemberStanding(BaseModel):
+    """Whether the membership is in force, and who the beneficiary is."""
+    standing: str = ""                   # ACTIVE | LAPSED | SUSPENDED | TERMINATED
+    said: str = ""
+    funder_name: str = ""
+    product_name: str = ""
+    member: dict = {}
+    beneficiaries_on_policy: int = 0
+    #: Whether a fingerprint can be asked for at all, which decides which of
+    #: the funder's claim modes is available before anything is dispensed.
+    biometric: dict = {}
 
 
 class EligibilityResponse(BaseModel):
@@ -2156,6 +2200,9 @@ class EligibilityResponse(BaseModel):
     benefit_details: BenefitDetails
     # Present only when a print was submitted and the funder matched it.
     biometric_verification: Optional[dict] = None
+    #: Who the funder says this is, where the switch answers that as well as
+    #: the balance. Absent for a switch that only reports money.
+    member_standing: Optional[MemberStanding] = None
 
 
 class TransactionHeader(BaseModel):

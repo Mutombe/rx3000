@@ -135,6 +135,22 @@ def _readable(path: Path) -> bool:
         return False
 
 
+#: The one way to tell this guard that something is deliberate.
+#:
+#: Written on the line, in the file, where anybody reading the code sees it.
+#: There is exactly one use of it in the project - the planted fixture below,
+#: which has to contain the shapes this looks for or it proves nothing - and a
+#: second one is a conversation, not a configuration change.
+FIXTURE = "credential-guard: fixture"
+
+
+def _deliberate(lines: list, text: str, start: int, end: int) -> bool:
+    """Whether the lines a match spans are marked as a fixture."""
+    first = text[:start].count("\n")
+    last = text[:end].count("\n")
+    return any(FIXTURE in line for line in lines[max(0, first - 1):last + 2])
+
+
 def faults(extra: list[Path] | None = None) -> list[str]:
     bad: list[str] = []
     files = [p for p in (list(_tracked()) + list(extra or [])) if _readable(p)]
@@ -155,17 +171,22 @@ def faults(extra: list[Path] | None = None) -> list[str]:
         except OSError:
             continue
 
+        lines = text.splitlines()
+
         for pattern, said in SHAPES:
-            found = pattern.search(text)
-            if found:
-                line = text[:found.start()].count("\n") + 1
-                bad.append(f"{where}:{line}: {said}")
+            for found in pattern.finditer(text):
+                if _deliberate(lines, text, found.start(), found.end()):
+                    continue
+                bad.append(f"{where}:{text[:found.start()].count(chr(10)) + 1}: {said}")
+                break
 
         for found in ASSIGNMENT.finditer(text):
             value = found.group("value")
             if PLACEHOLDER.match(value) or not LOOKS_REAL.match(value):
                 continue
             if A_NAME_NOT_A_VALUE.match(value) or value.isupper():
+                continue
+            if _deliberate(lines, text, found.start(), found.end()):
                 continue
             line = text[:found.start()].count("\n") + 1
             bad.append(f"{where}:{line}: {found.group('name')} is set to "
@@ -196,12 +217,15 @@ def plant() -> int:
 
     work = Path(tempfile.mkdtemp(prefix="credential-guard-"))
     planted = work / "token-request.txt"
+    # Every value below is invented, and every line is marked so that this
+    # guard does not report its own fixture. The marker is the only one in the
+    # project: see FIXTURE above.
     planted.write_text(
         "curl --location 'https://iams.peek.health263.co.zw/oauth2/token' \\\n"
-        "  --header 'Authorization: Basic "
+        "  --header 'Authorization: Basic "                # credential-guard: fixture
         "bm90LWEtcmVhbC1jbGllbnQ6bm90LWEtcmVhbC1zZWNyZXQtYXQtYWxs' \\\n"
-        "  --header 'Cookie: paf=9f3c1d7ab4e25680cafe1234beefb0bb' \\\n"
-        "  --data-urlencode 'password=Zx9%kQ2vLm8pT4rWnB7hYu'\n",
+        "  --header 'Cookie: paf=9f3c1d7ab4e25680cafe1234beefb0bb' \\\n"  # credential-guard: fixture
+        "  --data-urlencode 'password=Zx9%kQ2vLm8pT4rWnB7hYu'\n",         # credential-guard: fixture
         encoding="utf-8")
 
     bad = faults(extra=[planted])

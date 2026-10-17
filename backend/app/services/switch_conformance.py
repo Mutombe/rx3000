@@ -27,8 +27,13 @@ SAMPLE_CLAIM = {
                            "switch_destination": ""},
     "provider_details": {"ahfoz_number": "1234567", "practice_type": "Pharmacy",
                          "facility_name": "Conformance Pharmacy"},
+    # A DATE OF BIRTH AND A GENDER BECAUSE A REAL SWITCH ASKS FOR THEM. This
+    # sample was written against the simulator, which does not, and an adapter
+    # that correctly refuses a claim with no date of birth then failed the
+    # harness for refusing - which reads as the adapter being unfinished.
     "patient_details": {"policy_number": "5551234", "dependent_code": "00",
-                        "first_name": "Test", "last_name": "Member"},
+                        "first_name": "Conformance", "last_name": "Member",
+                        "date_of_birth": "1980-01-01", "gender": "U"},
     "clinical_data": {"primary_icd10": "A09", "secondary_icd10": "", "referral_number": ""},
     "claim_lines": [{"line_number": 1, "service_date": "2026-08-09",
                      "tariff_code": "0101", "description": "Consultation",
@@ -63,6 +68,13 @@ class _StubFunder:
         self.name = "Conformance Funder"
         self.switch_id = switch_id
         self.currency_code = "USD"
+        # The codes a switch addresses a fund by. Present so an adapter that
+        # needs them is exercised rather than refusing for want of a stub
+        # field, and obviously fictional so a claim built from them cannot be
+        # mistaken for one of a pharmacy's own.
+        self.switch_funder_code = "CONFORMANCE"
+        self.switch_submission_code = "CONFORMANCE"
+        self.switch_fund_code = "CONFORMANCE"
         self.biometric_required = False
         self.realtime = True
         self.active = True
@@ -91,6 +103,22 @@ def run(switch_id: str) -> dict:
     def record(name, passed, detail="", fatal=False):
         checks.append(Check(name, passed, detail, fatal))
 
+    # THIS HARNESS SENDS FOUR CLAIMS FOR A MEMBER WHO DOES NOT EXIST. That is
+    # harmless against a switch in test mode and is filing four fictional
+    # claims with a funder against one that is not. The claims are flagged as
+    # tests, and a flag that is read somewhere else is not a safeguard, so this
+    # refuses rather than relying on it.
+    if adapter.files_for_real():
+        return {
+            "switch_id": adapter.switch_id, "ran": False, "implemented": True,
+            "ready": False, "configured": True,
+            "message": ("This machine is configured to file real claims with "
+                        f"{adapter.switch_id}. The harness sends several claims "
+                        "for a member who does not exist, so it will not run "
+                        "here. Unset the live-claims setting and run it again."),
+            "checks": [], "passed": 0, "failed": 0,
+        }
+
     # --- 1. it answers at all, or fails in the one way callers can handle ---
     implemented = True
     try:
@@ -109,6 +137,29 @@ def run(switch_id: str) -> dict:
         #
         # Nothing about the contract can be checked from here either way, so
         # this says which of the two it is and stops, rather than guessing.
+        # NOT WRITTEN, NOT CONFIGURED, AND NOT ABLE TO GET AN ANSWER ARE THREE
+        # DIFFERENT THINGS, and only the first is a fault in this software. A
+        # written adapter on a machine with no route to the switch, or with
+        # credentials the switch refuses, used to report as "declared but not
+        # implemented" - which sends somebody to write code that already
+        # exists.
+        if (exc.code in ("SWITCH_UNAVAILABLE", "SWITCH_TIMEOUT",
+                         "SWITCH_REJECTED_CREDENTIALS")
+                and "not implemented" not in exc.detail.lower()):
+            record("an adapter that could not get as far as an answer says why",
+                   len(exc.detail) > 30, exc.detail[:70])
+            passed = sum(1 for c in checks if c.passed)
+            return {
+                "switch_id": adapter.switch_id, "ran": True, "implemented": True,
+                "ready": False, "configured": True, "reachable": False,
+                "message": ("This adapter is written and has credentials, and "
+                            "the switch did not get as far as answering it, so "
+                            "nothing about the contract has been checked here. "
+                            f"It said: {exc.detail}"),
+                "checks": [c.__dict__ for c in checks],
+                "passed": passed, "failed": len(checks) - passed,
+            }
+
         if exc.code == "SWITCH_NOT_CONFIGURED":
             record("an adapter with no credentials says so, and says which ones",
                    len(exc.detail) > 30, exc.detail[:70])
@@ -201,13 +252,26 @@ def run(switch_id: str) -> dict:
             record("eligibility reports a status", bool(eligibility.get("status")),
                    str(eligibility.get("status")), fatal=True)
             benefits = eligibility.get("benefit_details") or {}
-            record("eligibility reports the available balance",
-                   "available_balance" in benefits,
-                   str(benefits.get("available_balance")), fatal=True)
+            balance = benefits.get("available_balance")
+            limit = benefits.get("global_limit")
+            pots = benefits.get("benefits") or []
+
+            # EITHER SHAPE, BUT ONE OF THEM. A funder publishes one limit with
+            # a balance against it, or a balance for each benefit and no
+            # ceiling. This check used to insist on the first, which is why the
+            # NH263 adapter had nowhere to put its answer: see the module note
+            # in `nexus_member`.
+            record("eligibility says what is left: one balance, or one per benefit",
+                   balance is not None or bool(pots),
+                   f"balance {balance}, {len(pots)} benefit(s)", fatal=True)
+            record("where there is no single figure, it says so in words",
+                   balance is not None or bool(str(benefits.get("said") or "").strip()),
+                   str(benefits.get("said"))[:60], fatal=True)
             record("the balance never exceeds the limit",
-                   float(benefits.get("available_balance", 0))
-                   <= float(benefits.get("global_limit", 0)) + 0.005,
-                   f"{benefits.get('available_balance')} of {benefits.get('global_limit')}")
+                   balance is None or limit is None
+                   or float(balance) <= float(limit) + 0.005,
+                   f"{balance} of {limit}" if balance is not None else
+                   "no overall limit is published")
     except GatewayError as exc:
         record("eligibility answers or fails in the gateway vocabulary",
                exc.code in ("SWITCH_UNAVAILABLE", "SWITCH_TIMEOUT", "MEMBER_SUSPENDED"),
@@ -329,6 +393,11 @@ if __name__ == "__main__":                                     # pragma: no cove
             flag = "PASS" if check["passed"] else ("FAIL*" if check["fatal"] else "FAIL")
             print(f"{flag:5} {check['name']}  {check['detail']}")
         print(f"-> {report['message']}")
-        if report.get("implemented") and not report["ready"]:
+        # An adapter nobody has given credentials to has had nothing checked,
+        # which is not the same as having failed a check. Reporting it as a
+        # failure made this command exit 1 on every machine that is not a
+        # pharmacy, which is how a harness comes to be ignored.
+        if (report.get("implemented") and not report["ready"]
+                and report.get("configured", True)):
             exit_code = 1
     sys.exit(exit_code)

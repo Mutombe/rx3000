@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 
 from .. import icd10, integrations
 from ..models import DiagnosisCode, Funder, GatewayTransaction, Tariff
-from . import nexus, nexus_claim, nexus_documents
+from . import nexus, nexus_claim, nexus_documents, nexus_member
 
 #: How long to hold a claim connection open before giving up on it.
 #:
@@ -44,6 +44,12 @@ SWITCH_TIMEOUT_SECONDS = 60
 ERRORS = {
     "INVALID_ICD10":      (400, "The diagnosis code does not exist in the standard lists."),
     "MEMBER_SUSPENDED":   (402, "The funder reports the member's premiums are in arrears."),
+    # SUSPENDED AND NOT A MEMBER AT ALL ARE DIFFERENT SENTENCES AT A COUNTER.
+    # Suspension is recoverable and the advice is "pay the subscription";
+    # termination is not, and telling somebody who left the scheme in March to
+    # pay their premiums wastes their morning. NH263 publish both, separately,
+    # so the gateway carries both.
+    "MEMBER_NOT_COVERED": (402, "The funder reports this membership is not in force."),
     "TARIFF_MISMATCH":    (422, "The price charged deviates from the negotiated AHFoZ band."),
     "TARIFF_UNKNOWN":     (422, "The tariff code is not in the active AHFoZ tariff book."),
     "SWITCH_TIMEOUT":     (504, "The switch did not reply within the timeout."),
@@ -280,6 +286,16 @@ class SwitchAdapter:
     #: queues the obligation needs to know when it expires, and only the
     #: adapter knows.
     DOCUMENT_WINDOW = None
+
+    def files_for_real(self) -> bool:
+        """Whether a claim sent through this adapter now would really be filed.
+
+        Asked by anything that exercises an adapter with invented data. A
+        switch with a test mode answers False while that mode is on, and the
+        conformance harness refuses to run where this is True rather than
+        trusting a flag inside a payload to be honoured at the far end.
+        """
+        return False
 
     def check_document(self, file_name: str, content: bytes) -> tuple:
         """The name and format this switch will accept the file as, or a refusal.
@@ -597,6 +613,10 @@ class Health263Switch(SwitchAdapter):
     #: Their section 7. One hour from submission, then they reverse the claim.
     DOCUMENT_WINDOW = nexus_documents.WINDOW
 
+    def files_for_real(self) -> bool:
+        """True once a deployment has turned their test indicator off."""
+        return nexus.live_claims()
+
     def check_document(self, file_name: str, content: bytes) -> tuple:
         try:
             return nexus_documents.check(file_name, content)
@@ -650,23 +670,114 @@ class Health263Switch(SwitchAdapter):
         return nexus_documents.read(reply)
 
     def eligibility(self, payload: dict, funder: Funder) -> dict:
-        # A MEMBER LOOKUP IS NOT THE SAME QUESTION AS "HOW MUCH IS LEFT".
-        #
-        # Their /api/member/lookup is written and works; what is unresolved is
-        # this method's own answer. `BenefitDetails` promises one global limit
-        # and a balance against it, and Nexus publishes neither: it returns a
-        # balance per benefit, several per member, with no ceiling anywhere.
-        #
-        # Mapping that onto one number means either summing balances that are
-        # not summable or inventing a limit, and a benefit screen that invents a
-        # limit is worse than one that says it does not know. So the shape is
-        # settled first, on purpose, and nothing is guessed in the meantime.
-        raise GatewayError(
-            "SWITCH_UNAVAILABLE",
-            "Checking a Nexus member's benefits is not implemented yet. Their "
-            "member lookup returns a balance for each benefit rather than one "
-            "limit for the membership, and this product has nowhere to put that "
-            "yet. Claims to Nexus do not depend on it.")
+        """Who the member is, what is left, and whether a print can be asked for.
+
+        A MEMBER LOOKUP IS NOT THE SAME QUESTION AS "HOW MUCH IS LEFT". Nexus
+        publish a balance per benefit and no overall ceiling, so this reports
+        the benefits as they arrive and says in words that there is no single
+        figure, rather than summing balances that are not addable or inventing
+        a limit a screen would then show. See `nexus_member`.
+        """
+        creds = nexus.Credentials()
+        try:
+            creds.require()
+        except nexus.NexusError as exc:
+            raise GatewayError(exc.code, exc.detail) from None
+
+        member = payload.get("member") or {}
+        provider = payload.get("provider") or {}
+        practice = str(provider.get("ahfoz_number") or "").strip()
+        if not practice:
+            raise GatewayError(
+                "VALIDATION_FAILED",
+                "Nexus will not answer an enquiry that does not say which "
+                "pharmacy is asking, and no practice number was given.")
+        if not (str(member.get("policy_number") or "").strip()
+                or str(member.get("national_id") or "").strip()):
+            raise GatewayError(
+                "VALIDATION_FAILED",
+                "Nexus matches a member on a membership number or a national "
+                "identity number, and neither was given.")
+
+        fund = (funder.switch_fund_code or "").strip()
+        if not fund:
+            raise GatewayError(
+                "VALIDATION_FAILED",
+                f"The fund code NH263 knows {funder.name} by is not recorded "
+                "against this funder, so there is nothing to look the member "
+                "up under.")
+
+        body = nexus_member.request(
+            member,
+            practice_number=practice,
+            funder_code=(funder.switch_funder_code or fund),
+            fund_code=fund,
+            system_identifier=creds.nexus_system_identifier,
+            auth_key=creds.nexus_auth_key,
+            test_indicator=nexus.test_indicator())
+
+        try:
+            reply = nexus_member.ask(body, timeout=SWITCH_TIMEOUT_SECONDS)
+        except nexus.NexusError as exc:
+            raise GatewayError(exc.code, exc.detail) from None
+
+        try:
+            said = nexus_member.read(
+                reply, suffix=str(member.get("dependent_code") or "").strip())
+        except nexus_member.NotFound as exc:
+            raise GatewayError("MEMBER_NOT_COVERED", str(exc)) from None
+
+        # A MEMBERSHIP THAT IS NOT IN FORCE IS A REFUSAL, NOT A BALANCE. The
+        # two are separated because the advice differs: a suspended member can
+        # pay their subscription, a terminated one cannot.
+        if said["standing"] in ("SUSPENDED", "LAPSED"):
+            raise GatewayError("MEMBER_SUSPENDED", said["said"])
+        if said["standing"] == "TERMINATED":
+            raise GatewayError("MEMBER_NOT_COVERED", said["said"])
+
+        benefits = said["benefits"]
+        return {
+            "status": "ELIGIBLE" if said["standing"] == "ACTIVE" else "UNKNOWN",
+            "funder_response_code": said["standing"],
+            # Nothing was submitted to be matched: this call asks who somebody
+            # is, and a verification is a different call with a print in it.
+            "biometric_verification": None,
+            "benefit_details": {
+                # Deliberately absent. See the module note in nexus_member.
+                "global_limit": None,
+                "available_balance": None,
+                "co_payment_required": None,
+                "co_payment_percentage": None,
+                "benefits": benefits,
+                "said": self._benefits_in_words(benefits, said),
+            },
+            "member_standing": {
+                "standing": said["standing"],
+                "said": said["said"],
+                "funder_name": said["funder_name"] or funder.name,
+                "product_name": said["product_name"],
+                "member": said["member"],
+                "beneficiaries_on_policy": said["beneficiaries_on_policy"],
+                "biometric": said["biometric"],
+            },
+        }
+
+    @staticmethod
+    def _benefits_in_words(benefits: list, said: dict) -> str:
+        """What to show where another funder would show one balance."""
+        if not benefits:
+            return ("This funder does not publish an overall limit, and it "
+                    "returned no benefit balances for this membership. What is "
+                    "left can only be established by claiming.")
+        named = ", ".join(
+            f"{b['description'] or b['code']} "
+            + (f"{b['currency'] or ''} {b['balance']:.2f}".strip()
+               if b["balance"] is not None else "balance not given")
+            for b in benefits[:6])
+        more = "" if len(benefits) <= 6 else f", and {len(benefits) - 6} more"
+        return (f"This funder publishes a balance for each benefit rather than "
+                f"one limit for the membership. {len(benefits)} benefit(s): "
+                f"{named}{more}.")
 
     def claim(self, payload: dict, funder: Funder) -> SwitchResult:
         return self._send(payload, funder, kind=nexus_claim.CLAIM)
