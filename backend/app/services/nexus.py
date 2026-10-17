@@ -625,6 +625,13 @@ MESSAGES = {
     "NX5000": ("R", "A refusal from their platform. On a member lookup it is "
                     "specific; on a claim it is the only thing they say, "
                     "whatever the cause."),
+    # Observed the same morning, from the three fund-code combinations.
+    "NX0001": ("R", "The request named both a fundCode and a funderCode. Their "
+                    "validator takes exactly one, whatever their dictionary "
+                    "and their own answer say."),
+    # And from a lookup that found nobody - which arrives as an HTTP 200.
+    "411": ("R", "No beneficiary matched the lookup criteria. Their spelling: "
+                 "\"No beneficary(ies) found\"."),
     # Published in their sections 9.9, 9.12 and 9.13.
     "NX0950": ("I", "The transaction was processed in their test environment."),
     "NX1222": ("I", "The claim was allowed without biometrics and may be "

@@ -482,6 +482,41 @@ def test_a_membership_with_nobody_on_it_is_not_an_eligible_member():
     raise AssertionError("an empty membership was eligible")
 
 
+def test_a_lookup_that_finds_nobody_arrives_as_a_success_and_says_so():
+    """Their own answer, verbatim, spelling included: HTTP 200, no error, an
+    empty dependant list and a message. Nothing can be concluded from the
+    status code, so the list is what is read."""
+    _setup([{"data": {
+        "memberNo": "9999999999", "funderCode": None, "fundCode": "ALHUZW",
+        "productName": None, "dependants": [], "status": "F",
+        "messages": [{"type": "R", "code": "411",
+                      "description": "No beneficary(ies) found for lookup "
+                                     "criteria"}]}}])
+    try:
+        gateway.ADAPTERS["HEALTH_263"].eligibility(ENQUIRY, _Funder())
+    except gateway.GatewayError as exc:
+        assert exc.code == "MEMBER_NOT_COVERED", exc.code
+        # Their words travel, because a dispenser holding a card needs to know
+        # the funder looked and found nobody rather than that something broke.
+        assert "No beneficary(ies) found" in exc.detail, exc.detail
+        assert "dependant code on the card" in exc.detail, exc.detail
+        return
+    raise AssertionError("an empty answer was read as an eligible member")
+
+
+def test_the_fund_they_answered_for_is_kept_even_where_we_named_a_funder():
+    """Asked with a funder code, their platform picks one of its funds. Which
+    one it picked is theirs to tell us and ours to record: Alliance Health has
+    four, in two currencies."""
+    answer = nexus_member.read({"data": {
+        "fundCode": "ALHUZW", "funderName": "Alliance Health", "currency": "USD",
+        "dependants": [{"suffix": "00", "dependantType": "P",
+                        "firstName": "A", "surname": "B", "status": "A",
+                        "bioEnrolmentStatus": "Y"}]}}, suffix="00")
+    assert answer["fund_code"] == "ALHUZW", answer["fund_code"]
+    assert answer["currency"] == "USD", answer["currency"]
+
+
 # --- whether the medicine goes out on the scheme ---------------------------
 
 def test_a_suspended_member_is_refused_with_the_advice_that_fits():

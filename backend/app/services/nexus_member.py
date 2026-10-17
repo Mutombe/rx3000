@@ -130,19 +130,30 @@ def request(member: dict, *, practice_number: str, funder_code: str,
     key = lookup_by(member)
     suffix = str(member.get("dependent_code") or "").strip()
 
-    # EXACTLY ONE OF THE TWO FUND CODES, WHICH THEIR DICTIONARY GETS WRONG.
+    # EXACTLY ONE OF THE TWO FUND CODES, WHICH THREE SOURCES DISAGREE ABOUT.
     #
     # Section 2.2 marks funderCode (field 2) and fundCode (field 3) both
-    # compulsory. Sending both is refused by their live validator, in these
-    # words: "Provide exactly one of fundCode or funderCode." That is also what
-    # the undocumented `exactlyOneFundIdentifierProvided` flag in their sample
-    # is about, and their sample request carries fundCode and no funderCode at
-    # all - so the sample is right and the table above it is wrong.
+    # compulsory. NH263 said in writing on 17 October 2026 that they "are
+    # needed together". Their live validator, asked three times that same
+    # morning, refuses both:
     #
-    # The fund code is the one sent, because it is the more specific of the two
-    # (a fund sits under a funder) and because it is the one their sample uses.
-    # The funder code is the fallback for a fund whose own code nobody has
-    # recorded yet.
+    #   both codes, no flag          400  NX0001  Provide exactly one of
+    #   both codes, flag true        400  NX0001    fundCode or funderCode
+    #   fundCode alone               past validation, on to the fund checks
+    #   funderCode alone             200, and their platform chose a fund
+    #
+    # So the deployed validator contradicts both their dictionary and their
+    # own answer, and the undocumented `exactlyOneFundIdentifierProvided` flag
+    # changes nothing either way. What is running is what claims have to
+    # satisfy, so exactly one goes, and the contradiction is theirs to resolve.
+    #
+    # THE FUND CODE IS THE ONE SENT, and the funder code is a fallback rather
+    # than an equal. Asked with a funder code alone they answered for a fund of
+    # their own choosing - `fundCode` came back in the reply naming one we did
+    # not ask for. An administrator like Alliance Health has four funds under
+    # it in two currencies; letting their platform pick which of them a patient
+    # is on is how a claim goes to the wrong fund and is paid in the wrong
+    # currency. Their own sample sends fundCode and no funderCode.
     identifier = ({"fundCode": fund_code} if str(fund_code or "").strip()
                   else {"funderCode": funder_code})
 
@@ -195,13 +206,23 @@ def read(reply: dict, *, suffix: str = "") -> dict:
 
     `suffix` is the beneficiary the enquiry was about. Where it is given, that
     is the one reported; where it is not, the principal is.
+
+    A LOOKUP THAT FINDS NOBODY IS AN HTTP 200. Observed on 17 October 2026:
+    `{"data": {"dependants": [], "status": "F", "messages": [{"code": "411",
+    "description": "No beneficary(ies) found for lookup criteria"}]}}` - their
+    spelling - with a 200 and no error anywhere. So nothing may be concluded
+    from the status code, and an empty dependant list is the answer rather than
+    a gap in one.
     """
     body = _unwrap(reply)
+    said_by_them = "; ".join(m for m in _said(body.get("messages")) if m)
     dependants = [d for d in (body.get("dependants") or []) if isinstance(d, dict)]
     if not dependants:
         raise NotFound(
-            "The funder answered without any beneficiary on that membership, "
-            "so there is nobody to dispense to against it.")
+            "The funder has no beneficiary on that membership, so there is "
+            "nobody to dispense to against it. Check the membership number and "
+            "the dependant code on the card."
+            + (f" Nexus said: {said_by_them}" if said_by_them else ""))
 
     person = _who(dependants, suffix)
     if person is None:
@@ -219,6 +240,14 @@ def read(reply: dict, *, suffix: str = "") -> dict:
         "funder_code": str(body.get("funderCode") or "").strip(),
         "funder_name": str(body.get("funderName") or "").strip(),
         "product_name": str(body.get("productName") or "").strip(),
+        # WHICH FUND THEY DECIDED THIS WAS, which their section 2.4 does not
+        # mention returning. It matters when the enquiry named a funder rather
+        # than a fund: an administrator with four funds under it has one of
+        # them chosen by their platform, and that choice is theirs and not
+        # ours. Kept so a claim that follows can be filed against the fund the
+        # lookup was actually answered for.
+        "fund_code": str(body.get("fundCode") or "").strip(),
+        "currency": str(body.get("currency") or "").strip().upper(),
         "standing": standing,
         "said": says,
         "member": _person(person),
@@ -230,6 +259,16 @@ def read(reply: dict, *, suffix: str = "") -> dict:
         "biometric": _enrolment(person),
         "benefits": _benefits(body.get("benefits")),
     }
+
+
+def _said(block) -> list:
+    """Their message descriptions, wherever a reply carries them."""
+    if isinstance(block, list):
+        return [str(m.get("description") or "").strip() if isinstance(m, dict)
+                else str(m).strip() for m in block]
+    if isinstance(block, str):
+        return [block.strip()]
+    return []
 
 
 def _unwrap(reply: dict) -> dict:
