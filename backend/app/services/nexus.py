@@ -144,6 +144,23 @@ class Credentials:
         ("NEXUS_AUTH_KEY", "the authKey that goes with that systemIdentifier"),
     )
 
+    #: WHAT A MEMBER LOOKUP NEEDS, established by making one.
+    #:
+    #: Section 2.2 marks the systemIdentifier (field 8) and the authKey (field
+    #: 9) both compulsory on a lookup. A lookup sent with both of them empty,
+    #: on 17 October 2026, was not refused for either: it reached their
+    #: provider and fund checks and failed there. Sent again with the
+    #: systemIdentifier filled in, the answer was identical.
+    #:
+    #: So neither is enforced on this call, or both are checked after the
+    #: provider is. Requiring the authKey here would mean refusing, in this
+    #: software, a call their platform is willing to answer - and the authKey
+    #: is the thing NH263 have not issued. If they do enforce it later the
+    #: refusal will say so in their own words, which is a better way to find
+    #: out than never asking.
+    FOR_LOOKUP = ("NEXUS_CLIENT_ID", "NEXUS_CLIENT_SECRET",
+                  "NEXUS_USERNAME", "NEXUS_PASSWORD")
+
     #: WHAT SIGNING IN ACTUALLY NEEDS, which is four of the six.
     #:
     #: The systemIdentifier and the authKey are carried inside a claim or a
@@ -163,6 +180,23 @@ class Credentials:
         #: Record 01 field 5. Theirs to issue; falls back to the product name,
         #: which is what it would be called anyway.
         self.software_identifier = os.getenv("NEXUS_SOFTWARE_IDENTIFIER", "RX5000").strip()
+        # THE SYSTEM IDENTIFIER, WHERE NH263 HAVE NOT SAID WHAT IT IS.
+        #
+        # Their section 2.2 field 8 is "unique ID for the integrated system, S
+        # 20" and nothing says how to obtain one. Three things say it is the
+        # vendor name: their own section 9.13 sample puts `{{VENDOR_NAME}}` in
+        # this very field while three other samples call it
+        # `{{SYSTEM_IDENTIFIER}}`; the vendor name is what `x-nexus-org`
+        # carries; and the token NH263 themselves issue to this software says
+        # its organisation is RX5000.
+        #
+        # So where it is unset this falls back to the vendor name rather than
+        # refusing every call for want of it. If that is wrong their platform
+        # refuses the call and says so, which is a cheap way to be wrong - and
+        # NEXUS_SYSTEM_IDENTIFIER still wins the moment they issue something
+        # else.
+        if not self.nexus_system_identifier:
+            self.nexus_system_identifier = self.software_identifier
         #: Record 01 field 4, "predefined code provided by NH263". Where it is
         #: unset the fund's own code is used, which is what their own pharmacy
         #: sample does.

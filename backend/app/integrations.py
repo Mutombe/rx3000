@@ -148,13 +148,18 @@ register(Integration(
     key="switch.health263", name="Health 263 claims switch", category="switch",
     state="unproven", module="app/services/gateway.py:Health263Switch",
     blocked_on=(
-        "The systemIdentifier and authKey NH263 issues. Their section 2.2 "
-        "makes both compulsory on a claim and on a member lookup, their "
-        "specification does not say how to obtain them, and signing in does "
-        "not need them - which is how the token was proven without them",
-        "NH263 enabling this pharmacy for each fund it claims from. They call "
-        "it a soft launch, no section of their specification mentions it, and "
-        "until they do every call for that fund is refused",
+        "The pharmacy's own AHFoZ provider number, entered on the company "
+        "profile. Every claim is adjudicated against it and nothing in this "
+        "product recorded it until claims started leaving the building",
+        "NH263 enabling that provider number for each fund it claims from. "
+        "They call it a soft launch, no section of their specification "
+        "mentions it, and until they do every call for that fund is refused: "
+        "\"Provider not launched for soft-launch fund/funder\"",
+        "The authKey NH263 issues. Record 01 carries it on a claim, so a claim "
+        "will not go without it; a member lookup is not refused for want of it "
+        "and does not wait. The systemIdentifier is no longer waited for: "
+        "their own 9.13 sample puts the vendor name in that field and the "
+        "token they issue says the vendor is RX5000",
         "One claim actually sent, with NEXUS_LIVE_CLAIMS left off so it is "
         "adjudicated in their test mode",
         "Their message code list. NX5000 is the only one observed and it is "

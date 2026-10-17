@@ -680,7 +680,10 @@ class Health263Switch(SwitchAdapter):
         """
         creds = nexus.Credentials()
         try:
-            creds.require()
+            # A lookup, not a claim: see Credentials.FOR_LOOKUP for what their
+            # platform actually insists on, which is less than their
+            # specification says.
+            creds.require(nexus.Credentials.FOR_LOOKUP)
         except nexus.NexusError as exc:
             raise GatewayError(exc.code, exc.detail) from None
 

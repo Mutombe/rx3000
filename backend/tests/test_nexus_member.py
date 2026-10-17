@@ -558,7 +558,7 @@ def test_an_answer_in_two_envelopes_is_read_like_a_bare_one():
 
 
 def test_credentials_nobody_has_been_given_refuse_before_the_call():
-    for name in ("NEXUS_SYSTEM_IDENTIFIER", "NEXUS_AUTH_KEY"):
+    for name in ("NEXUS_CLIENT_SECRET", "NEXUS_PASSWORD"):
         _setup([AS_THE_DICTIONARY_HAS_IT])
         os.environ.pop(name, None)
         try:
@@ -568,6 +568,50 @@ def test_credentials_nobody_has_been_given_refuse_before_the_call():
             assert name in exc.detail, exc.detail
             continue
         raise AssertionError(f"a member was looked up without {name}")
+
+
+def test_a_lookup_does_not_wait_for_the_key_their_platform_does_not_check():
+    """Observed: a lookup with no systemIdentifier and no authKey was not
+    refused for either, and the authKey is the thing NH263 have not issued.
+    Refusing here, in this software, a call their platform will answer is how a
+    capability waits months on a credential nobody needs."""
+    _setup([AS_THE_DICTIONARY_HAS_IT])
+    for name in ("NEXUS_SYSTEM_IDENTIFIER", "NEXUS_AUTH_KEY"):
+        os.environ.pop(name, None)
+    answer = gateway.ADAPTERS["HEALTH_263"].eligibility(ENQUIRY, _Funder())
+    assert answer["status"] == "ELIGIBLE", answer["status"]
+
+
+def test_the_system_identifier_falls_back_to_the_vendor_name():
+    """Their 9.13 sample puts {{VENDOR_NAME}} in that very field, and the
+    token NH263 issue to this software says its organisation is RX5000."""
+    stub = _setup([AS_THE_DICTIONARY_HAS_IT])
+    os.environ.pop("NEXUS_SYSTEM_IDENTIFIER", None)
+    gateway.ADAPTERS["HEALTH_263"].eligibility(ENQUIRY, _Funder())
+    assert stub.calls[-1]["body"]["systemIdentifier"] == "RX5000", \
+        stub.calls[-1]["body"].get("systemIdentifier")
+
+
+def test_a_claim_still_will_not_go_without_the_key_their_record_carries():
+    _setup([AS_THE_DICTIONARY_HAS_IT])
+    os.environ.pop("NEXUS_AUTH_KEY", None)
+    try:
+        gateway.ADAPTERS["HEALTH_263"].claim(
+            {"transaction_header": {"funder_id": "CIMAS_ZW"},
+             "provider_details": {"ahfoz_number": "1234567"},
+             "patient_details": {"policy_number": "1", "first_name": "A",
+                                 "date_of_birth": "1980-01-01"},
+             "clinical_data": {"primary_icd10": "Z76.9"},
+             "claim_lines": [{"line_number": 1, "service_date": "2026-10-17",
+                              "nappi_code": "007286", "quantity": 1,
+                              "unit_price": 1.0, "total_price": 1.0}],
+             "totals": {"currency": "USD", "gross_amount": 1.0}},
+            _Funder())
+    except gateway.GatewayError as exc:
+        assert exc.code == "SWITCH_NOT_CONFIGURED", exc.code
+        assert "NEXUS_AUTH_KEY" in exc.detail, exc.detail
+        return
+    raise AssertionError("a claim went without the authKey record 01 carries")
 
 
 if __name__ == "__main__":
