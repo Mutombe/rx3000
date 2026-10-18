@@ -762,6 +762,18 @@ MESSAGES = {
     # And from a lookup that found nobody - which arrives as an HTTP 200.
     "411": ("R", "No beneficiary matched the lookup criteria. Their spelling: "
                  "\"No beneficary(ies) found\"."),
+    # Observed 18 October 2026, from the first claims filed for real patients
+    # of a real pharmacy on a real membership - the rehearsal that ended in an
+    # approval. Line-level codes, which arrive on the consumable rather than
+    # the claim header, and short ones: their adjudicator's vocabulary is not
+    # the NXnnnn one of their gate.
+    "A21": ("R", "The funder does not recognise the code on this line. NAPFoZ "
+                 "and NAPPI are not the same register: a four-digit catalogue "
+                 "code is refused, and a six or seven digit NAPPI is not."),
+    "N": ("R", "The funder has this claim already. Their adjudicator answers a "
+               "resend with this rather than paying twice."),
+    "NX2016": ("R", "This transaction number has been used before. Their "
+                    "platform keeps them, so every attempt needs its own."),
     # Published in their sections 9.9, 9.12 and 9.13.
     "NX0950": ("I", "The transaction was processed in their test environment."),
     "NX1222": ("I", "The claim was allowed without biometrics and may be "

@@ -739,15 +739,20 @@ class Health263Switch(SwitchAdapter):
             said = nexus_member.read(
                 reply, suffix=str(member.get("dependent_code") or "").strip())
         except nexus_member.NotFound as exc:
-            raise GatewayError("MEMBER_NOT_COVERED", str(exc)) from None
+            # answered: the funder replied and placed no such beneficiary. Not
+            # an outage, and the sentence names the card and the dependant
+            # code to check.
+            raise GatewayError("MEMBER_NOT_COVERED", str(exc),
+                               answered=True) from None
 
         # A MEMBERSHIP THAT IS NOT IN FORCE IS A REFUSAL, NOT A BALANCE. The
         # two are separated because the advice differs: a suspended member can
         # pay their subscription, a terminated one cannot.
         if said["standing"] in ("SUSPENDED", "LAPSED"):
-            raise GatewayError("MEMBER_SUSPENDED", said["said"])
+            raise GatewayError("MEMBER_SUSPENDED", said["said"], answered=True)
         if said["standing"] == "TERMINATED":
-            raise GatewayError("MEMBER_NOT_COVERED", said["said"])
+            raise GatewayError("MEMBER_NOT_COVERED", said["said"],
+                               answered=True)
 
         benefits = said["benefits"]
         return {

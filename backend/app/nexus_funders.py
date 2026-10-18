@@ -171,6 +171,66 @@ def by_fund_code(code: str) -> dict | None:
     return None
 
 
+def suggest(name: str, currency: str = "", limit: int = 3) -> list[dict]:
+    """Their funds whose names most resemble a scheme's, for a human to pick.
+
+    This exists so that a scheme nobody has coded produces a sentence naming
+    the two or three codes it is probably one of, rather than "not registered"
+    and nothing to go on. It OFFERS and never decides: see the note in `load`
+    about why a name is not allowed to make the link by itself.
+
+    Scored on the words the two names share, because the shapes differ in every
+    direction - "Cimas Usd Manual" against "Cimas USD", "Fmh Zwl Manual"
+    against "First Mutual Health" - and a word in common survives all of it
+    where a prefix or an edit distance does not. Currency agreeing is worth a
+    word of its own, and disagreeing rules a fund out: their ZWG and USD funds
+    settle separately and a pharmacy choosing between them is choosing which
+    currency it is paid in.
+    """
+    def words(text: str) -> set:
+        out = set()
+        for part in (text or "").replace("(", " ").replace(")", " ").replace(",", " ").split():
+            part = part.strip().lower()
+            # "Manual" is how this installation's imported schemes are named
+            # and says nothing about which fund they are; the currency words
+            # are scored separately below.
+            if part in {"manual", "medical", "aid", "society", "health",
+                        "fund", "scheme", "the", "and", "usd", "zwl", "zwg",
+                        "us", "$"}:
+                continue
+            if len(part) > 2:
+                out.add(part)
+        return out
+
+    wanted = words(name)
+    cur = (currency or "").strip().upper()
+    # Their register writes US dollars as USD and Zimbabwe gold as ZWG; a
+    # scheme imported here may say ZWL for the same thing.
+    if cur == "ZWL":
+        cur = "ZWG"
+
+    scored = []
+    for fund_name, fund_currency, funder, submission, fund in FUNDS:
+        if cur and fund_currency.upper() != cur:
+            continue
+        shared = wanted & words(fund_name)
+        if not shared:
+            continue
+        score = len(shared) + (1 if cur and fund_currency.upper() == cur else 0)
+        # The plainest name wins a tie. All three of their Cimas USD funds
+        # share the word "cimas", but "Cimas USD" carries nothing else while
+        # "Cimas Tongaat Hulett" names one employer's group - so the extra
+        # words are what makes it the less likely answer for a scheme that
+        # named no employer.
+        spare = len(words(fund_name) - shared)
+        scored.append(((score, -spare), {
+            "name": fund_name, "currency": fund_currency,
+            "submission_code": submission, "fund_code": fund,
+            "administrator": ADMINISTRATORS.get(funder, "")}))
+    scored.sort(key=lambda pair: (-pair[0][0], -pair[0][1], pair[1]["name"]))
+    return [item for _, item in scored[:limit]]
+
+
 def load(db, *, switch_id: str = "HEALTH_263") -> dict:
     """Put their register into the funders table, and keep it there.
 
@@ -186,10 +246,33 @@ def load(db, *, switch_id: str = "HEALTH_263") -> dict:
     registered", which is true of nothing a pharmacy did and fixable only by
     somebody who knows this table exists.
     """
-    from .models import Funder
+    from .models import Funder, MedicalAid
 
     held = {f.funder_id: f for f in db.query(Funder).all()}
-    added = updated = 0
+
+    # A SCHEME IS LINKED BY ITS CODE AND NEVER BY ITS NAME.
+    #
+    # `claim_switch.route` finds the fund by `Funder.medical_aid_id`, so a
+    # register row that is not linked to the scheme a patient is actually on
+    # routes nothing - which is how this installation came to hold NH263's
+    # whole register and still answer "not registered with a claims switch" for
+    # every patient in the shop.
+    #
+    # The link is made where a scheme's own code IS one of their codes, and not
+    # otherwise. The temptation is to match on the name, because the names very
+    # nearly line up: a scheme called "Cimas Usd Manual" is obviously their
+    # "Cimas USD". But "obviously" is doing real work in that sentence, and the
+    # cost of being wrong is not a blank screen - it is a claim filed with the
+    # wrong fund, in the wrong currency, settled to the wrong account and
+    # discovered a month later on a remittance. A scheme nobody has coded stays
+    # unrouted, and `route` says which code to put on it.
+    with_code = {}
+    for scheme in db.query(MedicalAid).all():
+        code = (scheme.scheme_code or "").strip().upper()
+        if code:
+            with_code.setdefault(code, []).append(scheme)
+
+    added = updated = linked = 0
     for name, currency, funder_code, submission, fund in FUNDS:
         key = funder_id(fund)
         row = held.get(key)
@@ -207,5 +290,25 @@ def load(db, *, switch_id: str = "HEALTH_263") -> dict:
         row.switch_fund_code = fund
         if not row.currency_code:
             row.currency_code = currency
+
+        # Their submission code first, then their fund code: the submission
+        # code is what their member lookup and their documents API ask for, so
+        # it is the one a pharmacy is most likely to have been given and typed
+        # in. A scheme already pointed at another fund is left alone - that is
+        # somebody's decision, and a reload does not overrule it.
+        for candidate in (submission, fund):
+            schemes = with_code.get(candidate.strip().upper()) or []
+            if len(schemes) != 1:
+                continue
+            scheme = schemes[0]
+            if row.medical_aid_id == scheme.id:
+                break
+            if row.medical_aid_id:
+                break
+            row.medical_aid_id = scheme.id
+            linked += 1
+            break
+
     db.commit()
-    return {"added": added, "already held": updated, "register": PUBLISHED}
+    return {"added": added, "already held": updated, "schemes linked": linked,
+            "register": PUBLISHED}

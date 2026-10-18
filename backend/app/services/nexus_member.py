@@ -226,10 +226,22 @@ def read(reply: dict, *, suffix: str = "") -> dict:
 
     person = _who(dependants, suffix)
     if person is None:
+        # THE CODES THE POLICY ACTUALLY HAS, because "there are 3 on the
+        # policy" does not tell anybody what to type.
+        #
+        # Every patient imported into this installation carries dependant code
+        # 00, which is the importer's default and not a code any funder uses -
+        # all 3,917 insured patients at one pharmacy have it, and NH263 number
+        # the principal 01. So this refusal is the one a pharmacist will meet
+        # most often, and the codes are on the card in their hand: naming them
+        # turns a dead end into one field to correct.
+        held = [str(d.get("suffix") or "").strip()
+                for d in dependants if str(d.get("suffix") or "").strip()]
+        codes = (f" The policy has {', '.join(held)}." if held else "")
         raise NotFound(
             f"The funder knows this membership but has no beneficiary {suffix} "
             f"on it. There are {len(dependants)} on the policy, so check the "
-            "dependant code on the card.")
+            f"dependant code on the card.{codes}")
 
     standing, says = STANDING.get(
         str(person.get("status") or "").strip().upper(),

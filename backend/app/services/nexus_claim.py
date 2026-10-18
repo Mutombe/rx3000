@@ -147,13 +147,18 @@ def build(payload: dict, funder, *, transaction_number: str,
 
     practice = str(provider.get("ahfoz_number") or "").strip()
     if not practice:
-        raise Short("the pharmacy's practice number, which every claim is "
-                    "filed under")
+        raise Short("the pharmacy's own AHFoZ provider number, which every "
+                    "claim is filed under. It goes on the company profile, "
+                    "beside the registration and VAT numbers, or on a branch "
+                    "that has one of its own")
     if not patient.get("first_name"):
         raise Short("the patient's first name")
     if not patient.get("date_of_birth"):
-        raise Short("the patient's date of birth, which the funder matches the "
-                    "beneficiary on")
+        raise Short("the patient's date of birth, which the funder matches "
+                    "the beneficiary on. It is not on the patient's record "
+                    "here, and the funder's own member lookup did not supply "
+                    "one either - so either the membership number is wrong or "
+                    "the date has to go on the patient")
     if not lines:
         raise Short("at least one line to claim for")
 

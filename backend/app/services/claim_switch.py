@@ -38,6 +38,7 @@ from datetime import datetime
 
 from sqlalchemy.orm import Session
 
+from .. import nexus_funders
 from ..models import Branch, Funder, Patient, Pharmacy, Sale
 from . import claim_documents, claim_trail, gateway, scheme_codes
 
@@ -93,9 +94,7 @@ def route(db: Session, patient: Patient, sale: Sale) -> Route:
                        Funder.active.is_(True))
                .order_by(Funder.id).all())
     if not funders:
-        scheme = patient.medical_aid.name if patient.medical_aid else "this scheme"
-        return Route(said=f"{scheme} is not registered with a claims switch in "
-                          "this system, so the claim was adjudicated here.")
+        return Route(said=_unrouted(db, patient))
 
     currency = (sale.currency_code or "").upper()
     if currency:
@@ -133,6 +132,66 @@ def route(db: Session, patient: Patient, sale: Sale) -> Route:
 # ---------------------------------------------------------------------------
 # What the gateway is given
 # ---------------------------------------------------------------------------
+
+def _unrouted(db: Session, patient: Patient) -> str:
+    """Why a scheme claimed nothing, and the one thing that would change it.
+
+    This said "X is not registered with a claims switch in this system, so the
+    claim was adjudicated here" and stopped, which is true and useless: it names
+    no file, no screen and no field, and the person reading it is a pharmacist
+    at a counter. The switch is registered. What is missing is the code that
+    says which of NH263's sixty-one funds this scheme is, and that is one field
+    on the scheme.
+
+    So the sentence names the codes the scheme is most likely to be. It does not
+    pick one - see `nexus_funders.suggest` for why a name may not make that
+    decision by itself - and where nothing in their register resembles the
+    scheme it says that plainly rather than offering a guess.
+    """
+    from ..models import MedicalAid
+
+    scheme = patient.medical_aid if patient.medical_aid else None
+    name = scheme.name if scheme else "This scheme"
+    likely = nexus_funders.suggest(name, scheme.currency_code if scheme else "")
+    if not likely:
+        return (f"{name} has no NH263 fund code on it, so there is no fund to "
+                f"claim from and the claim was adjudicated here. Nothing in "
+                f"NH263's register resembles the name either, so the code has "
+                f"to come from them.")
+
+    # THE SAME FUND UNDER TWO SCHEME NAMES, WHICH IS THE COMMON CASE HERE.
+    #
+    # A pharmacy that imported its patient list and was later set up for NH263
+    # has both: "Cimas Usd Manual" carrying the patients and "Cimas Usd
+    # Biometric" carrying the code. One fund row points at one scheme, so the
+    # coded one routes and the populated one does not - and telling the
+    # pharmacist to type the code onto the second scheme would not work either,
+    # because a code held by two schemes identifies neither.
+    #
+    # The fix is to move the patients, so that is what this says, by name.
+    for item in likely:
+        twin = (db.query(Funder)
+                .filter(Funder.switch_fund_code == item["fund_code"],
+                        Funder.medical_aid_id.isnot(None))
+                .first())
+        if twin is None:
+            continue
+        other = db.get(MedicalAid, twin.medical_aid_id)
+        if other is None or (scheme is not None and other.id == scheme.id):
+            continue
+        return (f"{name} has no NH263 fund code on it, so there is no fund to "
+                f"claim from and the claim was adjudicated here. "
+                f"{other.name!r} is the same fund in this system and does "
+                f"claim to NH263, as {item['name']}. Record this patient's "
+                f"scheme as {other.name!r} and the claim will go.")
+
+    offered = "; ".join(f"{item['submission_code']} for {item['name']}"
+                        for item in likely)
+    return (f"{name} has no NH263 fund code on it, so there is no fund to "
+            f"claim from and the claim was adjudicated here. On NH263's "
+            f"register the closest are {offered}. Put the right one in the "
+            f"scheme's code and claims for it will go to the switch.")
+
 
 def provider(db: Session, sale: Sale) -> dict:
     """Which pharmacy is claiming, in the shape the gateway asks for.
@@ -223,6 +282,129 @@ def prescriber(db: Session, claimable: list) -> dict:
     return {}
 
 
+#: What goes on a claim as the reason no fingerprint was taken, where the
+#: pharmacy has not written its own. Their field is forty characters and this
+#: is forty characters.
+#:
+#: A claim with no biometric data and no reason for having none is refused by
+#: NH263 outright - NX1233, "no biometric data, no authorisation, and no
+#: matching biometric verification on record" - and until 18 October 2026 this
+#: software sent neither, so every claim it filed would have been refused on
+#: that ground alone. `nexus_claim._biometric` has carried their
+#: retrospective-billing bypass all along and nothing ever filled it in.
+#:
+#: The sentence has to be true, because NX1222 is their answer to it - "allowed
+#: without biometrics, but may be checked by the funder" - and a funder that
+#: checks is reading this. There is no fingerprint reader in this product yet,
+#: so that is what it says. A pharmacy with a different true reason, or with a
+#: reader, puts its own in `claims.biometric_bypass_reason`.
+NO_FINGERPRINT = "No fingerprint reader at this dispensary"
+
+#: Where a pharmacy writes its own, if the default above is not its reason.
+BYPASS_SETTING = "claims.biometric_bypass_reason"
+
+
+def bypass_reason(db: Session, sale: Sale) -> str:
+    """Why this claim carries no fingerprint, in words a funder may read."""
+    from ..models import Setting
+
+    row = (db.query(Setting)
+           .filter(Setting.key == BYPASS_SETTING).first())
+    written = (row.value or "").strip() if row else ""
+    return (written or NO_FINGERPRINT)[:40]
+
+
+#: What a funder may be asked for about its own member, and only ever to fill
+#: a gap in this pharmacy's record. Never to overrule it: the name a pharmacist
+#: has on the patient in front of them is the name they will argue a claim on.
+#:
+#: NOT `id_type`. Their member lookup answers it in the lookup's own
+#: vocabulary - NATIONAL_ID, from the list in their section 2.2 - and their
+#: claim endpoint will not take that word, or "N" either: the claim comes back
+#: "Malformed JSON request" with it and is read without it. Isolated one field
+#: at a time on 18 October 2026: idType was the only one of the six that broke
+#: the claim, and dropping it alone was enough. The same two-vocabularies
+#: problem as the biometric type codes, which `nexus_claim._biometric` already
+#: has a note about.
+FROM_THE_FUNDER = ("date_of_birth", "gender", "id_number", "initials", "title")
+
+#: Refusals from an enquiry that are the funder's verdict on the membership
+#: rather than a failure to reach them. These stop the claim, in their words.
+THEIR_VERDICT = ("MEMBER_NOT_COVERED", "MEMBER_SUSPENDED")
+
+
+def beneficiary(db: Session, patient: Patient, funder: Funder,
+                provider_details: dict) -> dict:
+    """The patient as the funder has them, where this pharmacy's record is short.
+
+    NOT ONE OF 3,917 INSURED PATIENTS AT THIS PHARMACY HAS A DATE OF BIRTH.
+
+    NH263 match a beneficiary on it and will not take a claim without one, so
+    on 18 October 2026 every real claim this software could file was going to
+    be refused for a field that is blank on every patient in the shop - a
+    hundred per cent of them, because the patient list was imported from a
+    system that did not carry it. Asking a pharmacist to key in 3,917 dates is
+    not a plan.
+
+    The funder already knows. Their member lookup returns the beneficiary's
+    date of birth, gender and identity number, it is live today, and it is
+    better evidence than anything that could be typed here: it is the record
+    the claim will be adjudicated against. So where this pharmacy's record is
+    short, the funder is asked.
+
+    GAPS ONLY. A value the pharmacy holds is never replaced by the funder's -
+    not the name, not the membership number. This fills blanks.
+
+    Nothing is written back. The patient belongs to the pharmacy and a lookup
+    is not consent to rewrite their record; the answer is used for this claim
+    and forgotten. A pharmacy that wants it kept has a patient screen to keep
+    it on.
+
+    Returns {} where there is nothing missing, where no adapter is registered,
+    or where the lookup could not be made - and in that last case the claim
+    goes on to be refused in `nexus_claim` by name, which is the right place
+    for it, rather than being refused here for a lookup that failed.
+    """
+    if patient.date_of_birth:
+        return {}
+    adapter = gateway.ADAPTERS.get((funder.switch_id or "").upper())
+    if adapter is None or adapter.switch_id == "SIMULATOR":
+        return {}
+
+    enquiry = {
+        "member": {
+            "policy_number": (patient.medical_aid_number or "").strip(),
+            "dependent_code": (patient.dependent_code or "").strip(),
+            "national_id": (patient.id_number or "").strip(),
+        },
+        "provider": provider_details,
+    }
+    try:
+        answer = adapter.eligibility(enquiry, funder)
+    except gateway.GatewayError as exc:
+        # A VERDICT ON THE MEMBER IS NOT A FAILED LOOKUP, AND IT IS THE BETTER
+        # SENTENCE.
+        #
+        # The first real membership tried came back "The funder knows this
+        # membership but has no beneficiary 00 on it. There are 3 on the
+        # policy, so check the dependant code on the card." Every patient
+        # imported into this installation carries dependant code 00 by
+        # default, so that will be most of them - and swallowing it meant the
+        # claim was refused two steps later for a missing date of birth, which
+        # is true and is not the problem. The funder's own words name the card
+        # and the field. They are passed through.
+        if exc.code in THEIR_VERDICT:
+            raise
+        log.info("No beneficiary detail for patient %s: %s", patient.id, exc.code)
+        return {}
+    except Exception:                                          # noqa: BLE001
+        log.exception("Beneficiary lookup for patient %s failed", patient.id)
+        return {}
+
+    person = ((answer.get("member_standing") or {}).get("member") or {})
+    return {key: person.get(key) for key in FROM_THE_FUNDER if person.get(key)}
+
+
 def lines(db: Session, sale: Sale, patient: Patient, claimable: list) -> list:
     """The claim lines, each with what this funder calls the medicine.
 
@@ -270,6 +452,10 @@ def payload(db: Session, sale: Sale, patient: Patient, claim, funder: Funder,
 
     rows = lines(db, sale, patient, claimable)
     primary = next((row["icd10_code"] for row in rows if row["icd10_code"]), "")
+    provider_details = provider(db, sale)
+    # The funder's own record of its member, for the fields this pharmacy's
+    # patient list does not carry. Gaps only, nothing written back.
+    theirs = beneficiary(db, patient, funder, provider_details)
     return {
         "transaction_header": {
             "source_system": "DISPENSARY",
@@ -277,19 +463,32 @@ def payload(db: Session, sale: Sale, patient: Patient, claim, funder: Funder,
             "switch_destination": funder.switch_id,
             "funder_id": funder.funder_id,
         },
-        "provider_details": provider(db, sale),
+        "provider_details": provider_details,
         "prescriber_details": prescriber(db, claimable),
+        # No fingerprint is captured anywhere in this product yet, so every
+        # claim travels on their documented bypass rather than being refused
+        # by them for having neither. See NO_FINGERPRINT above.
+        "bypass_reason": bypass_reason(db, sale),
         "patient_details": {
             "policy_number": (patient.medical_aid_number or "").strip(),
             "dependent_code": (patient.dependent_code or "00").strip() or "00",
             "first_name": patient.first_name or "",
             "last_name": patient.last_name or "",
-            "date_of_birth": patient.date_of_birth,
+            # The patient's own record first, and the funder's where this
+            # pharmacy has none: see `beneficiary` for why, and for why the
+            # answer is not written back.
+            "date_of_birth": patient.date_of_birth or theirs.get("date_of_birth"),
             # Nothing in this product records a patient's gender, and their
             # Record 15 takes U for one nobody has stated. A guess from a first
-            # name would be a guess printed on a claim.
-            "gender": "",
-            "id_number": (patient.id_number or "").strip(),
+            # name would be a guess printed on a claim - but the funder's own
+            # record of its member is not a guess.
+            "gender": theirs.get("gender") or "",
+            "title": theirs.get("title") or "",
+            "initials": theirs.get("initials") or "",
+            "id_number": ((patient.id_number or "").strip()
+                          or theirs.get("id_number") or ""),
+            # Deliberately not taken from the lookup: see FROM_THE_FUNDER.
+            "id_type": "",
         },
         "clinical_data": {
             "primary_icd10": primary,
@@ -352,7 +551,35 @@ def _attempt(db: Session, sale: Sale, patient: Patient, claim, funder: Funder,
 
     if claimable is None:
         claimable = claims_engine.claimable_lines(sale)
-    body = payload(db, sale, patient, claim, funder, claimable=claimable)
+
+    # A FUNDER THAT VERIFIES BY FINGERPRINT IS NOT BYPASSED.
+    #
+    # `gateway.validate_biometric` has existed since the gateway did and was
+    # reachable only from the gateway's own HTTP routes, never from the counter
+    # - so a dispensing claimed through here went to a biometric funder with no
+    # capture and NH263's bypass in place of one, which is a claim asserting
+    # that verification was waived by a funder that does not waive it. Refused
+    # here instead, in the words the gateway already had.
+    try:
+        gateway.validate_biometric(None, funder)
+    except gateway.GatewayError as exc:
+        _refused(db, claim, exc)
+        return {"sent": False, "switch_id": funder.switch_id,
+                "status": claim.status, "said": claim.response_message,
+                "error_code": exc.code}
+
+    try:
+        body = payload(db, sale, patient, claim, funder, claimable=claimable)
+    except gateway.GatewayError as exc:
+        # The enquiry inside `beneficiary` reached the funder and the funder
+        # placed no such beneficiary, or the membership is not in force. Their
+        # sentence onto the claim: nothing was submitted, so nothing is being
+        # reported as submitted.
+        _refused(db, claim, exc)
+        return {"sent": False, "switch_id": funder.switch_id,
+                "status": claim.status, "said": claim.response_message,
+                "error_code": exc.code}
+
     adapter = gateway.adapter_for(funder)
     transaction = gateway.new_transaction_id()
     started = time.monotonic()

@@ -10,7 +10,7 @@ import time
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import desc, or_
+from sqlalchemy import desc, func, or_
 from sqlalchemy.orm import Session
 
 from .. import schemas
@@ -19,7 +19,7 @@ from ..config import settings
 from ..database import get_db
 from ..services import paging
 from ..models import Funder, GatewayTransaction, Tariff, User
-from .. import integrations, parity
+from .. import integrations, nexus_funders, parity
 from ..services import claim_documents, gateway
 
 router = APIRouter(prefix="", tags=["gateway"])
@@ -253,6 +253,76 @@ def submit_claim(body: schemas.ClaimRequest, db: Session = Depends(get_db)):
             dependencies=[Depends(get_current_user)])
 def list_funders(db: Session = Depends(get_db)):
     return db.query(Funder).filter(Funder.active).order_by(Funder.name).all()
+
+
+@router.get("/api/gateway/routing", dependencies=[Depends(get_current_user)])
+def claims_routing(db: Session = Depends(get_db)):
+    """Which schemes can be claimed through the switch, and which cannot.
+
+    One screenful of the only thing that decides whether a dispensing reaches a
+    funder: `claim_switch.route` matches on `Funder.medical_aid_id`, so a
+    scheme with no fund linked to it claims nothing however complete the rest
+    of the integration is. Before this there was no way to see that short of
+    reading the table by hand, and the first sign of it was a pharmacist being
+    told at a counter that the scheme was not registered.
+
+    Read-only. Loading the register is the endpoint below and is deliberately
+    a separate, deliberate act.
+    """
+    from ..models import MedicalAid, Patient
+
+    counts = dict(db.query(Patient.medical_aid_id, func.count(Patient.id))
+                  .filter(Patient.medical_aid_number != "")
+                  .group_by(Patient.medical_aid_id).all())
+    linked = {f.medical_aid_id: f for f in db.query(Funder)
+              .filter(Funder.medical_aid_id.isnot(None)).all()}
+
+    routed, unrouted = [], []
+    for scheme in db.query(MedicalAid).order_by(MedicalAid.name).all():
+        insured = int(counts.get(scheme.id) or 0)
+        funder = linked.get(scheme.id)
+        if funder is not None:
+            routed.append({
+                "scheme": scheme.name, "scheme_code": scheme.scheme_code or "",
+                "insured_patients": insured, "fund": funder.name,
+                "fund_code": funder.switch_fund_code or "",
+                "submission_code": funder.switch_submission_code or "",
+                "switch": funder.switch_id or "", "active": bool(funder.active),
+            })
+            continue
+        unrouted.append({
+            "scheme": scheme.name, "scheme_code": scheme.scheme_code or "",
+            "insured_patients": insured,
+            "currency": scheme.currency_code or "",
+            # Offered, never chosen: see `nexus_funders.suggest`.
+            "likely": nexus_funders.suggest(scheme.name, scheme.currency_code or ""),
+        })
+    unrouted.sort(key=lambda row: -row["insured_patients"])
+    return {
+        "register": nexus_funders.PUBLISHED,
+        "funds_held": db.query(Funder).count(),
+        "routed": routed,
+        "unrouted": unrouted,
+        "insured_patients_unrouted": sum(r["insured_patients"] for r in unrouted),
+    }
+
+
+@router.post("/api/gateway/routing/load", dependencies=[Depends(get_current_user)])
+def load_the_register(db: Session = Depends(get_db)):
+    """Put NH263's published fund register into the funders table.
+
+    `nexus_funders.load` was written months ago and had no caller anywhere in
+    this software, so the register it holds had never been loaded: this
+    installation carried one NH263 funder, with no fund code, no submission
+    code and no scheme against it, and every insured patient in the shop routed
+    nowhere. A table that only a developer at a prompt can populate is a table
+    that stays empty.
+
+    Adds and refreshes. Deletes nothing, switches nothing off, and links a
+    scheme only where the scheme's own code is one of NH263's.
+    """
+    out = nexus_funders.load(db)
+    return out | {"routing": "/api/gateway/routing"}
 
 
 @router.get("/api/gateway/tariffs", response_model=list[schemas.TariffOut],

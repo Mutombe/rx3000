@@ -493,7 +493,14 @@ def test_the_reason_a_claim_stayed_here_is_said_in_words():
     try:
         sale, patient = _dispensing(db, funds=0)
         said = claim_switch.route(db, patient, sale).said
-        assert "not registered with a claims switch" in said, said
+        # WHAT THIS USED TO ASSERT: "not registered with a claims switch in
+        # this system". True, and no use to the person reading it - the switch
+        # IS registered; what is missing is the code saying which of NH263's
+        # funds the scheme is, and that is one field on the scheme. The
+        # sentence now names the field. Pinnacle Health is invented, so nothing
+        # in their register resembles it and it says so instead of guessing.
+        assert "no NH263 fund code on it" in said, said
+        assert "has to come from them" in said, said
 
         sale.currency_code = "ZWG"
         db.commit()
@@ -544,7 +551,11 @@ def test_a_pharmacy_with_no_provider_number_is_told_so_and_claims_nothing():
         db.commit()
 
         assert claim.status == "rejected", claim.status
-        assert "practice number" in claim.response_message, claim.response_message
+        # The message names the screen as well as the number. It said
+        # "practice number" and stopped, which is NH263's word for it and not
+        # the word on the field an administrator has to go and fill in.
+        assert "AHFoZ provider number" in claim.response_message,             claim.response_message
+        assert "company profile" in claim.response_message,             claim.response_message
         # Refused by the gateway's own validation, before anything was sent.
         assert len(stub.calls) <= 1, [c["url"] for c in stub.calls]
     finally:
@@ -694,6 +705,81 @@ def test_an_over_the_counter_dispensing_sends_no_referring_provider():
 
         sent = stub.calls[-1]["body"]["request"]
         assert sent["service"][0]["provider"] == [], sent["service"][0]["provider"]
+    finally:
+        db.close()
+
+
+def test_a_scheme_with_no_code_is_told_which_codes_it_is_probably_one_of():
+    """The pharmacist is given the answer, not an error.
+
+    Every scheme CareXpress imported is named like "Cimas Usd Manual" and
+    carries a human code rather than one of NH263's, so on 18 October 2026
+    every patient in a shop of 3,917 insured patients routed nowhere. The
+    sentence they got named no field. This one names the codes.
+    """
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db, funds=0)
+        patient.medical_aid.name = "Cimas Usd Manual"
+        patient.medical_aid.currency_code = "USD"
+        db.commit()
+
+        said = claim_switch.route(db, patient, sale).said
+        assert "CIMUZWA" in said, said
+        assert "Cimas USD" in said, said
+        assert "scheme's code" in said, said
+    finally:
+        db.close()
+
+
+def test_the_offer_never_crosses_a_currency():
+    """Their ZWG and USD funds settle separately, so a USD scheme is never
+    offered a ZWG fund to be coded as - which is the same rule that stops a
+    claim going to the wrong one of two funds already registered."""
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db, funds=0)
+        patient.medical_aid.name = "Cimas Zwl Manual"
+        patient.medical_aid.currency_code = "ZWG"
+        db.commit()
+
+        said = claim_switch.route(db, patient, sale).said
+        assert "CIMSZWA" in said, said          # Cimas MAIN, their ZWG fund
+        assert "CIMUZWA" not in said, said      # Cimas USD, and not offered
+    finally:
+        db.close()
+
+
+def test_the_same_fund_under_two_scheme_names_names_the_one_that_claims():
+    """The commonest case at a pharmacy that imported its patients.
+
+    CareXpress holds "Cimas Usd Manual" with 1,456 insured patients and no
+    code, and "Cimas Usd Biometric" with two patients and CIMUZWA on it. One
+    fund row points at one scheme, so telling the pharmacist to type the code
+    onto the first would not work - a code held by two schemes identifies
+    neither. The patients have to move, so the sentence says which scheme to
+    move them to, by name.
+    """
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db, funds=0)
+        patient.medical_aid.name = "Cimas Usd Manual"
+        patient.medical_aid.currency_code = "USD"
+
+        coded = MedicalAid(name="Cimas Usd Biometric", scheme_code="CIMUZWA",
+                           currency_code="USD")
+        db.add(coded)
+        db.commit()
+        db.add(Funder(funder_id="NX_CIMUZW", name="Cimas USD",
+                      switch_id="HEALTH_263", medical_aid_id=coded.id,
+                      currency_code="USD", switch_funder_code="CIMAS",
+                      switch_submission_code="CIMUZWA",
+                      switch_fund_code="CIMUZW", active=True))
+        db.commit()
+
+        said = claim_switch.route(db, patient, sale).said
+        assert "Cimas Usd Biometric" in said, said
+        assert "Record this patient's scheme as" in said, said
     finally:
         db.close()
 
