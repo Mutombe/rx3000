@@ -272,10 +272,18 @@ def test_a_fund_code_they_do_not_know_is_not_reported_as_their_fault():
     raise AssertionError("a fund code typed wrong read as the switch being down")
 
 
-def test_the_only_thing_their_claim_endpoint_ever_says_names_what_to_check():
-    """Observed: the same generic refusal for a fund code their own lookup
-    names precisely. A dispenser reading "there was a problem" with a patient
-    waiting needs to know what to go and look at."""
+def test_their_generic_refusal_names_what_to_go_and_look_at():
+    """Their outer refusal, from ahead of the claim itself.
+
+    This was named "the only thing their claim endpoint ever says" until 18
+    October 2026, when a claim finally got past their gate and the same
+    endpoint answered `NX0308 ReferralProviderNumber is required for claim.`
+    It says plenty; it had nothing to say while every claim was being refused
+    before it was read. The generic sentence means the gate, so the message
+    names what the gate checks: the provider number and whether NH263 have
+    enabled it. A dispenser reading "there was a problem" with a patient
+    waiting needs to know what to go and look at.
+    """
     import io
     import urllib.error
 
@@ -289,11 +297,11 @@ def test_the_only_thing_their_claim_endpoint_ever_says_names_what_to_check():
         gateway.ADAPTERS["HEALTH_263"].eligibility(ENQUIRY, _Funder())
     except gateway.GatewayError as exc:
         assert exc.code == "VALIDATION_FAILED", exc.code
-        assert "without saying why" in exc.detail, exc.detail
+        assert "before reading it" in exc.detail, exc.detail
         assert "provider number" in exc.detail, exc.detail
-        assert "nothing at the counter" in exc.detail, exc.detail
+        assert "Nothing at the counter" in exc.detail, exc.detail
         return
-    raise AssertionError("their only refusal was read as an answer")
+    raise AssertionError("their gate's refusal was read as an answer")
 
 
 def test_a_five_hundred_with_nothing_in_it_is_still_the_switch_being_down():

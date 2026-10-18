@@ -473,7 +473,33 @@ def decode(token: str) -> dict:
 
 
 def organisation(payload: dict) -> str:
-    """The `x-nexus-org` value, per their guide's steps 4 and 5."""
+    """The `x-nexus-org` value, per their guide's steps 4 and 5.
+
+    WHERE THE TOKEN HAS NO ORGANISATION, WHICH IS THE CASE TODAY.
+
+    Their guide says to read the `organization` claim and to send `nexus_org`
+    where there is none. The tokens their identity service actually issues to
+    this software carry no `organization` claim at all - what they carry is
+    `org_handle: "carbon.super"` and `org_name: "Super"`, which are WSO2's
+    own super-tenant defaults and name nobody.
+
+    On 18 October 2026 their platform began answering `nexus_org` with
+    403 "Access denied for organization: nexus_org". The same header had been
+    accepted an hour earlier, so this was their change and not ours. Asked
+    with each value in turn, one was let through:
+
+      nexus_org     403, the documented default, denied
+      carbon.super  403, from the token
+      Super         403, from the token
+      the org id    403, from the token
+      omitted       400, "X-Nexus-Org header is required for this request"
+      RX5000        200
+
+    So the organisation their platform knows this software by is the vendor
+    name - the same answer as the systemIdentifier, and the thing NH263
+    confirmed in writing on 17 October. That is what is sent where the token
+    says nothing, rather than a default of theirs that nothing accepts.
+    """
     claim = payload.get("organization")
     if isinstance(claim, (list, tuple)):
         # Not in their guide, but an identity service that can hold one
@@ -482,7 +508,9 @@ def organisation(payload: dict) -> str:
         claim = claim[0] if claim else ""
     claim = str(claim or "").strip()
     if not claim:
-        return DEFAULT_ORG
+        # The vendor name their platform accepts, and their own documented
+        # default only if even that is unset.
+        return Credentials().nexus_system_identifier or DEFAULT_ORG
     found = _ORG_CODE.search(claim)
     return (found.group(1).strip() if found else claim) or DEFAULT_ORG
 
@@ -663,9 +691,32 @@ MESSAGES = {
     # "There was a problem processing the request on Nexus" and nothing else -
     # so the one call a pharmacy makes at a counter is the one that cannot say
     # what is wrong with it. That is the first thing to raise with them.
-    "NX5000": ("R", "A refusal from their platform. On a member lookup it is "
-                    "specific; on a claim it is the only thing they say, "
-                    "whatever the cause."),
+    # CORRECTED, 18 OCTOBER 2026. The claim endpoint does explain itself. It
+    # had nothing to say because every claim was being refused before it was
+    # read - wrong `x-nexus-org`, and a provider number nobody had launched.
+    # Through that gate, with the pharmacy's own launched number, the same
+    # endpoint answers a specific code and a sentence that names the field.
+    # NX5000 is their outer refusal, not their only one.
+    "NX5000": ("R", "A refusal from their platform, from ahead of the claim "
+                    "itself: an organisation or a provider their gate does not "
+                    "accept. On a member lookup it says which."),
+    # Observed 18 October 2026, from the first claim they ever read.
+    #
+    # NOT IN THEIR SPECIFICATION. `ReferralProviderNumber` appears nowhere in
+    # the consolidated v1.4 - not as a field, not in the pharmacy sample, not
+    # in the dictionary. Eight placements were tried and every one was answered
+    # with this same code: on the provider object, at the request root, on the
+    # claim header, on the service, in `service[].provider[]` as roles RF, PR,
+    # DP and SP, and all four at once. So the field is not reachable by
+    # guesswork and is a question for NH263, with the code to quote.
+    #
+    # Their Record 02 role list (SP, DP, PR, RF, TR...) implies a provider can
+    # repeat, but the header provider must be a single object: sent as a list
+    # their platform answers "Malformed JSON request".
+    "NX0308": ("R", "They want a referral provider number on the claim - the "
+                    "prescriber's practice number, most likely. Which field "
+                    "carries it is not in their specification and they have "
+                    "not yet said."),
     # Observed the same morning, from the three fund-code combinations.
     "NX0001": ("R", "The request named both a fundCode and a funderCode. Their "
                     "validator takes exactly one, whatever their dictionary "
@@ -705,10 +756,9 @@ REFUSALS = (
     # place are named - as the things to check, not as a diagnosis, because
     # Nexus has not made one.
     ("problem processing the request", "VALIDATION_FAILED",
-     "Nexus refused this claim without saying why, which is all their claim "
-     "endpoint ever says. The two things that have to be in place are the "
-     "pharmacy's AHFoZ provider number and NH263 having enabled it for this "
-     "fund. Their member lookup will say which is missing; nothing at the "
+     "Nexus refused this claim before reading it, which is what they say when "
+     "the pharmacy's AHFoZ provider number has not been enabled for this fund. "
+     "Their member lookup names which of the two is missing. Nothing at the "
      "counter can fix either."),
 )
 

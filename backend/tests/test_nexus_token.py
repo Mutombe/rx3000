@@ -114,10 +114,42 @@ def test_organisation_without_parentheses_is_used_as_it_is():
     assert nexus.organisation({"organization": "SPG001"}) == "SPG001"
 
 
-def test_no_organisation_falls_back_to_their_documented_default():
-    assert nexus.organisation({}) == "nexus_org"
-    assert nexus.organisation({"organization": ""}) == "nexus_org"
-    assert nexus.organisation({"organization": "   "}) == "nexus_org"
+def test_no_organisation_falls_back_to_the_vendor_name_their_platform_accepts():
+    """Their documented default is refused by their own platform.
+
+    This asserted `nexus_org` until 18 October 2026, when NH263 began
+    answering that value with 403 "Access denied for organization: nexus_org"
+    - and the tokens they issue carry no `organization` claim to use instead.
+    Of every value available, only the vendor name was let through. See the
+    table in `nexus.organisation`.
+    """
+    os.environ["NEXUS_SYSTEM_IDENTIFIER"] = "RX5000"
+    try:
+        assert nexus.organisation({}) == "RX5000"
+        assert nexus.organisation({"organization": ""}) == "RX5000"
+        assert nexus.organisation({"organization": "   "}) == "RX5000"
+    finally:
+        os.environ.pop("NEXUS_SYSTEM_IDENTIFIER", None)
+
+
+def test_an_organisation_in_the_token_still_wins_over_the_vendor_name():
+    """Theirs to say. If they ever issue a token that names one, it is used."""
+    os.environ["NEXUS_SYSTEM_IDENTIFIER"] = "RX5000"
+    try:
+        assert nexus.organisation({"organization": "Some Group (SPG001)"}) == "SPG001"
+    finally:
+        os.environ.pop("NEXUS_SYSTEM_IDENTIFIER", None)
+
+
+def test_their_documented_default_is_the_last_resort_and_not_the_first():
+    """With no identifier of any kind, their default is still better than none."""
+    os.environ["NEXUS_SYSTEM_IDENTIFIER"] = ""
+    os.environ["NEXUS_SOFTWARE_IDENTIFIER"] = ""
+    try:
+        assert nexus.organisation({}) == "nexus_org"
+    finally:
+        os.environ.pop("NEXUS_SYSTEM_IDENTIFIER", None)
+        os.environ.pop("NEXUS_SOFTWARE_IDENTIFIER", None)
 
 
 def test_two_organisations_send_one_header_rather_than_a_list():
