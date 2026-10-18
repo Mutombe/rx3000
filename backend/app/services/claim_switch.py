@@ -141,6 +141,19 @@ def provider(db: Session, sale: Sale) -> dict:
     otherwise: AHFoZ issue per premises and a group may hold several, while a
     single-shop pharmacy has one and records it in the company profile, where
     its registration and VAT numbers already are.
+
+    AND FAILING BOTH, THE NUMBER ALREADY ON THE PRINTED CLAIM FORM.
+    `claimform.pharmacy_no` is where a pharmacy puts its AHFoZ number to have
+    it printed on the claim forms it hands patients, and it has been filled in
+    on this installation since 2 October 2026 - the same number NH263 confirmed
+    as launched on 18 October. A pharmacy that has told this software its
+    provider number once should not be asked for it again under a second name,
+    and the alternative here is refusing to claim for want of a thing we hold.
+
+    The order matters and is not arbitrary: the specific beats the general.
+    A branch's own number beats the company's, and anything entered for the
+    switch beats one entered for stationery, because a group with several
+    premises could have the form configured for whichever shop prints them.
     """
     from ..models import Setting
 
@@ -148,9 +161,10 @@ def provider(db: Session, sale: Sale) -> dict:
     branch = db.get(Branch, sale.branch_id) if sale.branch_id else None
 
     number = (branch.ahfoz_number or "").strip() if branch else ""
-    if not number:
-        row = (db.query(Setting)
-               .filter(Setting.key == "company.ahfoz_number").first())
+    for key in ("company.ahfoz_number", "claimform.pharmacy_no"):
+        if number:
+            break
+        row = db.query(Setting).filter(Setting.key == key).first()
         number = (row.value or "").strip() if row else ""
 
     return {

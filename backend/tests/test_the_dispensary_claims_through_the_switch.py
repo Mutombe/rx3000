@@ -550,6 +550,41 @@ def test_a_pharmacy_with_no_provider_number_is_told_so_and_claims_nothing():
         db.close()
 
 
+def test_the_number_on_the_printed_claim_form_is_used_rather_than_asked_for():
+    """A pharmacy that has given this software its provider number once.
+
+    `claimform.pharmacy_no` is where the AHFoZ number goes to be printed on the
+    claim forms a pharmacy hands patients, and on the installation this was
+    written for it had been filled in for a fortnight before anybody went
+    looking for a provider number for the switch. It was the right number:
+    NH263 confirmed it launched on 18 October 2026. Asking for it again under
+    a second name, or refusing to claim without it, are both worse than reading
+    the one we hold.
+    """
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db, ahfoz="")       # no company number
+        db.add(Setting(key="claimform.pharmacy_no", value="270822",
+                       pharmacy_id=sale.pharmacy_id))
+        db.commit()
+        assert claim_switch.provider(db, sale)["ahfoz_number"] == "270822"
+    finally:
+        db.close()
+
+
+def test_a_number_entered_for_the_switch_beats_one_entered_for_stationery():
+    """The specific beats the general, in that order and not the reverse."""
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db, ahfoz="1234567")
+        db.add(Setting(key="claimform.pharmacy_no", value="270822",
+                       pharmacy_id=sale.pharmacy_id))
+        db.commit()
+        assert claim_switch.provider(db, sale)["ahfoz_number"] == "1234567"
+    finally:
+        db.close()
+
+
 def test_a_branchs_own_provider_number_wins_over_the_groups():
     db = job_session()
     try:
