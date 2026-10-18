@@ -42,10 +42,10 @@ from app.database import Base, engine, job_session                   # noqa: E40
 # claim trail and the document queue are written belonging to nobody and are
 # invisible to the shop they are about - which is the fault the stock sweep
 # shipped with, and the reason job_session exists.
-from app.models import (Branch, Claim, ClaimEvent, Funder,           # noqa: E402
+from app.models import (Branch, Claim, ClaimEvent, Doctor, Funder,   # noqa: E402
                         GatewayTransaction, MedicalAid, Patient,
-                        Pharmacy, Product, Sale, SaleItem, Setting,
-                        SwitchDocument)
+                        Pharmacy, Prescription, PrescriptionItem,
+                        Product, Sale, SaleItem, Setting, SwitchDocument)
 from app import tenancy                                              # noqa: E402
 from app.services import claim_switch, claims_engine, nexus          # noqa: E402
 
@@ -172,7 +172,8 @@ def setup_function(*_):
     try:
         with tenancy.unscoped():
             for model in (SwitchDocument, GatewayTransaction, ClaimEvent, Claim,
-                          SaleItem, Sale, Patient, Funder, MedicalAid, Product,
+                          SaleItem, Sale, PrescriptionItem, Prescription,
+                          Doctor, Patient, Funder, MedicalAid, Product,
                           Setting, Branch, Pharmacy):
                 db.query(model).delete()
         db.commit()
@@ -593,6 +594,106 @@ def test_a_branchs_own_provider_number_wins_over_the_groups():
         branch.ahfoz_number = "7654321"
         db.commit()
         assert claim_switch.provider(db, sale)["ahfoz_number"] == "7654321"
+    finally:
+        db.close()
+
+
+# --- who wrote the script, which their switch asks for by another name -----
+
+def _script(db, sale, *, ahfoz="590311", name="Dr T Mapfumo"):
+    """A prescription behind the dispensing, with a prescriber on it.
+
+    The fixture above sells two medicines off the shelf, which is a legitimate
+    dispensing and carries no script. This hangs one behind the first line, the
+    way a real counter sale does.
+    """
+    item = db.query(SaleItem).filter(SaleItem.sale_id == sale.id).first()
+    doctor = Doctor(name=name, practice_number="MP-0441",
+                    ahfoz_number=ahfoz, pharmacy_id=sale.pharmacy_id)
+    db.add(doctor)
+    db.commit()
+    script = Prescription(rx_number="RX000412", patient_id=sale.patient_id,
+                          doctor_id=doctor.id, status="active",
+                          pharmacy_id=sale.pharmacy_id)
+    db.add(script)
+    db.commit()
+    line = PrescriptionItem(prescription_id=script.id, product_id=item.product_id,
+                            quantity=60, supply_days=30,
+                            pharmacy_id=sale.pharmacy_id)
+    db.add(line)
+    db.commit()
+    item.prescription_item_id = line.id
+    db.commit()
+    return doctor
+
+
+def test_the_prescriber_goes_on_the_claim_as_the_referring_provider():
+    """NX0308 asks for a ReferralProviderNumber, and this is who that is.
+
+    Their Record 02 Role list is SP, DP, PR, PRESCRIBING and RF REFERRING, and
+    on a pharmacy claim the referring practitioner is whoever wrote the script.
+    Before this the claim named only the dispensary, so a funder reading it
+    could not tell who prescribed the medicine it was being asked to pay for.
+    """
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db)
+        _script(db, sale)
+        db.refresh(sale)
+        stub = _switch([THEIR_ANSWER])
+        claims_engine.submit_claim(db, sale, patient)
+        db.commit()
+
+        sent = stub.calls[-1]["body"]["request"]
+        # The dispensary is still the service provider on the header.
+        assert sent["provider"]["role"] == "SP", sent["provider"]
+        assert sent["provider"]["practiceNumber"] == "1234567"
+
+        referring = sent["service"][0]["provider"]
+        assert len(referring) == 1, referring
+        assert referring[0]["role"] == "RF", referring[0]
+        assert referring[0]["practiceNumber"] == "590311", referring[0]
+        assert referring[0]["practiceName"] == "Dr T Mapfumo", referring[0]
+    finally:
+        db.close()
+
+
+def test_a_script_with_no_prescriber_number_names_nobody_rather_than_the_shop():
+    """The one wrong answer available here is the pharmacy's own number.
+
+    A prescriber their register cannot identify is a rejection; a prescriber
+    field holding the dispensary's number is a false statement about who wrote
+    the script, and a funder would be entitled to treat it as one. So where the
+    script records no AHFoZ number for the practitioner, no referring provider
+    is sent at all.
+    """
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db)
+        _script(db, sale, ahfoz="")
+        db.refresh(sale)
+        stub = _switch([THEIR_ANSWER])
+        claims_engine.submit_claim(db, sale, patient)
+        db.commit()
+
+        sent = stub.calls[-1]["body"]["request"]
+        assert sent["service"][0]["provider"] == [], sent["service"][0]["provider"]
+        assert sent["provider"]["practiceNumber"] == "1234567"
+    finally:
+        db.close()
+
+
+def test_an_over_the_counter_dispensing_sends_no_referring_provider():
+    """Nothing was prescribed, so there is nobody to name."""
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db)
+        stub = _switch([THEIR_ANSWER])
+        claims_engine.submit_claim(db, sale, patient)
+        db.commit()
+
+        sent = stub.calls[-1]["body"]["request"]
+        assert sent["service"][0]["provider"] == [], sent["service"][0]["provider"]
     finally:
         db.close()
 

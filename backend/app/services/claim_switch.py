@@ -175,6 +175,54 @@ def provider(db: Session, sale: Sale) -> dict:
     }
 
 
+def prescriber(db: Session, claimable: list) -> dict:
+    """Who wrote the script, which a funder adjudicates the claim against.
+
+    A pharmacy claim has two providers on it: the dispensary that supplied the
+    medicine and the practitioner who prescribed it. `Doctor.ahfoz_number`
+    already says why, in a comment written long before the switch existed - "a
+    claim for a script written by a prescriber the funder cannot identify is
+    rejected". Until now nothing carried it onto the claim.
+
+    The first line with a prescription behind it decides. One dispensing can
+    hold items from more than one script in principle, but a claim carries one
+    referring provider, and the practical case is a single script dispensed in
+    one go. Where the lines disagree the first is sent rather than none: a
+    funder can be told which prescriber, and cannot be told nobody.
+
+    Returns {} where no line came from a script, where the script never
+    recorded a prescriber - their field is nullable because a draft often does
+    not know yet - or where the prescriber has no AHFoZ number on file. In each
+    of those cases nothing is sent, because the alternative is putting the
+    pharmacy's own number in the prescriber's place, which is a false statement
+    about who wrote the script.
+    """
+    from ..models import Doctor, Prescription
+
+    for item in claimable:
+        script = getattr(item, "prescription_item", None)
+        script_id = getattr(script, "prescription_id", None)
+        if not script_id:
+            continue
+        head = db.get(Prescription, script_id)
+        if head is None or not head.doctor_id:
+            continue
+        doctor = db.get(Doctor, head.doctor_id)
+        if doctor is None:
+            continue
+        number = (doctor.ahfoz_number or "").strip()
+        if not number:
+            continue
+        return {
+            "ahfoz_number": number,
+            # Their own register's number, kept beside it because the two come
+            # from two registers and are not interchangeable.
+            "practice_number": (doctor.practice_number or "").strip(),
+            "name": (doctor.name or "").strip(),
+        }
+    return {}
+
+
 def lines(db: Session, sale: Sale, patient: Patient, claimable: list) -> list:
     """The claim lines, each with what this funder calls the medicine.
 
@@ -230,6 +278,7 @@ def payload(db: Session, sale: Sale, patient: Patient, claim, funder: Funder,
             "funder_id": funder.funder_id,
         },
         "provider_details": provider(db, sale),
+        "prescriber_details": prescriber(db, claimable),
         "patient_details": {
             "policy_number": (patient.medical_aid_number or "").strip(),
             "dependent_code": (patient.dependent_code or "00").strip() or "00",

@@ -700,23 +700,61 @@ MESSAGES = {
     "NX5000": ("R", "A refusal from their platform, from ahead of the claim "
                     "itself: an organisation or a provider their gate does not "
                     "accept. On a member lookup it says which."),
-    # Observed 18 October 2026, from the first claim they ever read.
+    # Observed 18 October 2026, from the first claim they ever read, and
+    # SOLVED the same evening after twenty-six attempts.
     #
-    # NOT IN THEIR SPECIFICATION. `ReferralProviderNumber` appears nowhere in
-    # the consolidated v1.4 - not as a field, not in the pharmacy sample, not
-    # in the dictionary. Eight placements were tried and every one was answered
-    # with this same code: on the provider object, at the request root, on the
-    # claim header, on the service, in `service[].provider[]` as roles RF, PR,
-    # DP and SP, and all four at once. So the field is not reachable by
-    # guesswork and is a question for NH263, with the code to quote.
+    # `ReferralProviderNumber` appears nowhere in their consolidated v1.4 - not
+    # as a field, not in the pharmacy sample, not in the dictionary - and for
+    # twenty attempts it looked unreachable. Twenty field names and placements,
+    # five claim shapes and eight different funds all drew this same sentence
+    # byte for byte, which is why it read like a flag set against the provider
+    # on their side rather than anything we had failed to send.
     #
-    # Their Record 02 role list (SP, DP, PR, RF, TR...) implies a provider can
-    # repeat, but the header provider must be a single object: sent as a list
-    # their platform answers "Malformed JSON request".
-    "NX0308": ("R", "They want a referral provider number on the claim - the "
-                    "prescriber's practice number, most likely. Which field "
-                    "carries it is not in their specification and they have "
-                    "not yet said."),
+    # It was ours all along. A Record 02 under the service with role RF is
+    # read, and the reason every earlier attempt failed is the attempts
+    # themselves: each one carried an extra `ReferralProviderNumber` key inside
+    # the provider record, and their deserialiser discards a Record 02 holding
+    # a property their schema does not define. The probe was destroying the
+    # evidence it was looking for. Sent with their documented fields and
+    # nothing else, the code goes away.
+    #
+    # THE LESSON, which is worth more than the field: an unknown key in one of
+    # their records does not raise an error, it silently drops the record. A
+    # "required" message from their switch can mean "you sent it with a typo
+    # beside it".
+    #
+    # The header provider stays a single object - as a list their platform
+    # answers "Malformed JSON request" - so the referring practitioner goes
+    # under the service, which is where their format allows a provider to
+    # repeat. See `nexus_claim._referring`.
+    "NX0308": ("R", "The claim did not name the practitioner who prescribed "
+                    "the medicine. Their switch wants the prescriber's AHFoZ "
+                    "number, which is recorded against the doctor on the "
+                    "script."),
+    # Observed 18 October 2026, with an invented prescriber number: a warning
+    # rather than a rejection, so a claim still adjudicates around it. Their
+    # register is the authority on prescribers and this is how it says a number
+    # is not in it - which is the check `Doctor.ahfoz_number` exists for.
+    "NX0309": ("W", "The prescriber's number on the claim is not one their "
+                    "register knows. The claim went on, but the number on the "
+                    "doctor's record should be checked."),
+    # Observed 18 October 2026, once the referring provider was accepted.
+    #
+    # Their sentence names three ways out and only two of them work: a
+    # fingerprint, or the retrospective-billing bypass, which answers NX1222
+    # and lets the claim through. An authorisation number on the claim does NOT
+    # satisfy it, though their own wording says it should - asked with
+    # authorisationNumber set and nothing else, this code came back unchanged.
+    "NX1233": ("R", "The patient's fingerprint was not taken and no reason was "
+                    "recorded for going without one. Their funder requires one "
+                    "or the other on every claim."),
+    # Observed 18 October 2026, with the biometric rule satisfied: the last
+    # thing between this software and a claim their switch adjudicates. Their
+    # field 4 had been carrying the fund code, which is what their own pharmacy
+    # sample does. See the note in `nexus_claim.build`.
+    "NX0102": ("R", "The claim was addressed to a destination their switch "
+                    "does not recognise. Their field 4 takes the submission "
+                    "code for the fund, not the fund code."),
     # Observed the same morning, from the three fund-code combinations.
     "NX0001": ("R", "The request named both a fundCode and a funderCode. Their "
                     "validator takes exactly one, whatever their dictionary "

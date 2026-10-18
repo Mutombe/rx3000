@@ -373,8 +373,35 @@ def test_without_a_script_number_the_gateways_reference_is_sent():
     assert request["claimHeader"]["claimNumber"] == "TXN-9"
 
 
-def test_the_fund_code_is_the_destination_where_they_have_issued_no_code():
-    assert _built()["transaction"]["destinationCode"] == "FBCUZW"
+def test_the_submission_code_is_the_destination_where_they_have_issued_no_code():
+    """Their field 4 is the route, and this asserted the fund code until today.
+
+    Their pharmacy sample puts the fund code in destinationCode, and their
+    switch refuses it: NX0102 "Invalid destination code: 'ALHUZW'". Of every
+    code held for one fund, and of the obvious names for the switch itself,
+    only the submission code was accepted, and with it the claim pended. The
+    sample is wrong and this test was asserting the sample.
+    """
+    assert _built()["transaction"]["destinationCode"] == "FBCUZWA"
+
+
+def test_a_code_nh263_issued_still_beats_the_submission_code():
+    request = nexus_claim.build(PHARMACY, FUND, transaction_number="TXN-9",
+                                system_identifier="S", software_identifier="S",
+                                test_indicator="Y",
+                                destination_code="ISSUED1")["request"]
+    assert request["transaction"]["destinationCode"] == "ISSUED1"
+
+
+def test_a_fund_with_no_submission_code_falls_back_to_the_fund_code():
+    """Only four of their register's rows could ever hit this, and a claim with
+    a plausible destination refused by them beats one refused here."""
+    class NoRoute(Fund):
+        switch_submission_code = ""
+    request = nexus_claim.build(PHARMACY, NoRoute(), transaction_number="TXN-9",
+                                system_identifier="S", software_identifier="S",
+                                test_indicator="Y")["request"]
+    assert request["transaction"]["destinationCode"] == "FBCUZW"
 
 
 def test_an_ordinary_claim_links_to_nothing():

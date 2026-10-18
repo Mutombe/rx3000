@@ -140,6 +140,7 @@ def build(payload: dict, funder, *, transaction_number: str,
     provider = payload.get("provider_details") or {}
     patient = payload.get("patient_details") or {}
     clinical = payload.get("clinical_data") or {}
+    prescribed_by = payload.get("prescriber_details") or {}
     totals = payload.get("totals") or {}
     lines = payload.get("claim_lines") or []
     currency = (totals.get("currency") or funder.currency_code or "USD").upper()
@@ -157,11 +158,13 @@ def build(payload: dict, funder, *, transaction_number: str,
         raise Short("at least one line to claim for")
 
     fund = (funder.switch_fund_code or "").strip()
+    submission = (getattr(funder, "switch_submission_code", "") or "").strip()
     if not fund:
         raise Short(f"the fund code NH263 knows {funder.name} by, which is not "
                     f"recorded against this funder")
 
-    services, consumables = _services(lines, clinical, currency)
+    services, consumables = _services(lines, clinical, currency,
+                                      referring=_referring(prescribed_by))
     when = stamp(header.get("timestamp"))
 
     request = {
@@ -169,10 +172,23 @@ def build(payload: dict, funder, *, transaction_number: str,
             "versionNumber": WIRE_VERSION,
             "type": kind,
             "number": transaction_number,
-            # Their field 4 is "a predefined code provided by NH263". Where
-            # they have not issued one, their own pharmacy sample puts the fund
-            # code here, so that is the fallback rather than a blank.
-            "destinationCode": destination_code or fund,
+            # THEIR FIELD 4, AND IT IS THE SUBMISSION CODE
+            #
+            # "A predefined code provided by NH263", and their own pharmacy
+            # sample puts the fund code here, which is what this software sent
+            # until 18 October 2026. Their switch refuses it: NX0102 "Invalid
+            # destination code: 'ALHUZW'". Asked with every code we hold for
+            # the same fund and with the obvious names for the switch itself -
+            # AHA the funder, ALHMZW another fund, NEXUS, HEALTH263, NH263,
+            # RX5000, ZW, and null - exactly one was accepted:
+            #
+            #   ALHUZWA  the SUBMISSION code, and the claim pended
+            #
+            # So the route is what goes here, not the fund. The fund still
+            # travels on the claim; it is the submission code that says where
+            # to send it, which is also why their member lookup and their
+            # documents API ask for the submission code and not the fund.
+            "destinationCode": destination_code or submission or fund,
             "softwareIdentifier": software_identifier,
             "originalSoftwareIdentifier": None,
             "dateTime": when,
@@ -309,7 +325,55 @@ def _money(gross, currency: str, *, nett=None, patient_pays=0) -> dict:
     }
 
 
-def _services(lines: list, clinical: dict, currency: str) -> tuple[list, int]:
+def _referring(prescribed_by: dict) -> list:
+    """Record 02 for the practitioner who wrote the script, or no record.
+
+    THE FIELD THEIR SPECIFICATION HAS NOT GOT, AND THE PROBE THAT HID IT
+
+    On 18 October 2026 their claim endpoint answered every claim with NX0308
+    "ReferralProviderNumber is required for claim.", and `ReferralProviderNumber`
+    appears nowhere in their consolidated v1.4. For twenty attempts the message
+    would not move: every spelling, every placement, five claim shapes and
+    eight funds, the same sentence byte for byte.
+
+    The invariance was the probe's own fault. Each attempt put an extra
+    `ReferralProviderNumber` key inside the provider record it was testing, and
+    their deserialiser silently discards a Record 02 carrying a property their
+    schema does not define. The record was being thrown away before it was
+    read, so of course nothing changed. Sent with their documented fields and
+    nothing else, this is read and NX0308 goes away.
+
+    What the field means was never in doubt. Referral on a claim is clinical,
+    not commercial: their Record 02 Role list is SP service provider, DP
+    dispensing, PR prescribing, RF referring, and on a pharmacy claim the
+    referring practitioner is whoever wrote the prescription. Nothing in their
+    format describes who introduced a vendor to NH263, and their switch has no
+    concept of one.
+
+    The header provider stays a single object - as a list their platform
+    answers "Malformed JSON request" - so the prescriber goes under the
+    service, which is the one place their format lets a provider repeat.
+
+    A number their register does not know is answered NX0309, a warning, and
+    the claim adjudicates anyway. So an out-of-date number on a doctor's record
+    costs a message and not a claim; no number at all is the case this returns
+    no record for, because the pharmacy's own number in the prescriber's place
+    would be a false statement about who wrote the script.
+    """
+    number = str(prescribed_by.get("ahfoz_number") or "").strip()
+    if not number:
+        return []
+    return [{
+        "role": "RF",
+        "practiceNumber": number,
+        "practiceName": prescribed_by.get("name") or "",
+        "contact": None,
+        "country": None,
+    }]
+
+
+def _services(lines: list, clinical: dict, currency: str,
+              *, referring: list | None = None) -> tuple[list, int]:
     """Our flat lines as their tree: medicines under one script fill, tariffs beside it."""
     fallback = clinical.get("primary_icd10") or ""
     medicines = [ln for ln in lines if (ln.get("nappi_code") or "").strip()]
@@ -353,7 +417,7 @@ def _services(lines: list, clinical: dict, currency: str) -> tuple[list, int]:
             "updateIndicator": None,
             "authorisation": [],
             "procedure": [],
-            "provider": [],
+            "provider": list(referring or []),
             "diagnosis": _diagnosis(fallback),
             # The script fill itself holds no money: it is all on the medicines
             # underneath, which is how their own sample carries it and how the
@@ -399,7 +463,7 @@ def _services(lines: list, clinical: dict, currency: str) -> tuple[list, int]:
             "updateIndicator": None,
             "authorisation": [],
             "procedure": [],
-            "provider": [],
+            "provider": list(referring or []),
             "diagnosis": _diagnosis(line.get("icd10_code") or fallback),
             "subTotalValues": _money(amount, currency, nett=amount),
             "consumable": [],
