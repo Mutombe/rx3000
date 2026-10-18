@@ -46,7 +46,8 @@ import { CANCELLED, useStepUp } from "../components/StepUp";
 import { useConfirm } from "../components/Confirm";
 import { useScanFeed } from "../components/ScannerHub";
 import LotPicker, { LotChoice, ROTATION } from "../components/LotPicker";
-import SchemeCodeField, { NoCodeMark, useSchemeCodes } from "../components/SchemeCode";
+import SchemeCodeField, { NoCodeMark, unclaimable, useSchemeCodes }
+  from "../components/SchemeCode";
 import SetThePrice, { PriceAsked } from "../components/SetThePrice";
 import Variants from "../components/Variants";
 import CounsellingPoints from "../components/CounsellingPoints";
@@ -5629,7 +5630,7 @@ ${d.action}`}
                                     What {schemeName} will be billed
                                     {(() => {
                                       const short = items.filter(
-                                        (i) => schemeCodes[i.product.id]?.origin === "none").length;
+                                        (i) => unclaimable(schemeCodes[i.product.id])).length;
                                       return short ? (
                                         <span className="badge warn">
                                           {short} line{short === 1 ? "" : "s"} it cannot identify

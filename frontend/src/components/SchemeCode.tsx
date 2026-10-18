@@ -32,6 +32,13 @@ export interface SchemeCode {
   source: string;
   set_by: string;
   updated_at: string;
+  /** The standing-in code cannot be a NAPPI at all — a four-digit catalogue
+   *  number in the NAPPI field, say. It LOOKS answered, and the funder rejects
+   *  it exactly as it rejects a blank, so it is marked exactly as a blank is.
+   *  Never said of a code the funder published or a dispenser typed. */
+  doubtful?: boolean;
+  /** Why, in the words to show the dispenser. */
+  said?: string;
 }
 
 /** Every line's code in one call, refreshed when the basket or the scheme moves.
@@ -73,25 +80,39 @@ export async function rememberCode(medicalAidId: number, productId: number, code
 
 /** The mark on a script line that will be rejected as it stands.
  *
- *  Drawn only when there is a scheme AND no code at all. A line standing on the
- *  pharmacy's own NAPPI is not marked: it has a code, the claim will carry it,
- *  and a warning that fires on the ordinary case is a warning people learn to
- *  look past.
+ *  Drawn when the line cannot be claimed as it stands, which is TWO cases and
+ *  not one: no code at all, or a standing-in code that cannot be a NAPPI. A
+ *  line on the pharmacy's own NAPPI where that NAPPI could be one is not
+ *  marked — it has a code, the claim will carry it, and a warning that fires on
+ *  the ordinary case is a warning people learn to look past.
+ *
+ *  The second case is the expensive one. At one pharmacy on this installation
+ *  6,078 of 7,833 coded products carry a four-digit catalogue number in the
+ *  NAPPI field. Those lines read as answered on every screen, and the funder
+ *  answered them "Drug/Tariff code/ICD not found".
  */
+export function unclaimable(known?: SchemeCode) {
+  return !known || known.origin === "none" || known.doubtful === true;
+}
+
 export function NoCodeMark({ known, scheme, onFix }: {
   known?: SchemeCode;
   scheme: string;
   onFix: () => void;
 }) {
-  if (!known || known.origin !== "none") return null;
+  if (!known || !unclaimable(known)) return null;
+  const why = known.doubtful && known.said
+    ? known.said
+    : `${scheme} has no code for this medicine, so this line will be rejected.`;
   return (
     <span
       className="rx-nocode"
       role="button"
       tabIndex={-1}
-      title={`${scheme} has no code for this medicine, so this line will be rejected.\n`
-        + "Click to say what it is."}
-      aria-label={`No ${scheme} code. This line will be rejected. Fix it`}
+      title={`${why}\n` + "Click to say what it is."}
+      aria-label={`${known.doubtful
+        ? "The code on this line cannot be a NAPPI"
+        : `No ${scheme} code`}. This line will be rejected. Fix it`}
       onClick={(e) => { e.stopPropagation(); onFix(); }}
     >
       <Warning size={13} weight="fill" />
@@ -123,8 +144,13 @@ export default function SchemeCodeField({
 
   useEffect(() => { setTyped(known?.code ?? ""); }, [known?.code, productId]);
 
-  const missing = !known || known.origin === "none";
-  const borrowed = known?.origin === "general";
+  const blank = !known || known.origin === "none";
+  const doubtful = known?.doubtful === true;
+  // ONE STATE ON THE SCREEN, because the dispenser's job is the same in both:
+  // read the NAPPI off the box and type it. Two warnings that ask for the same
+  // action are one warning with extra reading.
+  const missing = blank || doubtful;
+  const borrowed = known?.origin === "general" && !doubtful;
 
   async function save() {
     const next = typed.trim();
@@ -171,9 +197,11 @@ export default function SchemeCodeField({
       // row. The whole sentence is on the control for anybody who wants it.
       return (
         <button type="button" className="sc-missing" onClick={() => setOpen(true)}
-                title={`${scheme} has no code for ${productName}, so this line `
-                  + "will be rejected. Type it from the box."}>
-          <Warning size={12} weight="fill" /> add code
+                title={doubtful && known?.said
+                  ? `${known.said} Type it from the box.`
+                  : `${scheme} has no code for ${productName}, so this line `
+                    + "will be rejected. Type it from the box."}>
+          <Warning size={12} weight="fill" /> {doubtful ? "fix code" : "add code"}
         </button>
       );
     }
@@ -195,7 +223,9 @@ No code has been published or typed for this scheme.">
       <label htmlFor={`sc-${productId}`}>{scheme} code</label>
       {field}
       <span className="hint">
-        {missing
+        {doubtful
+          ? <><Warning size={12} weight="fill" /> {known?.said}</>
+          : blank
           ? <><Warning size={12} weight="fill" /> {scheme} cannot identify this
               medicine, so the claim line is rejected. The code is on the box.</>
           : borrowed
