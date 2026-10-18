@@ -3,18 +3,22 @@
 NH263's authKey (their section 2.2 field 9, S 64, "Key for the System
 Identifier") travels in the JSON body of every member lookup and every claim.
 Their own account of where to find it - "Its in the curl request txt", 17
-October 2026 - leaves exactly one candidate in that file that is a key and fits
+October 2026 - left exactly one candidate in that file that is a key and fits
 64 characters: the OAuth client secret.
 
-It is a good guess, and acting on it would put a client secret somewhere a
-client secret must never be. The Authorization header over TLS is the only
-place that value belongs. In a request body it is logged by whatever logs
-request bodies, on a platform that is not ours, and that cannot be taken back.
+THE GUESS WAS WRONG. On 18 October 2026 NH263 issued the real authKey: 43
+characters that appear nowhere in that file, raw or inside the base64 blob. Had
+the obvious inference been acted on, every claim and every lookup would have
+carried this software's client secret in its body - to their platform, their
+load balancer and their support logs, permanently, in a field that would still
+have been wrong. The Authorization header over TLS is the only place that value
+belongs, and a request body is not a place to find out.
 
-So the guess waits for NH263 to confirm it, and this guard holds the line while
-it waits: with a client secret present and no authKey issued, nothing this
-software sends may carry the secret in the authKey field - not the lookup body,
-not the claim body.
+So this guard holds that line for good, against the next time somebody has a
+credential missing and a plausible value to hand: with a client secret present
+and no authKey issued, nothing this software sends may carry the secret in the
+authKey field - not the lookup body, not the claim body. An authKey that is
+absent stays absent.
 
     python qa/the-client-secret-is-not-the-auth-key.py
 
@@ -33,17 +37,24 @@ sys.path.insert(0, str(ROOT / "backend"))
 SCRATCH = ROOT / "backend" / ".qa-auth-key.sqlite"
 os.environ["DATABASE_URL"] = f"sqlite:///{SCRATCH}"
 
-#: A secret shaped like theirs - 44 characters - that is unmistakable in a
-#: payload and is not anybody's real one.
-SECRET = "qa-client-secret-that-must-never-be-sent-ok"
+#: A secret shaped like theirs that is unmistakable in a payload and is not
+#: anybody's real one. It is long enough that the credential scanner would
+#: flag it, so it says what it is.
+SECRET = "qa-client-secret-that-must-never-be-sent-ok"   # credential-guard: fixture
 
 os.environ["NEXUS_CLIENT_ID"] = "qa-client-id"
 os.environ["NEXUS_CLIENT_SECRET"] = SECRET
 os.environ["NEXUS_USERNAME"] = "qauser"
 os.environ["NEXUS_PASSWORD"] = "qa-pass"
 os.environ["NEXUS_SYSTEM_IDENTIFIER"] = "RX5000"
-os.environ.pop("NEXUS_AUTH_KEY", None)          # the state we are actually in
-os.environ.pop("NEXUS_LIVE_CLAIMS", None)
+os.environ["NEXUS_LIVE_CLAIMS"] = ""
+# EMPTY, NOT ABSENT. `config.py` loads ~/.rx5000/secrets.env with
+# `os.environ.setdefault`, so a popped variable is refilled from the real
+# secrets file the moment the app is imported - and since 18 October 2026 that
+# file holds a real authKey. Setting it empty is what makes setdefault leave it
+# alone, so this guard tests the case it is about: a client secret in hand and
+# no authKey issued.
+os.environ["NEXUS_AUTH_KEY"] = ""
 
 from app.services import nexus, nexus_member     # noqa: E402
 
@@ -115,6 +126,28 @@ try:
                       "guard is checking a claim path that no longer exists")
 except Exception as exc:                                       # noqa: BLE001
     faults.append(f"could not check a claim body: {exc!r}")
+
+# 4. And on a machine that actually holds both, they must not be the same
+#    value. This is the invariant the rest of the guard protects in the
+#    abstract, checked against what is really on the workstation - by
+#    comparison only, so neither value is read out or printed.
+_real = Path.home() / ".rx5000" / "secrets.env"
+if _real.exists():
+    held: dict[str, str] = {}
+    for line in _real.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            name, _, value = line.partition("=")
+            held[name.strip()] = value.strip().strip("'\"")
+    key, secret = held.get("NEXUS_AUTH_KEY"), held.get("NEXUS_CLIENT_SECRET")
+    if key and secret and key == secret:
+        faults.append("~/.rx5000/secrets.env holds the client secret as the "
+                      "authKey. NH263 issued a separate key on 18 October "
+                      "2026; this is the guess, not the key.")
+    elif key and secret:
+        print("  the secrets file: its authKey is not its client secret")
+    else:
+        print("  the secrets file: no pair to compare")
 
 if SCRATCH.exists():
     SCRATCH.unlink()

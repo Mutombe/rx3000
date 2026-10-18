@@ -18,7 +18,7 @@ Run it against the simulator to prove the harness itself is honest:
 """
 from dataclasses import dataclass
 
-from .gateway import ADAPTERS, GatewayError, SwitchResult
+from .gateway import ADAPTERS, ERRORS, GatewayError, SwitchResult
 
 # A claim the adapter should be able to answer, and a member the funder should
 # report as suspended. Both are shaped exactly as the router passes them on.
@@ -171,6 +171,43 @@ def run(switch_id: str) -> dict:
                             "this machine because no credentials are set for it, "
                             "so nothing about the contract has been checked "
                             "here. Set them and run this again."),
+                "checks": [c.__dict__ for c in checks],
+                "passed": passed, "failed": len(checks) - passed,
+            }
+
+        # THE SWITCH ANSWERED, AND SAID NO. A FOURTH OUTCOME.
+        #
+        # Added on 18 October 2026, when NH263's adapter started reaching their
+        # platform and this harness called it "declared but not implemented" -
+        # the exact wrong conclusion the note above warns about, reached for
+        # the one adapter that had just been finished.
+        #
+        # The probe claims for a member who does not exist, from a practice
+        # number this machine does not hold, so a real switch SHOULD refuse it.
+        # A refusal in the counterparty's own words is therefore the adapter
+        # working: the call was built, sent, answered, and the answer was
+        # carried back in the gateway's vocabulary. What cannot be checked from
+        # here is the shape of a successful adjudication, because nobody will
+        # adjudicate a fictional patient.
+        #
+        # `answered` is set by the adapter when the counterparty itself spoke,
+        # which is what separates this from an outage. Without it this is
+        # indistinguishable from a refusal this software invented.
+        if getattr(exc, "answered", False):
+            record("an adapter whose switch refused carries the switch's own "
+                   "reason", len(exc.detail) > 30, exc.detail[:70])
+            record("and says it in the gateway vocabulary",
+                   exc.code in ERRORS, f"raised {exc.code}")
+            passed = sum(1 for c in checks if c.passed)
+            return {
+                "switch_id": adapter.switch_id, "ran": True, "implemented": True,
+                "ready": False, "configured": True, "reachable": True,
+                "answered": True,
+                "message": ("This adapter is written, configured, and reached "
+                            "the switch, which refused the probe's fictional "
+                            "claim - as it should. Everything up to the answer "
+                            "is proven; the shape of an approval is not, and "
+                            "cannot be from here. It said: " + exc.detail),
                 "checks": [c.__dict__ for c in checks],
                 "passed": passed, "failed": len(checks) - passed,
             }
@@ -397,7 +434,14 @@ if __name__ == "__main__":                                     # pragma: no cove
         # which is not the same as having failed a check. Reporting it as a
         # failure made this command exit 1 on every machine that is not a
         # pharmacy, which is how a harness comes to be ignored.
+        #
+        # Nor has an adapter failed because the switch refused the probe's
+        # fictional patient: that is the switch working and the adapter
+        # carrying its answer back. NH263 not having launched this provider
+        # yet is their onboarding step, not a fault here, and going red over
+        # it is the same way a harness comes to be ignored.
         if (report.get("implemented") and not report["ready"]
-                and report.get("configured", True)):
+                and report.get("configured", True)
+                and not report.get("answered")):
             exit_code = 1
     sys.exit(exit_code)

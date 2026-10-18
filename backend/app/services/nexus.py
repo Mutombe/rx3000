@@ -110,9 +110,15 @@ class NexusError(RuntimeError):
     import keeps the dependency pointing one way.
     """
 
-    def __init__(self, code: str, detail: str):
+    def __init__(self, code: str, detail: str, *, answered: bool = False):
         self.code = code
         self.detail = detail
+        #: True when NH263 themselves refused this in words, as opposed to the
+        #: call never arriving, the credentials being refused, or this software
+        #: deciding it was not worth sending. It is the difference between "the
+        #: switch said no" and "the switch was never reached", which read the
+        #: same in a message and mean opposite things to whoever is on call.
+        self.answered = answered
         super().__init__(detail)
 
 
@@ -142,39 +148,38 @@ class Credentials:
         ("NEXUS_PASSWORD", "that account's password"),
         ("NEXUS_SYSTEM_IDENTIFIER", "the systemIdentifier NH263 assigned to RX5000"),
         ("NEXUS_AUTH_KEY",
-         "the 64-character authKey NH263 issue for the systemIdentifier RX5000 "
-         "- ask whether it is the client secret, because it is not assumed"),
+         "the authKey NH263 issued for the systemIdentifier RX5000 - a key of "
+         "their own, and not any value in the onboarding pack"),
     )
 
-    # THE AUTHKEY, AND WHY IT IS NOT QUIETLY THE CLIENT SECRET.
+    # THE AUTHKEY, AND THE GUESS THAT WAS NOT MADE.
     #
     # Their section 2.2 field 9: S 64, compulsory, "Key for the System
     # Identifier". NH263 confirmed on 17 October 2026 that the systemIdentifier
-    # is RX5000, and said of the authKey only "Its in the curl request txt".
+    # is RX5000, and said of the authKey "Its in the curl request txt".
     #
-    # That file holds seven values, so the candidate set is closed, and two of
-    # them are eliminated by the field's own length: the Basic blob is 100
+    # It was not in the curl request txt. That file holds seven values, two of
+    # them eliminated by the field's own length - the Basic blob is 100
     # characters and the id:secret pair it decodes to is 73, against a limit of
-    # 64. Of what remains, exactly one value is a key at all - the client
-    # secret, at 44 characters. The affinity cookie, the client id, the
-    # username and the password are all the wrong kind of thing.
+    # 64 - leaving exactly one value that is a key at all: the client secret,
+    # at 44 characters. Every reading of their answer pointed at it.
     #
-    # That is a strong guess and it stays a guess. Sent one at a time as the
-    # authKey on an otherwise identical member lookup, all seven answered with
-    # the same bytes - and so did an empty authKey, and so did 64 characters of
-    # nonsense. The field is not read on that call today, so their platform
-    # cannot be asked which value it wants, and nothing is blocked for want of
-    # it.
+    # On 18 October 2026 they issued the real one, and it is 43 characters that
+    # appear nowhere in that file, raw or inside the base64 blob. So the
+    # obvious inference was wrong, and had it been acted on, every claim and
+    # every member lookup would have carried this software's OAuth client
+    # secret in its body - to their platform, their load balancer and their
+    # support logs, permanently, in a field that would still have been wrong.
+    # A client secret belongs in the Authorization header over TLS and nowhere
+    # else. `qa/the-client-secret-is-not-the-auth-key.py` keeps it there.
     #
-    # So defaulting this to the client secret would buy a field nobody reads,
-    # at the price of putting an OAuth client secret in a JSON body. A client
-    # secret belongs in the Authorization header over TLS and nowhere else; the
-    # authKey rides in the body of every claim and every lookup, where their
-    # platform, their load balancer and their support tooling may log it. If
-    # the guess were wrong that exposure would be permanent and ours. It is a
-    # one-word question to NH263 and it waits for the word.
-    #
-    # `qa/the-client-secret-is-not-the-auth-key.py` holds this line.
+    # Their platform does not check this yet. Sent one at a time on an
+    # otherwise identical lookup, the issued key, the client secret, the
+    # cookie, the client id, the username, the password, an empty string and 64
+    # characters of nonsense all came back as the same bytes: the soft-launch
+    # refusal, which fires ahead of any key check. The right value is held here
+    # for the day they start reading it, which is the only reason it is needed
+    # today.
 
     #: WHAT A MEMBER LOOKUP NEEDS, established by making one.
     #:
@@ -729,10 +734,13 @@ def _by_their_words(refusal: dict) -> NexusError:
     lower = description.lower()
     for fragment, gateway_code, sentence in REFUSALS:
         if fragment in lower:
-            return NexusError(gateway_code, f"{sentence} Nexus said: {description}")
+            return NexusError(gateway_code,
+                              f"{sentence} Nexus said: {description}",
+                              answered=True)
     known = MESSAGES.get(code)
     words = description or (known[1] if known else "") or f"message code {code}"
-    return NexusError("VALIDATION_FAILED", f"Nexus refused this request: {words}.")
+    return NexusError("VALIDATION_FAILED",
+                      f"Nexus refused this request: {words}.", answered=True)
 
 
 def _said(body: dict) -> str:

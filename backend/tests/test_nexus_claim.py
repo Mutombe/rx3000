@@ -535,6 +535,56 @@ def test_an_answer_with_nothing_in_it_is_a_rejection_and_not_a_crash():
     assert result.rejection_reason
 
 
+def test_a_refusal_in_their_words_is_marked_as_having_been_answered():
+    """The flag that separates "the funder said no" from "nobody answered".
+
+    The two read almost the same in a message and mean opposite things: one is
+    a decision, the other is an outage you retry. The conformance harness tells
+    them apart by this flag, and before it existed the harness called NH263's
+    finished adapter "declared but not implemented" on the strength of a
+    refusal.
+    """
+    for name, value in CREDS.items():
+        os.environ[name] = value
+
+    def refuses(path, body, timeout=None):
+        raise nexus._by_their_words(
+            {"type": "R", "code": "NX5000",
+             "description": "There was a problem processing the request on Nexus"})
+
+    nexus.call = refuses
+    try:
+        gateway.Health263Switch()._send(PHARMACY, FUND,
+                                        kind=nexus_claim.CLAIM, reverses="")
+    except gateway.GatewayError as exc:
+        assert exc.answered is True, "their own refusal was not marked answered"
+        assert "Nexus said" in exc.detail
+    else:
+        raise AssertionError("a type R refusal did not raise")
+    finally:
+        nexus.call = _REAL_CALL
+
+
+def test_a_switch_that_never_answered_is_not_marked_as_having_answered():
+    for name, value in CREDS.items():
+        os.environ[name] = value
+
+    def unreachable(path, body, timeout=None):
+        raise nexus.NexusError("SWITCH_UNAVAILABLE",
+                               "The Nexus identity service could not be reached.")
+
+    nexus.call = unreachable
+    try:
+        gateway.Health263Switch()._send(PHARMACY, FUND,
+                                        kind=nexus_claim.CLAIM, reverses="")
+    except gateway.GatewayError as exc:
+        assert exc.answered is False, "an outage was reported as a decision"
+    else:
+        raise AssertionError("an unreachable switch did not raise")
+    finally:
+        nexus.call = _REAL_CALL
+
+
 def _reply_with(code, *, nett, said=""):
     """Their answer with one response code swapped, everything else theirs."""
     import copy

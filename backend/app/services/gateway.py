@@ -82,12 +82,19 @@ ICD10_PATTERN = icd10.PATTERN
 class GatewayError(Exception):
     """Carries a gateway error code that maps to a known HTTP status."""
 
-    def __init__(self, code: str, detail: str = "", line_number: int | None = None):
+    def __init__(self, code: str, detail: str = "", line_number: int | None = None,
+                 *, answered: bool = False):
         self.code = code
         status, default = ERRORS.get(code, (400, "Gateway error"))
         self.http_status = status
         self.detail = detail or default
         self.line_number = line_number
+        #: True when the counterparty itself refused this in words. A refusal
+        #: and a failure to reach anybody read almost the same in a message and
+        #: mean opposite things: one is the funder's decision, the other is an
+        #: outage. The conformance harness needs to tell them apart, and so
+        #: does anybody deciding whether to retry.
+        self.answered = answered
         super().__init__(self.detail)
 
 
@@ -636,7 +643,8 @@ class Health263Switch(SwitchAdapter):
         try:
             creds.require()
         except nexus.NexusError as exc:
-            raise GatewayError(exc.code, exc.detail) from None
+            raise GatewayError(exc.code, exc.detail,
+                               answered=exc.answered) from None
 
         number = str(claim.get("claim_number") or "")
         try:
@@ -666,7 +674,8 @@ class Health263Switch(SwitchAdapter):
             reply = nexus_documents.send(number, body, files,
                                         timeout=SWITCH_TIMEOUT_SECONDS)
         except nexus.NexusError as exc:
-            raise GatewayError(exc.code, exc.detail) from None
+            raise GatewayError(exc.code, exc.detail,
+                               answered=exc.answered) from None
         return nexus_documents.read(reply)
 
     def eligibility(self, payload: dict, funder: Funder) -> dict:
@@ -685,7 +694,8 @@ class Health263Switch(SwitchAdapter):
             # specification says.
             creds.require(nexus.Credentials.FOR_LOOKUP)
         except nexus.NexusError as exc:
-            raise GatewayError(exc.code, exc.detail) from None
+            raise GatewayError(exc.code, exc.detail,
+                               answered=exc.answered) from None
 
         member = payload.get("member") or {}
         provider = payload.get("provider") or {}
@@ -722,7 +732,8 @@ class Health263Switch(SwitchAdapter):
         try:
             reply = nexus_member.ask(body, timeout=SWITCH_TIMEOUT_SECONDS)
         except nexus.NexusError as exc:
-            raise GatewayError(exc.code, exc.detail) from None
+            raise GatewayError(exc.code, exc.detail,
+                               answered=exc.answered) from None
 
         try:
             said = nexus_member.read(
@@ -809,7 +820,8 @@ class Health263Switch(SwitchAdapter):
             # The gateway's callers are promised GatewayError and nothing else.
             # A NexusError escaping here is a 500 at a counter instead of a
             # sentence naming the credential nobody has been given.
-            raise GatewayError(exc.code, exc.detail) from None
+            raise GatewayError(exc.code, exc.detail,
+                               answered=exc.answered) from None
 
         header = payload.get("transaction_header") or {}
         number = str(header.get("transaction_id") or "").strip() or new_transaction_id()
@@ -842,7 +854,8 @@ class Health263Switch(SwitchAdapter):
             reply = nexus.call(self.CLAIM_PATH, body,
                                timeout=SWITCH_TIMEOUT_SECONDS)
         except nexus.NexusError as exc:
-            raise GatewayError(exc.code, exc.detail) from None
+            raise GatewayError(exc.code, exc.detail,
+                               answered=exc.answered) from None
 
         answer = nexus_claim.read(reply, payload)
         self._refuse_known_rejections(answer)
