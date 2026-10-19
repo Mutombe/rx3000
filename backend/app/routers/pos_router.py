@@ -10,7 +10,7 @@ from ..auth import get_current_user
 from .. import audit
 from ..database import get_db
 from .periods_router import require_step_up
-from ..models import (AuditLog, BatchAllocation, Claim, Patient, Prescription,
+from ..models import (AuditLog, BatchAllocation, Patient, Prescription,
                       PrescriptionItem, Product, Sale, SaleItem,
                       SaleTender, User, PriceOverride,
 )
@@ -75,20 +75,6 @@ def _record_card_tender(sale: Sale, body) -> None:
         value = (getattr(body, field, "") or "").strip()
         if value:
             setattr(sale, field, value[:40])
-
-
-def _already_claimed(db: Session, sale: Sale) -> bool:
-    """Whether this sale has a live claim against it already.
-
-    A script claimed when it was dispensed must not be claimed a second time
-    when the patient reaches the till — the scheme would be billed twice for
-    one dispensing, and the second claim is the one that gets noticed, in a
-    reconciliation, by somebody who cannot tell which was real.
-    """
-    return db.query(Claim).filter(
-        Claim.sale_id == sale.id,
-        Claim.status.notin_(("reversed", "rejected")),
-    ).first() is not None
 
 
 @router.post("/expiry-needed")
@@ -187,10 +173,80 @@ def _default_change_currency(body) -> str:
     return currency.base_code()
 
 
+#: What a till may be told it was paid with. A claim is not on the list.
+#:
+#: THE TILL DOES NOT CLAIM, AND THIS IS WHERE THAT STOPS BEING OPTIONAL.
+#:
+#: A claim is an adjudication: it needs the script, the prescriber, the
+#: diagnosis and the lines the scheme is being asked to pay for, and all four
+#: exist at the dispensary and nowhere else. What reaches the till is the
+#: answer - what the funder took, and what is left for the patient. That
+#: remainder is ordinary money and is collected in the ordinary way.
+#:
+#: The tender buttons have said so for a while: both till screens pass
+#: `allowAid={false}` and no medical aid button is drawn. The server went on
+#: accepting one anyway, from a single `payment_method` and from a line inside
+#: a split, and would raise a real claim against a real funder for it. A rule
+#: that lives only in the markup is a rule that holds until somebody posts the
+#: request themselves, replays an offline queue, or reads the API and does the
+#: obvious thing.
+#:
+#: An over-the-counter medicine a customer wants claimed is not an exception:
+#: it is a dispensing, and it goes through the dispensary, which is the screen
+#: that can ask the questions a claim is made of.
+#:
+#: WHAT THE CODE THIS REPLACED HAD LEARNED, kept because the lesson outlives
+#: the branch and whoever reopens this door will need it:
+#:
+#: A medical aid line inside a SPLIT is a claim exactly as it is on its own.
+#: The split branch once returned before the single-method one, so a sale
+#: settled half by scheme and half by cash recorded the scheme's share as
+#: collected and never billed anybody for it. The medicine went out, the books
+#: showed the money in, and the funder was never asked - which surfaces months
+#: later as an ageing debtor nobody can explain. Any future tender that stands
+#: for somebody else's money has to raise the claim or refuse the tender; there
+#: is no third option where it quietly counts as paid.
+CLAIM_IS_NOT_A_TILL_TENDER = (
+    "A claim cannot be raised at the till. The scheme is billed where the "
+    "medicine is dispensed, and whatever the scheme does not cover arrives "
+    "here as the amount to collect. If this needs to be claimed, dispense it "
+    "from the dispensary instead."
+)
+
+
+def _scheme_share(db: Session, sale: Sale) -> float:
+    """What a funder has accepted on this sale, and the till must not ask for.
+
+    Nothing where there is no claim, and nothing where the claim was refused
+    or taken back: then the whole sale is the patient's, which is the same
+    rule the till's own screen uses for the figure it displays. The two have
+    to agree or the cashier is shown one number and charged another.
+
+    A HELD claim counts for nothing here on purpose. It has not been sent, so
+    no funder has promised anything, and treating it as cover would hand over
+    medicine against money nobody has agreed to pay.
+    """
+    claim = getattr(sale, "claim", None)
+    if claim is None or claim.status in ("rejected", "reversed", "deferred"):
+        return 0.0
+    return round(max(0.0, float(sale.total or 0.0)
+                     - float(claim.patient_liable or 0.0)), 2)
+
+
 def _settle_payment(db: Session, sale: Sale, payment_method: str,
                     amount_tendered: float, points_redeemed: int, user: User,
                     body_tenders=None) -> None:
     patient = db.get(Patient, sale.patient_id) if sale.patient_id else None
+
+    # Refused before anything is stamped on the sale, so a rejected tender
+    # leaves the sale exactly as it was rather than half settled.
+    asked = {(payment_method or "").strip().lower()}
+    if body_tenders is not None:
+        asked |= {(t.method or "").strip().lower()
+                  for t in (getattr(body_tenders, "tenders", None) or [])
+                  if getattr(t, "amount", 0) > 0}
+    if "medical_aid" in asked:
+        raise HTTPException(status_code=400, detail=CLAIM_IS_NOT_A_TILL_TENDER)
 
     # Whoever is taking the money, taking it. Stamped here rather than left to
     # `cashier_id`, which says who rang the sale up: on a dispensary sale that
@@ -205,8 +261,6 @@ def _settle_payment(db: Session, sale: Sale, payment_method: str,
     if points_redeemed:
         if not patient:
             raise HTTPException(status_code=400, detail="Loyalty redemption requires a linked patient")
-        if payment_method == "medical_aid":
-            raise HTTPException(status_code=400, detail="Loyalty points cannot be combined with a medical aid claim")
         if patient.loyalty_points < points_redeemed:
             raise HTTPException(status_code=400, detail=f"Patient only has {patient.loyalty_points} points")
         redeem_value = min(points_redeemed * LOYALTY_POINT_VALUE, sale.total)
@@ -220,7 +274,26 @@ def _settle_payment(db: Session, sale: Sale, payment_method: str,
     # with the rest, and asking for the whole total again is asking them to pay
     # twice. Anything already tendered against this sale comes off first.
     already = _paid_on(db, [sale.id]).get(sale.id, 0.0) if sale.id else 0.0
-    amount_due = round(sale.total - redeem_value - already, 2)
+
+    # AND WHAT THE SCHEME ALREADY TOOK COMES OFF TOO.
+    #
+    # A dispensary sale reaches the till adjudicated: the funder has accepted
+    # a share and `patient_liable` is the rest. The till is collecting that
+    # rest and nothing else.
+    #
+    # It did not come off here, so the sale still wanted its whole total - and
+    # the only way to close that arithmetic was for the till to post the
+    # scheme's share as a TENDER called "medical aid", as though a cashier had
+    # been handed money by a funder standing at the counter. It balanced the
+    # books by writing down something that did not happen, and it is why a
+    # till appeared able to pay with a claim at all.
+    #
+    # Taken off the amount due instead, the scheme's share is simply not the
+    # till's to collect, no fictional tender is needed, and the guard above
+    # can refuse a claim at a till without breaking the one case that was
+    # relying on it.
+    covered = _scheme_share(db, sale)
+    amount_due = round(sale.total - covered - redeem_value - already, 2)
     if amount_due < 0:
         amount_due = 0.0
     sale.payment_method = payment_method
@@ -232,27 +305,9 @@ def _settle_payment(db: Session, sale: Sale, payment_method: str,
         _settle_split_tender(db, sale, body_tenders, amount_due)
         methods = {t.method for t in body_tenders.tenders if t.amount > 0}
 
-        # A medical aid line in a split is a claim, exactly as it is on its own.
-        #
-        # This branch used to return two lines above the `medical_aid` branch
-        # below, so a sale settled half by scheme and half by cash recorded the
-        # scheme's share as collected and never billed anybody for it. The
-        # medicine went out, the books showed the money in, and the funder was
-        # never asked — a hole that only shows up as an ageing debtor nobody
-        # can explain, months later.
-        if "medical_aid" in methods and not _already_claimed(db, sale):
-            if not patient:
-                raise HTTPException(
-                    status_code=400,
-                    detail="A medical aid tender needs a linked patient to claim against.")
-            if getattr(body_tenders, "claim_later", False):
-                claims_engine.defer_claim(
-                    db, sale, patient,
-                    getattr(body_tenders, "claim_later_reason", "")
-                    or "Held at the counter")
-            else:
-                claims_engine.submit_claim(db, sale, patient)
-
+        # No medical aid line can be here: the guard at the top of this
+        # function refuses one before anything is stamped on the sale. See
+        # CLAIM_IS_NOT_A_TILL_TENDER.
         sale.payment_method = methods.pop() if len(methods) == 1 else "split"
         # Points are earned on what has actually been paid, not on what was
         # rung up: a patient owing half the sale has not spent it yet.
@@ -264,23 +319,7 @@ def _settle_payment(db: Session, sale: Sale, payment_method: str,
             sale.status = "paid"
         return
 
-    if payment_method == "medical_aid":
-        if not patient:
-            raise HTTPException(status_code=400, detail="Medical aid payment requires a linked patient")
-        # "Claim later": the switch is down, or the member's card is not here,
-        # and the medicine still has to go out. Holding the claim is the only
-        # option that neither turns the patient away nor loses the money — the
-        # patient settles now and is refunded when the funder pays.
-        if getattr(body_tenders, "claim_later", False):
-            claim = claims_engine.defer_claim(
-                db, sale, patient,
-                getattr(body_tenders, "claim_later_reason", "") or "Held at the counter")
-        else:
-            claim = claims_engine.submit_claim(db, sale, patient)
-        if claim.status == "rejected":
-            sale.payment_method = "cash"  # falls back to private payment
-        sale.amount_tendered = claim.patient_liable
-    elif payment_method == "cash":
+    if payment_method == "cash":
         if amount_tendered + 0.005 < amount_due:
             # Short, and sometimes that is the answer — the same judgement the
             # split-tender path above already makes.

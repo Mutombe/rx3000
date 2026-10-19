@@ -1226,16 +1226,15 @@ export default function POS() {
         : [{ method, currency_code: currencyState?.base ?? "USD", amount: owed,
              reference: "" }];
 
-      const split = claim && covered > 0.005
-        ? {
-            payment_method: "split",
-            tenders: [
-              { method: "medical_aid", currency_code: currencyState?.base ?? "USD",
-                amount: covered },
-              ...(owed > 0.005 ? taken : []),
-            ],
-          }
-        : confirmed?.length
+      // THE SCHEME'S SHARE IS NOT A TENDER AND NEVER WAS.
+      //
+      // This put the covered amount in as a payment method called "medical
+      // aid", so the sale's arithmetic closed against its full total. Nobody
+      // handed that money over at this counter. The server now takes the
+      // scheme's share off the amount due instead, so what is left is what
+      // the customer pays and the tenders are only what was actually
+      // collected here.
+      const split = confirmed?.length
           ? { payment_method: "split", tenders: taken }
           : {
               payment_method: method,
@@ -1801,7 +1800,12 @@ export default function POS() {
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div>
                   <b>{patient.first_name} {patient.last_name}</b>
-                  <div className="muted">{patient.loyalty_points} loyalty points · {patient.medical_aid?.name ?? "Private"}</div>
+                  {/* Loyalty, and not who insures them. A membership is
+                      health information, it is on a screen angled at the shop
+                      with the next customer behind, and this till cannot act
+                      on it: a claim is not a tender here. What the sale is
+                      worth to the patient is already on the line above. */}
+                  <div className="muted">{patient.loyalty_points} loyalty points</div>
                   {owes && (
                     <div className="muted small">
                       <b>Owes {money(owes.balance)}</b>
@@ -1916,13 +1920,15 @@ export default function POS() {
                   // code and entering the confirmation, and hiding the option
                   // only meant those sales were rung up as cash.
                   { value: "mobile_money", label: "Mobile money" },
-                  {
-                    value: "medical_aid",
-                    label: "Medical aid claim",
-                    disabled: !patient,
-                    // Why it is greyed, rather than leaving the cashier guessing.
-                    hint: patient ? undefined : "needs a patient on the sale",
-                  },
+                  /* NO "MEDICAL AID CLAIM" HERE.
+                     A claim needs the script, the prescriber, the diagnosis
+                     and the lines being billed, and all four exist at the
+                     dispensary. What reaches this screen is the answer: what
+                     the scheme took, and what is left to collect. An
+                     over-the-counter medicine a customer wants claimed is a
+                     dispensing and goes through the dispensary. The server
+                     refuses a claim tender outright, so a button for one
+                     would be a button that fails. */
                 ]}
               />
             </div>

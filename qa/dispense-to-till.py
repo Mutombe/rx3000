@@ -56,7 +56,15 @@ token = call("/api/auth/login", data={"username": "admin", "password": "admin123
 queue = call("/api/dispensary/worklist", token)["queue"]
 patients = {p["id"]: p for p in call("/api/patients?limit=400", token)}
 
-script = scheme_patient = None
+# EVERY CANDIDATE, NOT THE FIRST ONE.
+#
+# This took the first script on the worklist belonging to a scheme patient and
+# dispensed it. Plenty of scripts cannot be dispensed for reasons that have
+# nothing to do with what is being checked here - a PP10 with no repeats left,
+# a line out of stock - and the run died on the refusal as though the money
+# path were broken. Worse, each successful run uses a script up, so the guard
+# worked until it had eaten all the easy ones and then failed every time.
+candidates = []
 for row in queue:
     person = patients.get(row.get("patient_id"))
     if not person or not person.get("medical_aid_id"):
@@ -64,22 +72,36 @@ for row in queue:
     candidate = call(f"/api/prescriptions/{row['prescription_id']}", token)
     pending = [i for i in candidate.get("items", []) if i["id"] == row["item_id"]]
     if pending:
-        script, scheme_patient, wanted = candidate, person, pending
-        break
-if not script:
+        candidates.append((candidate, person, pending))
+if not candidates:
     raise SystemExit("nothing on the worklist belongs to a patient on a scheme")
+
+sale = script = scheme_patient = None
+refusals = []
+for candidate, person, pending in candidates:
+    try:
+        sale = call(f"/api/prescriptions/{candidate['id']}/dispense", token, data={
+            "item_ids": [i["id"] for i in pending],
+            "supply": {},
+            "id_verified": True, "script_sighted": True,
+            "prescriber_verified": True,
+            "id_number_seen": "", "pharmacist_initial": "QA",
+            "compliance_notes": "",
+        })
+    except SystemExit as exc:
+        refusals.append(f"{candidate['rx_number']}: {exc}")
+        continue
+    script, scheme_patient, wanted = candidate, person, pending
+    break
+
+if sale is None:
+    print(f"no script on the worklist could be dispensed ({len(refusals)} tried):")
+    for line in refusals[:5]:
+        print(f"  · {line[:140]}")
+    raise SystemExit(1)
 
 print(f"patient {scheme_patient['id']} on scheme {scheme_patient['medical_aid_id']}, "
       f"script {script['rx_number']}\n")
-
-# ---- dispense -------------------------------------------------------------
-sale = call(f"/api/prescriptions/{script['id']}/dispense", token, data={
-    "item_ids": [i["id"] for i in wanted],
-    "payment_method": "medical_aid",
-    "supply": {},
-    "id_verified": True, "script_sighted": True, "prescriber_verified": True,
-    "id_number_seen": "", "pharmacist_initial": "QA", "compliance_notes": "",
-})
 print(f"dispensed as {sale['sale_number']}, total {sale['total']}, status {sale['status']}")
 
 claim = sale.get("claim")
@@ -95,20 +117,49 @@ check("scheme + patient equals the sale",
 
 owed = claim["patient_liable"]
 
-# ---- settle at the till, split between the scheme portion and cash ---------
+# ---- the till cannot bill the scheme --------------------------------------
+#
+# It used to be asked to, by this script and by the screen: a split whose first
+# line was a tender called "medical aid" for the amount the funder had already
+# accepted. Nobody hands that money over at a counter. It existed because the
+# amount due was the sale's whole total, so the arithmetic would not close
+# without it - the books were balanced by writing down something that had not
+# happened, and the same door let a till raise a claim of its own.
+refused = None
+try:
+    call(f"/api/pos/sales/{sale['id']}/pay", token, data={
+        "payment_method": "split",
+        "amount_tendered": 0,
+        "tenders": [
+            {"method": "medical_aid", "currency_code": "USD",
+             "amount": claim["amount_approved"]},
+            {"method": "cash", "currency_code": "USD", "amount": owed},
+        ],
+    })
+except SystemExit as exc:
+    refused = str(exc)
+if refused and "cannot be raised at the till" in refused:
+    print("ok   a scheme tender at the till is refused, and says where to claim")
+else:
+    failures.append("the till accepted a medical aid tender")
+    print("FAIL the till billed a scheme")
+
+# ---- settle at the till, for the patient's share and nothing else ---------
 paid = call(f"/api/pos/sales/{sale['id']}/pay", token, data={
-    "payment_method": "split",
-    "amount_tendered": 0,
-    "tenders": [
-        {"method": "medical_aid", "currency_code": "USD",
-         "amount": claim["amount_approved"]},
-        {"method": "cash", "currency_code": "USD", "amount": owed},
-    ],
+    "payment_method": "cash",
+    "amount_tendered": owed,
 })
 print(f"\nsettled: method {paid['payment_method']}, status {paid['status']}")
-check("tenders cover the sale",
-      round(sum(t["amount"] for t in paid.get("tenders", []) if t["amount"] > 0), 2),
-      sale["total"])
+# THE WHOLE POINT. The patient paid their share and the sale is done: what the
+# scheme took is not the till's to collect and never was. `check` compares
+# numbers, so the status is asserted here in words.
+if paid["status"] == "paid":
+    print("ok   the sale is settled by the patient's share alone")
+else:
+    failures.append(f"a settled sale is {paid['status']}, not paid")
+    print(f"FAIL the patient paid their share and the sale is {paid['status']}")
+check("and the till took exactly that share",
+      round(float(paid.get("amount_tendered") or 0), 2), owed)
 
 # The claim raised at dispensing must not have been raised a second time here.
 claims = [c for c in call("/api/claims/deferred", token) if c["sale_id"] == sale["id"]]

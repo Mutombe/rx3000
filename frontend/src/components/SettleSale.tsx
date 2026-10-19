@@ -19,7 +19,6 @@
 import { useMemo, useState } from "react";
 import { money } from "../api";
 import BusyButton from "./BusyButton";
-import InsuranceStanding from "./InsuranceStanding";
 import Tenders, { TenderLine, blankLine, inBase } from "./Tenders";
 import { HandArrowDown, X } from "@phosphor-icons/react";
 
@@ -86,9 +85,18 @@ export default function SettleSale({
           )}
         </p>
 
-        {/* The cashier is the last person who can decline to extend credit. */}
-        <InsuranceStanding patientId={patientId ?? null} compact />
-
+        {/* NO SCHEME PANEL HERE, AND THAT IS THE POINT.
+            This drew the member's scheme, their membership number, how far
+            behind on payment they were and across how many claims - at a till,
+            in front of whoever is next in the queue, on a screen angled at the
+            shop. None of it is the till's business and none of it can be acted
+            on here: a claim is not a tender this screen accepts, so the
+            scheme's standing changes nothing about the money being collected.
+            What a cashier needs is the line above - the invoice, what to
+            collect, and what the scheme already took. Credit control has its
+            own banner on the till, built from what the customer owes this
+            pharmacy, which is a fact about the account and not about their
+            health. */}
         <Tenders
           lines={lines}
           onChange={setLines}

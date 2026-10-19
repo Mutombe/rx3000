@@ -21,7 +21,6 @@ import BusyButton from "./BusyButton";
 import Tenders, { Scheme, TenderLine, blankLine, inBase } from "./Tenders";
 import { api, errorText } from "../api";
 import { useToast } from "./Toast";
-import InsuranceStanding from "./InsuranceStanding";
 import { X } from "@phosphor-icons/react";
 
 export interface PartPaymentChoice {
@@ -132,12 +131,13 @@ export default function PartPayment({
           against this sale until it is collected.
         </p>
 
-        {/* The cashier settling this is often not the pharmacist who
-            dispensed it, and is the last person who can decline to extend
-            credit. So the scheme's standing is repeated here rather than
-            assumed to have been read at the dispensary. */}
-        <InsuranceStanding patientId={patientId} compact />
-
+        {/* The scheme's standing was repeated here, on the reasoning that
+            the cashier is the last person who can decline to extend credit.
+            The reasoning holds; the panel was the wrong way to serve it. It
+            named the member's scheme and their arrears on a counter screen,
+            and a part payment is a decision about THIS sale and this
+            customer's account - which the line above and the till's own owes
+            banner both state, without telling the shop who insures them. */}
         <Tenders
           lines={lines}
           onChange={setLines}
