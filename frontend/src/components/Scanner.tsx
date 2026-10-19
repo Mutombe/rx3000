@@ -36,7 +36,7 @@ import React, {
 import { api, errorText  } from "../api";
 import * as catalogue from "../offline/catalogue";
 import { useConnection } from "./Connection";
-import { Check, Flashlight, X } from "@phosphor-icons/react";
+import { Check, Flashlight, Plus, X } from "@phosphor-icons/react";
 import { useToast } from "./Toast";
 import BusyButton from "./BusyButton";
 
@@ -679,6 +679,21 @@ interface ScanBarProps {
    *  screen that passes this gets the miss handed over and the bar draws
    *  nothing. */
   onMiss?: (result: ScanResult) => void;
+  /** The screen can create the line, so the miss panel offers that too.
+   *
+   *  The panel's one answer has always been "find the product this code
+   *  belongs to and attach it", which assumes the product is in the catalogue
+   *  and only the code is missing. On sixteen thousand lines that is usually
+   *  true and it is not always true: a line nobody has ever bought has nothing
+   *  to attach a code to, and the panel's only other button is Dismiss. Then
+   *  the sale stops while somebody is found who can add it.
+   *
+   *  So a screen that may create a line passes this and the panel grows a
+   *  second door. A screen - or a person - that may not passes nothing and the
+   *  door is not drawn, rather than drawn and refused after a form has been
+   *  filled in. `onMiss` remains the other answer, for a screen that wants to
+   *  replace the panel rather than extend it. */
+  onNew?: (code: string) => void;
 }
 
 /** The scan input: a wedge target, a typed fallback, and a camera button.
@@ -690,7 +705,7 @@ export function ScanBar({
   onResolved, context, branchId, orderId,
   placeholder = "Scan a barcode, or type a code or name…",
   enabled = true, autoFocus = false, value, onValueChange, inputRef: externalRef,
-  cameraFeed, cameraTitle, onCorrect, onMiss,
+  cameraFeed, cameraTitle, onCorrect, onMiss, onNew,
 }: ScanBarProps) {
   const toast = useToast();
   const { online } = useConnection();
@@ -922,6 +937,19 @@ export function ScanBar({
           <div className="scan-catch-head">
             <span className="mono">{miss.code}</span>
             <span className="muted">is not on any product yet.</span>
+            {onNew && (
+              <button
+                type="button"
+                className="btn small scan-catch-new"
+                onClick={() => {
+                  const code = miss.code;
+                  setMiss(null); setHunt(""); setHits([]);
+                  onNew(code);
+                }}
+              ><Plus size={14} weight="bold" />
+                Add it
+              </button>
+            )}
             <button
               type="button"
               className="btn ghost small"
@@ -931,7 +959,8 @@ export function ScanBar({
             </button>
           </div>
           <p className="muted" style={{ marginTop: 0, fontSize: ".85rem" }}>
-            Find the product it belongs to and it will be recognised from now on.
+            Find the product it belongs to and it will be recognised from now
+            on{onNew ? ", or add it if it is not here at all" : ""}.
           </p>
           <input
             value={hunt}

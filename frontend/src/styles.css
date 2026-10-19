@@ -4007,7 +4007,17 @@ img { -webkit-user-drag: none; user-select: none; }
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
+/* THE SCAN BAR DIMS AND DOES NOT SPIN.
+   `.is-busy svg` spins every icon inside a busy container, which here is the
+   barcode glyph AND the camera button beside it - so looking up a scanned
+   product set two icons rotating in the corner of the eye of somebody who is
+   watching the basket, not the toolbar. The camera is not doing anything; it
+   is a button that happens to be in the same box.
+
+   The bar already says it is busy twice over, by dimming and by disabling its
+   input, and both of those are states rather than motion. */
 .scan-bar.is-busy { opacity: .72; }
+.scan-bar.is-busy svg { animation: none; }
 .scan-icon { display: flex; color: var(--ink-soft); flex: 0 0 auto; }
 .scan-bar:focus-within .scan-icon { color: var(--ink); }
 .scan-input {
@@ -12647,6 +12657,38 @@ button.fin-ack { cursor: pointer; }
 .fin-agreed-seg button { flex: 1 1 auto; justify-content: center; white-space: nowrap; }
 .fin-agreed .hint { margin: 4px 0 0; }
 .fin-agreed h4 { margin: 0 0 6px; }
+
+/* The first question on the product form, which decides the rest of it.
+   Full width and wrapping, because four options at 390px shrunk to fit one
+   row are four abbreviations, and this is the control that has to be read
+   before anything else on the form makes sense. */
+.prod-kind { margin-bottom: var(--s3); }
+.prod-kind-seg {
+  display: flex; flex-wrap: wrap; gap: 2px;
+}
+.prod-kind-seg button { flex: 1 1 auto; justify-content: center; white-space: nowrap; }
+.prod-kind > .hint { margin-top: 4px; display: block; }
+
+/* A dialog that asks three questions does not need the width of one that asks
+   twenty. The catalogue form is 660px because it has six rows of fields; the
+   quick add has three, and at full width they sit in a line with a hand of
+   white space after them. */
+.modal.is-narrow { max-width: 460px; }
+
+/* The second door on a scan that found nothing. Solid rather than ghost,
+   because it is the answer when the first door does not apply and a row of
+   two identical ghost buttons says neither is the point. */
+.scan-catch-new { flex: 0 0 auto; }
+
+/* What the line will NOT have, said before it is made rather than discovered
+   on a margin report. */
+.qp-note {
+  display: flex; align-items: flex-start; gap: 6px;
+  margin: var(--s3) 0 0; padding: var(--s2) var(--s3);
+  border-radius: var(--r-sm); background: var(--warn-soft, var(--surface-2));
+  color: var(--ink-soft); font-size: var(--t-sm); line-height: 1.45;
+}
+.qp-note > svg { flex: 0 0 auto; margin-top: 2px; color: var(--warn); }
 @media (max-width: 640px) {
   .fin-aid-card { grid-template-columns: 1fr 1fr; }
   .fin-aid-card .field:first-child { grid-column: 1 / -1; }

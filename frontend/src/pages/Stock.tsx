@@ -35,6 +35,55 @@ type Tab = "products" | "watch" | "bins" | "quarantine" | "deliveries" | "return
 
 const CATEGORIES = ["medicine", "front_shop", "airtime", "consumable"];
 
+/** What kind of line this is, and therefore what there is to fill in.
+ *
+ *  ONE MODAL, AND ITS FIRST QUESTION DECIDES THE REST OF IT.
+ *
+ *  There has only ever been one product form and it is shaped like a medicine:
+ *  strength, dosage form, schedule, AHFoZ code, manufacturer. A pharmacy adding
+ *  bottled water filled in a pharmaceutical record for water, left nine fields
+ *  blank, and had to know which nine were safe to leave.
+ *
+ *  The fix is not a second modal. A second modal needs somebody to choose
+ *  between them before they know which they are filling in, and it splits
+ *  wrong anyway: the obvious line is "medicine or not" and the obvious
+ *  counter-example is flu medicine bought off the shelf, which is both. It is
+ *  a medicine, it is sold over the counter, and it has a strength and a NAPPI
+ *  code. "OTC" is about whether a prescription is needed - which is what the
+ *  SCHEDULE already says - not about what kind of thing it is.
+ *
+ *  So the category stays the axis, because it is the real one, and it moves to
+ *  the top where it is answered first. Everything a medicine needs and water
+ *  does not is drawn only for the kinds that have it.
+ */
+const KIND_FIELDS: Record<string, {
+  label: string; hint: string;
+  clinical: boolean; stocked: boolean; shelved: boolean;
+}> = {
+  medicine: {
+    label: "Medicine", hint: "Anything with a strength and a dose, whether or "
+      + "not a prescription is needed for it.",
+    clinical: true, stocked: true, shelved: true,
+  },
+  front_shop: {
+    label: "Front shop", hint: "Sold off the shelf and not dispensed. Water, "
+      + "toothpaste, a hot water bottle.",
+    clinical: false, stocked: true, shelved: true,
+  },
+  consumable: {
+    label: "Consumable", hint: "Used up by the pharmacy rather than sold - "
+      + "gloves, bags, labels.",
+    clinical: false, stocked: true, shelved: true,
+  },
+  airtime: {
+    label: "Airtime", hint: "A voucher. No pack, no shelf and nothing to "
+      + "count.",
+    clinical: false, stocked: false, shelved: false,
+  },
+};
+
+const kindOf = (category: string) => KIND_FIELDS[category] ?? KIND_FIELDS.medicine;
+
 /** What each kind of movement is called on a screen, and how loud it is.
  *
  *  The Type filter has carried these words since it was written while the
@@ -666,6 +715,28 @@ export default function Stock() {
                    supplier_id: form.supplier_id === "" ? null : Number(form.supplier_id),
                    category_id: form.category_id === "" ? null : Number(form.category_id) };
     delete body.id; delete body.active; delete body.medical_aid;
+
+    // A FIELD THAT IS NOT ASKED FOR IS NOT SAVED.
+    //
+    // The form keeps what was typed when the kind is switched, so that
+    // changing one's mind twice does not lose the strength that was already
+    // entered. What must not happen is that the invisible value is then
+    // written: a bottle of water filed as schedule 4 because somebody started
+    // the form as a medicine would put water on the controlled drugs register,
+    // and nothing on the screen would ever have said so.
+    const kind = kindOf(form.category);
+    if (!kind.clinical) {
+      body.strength = ""; body.dosage_form = ""; body.nappi_code = "";
+      body.schedule = 0;
+    }
+    if (!kind.shelved) {
+      body.bin_location = ""; body.bin_location_2 = ""; body.bin_location_3 = "";
+      body.manufacturer = "";
+    }
+    if (!kind.stocked) {
+      body.quantity_on_hand = 0; body.reorder_level = 0;
+      body.max_level = 0; body.reorder_quantity = 0;
+    }
     try {
       // Closed before the write, not after it. A record being created
       // or edited costs a click if it fails, and the list is what
@@ -971,27 +1042,52 @@ export default function Stock() {
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <h2>{editing ? "Edit Product" : "New Product"}</h2>
             <form onSubmit={save}>
+              {/* ASKED FIRST, BECAUSE IT DECIDES WHAT ELSE IS ASKED.
+                  It was a dropdown in the third row, under Strength and
+                  Dosage form - two fields that only exist because of the
+                  answer to it. See KIND_FIELDS. */}
+              <div className="field prod-kind">
+                <label>What kind of line is this?</label>
+                <div className="seg prod-kind-seg" role="radiogroup"
+                     aria-label="What kind of line this is">
+                  {Object.entries(KIND_FIELDS).map(([key, k]) => (
+                    <button key={key} type="button" role="radio"
+                            aria-checked={form.category === key}
+                            title={k.hint}
+                            className={form.category === key ? "on" : ""}
+                            onClick={() => setForm({ ...form, category: key })}>
+                      {k.label}
+                    </button>
+                  ))}
+                </div>
+                <span className="hint">{kindOf(form.category).hint}</span>
+              </div>
               <div className="field"><label>Name</label><input required value={form.name} onChange={set("name")} /></div>
+              {kindOf(form.category).clinical && (
               <div className="form-row">
                 <div className="field"><label>Strength</label><input value={form.strength} onChange={set("strength")} /></div>
                 <div className="field"><label>Dosage form</label><input value={form.dosage_form} onChange={set("dosage_form")} /></div>
                 <div className="field"><label>Pack size</label><input value={form.pack_size} onChange={set("pack_size")} /></div>
               </div>
-              <div className="form-row">
-                <div className="field">
-                  <label>Category</label>
-                  <Select
-                    value={form.category}
-                    onChange={(v) => set("category")({ target: { value: v } } as any)}
-                    options={[
-                      { value: "medicine", label: "Medicine" },
-                      { value: "front_shop", label: "Front shop" },
-                      { value: "airtime", label: "Airtime" },
-                    ]}
-                  />
+              )}
+              {!kindOf(form.category).clinical && kindOf(form.category).stocked && (
+                <div className="form-row">
+                  <div className="field"><label>Pack size</label>
+                    <input value={form.pack_size} onChange={set("pack_size")}
+                           placeholder="e.g. 500ml, 12s" />
+                  </div>
                 </div>
+              )}
+              <div className="form-row">
+                {kindOf(form.category).clinical && (
                 <div className="field">
                   <label>Schedule</label>
+                  {/* WHAT "OTC" ACTUALLY MEANS, and why it is not a category.
+                      A schedule of 0 or 1 is a medicine anybody may buy off
+                      the shelf; 5 and above needs a register entry. The
+                      counter question "is this over the counter" is answered
+                      here, on the medicine, rather than by filing the
+                      medicine somewhere that is not a medicine. */}
                   <Select
                     value={String(form.schedule)}
                     onChange={(v) => setForm({ ...form, schedule: Number(v) })}
@@ -1004,6 +1100,7 @@ export default function Stock() {
                     }))}
                   />
                 </div>
+                )}
                 <div className="field">
                   <label>Department</label>
                   <Select
@@ -1035,9 +1132,14 @@ export default function Stock() {
                 </div>
               </div>
               <div className="form-row">
-                <div className="field"><label>AHFoZ code</label><input value={form.nappi_code} onChange={set("nappi_code")} /></div>
+                {/* The code a funder adjudicates on. A tube of toothpaste is
+                    not claimed from anybody. */}
+                {kindOf(form.category).clinical && (
+                  <div className="field"><label>AHFoZ code</label><input value={form.nappi_code} onChange={set("nappi_code")} /></div>
+                )}
                 <div className="field"><label>Barcode</label><input value={form.barcode} onChange={set("barcode")} /></div>
               </div>
+              {kindOf(form.category).shelved && (
               <div className="form-row">
                 <div className="field">
                   <label>Bin location</label>
@@ -1062,10 +1164,12 @@ export default function Stock() {
                   <input value={form.manufacturer} onChange={set("manufacturer")} />
                 </div>
               </div>
+              )}
               <div className="form-row">
                 <div className="field"><label>Selling price (incl. VAT)</label><input type="number" step="0.01" value={form.unit_price} onChange={set("unit_price")} /></div>
                 <div className="field"><label>Cost price</label><input type="number" step="0.01" value={form.cost_price} onChange={set("cost_price")} /></div>
               </div>
+              {kindOf(form.category).stocked && (
               <div className="form-row">
                 {!editing && <div className="field"><label>Opening stock</label><input type="number" value={form.quantity_on_hand} onChange={set("quantity_on_hand")} /></div>}
                 {/* The floor and the ceiling. A floor alone answers "order
@@ -1084,6 +1188,7 @@ export default function Stock() {
                 </div>
                 <div className="field"><label>Reorder qty</label><input type="number" value={form.reorder_quantity} onChange={set("reorder_quantity")} /></div>
               </div>
+              )}
               <div className="modal-actions">
                 <button type="button" className="secondary" onClick={() => setShowForm(false)}>Cancel</button>
                 <button type="submit">Save product</button>

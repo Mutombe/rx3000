@@ -2,6 +2,8 @@ import { howItWasPaid } from "../howPaid";
 import { useEffect, useRef, useState } from "react";
 import { useScheduleCodes } from "../schedules";
 import { useToast } from "../components/Toast";
+import QuickProduct from "../components/QuickProduct";
+import { useSession } from "../session";
 import { Hotkey } from "../hooks/useHotkeys";
 import { api, fmtDate, fmtDateTime, money, errorText, prefetchRoute, Refused } from "../api";
 import { usePatientSearch } from "../hooks/usePatientSearch";
@@ -100,6 +102,11 @@ export default function POS() {
   /** The sale the dispensary sent over, so the till opens on it. */
   const [params, setParams] = useSearchParams();
   const settleId = Number(params.get("settle")) || 0;
+  const session = useSession();
+  /** A code that found nothing, held while a line is made for it.
+   *
+   *  Only ever set by somebody who may create stock - see the door below. */
+  const [adding, setAdding] = useState("");
 
   /* The three states this page can be in. Kept as a list so the tab lives in
      the address — a cashier who reloads mid-settlement lands back where they
@@ -1521,6 +1528,21 @@ export default function POS() {
               onValueChange={setScan}
               onResolved={onScanned}
               onCorrect={onCorrected}
+              /* A PACK THE CATALOGUE HAS NEVER HEARD OF, at a till, with a
+                  customer holding it.
+                  `AttachBarcode` records the reasoning for NOT giving the till
+                  this: "a cashier mid-sale is not the person who decides what
+                  the pharmacy stocks". That is right about a cashier, and the
+                  capability is what says whether this is one. A pharmacist
+                  working the counter has `stock.create` and gets the door; a
+                  cashier does not have it and never sees it, so the rule it
+                  was protecting is enforced by the thing that actually knows -
+                  rather than by withholding the button from everybody.
+                  What the door opens is deliberately not the catalogue form.
+                  See QuickProduct. */
+              onNew={session.can("stock.create")
+                ? (code) => setAdding(code)
+                : undefined}
               // It takes a script too, and has since `/api/scan` learned to
               // resolve one; the box just never said so and this screen never
               // acted on it. A placeholder that names two of the three things
@@ -2050,6 +2072,16 @@ export default function POS() {
           aidCovers={partOf.total - patientOwes(partOf)}
           onCancel={() => setPartOf(null)}
           onConfirm={(choice) => takePart(partOf, choice)}
+        />
+      )}
+      {/* The line made for a pack nothing was stocked under, and then sold.
+          Straight into the basket, because the reason anybody opened this was
+          that a customer is holding the bottle. */}
+      {adding && (
+        <QuickProduct
+          code={adding}
+          onClose={() => setAdding("")}
+          onMade={(p) => { setAdding(""); addToCart(p); }}
         />
       )}
       {stepUpPrompt}
