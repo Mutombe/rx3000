@@ -21,7 +21,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 
-import { api } from "../api";
+import { Said, api } from "../api";
 import { EntityLink } from "../components/Filters";
 import JitValue from "../components/JitValue";
 import { Highlights } from "../components/record";
@@ -115,7 +115,7 @@ export default function SchemeDetail() {
                          | "discount_percent" | "extra_markup_percent",
                     what: string) => async (value: string) => {
     const n = value.trim() === "" ? 0 : Number(value);
-    if (!Number.isFinite(n)) throw new Error("That needs to be a number.");
+    if (!Number.isFinite(n)) throw new Said("That needs to be a number.");
     const r = await api.put<{ message: string }>(
       `/api/claiming/schemes/${id}/terms`, { [field]: n });
     setData((d) => (d ? { ...d, [field]: n } : d));
@@ -126,7 +126,7 @@ export default function SchemeDetail() {
                    what: string) => async (value: string) => {
     const day = value.trim() === "" ? 0 : Number(value);
     if (!Number.isInteger(day) || day < 0 || day > 31) {
-      throw new Error("A day of the month is a whole number from 1 to 31.");
+      throw new Said("A day of the month is a whole number from 1 to 31.");
     }
     await api.put(`/api/claiming/schemes/${id}/agreement`, { [field]: day });
     setData((d) => (d ? { ...d, [field]: day } : d));

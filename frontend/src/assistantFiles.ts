@@ -1,3 +1,4 @@
+import { Said } from "./api";
 /** Screenshots and documents on their way to RX-Assistant.
  *
  *  The commonest attachment by far is a screenshot of the very screen somebody
@@ -47,13 +48,13 @@ const base64 = (blob: Blob): Promise<string> =>
 export async function readForAssistant(file: File): Promise<Attachment> {
   const kind = (file.type || "").toLowerCase();
   if (!TAKES.includes(kind)) {
-    throw new Error(`${file.name || "That file"} is a ${kind || "kind"} I cannot read. `
+    throw new Said(`${file.name || "That file"} is a ${kind || "kind"} I cannot read. `
                   + "Send a screenshot, a picture or a PDF.");
   }
 
   if (kind === "application/pdf") {
     if (file.size > 5 * 1024 * 1024) {
-      throw new Error(`${file.name} is ${(file.size / 1024 / 1024).toFixed(1)}MB. `
+      throw new Said(`${file.name} is ${(file.size / 1024 / 1024).toFixed(1)}MB. `
                     + "Five is the most I can take.");
     }
     const data = await base64(file);
@@ -72,7 +73,7 @@ export async function readForAssistant(file: File): Promise<Attachment> {
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("This browser cannot prepare that image.");
+  if (!ctx) throw new Said("This browser cannot prepare that image.");
   ctx.drawImage(bitmap, 0, 0, w, h);
   bitmap.close?.();
 

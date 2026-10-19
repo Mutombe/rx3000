@@ -29,7 +29,7 @@ import {
   Paperclip, X, FilePdf,
 } from "@phosphor-icons/react";
 
-import { apiBase, getToken } from "../api";
+import { Said, apiBase, getToken } from "../api";
 import { getThread, setThread, subscribeThread, type AssistantTurn }
   from "../assistantThread";
 import Markdown from "./Markdown";
@@ -201,10 +201,10 @@ export default function AssistantChat({ compact = false }: { compact?: boolean }
         signal: control.signal,
       });
       if (res.status === 404) {
-        throw new Error("This copy of the server does not have RX-Assistant yet. "
+        throw new Said("This copy of the server does not have RX-Assistant yet. "
                       + "It arrives with the next deployment.");
       }
-      if (!res.ok || !res.body) throw new Error(`The assistant did not answer (${res.status}).`);
+      if (!res.ok || !res.body) throw new Said(`The assistant did not answer (${res.status}).`);
 
       const reader = res.body.getReader();
       const decoder = new TextDecoder();

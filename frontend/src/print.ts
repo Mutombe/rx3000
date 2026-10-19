@@ -1,6 +1,6 @@
 import { Label, Sale } from "./types";
 import type { PharmacyIdentity } from "./hooks/usePharmacy";
-import { customerTenders, howItWasPaid, methodWords, schemePaid, shopAddress }
+import { customerTenders, howItWasPaid, isDispensing, methodWords, schemePaid, scriptCharge, shopAddress }
   from "./howPaid";
 import { money } from "./api";
 import { toast } from "./components/Toast";
@@ -106,7 +106,15 @@ export function printReceipt(
   // What is withheld is the NAMES. The count, the totals, the tax and the
   // invoice number all print, because it is a tax invoice and because the
   // pharmacy can reconstruct the lines from the number when it has to.
-  const discreet = !!(sale as { receipt_private?: boolean }).receipt_private;
+  // BY ORIGIN AS WELL AS BY CHOICE.
+  //
+  // `receipt_private` is a decision somebody makes at the dispensary, and a
+  // privacy rule that depends on being remembered fails on the day it matters.
+  // A sale that came off a script is withheld whether or not anybody ticked
+  // anything: see `isDispensing`.
+  const dispensed = isDispensing(sale);
+  const discreet = dispensed
+    || !!(sale as { receipt_private?: boolean }).receipt_private;
   const itemCount = sale.items.reduce((n, i) => n + (i.quantity || 0), 0);
 
   /** A row, only when there is something to put in it.
@@ -125,9 +133,15 @@ export function printReceipt(
   const anyDiscount = sale.items.some(
     (i) => Number((i as { discount_percent?: number }).discount_percent) > 0);
   const lines = discreet
-    ? `<tr><td colspan="4">${itemCount} item${itemCount === 1 ? "" : "s"} dispensed</td>`
+    ? `<tr><td class="cd"></td><td class="r">${itemCount}</td>`
+      + `<td colspan="2">${dispensed
+          ? esc(scriptCharge(sale))
+          : `${itemCount} item${itemCount === 1 ? "" : "s"} dispensed`}</td>`
       + `<td class="r">${money(sale.items.reduce((n, i) => n + (i.line_total || 0), 0))}</td></tr>`
-      + `<tr><td colspan="5" class="sub">Itemised copy on request</td></tr>`
+      + `<tr><td colspan="5" class="sub">`
+      + `${dispensed
+          ? "Itemised against the script number, at the pharmacy."
+          : "Itemised copy on request"}</td></tr>`
     : sale.items.map((i) => {
         const code = (i as { product_code?: string }).product_code || "";
         const disc = Number((i as { discount_percent?: number }).discount_percent) || 0;
@@ -214,7 +228,7 @@ export function printReceipt(
        ${row("Served by", sale.settled_by_name || sale.cashier_name || "")}
        ${row("Till", (sale as { terminal_id?: string }).terminal_id || "")}
        ${row("Rx", sale.rx_number || "")}
-       ${sale.patient
+       ${sale.patient && !dispensed
          ? row("Customer", `${sale.patient.first_name} ${sale.patient.last_name}`)
          : ""}
        ${row("Customer TIN", customer?.tin || "")}

@@ -138,3 +138,39 @@ export function shopAddress(shop: { address?: string | null;
   const already = town && addr.toLowerCase().endsWith(town.toLowerCase());
   return [addr, already ? "" : town].filter(Boolean).join(", ");
 }
+
+
+/** Whether this sale came off a script, and must therefore say almost nothing.
+ *
+ *  A DISPENSING'S RECEIPT IS A HEALTH RECORD AND IS HANDED ACROSS A COUNTER.
+ *
+ *  It is read in a queue, it goes in a pocket, it is dropped in a car park. A
+ *  slip naming a patient and the medicines they were given discloses a
+ *  diagnosis to whoever picks it up - and the people most exposed by that are
+ *  exactly the ones whose prescriptions are nobody's business.
+ *
+ *  So a receipt that came from the dispensary carries the script number and
+ *  not the person, and one line per script rather than a list of medicines.
+ *  Everything a tax invoice needs is still on it: the invoice number, the
+ *  count, the money, the tax. The pharmacy can reconstruct every line from the
+ *  script number, which is the point of printing it - it traces back through
+ *  the pharmacy's own records, where that information belongs, rather than on
+ *  a piece of paper in a stranger's hand.
+ *
+ *  BY ORIGIN, NOT BY CHOICE. There is a per-sale "discreet" flag and it stays,
+ *  for a front-shop sale somebody would rather was not itemised. This is not
+ *  that: it is not a preference a dispenser remembers to set, and a privacy
+ *  rule that depends on being remembered is one that fails on the day it is
+ *  needed.
+ *
+ *  An ordinary over-the-counter sale is unaffected and prints in full. Nobody
+ *  is exposed by a receipt for toothpaste.
+ */
+export function isDispensing(sale: { rx_number?: string | null }): boolean {
+  return Boolean(String(sale.rx_number ?? "").trim());
+}
+
+/** What a dispensed line is called on a receipt. */
+export function scriptCharge(sale: { rx_number?: string | null }): string {
+  return `Script charge: ${String(sale.rx_number ?? "").trim()}`.trim();
+}

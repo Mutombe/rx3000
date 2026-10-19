@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "../components/Toast";
 import DispensaryWorklist, { WorklistPanel } from "../components/DispensaryWorklist";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { api, fmtDate, fmtDateTime, money, errorText, fmtWhen } from "../api";
+import { Said, api, errorText, fmtDate, fmtDateTime, fmtWhen, money } from "../api";
 import { usePatientSearch } from "../hooks/usePatientSearch";
 import { useSession } from "../session";
 import { clearScriptDraft, readScriptDraft, writeScriptDraft } from "../hooks/scriptDraft";
@@ -3209,7 +3209,7 @@ export default function Dispense() {
         .filter((i: any) => onScreen.has(i.product_id))
         .map((i: any) => i.id);
       if (!selected.length) {
-        throw new Error("None of the lines on screen are on that script any more. "
+        throw new Said("None of the lines on screen are on that script any more. "
                         + "Reopen it and try again.");
       }
       // THROUGH `guarded`, BECAUSE A LOT TAKEN OUT OF TURN NEEDS A SUPERVISOR.
@@ -6156,8 +6156,22 @@ ${d.action}`}
                             )}
                             {schemeCarries && (
                               <p className="fin-note">
-                                Estimated on {split.scheme || "the scheme"}&rsquo;s terms; the
-                                claim&rsquo;s adjudication settles it.
+                                {/* NOT THE SCHEME'S TERMS, and it said it was.
+                                    `claims_engine._apply_rule` works this out
+                                    from two house constants - medicine at
+                                    full cover, everything else at four fifths
+                                    - and knows nothing about this scheme or
+                                    about what a funder will actually allow.
+                                    That was a fair description while this
+                                    software was the only adjudication there
+                                    was. It is not one now that a claim goes to
+                                    a real switch and comes back with a real
+                                    answer, and a figure introduced as the
+                                    scheme's own terms is one a dispenser will
+                                    quote to a patient. */}
+                                A working estimate, not {split.scheme || "the scheme"}&rsquo;s
+                                own terms. What the claim comes back with is
+                                what the patient is asked for.
                               </p>
                             )}
                             {split && !split.covered && split.why && (

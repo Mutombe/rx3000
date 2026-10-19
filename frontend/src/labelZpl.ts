@@ -40,6 +40,7 @@
 import { cssFontFor, labelBarcode, labelFurniture, labelPlacement,
          type Sticker } from "./labelPdf";
 import type { Label } from "./types";
+import { Said } from "./api";
 
 /** A point is 1/72 inch; a dot is 1/dpi of one. */
 const PT_PER_INCH = 72;
@@ -73,7 +74,7 @@ export function rasterise(l: Label, sticker: Sticker, dpi: number): Raster {
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  if (!ctx) throw new Error("This machine cannot draw a label to send to the roll.");
+  if (!ctx) throw new Said("This machine cannot draw a label to send to the roll.");
 
   // White paper, black ink. The thermal head burns what is black.
   ctx.fillStyle = "#fff";

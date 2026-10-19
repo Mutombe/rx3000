@@ -7,10 +7,10 @@
  */
 import type { PharmacyIdentity } from "./hooks/usePharmacy";
 import type { Line as EscposLine, Raster } from "./escpos";
-import { customerTenders, howItWasPaid, methodWords, schemePaid, shopAddress }
+import { customerTenders, howItWasPaid, isDispensing, methodWords, schemePaid, scriptCharge, shopAddress }
   from "./howPaid";
 import { Label, Sale } from "./types";
-import { money } from "./api";
+import { Said, money } from "./api";
 import { splitPrintable } from "./print";
 
 const AGENT = "http://127.0.0.1:9110";
@@ -53,7 +53,7 @@ async function call<T>(path: string, body?: unknown, timeoutMs = 5000): Promise<
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok && res.status !== 402) {
-      throw new Error((data as any).error || `Device agent returned ${res.status}`);
+      throw new Said((data as any).error || `Device agent returned ${res.status}`);
     }
     return data as T;
   } finally {
@@ -144,6 +144,7 @@ type Line = EscposLine;
 export function receiptLines(sale: Sale, shop: PharmacyIdentity, width = 42,
                              logo: Raster | null = null): Line[] {
   const lines: Line[] = [];
+  const dispensed = isDispensing(sale);
   /** A LINE IS NEVER WIDER THAN THE PAPER.
    *
    *  This took `Math.max(1, ...)` and handed the printer whatever came out,
@@ -252,7 +253,10 @@ export function receiptLines(sale: Sale, shop: PharmacyIdentity, width = 42,
   say("Rx", sale.rx_number || "");
   // This line was built and thrown away: `pair(...)` with no `push`, so the
   // customer has never once printed on a slip from this path.
-  if (sale.patient) {
+  // Named on an ordinary sale and never on a dispensing: see `isDispensing`.
+  // The Rx number above is how a dispensing is traced, and it traces through
+  // the pharmacy's own records rather than on the paper in somebody's pocket.
+  if (sale.patient && !dispensed) {
     say("Customer", `${sale.patient.first_name} ${sale.patient.last_name}`);
   }
   const customer = sale.patient as { tin?: string; vat_number?: string } | null;
@@ -261,7 +265,24 @@ export function receiptLines(sale: Sale, shop: PharmacyIdentity, width = 42,
   lines.push({ ...pair("Item", "Amount"), underline: true });
 
   const itemCount = sale.items.reduce((n, i) => n + (i.quantity || 0), 0);
-  sale.items.forEach((i) => {
+  // ONE LINE FOR THE SCRIPT, AND NO MEDICINE NAMED.
+  //
+  // What was in the bag is in the pharmacy's records under this number. A
+  // receipt that lists it is a diagnosis in a stranger's hand the moment the
+  // paper is dropped.
+  if (dispensed) {
+    // THE NUMBER IS THE WHOLE POINT, so it does not share a line with the
+    // money. Paired, `fit` cut the label against the figure and the slip read
+    // "4 x Script charge: R..." - a receipt whose one traceable fact had been
+    // shortened away. It takes the full width, and the money goes under it
+    // with the count.
+    for (const row of fold(scriptCharge(sale))) {
+      lines.push({ text: row });
+    }
+    lines.push(pair(`  ${itemCount} item${itemCount === 1 ? "" : "s"}`,
+                    money(sale.items.reduce((n, i) => n + (i.line_total || 0), 0))));
+  }
+  if (!dispensed) sale.items.forEach((i) => {
     // `fit` does the cutting now, against the figure's real width rather than
     // a guessed twelve characters - so a long name loses exactly as much as
     // it has to and a short one loses nothing.

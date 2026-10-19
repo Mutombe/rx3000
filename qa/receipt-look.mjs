@@ -37,6 +37,7 @@ const mod = await import(pathToFileURL(out));
 
 const SALE = {
   sale_number: "INV261000007",
+  rx_number: process.env.RX || "",
   created_at: "2026-10-07T12:50:54",
   cashier_name: "System Administrator",
   settled_by_name: "System Administrator",
