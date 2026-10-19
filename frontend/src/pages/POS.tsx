@@ -2,7 +2,7 @@ import { howItWasPaid } from "../howPaid";
 import { useEffect, useRef, useState } from "react";
 import { useScheduleCodes } from "../schedules";
 import { useToast } from "../components/Toast";
-import QuickProduct from "../components/QuickProduct";
+import QuickProduct, { QuickDraft } from "../components/QuickProduct";
 import { useSession } from "../session";
 import { Hotkey } from "../hooks/useHotkeys";
 import { api, fmtDate, fmtDateTime, money, errorText, prefetchRoute, Refused } from "../api";
@@ -107,6 +107,60 @@ export default function POS() {
    *
    *  Only ever set by somebody who may create stock - see the door below. */
   const [adding, setAdding] = useState("");
+  /** What was typed into that dialog, kept only so a failed write can hand it
+   *  back. Cleared the moment the write succeeds. */
+  const [addDraft, setAddDraft] = useState<QuickDraft | undefined>(undefined);
+
+  /** Create the line, having already closed the dialog.
+   *
+   *  THE DIALOG GOES ON THE PRESS. The person who opened it is holding a pack
+   *  with a customer in front of them, and the next thing they want is the
+   *  basket or the next pack - not a spinner on a button over a form they have
+   *  finished with. So the modal closes first and the request follows it out,
+   *  which is what every other record on this system already does; see the
+   *  "Closed before the write" note that appears on a dozen screens.
+   *
+   *  WHAT CANNOT BE OPTIMISTIC IS THE BASKET LINE. A line needs a product id
+   *  and only the server issues one, so the bottle reaches the basket when the
+   *  id does, a moment later. Faking a line and reconciling it afterwards is
+   *  the one thing worth NOT doing here: a provisional line at a till is a
+   *  figure somebody may take money against.
+   *
+   *  A failure hands the typing back rather than losing it. The house rule is
+   *  that a failed create "costs a click", which is fair when the form is two
+   *  fields on a quiet screen; at a till with a queue it is worth the few
+   *  lines to reopen the dialog with the words still in it. */
+  async function makeTheLine(code: string, values: QuickDraft) {
+    setAdding("");
+    setAddDraft(undefined);
+    try {
+      const made = await api.post<Product>("/api/products", {
+        name: values.name,
+        barcode: code,
+        pack_size: values.pack,
+        category: "front_shop",
+        // Not asked for and not guessed. Zero is what "nobody has said" looks
+        // like in a number column, and the margin report reads it as a line
+        // needing a cost rather than one that cost nothing.
+        cost_price: 0,
+        unit_price: values.price,
+        schedule: 0,
+        vat_rate: 0.15,
+        quantity_on_hand: 0,
+        reorder_level: 0,
+        max_level: 0,
+        reorder_quantity: 0,
+      });
+      toast.ok(`${made.name} added and ${code} attached. Set its cost and `
+        + "reorder levels on the stock screen.");
+      addToCart(made);
+    } catch (err) {
+      toast.error(errorText(err, "That line could not be added. "
+        + "What was typed is still here."));
+      setAddDraft(values);
+      setAdding(code);
+    }
+  }
 
   /* The three states this page can be in. Kept as a list so the tab lives in
      the address — a cashier who reloads mid-settlement lands back where they
@@ -2080,8 +2134,9 @@ export default function POS() {
       {adding && (
         <QuickProduct
           code={adding}
-          onClose={() => setAdding("")}
-          onMade={(p) => { setAdding(""); addToCart(p); }}
+          draft={addDraft}
+          onClose={() => { setAdding(""); setAddDraft(undefined); }}
+          onSubmit={(values) => void makeTheLine(adding, values)}
         />
       )}
       {stepUpPrompt}

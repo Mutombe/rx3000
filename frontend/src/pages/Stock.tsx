@@ -19,7 +19,7 @@ import ExportButton from "../components/ExportButton";
 import { Product, StockBatch, StockMovement, Supplier } from "../types";
 import { Paged } from "../components/Pagination";
 import AttachBarcode from "../components/AttachBarcode";
-import { ScanBar, ScanResult } from "../components/Scanner";
+import { ScanBar, ScanResult, useWedgeScanner } from "../components/Scanner";
 import { useScanFeed } from "../components/ScannerHub";
 import Checkbox from "../components/Checkbox";
 import Select from "../components/Select";
@@ -673,6 +673,25 @@ export default function Stock() {
     } catch (err: any) { toast.error(errorText(err)); }
   }
 
+  /* THE PACK IS IN THEIR HAND AND THE FIELD IS ON THE SCREEN.
+   *
+   *  Somebody adding a line is almost always holding the thing. Making them
+   *  put it down, read fourteen digits off it and type them in - next to a
+   *  machine built to do exactly that - is the kind of small daily friction
+   *  nobody reports as a bug because it never looked like one.
+   *
+   *  Only while the form is open, and it writes to the barcode field rather
+   *  than resolving the code: inside this dialog a scan is an answer to the
+   *  question "what is this pack's barcode", which is the one question the
+   *  dialog is asking that a scanner can answer. */
+  useWedgeScanner({
+    enabled: showForm,
+    onScan: (code) => {
+      setForm((f: any) => ({ ...f, barcode: code }));
+      toast.ok(`Barcode ${code} read from the pack.`);
+    },
+  });
+
   function openNew() {
     setEditing(null); setForm({ ...EMPTY });
     setFromScan(null);
@@ -910,7 +929,12 @@ export default function Stock() {
             context="stock"
             onResolved={onScanned}
             placeholder="Scan a pack to adjust it, or type a code…"
-            enabled={!adjusting}
+            /* Off while a dialog owns the screen. A pack scanned over the
+               product form used to be read by this bar, resolved against the
+               catalogue and answered BEHIND the form - so the operator saw
+               nothing happen, and the code they were holding the machine for
+               never reached the field two inches in front of them. */
+            enabled={!adjusting && !showForm}
           />
           {/* Checking a shelf is done at the shelf. The counter scanner is on
               a cable at the till, so without this the only way to look

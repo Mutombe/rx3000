@@ -1986,20 +1986,34 @@ export default function Dispense() {
   /** Save the prescriber and put them on this script. */
   async function saveDoctor() {
     if (!newDoctor || !newDoctor.name.trim()) return;
+    // CLOSED ON THE PRESS, like every other record on this system.
+    //
+    // A prescriber is added in the middle of capturing a script, with a
+    // patient waiting, and the next thing wanted is the script - not a dialog
+    // sitting over it until a round trip finishes. The draft is kept rather
+    // than cleared so a failure can hand the typing back instead of asking
+    // for a name, a practice number and an AHFoZ number to be found again.
+    const draft = newDoctor;
+    setNewDoctor(null);
     try {
       const saved = await api.post<Doctor>("/api/doctors", {
-        name: newDoctor.name.trim(),
-        practice_number: newDoctor.practice_number.trim(),
-        ahfoz_number: newDoctor.ahfoz_number.trim(),
-        phone: newDoctor.phone.trim(),
+        name: draft.name.trim(),
+        practice_number: draft.practice_number.trim(),
+        ahfoz_number: draft.ahfoz_number.trim(),
+        phone: draft.phone.trim(),
       });
       setDoctors((current) => [saved, ...current]);
+      // Only the server issues the id this script has to carry, so the
+      // prescriber lands on it when the id does - a moment later. Nothing is
+      // guessed in the meantime: a script attributed to a prescriber who does
+      // not exist is the one outcome worth waiting to avoid.
       setDoctorId(saved.id);
       setDoctorQ("");
-      setNewDoctor(null);
       toast.ok(`${saved.name} is on file and on this script.`);
     } catch (e) {
-      toast.error(errorText(e));
+      toast.error(errorText(e, "That prescriber was not saved. "
+        + "What was typed is still here."));
+      setNewDoctor(draft);
     }
   }
 

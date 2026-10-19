@@ -29,26 +29,38 @@
  */
 import { FormEvent, useState } from "react";
 import { Plus, Warning } from "@phosphor-icons/react";
-import { api, errorText } from "../api";
 import { useToast } from "./Toast";
-import { Product } from "../types";
+
+/** What a person at a till can state as fact about a pack in their hand. */
+export interface QuickDraft { name: string; price: number; pack: string; }
 
 export default function QuickProduct({
-  code, onClose, onMade,
+  code, draft, onClose, onSubmit,
 }: {
   /** The barcode that found nothing. Carried in so the next scan of this pack
    *  is answered, which is the whole point of creating it here. */
   code: string;
+  /** What was typed last time, where a write failed and this came back. The
+   *  modal closes the moment the button is pressed, so a failure that lost
+   *  the typing would be a worse trade than waiting. */
+  draft?: QuickDraft;
   onClose: () => void;
-  onMade: (p: Product) => void;
+  /** THE WRITE BELONGS TO THE SCREEN, NOT TO THIS DIALOG.
+   *
+   *  This closes on the press, which is the whole point - the person is
+   *  holding a bottle with a customer in front of them and wants to sell it,
+   *  or to add the next one. A dialog cannot both close and own the request
+   *  that outlives it: unmounted, it has no toast to report with and no state
+   *  to put the typing back into. So it hands the values over and the till
+   *  does the rest. */
+  onSubmit: (values: QuickDraft) => void;
 }) {
   const toast = useToast();
-  const [name, setName] = useState("");
-  const [price, setPrice] = useState("");
-  const [pack, setPack] = useState("");
-  const [saving, setSaving] = useState(false);
+  const [name, setName] = useState(draft?.name ?? "");
+  const [price, setPrice] = useState(draft ? String(draft.price) : "");
+  const [pack, setPack] = useState(draft?.pack ?? "");
 
-  async function save(e: FormEvent) {
+  function save(e: FormEvent) {
     e.preventDefault();
     const selling = Number(price);
     if (!name.trim()) return;
@@ -56,33 +68,8 @@ export default function QuickProduct({
       toast.error("A selling price is needed, or the till has nothing to charge.");
       return;
     }
-    setSaving(true);
-    try {
-      const made = await api.post<Product>("/api/products", {
-        name: name.trim(),
-        barcode: code,
-        pack_size: pack.trim(),
-        category: "front_shop",
-        // Not asked for and not guessed. Zero is what "nobody has said" looks
-        // like in a number column, and the margin report reads it as the
-        // line needing a cost rather than as a line that cost nothing.
-        cost_price: 0,
-        unit_price: selling,
-        schedule: 0,
-        vat_rate: 0.15,
-        quantity_on_hand: 0,
-        reorder_level: 0,
-        max_level: 0,
-        reorder_quantity: 0,
-      });
-      toast.ok(`${made.name} added and ${code} attached. Set its cost and `
-        + "reorder levels on the stock screen.");
-      onMade(made);
-    } catch (err) {
-      toast.error(errorText(err, "That product could not be added."));
-    } finally {
-      setSaving(false);
-    }
+    // Validated here and handed over. Nothing is awaited: see `onSubmit`.
+    onSubmit({ name: name.trim(), price: selling, pack: pack.trim() });
   }
 
   return (
@@ -131,7 +118,7 @@ export default function QuickProduct({
           </p>
           <div className="modal-actions">
             <button type="button" className="secondary" onClick={onClose}>Cancel</button>
-            <button type="submit" disabled={saving}>
+            <button type="submit">
               <Plus size={14} weight="bold" /> Add and sell
             </button>
           </div>
