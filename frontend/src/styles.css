@@ -10784,6 +10784,23 @@ table.dt.sub th { font-size: var(--t-xs); }
 .disp-status .disp-ready { color: var(--ok); }
 .disp-status .disp-done.is-paid > svg { color: var(--ok); }
 .disp-status .disp-done.is-owed > svg { color: var(--warn); }
+/* The funder's own words at the counter, on a row of their own.
+ *
+ *  The bar above is one nowrap line and clips with an ellipsis, which is right
+ *  for "Dispensed - INV0001 - $12.00 to collect" and wrong for a sentence. So
+ *  this takes the full width of the flex row, wraps, and keeps its icon beside
+ *  the first line rather than centred against three.
+ */
+.disp-status .disp-done { flex-wrap: wrap; }
+.disp-done-claim {
+  flex: 1 0 100%; display: flex; align-items: flex-start; gap: 6px;
+  margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line);
+  font-size: var(--t-sm); line-height: 1.45; white-space: normal;
+  overflow: visible; text-overflow: clip;
+}
+.disp-done-claim > svg { flex: 0 0 auto; margin-top: 2px; }
+.disp-done-claim.is-bad { color: var(--danger); }
+.disp-done-claim.is-watch { color: var(--warn); }
 .disp-status .linkish, .disp-status a { flex: 0 0 auto; font-size: var(--t-base); }
 .disp-chip {
   flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px;

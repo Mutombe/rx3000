@@ -85,6 +85,27 @@ CREDS = {
 
 #: Their 9.12 pharmacy answer, part-paid: 69.00 claimed, 66.00 allowed, a 3.00
 #: levy on the first medicine. Trimmed to what the reader uses.
+#: NH263's answer to a claim that named no prescriber. Verbatim from their
+#: sandbox on 18 October 2026, which is the only documentation of NX0308 there
+#: is: it appears nowhere in their consolidated specification v1.4.
+NO_REFERRAL = {
+    "body": {"data": {"response": {
+        "transactionResponse": {"type": "CR", "number": "PROBEREFC1"},
+        "claimHeaderResponse": {
+            "responseCode": "R",
+            "authorisationNumber": None,
+            "message": [
+                {"type": "I", "code": "NX0950",
+                 "description": "Transaction processed in test environment"},
+                {"type": "R", "code": "NX0308",
+                 "description": "ReferralProviderNumber is required for claim."}],
+            "totalValues": {"grossAmount": 6900, "nettAmount": 0,
+                            "patientPayAmount": 6900, "currency": "USD"},
+        },
+        "serviceResponse": [],
+    }}},
+}
+
 THEIR_ANSWER = {
     "body": {"data": {"response": {
         "transactionResponse": {"type": "CR", "number": "UL610NEQMT3IKWIXATBXQQ6UM"},
@@ -780,6 +801,91 @@ def test_the_same_fund_under_two_scheme_names_names_the_one_that_claims():
         said = claim_switch.route(db, patient, sale).said
         assert "Cimas Usd Biometric" in said, said
         assert "Record this patient's scheme as" in said, said
+    finally:
+        db.close()
+
+
+# --- what the pharmacist is told, at the counter, while it can be fixed ----
+#
+# The dispensary's done bar reads `claim.response_message` and nothing else, so
+# whatever is not on that row is not on the screen the pharmacist is standing
+# at. These two were the cases asked about by name.
+
+def test_a_missing_provider_number_reaches_the_claim_row_in_words():
+    """It has to name the field AND the screen.
+
+    The person reading it is holding a bag, not a specification, and "practice
+    number" is NH263's phrase for a box labelled "AHFoZ provider number" two
+    menus away.
+    """
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db, ahfoz="")
+        _switch([THEIR_ANSWER])
+        claim = claims_engine.submit_claim(db, sale, patient)
+        db.commit()
+
+        assert claim.status == "rejected", claim.status
+        said = claim.response_message
+        assert "AHFoZ provider number" in said, said
+        assert "company profile" in said, said
+        # And the whole amount is the patient's, which is the figure the bar
+        # shows beside this sentence.
+        assert claim.patient_liable == claim.amount_claimed, claim.patient_liable
+    finally:
+        db.close()
+
+
+def test_a_missing_prescriber_is_the_funders_sentence_and_reaches_the_same_row():
+    """Not refused here, because it is not this software's rule to make.
+
+    A funder that does not want a referring provider takes the claim without
+    one, so refusing locally would invent a requirement on NH263's behalf. The
+    claim goes, the funder answers NX0308, and THAT sentence lands on the row
+    the counter reads - in the words of the message table rather than theirs,
+    because "ReferralProviderNumber is required for claim" names nothing a
+    pharmacist can go and fill in.
+    """
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db)
+        _script(db, sale, ahfoz="")          # a prescriber with no AHFoZ number
+        db.refresh(sale)
+        stub = _switch([NO_REFERRAL])
+        claim = claims_engine.submit_claim(db, sale, patient)
+        db.commit()
+
+        # Nothing was invented in the prescriber's place.
+        sent = stub.calls[-1]["body"]["request"]
+        assert sent["service"][0]["provider"] == [], sent["service"][0]["provider"]
+
+        said = claim.response_message
+        assert "prescrib" in said.lower(), said
+        assert claim.status == "rejected", claim.status
+        assert claim.patient_liable == claim.amount_claimed, claim.patient_liable
+    finally:
+        db.close()
+
+
+def test_a_funder_that_paid_part_still_says_so_on_the_row():
+    """The notice is drawn from this row, so a partial payment has to reach it.
+
+    Their NX4001 - "link the prescription and do not submit a paper claim" - is
+    an instruction to the pharmacy, not an error, and it arrives on a claim
+    that was paid. Losing it would lose the one thing the funder actually asked
+    the counter to do.
+    """
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db)
+        _switch([THEIR_ANSWER])
+        claim = claims_engine.submit_claim(db, sale, patient)
+        db.commit()
+
+        assert claim.status == "partial", claim.status
+        assert "paper claim" in claim.response_message, claim.response_message
+        # Part on the scheme, part on the patient, and the bar shows both.
+        assert 0 < claim.patient_liable < claim.amount_claimed, claim.patient_liable
     finally:
         db.close()
 

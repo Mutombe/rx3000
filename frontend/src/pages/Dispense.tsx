@@ -262,6 +262,52 @@ const DEFAULT_DIAGNOSIS = "Z76.9";
  *  it, and asking a member for the funder's money as well as their own is the
  *  mistake this exists to prevent. Same rule as the till uses.
  */
+/** What the funder said, where it is worth the pharmacist's attention.
+ *
+ *  THE SENTENCE EXISTED AND NOBODY AT THE COUNTER EVER SAW IT.
+ *
+ *  `claim.response_message` is written by the gateway for every outcome, and
+ *  it names the thing to fix in words: the pharmacy's own AHFoZ number and the
+ *  screen it goes on, the prescriber the claim could not name, the dependant
+ *  code to read off the card, the scheme that has no fund code. It was shown
+ *  on the claims screens, on the sale, and on the till receipt - three places
+ *  somebody goes afterwards, having wondered why.
+ *
+ *  It was never shown on the dispensary, which is the one place where the
+ *  patient is still standing there and the bag has not been handed over. What
+ *  a pharmacist saw instead was the money: a rejected claim makes the whole
+ *  amount the patient's, so the done bar said "$12.00 to collect from the
+ *  patient" and nothing else. Correct, and silent about the fact that a claim
+ *  had just been refused for a field somebody could have filled in.
+ *
+ *  Returns null where there is nothing to say - no claim, or one the funder
+ *  took - because a notice that appears on every dispensing is one nobody
+ *  reads by the end of the first morning.
+ */
+function claimTrouble(sale: Sale): { tone: string; lead: string; said: string } | null {
+  const claim: any = (sale as any).claim;
+  if (!claim) return null;
+  const said = String(claim.response_message || "").trim();
+  if (!said) return null;
+  if (claim.status === "approved") return null;
+  // Submitted covers PENDED, which is a funder holding the claim for a human
+  // to look at. Money is still coming and the bag still goes, but the funder
+  // said something and the counter is entitled to know what.
+  // "This claim did not go through" rather than "the scheme refused it".
+  // A claim stopped here for a missing provider number never reached the
+  // scheme at all, and the row does not record which of the two happened - so
+  // the lead says the thing that is true either way and the sentence after it
+  // says which.
+  const lead = claim.status === "rejected" ? "This claim did not go through"
+    : claim.status === "reversed" ? "This claim was reversed"
+    : claim.status === "deferred" ? "This claim is being held"
+    : claim.status === "partial" ? "The scheme paid part of this claim"
+    : "The scheme has not settled this claim yet";
+  const tone = claim.status === "rejected" || claim.status === "reversed"
+    ? "is-bad" : "is-watch";
+  return { tone, lead, said };
+}
+
 function patientPortion(sale: Sale): number {
   const claim: any = (sale as any).claim;
   if (!claim) return sale.total;
@@ -5012,6 +5058,26 @@ ${d.action}`}
                         )}</>
                       )}
                     </span>
+                    {/* WHAT THE FUNDER SAID, WHERE IT CAN STILL BE ACTED ON.
+                        Under the money, in the same bar, rather than as a
+                        toast: a toast is gone in four seconds and this is a
+                        sentence somebody has to read and may have to act on
+                        while the patient is still at the counter. It does not
+                        block anything and it does not take the bag back.
+
+                        A row of its own because the bar above it is one
+                        nowrap line that ellipsises - a sentence put in there
+                        would end at "The scheme refused this c...". */}
+                    {(() => {
+                      const trouble = claimTrouble(doneSale);
+                      if (!trouble) return null;
+                      return (
+                        <span className={`disp-done-claim ${trouble.tone}`}>
+                          <Warning size={12} weight="fill" />
+                          <span><b>{trouble.lead}.</b> {trouble.said}</span>
+                        </span>
+                      );
+                    })()}
                     {doneRxId && (
                       <button type="button" className="linkish" onClick={() => setReprintRx(doneRxId)}
                   aria-label="Print these labels again" title="Print these labels again">

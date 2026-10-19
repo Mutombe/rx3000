@@ -627,7 +627,54 @@ def _messages(block, *, kinds=()) -> list:
     An entry with no type at all is kept whatever is asked for: several of
     their own samples send a bare string, and a message that does not say what
     kind it is cannot be ruled out of a rejection.
+
+    IN OUR WORDS WHERE WE HAVE THEM, AND THEIRS WHERE WE DO NOT.
+
+    `nexus.MESSAGES` is a table of their codes written out as the thing to go
+    and do, built from what their platform actually answered rather than from
+    their specification. None of it was reaching anybody: this took their
+    `description` verbatim, so the sentence that arrived at a counter was
+    "ReferralProviderNumber is required for claim." - a field name from a
+    document the pharmacist has never seen, naming nothing they can fill in.
+    What the table says for the same code is that the claim did not name the
+    practitioner who prescribed the medicine, and that the number is on the
+    doctor's record.
+
+    Their own text is kept alongside, in brackets, and never dropped: it is
+    what a pharmacy quotes back to NH263 on the telephone, and a support call
+    where the two sides cannot say the same sentence is a long one.
     """
+    from . import nexus
+
+    def say(code: str, description: str, kind: str = "") -> str:
+        code = (code or "").strip()
+        description = (description or "").strip()
+        known = nexus.MESSAGES.get(code) or nexus.MESSAGES.get(code.upper())
+        if not known:
+            return description
+        ours = known[1]
+        # ONLY WHERE SOMEBODY HAS TO DO SOMETHING.
+        #
+        # A refusal and a warning are the messages that cost a pharmacy money
+        # and name a thing to go and fix, and those are worth rewriting: "the
+        # claim did not name the practitioner who prescribed the medicine"
+        # against "ReferralProviderNumber is required for claim".
+        #
+        # An informational message is not. Their own text is used for those,
+        # because this table was written to explain their codes to whoever
+        # maintains this software and some of it reads as exactly that - the
+        # entry for APID glosses what the code is for, which is useful in a
+        # source file and no use at all on a counter screen. Their text is at
+        # least literally what the switch said.
+        if kind not in ("R", "W"):
+            return description or ours
+        if not description or description.lower() in ours.lower():
+            return ours
+        # Theirs in brackets, never dropped: it is what a pharmacy quotes back
+        # to NH263 on the telephone, and a support call where the two sides
+        # cannot say the same sentence is a long one.
+        return f"{ours} ({description})"
+
     if isinstance(block, list):
         out = []
         for entry in block:
@@ -637,7 +684,8 @@ def _messages(block, *, kinds=()) -> list:
             kind = str(entry.get("type") or "").strip().upper()
             if kinds and kind and kind not in kinds:
                 continue
-            out.append(str(entry.get("description") or "").strip())
+            out.append(say(str(entry.get("code") or ""),
+                           str(entry.get("description") or ""), kind))
         return out
     if isinstance(block, str):
         return [block.strip()]
