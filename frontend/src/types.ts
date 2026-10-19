@@ -203,6 +203,10 @@ export interface Sale {
   vat_amount: number;
   total: number;
   payment_method: string;
+  /** How the patient said they would pay, taken at the dispensary. A note
+   *  from the dispenser, never a statement that anything has been paid: the
+   *  till writes `payment_method` when the money is actually taken. */
+  agreed_payment?: string;
   amount_tendered: number;
   change_due: number;
   loyalty_points_earned: number;

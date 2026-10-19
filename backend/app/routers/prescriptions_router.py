@@ -561,6 +561,19 @@ def cancel_script(rx_id: int, reason: str = Body(..., embed=True),
     return {"id": rx.id, "rx_number": rx.rx_number, "status": rx.status}
 
 
+#: What a dispenser may record as the agreed way of paying. The till's own
+#: list, so the note the cashier reads is in the words their own screen uses,
+#: and an unknown value is dropped rather than stored - a sale carrying
+#: "visa_maybe" would be a note nobody can act on and a column nobody can
+#: group by.
+AGREED_PAYMENTS = ("cash", "card", "mobile_money", "medical_aid")
+
+
+def _agreed(value: str) -> str:
+    value = (value or "").strip().lower()
+    return value if value in AGREED_PAYMENTS else ""
+
+
 @router.post("/prescriptions/{rx_id}/dispense", response_model=schemas.SaleOut)
 def dispense(
     rx_id: int,
@@ -799,6 +812,15 @@ def dispense(
         patient_id=rx.patient_id,
         cashier_id=user.id,
         payment_method=body.payment_method,
+        # WHAT THE PATIENT SAID, BESIDE WHAT THE TILL WILL RECORD.
+        #
+        # `payment_method` above is written here as "cash" before anybody has
+        # paid anything, and overwritten by the till when the money is really
+        # taken. That is long-standing and is left alone; what it is not is a
+        # statement about this patient, so it cannot carry one. This can: the
+        # dispenser heard "I'll put it on the card" and the cashier should have
+        # the machine ready when the bag reaches them.
+        agreed_payment=_agreed(getattr(body, "agreed_payment", "")),
         status="pending",
         # Carried on the sale, not on the moment: the billing often goes to the
         # till and is printed by somebody who never met the patient.

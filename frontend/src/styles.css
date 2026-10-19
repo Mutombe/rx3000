@@ -12633,6 +12633,20 @@ button.fin-ack { cursor: pointer; }
 .fin-aid-when button { justify-content: center; white-space: nowrap; }
 .fin-aid-reason { flex: 1 1 auto; min-width: 0; height: auto; min-height: 34px; padding: 6px 8px; box-sizing: border-box; }
 .fin-aid .fin-note { margin: 0; }
+
+/* How the patient said they would pay. The same segmented control as the
+   claim row above it, because it is the same kind of question - one of a few
+   fixed answers, read at a glance - and a second visual language for it would
+   be two things to learn where there is one thing to know.
+
+   It wraps rather than shrinking: five options at 390px squeezed to four
+   characters each is a row of abbreviations nobody can read in a hurry. */
+.fin-agreed-seg {
+  display: flex; flex-wrap: wrap; gap: 2px;
+}
+.fin-agreed-seg button { flex: 1 1 auto; justify-content: center; white-space: nowrap; }
+.fin-agreed .hint { margin: 4px 0 0; }
+.fin-agreed h4 { margin: 0 0 6px; }
 @media (max-width: 640px) {
   .fin-aid-card { grid-template-columns: 1fr 1fr; }
   .fin-aid-card .field:first-child { grid-column: 1 / -1; }

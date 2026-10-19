@@ -890,6 +890,61 @@ def test_a_funder_that_paid_part_still_says_so_on_the_row():
         db.close()
 
 
+# --- what the patient said, and what the till records ---------------------
+
+def test_the_agreed_method_is_not_the_payment_method():
+    """Two columns, because they are two different claims about the world.
+
+    `payment_method` is written "cash" when a dispensing creates its sale, long
+    before anybody has paid anything, and the till overwrites it when the money
+    is really taken. So it cannot also carry what the patient SAID - a pharmacy
+    reading its own takings would find cash it never had.
+    """
+    from app.routers.prescriptions_router import _agreed
+
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db)
+        sale.agreed_payment = _agreed("card")
+        db.commit()
+        db.refresh(sale)
+
+        assert sale.agreed_payment == "card", sale.agreed_payment
+        # Untouched, and still whatever the till will decide.
+        assert sale.payment_method != "card", sale.payment_method
+    finally:
+        db.close()
+
+
+def test_a_method_nobody_recognises_is_not_stored():
+    """A sale carrying "visa_maybe" is a note no cashier can act on and a
+    column no report can group by, so an unknown value becomes no value."""
+    from app.routers.prescriptions_router import _agreed
+
+    assert _agreed("cash") == "cash"
+    assert _agreed("MOBILE_MONEY") == "mobile_money"
+    assert _agreed(" Card ") == "card"
+    assert _agreed("visa_maybe") == ""
+    assert _agreed("") == ""
+    assert _agreed(None) == ""
+
+
+def test_saying_nothing_is_a_real_answer():
+    """Most patients say nothing. The dispenser must not have to guess on
+    their behalf, so empty is stored as empty and the till shows no note."""
+    from app.routers.prescriptions_router import _agreed
+
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db)
+        sale.agreed_payment = _agreed("")
+        db.commit()
+        db.refresh(sale)
+        assert sale.agreed_payment == "", repr(sale.agreed_payment)
+    finally:
+        db.close()
+
+
 if __name__ == "__main__":
     failures = 0
     for name, fn in sorted(globals().items()):

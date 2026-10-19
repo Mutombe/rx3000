@@ -261,6 +261,9 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         # Who actually took the money, as against who rang the sale up. A
         # dispensary sale is created by the dispenser and paid at the till.
         "settled_by_id": "INTEGER",
+        # How the patient said they would pay, taken at the dispensary. Not
+        # `payment_method`, which the till writes when the money is real.
+        "agreed_payment": "VARCHAR(20) DEFAULT ''",
         # A receipt that must not name the medicines on it.
         "receipt_private": "BOOLEAN DEFAULT 0",
         "settled_at": "TIMESTAMP",

@@ -1386,6 +1386,23 @@ class Sale(Base, TenantMixin):
     vat_amount = Column(Float, default=0.0)
     total = Column(Float, default=0.0)             # inc VAT
     payment_method = Column(String(20), default="cash")  # cash | card | medical_aid | account
+    #: How the patient SAID they would pay, recorded at the dispensary.
+    #:
+    #: NOT `payment_method`, and the distinction is the whole reason this
+    #: column exists. `payment_method` is what the till writes when the money
+    #: is actually taken; writing it at dispensing would record a payment that
+    #: has not happened, against a cashier who has not seen the patient, on a
+    #: sale that is still pending. A pharmacy reading its own takings would
+    #: find cash it never had.
+    #:
+    #: This is a note from the dispenser to the cashier: the patient said card,
+    #: so have the machine ready. It is advisory in both directions - the
+    #: cashier may take something else entirely and the till records what
+    #: really happened, which is the point of keeping the two apart.
+    #:
+    #: Empty where nobody said, which is most scripts and is not a gap: the
+    #: question only comes up when the patient volunteers it.
+    agreed_payment = Column(String(20), default="")
     amount_tendered = Column(Float, default=0.0)
     change_due = Column(Float, default=0.0)
     loyalty_points_earned = Column(Integer, default=0)

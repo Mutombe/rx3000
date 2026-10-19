@@ -65,6 +65,13 @@ interface CartLine {
   priceOverrideId?: number;
 }
 
+/** The agreed method, in the words the till's own tender buttons use, so the
+ *  note and the button a cashier presses next say the same thing. */
+const AGREED_LABELS: Record<string, string> = {
+  cash: "cash", card: "card", mobile_money: "mobile money",
+  medical_aid: "medical aid",
+};
+
 export default function POS() {
   const sched = useScheduleCodes();
   const pharmacy = usePharmacy();
@@ -1325,6 +1332,21 @@ export default function POS() {
                     {s.rx_number && (
                       <div className="cell-note" title={`Dispensed against ${s.rx_number}`}>
                         {s.rx_number}
+                      </div>
+                    )}
+                    {/* WHAT THE PATIENT TOLD THE DISPENSER, on the row where
+                        somebody is about to press Cash.
+                        Not a decision and not a restriction: the cashier takes
+                        whatever is actually handed over and the till records
+                        that. This saves the thirty seconds of finding out that
+                        the card machine is needed after the bag is already on
+                        the counter. Drawn only when somebody said - most
+                        scripts say nothing, and a row that always carries a
+                        line is a row nobody reads. */}
+                    {s.agreed_payment && (
+                      <div className="cell-note"
+                           title="What the patient said at the dispensary. The till still records what is actually paid.">
+                        said {AGREED_LABELS[s.agreed_payment] ?? s.agreed_payment}
                       </div>
                     )}
                     {/* On a driver's account. Said on the row, because the row

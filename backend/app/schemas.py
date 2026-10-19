@@ -683,6 +683,12 @@ class DispenseRequest(BaseModel):
     # Only ids actually blocking this dispensing are taken.
     acknowledged_message_ids: list[int] = []
     payment_method: str = "cash"  # settled at POS; sale created as pending
+    #: How the patient said they would pay, if they said.
+    #:
+    #: A note from the dispenser to the cashier, not a payment: see
+    #: `Sale.agreed_payment`. One of cash, card, mobile_money, medical_aid, or
+    #: empty where nobody said - which is most scripts, and is not a gap.
+    agreed_payment: str = ""
     #: Print the receipt without naming the medicines. Decided at the
     #: dispensary, before anything prints, and carried on the sale so the
     #: till honours it too.
@@ -1000,6 +1006,10 @@ class ClaimOut(ORM):
 class SaleOut(ORM):
     id: int
     sale_number: str
+    #: How the patient said they would pay, taken at the dispensary. Read by
+    #: the till so the cashier knows what to have ready; never a statement
+    #: that anything has been paid. See `Sale.agreed_payment`.
+    agreed_payment: str = ""
     #: The script this came off, or empty for a counter sale. Derived on the
     #: model from the sale's own lines — see `Sale.rx_number` for why it is not
     #: a column. The till searches on it and shows it, because a bag on the

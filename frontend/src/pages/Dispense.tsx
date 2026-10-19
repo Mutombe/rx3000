@@ -524,6 +524,13 @@ export default function Dispense() {
    *  the dispenser knows before they start, usually before the first medicine
    *  goes on. Asked where it is known. */
   const [deliver, setDeliver] = useState(false);
+  /** How the patient said they would pay, if they said.
+   *
+   *  Empty by default and empty is a real answer: most patients say nothing
+   *  and a picker that forces a choice would have the dispenser guessing on
+   *  behalf of somebody who has not decided. It is a note for the cashier,
+   *  not a payment - the till records what actually happened. */
+  const [agreedPay, setAgreedPay] = useState("");
   /** Who is taking it, and where. Only asked for on the delivery route. */
   const [drivers, setDrivers] = useState<{ id: number; full_name: string;
     active: boolean; cash_holding?: number; cod_limit?: number;
@@ -3005,7 +3012,7 @@ export default function Dispense() {
     const before = {
       patient, doctorId, items, fromRx, initials, idNumber, complianceNotes,
       idVerified, scriptSighted, prescriberVerified, counselPoints, counselNotes,
-      scanChecks, packExpiry, payHow, driverId, deliverTo, deliveryFee,
+      scanChecks, packExpiry, payHow, agreedPay, driverId, deliverTo, deliveryFee,
       printPick, aidScheme, aidMember, aidDep, aidWhen, aidHoldReason, deliver,
     };
     const said = `${fromRx?.number ?? "This script"} for ${patient.first_name} ${patient.last_name}`;
@@ -3113,6 +3120,7 @@ export default function Dispense() {
         // `payHow` is derived now, so what is put back is what it is derived
         // FROM. Restoring it directly would have been restoring a reading.
         setDeliver(before.deliver); setDriverId(before.driverId);
+        setAgreedPay(before.agreedPay ?? "");
         setDeliverTo(before.deliverTo); setDeliveryFee(before.deliveryFee);
         setPrintPick(before.printPick); setAidScheme(before.aidScheme);
         setAidMember(before.aidMember); setAidDep(before.aidDep);
@@ -3202,6 +3210,8 @@ export default function Dispense() {
         (token) => api.post<Sale>(`/api/prescriptions/${rx.id}/dispense`, {
         item_ids: selected,
         receipt_private: receiptPrivate,
+        // What the patient said at the counter, for the cashier to read.
+        agreed_payment: agreedPay,
         // The code scanned for each line, keyed by the script's own item ids,
         // which only exist once the script has been written.
         scanned_codes: Object.fromEntries(
@@ -5652,6 +5662,47 @@ ${d.action}`}
                               label prints now and the bag can go; the cashier
                               bills it and gives the receipt.
                             </p>
+                          )}
+                          {/* HOW THEY SAID THEY WOULD PAY, WHICH IS NOT THE
+                              SAME AS HOW THEY PAY.
+                              The note above this panel explains why there is
+                              no "how it is paid" chooser, and it still holds:
+                              nothing here decides anything, routes anything or
+                              takes any money. The sale goes to the till either
+                              way and the till records what really happened.
+                              This is the dispenser passing on a sentence the
+                              patient said - "I'll put it on the card" - so the
+                              cashier has the machine ready instead of finding
+                              out when the bag arrives.
+                              Which is why "Not said" is the default and stays
+                              a real answer. Most patients say nothing, and a
+                              picker that insists would have the dispenser
+                              guessing on their behalf. */}
+                          {!quoting && items.length > 0 && (
+                            <div className="fin-panel is-form fin-agreed">
+                              <h4>How they said they would pay</h4>
+                              <div className="seg fin-agreed-seg" role="radiogroup"
+                                   aria-label="How the patient said they would pay">
+                                {([["", "Not said"],
+                                   ["cash", "Cash"],
+                                   ["card", "Card"],
+                                   ["mobile_money", "Mobile money"],
+                                   ...(patient?.medical_aid_id
+                                     ? [["medical_aid", "Medical aid"]] : [])] as
+                                   [string, string][]).map(([key, label]) => (
+                                  <button key={key || "none"} type="button" role="radio"
+                                          aria-checked={agreedPay === key}
+                                          className={agreedPay === key ? "on" : ""}
+                                          onClick={() => setAgreedPay(key)}>
+                                    {label}
+                                  </button>
+                                ))}
+                              </div>
+                              <p className="hint">
+                                A note for the cashier. Nothing is charged here
+                                and the till records what is actually paid.
+                              </p>
+                            </div>
                           )}
                           {!!patient?.medical_aid_id && (
                             <div className="fin-panel is-form fin-aid" id="finish-aid">
