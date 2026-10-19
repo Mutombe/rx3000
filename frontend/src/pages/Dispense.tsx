@@ -5629,6 +5629,30 @@ ${d.action}`}
                               them. It restated the one thing that is now
                               simply true of every script, in a dialog that had
                               to be scrolled. */}
+                          {/* AND THE CASH PATIENT, WHO SAW NOTHING AT ALL.
+                              The note above explains why there is no "how it
+                              is paid" chooser, and it is right: the till is
+                              the ordinary case and a button saying so is a
+                              button nobody needs to press. But the panel it
+                              left behind renders only for a patient with a
+                              scheme on their record, so a dispenser finishing
+                              a cash script was shown no figure and no
+                              destination - and the reasoning for that, "the
+                              toast after dispensing says where it went", is
+                              true a second too late. The patient is at the
+                              counter asking what they owe.
+
+                              So the same sentence the scheme path already
+                              gets, for the patient who has no scheme. Still
+                              not a chooser: it is one line stating what is
+                              about to be true. */}
+                          {!patient?.medical_aid_id && !quoting && items.length > 0 && (
+                            <p className="fin-note" id="finish-cash">
+                              <b>{money(dueNow)}</b> to pay at the till. The
+                              label prints now and the bag can go; the cashier
+                              bills it and gives the receipt.
+                            </p>
+                          )}
                           {!!patient?.medical_aid_id && (
                             <div className="fin-panel is-form fin-aid" id="finish-aid">
                               <div className="fin-aid-card">
@@ -5666,11 +5690,21 @@ ${d.action}`}
                                   they are a member whose claim is not going
                                   today. */}
                               <div className="seg fin-aid-when" role="radiogroup" aria-label="What happens to the claim">
-                                {([["now", "Claim now"],
-                                   ["hold", "Hold the claim"],
-                                   ["none", "Not this time"]] as const).map(([key, label]) => (
+                                {/* The consequence on the control, because
+                                    "Not this time" names what will NOT happen
+                                    and a dispenser standing in front of a
+                                    patient needs to know what WILL. Asked for
+                                    as "bring back the cash option": the cash
+                                    path was here all along under a name that
+                                    never says the word. */}
+                                {([["now", "Claim now", "The scheme is billed now"],
+                                   ["hold", "Hold the claim", "Dispense now, claim later"],
+                                   ["none", "Not this time",
+                                    "No claim. The patient pays at the till"]] as const)
+                                  .map(([key, label, does]) => (
                                   <button key={key} type="button" role="radio"
                                           aria-checked={aidWhen === key}
+                                          title={does}
                                           className={aidWhen === key ? "on" : ""}
                                           onClick={() => setAidWhen(key)}>
                                     {label}
