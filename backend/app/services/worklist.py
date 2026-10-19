@@ -234,6 +234,15 @@ def pending(db: Session, *, limit: int = 60) -> tuple[list[dict], int, list[dict
             "waiting_days": (date.today() - booked).days,
             "schedule": product.schedule or 0,
             "chronic": bool(patient and _is_chronic(patient)),
+            # WHETHER THIS ONE IS A SCHEME MEMBER, said on the rail.
+            #
+            # It changes what the dispensing is before it starts: a card to
+            # check, a claim to raise, a shortfall to explain. The queue said
+            # nothing, so the dispenser found out on the Finish dialog, after
+            # the script had been built. `patients` is already loaded to print
+            # the name, so this costs nothing.
+            "insured": bool(patient and patient.medical_aid_id
+                            and (patient.medical_aid_number or "").strip()),
             # Is this the first time this line goes out, or a repeat of it?
             # The queue could not say, so a dispenser had to open the script to
             # find out, and a repeat is checked differently from a new script.

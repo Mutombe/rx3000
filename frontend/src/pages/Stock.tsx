@@ -710,6 +710,45 @@ export default function Stock() {
     },
   });
 
+  /** Add a department from the search that did not find one.
+   *
+   *  The list closes on the press and the field settles on the new row when
+   *  the server names it - only the server issues an id, so there is nothing
+   *  honest to settle on before then. A failure says so and leaves the field
+   *  as it was, rather than choosing something nobody asked for.
+   */
+  async function makeDepartment(name: string): Promise<string | void> {
+    try {
+      const made = await api.post<{ id: number; name: string }>(
+        "/api/stock-categories", { name });
+      setDepartments((all) => (all.some((d) => d.id === made.id)
+        ? all : [...all, { ...made, dispensable: false } as any]));
+      toast.ok(`${made.name} is a department now.`);
+      return String(made.id);
+    } catch (err: any) {
+      toast.error(errorText(err, `${name} could not be added as a department.`));
+    }
+  }
+
+  /** The same, for a supplier nobody has entered yet.
+   *
+   *  A delivery note in somebody's hand from a wholesaler the catalogue has
+   *  never seen is an ordinary morning, and the answer was to leave the
+   *  product half-entered and go and find the Suppliers screen.
+   */
+  async function makeSupplier(name: string): Promise<string | void> {
+    try {
+      const made = await api.post<{ id: number; name: string }>(
+        "/api/suppliers", { name });
+      setSuppliers((all) => (all.some((x) => x.id === made.id)
+        ? all : [...all, made as any]));
+      toast.ok(`${made.name} is on the supplier list.`);
+      return String(made.id);
+    } catch (err: any) {
+      toast.error(errorText(err, `${name} could not be added as a supplier.`));
+    }
+  }
+
   function openNew() {
     setEditing(null); setForm({ ...EMPTY });
     setFromScan(null);
@@ -1188,6 +1227,8 @@ export default function Stock() {
                     placeholder="None"
                     clearable
                     searchable
+                    onCreate={makeDepartment}
+                    createLabel={(t) => `Add "${t}" as a department`}
                     options={departments.map((d) => ({
                       value: String(d.id),
                       label: d.name,
@@ -1206,6 +1247,8 @@ export default function Stock() {
                     placeholder="None"
                     clearable
                     searchable
+                    onCreate={makeSupplier}
+                    createLabel={(t) => `Add "${t}" as a supplier`}
                     options={suppliers.map((sup) => ({ value: String(sup.id), label: sup.name }))}
                   />
                 </div>

@@ -15,6 +15,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   Check,
+  Plus,
   X,
 } from "@phosphor-icons/react";
 
@@ -33,6 +34,7 @@ const SEARCH_THRESHOLD = 8;
 export default function Select({
   value, onChange, options, placeholder = "Select…", disabled,
   searchable, clearable, id, invalid, ariaLabel, openOnMount, onDismiss,
+  onCreate, createLabel,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -59,10 +61,33 @@ export default function Select({
    *  select sitting where the value used to be is a screen that cannot get
    *  back to what it was showing a moment ago. */
   onDismiss?: () => void;
+  /** Make the thing somebody searched for and did not find.
+   *
+   *  A SEARCH THAT FINDS NOTHING IS THE START OF A PIECE OF WORK.
+   *
+   *  "No matches" is the end of the road on a list a pharmacy is supposed to
+   *  own. A supplier that is not on it, a department nobody has created yet:
+   *  the person is holding the delivery note, they know what it is called,
+   *  and the answer was to abandon the form they were halfway through, find
+   *  the screen that maintains that list, add it there, come back and start
+   *  again. `TermSelect` has offered the other answer for allergies and
+   *  conditions since it was written; every other list offered the dead end.
+   *
+   *  Given this, the panel's last row offers to add what was typed. The
+   *  caller does the writing and decides what "add" means; this asks the
+   *  question at the one moment it is worth asking.
+   *
+   *  Return the new option's value and the field settles on it. Return
+   *  nothing and the field is left as it was - the caller has already said
+   *  why, and a select that quietly chose something would be worse. */
+  onCreate?: (typed: string) => Promise<string | void> | string | void;
+  /** What the offer says, where "Add …" is not the word for it. */
+  createLabel?: (typed: string) => string;
 }) {
   const [open, setOpen] = useState(Boolean(openOnMount));
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  const [making, setMaking] = useState(false);
   const [rect, setRect] = useState<{ top: number; left: number; width: number; above: boolean } | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -77,6 +102,37 @@ export default function Select({
     return options.filter((o) =>
       o.label.toLowerCase().includes(q) || (o.hint ?? "").toLowerCase().includes(q));
   }, [options, query]);
+
+  /** What the search found nothing for, where this list can be added to.
+   *
+   *  Offered only when the list is searchable, something was typed, nothing
+   *  matched it, and nothing on the list is already called that - an "Add
+   *  Cipla" under a row that says Cipla is a way to end up with two. */
+  const typed = query.trim();
+  const offer = (onCreate && showSearch && typed && visible.length === 0
+                 && !options.some((o) => o.label.trim().toLowerCase()
+                                          === typed.toLowerCase()))
+    ? typed : "";
+
+  /** Make it, close, and settle on it when the server names it.
+   *
+   *  THE LIST CLOSES ON THE PRESS. The person is halfway through a form with
+   *  somebody waiting; the supplier they just added is not the thing they
+   *  came here to think about. `onCreate` does the writing and says whether
+   *  it worked - this only gets out of the way and takes the answer.
+   */
+  async function make(text: string) {
+    if (making) return;
+    setMaking(true);
+    setOpen(false);
+    setQuery("");
+    try {
+      const made = await onCreate?.(text);
+      if (typeof made === "string" && made) onChange(made);
+    } finally {
+      setMaking(false);
+    }
+  }
 
   /** Position against the trigger, flipping up when there is no room below. */
   useLayoutEffect(() => {
@@ -211,7 +267,20 @@ export default function Select({
             </div>
           )}
           <div className="sel-list">
-            {visible.length === 0 && <div className="sel-empty">No matches</div>}
+            {visible.length === 0 && !offer && (
+              <div className="sel-empty">No matches</div>
+            )}
+            {offer && (
+              <button
+                type="button"
+                className="sel-new"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => { void make(offer); }}
+              >
+                <Plus size={13} weight="bold" />
+                <span>{createLabel ? createLabel(offer) : `Add "${offer}"`}</span>
+              </button>
+            )}
             {visible.map((o, i) => {
               const header = o.group && o.group !== lastGroup ? o.group : null;
               lastGroup = o.group;

@@ -12,7 +12,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, errorText } from "../api";
 import { useToast } from "./Toast";
-import { ArrowClockwise, ArrowsClockwise, Phone, XCircle } from "@phosphor-icons/react";
+import { ArrowClockwise, ArrowsClockwise, Phone, ShieldCheck, XCircle }
+  from "@phosphor-icons/react";
 import BusyButton from "./BusyButton";
 import RepeatValue from "./RepeatValue";
 import { DRAFT_SCRIPT_PLURAL } from "../terms";
@@ -24,6 +25,11 @@ interface QueueRow {
   patient_id: number | null; patient: string; product: string;
   quantity: number; band: number; band_label: string; reason: string;
   booked_for: string; waiting_days: number; schedule: number; chronic: boolean;
+  /** On a scheme, with a membership number on file. It changes what the
+   *  dispensing is before it starts - a card to check, a claim to raise, a
+   *  shortfall to explain - and the rail said nothing, so a dispenser found
+   *  out on the Finish dialog with the script already built. */
+  insured?: boolean;
   value: number; value_remaining: number;
   /** Whether this line has gone out before, and how much of the script is left.
    *  A repeat is checked differently from a first dispensing, and the queue used
@@ -410,6 +416,15 @@ export default function DispensaryWorklist({
               title={`${row.reason} · booked ${row.booked_for}`}
             >
               <span className="wl-row-top">
+                {/* IN FRONT OF THE NAME, because it is a fact about the
+                    person rather than about the line, and the eye reading
+                    down a rail of two hundred names travels along the left
+                    edge. The same glyph the rest of the product uses for a
+                    scheme, so there is nothing to learn. */}
+                {row.insured && (
+                  <ShieldCheck className="wl-insured" size={13} weight="fill"
+                               aria-label="On a medical scheme" />
+                )}
                 <span className="wl-patient">{row.patient}</span>
                 {/* Beside the quantity, where the eye already goes for a
                     number. The rail listed two hundred names and no money, so

@@ -207,13 +207,20 @@ export default function SchemeCodeField({
     }
     return (
       <span className="sc-compact">
-        {field}
-        {borrowed && (
-          <em className="sc-borrowed" title="The pharmacy's own NAPPI, standing in.
-No code has been published or typed for this scheme.">
-            the shop's own
-          </em>
-        )}
+        {/* "the shop's own" was here, beside the code.
+            It is true - this is the pharmacy's NAPPI standing in because the
+            scheme has published none - and on a 180px column it wrapped to
+            three lines, pushing the medicine's name sideways and making the
+            row that needs attention look like the row that does not. The fact
+            is kept where there is room for it: on the field's own title, and
+            in the mark that appears when a code CANNOT be claimed. A caption
+            on every ordinary line is a caption nobody reads. */}
+        <span className="sc-field-wrap" title={borrowed
+          ? "The pharmacy's own NAPPI, standing in. No code has been "
+            + "published or typed for this scheme."
+          : undefined}>
+          {field}
+        </span>
       </span>
     );
   }

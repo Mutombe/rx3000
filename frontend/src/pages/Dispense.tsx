@@ -533,6 +533,28 @@ export default function Dispense() {
    *  behalf of somebody who has not decided. It is a note for the cashier,
    *  not a payment - the till records what actually happened. */
   const [agreedPay, setAgreedPay] = useState("");
+  /** Whether the dispenser has moved the payment picker themselves.
+   *
+   *  Without it, following the patient's scheme would fight them: choose Cash
+   *  for a member paying privately today and the next render would put it
+   *  back to Medical aid. */
+  const [agreedTouched, setAgreedTouched] = useState(false);
+
+  /** A member's card is the answer before anybody asks.
+   *
+   *  A patient on a scheme is the one case where "how will you pay" is already
+   *  known - the card is the reason a claim is being raised at all - so the
+   *  picker starts there rather than on "Not said". A cash patient starts on
+   *  "Not said", because most of them say nothing and a picker that insists
+   *  would have the dispenser guessing for them.
+   *
+   *  Only until the dispenser touches it. A member paying privately today is
+   *  an ordinary afternoon, and a default that put itself back would be the
+   *  software arguing. */
+  useEffect(() => {
+    if (agreedTouched) return;
+    setAgreedPay(patient?.medical_aid_id ? "medical_aid" : "");
+  }, [patient?.medical_aid_id, agreedTouched]);
   /** Who is taking it, and where. Only asked for on the delivery route. */
   const [drivers, setDrivers] = useState<{ id: number; full_name: string;
     active: boolean; cash_holding?: number; cod_limit?: number;
@@ -597,7 +619,14 @@ export default function Dispense() {
    *  So the question was asked three times a script and the answer was on the
    *  screen each time. It is read rather than asked now.
    */
-  const claiming = !!patient?.medical_aid_id && aidWhen !== "none";
+  // AND THE PICKER DECIDES WHETHER A CLAIM GOES AT ALL.
+  //
+  // The scheme panel is drawn only when Medical aid is the answer, so without
+  // this a member marked as paying cash would have had their claim raised
+  // anyway - by controls that were no longer on the screen, with no way to
+  // say otherwise. A card on file is not an instruction to bill it.
+  const claiming = !!patient?.medical_aid_id && aidWhen !== "none"
+    && agreedPay === "medical_aid";
   const payHow = deliver ? "delivery" : claiming ? "aid" : "till";
   useEffect(() => {
     if (payHow !== "aid" || schemes.length) return;
@@ -3138,6 +3167,7 @@ export default function Dispense() {
         // FROM. Restoring it directly would have been restoring a reading.
         setDeliver(before.deliver); setDriverId(before.driverId);
         setAgreedPay(before.agreedPay ?? "");
+        setAgreedTouched(Boolean(before.agreedPay));
         setDeliverTo(before.deliverTo); setDeliveryFee(before.deliveryFee);
         setPrintPick(before.printPick); setAidScheme(before.aidScheme);
         setAidMember(before.aidMember); setAidDep(before.aidDep);
@@ -5691,10 +5721,17 @@ ${d.action}`}
                               patient said - "I'll put it on the card" - so the
                               cashier has the machine ready instead of finding
                               out when the bag arrives.
-                              Which is why "Not said" is the default and stays
-                              a real answer. Most patients say nothing, and a
-                              picker that insists would have the dispenser
-                              guessing on their behalf. */}
+                              "Not said" stays a real answer and is the
+                              default on a cash patient: most say nothing, and
+                              a picker that insists would have the dispenser
+                              guessing on their behalf.
+
+                              A patient ON a scheme is the one case where the
+                              answer is already known - the card is the reason
+                              a claim is being raised at all - so that starts
+                              on Medical aid. It is still a button, and moving
+                              it sticks: a default is a starting point, not a
+                              correction. */}
                           {!quoting && items.length > 0 && (
                             <div className="fin-panel is-form fin-agreed">
                               <h4>How they said they would pay</h4>
@@ -5710,7 +5747,10 @@ ${d.action}`}
                                   <button key={key || "none"} type="button" role="radio"
                                           aria-checked={agreedPay === key}
                                           className={agreedPay === key ? "on" : ""}
-                                          onClick={() => setAgreedPay(key)}>
+                                          onClick={() => {
+                                            setAgreedTouched(true);
+                                            setAgreedPay(key);
+                                          }}>
                                     {label}
                                   </button>
                                 ))}
@@ -5721,7 +5761,19 @@ ${d.action}`}
                               </p>
                             </div>
                           )}
-                          {!!patient?.medical_aid_id && (
+                          {/* THE SCHEME PANEL BELONGS TO THE SCHEME ANSWER.
+                              It appeared whenever the patient had a card, so
+                              a member paying cash today was still shown a
+                              membership number, a claim timing and a list of
+                              NAPPI codes for a claim nobody was raising -
+                              three fields of work attached to a decision that
+                              had already been made differently one control
+                              above.
+                              It follows the picker now. Choose Medical aid
+                              and the claim's own questions appear; choose
+                              anything else and they are not asked, because
+                              they have no answer. */}
+                          {!!patient?.medical_aid_id && agreedPay === "medical_aid" && (
                             <div className="fin-panel is-form fin-aid" id="finish-aid">
                               <div className="fin-aid-card">
                                 <div className="field">
@@ -5832,10 +5884,6 @@ ${d.action}`}
                                       </li>
                                     ))}
                                   </ul>
-                                  <p className="fin-note">
-                                    A code typed here is kept against the medicine, so the
-                                    next script carrying it is already right.
-                                  </p>
                                 </div>
                               )}
                               {patient && aidScheme !== "" && aidMember.trim()
