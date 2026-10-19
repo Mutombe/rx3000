@@ -1,6 +1,6 @@
 import { Label, Sale } from "./types";
 import type { PharmacyIdentity } from "./hooks/usePharmacy";
-import { customerTenders, howItWasPaid, methodWords, schemePaid }
+import { customerTenders, howItWasPaid, methodWords, schemePaid, shopAddress }
   from "./howPaid";
 import { money } from "./api";
 import { toast } from "./components/Toast";
@@ -198,8 +198,7 @@ export function printReceipt(
          ${shop.registeredName && shop.registeredName !== shop.name
            ? `${shop.registeredName}<br>` : ""}
          ${branchName ? `${branchName}<br>` : ""}
-         ${[shop.address, shop.city].filter(Boolean).join(", ")
-           ? `${[shop.address, shop.city].filter(Boolean).join(", ")}<br>` : ""}
+         ${shopAddress(shop) ? `${esc(shopAddress(shop))}<br>` : ""}
          ${shop.phone ? `Tel ${shop.phone}<br>` : ""}
          ${shop.regNo ? `Reg. ${shop.regNo}<br>` : ""}
          ${shop.vatNo ? `VAT No. ${shop.vatNo}<br>` : ""}

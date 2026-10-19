@@ -203,6 +203,9 @@ export interface Sale {
   vat_amount: number;
   total: number;
   payment_method: string;
+  /** Which dollar. USD and ZWG are both written with the same sign, so a slip
+   *  that shows only the symbol names two different amounts of money. */
+  currency_code?: string;
   /** How the patient said they would pay, taken at the dispensary. A note
    *  from the dispenser, never a statement that anything has been paid: the
    *  till writes `payment_method` when the money is actually taken. */

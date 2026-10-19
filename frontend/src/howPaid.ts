@@ -118,3 +118,23 @@ export function schemePaid(sale: Paid): { who: string; amount: number } | null {
     amount,
   };
 }
+
+
+/** Where the shop is, said once.
+ *
+ *  THE TOWN TWICE. `address` on this installation is "114 Samora Machel
+ *  Avenue, Harare" and `city` is "Harare". Every slip that joined the two
+ *  printed the town twice, on the thermal receipt and in the browser's - two
+ *  copies of one line, written out separately, wrong in the same way.
+ *
+ *  It lives here rather than beside either of them because this is the module
+ *  both already share for the words a slip uses. Three documents answer "where
+ *  is this shop" and they have to answer it the same way.
+ */
+export function shopAddress(shop: { address?: string | null;
+                                    city?: string | null }): string {
+  const addr = String(shop.address ?? "").trim();
+  const town = String(shop.city ?? "").trim();
+  const already = town && addr.toLowerCase().endsWith(town.toLowerCase());
+  return [addr, already ? "" : town].filter(Boolean).join(", ");
+}

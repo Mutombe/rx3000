@@ -7,7 +7,8 @@
  */
 import type { PharmacyIdentity } from "./hooks/usePharmacy";
 import type { Line as EscposLine, Raster } from "./escpos";
-import { customerTenders, howItWasPaid, methodWords, schemePaid } from "./howPaid";
+import { customerTenders, howItWasPaid, methodWords, schemePaid, shopAddress }
+  from "./howPaid";
 import { Label, Sale } from "./types";
 import { money } from "./api";
 import { splitPrintable } from "./print";
@@ -142,12 +143,63 @@ type Line = EscposLine;
  *  hardware and one without produce the same document. */
 export function receiptLines(sale: Sale, shop: PharmacyIdentity, width = 42,
                              logo: Raster | null = null): Line[] {
+  const lines: Line[] = [];
+  /** A LINE IS NEVER WIDER THAN THE PAPER.
+   *
+   *  This took `Math.max(1, ...)` and handed the printer whatever came out,
+   *  so a label and a figure that together exceeded the roll were printed as
+   *  one line and wrapped by the head - "Served by System Administrat" and
+   *  then "or" on a line of its own. The printer does not warn and does not
+   *  break at a space; it fills the row and carries on.
+   *
+   *  WHICHEVER OF THE TWO SURVIVES BEING CUT.
+   *
+   *  A figure may never be cut: "$13.5" is a different number from "$13.50"
+   *  and a slip is a tax record. So where the right-hand side is money, the
+   *  label gives way - "Subtotal (excl. VAT)" shortened still reads as the
+   *  subtotal.
+   *
+   *  Where the right-hand side is a name, the opposite is true. Cutting the
+   *  label gave "Served\u2026 System Administrator", which names the thing that
+   *  cannot be deduced and loses the one word that said what it was. The
+   *  label is short, fixed and the only clue to what the line is, so the
+   *  name gives way instead.
+   */
+  const isFigure = (text: string) => /^[^A-Za-z]*[\d.,]+[^A-Za-z]*$/.test(text);
+  const cut = (text: string, room: number) =>
+    room <= 1 ? "" : text.slice(0, room - 1) + "\u2026";
+  const fit = (left: string, right: string): [string, string] => {
+    if (left.length + right.length + 1 <= width) return [left, right];
+    if (isFigure(right)) return [cut(left, width - right.length - 1), right];
+    return [left, cut(right, width - left.length - 1)];
+  };
   const pair = (left: string, right: string): Line => {
-    const gap = Math.max(1, width - left.length - right.length);
-    return { text: left + " ".repeat(gap) + right };
+    const [l, r] = fit(left, right);
+    return { text: l + " ".repeat(Math.max(1, width - l.length - r.length)) + r };
+  };
+  /** Centred text that is too long for the roll, wrapped at a space.
+   *
+   *  The letterhead is the one place where cutting is wrong: an address with
+   *  its last word missing is not an address. So it folds, and it folds
+   *  between words - the printer's own fold lands mid-word, which is how
+   *  "Harare" came off the roll as "Ha" and "rare".
+   */
+  const fold = (text: string): string[] => {
+    const out: string[] = [];
+    let row = "";
+    for (const word of String(text).split(/\s+/).filter(Boolean)) {
+      if (!row) { row = word.slice(0, width); continue; }
+      if (row.length + 1 + word.length <= width) { row += " " + word; continue; }
+      out.push(row);
+      row = word.slice(0, width);
+    }
+    if (row) out.push(row);
+    return out.length ? out : [""];
+  };
+  const centred = (text: string, extra: Partial<Line> = {}): void => {
+    for (const row of fold(text)) lines.push({ text: row, align: "centre", ...extra });
   };
   const rule = (): Line => ({ text: "-".repeat(width) });
-  const lines: Line[] = [];
   /** Pushed only when there is something to say. A label with nothing after it
    *  is not information, and this roll is 42 characters wide. */
   const say = (left: string, right: unknown) => {
@@ -170,22 +222,28 @@ export function receiptLines(sale: Sale, shop: PharmacyIdentity, width = 42,
   // next line or drops it. The shop's own name is the one line on the slip
   // that must not be half there, so it steps down to single width rather than
   // be cut.
-  lines.push({ text: shop.name, align: "centre", bold: true,
-               double: shop.name.length <= Math.floor(width / 2) });
+  // Double width where it fits, and TALL where it does not. The shop's name
+  // is the first thing read and was dropping to ordinary type on any name
+  // longer than half the roll - which is most of them. Double height costs no
+  // width at all, so the name is always bigger than the body of the slip.
+  const roomy = shop.name.length <= Math.floor(width / 2);
+  centred(shop.name, { bold: true, double: roomy, tall: !roomy });
   if (shop.registeredName && shop.registeredName !== shop.name) {
-    lines.push({ text: shop.registeredName, align: "centre" });
+    centred(shop.registeredName);
   }
-  const where = [shop.address, shop.city].filter(Boolean).join(", ");
-  if (where) lines.push({ text: where, align: "centre" });
-  if (shop.phone) lines.push({ text: `Tel ${shop.phone}`, align: "centre" });
-  if (shop.regNo) lines.push({ text: `Reg. ${shop.regNo}`, align: "centre" });
-  if (shop.vatNo) lines.push({ text: `VAT No. ${shop.vatNo}`, align: "centre" });
-  if (shop.tin) lines.push({ text: `TIN ${shop.tin}`, align: "centre" });
+  const where = shopAddress(shop);
+  if (where) centred(where);
+  if (shop.phone) centred(`Tel ${shop.phone}`);
+  if (shop.regNo) centred(`Reg. ${shop.regNo}`);
+  if (shop.vatNo) centred(`VAT No. ${shop.vatNo}`);
+  if (shop.tin) centred(`TIN ${shop.tin}`);
 
   // The document's own name, with how it was settled — the way every till slip
   // in this market heads itself.
-  lines.push({ text: `TAX INVOICE (${howItWasPaid(sale).toUpperCase()})`,
-               align: "centre", bold: true, feed: 1 });
+  // The document's own name, tall. It is what somebody looks for when they
+  // pick the slip up off a desk a month later.
+  centred(`TAX INVOICE (${howItWasPaid(sale).toUpperCase()})`,
+          { bold: true, tall: true, feed: 1 });
 
   say("Invoice", sale.sale_number);
   say("Date", new Date(sale.created_at).toLocaleString("en-ZA"));
@@ -200,12 +258,14 @@ export function receiptLines(sale: Sale, shop: PharmacyIdentity, width = 42,
   const customer = sale.patient as { tin?: string; vat_number?: string } | null;
   say("Customer TIN", customer?.tin || "");
   say("Customer VAT No", customer?.vat_number || "");
-  lines.push(rule());
+  lines.push({ ...pair("Item", "Amount"), underline: true });
 
   const itemCount = sale.items.reduce((n, i) => n + (i.quantity || 0), 0);
   sale.items.forEach((i) => {
-    lines.push(pair(`${i.quantity} x ${i.description}`.slice(0, width - 12),
-                    money(i.line_total)));
+    // `fit` does the cutting now, against the figure's real width rather than
+    // a guessed twelve characters - so a long name loses exactly as much as
+    // it has to and a short one loses nothing.
+    lines.push(pair(`${i.quantity} x ${i.description}`, money(i.line_total)));
     // The unit price on its own line when the quantity is more than one,
     // because "3 x Amoxicillin 4.50" is the only line somebody queries and
     // the unit price is the thing they are querying.
@@ -214,10 +274,25 @@ export function receiptLines(sale: Sale, shop: PharmacyIdentity, width = 42,
     }
   });
 
+  // WHICH DOLLAR. A slip in this market may be in United States dollars or
+  // in Zimbabwe gold, both written with the same sign, and this one said only
+  // "$9.00" - which is two different amounts of money depending on a fact the
+  // customer had to remember. The symbol is not the currency and never was.
+  //
+  // Underlined rather than ruled above: a row of hyphens costs a line of
+  // paper and this printer draws the rule itself.
   lines.push(rule());
+  const currency = String(sale.currency_code ?? "").trim().toUpperCase();
+  if (currency) {
+    lines.push({ text: `Amounts in ${currency}`, align: "centre",
+                 underline: true });
+  }
   say("Subtotal (excl. VAT)", money(sale.subtotal));
   say("VAT", money(sale.vat_amount));
-  lines.push({ ...pair("TOTAL", money(sale.total)), bold: true });
+  // THE ONE FIGURE EVERYBODY LOOKS FOR, and it was the same size as the
+  // loyalty points. Tall rather than double: the whole width is still there,
+  // so the amount stays right against the margin where the eye expects it.
+  lines.push({ ...pair("TOTAL", money(sale.total)), bold: true, tall: true });
   say("Items", itemCount);
 
   // WHO PAID WHAT. Not "shortfall", which is the pharmacy's word for the gap

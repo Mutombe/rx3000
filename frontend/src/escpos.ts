@@ -18,6 +18,21 @@ export interface Line {
   /** Double height and width. Used for the directions, which are read at
    *  arm's length by somebody who may not have their glasses on. */
   double?: boolean;
+  /** Double height at ORDINARY width, which is the useful one on a receipt.
+   *
+   *  `double` doubles both, so a 28-character line becomes a 14-character
+   *  line and "TAX INVOICE (CASH)" no longer fits. This makes a line tall
+   *  without taking anything away: the whole width is still there, the line
+   *  is simply twice as high, and that is enough to make a total read as a
+   *  total from across a counter.
+   *
+   *  It is the one effect a thermal printer gives away free, and the slip had
+   *  never used it. */
+  tall?: boolean;
+  /** A ruled line under the text, drawn by the printer rather than by a row
+   *  of hyphens. Used for a column heading, where hyphens underneath would be
+   *  a second line of their own on paper that is sold by the metre. */
+  underline?: boolean;
   /** Blank lines after this one. */
   feed?: number;
   /** A picture instead of text, as one-bit rows.
@@ -54,6 +69,12 @@ const ALIGN_LEFT = [ESC, 0x61, 0x00];
 const ALIGN_CENTRE = [ESC, 0x61, 0x01];
 const DOUBLE_ON = [GS, 0x21, 0x11];
 const DOUBLE_OFF = [GS, 0x21, 0x00];
+//: GS ! — the character size byte, high nibble width and low nibble height.
+//: 0x11 is both doubled, 0x01 is height alone. See `Line.tall`.
+const TALL_ON = [GS, 0x21, 0x01];
+//: ESC - 1 — underline, one dot. Turned off with the same command and 0.
+const UNDER_ON = [ESC, 0x2d, 0x01];
+const UNDER_OFF = [ESC, 0x2d, 0x00];
 const CUT = [GS, 0x56, 0x42, 0x00];
 //: GS v 0 — print a raster bit image. The one command in this file that is not
 //: universal: a printer that does not know it prints nothing for it, which is
@@ -127,6 +148,9 @@ export function render(lines: Line[], width = 32, cut = true,
       // double-height line is also double-width, so the printer's idea of the
       // right margin and ours disagree exactly when it matters.
       if (align === "right") {
+        // `tall` is not in this sum on purpose: it doubles the height and
+        // leaves the width alone, so a tall line still holds `width`
+        // characters. `double` holds half of them.
         const room = line.double ? Math.floor(width / 2) : width;
         text = text.padStart(room);
       }
@@ -144,11 +168,16 @@ export function render(lines: Line[], width = 32, cut = true,
       continue;
     }
 
+    // Size first, then the attributes that do not change the metrics. Both
+    // sizes come off with the same command, so only one of them is sent.
     if (line.double) out.push(...DOUBLE_ON);
+    else if (line.tall) out.push(...TALL_ON);
     if (line.bold) out.push(...BOLD_ON);
+    if (line.underline) out.push(...UNDER_ON);
     out.push(...encode(text), 0x0a);
+    if (line.underline) out.push(...UNDER_OFF);
     if (line.bold) out.push(...BOLD_OFF);
-    if (line.double) out.push(...DOUBLE_OFF);
+    if (line.double || line.tall) out.push(...DOUBLE_OFF);
     for (let i = 0; i < (line.feed ?? 0); i += 1) out.push(0x0a);
   }
   if (cut) out.push(0x0a, 0x0a, 0x0a, ...CUT);

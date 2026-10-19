@@ -50,6 +50,13 @@ BOLD_OFF = ESC + b"E\x00"
 ALIGN_LEFT = ESC + b"a\x00"
 ALIGN_CENTRE = ESC + b"a\x01"
 DOUBLE_ON = GS + b"!\x11"
+#: GS ! — character size, high nibble width and low nibble height. 0x01 is
+#: double height at ordinary width, which keeps the full line of characters.
+#: Mirrors `Line.tall` in escpos.ts; see the header note about these two files.
+TALL_ON = GS + b"!\x01"
+#: ESC - 1 — underline, one dot.
+UNDER_ON = ESC + b"-\x01"
+UNDER_OFF = ESC + b"-\x00"
 DOUBLE_OFF = GS + b"!\x00"
 CUT = GS + b"V\x42\x00"
 #: GS v 0 - print a raster bit image. The one command here that is not
@@ -115,7 +122,8 @@ class ReceiptPrinter:
         """Turn a simple line description into an ESC/POS byte stream.
 
         Each line is {"text": str, "align": left|centre|right, "bold": bool,
-        "double": bool, "feed": int} — enough for a receipt without making the
+        "double": bool, "tall": bool, "underline": bool, "feed": int} - enough
+        for a receipt without making the
         caller build byte sequences.
 
         A line may instead carry {"image": {"width": int, "height": int,
@@ -158,15 +166,26 @@ class ReceiptPrinter:
             else:
                 out += ALIGN_LEFT
                 if align == "right":
-                    text = text.rjust(self.width)
+                    # Mirrors escpos.ts: a double line is twice as wide, so it
+                    # holds half the characters and pads to half the room. A
+                    # `tall` line is not in this sum - it doubles the height
+                    # only and keeps the full width.
+                    room = self.width // 2 if line.get("double") else self.width
+                    text = text.rjust(room)
             if line.get("double"):
                 out += DOUBLE_ON
+            elif line.get("tall"):
+                out += TALL_ON
             if line.get("bold"):
                 out += BOLD_ON
+            if line.get("underline"):
+                out += UNDER_ON
             out += text.encode("cp437", errors="replace") + b"\n"
+            if line.get("underline"):
+                out += UNDER_OFF
             if line.get("bold"):
                 out += BOLD_OFF
-            if line.get("double"):
+            if line.get("double") or line.get("tall"):
                 out += DOUBLE_OFF
             for _ in range(int(line.get("feed", 0) or 0)):
                 out += b"\n"
