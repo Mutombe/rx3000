@@ -86,6 +86,7 @@ const built = await page.evaluate(async ({ src, label, wide, tall }) => {
   return {
     b64: btoa(String.fromCharCode(...bytes)),
     wantsMm: mod.labelHeightMm(label, { wide, tall }),
+    scale: mod.labelFitScale(label, { wide, tall }),
   };
 }, { src: readFileSync(bundle, "utf8"), label: LABEL, wide: WIDE, tall: TALL });
 
@@ -116,6 +117,15 @@ await view.evaluate(async ({ src, label, wide, tall }) => {
     g.font = mod.cssFontFor(line.font, line.size);
     g.fillText(line.text, line.x * PTpx, line.y * PTpx);
   }
+  // The border, the section rules and the bars, from the same numbers the
+  // PDF and the roll use. A preview that drew only the words would be the
+  // drift this whole file exists to prevent.
+  const furniture = mod.labelFurniture ? mod.labelFurniture(label, { wide, tall }) : [];
+  const bars = mod.labelBarcode ? mod.labelBarcode(label, { wide, tall }) : null;
+  for (const r of [...furniture, ...(bars ? bars.rects : [])]) {
+    g.fillRect(r.x * PTpx, r.y * PTpx,
+               Math.max(0.5, r.w * PTpx), Math.max(0.5, r.h * PTpx));
+  }
 }, { src: readFileSync(bundle, "utf8"), label: LABEL, wide: WIDE, tall: TALL });
 await view.waitForTimeout(200);
 await view.screenshot({ path: PNG });
@@ -123,6 +133,7 @@ await browser.close();
 
 console.log(`sticker   ${WIDE} x ${TALL}mm`);
 console.log(`content   wants ${built.wantsMm.toFixed(1)}mm of ${TALL}mm`);
+console.log(`type      at ${(built.scale * 100).toFixed(0)}% of full size`);
 console.log(`pdf       ${PDF}`);
 console.log(`png       ${PNG}`);
 const over = built.wantsMm - TALL;

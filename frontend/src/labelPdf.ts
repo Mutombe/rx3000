@@ -38,11 +38,87 @@ import type { Label } from "./types";
 /** A PDF point is 1/72 inch; a millimetre is 72/25.4 of one. */
 const PT = 72 / 25.4;
 
-/** Millimetres of margin. The printer's own unprintable edge is usually under
- *  1mm, and a label that runs closer than this to the edge looks like a mistake
- *  even when it prints. */
-const PAD_X = 2;
-const PAD_Y = 1.0;
+/** Millimetres from the paper's edge to the BORDER, and from the border to the
+ *  text. The printer's own unprintable edge is usually under 1mm.
+ *
+ *  WHY THERE ARE NOW TWO OF THEM.
+ *
+ *  A dispensing label printed beside a competitor's was the whole of the
+ *  complaint, and the difference was not the data - ours carries more of it -
+ *  it was that theirs sat in a ruled box with air around the words and ours
+ *  began at the edge of the paper and ran to the other edge. One reads as a
+ *  document and the other as a receipt somebody cut up.
+ *
+ *  So EDGE is paper to border and PAD is border to text. They are small
+ *  because a 58x42 sticker has no space to waste: together they take 2.2mm off
+ *  each side, which is about one character of the body type, and the label
+ *  shrinks to fit as it always did.
+ */
+/*  THE TWO AXES ARE NOT THE SAME PROBLEM, so they do not get the same number.
+ *
+ *  Side margin is nearly free: the label is 58mm wide and the longest line on
+ *  it is an address, so taking 2mm off each side costs a wrapped line on
+ *  perhaps one script in twenty. Top and bottom margin is expensive: the
+ *  sticker is 42mm tall, the content wants most of that, and every millimetre
+ *  spent on air is taken out of the type size by `fitScale`. Spending the same
+ *  on both would buy a tidy label nobody over forty can read.
+ *
+ *  Measured on the busiest real label in the fixtures: at 0.9mm all round the
+ *  type came out at 88% of full size, and at these numbers it is back to
+ *  100% with the box and the rules still there.
+ */
+const EDGE_X = 1.1;
+const EDGE_Y = 0.7;
+const PAD_X = 1.4;
+const PAD_Y = 0.65;
+
+/** The box, and the hairlines inside it. One dot at 203dpi is 0.125mm; this is
+ *  drawn a shade heavier so that it survives a head with a weak element and
+ *  still reads as a line rather than a smudge. */
+const RULE_MM = 0.18;
+
+/** Air above and below a section rule, in millimetres. Without it the rule
+ *  touches the descenders of the line above, which looks like an underline on
+ *  the wrong word. */
+const RULE_GAP = 0.32;
+
+/** How much of the label is decoration, where there is room for any.
+ *
+ *  DECORATION YIELDS TO DATA, ALWAYS AND IN THAT ORDER.
+ *
+ *  The box and the rules cost about 2.7mm of a 42mm sticker, and the busiest
+ *  real label in the fixtures fitted with 0.5mm to spare before they existed -
+ *  so adding them unconditionally pushed it 2.45mm off the bottom of the
+ *  paper, and what falls off the bottom is the pharmacy's own name and the
+ *  barcode. A prettier label that loses the audit trail is not a better label,
+ *  it is a worse one that photographs well.
+ *
+ *  So a label is laid out in the best dressing it can afford:
+ *
+ *    RULED  the box and the lines across it - a normal script
+ *    BOXED  the box alone - a busy one
+ *    BARE   neither, and the old tight margins back - a very busy one
+ *
+ *  It shrinks the type first, as it always did, and only drops a tier when
+ *  shrinking would take it near the legibility floor. Nothing is ever dropped
+ *  that a patient, a pharmacist or an inspector reads.
+ */
+export type Dressing = "ruled" | "boxed" | "bare";
+
+/** Edge and padding in millimetres for a dressing. BARE restores the margins
+ *  this label had before there was a box, because without a border to sit
+ *  inside, air at the edge is just paper nobody used. */
+function insets(d: Dressing) {
+  return d === "bare"
+    ? { ex: 0, ey: 0, px: 2, py: 1.0 }
+    : { ex: EDGE_X, ey: EDGE_Y, px: PAD_X, py: PAD_Y };
+}
+
+/** Below this, give up a tier of dressing rather than go on shrinking. Set
+ *  above FLOOR so there is somewhere to fall back to: at FLOOR itself the
+ *  label is already as small as it is allowed to be and the only thing left
+ *  to give is the decoration. */
+const DRESSED_FLOOR = 0.86;
 
 /** Leading, as a multiple of the point size. */
 const LEAD = 1.1;
@@ -180,12 +256,30 @@ const BAR_GAP_MM = 0.9;
  *  `scale` shrinks every size and every gap together. See `fitScale` below for
  *  why that exists: a label with warnings on it did not fit this sticker and
  *  never had. */
-function layout(l: Label, sticker: Sticker, scale = 1):
-    { blocks: Block[]; usedMm: number; bars: boolean } {
-  const inner = (sticker.wide - PAD_X * 2) * PT;
-  const blocks: Block[] = [];
+function layout(l: Label, sticker: Sticker, scale = 1, dress: Dressing = "ruled"):
+    { blocks: Block[]; usedMm: number; bars: boolean; rules: number[] } {
+  const { ex, ey, px, py } = insets(dress);
+  const inner = (sticker.wide - (ex + px) * 2) * PT;
+  const blocks: Block[] = []; 
   const s = (n: number) => n * scale;
+  const rules: number[] = [];
   let y = 0;
+
+  /** A hairline across the label, with air either side of it.
+   *
+   *  Where the sections are divided is a judgement about who reads what. The
+   *  first section is the patient's - the medicine, how to take it, what to
+   *  watch for - and it is the only part most people will ever read. The
+   *  second is the audit trail, which matters to a pharmacist, an inspector
+   *  and a funder. The third is whose pharmacy dispensed it. Three readers,
+   *  two lines.
+   */
+  const rule = () => {
+    if (dress !== "ruled") return;
+    y += s(RULE_GAP) * PT;
+    rules.push(y);
+    y += s(RULE_GAP) * PT;
+  };
 
   const put = (text: string, font: FontName, size: number, gap = 1.5,
                firstLimit = inner) => {
@@ -211,6 +305,9 @@ function layout(l: Label, sticker: Sticker, scale = 1):
   put(String(l.dosage_instructions ?? "").toUpperCase(), "mono", 5.9, 1.2);
   if (l.warnings) put(String(l.warnings).toUpperCase(), "bold", 5.6, 2);
 
+  // Between what the patient reads and what the record keeps.
+  rule();
+
   const batch = [
     l.batch_number ? `Batch. ${l.batch_number}` : "",
     l.expiry_date ? `Exp. ${new Date(l.expiry_date).toLocaleDateString("en-GB")}` : "",
@@ -235,6 +332,9 @@ function layout(l: Label, sticker: Sticker, scale = 1):
   ].filter(Boolean).join("  ");
   if (ref) put(ref, "plain", 5.6, 0.9);
 
+  // Between the record and whose pharmacy kept it.
+  rule();
+
   // Whose pharmacy dispensed it, and how to reach them.
   const who = l.branch_name || l.pharmacy_name;
   const where = l.branch_address || l.pharmacy_address;
@@ -253,7 +353,7 @@ function layout(l: Label, sticker: Sticker, scale = 1):
   const bars = !!(l.rx_number && code128Width(l.rx_number) > 0);
   if (bars) y += (BAR_GAP_MM + BAR_MM) * PT;
 
-  return { blocks, usedMm: y / PT + PAD_Y * 2, bars };
+  return { blocks, usedMm: y / PT + (ey + py) * 2, bars, rules };
 }
 
 /** The largest scale at which this label fits the paper it is going on.
@@ -283,15 +383,31 @@ function layout(l: Label, sticker: Sticker, scale = 1):
  */
 const FLOOR = 0.78;
 
-function fitScale(l: Label, sticker: Sticker): number {
-  if (layout(l, sticker, 1).usedMm <= sticker.tall) return 1;
+function fitScale(l: Label, sticker: Sticker, dress: Dressing = "ruled"): number {
+  if (layout(l, sticker, 1, dress).usedMm <= sticker.tall) return 1;
   let low = FLOOR, high = 1;
   for (let i = 0; i < 12; i++) {
     const mid = (low + high) / 2;
-    if (layout(l, sticker, mid).usedMm <= sticker.tall) low = mid;
+    if (layout(l, sticker, mid, dress).usedMm <= sticker.tall) low = mid;
     else high = mid;
   }
   return low;
+}
+
+/** The dressing this label can afford, and the scale that goes with it.
+ *
+ *  ONE DECISION, MADE ONCE. The text placement, the barcode, the box and the
+ *  rules are drawn by four different functions and every one of them has to
+ *  agree about which dressing it is - a border drawn for a label whose words
+ *  were placed for no border is a line through the middle of an address.
+ */
+export function labelPlan(l: Label, sticker: Sticker = DEFAULT_STICKER):
+    { scale: number; dress: Dressing } {
+  for (const dress of ["ruled", "boxed"] as Dressing[]) {
+    const scale = fitScale(l, sticker, dress);
+    if (scale >= DRESSED_FLOOR) return { scale, dress };
+  }
+  return { scale: fitScale(l, sticker, "bare"), dress: "bare" };
 }
 
 /** One line of the label, placed. Points, measured from the TOP left, which is
@@ -326,19 +442,21 @@ export function labelBarcode(l: Label, sticker: Sticker = DEFAULT_STICKER): Bars
   const modules = code128Width(text);
   if (!modules) return null;
 
-  const scale = fitScale(l, sticker);
-  const { usedMm } = layout(l, sticker, scale);
-  const inner = (sticker.wide - PAD_X * 2) * PT;
+  const { scale, dress } = labelPlan(l, sticker);
+  const { usedMm } = layout(l, sticker, scale, dress);
+  const { ex, ey, px, py } = insets(dress);
+  const inner = (sticker.wide - (ex + px) * 2) * PT;
   const unit = inner / modules;
   // Sitting on the bottom padding rather than directly under the text: on a
   // label that shrank, the spare millimetre belongs between the words and the
   // bars, where it keeps both readable.
   const top = Math.max(
-    (usedMm - PAD_Y - BAR_MM) * PT,
-    (sticker.tall - PAD_Y - BAR_MM) * PT);
+    (usedMm - ey - py - BAR_MM) * PT,
+    (sticker.tall - ey - py - BAR_MM) * PT);
   return {
     rects: code128Rects(text).map((r) => ({
-      x: PAD_X * PT + r.x * unit, y: top, w: r.width * unit, h: BAR_MM * PT,
+      x: (ex + px) * PT + r.x * unit, y: top, w: r.width * unit,
+      h: BAR_MM * PT,
     })),
     moduleMm: unit / PT,
     text,
@@ -347,15 +465,66 @@ export function labelBarcode(l: Label, sticker: Sticker = DEFAULT_STICKER): Bars
 
 export function labelPlacement(l: Label, sticker: Sticker = DEFAULT_STICKER): Placed[] {
   const W = sticker.wide * PT;
+  const { scale, dress } = labelPlan(l, sticker);
+  const { ex, ey, px, py } = insets(dress);
+  const left = (ex + px) * PT;
   const out: Placed[] = [];
-  for (const block of layout(l, sticker, fitScale(l, sticker)).blocks) {
+  for (const block of layout(l, sticker, scale, dress).blocks) {
     block.lines.forEach((text, i) => {
       const x = block.align === "right"
-        ? W - PAD_X * PT - widthOf(text, block.font, block.size)
-        : PAD_X * PT;
-      out.push({ text, x, y: PAD_Y * PT + block.at + (i + 1) * block.size * LEAD,
+        ? W - left - widthOf(text, block.font, block.size)
+        : left;
+      out.push({ text, x,
+                 y: (ey + py) * PT + block.at + (i + 1) * block.size * LEAD,
                  font: block.font, size: block.size });
     });
+  }
+  return out;
+}
+
+/** The box round the label and the lines across it, as filled rectangles.
+ *
+ *  Rectangles rather than strokes because all three renderers already draw
+ *  filled rectangles for the barcode, and a stroked path would need a fourth
+ *  way of saying the same thing in ZPL, in PDF and on a canvas. A hairline IS
+ *  a very thin filled rectangle, and this way the PDF, the sticker off the
+ *  roll and the preview are the same drawing - which is the rule the rest of
+ *  this file is built on.
+ *
+ *  Exported beside `labelPlacement` and `labelBarcode` for that reason: there
+ *  are three renderers and there must not be three layouts.
+ */
+export function labelFurniture(l: Label, sticker: Sticker = DEFAULT_STICKER): Bars["rects"] {
+  const { scale, dress } = labelPlan(l, sticker);
+  if (dress === "bare") return [];
+  const W = sticker.wide * PT;
+  const H = sticker.tall * PT;
+  const t = RULE_MM * PT;
+  const { ex, ey, px, py } = insets(dress);
+  const x0 = ex * PT;
+  const y0 = ey * PT;
+  const w = W - ex * 2 * PT;
+  const h = H - ey * 2 * PT;
+
+  // The border, as four bars. Drawn to the paper rather than to the content:
+  // a box that stopped where the words did would be a different shape on every
+  // script, and the thing being fixed is that the label has no consistent
+  // outline at all.
+  const out: Bars["rects"] = [
+    { x: x0, y: y0, w, h: t },
+    { x: x0, y: y0 + h - t, w, h: t },
+    { x: x0, y: y0, w: t, h },
+    { x: x0 + w - t, y: y0, w: t, h },
+  ];
+
+  // The section rules, inset from the border so they read as dividers inside a
+  // box rather than as the box being in three pieces.
+  const inset = px * PT;
+  const { rules } = layout(l, sticker, scale, dress);
+  for (const at of rules) {
+    const y = (ey + py) * PT + at;
+    if (y <= y0 + t || y >= y0 + h - t) continue;
+    out.push({ x: x0 + inset, y, w: w - inset * 2, h: t });
   }
   return out;
 }
@@ -375,9 +544,12 @@ export function labelPdf(l: Label, sticker: Sticker = DEFAULT_STICKER): Uint8Arr
 
   // The bars, as filled rectangles, in the same content stream. Flipped the
   // same way the text is.
+  // The border, the section rules and the bars are one list of filled
+  // rectangles, flipped the same way the text is.
   const bars = labelBarcode(l, sticker);
-  const drawn = bars
-    ? "0 g\n" + bars.rects
+  const rects = [...labelFurniture(l, sticker), ...(bars ? bars.rects : [])];
+  const drawn = rects.length
+    ? "0 g\n" + rects
         .map((r) => `${r.x.toFixed(2)} ${(H - r.y - r.h).toFixed(2)} `
                   + `${r.w.toFixed(3)} ${r.h.toFixed(2)} re f`)
         .join("\n")
@@ -424,7 +596,8 @@ export function labelHeightMm(l: Label, sticker: Sticker = DEFAULT_STICKER): num
   // At the scale it will actually be printed at, which is the only figure
   // worth reporting. Measuring the unshrunk layout answered a question nobody
   // was asking and said a label overflowed when it was about to fit.
-  return layout(l, sticker, fitScale(l, sticker)).usedMm;
+  const { scale, dress } = labelPlan(l, sticker);
+  return layout(l, sticker, scale, dress).usedMm;
 }
 
 /** How much the label had to give up to fit this sticker. 1 is untouched.
@@ -432,7 +605,7 @@ export function labelHeightMm(l: Label, sticker: Sticker = DEFAULT_STICKER): num
  *  Reported so the check scripts can say when a label is being squeezed hard,
  *  which is a sign the content is too long rather than the paper too small. */
 export function labelFitScale(l: Label, sticker: Sticker = DEFAULT_STICKER): number {
-  return fitScale(l, sticker);
+  return labelPlan(l, sticker).scale;
 }
 
 /** A script's barcode, as its own small label.

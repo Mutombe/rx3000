@@ -301,8 +301,22 @@ const LABEL_CSS = `
   @page { size: auto; margin: 0; }
   body { margin: 0; color: #111; font-family: Arial, Helvetica, sans-serif; }
 
+  /* THE BOX, AND WHAT IT COST.
+     *
+     * A dispensing label beside a competitor's: same information, ours with
+     * more of it, and theirs read as a document because it sat in a ruled box
+     * with air around the words. Ours began at the edge of the paper.
+     *
+     * This label clips rather than overflows - overflow hidden on a fixed
+     * height - and it had nothing to spare, so the border is paid for out of
+     * the padding rather than added to it: 1.3mm of padding and no border
+     * becomes 1.1mm of padding and 0.2mm of border, which is the same
+     * millimetre of paper doing a more useful job. Side padding comes down
+     * too, because a border already says where the label ends and 2mm of
+     * white inside a line is a wider gutter than the line needs. */
   .label {
-    width: 100%; height: 100vh; padding: 1.3mm 2mm; box-sizing: border-box;
+    width: 100%; height: 100vh; padding: 1.1mm 1.5mm; box-sizing: border-box;
+    border: 0.2mm solid #111; border-radius: 0.5mm;
     display: flex; flex-direction: column;
     font-size: 6pt; line-height: 1.16;
     page-break-after: always; overflow: hidden;
@@ -363,6 +377,18 @@ const LABEL_CSS = `
 
   /* The audit block. Five short lines, each one thing somebody has to be able
      to read off the box without opening the system. */
+  /* NO SECTION RULES HERE, AND THE THERMAL LABEL HAS THEM.
+     *
+     * Not an oversight. labelPdf lays its label out in the best dressing it
+     * can afford and drops the rules, then the box, when the content needs
+     * the millimetres - it measures, so it can. This renderer is CSS on a
+     * fixed height that clips what does not fit, so it cannot measure and
+     * cannot fall back: a rule added here is a rule taken out of the bottom
+     * of the barcode on a busy script, silently. Adding them cost 5px of
+     * overflow when tried, which is the foot of the label.
+     *
+     * So the browser label gets the box, which is free, and not the rules,
+     * which are not. */
   .audit {
     flex: 0 0 auto; margin-top: 0.5mm;
     font-size: 5.5pt; line-height: 1.16; color: #111;

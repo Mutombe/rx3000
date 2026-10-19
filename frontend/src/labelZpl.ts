@@ -37,7 +37,8 @@
  *  that comes off the roll is the sticker on the screen, to the dot, because it
  *  is the same drawing.
  */
-import { cssFontFor, labelBarcode, labelPlacement, type Sticker } from "./labelPdf";
+import { cssFontFor, labelBarcode, labelFurniture, labelPlacement,
+         type Sticker } from "./labelPdf";
 import type { Label } from "./types";
 
 /** A point is 1/72 inch; a dot is 1/dpi of one. */
@@ -85,6 +86,15 @@ export function rasterise(l: Label, sticker: Sticker, dpi: number): Raster {
     // which is what "alphabetic" means here.
     ctx.font = cssFontFor(line.font, line.size * perPt, "px");
     ctx.fillText(line.text, line.x * perPt, line.y * perPt);
+  }
+
+  // The border and the section rules, before the bars and the same way: at
+  // least one dot, so a hairline never falls between two dots and vanishes on
+  // a 203dpi head.
+  for (const r of labelFurniture(l, sticker)) {
+    ctx.fillRect(Math.floor(r.x * perPt), Math.floor(r.y * perPt),
+                 Math.max(1, Math.round(r.w * perPt)),
+                 Math.max(1, Math.round(r.h * perPt)));
   }
 
   const bars = labelBarcode(l, sticker);
