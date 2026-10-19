@@ -127,6 +127,42 @@ def one_route() -> list:
     return faults
 
 
+#: The same fault with a different name on it.
+#:
+#: `goesStraightToPrinter` reads `printerFor`, which can only return what this
+#: till has already worked out - a variable held in memory, empty until
+#: adoption has run and emptied again by `forgetPrinters` every time the
+#: Printers screen is opened. Deciding WHETHER TO PRINT on that answer is how
+#: "No printer is set for the dispensing label on this till" was reported from
+#: a counter with the printer named on the screen above it.
+#:
+#: Displaying it is fine and is why the function still exists: a line of help
+#: text that says "Print dialog" instead of a printer name is a cosmetic lie
+#: for a few hundred milliseconds. A job that is not sent is a label that never
+#: comes off the roll. So the ban is on the deciding form only - an `if`,
+#: or a `&&` guarding a call - and not on a ternary that produces a string.
+DECIDES_ON_MEMORY = re.compile(
+    r"if\s*\(\s*!?\s*(?:await\s+)?(?:roll\.)?goesStraightToPrinter\s*\("
+    r"|(?:roll\.)?goesStraightToPrinter\s*\([^)]*\)\s*&&"
+)
+
+
+def nothing_decides_on_memory() -> list:
+    """Nothing decides whether to print by reading what is already known."""
+    faults = []
+    for path in frontend_files():
+        if path.name == "shellPrinter.ts":
+            continue
+        text = path.read_text(encoding="utf-8")
+        for number, line in enumerate(text.splitlines(), start=1):
+            bare = line.strip()
+            if bare.startswith(("*", "//", "/*")):
+                continue
+            if DECIDES_ON_MEMORY.search(line):
+                faults.append((path, number, bare))
+    return faults
+
+
 def nothing_asks_the_setting() -> list:
     faults = []
     for path in frontend_files():
@@ -167,12 +203,13 @@ def every_command_is_registered() -> list:
 def main() -> int:
     bad_route = one_route()
     bad_setting = nothing_asks_the_setting()
+    bad_memory = nothing_decides_on_memory()
     unregistered = every_command_is_registered()
 
-    if not bad_route and not bad_setting and not unregistered:
-        print("A label takes one route, nothing asks a setting whether "
-              "printing works,\nand every command the shell defines can be "
-              "reached.")
+    if not bad_route and not bad_setting and not bad_memory and not unregistered:
+        print("A label takes one route, nothing asks a setting or a cached "
+              "reading\nwhether printing works, and every command the shell "
+              "defines can be reached.")
         return 0
 
     if bad_route:
@@ -194,6 +231,17 @@ def main() -> int:
         print("\n  A till where nobody has opened the settings screen still "
               "has a printer\n  plugged into it. Ask labelRun.labelRoute, "
               "which asks the machine.")
+
+    if bad_memory:
+        print("\nSomething is deciding whether to print on a cached reading.\n")
+        for path, number, line in bad_memory:
+            print(f"    {path.relative_to(ROOT).as_posix()}:{number}")
+            print(f"      {line[:120]}")
+        print("\n  `goesStraightToPrinter` answers from memory, which is empty "
+              "until this\n  till has asked Windows and is emptied again every "
+              "time the Printers\n  screen is opened. Await "
+              "`roll.willPrintDirectly(kind)`, which asks.\n  Displaying its "
+              "answer is fine; deciding on it is not.")
 
     if unregistered:
         print("\nThe shell defines a command the front end cannot reach.\n")

@@ -2407,7 +2407,7 @@ export default function Dispense() {
     if (!rows.length) return;
     rows[rows.length - 1] = { ...rows[rows.length - 1], feed: 3 };
 
-    if (roll.goesStraightToPrinter("price")) {
+    if (await roll.willPrintDirectly("price")) {
       for (let n = 0; n < copies; n += 1) {
         await roll.printLines(rows, 1, "price");
       }
@@ -2419,7 +2419,11 @@ export default function Dispense() {
   }
 
   async function printRoll(kind: "price" | "delivery", lines: Line[]) {
-    if (!roll.goesStraightToPrinter(kind)) {
+    // Asked of the machine rather than of what this till happens to have
+    // read already: on a fresh launch the synchronous answer is "no printer"
+    // on every till that has not opened the settings screen, and this warned
+    // and returned without printing.
+    if (!await roll.willPrintDirectly(kind)) {
       toast.warn("No printer is set for this on this till. This till > Printers.");
       return;
     }
@@ -2486,7 +2490,7 @@ export default function Dispense() {
     try {
       const file = await api.blob(`/api/prescriptions/${id}/claim-copy.pdf`);
       const bytes = new Uint8Array(await file.body.arrayBuffer());
-      if (roll.goesStraightToPrinter("claim")) {
+      if (await roll.willPrintDirectly("claim")) {
         await roll.printPage(bytes, "claim");
         toast.ok("Claim copy printed.");
       } else {
@@ -2521,7 +2525,7 @@ export default function Dispense() {
       const file = await api.blob(
         `/api/prescriptions/${id}/claim-form.pdf?paper=${paper}`);
       const bytes = new Uint8Array(await file.body.arrayBuffer());
-      if (roll.goesStraightToPrinter("claim")) {
+      if (await roll.willPrintDirectly("claim")) {
         await roll.printPage(bytes, "claim");
         toast.ok(paper === "blank"
           ? "Claim form printed on plain paper."

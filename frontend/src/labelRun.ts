@@ -239,7 +239,7 @@ export async function sendLabels(rxId: number, run: Run = {}): Promise<Sent> {
  */
 export async function sendReceipt(sale: Sale,
                                   shop: PharmacyIdentity): Promise<string> {
-  if (roll.goesStraightToPrinter("receipt")) {
+  if (await roll.willPrintDirectly("receipt")) {
     try {
       await roll.printReceiptDirect(sale, shop);
       return "";

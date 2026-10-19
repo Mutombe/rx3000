@@ -63,8 +63,25 @@ function keyFor(kind: DocKind): string {
 function noPrinter(kind: DocKind): Error {
   const said = DOC_KINDS.find((d) => d.kind === kind)?.name.toLowerCase()
     ?? "document";
+  // WHY, AND NOT ONLY WHAT.
+  //
+  // This sentence was reported from a counter as happening "even when the
+  // printer is set by default, even just after selecting it", and there was no
+  // way to tell from it which of three different states the till was in: a
+  // setting nobody filled in, a machine that had not been asked yet, or a
+  // machine that was asked and found nothing it would print a label on. They
+  // need three different actions and the message named none of them.
+  const chosen = readStored(CHOSEN);
+  const why = chosen
+    ? `${chosen} is set as the label roll but nothing is routed for this.`
+    : adopted
+      ? `${adopted} was worked out for labels but this kind does not follow it.`
+      : known.length
+        ? `${known.length} printer(s) were found and none of them is a label `
+          + `roll this till would print on by itself.`
+        : "This till has not been able to read a printer list from Windows.";
   return new Said(
-    `No printer is set for the ${said} on this till. `
+    `No printer is set for the ${said} on this till. ${why} `
     + `Choose one under This till, Printers.`);
 }
 
@@ -338,6 +355,24 @@ export function forgetPrinters() {
   working = null;
 }
 
+/** Forget, and have the answer back before anybody can act on its absence.
+ *
+ *  `forgetPrinters` empties what the till worked out in the same instant it is
+ *  called, and the settings screen calls it on the way in - so for as long as
+ *  the re-reading takes, that screen is the one place in the application most
+ *  likely to be asked to print and least able to say where. Pressing Test
+ *  label in that window got "no printer is set" with a printer named on the
+ *  screen above it.
+ *
+ *  Nothing here is new work: re-adoption was already being kicked off by the
+ *  screen. What changes is that the promise is returned, so the screen can
+ *  wait for it instead of racing it.
+ */
+export function readPrintersAgain(): Promise<string> {
+  forgetPrinters();
+  return adoptPrinter();
+}
+
 /** A printer that is not a printer: it writes a file or asks for a filename.
  *
  *  Named because adopting one is the worst outcome available here. "Microsoft
@@ -477,16 +512,57 @@ export function setSticker(wide: number, tall: number) {
  */
 export async function printPage(bytes: Uint8Array | ArrayBuffer,
                                 kind: DocKind = "claim"): Promise<void> {
-  const printer = printerFor(kind);
+  const printer = await routeFor(kind);
   if (!printer) throw noPrinter(kind);
   const data = Array.from(
     bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes));
   await invoke<number>("print_page", { printer, data });
 }
 
-/** True when this kind will go straight to a printer with no dialog. */
+/** True when this kind will go straight to a printer with no dialog.
+ *
+ *  SYNCHRONOUS, AND THEREFORE ONLY EVER A HINT. It can read what is already
+ *  known and nothing else, so on a till that has not yet asked Windows it
+ *  answers no. Fine for drawing a line of help text, wrong for deciding
+ *  whether to print: `willPrintDirectly` is the one to decide on.
+ */
 export function goesStraightToPrinter(kind: DocKind = "label"): boolean {
   return canPrintDirect() && Boolean(printerFor(kind));
+}
+
+/** Where this kind goes, having asked the machine if nobody has said.
+ *
+ *  THE SAME FAULT, THROUGH FIVE OTHER DOORS.
+ *
+ *  `labelsGoStraightToRoll` was removed from this module for reading the
+ *  setting rather than asking the machine, and `labelRouteReady` was written
+ *  to replace it. Only `labelRun` was moved onto it. Every function that
+ *  actually sends something to a printer went on resolving synchronously
+ *  through `printerFor`, which returns the worked-out roll from a variable
+ *  held in memory - empty until adoption has run, and emptied again by
+ *  `forgetPrinters` every single time the Printers screen is opened.
+ *
+ *  So: open This till, Printers, choose a roll, press Test label, and the test
+ *  could throw "no printer is set" while the screen behind it displayed the
+ *  printer it had just been given. Re-adoption was in flight. The same gap
+ *  swallowed the first label of a shift on any till that relied on the Windows
+ *  default rather than an explicit choice.
+ *
+ *  Adoption decides the LABEL ROLL only, which is why this re-reads
+ *  `printerFor` afterwards rather than returning what adoption found: a
+ *  receipt must never be sent to a roll that was guessed from a driver name.
+ *  See `printerFor`.
+ */
+export async function willPrintDirectly(kind: DocKind = "label"): Promise<boolean> {
+  if (!canPrintDirect()) return false;
+  return Boolean(await routeFor(kind));
+}
+
+export async function routeFor(kind: DocKind): Promise<string> {
+  const now = printerFor(kind);
+  if (now) return now;
+  await adoptPrinter();
+  return printerFor(kind);
 }
 
 /* `labelsGoStraightToRoll` was here, and it is gone rather than kept for
@@ -504,7 +580,7 @@ export function goesStraightToPrinter(kind: DocKind = "label"): boolean {
  */
 export async function printLines(lines: Line[], copies = 1,
                                  kind: DocKind = "label"): Promise<number> {
-  const printer = printerFor(kind);
+  const printer = await routeFor(kind);
   if (!printer) throw noPrinter(kind);
   const width = textWidth();
   const payload = Array.from(render(lines, width));
@@ -536,7 +612,7 @@ export function resolvedLabelMode(printer = printerFor("label")): "zpl" | "page"
 }
 
 export async function printLabelsDirect(labels: Label[], copies = 1): Promise<number> {
-  const printer = printerFor("label");
+  const printer = await routeFor("label");
   if (!printer) throw noPrinter("label");
   // Ask Windows what this printer is, if nothing has yet.
   //
@@ -667,13 +743,13 @@ function flatten(picture: { width: number; height: number; rows: Uint8Array[] })
  *  thing a text-mode ESC/POS stream cannot express.
  */
 export async function printBarcodeDirect(text: string, below = ""): Promise<void> {
-  if (!printerFor("barcode")) throw noPrinter("barcode");
+  if (!await routeFor("barcode")) throw noPrinter("barcode");
   await printPage(barcodePdf(text, below, sticker()), "barcode");
 }
 
 export async function printReceiptDirect(sale: Sale,
                                          shop: PharmacyIdentity): Promise<void> {
-  if (!printerFor("receipt")) throw noPrinter("receipt");
+  if (!await routeFor("receipt")) throw noPrinter("receipt");
   await printLines(
     receiptLines(sale, shop, textWidth(), await receiptLogo(shop)),
     1, "receipt");

@@ -94,8 +94,10 @@ export default function PrinterRoutes() {
     // Asked again from scratch rather than trusted from startup: this screen
     // is where somebody comes having just plugged a printer in, and every
     // answer held in memory is a reading of the hardware as it was.
-    roll.forgetPrinters();
-    roll.adoptPrinter().then(() => setWorked(roll.adoptedPrinter()))
+    // Forget and re-read as one call, so the window where this screen knows
+    // nothing is the length of the read and not of the render. Test label
+    // lands in that window more often than anything else in the application.
+    roll.readPrintersAgain().then(() => setWorked(roll.adoptedPrinter()))
       .catch(() => undefined);
     const current: Record<string, string> = {};
     for (const d of roll.DOC_KINDS) current[d.kind] = roll.explicitRoute(d.kind);
