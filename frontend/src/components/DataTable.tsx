@@ -175,7 +175,7 @@ function defaultValue<T>(row: T, key: string) {
 }
 
 export default function DataTable<T>({
-  columns, rows, rowKey, rowHref, onRowClick, empty = "Nothing to show",
+  columns, rows, rowKey, rowHref, rowClass, onRowClick, empty = "Nothing to show",
   toolbar, totals = false, initialSort, pageSize: initialPageSize = 25, dense, server,
   loading = false, select, exportName, editable,
 }: {
@@ -196,6 +196,16 @@ export default function DataTable<T>({
   rowKey: (row: T) => string | number;
   /** Row click navigates here. This is what makes every row a record. */
   rowHref?: (row: T) => string;
+  /** Extra classes for a row, for the optimistic states the stylesheet
+   *  already draws: `row-creating`, `row-saving`, `row-removing`.
+   *
+   *  `useOptimisticList` and its `rowClass` have emitted those since they were
+   *  written, and every screen using them renders its own `<tr>`. A list on
+   *  this table had no way to say a row was being written, so the one screen
+   *  that needed it was about to invent a second way of saying it - which is
+   *  the exact thing the note beside those rules in the stylesheet warns
+   *  about. One hook, one vocabulary. */
+  rowClass?: (row: T) => string;
   onRowClick?: (row: T) => void;
   empty?: ReactNode;
   /** Filter controls rendered above the table. */
@@ -338,7 +348,13 @@ export default function DataTable<T>({
 
   function open(row: T) {
     if (onRowClick) return onRowClick(row);
-    if (rowHref) navigate(rowHref(row));
+    // An empty href is a row that is not a link yet - a record being written
+    // and not yet given an id by the server. Navigating to "" would take the
+    // page to the root, which is a strange answer to clicking a row.
+    if (rowHref) {
+      const to = rowHref(row);
+      if (to) navigate(to);
+    }
   }
 
   // Held against the rows on screen, so a filter or a page turn drops the
@@ -500,7 +516,8 @@ export default function DataTable<T>({
               return (
               <tr
                 key={rowKey(row)}
-                className={clickable ? "row-click" : undefined}
+                className={[clickable ? "row-click" : "",
+                            rowClass?.(row) ?? ""].filter(Boolean).join(" ") || undefined}
                 onClick={clickable ? () => open(row) : undefined}
               >
                 {selecting && (

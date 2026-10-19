@@ -356,6 +356,24 @@ export default function Stock() {
   // The catalogue search hits the API (it can match NAPPI codes the client
   // never loaded); category and schedule narrow what came back.
   const q = filters.q;
+  /** Lines written to the server and not yet answered for.
+   *
+   *  OPTIMISTIC MEANS THE WORK IS VISIBLE, NOT THAT IT IS INVISIBLE.
+   *
+   *  The form already closed on the press, which is the right half of this:
+   *  nobody is held up. The wrong half was that the line then did not exist
+   *  anywhere on the screen until the server replied, so somebody who added a
+   *  product looked at a list without it on and reasonably added it again -
+   *  which is how a catalogue gets eight copies of one lotion.
+   *
+   *  So it sits at the top of the list from the moment the button is pressed,
+   *  marked as going, and is replaced by the real row when the server answers.
+   *  Negative ids because the server issues positive ones and these must never
+   *  be mistaken for a record: they are not links, they cannot be edited and
+   *  they are gone within a second either way.
+   */
+  const [saving, setSaving] = useState<Product[]>([]);
+
   const shownProducts = useMemo(() => applyFilters(products, { ...filters, q: "" }, {
     dims: {
       category: (p) => p.category,
@@ -756,14 +774,28 @@ export default function Stock() {
       body.quantity_on_hand = 0; body.reorder_level = 0;
       body.max_level = 0; body.reorder_quantity = 0;
     }
+    // Closed before the write, not after it. The list is what confirms it,
+    // and from here on the list says so while the write is still going.
+    const draft = { ...form };
+    const scanned = fromScan;
+    const was = editing;
+    setShowForm(false);
+    setFromScan(null);
+
+    // The row, from the moment the button is pressed. A new line only: an
+    // EDIT already has a row on the list, and a second copy of it at the top
+    // would read as a duplicate rather than as work in progress.
+    const ticket = was ? 0 : -Date.now();
+    if (!was) {
+      setSaving((rows) => [{ ...(body as any), id: ticket } as Product, ...rows]);
+    }
+    const done = () => setSaving((rows) => rows.filter((r) => r.id !== ticket));
+
     try {
-      // Closed before the write, not after it. A record being created
-      // or edited costs a click if it fails, and the list is what
-      // confirms it either way.
-      setShowForm(false);
-      if (editing) {
+      if (was) {
         delete body.quantity_on_hand;
-        await api.put(`/api/products/${editing.id}`, body);
+        await api.put(`/api/products/${was.id}`, body);
+        toast.ok(`${body.name} saved.`);
       } else {
         const made = await api.post<Product>("/api/products", body);
         // STRAIGHT ON TO THE QUANTITY, WHERE THIS STARTED WITH A PACK.
@@ -774,20 +806,37 @@ export default function Stock() {
         // batch and the expiry already read off the code. Leaving them on the
         // list instead means finding the row they just made and pressing
         // Adjust, and typing a batch number they are holding in their hand.
-        if (fromScan && made?.id) {
+        if (scanned && made?.id) {
           setAdjusting(made);
           setAdjType("receive");
           setAdjQty("");
-          setAdjBatch(fromScan.batch);
-          setAdjExpiry(fromScan.expiry);
+          setAdjBatch(scanned.batch);
+          setAdjExpiry(scanned.expiry);
           setAdjNotes(`First stock of ${made.name}, scanned in.`);
           toast.ok(`${made.name} is in the catalogue and answers to `
-                   + `${fromScan.code}.`);
+                   + `${scanned.code}.`);
+        } else {
+          // SAID EVERY TIME, not only for the one that came off a scan. A
+          // create that reports nothing leaves somebody watching a list to
+          // work out whether it happened, which is the question the toast
+          // exists to answer.
+          toast.ok(`${made.name} is in the catalogue.`);
         }
-        setFromScan(null);
       }
+      done();
       load();
-    } catch (err: any) { toast.error(errorText(err)); }
+    } catch (err: any) {
+      done();
+      toast.error(errorText(err, was
+        ? "That change was not saved. What was typed is still here."
+        : "That line was not added. What was typed is still here."));
+      // The form closed on the press, so a failure that lost the typing would
+      // be the worse trade. It comes back with the words in it.
+      setForm(draft);
+      setEditing(was);
+      setFromScan(scanned);
+      setShowForm(true);
+    }
   }
 
   async function applyAdjust(e: FormEvent) {
@@ -947,9 +996,15 @@ export default function Stock() {
         <DataTable
           loading={loading}
           columns={productCols}
-          rows={shownProducts}
+          rows={saving.length ? [...saving, ...shownProducts] : shownProducts}
           rowKey={(p) => p.id}
-          rowHref={(p) => `/products/${p.id}`}
+          /* Not a link until the server has given it an id. */
+          rowHref={(p) => (p.id > 0 ? `/products/${p.id}` : "")}
+          /* The state the stylesheet already draws: the row faded, its actions
+             disabled and a bar travelling across it. `useOptimisticList`
+             emits exactly these names and the rules have been waiting for a
+             table that could say them. */
+          rowClass={(p) => (p.id < 0 ? "row-creating" : "")}
           /* CORRECTED WHERE THEY ARE COMPARED.
              A price, a cost and a schedule are the three things somebody
              notices are wrong while looking down the list rather than while

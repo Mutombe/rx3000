@@ -41,6 +41,8 @@ import MixAtTheCounter, { MadeUp } from "../components/MixAtTheCounter";
 import { useDoing } from "../components/Doing";
 import { usePharmacy } from "../hooks/usePharmacy";
 import { ScanCamera, cameraSupported, useWedgeScanner } from "../components/Scanner";
+import { fetchProduct } from "../products";
+import { closeThenSave } from "../hooks/useOptimisticList";
 import AttachBarcode from "../components/AttachBarcode";
 import { CANCELLED, useStepUp } from "../components/StepUp";
 import { useConfirm } from "../components/Confirm";
@@ -1447,8 +1449,7 @@ export default function Dispense() {
 
   /** Swap a line for a covered alternative on the same molecule. */
   function substitute(idx: number, productId: number) {
-    api.get<Product>(`/api/products/${productId}`).then((p) => {
-      const detail = (p as any).product ?? p;
+    fetchProduct(productId).then((detail) => {
       setItems((current) => current.map((it, i) =>
         (i === idx ? { ...it, product: detail } : it)));
     }).catch((e) => toast.error(errorText(e)));
@@ -1994,27 +1995,30 @@ export default function Dispense() {
     // than cleared so a failure can hand the typing back instead of asking
     // for a name, a practice number and an AHFoZ number to be found again.
     const draft = newDoctor;
-    setNewDoctor(null);
-    try {
-      const saved = await api.post<Doctor>("/api/doctors", {
+    const saved = await closeThenSave(
+      () => setNewDoctor(null),
+      () => api.post<Doctor>("/api/doctors", {
         name: draft.name.trim(),
         practice_number: draft.practice_number.trim(),
         ahfoz_number: draft.ahfoz_number.trim(),
         phone: draft.phone.trim(),
+      }),
+      {
+        toast,
+        ok: (d) => `${d.name} is on file and on this script.`,
+        failed: "That prescriber was not saved and nothing was recorded. "
+          + "What was typed is still here.",
+        // Only the server issues the id this script has to carry, so the
+        // prescriber lands on it when the id does - a moment later. Nothing
+        // is guessed in the meantime: a script attributed to a prescriber who
+        // does not exist is worse than a script with none.
+        after: (d) => {
+          setDoctors((current) => [d, ...current]);
+          setDoctorId(d.id);
+          setDoctorQ("");
+        },
       });
-      setDoctors((current) => [saved, ...current]);
-      // Only the server issues the id this script has to carry, so the
-      // prescriber lands on it when the id does - a moment later. Nothing is
-      // guessed in the meantime: a script attributed to a prescriber who does
-      // not exist is the one outcome worth waiting to avoid.
-      setDoctorId(saved.id);
-      setDoctorQ("");
-      toast.ok(`${saved.name} is on file and on this script.`);
-    } catch (e) {
-      toast.error(errorText(e, "That prescriber was not saved. "
-        + "What was typed is still here."));
-      setNewDoctor(draft);
-    }
+    if (!saved) setNewDoctor(draft);
   }
 
   function takeMeThere() {
@@ -2805,9 +2809,8 @@ export default function Dispense() {
    */
   function addDueRepeat(r: DueRepeat) {
     if (items.some((i) => i.product.id === r.product_id)) return;
-    api.get<Product>(`/api/products/${r.product_id}`)
-      .then((full: any) => {
-        const product = full.product ?? full;
+    fetchProduct(r.product_id)
+      .then((product) => {
         setItems((rows) => [...rows, {
           product,
           quantity: r.quantity,

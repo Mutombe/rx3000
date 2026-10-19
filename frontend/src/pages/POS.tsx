@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { useScheduleCodes } from "../schedules";
 import { useToast } from "../components/Toast";
 import QuickProduct, { QuickDraft } from "../components/QuickProduct";
+import { fetchProduct } from "../products";
+import { closeThenSave } from "../hooks/useOptimisticList";
 import { useSession } from "../session";
 import { Hotkey } from "../hooks/useHotkeys";
 import { api, fmtDate, fmtDateTime, money, errorText, prefetchRoute, Refused } from "../api";
@@ -131,10 +133,14 @@ export default function POS() {
    *  fields on a quiet screen; at a till with a queue it is worth the few
    *  lines to reopen the dialog with the words still in it. */
   async function makeTheLine(code: string, values: QuickDraft) {
-    setAdding("");
-    setAddDraft(undefined);
-    try {
-      const made = await api.post<Product>("/api/products", {
+    // `closeThenSave` rather than a hand-written close-then-try, because this
+    // was hand-written twice in two days and the house version already knows
+    // the three things such a version keeps forgetting: the dialog goes
+    // before the request starts, the failure message stands on its own with
+    // no form left behind it, and nothing downstream runs on a failure.
+    const made = await closeThenSave(
+      () => { setAdding(""); setAddDraft(undefined); },
+      () => api.post<Product>("/api/products", {
         name: values.name,
         barcode: code,
         pack_size: values.pack,
@@ -150,16 +156,20 @@ export default function POS() {
         reorder_level: 0,
         max_level: 0,
         reorder_quantity: 0,
+      }),
+      {
+        toast,
+        ok: (p) => `${p.name} added and ${code} attached. Set its cost and `
+          + "reorder levels on the stock screen.",
+        failed: "That line could not be added and nothing was recorded. "
+          + "What was typed is still here.",
+        // Only on success, which is the point: a basket line needs the id the
+        // server issues, and a failed create has none to give.
+        after: (p) => addToCart(p),
       });
-      toast.ok(`${made.name} added and ${code} attached. Set its cost and `
-        + "reorder levels on the stock screen.");
-      addToCart(made);
-    } catch (err) {
-      toast.error(errorText(err, "That line could not be added. "
-        + "What was typed is still here."));
-      setAddDraft(values);
-      setAdding(code);
-    }
+    // The dialog comes back with the words in it rather than making somebody
+    // find the pack and type it again at a till with a queue.
+    if (!made) { setAddDraft(values); setAdding(code); }
   }
 
   /* The three states this page can be in. Kept as a list so the tab lives in
@@ -466,7 +476,7 @@ export default function POS() {
     if (!result.found || !result.product) {
       // Exactly one candidate is not a guess, it is the answer.
       if (result.suggestions.length === 1) {
-        api.get<Product>(`/api/products/${result.suggestions[0].id}`)
+        fetchProduct(result.suggestions[0].id)
           .then(addToCart)
           // A scan that vanishes is the complaint this feature exists to
           // answer, and this branch was the one place it could still vanish:
