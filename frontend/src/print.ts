@@ -214,7 +214,9 @@ export function printReceipt(
          ${branchName ? `${branchName}<br>` : ""}
          ${shopAddress(shop) ? `${esc(shopAddress(shop))}<br>` : ""}
          ${shop.phone ? `Tel ${shop.phone}<br>` : ""}
-         ${shop.regNo ? `Reg. ${shop.regNo}<br>` : ""}
+         ${/* No MCAZ registration number here. See the same place in
+              deviceAgent.ts: a till slip is not the document it is read
+              off, and the two renderers head the slip alike. */""}
          ${shop.vatNo ? `VAT No. ${shop.vatNo}<br>` : ""}
          ${shop.tin ? `TIN ${shop.tin}<br>` : ""}
        </div>

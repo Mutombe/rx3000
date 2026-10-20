@@ -32,8 +32,20 @@ log = logging.getLogger("rx3000.agent")
 HOST = os.getenv("AGENT_HOST", "127.0.0.1")
 PORT = int(os.getenv("AGENT_PORT", "9110"))
 # Only the RX3000 front end may call the agent.
+#
+# THE DESKTOP SHELL IS IN THIS LIST. A till in the dispensary is the packaged
+# app, not a browser tab, and the page inside it is served by the webview from
+# its own scheme: `http://tauri.localhost` on Windows and `tauri://localhost`
+# elsewhere. With only the dev ports allowed, every call from a real till came
+# back 403 "origin not allowed" and the screen reported what a refused request
+# looks like from the far side - no reader, no printer - on the one machine
+# the agent exists for.
+DEFAULT_ORIGINS = ",".join([
+    "http://localhost:5180", "http://127.0.0.1:5180",
+    "http://tauri.localhost", "https://tauri.localhost", "tauri://localhost",
+])
 ALLOWED_ORIGINS = [
-    o.strip() for o in os.getenv("AGENT_ORIGINS", "http://localhost:5180,http://127.0.0.1:5180").split(",")
+    o.strip() for o in os.getenv("AGENT_ORIGINS", DEFAULT_ORIGINS).split(",")
     if o.strip()
 ]
 

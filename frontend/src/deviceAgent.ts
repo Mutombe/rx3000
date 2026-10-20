@@ -284,7 +284,9 @@ export function receiptLines(sale: Sale, shop: PharmacyIdentity, width = 42,
   const where = shopAddress(shop);
   if (where) centred(where);
   if (shop.phone) centred(`Tel ${shop.phone}`);
-  if (shop.regNo) centred(`Reg. ${shop.regNo}`);
+  // NO MCAZ REGISTRATION NUMBER ON A TILL SLIP. It belongs on the documents a
+  // regulator or a funder reads - the dispensing label, the claim, the printed
+  // invoice - and the head of a receipt is paid for in millimetres of paper.
   if (shop.vatNo) centred(`VAT No. ${shop.vatNo}`);
   if (shop.tin) centred(`TIN ${shop.tin}`);
 
