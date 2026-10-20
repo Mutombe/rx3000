@@ -5816,7 +5816,11 @@ ${d.action}`}
                               correction. */}
                           {!quoting && items.length > 0 && (
                             <div className="fin-panel is-form fin-agreed">
-                              <h4>How they said they would pay</h4>
+                              {/* NO HEADING. The buttons are Cash, Card,
+                                  Mobile money - nobody reads those and wonders
+                                  what they are being asked. The row keeps its
+                                  name for a screen reader, which is where a
+                                  label is actually needed. */}
                               <div className="seg fin-agreed-seg" role="radiogroup"
                                    aria-label="How the patient said they would pay">
                                 {([["", "Not said"],
@@ -6054,36 +6058,19 @@ ${d.action}`}
                                   script, the toast says so after dispensing,
                                   and in a pane that has to be read at a counter
                                   it was most of the reason this scrolled. */}
+                              {/* ONE SHORT LINE. Each of these said the same
+                                  thing twice: the figure and its label are
+                                  already on the right of this pane, and the
+                                  sentence under them explained the arithmetic
+                                  behind a number nobody had disputed. */}
                               {!claiming ? (
-                                <p className="fin-note">
-                                  No claim on this one. The whole {money(dueNow)} is
-                                  the patient&rsquo;s, at the till.
-                                </p>
+                                <p className="fin-note">{money(dueNow)} at the till.</p>
                               ) : !estimated ? (
-                                /* NO FIGURE, BECAUSE THERE IS NOTHING BEHIND
-                                   ONE. The claim has not been sent, and what
-                                   this scheme leaves to the patient is not
-                                   recorded here, so the only true sentence is
-                                   the one that says when it will be known. The
-                                   bag still goes to the till either way. */
-                                <p className="fin-note">
-                                  What {schemeName} covers is settled when the
-                                  claim is answered, a moment after this is
-                                  dispensed. The till then asks for whatever is
-                                  left, and nothing before that is known.
-                                </p>
+                                <p className="fin-note">The claim decides what is left to pay.</p>
                               ) : dueNow > 0.005 ? (
-                                <p className="fin-note">
-                                  <b>{money(dueNow)}</b> on {schemeName}&rsquo;s
-                                  recorded terms. The till asks for what the
-                                  claim actually leaves.
-                                </p>
+                                <p className="fin-note"><b>{money(dueNow)}</b> at the till.</p>
                               ) : (
-                                <p className="fin-note">
-                                  Covered in full on {schemeName}&rsquo;s recorded
-                                  terms. The claim&rsquo;s answer is what the till
-                                  goes by.
-                                </p>
+                                <p className="fin-note">Covered in full.</p>
                               )}
                             </div>
                           )}
@@ -6381,33 +6368,15 @@ ${d.action}`}
                                 the patient pays in full and is refunded when it pays.
                               </p>
                             )}
-                            {estimated && (
-                              <p className="fin-note">
-                                {/* NOT THE SCHEME'S TERMS, and it said it was.
-                                    `claims_engine._apply_rule` works this out
-                                    from two house constants - medicine at
-                                    full cover, everything else at four fifths
-                                    - and knows nothing about this scheme or
-                                    about what a funder will actually allow.
-                                    That was a fair description while this
-                                    software was the only adjudication there
-                                    was. It is not one now that a claim goes to
-                                    a real switch and comes back with a real
-                                    answer, and a figure introduced as the
-                                    scheme's own terms is one a dispenser will
-                                    quote to a patient. */}
-                                On {split.scheme || "the scheme"}&rsquo;s terms as
-                                recorded here. What the claim comes back with
-                                is what the patient is asked for.
-                              </p>
-                            )}
-                            {schemeCarries && !estimated && split?.why && (
-                              <p className="fin-note">
-                                {split.why} The whole of it is shown above
-                                because that is what the till asks for if the
-                                claim is refused.
-                              </p>
-                            )}
+                            {/* THE FIGURE AND ITS LABEL ARE THE SENTENCE. What
+                                stood here explained where the figure came from
+                                and when it would be known - true, and three
+                                paragraphs of it, in a pane somebody reads with
+                                a patient waiting. "Until the claim answers"
+                                above the amount says the same thing in three
+                                words. A refusal still gets its own line
+                                below, because that one carries something the
+                                dispenser cannot work out for themselves. */}
                             {split && !split.covered && split.why && (
                               <p className="fin-note is-warn">
                                 <Warning size={13} weight="fill" /><span>{split.why}</span>

@@ -205,8 +205,7 @@ blank = claims_engine.estimate(db, patient, lines)
 check("a scheme with NO recorded terms says so instead of guessing",
       blank.get("basis") == "unknown", str(blank))
 check("and says it in words a dispenser can repeat to the patient",
-      "not recorded here" in (blank.get("why") or "")
-      and "claim is answered" in (blank.get("why") or ""),
+      "claim decides" in (blank.get("why") or "").lower(),
       f"why is {blank.get('why')!r}")
 check("with the whole bill as the patient's, which is what the till asks for "
       "if the claim is refused outright",

@@ -12,6 +12,16 @@
  *  So every claim went out on the bypass, including to the schemes that do not
  *  accept one, and the dispensary never mentioned fingerprints.
  *
+ *  IT LISTENS AS SOON AS IT OPENS
+ *
+ *  A reader with Auto-On is already watching its own glass, so a button that
+ *  says "take the print" is the software asking permission to do the thing
+ *  everybody in the room is waiting for. The dialog opens, the pad starts
+ *  pulsing, and the patient puts a finger down: the capture is already running
+ *  and returns the moment the sensor has an image. Nothing to press. A scan
+ *  that finds no finger simply starts listening again, because a patient who
+ *  was still rolling up a sleeve has not done anything wrong.
+ *
  *  WHAT IT DELIBERATELY DOES NOT DO
  *
  *  It does not store anything. A template is biometric personal data under the
@@ -26,8 +36,8 @@
  *  bypass. The dialog says which of the two is about to happen, in words, and
  *  lets the person carry on.
  */
-import { useEffect, useRef, useState } from "react";
-import { CheckCircle, Fingerprint, Warning, X } from "@phosphor-icons/react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Fingerprint, Warning, X } from "@phosphor-icons/react";
 import { captureFingerprint, probe, type AgentStatus, type Fingerprint as Print }
   from "../deviceAgent";
 import { errorText } from "../api";
@@ -39,6 +49,13 @@ const FINGERS: [string, string][] = [
   ["right_thumb", "Right thumb"],
   ["left_thumb", "Left thumb"],
 ];
+
+/** How many times it re-arms itself before it stops and waits to be asked.
+ *
+ *  Each round is a reader timeout, so this is about a minute and a half of
+ *  listening. Left unbounded, a dialog forgotten behind another window would
+ *  hold the sensor open all afternoon. */
+const ROUNDS = 3;
 
 export default function FingerprintCheck({
   scheme, member, onTaken, onSkip, onClose,
@@ -59,7 +76,9 @@ export default function FingerprintCheck({
   const [waiting, setWaiting] = useState(false);
   const [said, setSaid] = useState("");
   const [poor, setPoor] = useState(false);
+  const [pickFinger, setPickFinger] = useState(false);
   const alive = useRef(true);
+  const rounds = useRef(0);
 
   useEffect(() => {
     alive.current = true;
@@ -75,12 +94,13 @@ export default function FingerprintCheck({
   const reader = agent === undefined ? undefined : (agent?.biometric ?? null);
   const ready = !!reader?.ready;
 
-  async function take() {
+  const listen = useCallback(async function listen(which: string) {
+    if (!alive.current) return;
     setWaiting(true);
     setSaid("");
     setPoor(false);
     try {
-      const print = await captureFingerprint(finger);
+      const print = await captureFingerprint(which);
       if (!alive.current) return;
       if (print.captured && print.template) {
         onTaken(print);
@@ -88,105 +108,118 @@ export default function FingerprintCheck({
       }
       // The reader answered and there is no print: nobody presented a finger,
       // or the image is too poor to send. Both are the person's to fix, and
-      // the agent's own sentence says which.
+      // the agent's own sentence says which. Either way the sensor goes back
+      // to watching, which is what the person expects it to be doing.
       setPoor(!!print.retake);
-      setSaid(print.message
-        || "The reader did not take a print. Try again.");
+      setSaid(print.message || "No print that time.");
+      if (++rounds.current < ROUNDS) return void listen(which);
     } catch (err: any) {
-      if (alive.current) {
-        setSaid(errorText(err, "The reader could not be reached."));
-      }
+      // Not the reader answering - the agent itself could not be reached, and
+      // trying again in a loop would only ask a dead service four times.
+      if (alive.current) setSaid(errorText(err, "The reader could not be reached."));
     } finally {
       if (alive.current) setWaiting(false);
     }
+  }, [onTaken]);
+
+  /** Start listening the moment there is something to listen with. */
+  useEffect(() => {
+    if (ready && !waiting && !said && rounds.current === 0) void listen(finger);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
+
+  function again(which = finger) {
+    rounds.current = 0;
+    setFinger(which);
+    setPickFinger(false);
+    void listen(which);
   }
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true"
          aria-label="The member's fingerprint"
          onClick={(e) => { if (e.target === e.currentTarget && !waiting) onClose(); }}>
-      <div className="modal fp-modal" style={{ maxWidth: 420 }}>
+      <div className="modal fp-modal" style={{ maxWidth: 400 }}>
         <div className="fp-head">
-          <h2>The member&rsquo;s fingerprint</h2>
+          <h2>Fingerprint</h2>
           <button type="button" className="btn ghost sm" aria-label="Close"
-                  disabled={waiting} onClick={onClose}>
+                  onClick={onClose}>
             <X size={14} />
           </button>
         </div>
         <p className="muted">
-          {scheme} verifies members by fingerprint.
-          {member ? ` Against ${member}.` : ""} The print proves this claim was
-          for this person and is not kept anywhere afterwards.
+          {scheme} verifies by print{member ? ` · ${member}` : ""}
         </p>
 
         {/* THE PING ITSELF. One target, the size of a thumb, that says what
-            the reader is doing: waiting for a finger, or not there at all.
+            the reader is doing: watching for a finger, or not there at all.
             A spinner in a corner would be the software reporting on itself
             while the patient waits for an instruction. */}
         <div className={`fp-pad${waiting ? " is-waiting" : ""}`}
              aria-live="polite">
-          <Fingerprint size={54} weight={waiting ? "duotone" : "light"} />
+          <Fingerprint size={56} weight={waiting ? "duotone" : "light"} />
           <b>
-            {waiting ? "Place the finger on the reader and hold it still"
+            {waiting ? "Place a finger on the reader"
               : reader === undefined ? "Looking for the reader"
-                : ready ? "Ready when you are"
-                  : "No fingerprint reader on this till"}
+                : ready ? "Ready"
+                  : "No reader on this till"}
           </b>
           {reader && !ready && reader.message && (
             <span className="muted small">{reader.message}</span>
           )}
           {reader === null && (
             <span className="muted small">
-              The device agent is not running on this machine, so nothing here
-              can reach a sensor.
+              The device agent is not running on this machine.
             </span>
           )}
         </div>
 
-        {said && (
+        {said && !waiting && (
           <p className={`fin-note ${poor ? "is-warn" : "is-bad"}`}>
             <Warning size={13} weight="fill" /><span>{said}</span>
           </p>
         )}
 
-        <div className="field">
-          <label htmlFor="fp-finger">Which finger</label>
-          {/* A segmented control rather than a list: there are four, the
-              funder's forms ask in these words, and a dropdown to choose a
-              finger is a menu in front of somebody holding a hand out. */}
-          <div className="seg fp-fingers" role="radiogroup"
-               aria-label="Which finger" id="fp-finger">
-            {FINGERS.map(([key, label]) => (
-              <button key={key} type="button" role="radio"
-                      aria-checked={finger === key}
-                      className={finger === key ? "on" : ""}
-                      disabled={waiting}
-                      onClick={() => setFinger(key)}>
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-
         <div className="modal-actions fp-actions">
           {onSkip && (
             /* WHAT HAPPENS IF NOBODY TAKES ONE, said on the button rather
                than discovered from a rejection three weeks later. */
-            <button type="button" className="secondary" disabled={waiting}
-                    onClick={onSkip}
+            <button type="button" className="secondary" onClick={onSkip}
                     title={"The claim goes on the funder's own documented "
                            + "bypass, which they may check."}>
               Carry on without a print
             </button>
           )}
-          <button type="button" disabled={waiting || reader === undefined
-                                          || (reader !== null && !ready)}
-                  onClick={() => void take()}>
-            {waiting ? <>Waiting for the finger…</>
-              : said ? <>Try again</>
-                : <><CheckCircle size={14} weight="bold" /> Take the print</>}
-          </button>
+          {/* No "take the print" button: it is already listening. This appears
+              only once it has stopped - a reader that timed out, or an agent
+              that could not be reached. */}
+          {ready && !waiting && (
+            <button type="button" onClick={() => again()}>Scan again</button>
+          )}
         </div>
+
+        {/* The finger is right index unless somebody says otherwise, which is
+            rare enough to be a line of text rather than four buttons sitting
+            in front of every patient who has nothing wrong with that hand. */}
+        {ready && (
+          pickFinger ? (
+            <div className="seg fp-fingers" role="radiogroup" aria-label="Which finger">
+              {FINGERS.map(([key, label]) => (
+                <button key={key} type="button" role="radio"
+                        aria-checked={finger === key}
+                        className={finger === key ? "on" : ""}
+                        onClick={() => again(key)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <button type="button" className="fp-other"
+                    onClick={() => setPickFinger(true)}>
+              {FINGERS.find(([k]) => k === finger)?.[1]} · use another finger
+            </button>
+          )
+        )}
       </div>
     </div>
   );

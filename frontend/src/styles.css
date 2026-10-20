@@ -17125,16 +17125,47 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
   border-style: solid; border-color: var(--line);
   background: var(--accent-soft);
 }
-.fp-pad.is-waiting > svg { color: var(--accent); animation: fp-ping 1.4s ease-in-out infinite; }
+.fp-pad.is-waiting > svg {
+  color: var(--accent); animation: fp-ping 1.4s ease-in-out infinite;
+  position: relative; z-index: 1;
+}
 @keyframes fp-ping {
   0%, 100% { opacity: 0.45; transform: scale(0.96); }
   50%      { opacity: 1;    transform: scale(1.04); }
 }
+/* A ring leaving the pad, once per pulse. The dialog takes the print by
+   itself now, so this is the only thing telling the room that the sensor is
+   live and watching — it has to read as equipment that is on, from across a
+   counter, without a word. */
+.fp-pad { position: relative; overflow: hidden; }
+.fp-pad.is-waiting::before {
+  content: ""; position: absolute; left: 50%; top: 52px;
+  width: 92px; height: 92px; margin: -46px 0 0 -46px;
+  border: 1px solid var(--accent); border-radius: 50%;
+  animation: fp-ring 2.1s ease-out infinite;
+  pointer-events: none;
+}
+@keyframes fp-ring {
+  0%   { opacity: 0.55; transform: scale(0.55); }
+  70%  { opacity: 0;    transform: scale(1.5); }
+  100% { opacity: 0;    transform: scale(1.5); }
+}
 @media (prefers-reduced-motion: reduce) {
   .fp-pad.is-waiting > svg { animation: none; opacity: 1; }
+  .fp-pad.is-waiting::before { animation: none; opacity: 0.3; transform: scale(1); }
 }
 .fp-fingers button { flex: 1 1 0; }
 .fp-actions { gap: var(--s2); }
+/* The finger in use, and the way to change it: a line of text, because every
+   patient but one in a hundred has nothing wrong with the hand they were
+   going to use. */
+.fp-other {
+  display: block; width: 100%; margin-top: var(--s2);
+  background: none; border: 0; padding: 0;
+  font-size: var(--t-xs); color: var(--ink-soft); text-align: center;
+  cursor: pointer;
+}
+.fp-other:hover { color: var(--ink); text-decoration: underline; }
 
 /* The verification line inside the claim panel: what was taken, or what the
    claim will travel on instead. */

@@ -292,9 +292,11 @@ def estimate(db, patient, lines: list[tuple]) -> dict:
             "scheme_pays": 0.0, "patient_pays": total,
             "covered": True, "basis": "unknown",
             "scheme": scheme.name if scheme else "",
-            "why": (f"What {name} leaves to the patient is not recorded here, "
-                    f"so it is known when the claim is answered and not "
-                    f"before."),
+            # SHORT, because a dispenser reads this with a patient at the
+            # counter. What it used to say - which terms are recorded, when
+            # the figure becomes known, what the till does meanwhile - was
+            # three true sentences explaining a number nobody had disputed.
+            "why": f"The claim decides what the patient pays.",
         }
 
     approved = round(min(claimable_total - share, claimable_total, total), 2)
