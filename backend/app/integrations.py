@@ -210,7 +210,7 @@ register(Integration(
 
 register(Integration(
     key="biometric.health263", name="Health 263 fingerprint reader", category="device",
-    state="unproven", module="device-agent/biometric.py:SecuGenReader",
+    state="unproven", module="desktop/src-tauri/src/reader.rs + frontend/src/reader.ts",
     blocked_on=("One capture on the reader itself, which no document can stand in for",),
     unblocks="Member verification at the counter for funders that require it.",
     notes="The hardware arrived and answered the question: it is a SecuGen "
@@ -223,8 +223,15 @@ register(Integration(
           "simulator - the dialog captures, the gateway validates the quality, "
           "and the print rides inside claim.biometric - and never yet against "
           "the reader, which is the whole of what `unproven` means here. "
-          "A till is fitted with device-agent/setup-till.ps1, and This Till "
-          "then reports whether the reader answers and will take a test print.",
+          "The desktop app makes that call itself, through reader.rs: the "
+          "first attempt went through the Python device agent, which an "
+          "installer does not put on a till, so a pharmacy with the reader "
+          "plugged in and SecuGen's own demo page scanning fingers was told "
+          "by RX5000 that there was no reader. The agent's driver remains for "
+          "a browser tab in development. A till therefore needs SecuGen's "
+          "driver and their SgiBioSrv and nothing of ours; This Till reports "
+          "whether the reader answers, holds the per-machine licence key, and "
+          "will take a test print.",
 ))
 
 register(Integration(

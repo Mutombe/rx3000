@@ -219,6 +219,9 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/biometric/capture":
                 result = biometric.capture(body.get("finger", "right_index"),
                                            float(body.get("timeout") or 20))
+                # The SecuGen driver now refuses this itself, so that every
+                # caller of it agrees and not only this one. Kept for the
+                # drivers that do not - the simulator's "wet" finger among them.
                 if result.get("captured") and result.get("quality", 100) < MIN_QUALITY:
                     result["captured"] = False
                     result["retake"] = True

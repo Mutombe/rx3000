@@ -27,13 +27,20 @@ powershell -ExecutionPolicy Bypass -File setup-till.ps1 -Check     # report only
 powershell -ExecutionPolicy Bypass -File setup-till.ps1 -License <key>
 ```
 
-It checks the three things that have to be true for a print to be possible —
-the reader's Windows driver, SecuGen's `SgiBioSrv` service, and this agent
-started with `BIOMETRIC_DRIVER=secugen` — says which of them is missing and
-what to download for it, writes the `.env` below, registers the agent to start
-at logon, and finishes by asking the agent what it can actually see. Run it as
+It checks the things that have to be true for a print to be possible — the
+reader's Windows driver, SecuGen's `SgiBioSrv` service, and this agent started
+with `BIOMETRIC_DRIVER=secugen` — says which of them is missing and what to
+download for it, writes the `.env` below, registers the agent to start at
+logon, and finishes by asking the agent what it can actually see. Run it as
 often as you like: every step checks before it acts, and `-Check` changes
 nothing.
+
+**The installed app does not need this agent for a fingerprint.** It reads
+SecuGen's service itself, over the same contract, so a till that only wants a
+print needs the first two and nothing of ours; the licence key is typed into
+This Till instead of into the `.env`. Run this script for a till with a receipt
+printer, a label printer or a cash drawer on it, and to let a browser tab take
+a print in development.
 
 ## Configure
 
@@ -207,6 +214,14 @@ Two installs on the till:
    is the service this driver calls at `https://localhost:8000/SGIFPCapture`.
    It runs unlicensed for sixty days; after that it needs a key in
    `BIOMETRIC_LICENSE`.
+
+**The desktop app makes the same call without this agent.** `reader.rs` in the
+shell posts to `SGIFPCapture` through WinHTTP, which is how a real till reads
+the sensor: the first implementation was this driver alone, and the installer
+does not ship a Python runtime, so a pharmacy with the reader plugged in and
+SecuGen's own demo page scanning fingers was told by RX5000 that there was no
+reader. The two paths are held to one error table and one quality floor by
+`qa/the-till-and-the-agent-read-one-reader.py`.
 
 `GET /status` then reports the reader's own model and serial, and
 `POST /biometric/capture` returns their template as-is. Which template format

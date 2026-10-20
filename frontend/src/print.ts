@@ -193,8 +193,11 @@ export function printReceipt(
   const loyalty =
     sale.loyalty_points_earned || sale.loyalty_points_redeemed
       ? `<hr><table>
+           ${/* "$1.50 off" rather than "-$1.50": a leading dash on a receipt
+                 is the one character this product never prints for a value,
+                 and a customer reads the word faster than the sign. */ ""}
            ${row("Points redeemed", sale.loyalty_points_redeemed
-                 ? "-" + money(sale.loyalty_points_redeemed) : "")}
+                 ? `${money(sale.loyalty_points_redeemed)} off` : "")}
            ${row("Points earned", sale.loyalty_points_earned
                  ? sale.loyalty_points_earned + " pts" : "")}
          </table>`

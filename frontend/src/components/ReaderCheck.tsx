@@ -12,9 +12,10 @@
  *
  *  WHAT A TEST SCAN PROVES, AND WHAT IT DELIBERATELY DOES NOT KEEP
  *
- *  It proves the chain: this browser can reach the device agent, the agent has
- *  a driver, the driver can talk to the reader, and the image that came back
- *  was good enough to send to a funder. It reports the quality and the format,
+ *  It proves the chain: this machine can reach SecuGen's service - itself in
+ *  the installed app, through the device agent in a browser tab - the service
+ *  has the reader, and the image that came back was good enough to send to a
+ *  funder. It reports the quality and the format,
  *  which are the two things NH263 answers on, and nothing else: the template
  *  is read into a variable, measured, and dropped on the next render. There is
  *  no column for one anywhere in this product and there is not going to be -
@@ -23,37 +24,39 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowsClockwise, Fingerprint } from "@phosphor-icons/react";
 
-import { captureFingerprint, probe, type AgentStatus } from "../deviceAgent";
+import { readerLicence, readerStatus, setReaderLicence, takePrint, via,
+         type ReaderState } from "../reader";
 import { errorText } from "../api";
 import { useToast } from "./Toast";
 
-/** What a till needs installed for a print to be possible, in the order it is
- *  installed. Said in words rather than left to a support call, because the
- *  three parts fail in three different ways and look identical from here. */
+/** What a till needs installed for a print to be possible.
+ *
+ *  TWO THINGS, NOT THREE. It said three, and the third was ours: the device
+ *  agent, a separate Python program that an installer does not put on a till.
+ *  The desktop app talks to SecuGen's service itself now, so a pharmacy
+ *  installs what SecuGen supply and nothing else. */
 const WHAT_IT_TAKES = [
   ["The reader's own Windows driver", "plug it in and let Windows Update find it, "
     + "or take it from secugen.com/download"],
-  ["SecuGen's WebAPI service (SgiBioSrv)", "from webapi.secugen.com; it answers on "
-    + "this machine only, at localhost:8000"],
-  ["The RX5000 device agent, started with BIOMETRIC_DRIVER=secugen",
-    "setup-till.ps1 in the device-agent folder does all three and starts the "
-    + "agent with Windows"],
+  ["SecuGen's WebAPI service (SgiBioSrv)", "from webapi.secugen.com; it answers "
+    + "on this machine only, at localhost:8000"],
 ] as const;
 
 export default function ReaderCheck() {
-  const [agent, setAgent] = useState<AgentStatus | null | undefined>(undefined);
+  const [found, setFound] = useState<ReaderState | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");
   const [tone, setTone] = useState<"ok" | "bad" | "">("");
+  const [licence, setLicence] = useState(readerLicence());
   const toast = useToast();
 
   const look = useCallback(() => {
-    setAgent(undefined);
-    probe().then(setAgent).catch(() => setAgent(null));
+    setFound(undefined);
+    readerStatus().then(setFound).catch(() => setFound(null));
   }, []);
   useEffect(look, [look]);
 
-  const reader = agent === undefined ? undefined : (agent?.biometric ?? null);
+  const reader = found;
   const ready = !!reader?.ready;
 
   async function test() {
@@ -61,7 +64,7 @@ export default function ReaderCheck() {
     setSaid("");
     setTone("");
     try {
-      const print = await captureFingerprint("right_index");
+      const print = await takePrint("right_index");
       if (print.captured && print.template) {
         // The length is the only thing said about the template itself, and it
         // is said to prove one came back rather than to describe it.
@@ -83,8 +86,8 @@ export default function ReaderCheck() {
     } finally {
       setBusy(false);
       // The status may have changed meaning: a reader that was unplugged
-      // answers the probe differently from one that merely timed out.
-      probe().then(setAgent).catch(() => setAgent(null));
+      // answers differently from one that merely timed out.
+      readerStatus().then(setFound).catch(() => setFound(null));
     }
   }
 
@@ -104,15 +107,23 @@ export default function ReaderCheck() {
         : ready ? "muted" : "alert error"}>
         {reader === undefined ? "Looking for the reader on this till…"
           : reader === null
-            ? "The device agent is not running on this machine, so this till "
-              + "cannot take a print. Claims to schemes that verify by "
-              + "fingerprint will travel on the funder's own bypass."
+            ? "Nothing on this machine can reach a reader. In the installed "
+              + "app the reader is read directly; in a browser tab it needs "
+              + "the device agent running beside it."
             : ready
               ? `Ready · ${reader.driver}`
                 + (reader.device_id ? ` · ${reader.device_id}` : "")
               : reader.message
                 || `${reader.driver} is configured and the reader did not answer.`}
       </p>
+
+      {reader && (
+        <p className="muted small">
+          {reader.via === "shell"
+            ? "Read directly from SecuGen's service on this machine."
+            : "Read through the device agent beside this browser."}
+        </p>
+      )}
 
       {ready && (
         <p className="muted small">
@@ -153,10 +164,43 @@ export default function ReaderCheck() {
         </dl>
       )}
 
+      {/* SIXTY DAYS. SecuGen's service captures without a licence key and then
+          refuses every scan, so a till that has worked since installation
+          stops on a day nobody changed anything. The key is per machine, so it
+          belongs here beside the printer routes and not in the pharmacy's
+          data. */}
+      {via() === "shell" && (
+        <div className="fpr-lic">
+          <label htmlFor="fpr-lic">SecuGen licence for this machine</label>
+          <input id="fpr-lic" type="password" value={licence} autoComplete="off"
+                 placeholder="Blank until SecuGen issue one"
+                 onChange={(e) => setLicence(e.target.value)} />
+          <button type="button" className="btn secondary"
+                  disabled={licence === readerLicence()}
+                  onClick={() => {
+                    setReaderLicence(licence);
+                    setLicence(readerLicence());
+                    toast.ok(readerLicence()
+                      ? "Saved on this till."
+                      : "Removed from this till.");
+                    look();
+                  }}>
+            Save
+          </button>
+          <p className="muted small">
+            {reader?.licensed
+              ? "A key is saved on this till and goes with every scan."
+              : "No key on this till. SecuGen's service captures for sixty days "
+                + "from the day it was installed and then refuses every scan, "
+                + "which looks exactly like a broken reader."}
+          </p>
+        </div>
+      )}
+
       {/* A reader that is present and not configured is a different fault from
           one that is missing, and the agent knows which: it names the driver
           it was started with, and "none" is the one nobody chose. */}
-      {reader && !ready
+      {reader && !ready && reader.via === "agent"
         && (reader.driver === "none" || reader.configured === false) && (
         <p className="muted small">
           The agent is running with no reader driver chosen. Start it with

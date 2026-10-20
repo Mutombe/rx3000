@@ -150,11 +150,18 @@ print("\nA poor print is sent back to the counter, not on to the funder\n")
 
 ANSWER.clear(); ANSWER.update(GOOD, ImageQuality=41)
 poor = reader().capture()
-check("a scan under the quality floor still comes back", poor.get("captured") is True)
-check("but it says so in words the cashier can act on",
+check("a scan under the quality floor is not a capture",
+      poor.get("captured") is False and poor.get("retake") is True)
+check("it says so in words the cashier can act on",
       "wipe the sensor" in poor.get("message", "").lower(), poor.get("message", ""))
-check("and the gateway is the one that refuses it, not this driver",
+check("the number it scored comes back, because that is what a funder quotes",
       poor.get("quality") == 41 and biometric.MIN_QUALITY > 41)
+# The dangerous shape is a poor scan that still carries a template: something
+# sends it, the funder refuses the claim, and the counter hears weeks later.
+# The gateway still refuses one on submission - that check is the backstop for
+# an older agent, not the first line of defence it used to be.
+check("and the template is withheld, not merely complained about",
+      "template" not in poor, str(sorted(poor)))
 
 ANSWER.clear(); ANSWER.update(GOOD, TemplateBase64="")
 empty = reader().capture()

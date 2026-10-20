@@ -302,9 +302,20 @@ class SecuGenReader(BiometricDriver):
             return {"captured": False, "finger": finger,
                     "message": "The reader read a print but made no template of it."}
         quality = int(data.get("ImageQuality") or 0)
+        # A SCAN BELOW THE FLOOR IS NOT A CAPTURE.
+        #
+        # It used to come back as one, carrying its template, with a "wipe the
+        # sensor" message - and `agent.py` then stripped the template before
+        # answering the browser. So the rule was real but it lived one layer
+        # up, and anything calling this driver directly got a poor print it
+        # could send: `frontend/src/reader.ts`, which is the path a real till
+        # now takes, had to be written knowing that. The rule belongs where the
+        # floor is, and the agent's own check stays as a backstop for the
+        # drivers that are not this one.
+        good = quality >= MIN_QUALITY
         out = {
-            "captured": True,
-            "template": template,
+            "captured": good,
+            "retake": not good,
             "format": self.standard,
             "quality": quality,
             "finger": finger,
@@ -315,7 +326,11 @@ class SecuGenReader(BiometricDriver):
             "nfiq": data.get("NFIQ"),
             "message": "Fingerprint captured",
         }
-        if quality < MIN_QUALITY:
+        if good:
+            out["template"] = template
+        else:
+            # Withheld deliberately: a template that is in the answer is a
+            # template something can send by accident.
             out["message"] = (f"Image quality is {quality}% — wipe the sensor "
                               "and the finger, then scan again")
         # Quality and finger are all that is safe to log. Never the template.

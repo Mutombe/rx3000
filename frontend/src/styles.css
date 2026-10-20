@@ -9722,9 +9722,9 @@ table.dt.sub th { font-size: var(--t-xs); }
 
 /* ------------------------------------------------- the reader on this till
    Beside the printers because it is the same kind of fact about the same
-   machine. The three-part installation list is a definition list rather than
-   prose: each line is a thing to go and do, and it only renders on a till
-   where one of them has not been done. */
+   machine. The installation list is a definition list rather than prose: each
+   line is a thing to go and do, and it only renders on a till where one of
+   them has not been done. */
 .fpr-again { margin-left: var(--s2); vertical-align: middle; }
 .fpr-needs { display: flex; flex-direction: column; gap: var(--s1); margin: var(--s3) 0 0; }
 .fpr-needs > div { display: grid; gap: 0 var(--s2); grid-template-columns: minmax(14rem, auto) 1fr; }
@@ -9732,6 +9732,17 @@ table.dt.sub th { font-size: var(--t-xs); }
 .fpr-needs dd { margin: 0; font-size: var(--t-base); }
 @media (max-width: 640px) {
   .fpr-needs > div { grid-template-columns: 1fr; }
+}
+/* The licence key, laid out as the printer routes lay out a route: a label, the
+   field, and the one button that commits it. */
+.fpr-lic { display: grid; gap: var(--s1) var(--s2); margin: var(--s3) 0 0;
+           grid-template-columns: minmax(12rem, auto) minmax(10rem, 1fr) auto;
+           align-items: center; }
+.fpr-lic label { font-weight: 600; font-size: var(--t-base); }
+.fpr-lic input { width: 100%; }
+.fpr-lic p { grid-column: 1 / -1; margin: 0; }
+@media (max-width: 640px) {
+  .fpr-lic { grid-template-columns: 1fr; }
 }
 
 /* The branch picker, where somebody has a choice. It has to read as the same

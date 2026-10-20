@@ -4,16 +4,25 @@
 
     WHY THIS EXISTS
 
-    Three separate things have to be true before a claim can carry a print,
-    they are installed by three different parties, and from inside RX5000 all
-    three failures look identical: no reader. This script states which of the
-    three is missing, fixes the two that are ours, and says exactly what to
-    download for the one that is not.
+    Several separate things have to be true before a claim can carry a print,
+    they are installed by different parties, and from inside RX5000 every one
+    of those failures used to look identical: no reader. This script states
+    which is missing, fixes the ones that are ours, and says exactly what to
+    download for the ones that are not.
 
         1  the reader's own Windows driver          SecuGen's, or Windows Update
         2  SecuGen's WebAPI service (SgiBioSrv)     theirs, licensed per machine
         3  the RX5000 device agent, started with
            BIOMETRIC_DRIVER=secugen                 ours, and this does it
+
+    THE INSTALLED APP NO LONGER NEEDS STEP 3 FOR A FINGERPRINT.
+
+    It reads SecuGen's service itself, so steps 1 and 2 are the whole of what
+    a pharmacy installs for the reader, and the licence key is typed into This
+    Till rather than into a file. Step 3 is still worth doing on a till with a
+    receipt printer, a label printer or a cash drawer on it, because those are
+    the agent's and always were - and it is what lets a browser tab take a
+    print in development.
 
     WHAT IT CHANGES ON THE MACHINE
 
@@ -147,6 +156,8 @@ public class RX5000TrustLoopback {
 # ----------------------------------------------------------------- 3  our agent
 Write-Host ""
 Write-Host "3. The RX5000 device agent"
+Say "Not needed for a fingerprint: the installed app reads the reader itself."
+Say "It is for a receipt printer, a label printer or a cash drawer on this till."
 $python = (Get-Command python -ErrorAction SilentlyContinue)
 if ($null -eq $python) {
     Bad "Python is not on the PATH, so the agent cannot run on this machine."
@@ -257,5 +268,7 @@ try {
          $_.Exception.Message)
     Say "Start it by hand to see why:"
     Say ("  cd " + $here + " ; python agent.py")
+    Say "The reader does not depend on this. If 1 and 2 above are OK, open"
+    Say "This Till in the installed RX5000 and press Test the reader."
 }
 Write-Host ""

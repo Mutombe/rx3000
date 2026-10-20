@@ -158,6 +158,15 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T
   return call<T>(cmd, args);
 }
 
+/** The same bridge, for a shell command that is not about printing.
+ *
+ *  The fingerprint reader is read by the shell for the same reason the label
+ *  roll is - a web page cannot reach either - and it has no business owning a
+ *  second copy of this plumbing. See `reader.ts`. */
+export function invokeShell<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  return invoke<T>(cmd, args);
+}
+
 /** A printer as Windows describes it. The driver is what says which language
  *  it speaks, so it is carried rather than thrown away. */
 export interface PrinterInfo { name: string; driver: string; port: string }

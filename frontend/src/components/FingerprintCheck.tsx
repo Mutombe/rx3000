@@ -38,8 +38,13 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Fingerprint, Warning, X } from "@phosphor-icons/react";
-import { captureFingerprint, probe, type AgentStatus, type Fingerprint as Print }
-  from "../deviceAgent";
+import type { Fingerprint as Print } from "../deviceAgent";
+// THE SHELL FIRST, THE DEVICE AGENT SECOND, and this dialog does not care
+// which: `reader` answers for whichever path this build has. It used to ask
+// the agent directly, which is a separate program a pharmacy never installed -
+// so a till with the reader plugged in and SecuGen's service running reported
+// no reader, and every claim went out on the funder's bypass. See reader.ts.
+import { readerStatus, takePrint, type ReaderState } from "../reader";
 import { errorText } from "../api";
 
 /** Which finger, in the order a funder's own forms ask for them. */
@@ -71,7 +76,7 @@ export default function FingerprintCheck({
   onSkip?: () => void;
   onClose: () => void;
 }) {
-  const [agent, setAgent] = useState<AgentStatus | null | undefined>(undefined);
+  const [found, setFound] = useState<ReaderState | null | undefined>(undefined);
   const [finger, setFinger] = useState("right_index");
   const [waiting, setWaiting] = useState(false);
   const [said, setSaid] = useState("");
@@ -82,16 +87,18 @@ export default function FingerprintCheck({
 
   useEffect(() => {
     alive.current = true;
-    probe().then((s) => { if (alive.current) setAgent(s); });
+    readerStatus().then((s) => { if (alive.current) setFound(s); })
+      .catch(() => { if (alive.current) setFound(null); });
     return () => { alive.current = false; };
   }, []);
 
   /** What the reader is, as far as this till can tell.
    *
-   *  `undefined` while the agent is still being asked - which is a third
-   *  state, not a slow "no", and showing "no reader" during it would have
-   *  somebody reaching for the bypass a second before the sensor appears. */
-  const reader = agent === undefined ? undefined : (agent?.biometric ?? null);
+   *  `undefined` while whichever path this build has is still being asked -
+   *  which is a third state, not a slow "no", and showing "no reader" during
+   *  it would have somebody reaching for the bypass a second before the
+   *  sensor appears. */
+  const reader = found;
   const ready = !!reader?.ready;
 
   const listen = useCallback(async function listen(which: string) {
@@ -100,7 +107,7 @@ export default function FingerprintCheck({
     setSaid("");
     setPoor(false);
     try {
-      const print = await captureFingerprint(which);
+      const print = await takePrint(which);
       if (!alive.current) return;
       if (print.captured && print.template) {
         onTaken(print);
@@ -167,9 +174,15 @@ export default function FingerprintCheck({
           {reader && !ready && reader.message && (
             <span className="muted small">{reader.message}</span>
           )}
+          {/* No path to a sensor at all, which on a till means the shell is
+              not the one talking - a browser tab, in other words - and in
+              development means the device agent is not running. Said as the
+              fact rather than as the name of a program nobody at a counter
+              has heard of. */}
           {reader === null && (
             <span className="muted small">
-              The device agent is not running on this machine.
+              Nothing on this machine can reach a reader. On a till, open This
+              Till to see what is missing.
             </span>
           )}
         </div>

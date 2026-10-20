@@ -25,6 +25,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod printing;
+mod reader;
 mod saving;
 
 use std::{env, fs, path::PathBuf};
@@ -113,6 +114,9 @@ fn main() {
             printing::print_raw,
             printing::print_page,
             printing::print_raster,
+            // The counter's fingerprint reader, which a web page cannot reach
+            // through SecuGen's own loopback certificate. See reader.rs.
+            reader::secugen_post,
             saving::save_download,
             saving::reveal_download,
         ])
