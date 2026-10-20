@@ -742,11 +742,21 @@ export default function Dispense() {
   const [scriptLots, setScriptLots] = useState<Record<number, LotChoice>>({});
   /** Waiting on a supervisor, so the counter says so rather than looking idle. */
   const [otcAuthorising, setOtcAuthorising] = useState(false);
-  const [customerName, setCustomerName] = useState("");
-  const [indication, setIndication] = useState("");
-  const [counselled, setCounselled] = useState(false);
-  const [referred, setReferred] = useState(false);
-  const [otcNotes, setOtcNotes] = useState("");
+  /* THE CONSULTATION CARD IS GONE, AND SO ARE ITS FIVE FIELDS.
+   *
+   *  A complaint, a customer name, two ticks and a notes box, in a card of
+   *  their own above the medicine list, on every basket with nothing in it
+   *  that needs a script - which is most of the dispensary's day and includes
+   *  things nobody thinks of as a counter sale. Asked for its removal: "that
+   *  thing really frustrates me".
+   *
+   *  Nothing is lost that the screen did not already hold. The patient is
+   *  chosen before anything can be dispensed at all, so a separate customer
+   *  name was a second place to say who it was for. The one fact the law
+   *  turns on - that somebody was counselled before the medicine was handed
+   *  over - is the Counselling section in Finish, which records WHAT was said
+   *  rather than that a box was ticked, and is the section the button now
+   *  opens when a pack demands it. */
   const [tendered, setTendered] = useState("");
   /* The two registers on this screen load into empty tables, and an empty
      controlled register reads as "nothing was dispensed", which for a
@@ -1001,7 +1011,17 @@ export default function Dispense() {
    *  the lines, like the compliance record, not from the tab. */
   const counsellingRequired =
     counselRule === "always" || (counselRule === "controlled" && needsCompliance);
-  const counsellingMissing = counsellingRequired && counselPoints.length === 0;
+  /** And whether a counter supply cannot go without one either.
+   *
+   *  Two rules, and the strictest wins. `counsellingRequired` is the
+   *  pharmacy's own setting; `counsellingWanted` is the jurisdiction pack
+   *  speaking about one of these medicines, and the server REFUSES a counter
+   *  sale of such a pack without it. That refusal used to be answered by a
+   *  tick on the consultation card. It is answered by the points now, which
+   *  is the same answer with the content in it. */
+  const counsellingDemanded =
+    counsellingRequired || (!needsScript && counsellingWanted);
+  const counsellingMissing = counsellingDemanded && counselPoints.length === 0;
   const unscannedLines = requireScan ? items.filter((i) => !scanChecks[i.product.id]).length : 0;
   const scanMissing = unscannedLines > 0;
 
@@ -2107,8 +2127,10 @@ export default function Dispense() {
     if (items.length === 0) return focus("[data-hk='product']");
     // The counter's own gate, which the pack sets per medicine. The server
     // refuses the sale without it, so the button has to say so first.
-    if (!needsScript && counsellingWanted && !counselled)
-      return "Confirm the patient was counselled before handing this over.";
+    // The counter's own gate, which the pack sets per medicine, answered in
+    // the one place that records what was actually said.
+    if (!needsScript && counsellingWanted && !counselPoints.length)
+      return openFinish("finish-counselling");
     if (needsCompliance && !complianceDone)
       return openFinish("finish-compliance");
     if (blocked) return openFinish("finish-warnings");
@@ -3054,11 +3076,12 @@ export default function Dispense() {
         "/api/dispensing/otc", {
           lines,
           patient_id: patient?.id ?? null,
-          customer_name: customerName,
-          indication,
-          counselling_given: counselled,
-          referred_to_doctor: referred,
-          notes: otcNotes,
+          // WHAT WAS SAID, NOT THAT A BOX WAS TICKED. The points are the
+          // counselling record for a script and for a counter supply alike,
+          // and the server's rule - no hand-over of a counselling pack
+          // without one - is satisfied by having covered any of them.
+          counselling_given: counselPoints.length > 0,
+          notes: counselNotes,
           // What is being ASKED for, not what has been taken. Nothing is taken
           // here: the sale is raised pending and the front shop settles it,
           // the same as a dispensed script. The tendered amount used to be
@@ -3070,8 +3093,7 @@ export default function Dispense() {
       toast.ok(`${said} recorded. It is on the till to be paid for.`);
       // The counter is given back, and the consultation with it.
       setItems([]); aiCheck.reset();
-      setIndication(""); setCustomerName(""); setCounselled(false);
-      setReferred(false); setOtcNotes("");
+      setCounselPoints([]); setCounselNotes("");
       clearScriptDraft();
         if (out.sale_id) {
         try {
@@ -4324,56 +4346,6 @@ export default function Dispense() {
               )}
             </div>
 
-            {/* THE CONSULTATION, WHERE THE PATIENT AND PRESCRIBER WOULD BE.
-                Same slot, because it answers the same question: who is this
-                for, and on what authority. A script answers it with a doctor;
-                a counter sale answers it with a pharmacist's own record of
-                what was asked and what was said.
-
-                It was a separate lane behind a tab, which meant a dispenser
-                had to know before they started which kind of supply this was
-                going to be. It appears now because the basket has nothing in
-                it that needs a script. */}
-            {!needsScript && items.length > 0 && (
-              <div className="card sec sec-patient" id="step-counter">
-                <div className="otc-consult">
-                  <div className="otc-consult-head">The consultation</div>
-                  <div className="lane-field">
-                    <input value={indication} aria-label="Complaint"
-                      onChange={(e) => setIndication(e.target.value)}
-                      placeholder="What did they come in for?" />
-                  </div>
-                  {/* Who it is for, where somebody wants it recorded. A name
-                      rather than a patient record, because a walk-in is not
-                      registered and being made to register them is what sent
-                      counter sales to the till instead. */}
-                  <div className="lane-field">
-                    <input value={customerName} aria-label="Who it is for"
-                      onChange={(e) => setCustomerName(e.target.value)}
-                      placeholder="Who it is for, if they gave a name" />
-                  </div>
-                  {/* The tick claims a conversation happened. The points say
-                      what that conversation should cover, so it is a tick
-                      about the medicine rather than about somebody's memory. */}
-                  {items.length === 1 && (
-                    <CounsellingPoints productId={items[0].product.id}
-                      name={lineName(items[0].product)} compact />
-                  )}
-                  <div className="otc-ticks">
-                    <Checkbox checked={counselled} onChange={setCounselled}>
-                      Counselled on dose, duration and side effects
-                    </Checkbox>
-                    <Checkbox checked={referred} onChange={setReferred}>
-                      Referred to a doctor
-                    </Checkbox>
-                  </div>
-                  <textarea rows={2} value={otcNotes} aria-label="Notes"
-                    className="otc-notes"
-                    placeholder="Anything else worth recording"
-                    onChange={(e) => setOtcNotes(e.target.value)} />
-                </div>
-              </div>
-            )}
 
             <div className="card sec sec-items" id="step-items">
               {/* The end of the search is the beginning of the work, the same
@@ -6226,7 +6198,7 @@ ${d.action}`}
                               <span className="fin-counsel-state">
                                 {counselPoints.length
                                   ? `${counselPoints.length} covered`
-                                  : counsellingRequired ? "Required" : "Optional"}
+                                  : counsellingDemanded ? "Required" : "Optional"}
                               </span>
                             </div>
                             <div className="fin-counsel-points" role="group"

@@ -9720,6 +9720,20 @@ table.dt.sub th { font-size: var(--t-xs); }
   .printer-routes label { grid-template-columns: 1fr; }
 }
 
+/* ------------------------------------------------- the reader on this till
+   Beside the printers because it is the same kind of fact about the same
+   machine. The three-part installation list is a definition list rather than
+   prose: each line is a thing to go and do, and it only renders on a till
+   where one of them has not been done. */
+.fpr-again { margin-left: var(--s2); vertical-align: middle; }
+.fpr-needs { display: flex; flex-direction: column; gap: var(--s1); margin: var(--s3) 0 0; }
+.fpr-needs > div { display: grid; gap: 0 var(--s2); grid-template-columns: minmax(14rem, auto) 1fr; }
+.fpr-needs dt { font-weight: 600; font-size: var(--t-base); }
+.fpr-needs dd { margin: 0; font-size: var(--t-base); }
+@media (max-width: 640px) {
+  .fpr-needs > div { grid-template-columns: 1fr; }
+}
+
 /* The branch picker, where somebody has a choice. It has to read as the same
    chip as the fixed one beside it on another till — the difference is that one
    can be changed, not that they are different objects. */
@@ -15997,21 +16011,9 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 }
 .otc-picked { justify-content: space-between; }
 
-/* The consultation is one record, so it sits in one block with its own
-   quiet heading. The complaint, what was said and what was decided are the
-   three halves of the same answer. */
-.otc-consult {
-  border: 1px solid var(--line); border-radius: var(--r-md);
-  background: var(--surface-sunk);
-  padding: var(--s3); margin-bottom: var(--s4);
-}
-.otc-consult-head {
-  font-size: var(--t-xs); letter-spacing: .06em; text-transform: uppercase;
-  color: var(--ink-faint); font-weight: 600; margin-bottom: var(--s2);
-}
-.otc-consult .lane-field { margin-bottom: var(--s3); }
-.otc-ticks { display: grid; gap: 2px; margin-bottom: var(--s3); }
-.otc-notes { width: 100%; resize: vertical; }
+/* The consultation card that stood above the medicine list is gone, and its
+   rules with it. What the law turns on - that somebody was counselled - is
+   recorded by the points in Finish; see `counsellingDemanded` in Dispense. */
 
 /* Qty times price is what they pay, and what they handed over. One line,
    in that order, because that is the order it is said out loud. */

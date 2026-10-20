@@ -16,6 +16,7 @@ import { useToast } from "../components/Toast";
 import { Figure, GhostRows, Refreshable, TableSkeleton } from "../components/Skeleton";
 import { useAppUpdate } from "../hooks/useAppUpdate";
 import PrinterRoutes from "../components/PrinterRoutes";
+import ReaderCheck from "../components/ReaderCheck";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
 
@@ -161,6 +162,10 @@ export default function System() {
       )}
 
       <PrinterRoutes />
+
+      {/* The reader, beside the printers: same machine, same two questions -
+          is it connected, and does it read. */}
+      <ReaderCheck />
 
       {/* Backups first: the only thing here that ends a business if neglected. */}
       <section className="card">

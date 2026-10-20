@@ -22,10 +22,52 @@ import json
 import logging
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
-from biometric import MIN_QUALITY, get_biometric_driver
-from drivers import get_mobile_driver, get_terminal_driver
-from printing import CashDrawer, Printers, ReceiptPrinter
+
+def _load_env_file() -> None:
+    """Settings from an `.env` beside this file, before anything reads them.
+
+    A TILL CANNOT BE CONFIGURED BY AN ENVIRONMENT VARIABLE IT NEVER SEES.
+
+    Every driver in here is chosen by `os.getenv`, which is right for a
+    developer typing `BIOMETRIC_DRIVER=simulator python agent.py` and useless
+    on a counter PC: the agent is started at logon by a scheduled task, and a
+    task's environment is not the one somebody typed a variable into. So on
+    every real till the reader was "none" whatever anybody had set, and the
+    screen honestly reported no reader.
+
+    Deliberately not python-dotenv: the agent has no dependencies and gets
+    copied onto machines with no pip. Deliberately does NOT override a variable
+    that is already set, so a developer's own command line still wins.
+
+    Called before the driver imports below, because those read the environment
+    at import time - which is also why this function is defined up here rather
+    than tidily beside `main`.
+    """
+    path = Path(__file__).resolve().parent / ".env"
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key = key.strip()
+        # Quotes are what a person writes round a value with a space in it;
+        # they are not part of the value.
+        value = value.strip().strip('"').strip("'")
+        if key and key not in os.environ:
+            os.environ[key] = value
+
+
+_load_env_file()
+
+from biometric import MIN_QUALITY, get_biometric_driver  # noqa: E402
+from drivers import get_mobile_driver, get_terminal_driver  # noqa: E402
+from printing import CashDrawer, Printers, ReceiptPrinter  # noqa: E402
 
 log = logging.getLogger("rx3000.agent")
 

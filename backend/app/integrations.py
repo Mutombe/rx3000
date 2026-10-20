@@ -210,16 +210,21 @@ register(Integration(
 
 register(Integration(
     key="biometric.health263", name="Health 263 fingerprint reader", category="device",
-    state="blocked", module="device-agent/biometric.py:Health263Reader",
-    blocked_on=("The make and model of the reader they issue, and its capture SDK",),
+    state="unproven", module="device-agent/biometric.py:SecuGenReader",
+    blocked_on=("One capture on the reader itself, which no document can stand in for",),
     unblocks="Member verification at the counter for funders that require it.",
-    notes="The reader is Health 263's property, supplied free on connection. "
-          "Two of the three things this was waiting on arrived with their "
-          "specification v1.4: the template formats are ISO_19794_2 minutiae, "
-          "ANSI378 or SG400 for a finger, and enrolment is driven from the "
-          "till, since they publish an enrolment endpoint and require six "
-          "prints to use it. What is still missing is only the hardware, which "
-          "no document can supply.",
+    notes="The hardware arrived and answered the question: it is a SecuGen "
+          "Hamster Pro, model HUPx-AP, 500 dpi optical USB, badged by New "
+          "Health 263 and supplied on connection. It is read through SecuGen's "
+          "own WebAPI service on the till at localhost:8000, not through a "
+          "guessed-at binding to their DLL. Templates are ISO_19794_2 "
+          "minutiae, which is what their specification's own sample claim "
+          "carries; enrolment needs six prints. Driven end to end against the "
+          "simulator - the dialog captures, the gateway validates the quality, "
+          "and the print rides inside claim.biometric - and never yet against "
+          "the reader, which is the whole of what `unproven` means here. "
+          "A till is fitted with device-agent/setup-till.ps1, and This Till "
+          "then reports whether the reader answers and will take a test print.",
 ))
 
 register(Integration(

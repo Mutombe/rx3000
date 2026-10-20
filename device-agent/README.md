@@ -18,9 +18,32 @@ python agent.py            # http://127.0.0.1:9110
 No dependencies beyond the standard library, unless you use Windows raw
 printing (`pip install pywin32`).
 
+## Fitting a till in one command
+
+```powershell
+cd device-agent
+powershell -ExecutionPolicy Bypass -File setup-till.ps1            # fit it
+powershell -ExecutionPolicy Bypass -File setup-till.ps1 -Check     # report only
+powershell -ExecutionPolicy Bypass -File setup-till.ps1 -License <key>
+```
+
+It checks the three things that have to be true for a print to be possible —
+the reader's Windows driver, SecuGen's `SgiBioSrv` service, and this agent
+started with `BIOMETRIC_DRIVER=secugen` — says which of them is missing and
+what to download for it, writes the `.env` below, registers the agent to start
+at logon, and finishes by asking the agent what it can actually see. Run it as
+often as you like: every step checks before it acts, and `-Check` changes
+nothing.
+
 ## Configure
 
-Set as environment variables before starting.
+Set as environment variables, or put them in a `.env` file beside `agent.py`,
+one `KEY=value` per line. **A till needs the file**: the agent is started at
+logon by a scheduled task, and a task does not inherit the environment somebody
+typed a variable into — which is why a till could have the reader installed and
+still report `BIOMETRIC_DRIVER=none`. A real environment variable still wins
+over the file, so a developer's own command line is unaffected. The file is
+machine-local and git-ignored; `setup-till.ps1` writes it.
 
 | Variable | Default | Meaning |
 |---|---|---|
