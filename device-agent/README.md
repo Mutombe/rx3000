@@ -60,9 +60,13 @@ the application falls back to the browser's print dialog.
 | `PAYNOW_INTEGRATION_ID` / `PAYNOW_INTEGRATION_KEY` | — | Issued per merchant by Paynow |
 | `PAYNOW_AUTH_EMAIL` | — | Required by Paynow on mobile transactions |
 | `MOBILE_SIM_SECONDS` | `6` | How long the simulated customer takes to approve |
-| `BIOMETRIC_DRIVER` | `none` | `simulator`, `health263` or `none` |
+| `BIOMETRIC_DRIVER` | `none` | `secugen` (= `health263`), `simulator` or `none` |
 | `BIOMETRIC_MIN_QUALITY` | `60` | Below this the image is retaken, not submitted |
 | `BIOMETRIC_DEVICE_ID` | — | Identifier of the reader issued to this till |
+| `BIOMETRIC_SECUGEN_URL` | `https://localhost:8000` | Where SecuGen's own service listens |
+| `BIOMETRIC_LICENSE` | — | SecuGen licence key; without one their service stops after 60 days |
+| `BIOMETRIC_TEMPLATE_FORMAT` | `ISO` | `ISO` or `ANSI`, whichever the switch accepts |
+| `BIOMETRIC_FAKE_DETECTION` | `0` | 0–5; a high setting refuses dry hands |
 
 Example for a real till:
 
@@ -166,11 +170,30 @@ template at all, because a poor scan sent to a switch comes back as a failed
 match — which reads to the cashier as an accusation rather than as "wipe the
 sensor".
 
-To wire up the real reader, implement `Health263Reader` in `biometric.py`. It
-needs the device model and its capture SDK. Everything around it — quality
-gating, enrolment's repeated impressions, the transport into eligibility and
-claims, the redaction, and the gateway's refusal to claim against a biometric
-funder without a print — is already built and proven against the simulator.
+### The reader Health 263 issue
+
+It is a **SecuGen Hamster Pro, model HUPx-AP** — 500 dpi optical, USB, badged
+"New Health 263" on the case. SecuGen's own local service owns the sensor and
+offers it over loopback, so `BIOMETRIC_DRIVER=secugen` (or `health263`, which
+is what the HSP contract calls it) talks to that service rather than to a DLL.
+Two installs on the till:
+
+1. **The reader's driver.** Plug it in and Windows Update fetches it, or take
+   the WBF driver from <https://secugen.com/download>.
+2. **SecuGen WebAPI (`SgiBioSrv`)** from <https://webapi.secugen.com/>, which
+   is the service this driver calls at `https://localhost:8000/SGIFPCapture`.
+   It runs unlicensed for sixty days; after that it needs a key in
+   `BIOMETRIC_LICENSE`.
+
+`GET /status` then reports the reader's own model and serial, and
+`POST /biometric/capture` returns their template as-is. Which template format
+the switch wants is Health 263's to say: `BIOMETRIC_TEMPLATE_FORMAT` takes
+`ISO` (their service's default) or `ANSI`, and whichever is set travels with
+the capture so the claim says what it is carrying.
+
+`qa/the-counter-reader-is-a-secugen.py` drives the whole driver against a
+stand-in for their service, so the error numbers and the request shape can be
+checked without a reader on the bench.
 
 ## Before a till goes live
 
