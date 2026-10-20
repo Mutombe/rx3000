@@ -4728,8 +4728,19 @@ button.wl-stat:disabled:hover {
 .wl-row-ghost { cursor: default; gap: var(--s2); }
 .wl-row-ghost:hover { background: var(--surface-sunk); }
 .wl-row-top { display: flex; justify-content: space-between; gap: var(--s2); align-items: baseline; }
-.wl-patient { font-weight: 600; font-size: var(--t-base); }
-.wl-qty { font-family: var(--font-mono); font-size: var(--t-sm); color: var(--ink-soft); }
+/* The name and its scheme badge, one unit against the left edge. `min-width: 0`
+   is what lets the name inside it be cut rather than widen the row: a flex item
+   refuses to shrink below its content without it, and a long name would push
+   the money off the rail or drop itself onto a second line. */
+.wl-who { display: flex; align-items: center; gap: 3px; min-width: 0; }
+.wl-patient {
+  font-weight: 600; font-size: var(--t-base);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.wl-qty {
+  font-family: var(--font-mono); font-size: var(--t-sm); color: var(--ink-soft);
+  flex: 0 0 auto; white-space: nowrap;
+}
 .wl-row-mid { font-size: var(--t-sm); color: var(--ink-mid); }
 .wl-row-foot { display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; }
 .wl-tag {
@@ -12664,7 +12675,7 @@ button.fin-ack { cursor: pointer; }
 /* The scheme mark on a worklist row. Ahead of the name, small, and in the
    warning tone the rest of the product uses for money that is somebody
    else's - it is a fact to notice, not a problem to solve. */
-.wl-insured { flex: 0 0 auto; color: var(--warn); margin-right: 3px; }
+.wl-insured { flex: 0 0 auto; color: var(--warn); }
 
 /* The last row of a list that found nothing: make the thing that is missing.
    Styled as a row of the list rather than as a button in it, because it is

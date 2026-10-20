@@ -420,16 +420,21 @@ export default function DispensaryWorklist({
               title={`${row.reason} · booked ${row.booked_for}`}
             >
               <span className="wl-row-top">
-                {/* IN FRONT OF THE NAME, because it is a fact about the
-                    person rather than about the line, and the eye reading
-                    down a rail of two hundred names travels along the left
-                    edge. The same glyph the rest of the product uses for a
-                    scheme, so there is nothing to learn. */}
-                {row.insured && (
-                  <ShieldCheck className="wl-insured" size={13} weight="fill"
-                               aria-label="On a medical scheme" />
-                )}
-                <span className="wl-patient">{row.patient}</span>
+                {/* The name first and the shield hard against the end of it,
+                    one unit: a glyph set out on the left edge reads as a
+                    column of its own and pushes every name along, and the
+                    name is what is being looked for. The pair is one flex
+                    child so the free space in the row falls between it and
+                    the money, not between the name and its own badge. The
+                    same glyph the rest of the product uses for a scheme, so
+                    there is nothing to learn. */}
+                <span className="wl-who">
+                  <span className="wl-patient">{row.patient}</span>
+                  {row.insured && (
+                    <ShieldCheck className="wl-insured" size={13} weight="fill"
+                                 aria-label="On a medical scheme" />
+                  )}
+                </span>
                 {/* Beside the quantity, where the eye already goes for a
                     number. The rail listed two hundred names and no money, so
                     it could not be worked in the order that pays, which on a
