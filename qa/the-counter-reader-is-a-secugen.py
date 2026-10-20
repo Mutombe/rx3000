@@ -114,8 +114,9 @@ check("the reader's serial travels with it",
       out.get("device_id") == "H64240401045")
 check("and NIST's own quality number comes too, because a funder quotes it back",
       out.get("nfiq") == 2)
-check("the format named is the one that was asked for",
-      out.get("format") == "ISO", str(out.get("format")))
+check("the format named is NH263's own word for it, because the claim is "
+      "where this string lands",
+      out.get("format") == "ISO_19794_2", str(out.get("format")))
 
 asked = ASKED[-1]
 check("the call is the documented one", asked["route"] == "/SGIFPCapture", asked["route"])
@@ -136,9 +137,14 @@ check("and it is sent when it has one",
       ASKED[-1]["fields"].get("Licstr") == "A-REAL-KEY")
 
 ASKED.clear()
-reader(template_format="ANSI").capture()
+ansi = reader(template_format="ANSI", standard="ANSI378").capture()
 check("the template format is settable, since which one the switch wants is "
       "theirs to say", ASKED[-1]["fields"].get("TemplateFormat") == "ANSI")
+check("and it is their name for it that travels", ansi.get("format") == "ANSI378")
+check("their specification asks for six impressions to enrol somebody, not "
+      "the three a reader would otherwise take",
+      biometric.SecuGenReader.enrolment_captures == 6,
+      str(biometric.SecuGenReader.enrolment_captures))
 
 print("\nA poor print is sent back to the counter, not on to the funder\n")
 

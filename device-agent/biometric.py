@@ -163,6 +163,16 @@ class SecuGenReader(BiometricDriver):
 
     name = "secugen"
 
+    # NH263's specification, 4.1: "A minimum of 6 biometric records is required
+    # when enrolling a person." Verification stays one impression.
+    enrolment_captures = 6
+
+    # What SecuGen's service calls a format, and what NH263 call the same thing
+    # in `biometricStandard`. Their own verify sample carries a template that
+    # begins `Rk1SACAyMAAA` — "FMR 20", the ISO 19794-2 header — so ISO is both
+    # SecuGen's default and the one their switch is shown handling.
+    STANDARDS = {"ISO": "ISO_19794_2", "ANSI": "ANSI378", "SG400": "SG400"}
+
     # Their own error numbers, from the WebAPI manual. Worth translating,
     # because "ErrorCode 55" at a counter is not an instruction and "the reader
     # is not plugged in" is.
@@ -196,6 +206,9 @@ class SecuGenReader(BiometricDriver):
         self.base = os.getenv("BIOMETRIC_SECUGEN_URL", "https://localhost:8000").rstrip("/")
         self.licence = os.getenv("BIOMETRIC_LICENSE", "")
         self.template_format = os.getenv("BIOMETRIC_TEMPLATE_FORMAT", "ISO").upper()
+        # Reported to the claim in NH263's vocabulary, not SecuGen's, because
+        # the claim is where this string ends up.
+        self.standard = self.STANDARDS.get(self.template_format, self.template_format)
         self.fake_detection = os.getenv("BIOMETRIC_FAKE_DETECTION", "0")
         self.device_id = os.getenv("BIOMETRIC_DEVICE_ID", "")
 
@@ -224,7 +237,7 @@ class SecuGenReader(BiometricDriver):
         before the timeout", which means the sensor is there and waiting, or
         the reason there is no sensor.
         """
-        out = {"driver": self.name, "format": self.template_format,
+        out = {"driver": self.name, "format": self.standard,
                "enrolment_captures": self.enrolment_captures,
                "licensed": bool(self.licence)}
         try:
@@ -292,7 +305,7 @@ class SecuGenReader(BiometricDriver):
         out = {
             "captured": True,
             "template": template,
-            "format": self.template_format,
+            "format": self.standard,
             "quality": quality,
             "finger": finger,
             "device_id": data.get("SerialNumber") or self.device_id or "",
