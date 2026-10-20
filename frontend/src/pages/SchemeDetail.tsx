@@ -27,7 +27,6 @@ import JitValue from "../components/JitValue";
 import { Highlights } from "../components/record";
 import RecordPage from "../components/RecordPage";
 import { Figure, TableSkeleton } from "../components/Skeleton";
-import { useToast } from "../components/Toast";
 import { inCurrency } from "../money";
 
 interface Book {
@@ -91,7 +90,6 @@ export default function SchemeDetail() {
   const { id } = useParams();
   const [data, setData] = useState<Scheme | null>(null);
   const [error, setError] = useState("");
-  const toast = useToast();
 
   /** Record one of the agreed dates, leaving the rest of the agreement alone.
    *
@@ -119,7 +117,21 @@ export default function SchemeDetail() {
     const r = await api.put<{ message: string }>(
       `/api/claiming/schemes/${id}/terms`, { [field]: n });
     setData((d) => (d ? { ...d, [field]: n } : d));
-    toast.ok(r.message || `${what} is recorded.`);
+    // RETURNED, NOT THROWN ON THE SCREEN HERE. JitValue says what a save did,
+    // and a sentence said in both places is said twice.
+    return r.message || `${what} is recorded.`;
+  };
+
+  /** Whether this funder verifies its members by fingerprint.
+   *
+   *  It rides on the agreement endpoint rather than the terms one because it
+   *  is something agreed with the funder, not a figure in the pricing. */
+  const saveFingerprint = async (value: string) => {
+    const wanted = value === "yes";
+    const r = await api.put<{ message: string }>(
+      `/api/claiming/schemes/${id}/agreement`, { biometric_required: wanted });
+    setData((d) => (d ? { ...d, biometric_required: wanted } : d));
+    return r.message;
   };
 
   const saveDay = (field: "claim_cutoff_day" | "settlement_day",
@@ -130,9 +142,9 @@ export default function SchemeDetail() {
     }
     await api.put(`/api/claiming/schemes/${id}/agreement`, { [field]: day });
     setData((d) => (d ? { ...d, [field]: day } : d));
-    toast.ok(day
+    return day
       ? `${what} is now ${onTheDay(day)} of the month.`
-      : `${what} is no longer recorded.`);
+      : `${what} is no longer recorded.`;
   };
 
   useEffect(() => {
@@ -174,9 +186,9 @@ export default function SchemeDetail() {
               await api.put(`/api/claiming/schemes/${id}/contact`,
                             { phone: value });
               setData((d) => (d ? { ...d, phone: value.trim() } : d));
-              toast.ok(value.trim()
+              return value.trim()
                 ? `${data.name} is now rung on ${value.trim()}.`
-                : `${data.name} has no number on file.`);
+                : `${data.name} has no number on file.`;
             },
           } },
         { label: "Members on file",
@@ -422,9 +434,31 @@ export default function SchemeDetail() {
               </JitValue>
             </dd>
             <dt>A fingerprint at the counter</dt>
-            <dd>{data.biometric_required
-              ? "Required before the claim will go"
-              : "Not required"}</dd>
+            {/* SETTABLE HERE, because this is the switch that puts the reader
+                in front of a dispenser. It shipped read-only and arrived from
+                the scheme import as "no" for every funder, including the ones
+                whose own name carries the word — so a pharmacy that verifies
+                by print had nowhere to say so and every claim travelled on the
+                funder's bypass. */}
+            <dd>
+              <JitValue edit={{
+                label: "fingerprint at the counter",
+                current: data.biometric_required ? "yes" : "no",
+                kind: "select",
+                options: [
+                  { value: "no", label: "Not required" },
+                  { value: "yes", label: "Required before the claim will go" },
+                ],
+                note: "Whether this funder verifies its members by fingerprint. "
+                  + "Where it does, the dispensary asks for a print before the "
+                  + "claim goes, and the print is sent with it and kept nowhere.",
+                save: saveFingerprint,
+              }}>
+                {data.biometric_required
+                  ? "Required before the claim will go"
+                  : "Not required"}
+              </JitValue>
+            </dd>
           </dl>
         </div>
       )}

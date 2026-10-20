@@ -1054,6 +1054,7 @@ def set_agreement(scheme_id: int,
                   settlement_days: int | None = Body(default=None),
                   agreement_reference: str | None = Body(default=None),
                   agreement_note: str | None = Body(default=None),
+                  biometric_required: bool | None = Body(default=None),
                   db: Session = Depends(get_db),
                   user: User = Depends(require_role("admin", "pharmacist"))):
     """Record what was agreed with a funder, a field at a time.
@@ -1085,7 +1086,19 @@ def set_agreement(scheme_id: int,
         scheme.agreement_reference = agreement_reference.strip()[:60]
     if agreement_note is not None:
         scheme.agreement_note = agreement_note.strip()
+    if biometric_required is not None:
+        # WHETHER THE COUNTER ASKS FOR A FINGER. It decides whether the
+        # dispensary offers the reader at all, and it arrived with whatever
+        # the scheme import carried - which on this data is "no" for funders
+        # whose own name says Biometric. Left unsettable, a pharmacy that does
+        # verify by print had no way to say so, and every claim went out on
+        # the funder's bypass instead.
+        scheme.biometric_required = biometric_required
     db.commit()
+    if biometric_required is not None:
+        return {"message": (f"{scheme.name} asks for a fingerprint at the counter."
+                            if biometric_required else
+                            f"{scheme.name} no longer asks for a fingerprint.")}
     return {"message": f"The agreement with {scheme.name} is recorded."}
 
 
