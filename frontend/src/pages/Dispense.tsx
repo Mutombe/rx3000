@@ -95,7 +95,8 @@ import { TableSkeleton } from "../components/Skeleton";
 import AdjustStock from "../components/AdjustStock";
 import AlterScript from "../components/AlterScript";
 import { ArrowUUpLeft, Camera, CaretDown, EyeSlash, Receipt, PencilSimpleLine, Textbox, UserCircle, XCircle } from "@phosphor-icons/react";
-import { DRAFT_SCRIPT, TERMS } from "../terms";
+import { patientOwesOn } from "../howPaid";
+import { BEFORE_THE_CLAIM, DRAFT_SCRIPT, PATIENT_BEFORE_CLAIM } from "../terms";
 import { routeForSchedule, scheduleCode, useScheduleCodes } from "../schedules";
 import DriverForm from "../components/DriverForm";
 
@@ -294,6 +295,14 @@ function claimTrouble(sale: Sale): { tone: string; lead: string; said: string } 
   const said = String(claim.response_message || "").trim();
   if (!said) return null;
   if (claim.status === "approved") return null;
+  // A LEVY IS NOT TROUBLE. A scheme that paid its share and left the member's
+  // co-payment is the ordinary outcome of every scheme script, and the bar
+  // above already says both figures - so the notice said nothing new, said it
+  // on every member all day, in the same amber as the ones that mean
+  // something, and taught the counter to read past it. What is left here is a
+  // claim that covered nothing.
+  if (claim.status === "partial" && Number(claim.amount_approved ?? 0) > 0.005)
+    return null;
   // Submitted covers PENDED, which is a funder holding the claim for a human
   // to look at. Money is still coming and the bag still goes, but the funder
   // said something and the counter is entitled to know what.
@@ -305,7 +314,9 @@ function claimTrouble(sale: Sale): { tone: string; lead: string; said: string } 
   const lead = claim.status === "rejected" ? "This claim did not go through"
     : claim.status === "reversed" ? "This claim was reversed"
     : claim.status === "deferred" ? "This claim is being held"
-    : claim.status === "partial" ? "The scheme paid part of this claim"
+    // Only reached where it approved nothing: a part-paid claim that paid
+    // something returned above. "Paid part" would be the wrong half of it.
+    : claim.status === "partial" ? "The scheme covered none of this claim"
     : "The scheme has not settled this claim yet";
   const tone = claim.status === "rejected" || claim.status === "reversed"
     ? "is-bad" : "is-watch";
@@ -313,10 +324,7 @@ function claimTrouble(sale: Sale): { tone: string; lead: string; said: string } 
 }
 
 function patientPortion(sale: Sale): number {
-  const claim: any = (sale as any).claim;
-  if (!claim) return sale.total;
-  if (claim.status === "rejected" || claim.status === "reversed") return sale.total;
-  return Math.max(0, Number(claim.patient_liable ?? sale.total));
+  return patientOwesOn(sale);
 }
 
 
@@ -1135,6 +1143,23 @@ export default function Dispense() {
   const patientRef = useRef<Patient | null>(null);
   useEffect(() => { itemsRef.current = items; }, [items]);
   useEffect(() => { patientRef.current = patient; }, [patient]);
+  /** Whether the screen is still on the patient a finished dispensing was for.
+   *
+   *  THE GUARD THAT WAS NEVER TRUE. Three things wait on "has the dispenser
+   *  moved on" - the outcome bar, the funder's own sentence on it, and the
+   *  walk to the till - and all three asked for an EMPTY screen: no items AND
+   *  no patient. A dispensing clears the items and deliberately KEEPS the
+   *  patient, so that the next script for the same person can be typed without
+   *  finding them again. So from the moment that became true, `!patientRef`
+   *  was false every single time a dispensing landed: the bar never appeared,
+   *  the refusal sentence on it was unreachable, and "send to till" raised the
+   *  invoice and stayed put.
+   *
+   *  What the guard means is "this screen has not been given to somebody
+   *  else", which is the question it now asks. */
+  const screenStillOn = (who: Patient | null | undefined) =>
+    !itemsRef.current.length
+    && (!patientRef.current || patientRef.current.id === who?.id);
   const [holdReasons, setHoldReasons] = useState<{ code: string; label: string }[]>([]);
   const [holding, setHolding] = useState(false);
   /** Whether the hold could not be read at all, which is different from there
@@ -3134,9 +3159,44 @@ export default function Dispense() {
       // the patient is asked for, and when those disagree it is exactly the
       // case somebody has to be told about.
       done: (made: any) => {
-        if (before.payHow !== "aid" || !made?.id) return;
+        if (!made?.id) return;
         const owed = patientPortion(made);
-        if (owed > 0.005) {
+        // WHAT THE SCHEME DID, BEFORE WHAT IT COSTS.
+        //
+        // A refused claim and a scheme that left a levy produce the same
+        // shape of toast - a figure and a sale number - and they are not the
+        // same event. On a refusal the whole bill is the patient's, and a
+        // dispenser who was told only "$120.96 to pay" has no way to know
+        // that anything went wrong, let alone that the reason is on the bar
+        // behind them and is often something they could fix and re-send.
+        //
+        // The lead alone, not the funder's whole sentence: a toast is four
+        // seconds wide and the sentence is on the done bar, which stays.
+        //
+        // Only where the scheme paid NOTHING. A levy is the ordinary outcome
+        // of a scheme script and `claimTrouble` reports it, correctly, as the
+        // funder having paid part - said in a toast on every member who ever
+        // walks in, it would train everybody to dismiss the one toast that
+        // matters. A refusal, a reversal and a held claim are the three that
+        // leave the whole bill with the patient.
+        //
+        // WHATEVER THE PATIENT SAID THEY WOULD PAY WITH. This whole callback
+        // used to return at once unless the answer was "Medical aid", and a
+        // claim is raised off the patient's own record whether or not anybody
+        // chose that - a member who hands over cash today still has their
+        // scheme billed. So the one refusal nobody chose to trigger was also
+        // the one nobody was told about.
+        const claim: any = (made as any).claim;
+        const nothingCovered = claim && ["rejected", "reversed", "deferred"]
+          .includes(String(claim.status));
+        const trouble = nothingCovered ? claimTrouble(made) : null;
+        if (trouble) {
+          toast.warn(`${trouble.lead} · ${money(owed)} to pay · ${made.sale_number}`);
+        } else if (before.payHow !== "aid") {
+          // Not a scheme script: the till does what it always did and there is
+          // nothing here that the bar does not already say.
+          return;
+        } else if (owed > 0.005) {
           // The scheme's name and the total are both on the screen behind
           // this. What is new is the number to collect and where.
           toast.warn(`${money(owed)} to pay · ${made.sale_number}`);
@@ -3412,7 +3472,7 @@ export default function Dispense() {
       // the outcome — and it is only put on the bar if the dispenser has not
       // already started the next script, because taking their screen over to
       // report on the last one is the thing this change exists to stop.
-      if (!itemsRef.current.length && !patientRef.current) {
+      if (screenStillOn(before.patient)) {
         setDoneSale(finished); setDoneRxId(rx.id);
       }
       // The queue is why anybody is on this screen. It refreshed itself every
@@ -3471,7 +3531,7 @@ export default function Dispense() {
       // anyway — but only if this screen is still free. Somebody who has
       // started the next patient is not asking to be taken anywhere.
       if (goToTillRef.current && before.payHow === "till" && finished?.id
-          && !itemsRef.current.length && !patientRef.current) {
+          && screenStillOn(before.patient)) {
         navigate(`/pos?settle=${finished.id}&tab=pending`);
       }
       setWorklistNonce((n) => n + 1);
@@ -6348,13 +6408,22 @@ ${d.action}`}
                             <div className="fin-due">
                               {/* A SHORTFALL IS WHAT A SCHEME LEFT, so it
                                   cannot be the name of a figure worked out
-                                  before the scheme was asked. Where there are
-                                  no terms to work from, this is the whole bill
-                                  pending the claim's answer, and saying so is
-                                  the difference between a quote and a guess. */}
-                              <span>{estimated ? TERMS.shortfall
-                                : schemeCarries ? "Until the claim answers"
-                                  : "Patient pays"}</span>
+                                  before the scheme was asked - and that holds
+                                  even where the scheme's terms are on file and
+                                  the arithmetic comes out exact. "Shortfall"
+                                  stood here on every recorded-terms script,
+                                  which put the word in front of a dispenser
+                                  before the claim had been sent anywhere. It
+                                  is the same figure either way, named for what
+                                  is known: what this patient is expected to
+                                  pay. Where there are no terms to work from,
+                                  it is the whole bill pending the claim's
+                                  answer, and saying so is the difference
+                                  between a quote and a guess. */}
+                              <span title={schemeCarries ? BEFORE_THE_CLAIM : undefined}>
+                                {schemeCarries && !estimated
+                                  ? "Until the claim answers"
+                                  : PATIENT_BEFORE_CLAIM}</span>
                               <b>{pricing || split ? money(dueNow + fee) : <span className="skel skel-num is-big" />}</b>
                               <small>
                                 {payHow === "till" ? "at the till"

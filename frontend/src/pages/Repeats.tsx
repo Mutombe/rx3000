@@ -30,7 +30,7 @@ import BusyButton from "../components/BusyButton";
 import { useConfirm } from "../components/Confirm";
 import { EntityLink } from "../components/Filters";
 import { overdueTone, rateTone } from "../tone";
-import { patientOwes } from "../terms";
+import { BEFORE_THE_CLAIM, PATIENT_BEFORE_CLAIM } from "../terms";
 import Person from "../components/Person";
 import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
@@ -994,7 +994,11 @@ export default function Repeats() {
               {/* THE FIGURE THEY ASKED FOR, IN THE LARGEST TYPE ON THE SCREEN.
                   Everything else here is the working that produces it. */}
               <div className="qp-owes">
-                <span className="qp-owes-label">{patientOwes(!!quote.scheme)}</span>
+                {/* NOT "Shortfall": nothing has been claimed for a quote, and
+                    a scheme that has not been asked cannot have left a
+                    shortfall behind. Same figure, named for what is known. */}
+                <span className="qp-owes-label" title={quote.scheme ? BEFORE_THE_CLAIM : undefined}>
+                  {PATIENT_BEFORE_CLAIM}</span>
                 <b className="qp-owes-n">{money(quote.patient_pays)}</b>
               </div>
 

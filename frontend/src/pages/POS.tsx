@@ -1,4 +1,4 @@
-import { howItWasPaid } from "../howPaid";
+import { howItWasPaid, patientOwesOn } from "../howPaid";
 import { useEffect, useRef, useState } from "react";
 import { useScheduleCodes } from "../schedules";
 import { useToast } from "../components/Toast";
@@ -57,6 +57,32 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
  *  price somebody got a code for, honoured in three of them, is a discount that
  *  reappears on the receipt. */
 const lineEach = (l: CartLine) => l.price ?? l.product.unit_price;
+
+/** Why a scheme member is being asked for the whole bill, in one sentence.
+ *
+ *  A SCHEME SHARE THAT IS ZERO LOOKS EXACTLY LIKE NO SCHEME AT ALL.
+ *
+ *  The amount cell says what the customer owes and, underneath, what the
+ *  funder took. On a refused claim the funder took nothing, so the second
+ *  line does not appear and the row reads like an ordinary cash sale for a
+ *  member who is about to ask why their aid did not pay. The cashier had no
+ *  answer: the funder's own sentence is on the claims screen, one navigation
+ *  away, and the refusal was not mentioned here at all.
+ *
+ *  Null where there is nothing to explain - cash, or a claim the funder took.
+ */
+function wholeBillBecause(sale: Sale): string | null {
+  const claim = sale.claim;
+  if (!claim) return null;
+  if (claim.status === "rejected")
+    return "The scheme refused this claim, so the whole of it is the patient's.";
+  if (claim.status === "reversed")
+    return "This claim was reversed, so the whole of it is the patient's.";
+  if (claim.status === "deferred")
+    return "This claim has not been sent, so the patient pays in full and is "
+      + "refunded when it pays.";
+  return null;
+}
 
 interface CartLine {
   product: Product;
@@ -1083,10 +1109,7 @@ export default function POS() {
    *  as well as their own.
    */
   function patientOwes(sale: Sale): number {
-    const claim = sale.claim;
-    if (!claim) return sale.total;
-    if (claim.status === "rejected" || claim.status === "reversed") return sale.total;
-    return Math.max(0, Number(claim.patient_liable ?? sale.total));
+    return patientOwesOn(sale);
   }
 
   /** Take less than is owed and let the patient carry the balance.
@@ -1443,6 +1466,9 @@ export default function POS() {
                       <div className="muted small">
                         of {money(s.total)} · {money(s.total - patientOwes(s))} on the scheme
                       </div>
+                    )}
+                    {wholeBillBecause(s) && (
+                      <div className="small tone-warn">{wholeBillBecause(s)}</div>
                     )}
                   </td>
                   <td className="actions">

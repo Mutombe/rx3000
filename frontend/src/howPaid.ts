@@ -120,6 +120,31 @@ export function schemePaid(sale: Paid): { who: string; amount: number } | null {
 }
 
 
+/** What the patient has to hand over on a sale a claim was raised on.
+ *
+ *  THE MIRROR OF THE SERVER'S OWN RULE. `pos_router._scheme_share` counts a
+ *  funder's share as nothing unless the funder has actually accepted it: a
+ *  refused claim, a reversed one and a HELD one are all worth zero, and the
+ *  whole bill is the patient's. The till and the dispensary each worked this
+ *  out for themselves, from `patient_liable`, and agreed with the server on
+ *  two of the three.
+ *
+ *  The third cost money. A claim the switch could not send is deferred with
+ *  `patient_liable` left at zero - nothing has been adjudicated, so there is
+ *  no figure to put there - and both screens read that zero as "the patient
+ *  owes nothing", offered the bag for $0.00 and showed the cashier a sale with
+ *  nothing to collect, while the server was still expecting the full amount.
+ *  A claim nobody has sent is not cover; the patient pays and is refunded when
+ *  it pays, which is what the screens now say.
+ */
+export function patientOwesOn(sale: { total: number; claim?: Claim | null }): number {
+  const claim = sale.claim;
+  if (!claim) return sale.total;
+  if (claim.status === "rejected" || claim.status === "reversed"
+      || claim.status === "deferred") return sale.total;
+  return Math.max(0, Number(claim.patient_liable ?? sale.total));
+}
+
 /** Where the shop is, said once.
  *
  *  THE TOWN TWICE. `address` on this installation is "114 Samora Machel
