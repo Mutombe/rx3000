@@ -44,6 +44,8 @@ import { ScanCamera, cameraSupported, useWedgeScanner } from "../components/Scan
 import { fetchProduct } from "../products";
 import { closeThenSave } from "../hooks/useOptimisticList";
 import AttachBarcode from "../components/AttachBarcode";
+import FingerprintCheck from "../components/FingerprintCheck";
+import type { Fingerprint as Print } from "../deviceAgent";
 import { CANCELLED, useStepUp } from "../components/StepUp";
 import { useConfirm } from "../components/Confirm";
 import { useScanFeed } from "../components/ScannerHub";
@@ -591,7 +593,26 @@ export default function Dispense() {
     }
   }, [deliver, patient?.id]);
   /** Paid by medical aid: the card at the counter. */
-  const [schemes, setSchemes] = useState<{ id: number; name: string }[]>([]);
+  const [schemes, setSchemes] = useState<{
+    id: number; name: string;
+    /** Whether this funder verifies its members by fingerprint. The claim is
+     *  refused without a print, so the dispensary has to ask for one before
+     *  the medicine goes out rather than find out in a remittance. */
+    biometric_required?: boolean;
+  }[]>([]);
+  /** The print taken for this dispensing, while this screen is open.
+   *
+   *  NOT STORED, NOT PERSISTED, NOT PUT IN A DRAFT. A template is biometric
+   *  personal data; it lives for the length of this script's finish and goes
+   *  with the claim. See components/FingerprintCheck.tsx. */
+  const [print, setPrint] = useState<Print | null>(null);
+  /** Whether the reader is being asked for one right now. `printing` was
+   *  already taken by the label roll, which is a different machine. */
+  const [takingPrint, setTakingPrint] = useState(false);
+  /** Somebody has decided to dispense without one and let the claim travel on
+   *  the funder's documented bypass. Said out loud so the dialog stops
+   *  asking, rather than silently defaulting to the easier path. */
+  const [noPrint, setNoPrint] = useState(false);
   const [aidScheme, setAidScheme] = useState<number | "">("");
   const [aidMember, setAidMember] = useState("");
   const [aidDep, setAidDep] = useState("00");
@@ -2372,6 +2393,19 @@ export default function Dispense() {
       if (!aidMember.trim()) return "Enter the member number from the card.";
       if (aidWhen === "hold" && aidHoldReason.trim().length < 3)
         return "Say why the claim is being held.";
+      // A PRINT, OR A DECISION NOT TO TAKE ONE.
+      //
+      // Not the medicine's gate - the medicine goes out either way and a
+      // counter that cannot hand over a bag because a sensor is missing is a
+      // worse pharmacy. It is one press, and what it buys is that the claim
+      // is not quietly lost: a funder that verifies by fingerprint refuses a
+      // claim with none, so without this the dispenser finds out in a
+      // remittance weeks later that this script was never going to be paid.
+      // "Carry on without a print" in the dialog is the other answer and
+      // satisfies this immediately.
+      if (needsPrint && !print?.template && !noPrint)
+        return `${schemeName} verifies members by fingerprint. `
+               + "Take the print, or say it is going without one.";
       // The shortfall used to be refused here until it had been tendered on
       // this screen. It is not tendered on this screen any more — it is paid at
       // the till — so insisting on it would block a dispensing for money nobody
@@ -3290,6 +3324,18 @@ export default function Dispense() {
             dependent_code: aidDep.trim() || "00",
             hold: aidWhen === "hold",
             hold_reason: aidWhen === "hold" ? aidHoldReason.trim() : "",
+            // The print, where one was taken a moment ago on this counter's
+            // reader. Sent and then forgotten by both ends: there is no
+            // column for a template anywhere in this product.
+            ...(print?.template ? {
+              biometric: {
+                template: print.template,
+                format: print.format ?? "",
+                quality: print.quality ?? null,
+                finger: print.finger ?? "right_index",
+                device_id: print.device_id ?? "",
+              },
+            } : {}),
           },
         } : {}),
       }, token),
@@ -3478,6 +3524,14 @@ export default function Dispense() {
     ? Number(aidScheme)
     : (patient?.medical_aid_id ?? null);
   const schemeName = schemes.find((m) => m.id === claimingAgainst)?.name || "the scheme";
+  /** Whether this claim's funder verifies its members by fingerprint.
+   *
+   *  Read off the scheme chosen in Finish, because the card in the hand is
+   *  the current fact. A funder that asks for a print refuses a claim that
+   *  has none - `gateway.validate_biometric` - so this is the difference
+   *  between asking for a finger now and losing the claim later. */
+  const needsPrint = claiming && schemes.some(
+    (m) => m.id === Number(aidScheme) && m.biometric_required);
   const { codes: schemeCodes, reload: reloadSchemeCodes } =
     useSchemeCodes(claimingAgainst, items.map((i) => i.product.id));
   const marginFor = (productId: number) =>
@@ -3499,8 +3553,23 @@ export default function Dispense() {
    *  every scheme line.
    */
   const [split, setSplit] = useState<{
-    total: number; scheme_pays: number; patient_pays: number;
-    covered: boolean; scheme?: string; why?: string;
+    total: number; patient_pays: number;
+    /** What the funder is asked for: what the pharmacy is about to bill. */
+    claimed?: number;
+    /** What the funder is expected to settle. Only meaningful with a basis. */
+    scheme_pays: number;
+    covered: boolean;
+    /** WHERE THE PATIENT'S FIGURE COMES FROM, which decides whether there is
+     *  one to show at all.
+     *
+     *  "terms"   - the pharmacy has recorded what this scheme leaves to the
+     *              patient, and that is what has been applied.
+     *  "unknown" - a member, and nobody here has recorded the terms. The
+     *              amount is settled by the claim's own answer; there is no
+     *              honest figure to put on the screen before that.
+     *  "none"    - not a member of anything, so the bill is the bill. */
+    basis?: "terms" | "unknown" | "none";
+    scheme?: string; why?: string;
   } | null>(null);
 
   // On the medical aid choice the estimate is made against the card, which may
@@ -3515,6 +3584,14 @@ export default function Dispense() {
   // "Not this time" left the bill reading SHORTFALL and showing the scheme's
   // share of a claim nobody was raising — the patient owes the whole of it.
   const schemeCarries = claiming && !!split?.covered && !claimHeld;
+  /** Whether a figure for the patient's share can honestly be shown yet.
+   *
+   *  NOT "is there a claim". A claim with no recorded terms behind it produces
+   *  an arithmetic result and no knowledge, and the dialog used to print that
+   *  result in bold as an "estimated shortfall" - a dispenser reads a bold
+   *  figure out loud to the person in front of them. The estimate now says
+   *  which of the two it is and this is where the screen acts on it. */
+  const estimated = schemeCarries && split?.basis === "terms";
   const splitKey = JSON.stringify(pricedItems) + `|${patient?.id ?? ""}|${JSON.stringify(aidCard)}`;
   useEffect(() => {
     if (!items.length) { setSplit(null); return; }
@@ -3545,7 +3622,12 @@ export default function Dispense() {
     // The patient owes the whole of it unless a claim is actually on its way:
     // a held claim has not been sent, and "not this time" is not being sent at
     // all. Only a claim going NOW promises anything on the scheme's behalf.
-    setDueNow(claiming && aidWhen === "now" && split
+    // AND ONLY WHERE THE SPLIT RESTS ON SOMETHING. With no terms recorded the
+    // estimate answers the whole gross as the patient's, which is also what
+    // the till would ask for if the claim were refused outright - so the
+    // figure is the safe one either way, and the screen says beside it that
+    // the claim's answer is what settles it.
+    setDueNow(claiming && aidWhen === "now" && split && split.basis === "terms"
       ? split.patient_pays : gross);
   }, [items, split, claiming, aidWhen]);
 
@@ -5755,10 +5837,6 @@ ${d.action}`}
                                   </button>
                                 ))}
                               </div>
-                              <p className="hint">
-                                A note for the cashier. Nothing is charged here
-                                and the till records what is actually paid.
-                              </p>
                             </div>
                           )}
                           {/* THE SCHEME PANEL BELONGS TO THE SCHEME ANSWER.
@@ -5886,6 +5964,61 @@ ${d.action}`}
                                   </ul>
                                 </div>
                               )}
+                              {/* WHO THE CLAIM SAYS IT WAS FOR.
+                                  Health 263 take a claim three ways: a print
+                                  on it, their documented bypass, or a
+                                  verification they already hold from the last
+                                  day or two. Everything under this screen was
+                                  ready for the first - the agent captures, the
+                                  gateway gates the quality, the claim sends
+                                  FPI, the trail redacts the template - and
+                                  there was no way for a person to take one, so
+                                  every claim went out on the bypass and a
+                                  funder that does not accept one refused it.
+                                  Shown for the schemes that ask, because a
+                                  dispensary serving one of them has a reader
+                                  on the counter and a sentence to say to the
+                                  patient; for every other scheme this is a
+                                  control nobody needs. */}
+                              {needsPrint && (
+                                <div className={`fin-verify${print ? " is-done" : ""}`}>
+                                  <span className="fin-verify-said">
+                                    {print ? (
+                                      <>
+                                        <Check size={13} weight="bold" />
+                                        <span>
+                                          Print taken
+                                          {print.quality
+                                            ? `, ${print.quality}% quality`
+                                            : ""}. It goes with the claim and
+                                          is kept nowhere.
+                                        </span>
+                                      </>
+                                    ) : noPrint ? (
+                                      <>
+                                        <Warning size={13} weight="fill" />
+                                        <span>
+                                          No print. The claim travels on
+                                          {" "}{schemeName}&rsquo;s own bypass,
+                                          which they may check.
+                                        </span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Warning size={13} weight="fill" />
+                                        <span>
+                                          {schemeName} verifies members by
+                                          fingerprint.
+                                        </span>
+                                      </>
+                                    )}
+                                  </span>
+                                  <button type="button" className="btn small secondary"
+                                          onClick={() => setTakingPrint(true)}>
+                                    {print ? "Take it again" : "Take the print"}
+                                  </button>
+                                </div>
+                              )}
                               {patient && aidScheme !== "" && aidMember.trim()
                                 && (patient.medical_aid_id !== aidScheme
                                   || (patient.medical_aid_number ?? "") !== aidMember.trim()) && (
@@ -5926,14 +6059,30 @@ ${d.action}`}
                                   No claim on this one. The whole {money(dueNow)} is
                                   the patient&rsquo;s, at the till.
                                 </p>
+                              ) : !estimated ? (
+                                /* NO FIGURE, BECAUSE THERE IS NOTHING BEHIND
+                                   ONE. The claim has not been sent, and what
+                                   this scheme leaves to the patient is not
+                                   recorded here, so the only true sentence is
+                                   the one that says when it will be known. The
+                                   bag still goes to the till either way. */
+                                <p className="fin-note">
+                                  What {schemeName} covers is settled when the
+                                  claim is answered, a moment after this is
+                                  dispensed. The till then asks for whatever is
+                                  left, and nothing before that is known.
+                                </p>
                               ) : dueNow > 0.005 ? (
                                 <p className="fin-note">
-                                  <b>{money(dueNow)}</b> estimated shortfall. The
-                                  till asks for what {schemeName} actually allows.
+                                  <b>{money(dueNow)}</b> on {schemeName}&rsquo;s
+                                  recorded terms. The till asks for what the
+                                  claim actually leaves.
                                 </p>
                               ) : (
                                 <p className="fin-note">
-                                  Fully covered. Nothing to collect.
+                                  Covered in full on {schemeName}&rsquo;s recorded
+                                  terms. The claim&rsquo;s answer is what the till
+                                  goes by.
                                 </p>
                               )}
                             </div>
@@ -6091,9 +6240,23 @@ ${d.action}`}
                                   </button>
                                 ) : <span className="skel" style={{ width: 56 }} />}
                               </dd>
+                              {/* PAYS, or IS ASKED FOR, which are two
+                                  different facts and only one of them is ever
+                                  known at this moment. With the scheme's terms
+                                  on file the first can be estimated and is
+                                  labelled as that scheme's; without them the
+                                  row states what is about to be billed, which
+                                  is knowledge the pharmacy owns outright. The
+                                  figure opens the same line-by-line door
+                                  either way, because a claim override is
+                                  wanted exactly as often on a scheme nobody
+                                  has recorded terms for. */}
                               {schemeCarries && (
                                 <>
-                                  <dt>{split!.scheme || "Scheme"} pays</dt>
+                                  <dt>
+                                    {split!.scheme || "Scheme"}
+                                    {estimated ? " pays" : " is asked for"}
+                                  </dt>
                                   <dd>
                                     <button type="button" className="fin-figure"
                                             aria-expanded={billOpen === "claim"}
@@ -6101,7 +6264,9 @@ ${d.action}`}
                                               + "Open it to change one. The patient covers the difference."}
                                             onClick={() => { setBillEdit(null);
                                               setBillOpen(billOpen === "claim" ? null : "claim"); }}>
-                                      {money(split.scheme_pays)}
+                                      {money(estimated
+                                        ? split.scheme_pays
+                                        : (split.claimed ?? split.total))}
                                       <CaretDown size={10} weight="bold" aria-hidden="true" />
                                     </button>
                                   </dd>
@@ -6181,14 +6346,28 @@ ${d.action}`}
                                 {billOpen === "claim" && split && (
                                   <li className="fin-breakdown-note">
                                     What {split.scheme || "the scheme"} is asked
-                                    for. It settles at {money(split.scheme_pays)};
-                                    the patient covers the rest.
+                                    for.{" "}
+                                    {estimated
+                                      ? <>It settles at {money(split.scheme_pays)} on
+                                          its recorded terms; the patient covers
+                                          the rest.</>
+                                      : <>What it settles is its own answer to
+                                          the claim, and the patient covers the
+                                          rest of that.</>}
                                   </li>
                                 )}
                               </ul>
                             )}
                             <div className="fin-due">
-                              <span>{schemeCarries ? TERMS.shortfall : "Patient pays"}</span>
+                              {/* A SHORTFALL IS WHAT A SCHEME LEFT, so it
+                                  cannot be the name of a figure worked out
+                                  before the scheme was asked. Where there are
+                                  no terms to work from, this is the whole bill
+                                  pending the claim's answer, and saying so is
+                                  the difference between a quote and a guess. */}
+                              <span>{estimated ? TERMS.shortfall
+                                : schemeCarries ? "Until the claim answers"
+                                  : "Patient pays"}</span>
                               <b>{pricing || split ? money(dueNow + fee) : <span className="skel skel-num is-big" />}</b>
                               <small>
                                 {payHow === "till" ? "at the till"
@@ -6202,7 +6381,7 @@ ${d.action}`}
                                 the patient pays in full and is refunded when it pays.
                               </p>
                             )}
-                            {schemeCarries && (
+                            {estimated && (
                               <p className="fin-note">
                                 {/* NOT THE SCHEME'S TERMS, and it said it was.
                                     `claims_engine._apply_rule` works this out
@@ -6217,9 +6396,16 @@ ${d.action}`}
                                     answer, and a figure introduced as the
                                     scheme's own terms is one a dispenser will
                                     quote to a patient. */}
-                                A working estimate, not {split.scheme || "the scheme"}&rsquo;s
-                                own terms. What the claim comes back with is
-                                what the patient is asked for.
+                                On {split.scheme || "the scheme"}&rsquo;s terms as
+                                recorded here. What the claim comes back with
+                                is what the patient is asked for.
+                              </p>
+                            )}
+                            {schemeCarries && !estimated && split?.why && (
+                              <p className="fin-note">
+                                {split.why} The whole of it is shown above
+                                because that is what the till asks for if the
+                                claim is refused.
                               </p>
                             )}
                             {split && !split.covered && split.why && (
@@ -6488,6 +6674,34 @@ ${d.action}`}
                   </div>
                 </div>
               </div>
+            )}
+
+            {/* THE READER, ASKED FOR THE MEMBER'S PRINT.
+                Over the finish dialog rather than inside it: the dialog
+                behind is the bill, and somebody is holding a hand out at the
+                sensor. Nothing it returns is stored - see
+                components/FingerprintCheck.tsx. */}
+            {takingPrint && (
+              <FingerprintCheck
+                scheme={schemeName}
+                member={aidMember.trim()}
+                onTaken={(taken) => {
+                  setPrint(taken);
+                  setNoPrint(false);
+                  setTakingPrint(false);
+                  toast.ok(`The print was taken${taken.quality
+                    ? ` at ${taken.quality}% quality` : ""}. `
+                    + "It goes with the claim and is kept nowhere.");
+                }}
+                onSkip={() => {
+                  setPrint(null);
+                  setNoPrint(true);
+                  setTakingPrint(false);
+                  toast.warn(`No print. This claim goes on ${schemeName}'s `
+                             + "own bypass, which they may check.");
+                }}
+                onClose={() => setTakingPrint(false)}
+              />
             )}
 
             {unknownCode && (

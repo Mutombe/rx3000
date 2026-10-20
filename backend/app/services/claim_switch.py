@@ -35,6 +35,7 @@ import logging
 import time
 from dataclasses import dataclass
 from datetime import datetime
+from types import SimpleNamespace
 
 from sqlalchemy.orm import Session
 
@@ -446,7 +447,7 @@ def lines(db: Session, sale: Sale, patient: Patient, claimable: list) -> list:
 
 
 def payload(db: Session, sale: Sale, patient: Patient, claim, funder: Funder,
-            *, claimable: list, document: bool = True) -> dict:
+            *, claimable: list, document: bool = True, biometric=None) -> dict:
     """One gateway claim, built from the rows the dispensing actually wrote."""
     from . import claims_engine
 
@@ -465,10 +466,21 @@ def payload(db: Session, sale: Sale, patient: Patient, claim, funder: Funder,
         },
         "provider_details": provider_details,
         "prescriber_details": prescriber(db, claimable),
-        # No fingerprint is captured anywhere in this product yet, so every
-        # claim travels on their documented bypass rather than being refused
-        # by them for having neither. See NO_FINGERPRINT above.
+        # THE BYPASS IS THE SECOND ANSWER, NOT THE ONLY ONE.
+        #
+        # It was the only one: nothing in this product captured a print, so
+        # every claim went on NH263's documented bypass. A dispensary with a
+        # reader now takes the print at the counter and it travels here, and
+        # `nexus_claim._biometric` prefers it - a print on the claim is their
+        # first mode, the bypass their second, and which one is used is
+        # decided by what was supplied rather than guessed.
+        #
+        # The reason is still sent beside it. It costs nothing, it is what
+        # carries the claim at the dispensaries that have no reader, and a
+        # claim that arrives with both is not ambiguous: their section 6.3
+        # reads the print first.
         "bypass_reason": bypass_reason(db, sale),
+        "biometric": _print_block(biometric),
         "patient_details": {
             "policy_number": (patient.medical_aid_number or "").strip(),
             "dependent_code": (patient.dependent_code or "00").strip() or "00",
@@ -511,8 +523,34 @@ def payload(db: Session, sale: Sale, patient: Patient, claim, funder: Funder,
 # Sending it
 # ---------------------------------------------------------------------------
 
+def _print_block(biometric) -> dict:
+    """The fingerprint as the wire wants it, or nothing at all.
+
+    Takes whatever the counter sent - a `BiometricCapture`, a plain dict, or
+    None - because this is called from a request path and the shape of what
+    arrives there is not this module's to insist on. A block with no template
+    is the same as no block: a reader that timed out has not verified anybody.
+    """
+    if biometric is None:
+        return {}
+    block = (biometric if isinstance(biometric, dict)
+             else getattr(biometric, "__dict__", {}) or {})
+    if not isinstance(block, dict):
+        return {}
+    template = str(block.get("template") or "").strip()
+    if not template:
+        return {}
+    return {
+        "template": template,
+        "format": str(block.get("format") or ""),
+        "quality": block.get("quality"),
+        "finger": str(block.get("finger") or "right_index"),
+        "device_id": str(block.get("device_id") or ""),
+    }
+
+
 def send(db: Session, sale: Sale, patient: Patient, claim, *,
-         claimable: list | None = None, user=None) -> dict | None:
+         claimable: list | None = None, user=None, biometric=None) -> dict | None:
     """Put one claim through the switch. None where there is no switch to use.
 
     The claim row is updated in place with what the funder decided, the call is
@@ -531,7 +569,7 @@ def send(db: Session, sale: Sale, patient: Patient, claim, *,
 
     try:
         return _attempt(db, sale, patient, claim, chosen.funder,
-                        claimable=claimable, user=user)
+                        claimable=claimable, user=user, biometric=biometric)
     except Exception as exc:                                   # noqa: BLE001
         log.exception("Claiming %s through %s failed unexpectedly",
                       claim.claim_number, chosen.funder.switch_id)
@@ -545,7 +583,7 @@ def send(db: Session, sale: Sale, patient: Patient, claim, *,
 
 
 def _attempt(db: Session, sale: Sale, patient: Patient, claim, funder: Funder,
-             *, claimable: list | None = None, user=None) -> dict:
+             *, claimable: list | None = None, user=None, biometric=None) -> dict:
     """The call itself, once there is a funder to make it to."""
     from . import claims_engine
 
@@ -560,8 +598,20 @@ def _attempt(db: Session, sale: Sale, patient: Patient, claim, funder: Funder,
     # capture and NH263's bypass in place of one, which is a claim asserting
     # that verification was waived by a funder that does not waive it. Refused
     # here instead, in the words the gateway already had.
+    #
+    # It used to be called with a hard `None`, which is to say that a
+    # biometric funder could not be claimed to at all - correct while nothing
+    # captured a print, and a dead end once something did. The print from the
+    # counter is what is checked now: its absence refuses the claim with the
+    # sentence that tells somebody to use the reader, and a poor image refuses
+    # it with the one that tells them to wipe the sensor.
+    print_taken = _print_block(biometric)
     try:
-        gateway.validate_biometric(None, funder)
+        gateway.validate_biometric(
+            SimpleNamespace(template=print_taken.get("template", ""),
+                            quality=print_taken.get("quality"))
+            if print_taken else None,
+            funder)
     except gateway.GatewayError as exc:
         _refused(db, claim, exc)
         return {"sent": False, "switch_id": funder.switch_id,
@@ -569,7 +619,8 @@ def _attempt(db: Session, sale: Sale, patient: Patient, claim, funder: Funder,
                 "error_code": exc.code}
 
     try:
-        body = payload(db, sale, patient, claim, funder, claimable=claimable)
+        body = payload(db, sale, patient, claim, funder, claimable=claimable,
+                       biometric=print_taken)
     except gateway.GatewayError as exc:
         # The enquiry inside `beneficiary` reached the funder and the funder
         # placed no such beneficiary, or the membership is not in force. Their

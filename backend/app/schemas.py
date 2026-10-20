@@ -197,6 +197,11 @@ class MedicalAidOut(ORM):
     levy_percent: float = 0.0
     discount_percent: float = 0.0
     credit_limit: float = 0.0
+    #: Whether this funder verifies its members by fingerprint. Returned so the
+    #: dispensary can ask for the print BEFORE the medicine goes out: a funder
+    #: that runs biometric verification refuses a claim that carries none, and
+    #: the pharmacy used to learn that from a remittance weeks later.
+    biometric_required: bool = False
 
 
 class MedicalAidTerms(BaseModel):
@@ -673,6 +678,20 @@ class DispenseClaim(BaseModel):
     dependent_code: str = "00"
     hold: bool = False
     hold_reason: str = ""
+    #: The member's fingerprint, taken on the reader at this counter a moment
+    #: ago, for a scheme that verifies members that way.
+    #:
+    #: IN TRANSIT ONLY. The shape is `BiometricCapture`, which is declared
+    #: further down this file and so cannot be named here; the dispensing path
+    #: validates it through that model. It is passed to the switch and nothing
+    #: in RX5000 ever writes a template down - see `gateway.redact`, and
+    #: `Patient`, which deliberately has no column for one.
+    #:
+    #: Absent on every claim to a scheme that does not ask for a print, which
+    #: is most of them, and absent at a dispensary with no reader - where the
+    #: funder's own documented bypass carries the claim instead. See
+    #: `claim_switch.bypass_reason`.
+    biometric: Optional[dict] = None
 
 
 class DispenseRequest(BaseModel):

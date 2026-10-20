@@ -122,11 +122,60 @@ def submit_deferred(db: Session, claim: Claim) -> Claim:
 #: So the estimate calls this, and so does the adjudication. They cannot drift,
 #: because there is nothing to drift from.
 #:
-#: This remains a *simulated* funder. A real scheme's own adjudication is the
-#: authority and will differ; the screens say so, and the reconciliation after
-#: dispensing is where the difference lands.
+#: WHAT THESE TWO NUMBERS ARE NOT.
+#:
+#: They are a stand-in funder, from when this software was the only
+#: adjudication there was, and they know nothing about any particular scheme.
+#: A claim now goes to a real switch and comes back with a real answer, so they
+#: survive in exactly one place: `_adjudicate`, which is what answers a claim
+#: when there is no switch to answer it, for a scheme with no terms recorded
+#: either. They are no longer allowed anywhere near a figure a dispenser reads
+#: out to a patient - see `patient_share` and `estimate` below.
 MEDICINE_COVER = 1.0      # schemes pay medicine lines in full
 FRONT_SHOP_COVER = 0.8    # and four fifths of everything else
+
+
+def recorded_terms(scheme) -> tuple[float, float, float] | None:
+    """(discount %, levy %, fixed levy) the pharmacy has recorded, or None.
+
+    All three zero is read as NOTHING RECORDED rather than as full cover,
+    because in this schema the two are the same row. Every scheme starts at
+    zero on the day it is created, and a new scheme is the one most likely to
+    have nobody who knows its terms yet - so reading zero as "this scheme pays
+    everything" would put the most confident possible figure in front of a
+    dispenser on the least information. `credit_limit` next to it already
+    reads its own zero the same way, for the same reason.
+    """
+    if scheme is None:
+        return None
+    discount = float(scheme.discount_percent or 0.0)
+    percent = float(scheme.levy_percent or 0.0)
+    fixed = float(scheme.levy_fixed or 0.0)
+    if discount == 0.0 and percent == 0.0 and fixed == 0.0:
+        return None
+    return discount, percent, fixed
+
+
+def patient_share(scheme, claimed_total: float) -> float | None:
+    """What this scheme's own terms leave to the patient, or None if unknown.
+
+    The same levy rule `pricing.price_line` applies - the greater of the fixed
+    amount and the percentage, taken after the scheme's discount, never more
+    than the claim - because it is the same levy, and two readings of one
+    scheme's terms would disagree in front of a patient eventually.
+
+    The discount is the pharmacy's, not the patient's: it reduces what the
+    scheme is billed, so it belongs in the base the percentage is taken on and
+    nowhere else. Adding it to the patient's share would charge somebody for a
+    discount their scheme negotiated.
+    """
+    terms = recorded_terms(scheme)
+    if terms is None:
+        return None
+    discount, percent, fixed = terms
+    after = round(claimed_total - claimed_total * discount / 100.0, 2)
+    levy = round(max(fixed, after * percent / 100.0), 2)
+    return min(max(levy, 0.0), max(after, 0.0))
 
 
 def asked_for(item) -> float:
@@ -211,21 +260,55 @@ def estimate(db, patient, lines: list[tuple]) -> dict:
     # that the claim will refuse three seconds later.
     if not patient or not patient.medical_aid_id or not patient.medical_aid_number:
         return {
-            "total": total, "scheme_pays": 0.0, "patient_pays": total,
-            "covered": False,
+            "total": total, "claimed": 0.0,
+            "scheme_pays": 0.0, "patient_pays": total,
+            "covered": False, "basis": "none",
             "why": ("No active membership on file, so the patient pays the "
                     "whole amount." if patient and patient.medical_aid_id
                     else ""),
         }
 
-    claimable_total, approved = _apply_rule(claimed)
-    approved = min(approved, claimable_total, total)
+    scheme = patient.medical_aid
+    name = scheme.name if scheme else "the scheme"
+    claimable_total = round(sum(amount for _, amount in claimed), 2)
+    share = patient_share(scheme, claimable_total)
+
+    # NO TERMS ON FILE MEANS NO FIGURE, NOT A GUESSED ONE.
+    #
+    # This used to answer from `_apply_rule` - medicine in full, everything
+    # else at four fifths - whoever the scheme was and whatever had been agreed
+    # with it. The dispensary printed the result as "estimated shortfall" with
+    # a money figure in bold, and a dispenser reads a figure in bold out loud.
+    # It was a house constant wearing a scheme's name.
+    #
+    # So where the pharmacy has recorded what this scheme leaves to the
+    # patient, that is quoted. Where it has not, the honest answer is that
+    # nobody here knows until the claim is answered, and `basis` says which of
+    # the two this is so the screen can say it in words instead of printing a
+    # number with nothing behind it.
+    if share is None:
+        return {
+            "total": total, "claimed": claimable_total,
+            "scheme_pays": 0.0, "patient_pays": total,
+            "covered": True, "basis": "unknown",
+            "scheme": scheme.name if scheme else "",
+            "why": (f"What {name} leaves to the patient is not recorded here, "
+                    f"so it is known when the claim is answered and not "
+                    f"before."),
+        }
+
+    approved = round(min(claimable_total - share, claimable_total, total), 2)
     return {
         "total": total,
-        "scheme_pays": approved,
-        "patient_pays": round(total - approved, 2),
+        # What the funder is ASKED for, which is known whoever they are: it is
+        # what the pharmacy is about to bill. Separate from what they will PAY,
+        # which only their own adjudication settles.
+        "claimed": claimable_total,
+        "scheme_pays": max(approved, 0.0),
+        "patient_pays": round(total - max(approved, 0.0), 2),
         "covered": True,
-        "scheme": patient.medical_aid.name if patient.medical_aid else "",
+        "basis": "terms",
+        "scheme": scheme.name if scheme else "",
         "why": "",
     }
 
@@ -239,8 +322,14 @@ def _adjudicate(claim: Claim, sale: Sale, patient: Patient) -> None:
     else:
         # One rule, applied here and by the estimate the dispensary shows.
         lines = claimable_lines(sale)
-        claimable_total, approved = _apply_rule(
-            [(i.product, asked_for(i)) for i in lines])
+        rows = [(i.product, asked_for(i)) for i in lines]
+        # The scheme's own terms where the pharmacy has recorded them. The two
+        # house constants answer only for a scheme nobody has recorded terms
+        # for, which is all a stand-in funder can honestly do.
+        claimable_total = round(sum(amount for _, amount in rows), 2)
+        share = patient_share(patient.medical_aid, claimable_total)
+        approved = (round(claimable_total - share, 2) if share is not None
+                    else _apply_rule(rows)[1])
         # Never more than the scheme was asked for: lines flagged cash or
         # not dispensed are the patient's, not the funder's.
         claim.amount_approved = min(approved, claimable_total, sale.total)
@@ -257,7 +346,8 @@ def _adjudicate(claim: Claim, sale: Sale, patient: Patient) -> None:
             )
 
 
-def submit_claim(db: Session, sale: Sale, patient: Patient, *, user=None) -> Claim:
+def submit_claim(db: Session, sale: Sale, patient: Patient, *, user=None,
+                 biometric=None) -> Claim:
     """Claim for a dispensing: through the switch where there is one.
 
     THE SWITCH FIRST, AND THE LOCAL RULE ONLY IF THERE IS NO SWITCH.
@@ -285,7 +375,11 @@ def submit_claim(db: Session, sale: Sale, patient: Patient, *, user=None) -> Cla
     db.add(claim)
     db.flush()
 
-    sent = claim_switch.send(db, sale, patient, claim, user=user)
+    # The print, where one was taken. Carried rather than fetched: it exists
+    # for the length of this request and is never written down, so there is
+    # nowhere to fetch it from, which is the point.
+    sent = claim_switch.send(db, sale, patient, claim, user=user,
+                             biometric=biometric)
     if sent is not None:
         # The funder answered, or refused, or could not be reached, and
         # `claim_switch` has recorded which on the claim and in its trail.

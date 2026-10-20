@@ -1,0 +1,193 @@
+/** The member's fingerprint, taken at the counter for the claim that needs it.
+ *
+ *  WHY THIS DIALOG EXISTS AT ALL
+ *
+ *  Health 263's claim specification gives three ways a claim can prove who it
+ *  was for: a print on the claim, a stated bypass reason, or a verification
+ *  the funder already holds from the last day or two. Everything in this
+ *  product below the counter was ready for the first - the agent has
+ *  `/biometric/capture`, the gateway validates quality and refuses a biometric
+ *  funder without one, `nexus_claim` sends the FPI block, and the audit trail
+ *  redacts the template - and there was no way for a person to take a print.
+ *  So every claim went out on the bypass, including to the schemes that do not
+ *  accept one, and the dispensary never mentioned fingerprints.
+ *
+ *  WHAT IT DELIBERATELY DOES NOT DO
+ *
+ *  It does not store anything. A template is biometric personal data under the
+ *  Cyber and Data Protection Act, it is held for as long as this dialog is
+ *  open, handed to the dispensing that claims with it, and dropped. There is
+ *  no column for one on `Patient` and there is not going to be: an enrolment
+ *  register is the funder's business, not a pharmacy's.
+ *
+ *  It also does not block. A dispensary with no reader is the normal case
+ *  today, and a counter that cannot hand over medicine because a sensor is
+ *  missing is worse than a claim that travels on the funder's own documented
+ *  bypass. The dialog says which of the two is about to happen, in words, and
+ *  lets the person carry on.
+ */
+import { useEffect, useRef, useState } from "react";
+import { CheckCircle, Fingerprint, Warning, X } from "@phosphor-icons/react";
+import { captureFingerprint, probe, type AgentStatus, type Fingerprint as Print }
+  from "../deviceAgent";
+import { errorText } from "../api";
+
+/** Which finger, in the order a funder's own forms ask for them. */
+const FINGERS: [string, string][] = [
+  ["right_index", "Right index"],
+  ["left_index", "Left index"],
+  ["right_thumb", "Right thumb"],
+  ["left_thumb", "Left thumb"],
+];
+
+export default function FingerprintCheck({
+  scheme, member, onTaken, onSkip, onClose,
+}: {
+  /** The scheme asking for it, named so the person can say why to the patient. */
+  scheme: string;
+  /** The membership number this print will be verified against, for the header. */
+  member?: string;
+  /** A print good enough to send. The dialog closes on it. */
+  onTaken: (print: Print) => void;
+  /** Carry on with no print: the claim travels on the funder's bypass. Absent
+   *  where the caller will not allow that. */
+  onSkip?: () => void;
+  onClose: () => void;
+}) {
+  const [agent, setAgent] = useState<AgentStatus | null | undefined>(undefined);
+  const [finger, setFinger] = useState("right_index");
+  const [waiting, setWaiting] = useState(false);
+  const [said, setSaid] = useState("");
+  const [poor, setPoor] = useState(false);
+  const alive = useRef(true);
+
+  useEffect(() => {
+    alive.current = true;
+    probe().then((s) => { if (alive.current) setAgent(s); });
+    return () => { alive.current = false; };
+  }, []);
+
+  /** What the reader is, as far as this till can tell.
+   *
+   *  `undefined` while the agent is still being asked - which is a third
+   *  state, not a slow "no", and showing "no reader" during it would have
+   *  somebody reaching for the bypass a second before the sensor appears. */
+  const reader = agent === undefined ? undefined : (agent?.biometric ?? null);
+  const ready = !!reader?.ready;
+
+  async function take() {
+    setWaiting(true);
+    setSaid("");
+    setPoor(false);
+    try {
+      const print = await captureFingerprint(finger);
+      if (!alive.current) return;
+      if (print.captured && print.template) {
+        onTaken(print);
+        return;
+      }
+      // The reader answered and there is no print: nobody presented a finger,
+      // or the image is too poor to send. Both are the person's to fix, and
+      // the agent's own sentence says which.
+      setPoor(!!print.retake);
+      setSaid(print.message
+        || "The reader did not take a print. Try again.");
+    } catch (err: any) {
+      if (alive.current) {
+        setSaid(errorText(err, "The reader could not be reached."));
+      }
+    } finally {
+      if (alive.current) setWaiting(false);
+    }
+  }
+
+  return (
+    <div className="modal-backdrop" role="dialog" aria-modal="true"
+         aria-label="The member's fingerprint"
+         onClick={(e) => { if (e.target === e.currentTarget && !waiting) onClose(); }}>
+      <div className="modal fp-modal" style={{ maxWidth: 420 }}>
+        <div className="fp-head">
+          <h2>The member&rsquo;s fingerprint</h2>
+          <button type="button" className="btn ghost sm" aria-label="Close"
+                  disabled={waiting} onClick={onClose}>
+            <X size={14} />
+          </button>
+        </div>
+        <p className="muted">
+          {scheme} verifies members by fingerprint.
+          {member ? ` Against ${member}.` : ""} The print proves this claim was
+          for this person and is not kept anywhere afterwards.
+        </p>
+
+        {/* THE PING ITSELF. One target, the size of a thumb, that says what
+            the reader is doing: waiting for a finger, or not there at all.
+            A spinner in a corner would be the software reporting on itself
+            while the patient waits for an instruction. */}
+        <div className={`fp-pad${waiting ? " is-waiting" : ""}`}
+             aria-live="polite">
+          <Fingerprint size={54} weight={waiting ? "duotone" : "light"} />
+          <b>
+            {waiting ? "Place the finger on the reader and hold it still"
+              : reader === undefined ? "Looking for the reader"
+                : ready ? "Ready when you are"
+                  : "No fingerprint reader on this till"}
+          </b>
+          {reader && !ready && reader.message && (
+            <span className="muted small">{reader.message}</span>
+          )}
+          {reader === null && (
+            <span className="muted small">
+              The device agent is not running on this machine, so nothing here
+              can reach a sensor.
+            </span>
+          )}
+        </div>
+
+        {said && (
+          <p className={`fin-note ${poor ? "is-warn" : "is-bad"}`}>
+            <Warning size={13} weight="fill" /><span>{said}</span>
+          </p>
+        )}
+
+        <div className="field">
+          <label htmlFor="fp-finger">Which finger</label>
+          {/* A segmented control rather than a list: there are four, the
+              funder's forms ask in these words, and a dropdown to choose a
+              finger is a menu in front of somebody holding a hand out. */}
+          <div className="seg fp-fingers" role="radiogroup"
+               aria-label="Which finger" id="fp-finger">
+            {FINGERS.map(([key, label]) => (
+              <button key={key} type="button" role="radio"
+                      aria-checked={finger === key}
+                      className={finger === key ? "on" : ""}
+                      disabled={waiting}
+                      onClick={() => setFinger(key)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="modal-actions fp-actions">
+          {onSkip && (
+            /* WHAT HAPPENS IF NOBODY TAKES ONE, said on the button rather
+               than discovered from a rejection three weeks later. */
+            <button type="button" className="secondary" disabled={waiting}
+                    onClick={onSkip}
+                    title={"The claim goes on the funder's own documented "
+                           + "bypass, which they may check."}>
+              Carry on without a print
+            </button>
+          )}
+          <button type="button" disabled={waiting || reader === undefined
+                                          || (reader !== null && !ready)}
+                  onClick={() => void take()}>
+            {waiting ? <>Waiting for the finger…</>
+              : said ? <>Try again</>
+                : <><CheckCircle size={14} weight="bold" /> Take the print</>}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

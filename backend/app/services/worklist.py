@@ -207,6 +207,15 @@ def pending(db: Session, *, limit: int = 60) -> tuple[list[dict], int, list[dict
             PrescriptionHold.prescription_id.in_({s.id for _i, s, _p, _q in rows}),
             PrescriptionHold.cleared_at.is_(None)).all()
     }
+    # Scripts that have already been tried and refused. A script somebody has
+    # bounced off twice is not the same piece of work as one nobody has
+    # opened, and the rail has no way of saying so - which is how the second
+    # dispenser ends up repeating the first one's attempt word for word. One
+    # query for the whole rail.
+    from .dispense_attempts import open_for
+
+    refused = open_for(db, {s.id for _i, s, _p, _q in rows})
+
     out = []
     for item, script, product, dispensed in rows:
         outstanding = (item.quantity or 0) - int(dispensed or 0)
@@ -243,6 +252,10 @@ def pending(db: Session, *, limit: int = 60) -> tuple[list[dict], int, list[dict
             # the name, so this costs nothing.
             "insured": bool(patient and patient.medical_aid_id
                             and (patient.medical_aid_number or "").strip()),
+            #: How many times this script has been refused and not yet gone
+            #: out. Zero on almost every row, which is what makes the ones
+            #: carrying a number worth reading.
+            "refused": refused.get(script.id, 0),
             # Is this the first time this line goes out, or a repeat of it?
             # The queue could not say, so a dispenser had to open the script to
             # find out, and a repeat is checked differently from a new script.

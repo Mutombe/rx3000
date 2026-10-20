@@ -12,7 +12,8 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { useScheduleCodes } from "../schedules";
-import { ArrowClockwise, CircleNotch, Pill, Printer, X } from "@phosphor-icons/react";
+import { ArrowClockwise, ArrowUUpLeft, CircleNotch, Pill, Printer, Warning, X }
+  from "@phosphor-icons/react";
 import { prefetchRoute, api, errorText, fmtDate, fmtDateTime, money,
   sentence } from "../api";
 import { EntityLink } from "../components/Filters";
@@ -25,6 +26,7 @@ import { useToast } from "../components/Toast";
 import { Figure, Refreshable, TableSkeleton } from "../components/Skeleton";
 import Person from "../components/Person";
 import PageHead from "../components/PageHead";
+import PageTabs, { usePageTabs } from "../components/PageTabs";
 import ExportButton from "../components/ExportButton";
 import { Link } from "react-router-dom";
 import Th from "../components/Th";
@@ -76,6 +78,40 @@ interface Row {
   summary?: string;
 }
 
+/** A dispensing that was tried and refused. See `services/dispense_attempts`. */
+interface Attempt {
+  id: number;
+  attempted_at: string;
+  prescription_id: number | null;
+  rx_number: string;
+  patient_id: number | null;
+  patient: string;
+  tried_by: string;
+  reason: string;
+  status_code: number;
+  /** "refused" where a rule said no, "fault" where this software broke. The
+   *  two are read by different people and fixed in different places. */
+  kind: string;
+  item_ids: number[];
+  lines: string;
+  settled_at: string;
+  settled_sale: string;
+}
+
+type Tab = "out" | "refused";
+
+const TABS = [
+  { key: "out" as Tab, label: "Went out",
+    hint: "What has actually left the shelf" },
+  /* WHAT WAS TRIED AND REFUSED, which this screen could not show because
+     nothing kept it. A dispenser pressed Pay & dispense, read a red notice
+     and the script went back on the worklist looking untouched; the next
+     person tried the same thing. Here with the words they were shown, and a
+     door back into the dispensary with the same lines ticked. */
+  { key: "refused" as Tab, label: "Did not go through",
+    hint: "Dispensings that were refused, and can be picked up again" },
+];
+
 /** How it reached the patient. Keys are the server's own spelling — a lookup
  *  keyed on a capitalised value silently misses, which has cost this codebase
  *  three broken badge maps already. */
@@ -110,6 +146,11 @@ const WINDOWS: [string, string][] = [
 
 export default function DispensingHistory() {
   const sched = useScheduleCodes();
+  const [tab, setTab] = usePageTabs<Tab>(TABS, "out");
+  const [attempts, setAttempts] = useState<Attempt[] | null>(null);
+  /** Closed ones too: "it failed twice at eleven and went out at noon" is the
+   *  sentence somebody needs when a scheme asks why a claim is late. */
+  const [settledToo, setSettledToo] = useState(false);
   const [data, setData] = useState<Paged<Row> | null>(null);
   const [page, setPage] = useState(1);
   const [q, setQ] = useState("");
@@ -141,6 +182,10 @@ export default function DispensingHistory() {
   const label = useLabelPrinter(setReprint);
 
   const load = useCallback(() => {
+    // Not while the other tab is up. The dispensed list is the page's main
+    // query and asking for it behind a tab nobody is looking at is a page of
+    // rows nobody reads, on a counter's connection.
+    if (tab !== "out") return;
     setSpinning(true);
     const params = new URLSearchParams({
       page: String(page), per_page: "25", days, schedule,
@@ -160,9 +205,25 @@ export default function DispensingHistory() {
         setLoading(false);
         window.setTimeout(() => setSpinning(false), 400);
       });
-  }, [page, q, days, schedule, unpaid, uncollected, supply, payment, unhappy]);
+  }, [tab, page, q, days, schedule, unpaid, uncollected, supply, payment, unhappy]);
+
+  const loadAttempts = useCallback(() => {
+    setAttempts(null);
+    const params = new URLSearchParams({
+      days, limit: "200",
+      outstanding_only: settledToo ? "false" : "true",
+    });
+    api.get<{ rows: Attempt[] }>(`/api/dispensing/attempts?${params}`)
+      .then((r) => { setAttempts(r.rows); setFailed(""); })
+      .catch((e) => {
+        setAttempts([]);
+        setFailed(errorText(e, "The refused dispensings could not be loaded."));
+      });
+  }, [days, settledToo]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (tab === "refused") loadAttempts(); },
+    [tab, loadAttempts]);
   // Any filter change starts again at the first page — page 4 of a different
   // question is not a page anybody asked for.
   useEffect(() => { setPage(1); },
@@ -217,7 +278,120 @@ export default function DispensingHistory() {
         primary={<Link className="btn primary" to="/dispense"><Pill size={14} weight="bold" /> Dispense a script</Link>}
       />
 
-      <div className="card">
+      <PageTabs tabs={TABS.map((t) => (t.key === "refused"
+        ? { ...t, count: attempts ? attempts.length : undefined }
+        : t))} tab={tab} setTab={setTab} />
+
+      {tab === "refused" && (
+        <div className="card">
+          <div className="filter-bar">
+            <span className="filter-dim">
+              <Select value={days} onChange={setDays} ariaLabel="Period"
+                      options={WINDOWS.map(([v, l]) => ({ value: v, label: l }))} />
+            </span>
+            <button className={`btn small ${settledToo ? "" : "ghost"}`}
+                    onClick={() => setSettledToo(!settledToo)}>
+              Include the ones that went out later
+            </button>
+            <button className="btn small ghost" onClick={loadAttempts}>
+              <ArrowClockwise size={14} /> Refresh
+            </button>
+          </div>
+
+          {failed && <div className="alert error">{failed}</div>}
+
+          {attempts === null && (
+            <TableSkeleton cols={5} rowHeight={64}
+              headers={["When", "Script", "Patient", "What it said", ""]}
+              widths={["13ch", "11ch", "16ch", "40ch", "8ch"]}
+              secondLine={[1, 3]} />
+          )}
+
+          {attempts !== null && attempts.length === 0 && (
+            <div className="empty">
+              <b>Nothing has been refused in this period.</b>
+              <p>
+                A dispensing that the counter could not finish is kept here
+                with the words the dispenser was shown, so somebody can pick
+                it up rather than start again.
+              </p>
+            </div>
+          )}
+
+          {attempts !== null && attempts.length > 0 && (
+            <div className="dt-scroll">
+              <table className="dt">
+                <thead>
+                  <tr>
+                    <Th>When</Th><Th>Script</Th><Th>Patient</Th>
+                    <Th>What it said</Th><th className="actions" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {attempts.map((a) => (
+                    <tr key={a.id} className={a.settled_at ? "" : "row-warn"}>
+                      <td>
+                        {fmtDateTime(a.attempted_at)}
+                        <div className="muted small">
+                          {a.tried_by
+                            ? `Tried by ${a.tried_by}`
+                            : "The dispenser was not recorded"}
+                        </div>
+                      </td>
+                      <td className="mono">
+                        <EntityLink kind="prescription" id={a.prescription_id}>
+                          {a.rx_number || "No number yet"}
+                        </EntityLink>
+                        <div className="muted small">{a.lines
+                          || "The lines were not recorded"}</div>
+                      </td>
+                      <td>
+                        <EntityLink kind="patient" id={a.patient_id}>
+                          <Person name={a.patient}
+                                  absent="No patient on the script" />
+                        </EntityLink>
+                      </td>
+                      <td>
+                        {/* THE WORDS, NOT A CODE. The sentence the dispenser
+                            read is the record: the rule behind it may well
+                            have been changed by the time anybody reads this,
+                            and "409" tells the person who has to finish the
+                            job nothing at all. */}
+                        <span className={a.kind === "fault" ? "neg" : undefined}>
+                          {a.kind === "fault" && (
+                            <Warning size={13} weight="fill" aria-hidden="true" />
+                          )}{" "}
+                          {sentence(a.reason) || "No reason was recorded"}
+                        </span>
+                        {a.settled_at && (
+                          <div className="muted small">
+                            Went out {fmtDateTime(a.settled_at)}
+                            {a.settled_sale ? ` on ${a.settled_sale}` : ""}
+                          </div>
+                        )}
+                      </td>
+                      <td className="actions">
+                        {/* BACK INTO THE DISPENSARY, with the script open.
+                            The point of keeping the row is that somebody can
+                            finish the work, and a list that only reports
+                            failures is a complaint rather than a worklist. */}
+                        {a.prescription_id && !a.settled_at ? (
+                          <Link className="btn small secondary"
+                                to={`/dispense?rx=${a.prescription_id}`}>
+                            <ArrowUUpLeft size={13} /> Pick it up
+                          </Link>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="card" hidden={tab !== "out"}>
         <div className="filter-bar">
           <input
             type="search" className="filter-search" autoFocus

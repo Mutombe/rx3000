@@ -18,7 +18,7 @@
 import { useEffect, useState } from "react";
 import { CaretDown, CaretRight, Warning } from "@phosphor-icons/react";
 import { api, money } from "../api";
-import { TERMS, patientOwes } from "../terms";
+import { BEFORE_THE_CLAIM, PATIENT_BEFORE_CLAIM, TERMS } from "../terms";
 import { Figure, GhostRows } from "./Skeleton";
 import Th from "./Th";
 import { EmptyRow } from "./Empty";
@@ -128,8 +128,13 @@ export default function ScriptTotals({ items, medicalAidId, data: given, variant
             <span>{data?.scheme || "Scheme"} pays</span><b>{money(t.claim)}</b>
           </span>
         )}
-        <span className="st-foot-cell st-lead">
-          <span>{patientOwes(!!data?.scheme)}</span>
+        {/* NOT "SHORTFALL", which this said on every scheme script from the
+            first line typed. The strip is read while the script is being
+            built: no claim has been sent, nothing has been refused, and the
+            figure is what the pharmacy expects of the patient rather than
+            what a funder turned down. The word belongs after the answer. */}
+        <span className="st-foot-cell st-lead" title={BEFORE_THE_CLAIM}>
+          <span>{PATIENT_BEFORE_CLAIM}</span>
           <b><Figure ready={ready} w="8ch">{t && money(t.patient_pays)}</Figure></b>
         </span>
         {t && t.levy > 0.005 && (
@@ -173,9 +178,11 @@ export default function ScriptTotals({ items, medicalAidId, data: given, variant
         {/* A shortfall only exists where a scheme was billed and did not
             cover it all. A private patient paying cash is paying the price,
             not a shortfall, and calling it one would be wrong on every cash
-            sale, which is most of them. */}
-        <div className="st-lead">
-          <span>{patientOwes(!!data?.scheme)}</span>
+            sale, which is most of them - and on a scheme script it is wrong
+            until the claim has been answered, which while this strip is being
+            read it has not. */}
+        <div className="st-lead" title={BEFORE_THE_CLAIM}>
+          <span>{PATIENT_BEFORE_CLAIM}</span>
           <b><Figure ready={ready} w="8ch">{t && money(t.patient_pays)}</Figure></b>
         </div>
         {/* The two halves of it, kept apart because a patient querying the

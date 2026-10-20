@@ -582,6 +582,52 @@ def dispense(
     user: User = Depends(get_current_user),
     x_step_up: str = Header(default=""),
 ):
+    """Dispense selected script items, and keep the attempt if it is refused.
+
+    EVERY REFUSAL IN HERE USED TO VANISH. There are some thirty of them below -
+    a spent repeat, a pack that is not that medicine, a hold somebody placed, a
+    scheme with no member number, a shelf with less on it than the script asks
+    for - and each raised a sentence onto one screen and left nothing behind.
+    The script went back to the worklist looking untouched, the next dispenser
+    tried the same thing, and "what keeps failing here" was unanswerable.
+
+    So the whole of it is wrapped once, at the only place every path out of it
+    passes through, rather than thirty `record` calls that the thirty-first
+    refusal would not have. See `services/dispense_attempts.py` for why the row
+    is written on its own session.
+    """
+    from ..services import dispense_attempts
+
+    try:
+        return _dispense(rx_id, body, db, user, x_step_up)
+    except HTTPException as exc:
+        # A refusal has usually left the transaction dirty - rows were built
+        # before the check that said no - and the row below is written on its
+        # own session either way, so this only makes sure nothing half-built
+        # is sitting on this one.
+        db.rollback()
+        dispense_attempts.record(
+            rx_id=rx_id, item_ids=getattr(body, "item_ids", []), user=user,
+            detail=exc.detail, status_code=exc.status_code)
+        raise
+    except Exception as exc:  # noqa: BLE001 - re-raised immediately
+        db.rollback()
+        # A fault, not a refusal: whatever the person was shown, what is worth
+        # keeping is the exception itself, because the next question will be
+        # "what broke" rather than "what rule stopped me".
+        dispense_attempts.record(
+            rx_id=rx_id, item_ids=getattr(body, "item_ids", []), user=user,
+            detail=f"{type(exc).__name__}: {exc}", status_code=500)
+        raise
+
+
+def _dispense(
+    rx_id: int,
+    body: schemas.DispenseRequest,
+    db: Session,
+    user: User,
+    x_step_up: str,
+):
     """Dispense selected script items: stock out, register entries for S5/S6,
     repeat tracking, and a pending sale handed over to the POS for payment."""
     # One dispensing of a script at a time. Pressed from two terminals at once,
@@ -1065,8 +1111,24 @@ def dispense(
         if body.claim.hold:
             claims_engine.defer_claim(db, sale, patient, body.claim.hold_reason.strip())
         else:
+            # THE PRINT, VALIDATED HERE AND KEPT NOWHERE.
+            #
+            # Through `BiometricCapture` rather than straight off the request:
+            # the field is a dict on the way in because the model is declared
+            # further down that file, and a template is not something to pass
+            # on unvalidated. A capture that cannot be read is dropped - the
+            # claim then travels on the funder's bypass, or is refused by the
+            # funder's own rule, which is the same two outcomes as a counter
+            # with no reader. It is not stored: see schemas.BiometricCapture.
+            taken = None
+            if body.claim.biometric:
+                try:
+                    taken = schemas.BiometricCapture(**body.claim.biometric)
+                except Exception as exc:               # noqa: BLE001
+                    log.warning("the fingerprint sent with %s could not be "
+                                "read and was dropped: %s", rx.rx_number, exc)
             try:
-                claims_engine.submit_claim(db, sale, patient)
+                claims_engine.submit_claim(db, sale, patient, biometric=taken)
             except Exception as exc:                   # noqa: BLE001
                 log.warning("claim for %s could not be raised: %s", rx.rx_number, exc)
                 claims_engine.defer_claim(
@@ -1111,6 +1173,14 @@ def dispense(
     # nothing behind.
     for row in made:
         supply_facts.settle(db, row)
+
+    # The medicine went out, so whatever was refused on this script before now
+    # is finished work rather than outstanding. On this transaction, not its
+    # own: if the dispensing below is rolled back the refusals must stay open,
+    # because nothing was handed to anybody.
+    from ..services import dispense_attempts as _attempts
+
+    _attempts.settle(db, rx_id=rx.id, sale_id=sale.id)
 
     db.commit()
     db.refresh(sale)

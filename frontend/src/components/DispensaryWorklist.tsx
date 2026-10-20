@@ -30,6 +30,10 @@ interface QueueRow {
    *  shortfall to explain - and the rail said nothing, so a dispenser found
    *  out on the Finish dialog with the script already built. */
   insured?: boolean;
+  /** How many times this script has been tried and refused without going
+   *  out. The counter had no way of knowing, so the next dispenser repeated
+   *  the last one's attempt word for word in front of the same patient. */
+  refused?: number;
   value: number; value_remaining: number;
   /** Whether this line has gone out before, and how much of the script is left.
    *  A repeat is checked differently from a first dispensing, and the queue used
@@ -455,6 +459,20 @@ export default function DispensaryWorklist({
                   </span>
                 )}
                 {row.schedule >= 5 && <span className="wl-tag wl-tag-sched">{schedCode(row.schedule)}</span>}
+                {/* ALREADY TRIED, AND REFUSED. Not a hold - nobody decided
+                    this; the dispensing was attempted and the server said no.
+                    Worth a tag because the work is different: something has
+                    to be put right before it is worth calling this patient to
+                    the counter, and the reason is in the dispensing history
+                    under "Did not go through". */}
+                {!!row.refused && row.refused > 0 && (
+                  <span className="wl-tag wl-tag-held"
+                        title={`Tried ${row.refused} time`
+                               + (row.refused === 1 ? "" : "s")
+                               + " and refused. The dispensing history says why."}>
+                    refused {row.refused > 1 ? `×${row.refused}` : ""}
+                  </span>
+                )}
                 {/* Days waiting, not the date. "8 days" is actionable; a date
                     means arithmetic. */}
                 <span className={`wl-wait${row.waiting_days > 14 ? " is-stale" : ""}`}

@@ -77,12 +77,30 @@ def run():
     assert tuple(rec) == (scheme["id"], "CARD-001", "01"), rec
     print(f"ok    claim now: one claim ({claims[0][0]}); patient record takes the card")
 
-    paid = c.post(f"/api/pos/sales/{sale['id']}/pay", json={
+    # THE TILL IS NOT ASKED FOR THE SCHEME'S SHARE.
+    #
+    # This used to tender "medical_aid" for what the claim covered and cash for
+    # the rest. The till refuses that now, on purpose: a claim is raised where
+    # the medicine is dispensed and what it accepted comes off the amount due,
+    # so the only money the counter ever takes is the patient's. A tender
+    # standing in for a funder was an invented payment for money nobody had
+    # handed over. See `_scheme_share` and
+    # tests/test_the_till_never_bills_a_scheme.py.
+    refused = c.post(f"/api/pos/sales/{sale['id']}/pay", json={
         "payment_method": "split",
         "tenders": [{"method": "medical_aid", "currency_code": "USD",
                      "amount": round(sale["total"] - sale["claim"]["patient_liable"], 2)},
                     {"method": "cash", "currency_code": "USD",
                      "amount": round(sale["claim"]["patient_liable"], 2)}]})
+    assert refused.status_code == 400 and "cannot be raised at the till" in refused.text, refused.text
+    print("ok    the till refuses to tender the scheme's share")
+
+    # What the counter actually does: take the patient's part in cash. The
+    # scheme's share is already off the amount due because the claim accepted
+    # it, so this settles the sale on its own.
+    paid = c.post(f"/api/pos/sales/{sale['id']}/pay", json={
+        "payment_method": "cash",
+        "amount_tendered": round(sale["claim"]["patient_liable"], 2) or sale["total"]})
     assert paid.status_code == 200 and paid.json()["status"] == "paid", paid.text
     n = sql("SELECT COUNT(*) FROM claims WHERE sale_id = ?", (sale["id"],))[0][0]
     assert n == 1, f"settling raised a second claim: {n}"

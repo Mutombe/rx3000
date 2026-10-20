@@ -373,6 +373,12 @@ export default function Stock() {
    *  they are gone within a second either way.
    */
   const [saving, setSaving] = useState<Product[]>([]);
+  /** Products whose quantity is being moved right now.
+   *
+   *  The list already draws a row that is mid-write (`row-saving`); this is
+   *  what tells it which rows those are, so the number on screen can be the
+   *  new one while the server is still being asked. */
+  const [adjustingIds, setAdjustingIds] = useState<number[]>([]);
 
   const shownProducts = useMemo(() => applyFilters(products, { ...filters, q: "" }, {
     dims: {
@@ -878,23 +884,69 @@ export default function Stock() {
     }
   }
 
+  /** Move a quantity, with the dialog out of the way first.
+   *
+   *  THE PRESS USED TO HOLD THE DIALOG OPEN FOR THE WHOLE ROUND TRIP.
+   *
+   *  `/api/stock/adjust` does real work - it finds or opens a batch, writes a
+   *  movement and, at schedule 5 and above, a register entry - so on the
+   *  counter's connection the dialog sat there for a second or two after the
+   *  button had been pressed, which reads as the press not having landed. The
+   *  person then presses it again.
+   *
+   *  So it closes at once and the write continues behind it, the same trade
+   *  the product form above makes: the LIST is what confirms, the row carries
+   *  the new number straight away and is drawn mid-write until the server
+   *  agrees. A refusal puts the dialog back with every field as it was, and
+   *  the number back to what it was, because a silently lost stocktake
+   *  correction is the one thing worse than a slow one.
+   */
   async function applyAdjust(e: FormEvent) {
     e.preventDefault();
     if (!adjusting) return;
     const delta = Number(adjQty);
     const receiving = adjType === "receive" || adjType === "return" || delta > 0;
+    const moved = adjType === "receive" || adjType === "return"
+      ? Math.abs(delta) : delta;
+    const body = {
+      product_id: adjusting.id,
+      quantity_delta: moved,
+      movement_type: adjType,
+      notes: adjNotes,
+      batch_number: receiving ? adjBatch : "",
+      expiry_date: receiving && adjExpiry ? adjExpiry : null,
+    };
+
+    // What is being put back if the server says no.
+    const was = adjusting;
+    const draft = { type: adjType, qty: adjQty, notes: adjNotes,
+                    batch: adjBatch, expiry: adjExpiry };
+
+    setAdjusting(null); setAdjQty("0"); setAdjNotes(""); setAdjBatch(""); setAdjExpiry("");
+
+    const show = (by: number) => setProducts((rows) => rows.map((r) => (r.id !== was.id
+      ? r
+      : { ...r,
+          quantity_on_hand: (r.quantity_on_hand ?? 0) + by,
+          ...(r.here == null ? {} : { here: r.here + by }) })));
+    show(moved);
+    setAdjustingIds((ids) => [...ids, was.id]);
+    const done = () => setAdjustingIds((ids) => ids.filter((x) => x !== was.id));
+
     try {
-      await api.post("/api/stock/adjust", {
-        product_id: adjusting.id,
-        quantity_delta: adjType === "receive" || adjType === "return" ? Math.abs(delta) : delta,
-        movement_type: adjType,
-        notes: adjNotes,
-        batch_number: receiving ? adjBatch : "",
-        expiry_date: receiving && adjExpiry ? adjExpiry : null,
-      });
-      setAdjusting(null); setAdjQty("0"); setAdjNotes(""); setAdjBatch(""); setAdjExpiry("");
+      await api.post("/api/stock/adjust", body);
+      done();
+      toast.ok(`${was.name}: ${moved > 0 ? "+" : ""}${moved} recorded.`);
       load();
-    } catch (err: any) { toast.error(errorText(err)); }
+    } catch (err: any) {
+      done();
+      show(-moved);
+      toast.error(errorText(err,
+        `${was.name} was not adjusted. What was typed is still here.`));
+      setAdjusting(was);
+      setAdjType(draft.type); setAdjQty(draft.qty); setAdjNotes(draft.notes);
+      setAdjBatch(draft.batch); setAdjExpiry(draft.expiry);
+    }
   }
 
   const set = (k: string) => (e: any) => setForm({ ...form, [k]: e.target.type === "number" ? Number(e.target.value) : e.target.value });
@@ -1043,7 +1095,9 @@ export default function Stock() {
              disabled and a bar travelling across it. `useOptimisticList`
              emits exactly these names and the rules have been waiting for a
              table that could say them. */
-          rowClass={(p) => (p.id < 0 ? "row-creating" : "")}
+          rowClass={(p) => (p.id < 0
+            ? "row-creating"
+            : (adjustingIds.includes(p.id) ? "row-saving" : ""))}
           /* CORRECTED WHERE THEY ARE COMPARED.
              A price, a cost and a schedule are the three things somebody
              notices are wrong while looking down the list rather than while

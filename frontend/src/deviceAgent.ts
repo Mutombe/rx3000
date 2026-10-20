@@ -28,6 +28,33 @@ export interface AgentStatus {
   drawer: { pin: number; ready: boolean; via: string | null };
   terminal: { driver: string; ready: boolean; terminal_id?: string; message?: string };
   mobile_money?: { driver: string; ready: boolean; timeout_seconds?: number; message?: string };
+  /** The fingerprint reader, where this till has one. Absent on an agent
+   *  older than the reader, so every read of it is optional. */
+  biometric?: {
+    driver: string; ready: boolean; device_id?: string | null;
+    configured?: boolean; min_quality?: number; message?: string;
+  };
+}
+
+/** One impression, on its way from the reader to the funder.
+ *
+ *  IN TRANSIT ONLY, and the shape says so: there is no store for it here, no
+ *  state that outlives the dialog that took it, and the server has no column
+ *  for one either. A print is captured, sent with the claim it proves, and
+ *  dropped. See `gateway.redact` and `schemas.BiometricCapture`.
+ */
+export interface Fingerprint {
+  captured: boolean;
+  template?: string;
+  format?: string;
+  quality?: number;
+  finger?: string;
+  device_id?: string;
+  /** True where the image was readable but too poor to send: the finger is
+   *  there, it needs doing again. A different thing from nobody presenting
+   *  one, and the dialog says which. */
+  retake?: boolean;
+  message?: string;
 }
 
 export interface TerminalResult {
@@ -41,6 +68,15 @@ export interface TerminalResult {
   message?: string;
 }
 
+//: Agent replies that are an ANSWER rather than a failure.
+//:
+//: 402 is a card declined; the terminal spoke, the customer's bank said no,
+//: and the body carries the reason. 422 is the same shape for a reader: no
+//: finger was presented, or the image is too poor to send. Throwing on either
+//: would turn the hardware's own answer into "Device agent returned 422",
+//: which is what the person reads instead of what to do about it.
+const ANSWERED = [402, 422];
+
 async function call<T>(path: string, body?: unknown, timeoutMs = 5000): Promise<T> {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), timeoutMs);
@@ -52,7 +88,7 @@ async function call<T>(path: string, body?: unknown, timeoutMs = 5000): Promise<
       signal: abort.signal,
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok && res.status !== 402) {
+    if (!res.ok && !ANSWERED.includes(res.status)) {
       throw new Said((data as any).error || `Device agent returned ${res.status}`);
     }
     return data as T;
@@ -127,6 +163,19 @@ export async function awaitMobilePayment(
     if (result.state !== "pending") return result;
     await new Promise((r) => setTimeout(r, intervalMs));
   }
+}
+
+/** Ask the reader for one impression. Blocks while somebody finds a finger.
+ *
+ *  The agent gates the image on its own quality floor and strips the template
+ *  when it is too poor, so what comes back is either good enough to send or
+ *  says why it is not. Nothing here retries: a reader that has just timed out
+ *  wants a person to do something, not another request.
+ */
+export function captureFingerprint(finger = "right_index", timeoutMs = 30000) {
+  return call<Fingerprint>("/biometric/capture",
+                           { finger, timeout: Math.round(timeoutMs / 1000) },
+                           timeoutMs + 5000);
 }
 
 export function kickDrawer() {

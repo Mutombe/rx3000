@@ -15,7 +15,7 @@ from .. import helpers, schedule_policy, schemas
 from ..auth import get_current_user
 from .. import audit
 from ..database import get_db
-from ..services import (adjustments, directions, doses, fefo, interactions, pack_dates, paging, permissions, supply_facts, willcall)
+from ..services import (adjustments, directions, dispense_attempts, doses, fefo, interactions, pack_dates, paging, permissions, supply_facts, willcall)
 from ..models import (
     Claim, Dispensing, OTCSale, Patient, Prescription, PrescriptionItem,
     Product, ProductDirection, Sale,
@@ -658,6 +658,24 @@ def interaction_screen(patient_id: int | None = Body(default=None),
          if patient_id else "No patient selected, so nothing was checked against history")
     )
     return result
+
+
+@router.get("/attempts")
+def dispensing_attempts(days: int = dispense_attempts.DEFAULT_DAYS,
+                        outstanding_only: bool = True,
+                        patient_id: int = 0,
+                        limit: int = 200,
+                        db: Session = Depends(get_db)):
+    """The dispensings that were tried and refused, newest first.
+
+    A tab on the dispensing history rather than a screen of its own: it is the
+    same question - what happened to this script - asked about the ones that
+    did not get an answer. Every row carries the lines that were ticked, so
+    the dispensary can reopen the script exactly as it was left.
+    """
+    return {"rows": dispense_attempts.rows(
+        db, days=days, outstanding_only=outstanding_only,
+        patient_id=patient_id, limit=limit)}
 
 
 # ---------------------------------------------------------- the will-call shelf

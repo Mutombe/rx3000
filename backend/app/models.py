@@ -4642,6 +4642,68 @@ class MedicalAidDueDate(Base):
 
 
 
+class DispenseAttempt(Base, TenantMixin):
+    """A dispensing that was tried and refused, so it can be come back to.
+
+    WHAT HAPPENED BEFORE THIS TABLE EXISTED: nothing. A dispenser pressed Pay
+    & dispense, the server refused it - no AHFoZ number on the pharmacy, a
+    repeat already spent, a pack that would not scan, a scheme with no member
+    number - a red notice appeared, and that was the end of the record. The
+    script went back on the worklist looking exactly like one nobody had
+    touched. At a counter with four people waiting, the next dispenser repeats
+    the attempt, gets the same refusal, and nobody can answer "how often does
+    this happen and on what" because the only trace was a toast nobody kept.
+
+    So each refusal is kept with the words the dispenser was shown, and the
+    lines that were selected, which is what makes it something to come back to
+    rather than a complaint: the script is reopened with the same items ticked.
+
+    IT IS NOT AN AUDIT ROW. `AuditLog` already records the request and its
+    status, and it is the wrong place to look for this: it is written for
+    whoever is investigating, keyed on paths and users, and nobody at a
+    dispensary counter opens it. This is a worklist, read by the person who has
+    to finish the job.
+
+    A row is closed when the same script does go out - see `settled_at`. The
+    trail keeps the closed ones: "it failed twice at eleven and went out at
+    noon" is the sentence somebody will need when the scheme asks why the
+    claim is late.
+    """
+    __tablename__ = "dispense_attempts"
+    id = Column(Integer, primary_key=True)
+    prescription_id = Column(Integer, ForeignKey("prescriptions.id"),
+                             index=True, nullable=True)
+    patient_id = Column(Integer, ForeignKey("patients.id"), index=True,
+                        nullable=True)
+    #: Who was standing at the counter. Null only if the refusal happened
+    #: before anybody was identified, which should not be reachable.
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    attempted_at = Column(DateTime, default=datetime.utcnow, index=True)
+    #: What the dispenser was shown, in the words they read. Stored rather than
+    #: regenerated: the message is the record, and the rule behind it may well
+    #: have been changed by the time anybody reads this.
+    reason = Column(Text, default="")
+    #: The HTTP status, which is how a refusal ("you may not") is told apart
+    #: from a fault ("it broke"). The screen groups on it.
+    status_code = Column(Integer, default=0)
+    #: The prescription lines that were ticked, comma separated, so reopening
+    #: the script restores the same selection rather than all of it.
+    item_ids = Column(String(300), default="")
+    #: The medicines, as they read, for somebody scanning the list. Held as
+    #: text because the lines may have changed or gone by the time this is
+    #: read, and what was attempted is the fact being recorded.
+    lines = Column(Text, default="")
+    #: When the same script was dispensed successfully. Null while it is still
+    #: outstanding, which is what the screen's default filter asks for.
+    settled_at = Column(DateTime, nullable=True)
+    #: The sale that finally carried it, for the row that wants to link on.
+    settled_sale_id = Column(Integer, ForeignKey("sales.id"), nullable=True)
+
+    patient = relationship("Patient")
+    prescription = relationship("Prescription")
+    user = relationship("User")
+
+
 # Fail here rather than on the first query.
 #
 # SQLAlchemy configures mappers lazily, so a broken relationship — two foreign

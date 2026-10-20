@@ -17082,3 +17082,56 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
    shelf code typed from the right edge of a left aligned column reads as a
    different field. */
 .dt td .pt-edit { max-width: 100%; text-align: inherit; }
+
+/* THE MEMBER'S FINGERPRINT, taken at the dispensary counter.
+
+   One target the size of a thumb, because that is the instruction: a person
+   is holding a hand out and has to be told where to put it. Everything else
+   in the dialog is secondary to that, so nothing else in here competes with
+   it for the eye. See components/FingerprintCheck.tsx. */
+/* The dialog itself: narrow, because everything in it is one instruction. */
+.fp-modal .field { margin-top: var(--s2); }
+.fp-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--s2);
+}
+.fp-head h2 { margin: 0; }
+.fp-pad {
+  display: flex; flex-direction: column; align-items: center; gap: var(--s1);
+  text-align: center;
+  padding: var(--s4) var(--s3);
+  margin: var(--s3) 0;
+  border: 1px dashed var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface-sunk);
+  color: var(--ink-soft);
+}
+.fp-pad b { color: var(--ink); font-size: 0.95rem; }
+.fp-pad > svg { color: var(--ink-faint); }
+/* Waiting for a finger is the one state worth animating: it is the only one
+   where the software is asking the room for something. */
+.fp-pad.is-waiting {
+  border-style: solid; border-color: var(--line);
+  background: var(--accent-soft);
+}
+.fp-pad.is-waiting > svg { color: var(--accent); animation: fp-ping 1.4s ease-in-out infinite; }
+@keyframes fp-ping {
+  0%, 100% { opacity: 0.45; transform: scale(0.96); }
+  50%      { opacity: 1;    transform: scale(1.04); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fp-pad.is-waiting > svg { animation: none; opacity: 1; }
+}
+.fp-fingers button { flex: 1 1 0; }
+.fp-actions { gap: var(--s2); }
+
+/* The verification line inside the claim panel: what was taken, or what the
+   claim will travel on instead. */
+.fin-verify {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--s2); flex-wrap: wrap;
+  margin-top: var(--s2);
+}
+.fin-verify-said { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.fin-verify-said > svg { flex: 0 0 auto; }
+.fin-verify.is-done .fin-verify-said { color: var(--ok); }

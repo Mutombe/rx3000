@@ -39,6 +39,27 @@ export function patientOwes(onScheme: boolean): string {
   return onScheme ? "Shortfall" : "Patient pays";
 }
 
+/** The same figure BEFORE the scheme has been asked anything.
+ *
+ *  A shortfall is what a scheme left behind, so the word cannot be used for a
+ *  figure worked out before the claim was sent - and the script's own totals
+ *  strip is read while the script is still being built. It said "Shortfall"
+ *  from the moment a member's first line went on, so a dispenser saw a
+ *  shortfall on a script nobody had billed, which is the one reading of that
+ *  word the trade does not have.
+ *
+ *  It is the same number, honestly named: what this patient is expected to
+ *  pay. Whether it turns out to be a shortfall is the claim's answer to give,
+ *  and it reads the same whether or not there is a scheme, which is the point
+ *  - before the claim the two cases are not yet different.
+ */
+export const PATIENT_BEFORE_CLAIM = "Patient pays";
+
+/** Why that figure is not called a shortfall yet, for the label's title. */
+export const BEFORE_THE_CLAIM =
+  "What the patient is expected to pay. It is not a shortfall until a scheme "
+  + "has been billed and has answered.";
+
 /** The sentence form, for a receipt line or a notice mid-paragraph. */
 export function patientOwesPhrase(onScheme: boolean): string {
   return onScheme ? "shortfall" : "patient pays";
