@@ -305,6 +305,126 @@ def coverage(body: schemas.PriceRequest, db: Session = Depends(get_db)):
     return formulary_service.check_basket(db, scheme, lines)
 
 
+# ---------- the member's print, matched before the medicine goes ----------
+
+@router.post("/biometric/verify")
+def verify_print(biometric: schemas.BiometricCapture = Body(...),
+                 medical_aid_id: int = Body(...),
+                 member_number: str = Body(default=""),
+                 dependent_code: str = Body(default=""),
+                 patient_id: int | None = Body(default=None),
+                 currency: str = Body(default=""),
+                 db: Session = Depends(get_db),
+                 user: User = Depends(get_current_user)):
+    """Ask the funder whether this print is this member's, while they are here.
+
+    THE WHOLE POINT IS THE TIMING. A print carried on a claim is read after
+    the patient has gone: the wrong card, the wrong finger or the wrong person
+    comes back as a rejection weeks later, with the medicine off the shelf and
+    the money to chase. Their section 4 asks for a verify "for every claim
+    event", and a verify answers in seconds, at the counter, where every one
+    of those is still fixable.
+
+    IT NEVER BLOCKS AND IT NEVER THROWS. Three answers, always 200: the print
+    matched, the funder says it is not this member's, or nobody could be asked.
+    The last one is not a refusal - a switch that is down is not evidence
+    about a patient - and the dispensing carries on exactly as it does today,
+    with the print on the claim. A 401 from here would have signed the
+    pharmacist out mid-dispensing, which is what `BIOMETRIC_FAILED` maps to on
+    the gateway's own API; this is the counter, and the counter gets a
+    sentence instead.
+
+    NOTHING IS STORED. The template is in the request body, goes to the
+    funder, and is redacted out of the audit row by `gateway.redact`.
+    """
+    import time as _time
+    from types import SimpleNamespace
+
+    from ..models import Patient
+    from ..services import branches, claim_switch, gateway
+
+    scheme = db.get(MedicalAid, medical_aid_id) if medical_aid_id else None
+    if not scheme:
+        raise HTTPException(status_code=404, detail="Medical aid not found")
+    if not (biometric.template or "").strip():
+        raise HTTPException(
+            status_code=400,
+            detail="There is no print to match. Take one on the reader first.")
+
+    # The card in the hand beats the card on the record: the numbers typed in
+    # Finish are what this claim will carry, and the one on file may be last
+    # year's. Same reasoning as `claim-estimate`, and nothing is saved here
+    # either.
+    held = db.get(Patient, patient_id) if patient_id else None
+    member = str(member_number or (held.medical_aid_number if held else "") or "").strip()
+    suffix = str(dependent_code or (held.dependent_code if held else "") or "").strip()
+    if not member:
+        raise HTTPException(
+            status_code=400,
+            detail="No membership number was given, so there is nobody to "
+                   "match the print against.")
+    asking = SimpleNamespace(
+        medical_aid_id=scheme.id, medical_aid=scheme,
+        medical_aid_number=member, dependent_code=suffix or "00",
+        national_id=((held.id_number or "") if held else ""))
+
+    unreachable = {"matched": False, "state": "unavailable",
+                   "match_score": None, "said": ""}
+
+    chosen = claim_switch.route_in(db, asking,
+                                   currency or (scheme.currency_code or ""))
+    if not chosen.usable:
+        return {**unreachable, "said": chosen.said}
+
+    funder = chosen.funder
+    started = _time.monotonic()
+    txn = gateway.new_transaction_id()
+    payload = {
+        "provider": claim_switch.provider_at(
+            db, branch_id=branches.branch_of(db, user.id)),
+        "member": {"policy_number": member,
+                   "national_id": asking.national_id,
+                   "dependent_code": suffix or "00"},
+        "biometric": biometric.model_dump(),
+    }
+    try:
+        said = gateway.adapter_for(funder).verify_biometric(payload, funder)
+    except gateway.GatewayError as exc:
+        # ONE CODE MEANS "NOT THIS MEMBER", AND IT IS NOT "THEY ANSWERED".
+        #
+        # `answered` separates a funder from a network, which is the first
+        # distinction but not the one a dispenser acts on. NH263 answered the
+        # very first verify RX5000 ever sent them with "Invalid fingerprint
+        # minutiae format (ISO_19794_2 expected)" - a refusal of the REQUEST,
+        # answered in full, and nothing whatever about the person at the
+        # counter. Reported as "not matched" it would have told a pharmacist
+        # the card was not this patient's, which is a serious thing to say
+        # about somebody on our own bad data.
+        #
+        # So only `BIOMETRIC_FAILED` - which is raised in one place, where the
+        # vault itself declined the match - is evidence about the patient.
+        # Everything else is "nobody could be asked", whoever's fault it was.
+        out = {**unreachable, "said": exc.detail,
+               "state": ("not_matched" if exc.code == "BIOMETRIC_FAILED"
+                         else "unavailable")}
+        gateway.record(db, transaction_id=txn, kind="biometric",
+                       funder_id=funder.funder_id,
+                       switch_id=(funder.switch_id or ""),
+                       status="REJECTED" if exc.answered else "FAILED",
+                       http_status=exc.http_status, error_code=exc.code,
+                       request=payload, response={"error": exc.detail},
+                       started=started)
+        return out
+
+    out = {**said, "state": "matched" if said.get("matched") else "not_matched"}
+    gateway.record(db, transaction_id=txn, kind="biometric",
+                   funder_id=funder.funder_id, switch_id=(funder.switch_id or ""),
+                   status="MATCHED" if said.get("matched") else "NOT_MATCHED",
+                   http_status=200, request=payload,
+                   response={k: v for k, v in out.items()}, started=started)
+    return out
+
+
 # ---------- claim batches ----------
 @router.get("/batches", response_model=list[schemas.ClaimBatchOut])
 def list_batches(status: str = "", limit: int = 50, db: Session = Depends(get_db)):

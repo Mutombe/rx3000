@@ -1,0 +1,299 @@
+"""The member's print, matched against the funder's vault before the medicine goes.
+
+WHY THIS IS A SEPARATE CALL FROM THE CLAIM
+
+A print on a claim is evidence filed with a bill. It is read when the claim is
+adjudicated, which is minutes or days after the patient has walked out with
+the bag. If it was the wrong finger, a poor image, or the wrong person
+entirely, the pharmacy finds out from a rejection - by which time the medicine
+is gone and the money is the pharmacy's to chase.
+
+Their section 4 says what to do about that, in one line: "ENROL once per
+beneficiary, then for every claim event call VERIFY to confirm identity." A
+verify is a 1:1 match against the vault NH263 hold, answered in seconds, while
+the person is still at the counter. It is the difference between knowing and
+hoping.
+
+WHAT ABOUT PRE-SIGN
+
+Their section 8 says "the biometric signature call (pre-sign) triggers the
+claim", which would make a successful scan submit the claim by itself. It does
+not, any more: the document control page of v1.4, 18 August 2026, says
+"Removed Presign requests". The `/api/biometric/presign` row in section 4.6,
+the `presignToken` field in 4.7 and the sample in 9.7 are what is left of it
+after the removal, and section 6.3 - which is the part a vendor is required to
+implement - describes three claim modes, none of which is triggered by a scan.
+
+So nothing here submits anything. A verify answers a question and changes
+nothing at either end.
+
+WHAT IS SENT, WHERE THEIR OWN TWO DESCRIPTIONS DIFFER
+
+Their section 4.2 lists the request fields; their section 9.6 is a working
+sample of the same call. They disagree in three places, and in each one this
+follows the precedent already set in `nexus_member`, for the same reason: a
+required field that is missing is a rejection, and a field their own sample
+sends is a field their platform is known to accept.
+
+* **The provider's number.** 4.2 field 7 calls it `practiceNumber`; the sample
+  sends `ahfozNumber`. Both are sent, carrying the same number, because they
+  are the same number and neither spelling can be the wrong one.
+
+* **The fund.** The sample puts `fundCode` and `funderCode` side by side inside
+  `member`. Their live validator refused exactly that on the member lookup -
+  NX0001, "provide exactly one of fundCode or funderCode" - so one goes, and
+  it is the fund code, for the reason set out in `nexus_member.request`: asked
+  with a funder code alone their platform picks a fund of its own choosing.
+
+* **The finger.** 4.5 marks `indicator` required - RIGHT_THUMB through
+  LEFT_LITTLE - and their sample omits it. It is sent, because the reader
+  knows which finger was asked for and a verify against the wrong finger of
+  the right person is a false "not matched" that a pharmacy would read as a
+  false card.
+
+THE TEMPLATE LIVES EXACTLY AS LONG AS THE CALL
+
+It arrives from the till, is put in the body, and is never returned, logged or
+written down. `gateway.redact` strips it from the audit row; this module keeps
+nothing at all. See `schemas.BiometricCapture`.
+"""
+from __future__ import annotations
+
+from . import nexus
+
+#: Their section 4.6.
+VERIFY_PATH = "/api/biometric/verify"
+
+#: Their section 4.2 field 1.
+OPERATION = "BIOMETRIC_VERIFY"
+
+#: Their section 4.5 `type`. FIM is minutiae - a template, which is what a
+#: reader returns and what is sent. Note that this is NOT the code the CLAIM
+#: carries for the same print: a claim says FPI, which is not in this list at
+#: all. Two vocabularies for one fingerprint, one question for NH263, and
+#: each call follows the document that describes it. See `nexus_claim`.
+MINUTIAE = "FIM"
+
+#: Their section 4.5 `biometricStandard`, keyed on what the reader was asked
+#: for. SecuGen's WebAPI takes ISO, ANSI or its own SG400 as a template format
+#: and returns the format it used; these are the three NH263 name for a
+#: fingerprint, which is the one piece of this where the two vendors agree.
+STANDARDS = {
+    "ISO": "ISO_19794_2",
+    "ISO19794": "ISO_19794_2",
+    "ISO_19794_2": "ISO_19794_2",
+    "ANSI": "ANSI378",
+    "ANSI378": "ANSI378",
+    "SG400": "SG400",
+    "SG": "SG400",
+}
+
+#: The default where the reader did not say. ISO is what RX5000 asks SecuGen
+#: for - see `frontend/src/reader.ts` - so a blank format means the request
+#: went out with the default and came back in it.
+DEFAULT_STANDARD = "ISO_19794_2"
+
+#: Their section 4.5 `indicator`, from the finger the dialog asked for.
+FINGERS = {
+    "right_thumb": "RIGHT_THUMB",
+    "right_index": "RIGHT_INDEX",
+    "right_middle": "RIGHT_MIDDLE",
+    "right_ring": "RIGHT_RING",
+    "right_little": "RIGHT_LITTLE",
+    "left_thumb": "LEFT_THUMB",
+    "left_index": "LEFT_INDEX",
+    "left_middle": "LEFT_MIDDLE",
+    "left_ring": "LEFT_RING",
+    "left_little": "LEFT_LITTLE",
+}
+
+#: Their section 4.4 `memberCodeType`.
+BY_MEMBER = "MEMBER_NUMBER"
+BY_NATIONAL_ID = "NATIONAL_ID"
+
+
+class NotChecked(Exception):
+    """They answered, and no print was ever compared.
+
+    OBSERVED 21 OCTOBER 2026: their platform refuses a malformed request
+    inside the same response shape it uses for a real answer - status FAILED,
+    matched false, and `biometricSignatureResponse` empty. Read as a refusal
+    to match, "Time Zone is a required field" becomes "this print is not this
+    member's", which is a serious thing to say about a patient on the strength
+    of a field WE left out.
+
+    So the empty list is the tell: a vault that got as far as the membership
+    says so in that list. Asked about a number that does not exist it answers
+    "Verify operation failed: Member not found with package code: First Mutual
+    Health and member number: 00000000" - inside the list, because that is an
+    answer about the card in somebody's hand and the counter should hear it.
+    A field missing from our own request is not, and arrives outside it.
+    """
+
+    def __init__(self, said: str, detail: dict | None = None):
+        super().__init__(said)
+        self.said = said
+        self.detail = detail or {}
+
+
+class NotVerified(Exception):
+    """The funder answered and the print is not this member's.
+
+    Not an outage and not a fault: a wrong card, a wrong finger, or somebody
+    else's hand on the sensor. It carries what to say to the person holding it.
+    """
+
+    def __init__(self, said: str, detail: dict | None = None):
+        super().__init__(said)
+        self.said = said
+        self.detail = detail or {}
+
+
+def standard_for(fmt: str) -> str:
+    """Which of their standards the reader's own format name means."""
+    return STANDARDS.get((fmt or "").strip().upper(), DEFAULT_STANDARD)
+
+
+def finger_for(finger: str) -> str:
+    """Their indicator for the finger this print was taken from."""
+    return FINGERS.get((finger or "").strip().lower(), "RIGHT_INDEX")
+
+
+def request(member: dict, biometric: dict, *, reference: str,
+            practice_number: str, fund_code: str, funder_code: str,
+            system_identifier: str, auth_key: str,
+            test_indicator: str) -> dict:
+    """Their section 4.2, with 9.6's spellings where the two differ."""
+    template = str(biometric.get("template") or "").strip()
+    national_id = str(member.get("national_id") or "").strip()
+    number = str(member.get("policy_number") or "").strip()
+    by = BY_MEMBER if number else BY_NATIONAL_ID
+
+    # SEE THE MODULE NOTE: exactly one of the two, and it is the fund code.
+    identifier = ({"fundCode": fund_code} if str(fund_code or "").strip()
+                  else {"funderCode": funder_code})
+
+    return {
+        "operation": OPERATION,
+        "reference": reference,
+        # Their 4.2 fields 3 and 4. A bypass belongs on a CLAIM - it is their
+        # section 6.3 mode 2 - and there is no sense in asking the vault to
+        # match a print while telling it not to. Sent as N explicitly because
+        # the field is read, and absent reads as nothing rather than as no.
+        "bypassIndicator": "N",
+        "bypassReason": "",
+        # 4.3. Nothing in this product knows where a till is, and a location
+        # invented from the pharmacy's address would be a coordinate on a
+        # claim record that nobody checked. The field is optional; it is left
+        # out rather than filled in.
+        "member": {
+            "numberOfBioRecords": 1,
+            "memberCodeType": by,
+            "memberCode": number or national_id,
+            **identifier,
+            # 4.4: compulsory, and "00" is the principal member. A dependant
+            # code sent as blank matches the wrong beneficiary on a family
+            # policy, which is the one failure here that looks like success.
+            "beneficiarySuffix": (str(member.get("dependent_code") or "").strip()
+                                  or "00"),
+            "biometricPayload": [{
+                "type": MINUTIAE,
+                "indicator": finger_for(biometric.get("finger")),
+                "biometricStandard": standard_for(biometric.get("format")),
+                "biometricSignature": template,
+            }],
+        },
+        # Both spellings of the one number. See the module note.
+        "practiceNumber": practice_number,
+        "ahfozNumber": practice_number,
+        "systemIdentifier": system_identifier,
+        "authKey": auth_key,
+        "countryCode": "ZW",
+        # BOTH SPELLINGS OF THE TIME ZONE, for the same reason as the two
+        # spellings of the provider's number, and this one is not a guess:
+        # their platform answered a request carrying `timeZone` - which is
+        # how their section 4.2 field 11 spells it - with "Time Zone is a
+        # required field". Their member API takes `timezone`. One of the two
+        # is read; sending both costs a line and nothing else.
+        "timeZone": "Africa/Harare",
+        "timezone": "Africa/Harare",
+        "testIndicator": test_indicator,
+    }
+
+
+def ask(body: dict, *, timeout: int = nexus.CALL_TIMEOUT) -> dict:
+    # THEIR "NO" ARRIVES AT A REFUSING STATUS. Asked about a membership
+    # number that does not exist, their platform answers with the whole of
+    # their section 4.7 - operation, status FAILED, matched false - behind an
+    # HTTP status that reads as "the request was bad". The request was fine;
+    # the answer is no. See `nexus._their_answer`.
+    return nexus.call(VERIFY_PATH, body, timeout=timeout,
+                      answers_for=OPERATION)
+
+
+def _score(raw) -> float | None:
+    """One of their three scores, which arrive as strings, numbers or null.
+
+    Their 4.8 types all three as S 10 and their own sample returns null for
+    every one of them, so a score is reported where there is one and never
+    invented where there is not.
+    """
+    if raw in (None, ""):
+        return None
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return None
+    return value if 0.0 <= value <= 1.0 else None
+
+
+def read(reply: dict) -> dict:
+    """What the funder said about the print, in words a counter can act on.
+
+    Raises `NotVerified` where the vault answered and the print is not this
+    member's, because that is a different thing from the call having failed:
+    the funder is reachable, the membership is real, and the hand on the
+    sensor is not the one on the card.
+    """
+    data = reply.get("data") if isinstance(reply.get("data"), dict) else reply
+    data = data or {}
+    member = data.get("member") if isinstance(data.get("member"), dict) else {}
+    signatures = member.get("biometricSignatureResponse")
+    first = signatures[0] if isinstance(signatures, list) and signatures else {}
+    if not isinstance(first, dict):
+        first = {}
+
+    status = str(data.get("status") or "").strip().upper()
+    matched = data.get("matched")
+    # THEIR TWO ANSWERS, AND WHAT TO DO WHEN THEY DISAGREE. `status` is the
+    # call's outcome and `matched` is the question's. A SUCCESS with matched
+    # false is a call that worked and a print that is not theirs; a FAILED
+    # with matched true is not something they document, and is read as the
+    # conservative half - not matched - because a till must not hand over
+    # medicine on an answer nobody can explain.
+    ok = status == "SUCCESS" and matched is True
+
+    said = (str(first.get("message") or "").strip()
+            or str(data.get("message") or "").strip())
+    out = {
+        "matched": ok,
+        "status": status or "UNKNOWN",
+        "match_score": _score(first.get("matchScore")),
+        "quality_score": _score(first.get("qualityScore")),
+        "liveness": _score(first.get("livenessProb")),
+        "reference": str(data.get("reference") or "").strip(),
+        "said": said,
+    }
+    if ok:
+        out["said"] = said or "The funder matched this print to this member."
+        return out
+    # NOTHING WAS COMPARED, SO NOTHING WAS DECIDED ABOUT THIS PERSON. See
+    # NotChecked: their request validation refuses in the same shape as their
+    # vault, and only the vault fills this list in.
+    if not isinstance(signatures, list) or not signatures:
+        raise NotChecked(
+            said or "The funder answered without checking the print.", out)
+    raise NotVerified(
+        said or ("The funder did not match this print to this membership. "
+                 "Check the card is this person's, and try another finger."),
+        out)

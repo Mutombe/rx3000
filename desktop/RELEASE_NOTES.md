@@ -1,39 +1,49 @@
-**The fingerprint reader is read properly now**
+**The funder checks the print while the patient is still at the counter**
 
-A till with SecuGen's driver installed, their service running and the reader
-plugged in was told by RX5000 that there was no reader — while SecuGen's own
-test page scanned a finger on the same machine. Both faults were ours.
+Until now a fingerprint was taken, put on the claim, and read by the funder
+days later. If it was the wrong finger, a poor image, or a card that was not
+this person's, the pharmacy found out from a rejection — with the medicine off
+the shelf, the patient gone, and the money to chase.
 
-RX5000 asked for the reader on the port SecuGen's manual documents, and the
-version of their service they ship today listens on a different one, so
-nothing was there to answer. And it asked without the one thing their licence
-check insists on, which their service refuses the whole request over, before
-the sensor is ever touched.
+RX5000 now asks the funder, between the scan and the dispensing. The answer
+comes back in seconds and appears where the print was taken: "First Mutual
+Health matched this print to this member", or the funder's own words about why
+it did not. Health 263 ask for exactly this check before every claim.
 
-Nothing has to be set up for this. A till reads the port out of what SecuGen's
-own installer left on the machine, and tries the published ones after that. A
-reader that works in SecuGen's test page now works in the dispensary.
+**Three answers, and they are not the same answer**
 
-**And when something really is missing, it says which**
+A print that matched. A print the funder says is not this member's — in red,
+with their sentence, so it can be put right with the person still there. And a
+funder nobody could reach, which says nothing about the patient at all: that
+one does not pretend to be a verdict, and the dispensing carries on exactly as
+it did before, with the print travelling on the claim.
 
-"No fingerprint reader is plugged into this till" is now a different sentence
-from "SecuGen's service is not running on this machine" — and that service is
-not a Windows service: it starts when somebody signs in, so signing out and in
-again is usually what brings it back. A licence that has expired or was pasted
-wrong says so in those words. Every one of these appears both in This Till and
-in the fingerprint window at the counter.
+Nothing here can stop a dispensing. The pharmacist decides what to do with
+what the funder said, which is the way round it has to be.
 
-**This Till will take a test print**
+**A dispensing with a claim on it is never sold as cash**
 
-Settings, then This Till, then Test the reader. It says what the reader is,
-what quality the print came out at, and that the print was sent nowhere and
-kept nowhere. That is the whole chain checked without starting a claim for a
-real member, and it is worth doing once on every counter machine.
+This one is worth reading even if no scheme of yours takes fingerprints.
 
-**A till with no reader keeps its printers**
+RX5000 works out for itself whether you are dispensing a script or selling
+over the counter, so that nobody has to choose a lane before looking anything
+up. It worked it out from the schedules of the medicines in the basket — and
+the schedule is the field most often left blank when a pharmacy's medicine
+list is imported from whatever it used before.
 
-Asking SecuGen's service about a reader that is not plugged in takes it over
-two seconds to answer. RX5000 waited barely one for the whole of a till's
-hardware — printers, cash drawer, card terminal and reader — so a till with the
-reader unplugged reported that none of it was there. Receipt and label printers
-on such a till went quiet for a reason that had nothing to do with them.
+So a medicine whose schedule nobody filled in read as a counter sale, even
+with the patient on screen, the prescriber named, the membership number typed
+and the dialog saying what the scheme would pay. Pressing Dispense would have
+recorded a cash sale, asked the patient for the whole amount at the till, and
+raised no claim at all.
+
+A prescriber on the screen, or a claim being raised, now makes it a script
+whatever the catalogue says about the medicine — and the dispensing label
+comes back with it. If a medicine of yours has been behaving like this, its
+schedule is worth correcting too; this stops it costing you money meanwhile.
+
+**Nothing about the print is kept, here or anywhere**
+
+Taken, sent, dropped. There is no column for a fingerprint in RX5000 and there
+is not going to be one; the record of the check keeps what the funder said and
+never the print itself.

@@ -24,7 +24,8 @@ from sqlalchemy.orm import Session
 
 from .. import icd10, integrations
 from ..models import DiagnosisCode, Funder, GatewayTransaction, Tariff
-from . import nexus, nexus_claim, nexus_documents, nexus_member
+from . import (nexus, nexus_biometric, nexus_claim, nexus_documents,
+               nexus_member)
 
 #: How long to hold a claim connection open before giving up on it.
 #:
@@ -329,6 +330,18 @@ class SwitchAdapter:
     def eligibility(self, payload: dict, funder: Funder) -> dict:
         raise NotImplementedError
 
+    def verify_biometric(self, payload: dict, funder: Funder) -> dict:
+        """Match a print against the funder's vault, while the person is here.
+
+        A print on a claim is read after the medicine has gone; this is read
+        before it goes. Returns whether it matched and whatever the funder
+        scored it, and changes nothing at either end - it is a question, not a
+        submission.
+        """
+        raise GatewayError(
+            "NOT_SUPPORTED",
+            f"{self.switch_id} does not match fingerprints before a claim.")
+
     def claim(self, payload: dict, funder: Funder) -> SwitchResult:
         raise NotImplementedError
 
@@ -408,6 +421,27 @@ class SimulatorSwitch(SwitchAdapter):
                 "co_payment_required": policy.endswith("5"),
                 "co_payment_percentage": 10.0 if policy.endswith("5") else 0.0,
             },
+        }
+
+    def verify_biometric(self, payload: dict, funder: Funder) -> dict:
+        """The same enrolled-finger rule `_match` applies, answered on its own.
+
+        Fictional, like everything else this class returns, and it says so in
+        the sentence it hands back - a dispenser reading "the funder matched
+        this print" from a simulator would be reading a lie in the one place
+        this product cannot afford one.
+        """
+        self._refuse_in_production()
+        if self._match(payload) is None:
+            raise GatewayError("BIOMETRIC_REQUIRED",
+                               "There is no print to match.")
+        return {
+            "matched": True,
+            "status": "SUCCESS",
+            "match_score": None, "quality_score": None, "liveness": None,
+            "reference": "",
+            "said": "The claims simulator accepted this print. Nothing was "
+                    "matched against a funder.",
         }
 
     def claim(self, payload: dict, funder: Funder) -> SwitchResult:
@@ -797,6 +831,77 @@ class Health263Switch(SwitchAdapter):
         return (f"This funder publishes a balance for each benefit rather than "
                 f"one limit for the membership. {len(benefits)} benefit(s): "
                 f"{named}{more}.")
+
+    def verify_biometric(self, payload: dict, funder: Funder) -> dict:
+        """Their section 4: match this print against the vault, now.
+
+        Called between the scan and the dispensing, so a card that is not this
+        person's is found while they are still at the counter rather than on a
+        rejection three weeks later. Nothing is submitted and nothing is
+        reserved - see the module note in `nexus_biometric`, and in particular
+        what became of pre-sign.
+        """
+        creds = nexus.Credentials()
+        try:
+            # The same four this platform insists on for a lookup: a verify is
+            # an enquiry, and the authKey NH263 have not issued yet is sent
+            # when it exists rather than demanded before the call is allowed.
+            creds.require(nexus.Credentials.FOR_LOOKUP)
+        except nexus.NexusError as exc:
+            raise GatewayError(exc.code, exc.detail,
+                               answered=exc.answered) from None
+
+        member = payload.get("member") or {}
+        block = payload.get("biometric") or {}
+        practice = str((payload.get("provider") or {}).get("ahfoz_number")
+                       or "").strip()
+        if not practice:
+            raise GatewayError(
+                "VALIDATION_FAILED",
+                "Nexus will not match a print without knowing which pharmacy "
+                "is asking, and no practice number is recorded.")
+        if not str(block.get("template") or "").strip():
+            raise GatewayError("BIOMETRIC_REQUIRED",
+                               "There is no print to match.")
+        fund = (funder.switch_fund_code or "").strip()
+        if not fund and not (funder.switch_funder_code or "").strip():
+            raise GatewayError(
+                "VALIDATION_FAILED",
+                f"The fund code NH263 knows {funder.name} by is not recorded "
+                "against this funder, so there is no vault to match against.")
+
+        body = nexus_biometric.request(
+            member, block,
+            reference=new_transaction_id(),
+            practice_number=practice,
+            fund_code=fund,
+            funder_code=(funder.switch_funder_code or fund),
+            system_identifier=creds.nexus_system_identifier,
+            auth_key=creds.nexus_auth_key,
+            test_indicator=nexus.test_indicator())
+
+        try:
+            reply = nexus_biometric.ask(body, timeout=SWITCH_TIMEOUT_SECONDS)
+        except nexus.NexusError as exc:
+            raise GatewayError(exc.code, exc.detail,
+                               answered=exc.answered) from None
+
+        try:
+            return nexus_biometric.read(reply)
+        except nexus_biometric.NotChecked as exc:
+            # They answered and compared nothing, which is a refusal of the
+            # REQUEST and says nothing about the patient. VALIDATION_FAILED
+            # rather than BIOMETRIC_FAILED, so the counter reads it as "not
+            # checked" rather than "not this member". See NotChecked.
+            raise GatewayError("VALIDATION_FAILED", exc.said,
+                               answered=True) from None
+        except nexus_biometric.NotVerified as exc:
+            # answered: the vault was reached and the print is not this
+            # member's. A counter has to be able to tell that apart from the
+            # switch being down, because only one of the two is a reason to
+            # stop handing over medicine.
+            raise GatewayError("BIOMETRIC_FAILED", exc.said,
+                               answered=True) from None
 
     def claim(self, payload: dict, funder: Funder) -> SwitchResult:
         return self._send(payload, funder, kind=nexus_claim.CLAIM)

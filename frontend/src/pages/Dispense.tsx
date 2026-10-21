@@ -617,6 +617,22 @@ export default function Dispense() {
   /** Whether the reader is being asked for one right now. `printing` was
    *  already taken by the label roll, which is a different machine. */
   const [takingPrint, setTakingPrint] = useState(false);
+  /** WHETHER THE FUNDER SAYS THIS PRINT IS THIS MEMBER'S.
+   *
+   *  A print on a claim is read after the patient has gone, so a wrong card
+   *  or a wrong hand comes back as a rejection weeks later with the medicine
+   *  off the shelf. NH263's section 4 asks for a verify "for every claim
+   *  event", and it answers in seconds — so it is asked here, between the
+   *  scan and the dispensing, where every one of those is still fixable.
+   *
+   *  It never blocks. "unavailable" is a switch that could not be reached,
+   *  which is a fact about the network and not evidence about a patient; the
+   *  dispensing carries on and the print travels on the claim as it always
+   *  has. See POST /api/claiming/biometric/verify. */
+  const [printCheck, setPrintCheck] = useState<{
+    state: "asking" | "matched" | "not_matched" | "unavailable";
+    said: string; match_score?: number | null;
+  } | null>(null);
   /** Somebody has decided to dispense without one and let the claim travel on
    *  the funder's documented bypass. Said out loud so the dialog stops
    *  asking, rather than silently defaulting to the easier path. */
@@ -904,6 +920,27 @@ export default function Dispense() {
   const needsScript = items.some(
     (i) => policyFor(i.product.schedule || 0)?.requires_prescription
       ?? (i.product.schedule || 0) >= 3);
+  /** Whether this is a SCRIPT, which the basket alone cannot answer.
+   *
+   *  THE CATALOGUE IS WRONG ABOUT MORE PRODUCTS THAN ANYBODY THINKS. A
+   *  pharmacy's medicine list is imported from whatever it kept before, and
+   *  the schedule is the field most often left at zero: MIRENA came across at
+   *  schedule 0 with no NAPPI code, so a dispensing of it to a First Mutual
+   *  member, with a prescriber named and a claim about to be raised, read as
+   *  somebody buying a packet of paracetamol.
+   *
+   *  That was not only a greyed-out label tile. `createAndDispense` sends a
+   *  counter sale down `sellOverTheCounter`, which posts cash to
+   *  /api/dispensing/otc and raises NO CLAIM - so the screen said "First
+   *  Mutual Health pays $305.25" and the till would have asked the patient
+   *  for the whole $375.00, with nothing ever sent to the scheme.
+   *
+   *  So the dispenser's own actions count too, and they are not ambiguous: a
+   *  prescriber on the screen is somebody reading one off a script, and a
+   *  claim being raised cannot happen on the counter path at all. Either, and
+   *  this is a dispensing. The schedule still decides on its own for the
+   *  ordinary counter sale, where neither is true. */
+  const asAScript = needsScript || claiming || (!!patient && doctorId !== "");
   const needsCompliance = activePolicy
     ? activePolicy.route === "controlled"
     : highestSchedule >= 5;
@@ -1019,8 +1056,10 @@ export default function Dispense() {
    *  sale of such a pack without it. That refusal used to be answered by a
    *  tick on the consultation card. It is answered by the points now, which
    *  is the same answer with the content in it. */
+  // `asAScript`, because this gate exists to satisfy the COUNTER endpoint's
+  // own rule, and a dispensing that goes down the script path never meets it.
   const counsellingDemanded =
-    counsellingRequired || (!needsScript && counsellingWanted);
+    counsellingRequired || (!asAScript && counsellingWanted);
   const counsellingMissing = counsellingDemanded && counselPoints.length === 0;
   const unscannedLines = requireScan ? items.filter((i) => !scanChecks[i.product.id]).length : 0;
   const scanMissing = unscannedLines > 0;
@@ -1694,7 +1733,11 @@ export default function Dispense() {
     // read "Dispense 1 item, and print 1" and printed nothing at all. A
     // promise on a button is worse than a missing feature: nobody checks the
     // roll for a sticker they were told was coming.
-    if (kind === "label") return needsScript;
+    //
+    // `asAScript`, because a dispensing with a prescriber and a claim on it IS
+    // a script and does have a label, whatever schedule the catalogue holds
+    // for the medicine.
+    if (kind === "label") return asAScript;
     // No receipt, because no money is taken here any more. A receipt is the
     // document that follows a payment, and the payment now happens at the till,
     // which prints its own. Printing one here would hand the patient a receipt
@@ -2129,7 +2172,7 @@ export default function Dispense() {
     // refuses the sale without it, so the button has to say so first.
     // The counter's own gate, which the pack sets per medicine, answered in
     // the one place that records what was actually said.
-    if (!needsScript && counsellingWanted && !counselPoints.length)
+    if (!asAScript && counsellingWanted && !counselPoints.length)
       return openFinish("finish-counselling");
     if (needsCompliance && !complianceDone)
       return openFinish("finish-compliance");
@@ -2415,7 +2458,10 @@ export default function Dispense() {
     // needs no patient on file: somebody buying a cough syrup is not
     // registered first, and demanding it was what made the counter its own
     // separate lane in the first place.
-    if (needsScript) {
+    // `asAScript`: a claim being raised needs both of these as surely as a
+    // schedule 4 does, and without this the button was pressable and answered
+    // with a toast instead of saying what was missing.
+    if (asAScript) {
       if (!patient) return "Find the patient first.";
       // The server refuses without one and this never said so: the button went
       // grey with no sentence beside it.
@@ -3126,7 +3172,12 @@ export default function Dispense() {
     // prescriber, its own endpoint, and a row in the pharmacy-medicine
     // register rather than a dispensing. That used to be chosen by which tab
     // somebody had clicked before they looked anything up.
-    if (!needsScript) {
+    //
+    // READ OFF `asAScript`, NOT THE SCHEDULES ALONE: a claim being raised or a
+    // prescriber on the screen makes this a script whatever the catalogue
+    // says about the medicine. Sending one down here posted a cash sale and
+    // silently dropped the claim. See `asAScript`.
+    if (!asAScript) {
       sellOverTheCounter();
       return;
     }
@@ -3614,6 +3665,54 @@ export default function Dispense() {
    *  between asking for a finger now and losing the claim later. */
   const needsPrint = claiming && schemes.some(
     (m) => m.id === Number(aidScheme) && m.biometric_required);
+
+  /** Ask the funder whether the print just taken is this member's.
+   *
+   *  Between the scan and the dispensing, because that is the only moment
+   *  when the answer is worth anything: the patient is at the counter, the
+   *  medicine is still on the shelf, and a wrong card or a wrong finger can
+   *  still be put right. It is NH263's own instruction - section 4, "for
+   *  every claim event call VERIFY" - and it is the difference between
+   *  knowing the claim will be accepted and hoping so.
+   *
+   *  Nothing here stops a dispensing. A funder that cannot be reached has
+   *  said nothing about this patient, and a print that the funder disowns is
+   *  still the pharmacist's call to make with the person in front of them. */
+  async function matchPrint(taken: Print) {
+    const scheme = Number(aidScheme) || claimingAgainst;
+    if (!scheme || !taken.template) return;
+    setPrintCheck({ state: "asking", said: "" });
+    try {
+      const said = await api.post<{
+        state: "matched" | "not_matched" | "unavailable";
+        said: string; match_score?: number | null;
+      }>("/api/claiming/biometric/verify", {
+        medical_aid_id: scheme,
+        member_number: aidMember.trim(),
+        dependent_code: aidDep.trim(),
+        patient_id: patient?.id ?? null,
+        biometric: {
+          template: taken.template, format: taken.format || "",
+          quality: taken.quality ?? null, finger: taken.finger || "right_index",
+        },
+      });
+      setPrintCheck({ state: said.state, said: said.said,
+                      match_score: said.match_score ?? null });
+    } catch (err) {
+      // The check itself failing is the "unavailable" case by another route,
+      // and it is said in the row rather than thrown at somebody mid-sale.
+      setPrintCheck({ state: "unavailable",
+                      said: errorText(err, "The funder could not be asked to "
+                                           + "match this print.") });
+    }
+  }
+
+  // A MATCH IS AGAINST ONE CARD, so editing the card throws the answer away.
+  // Left alone, "First Mutual matched this print" would sit under a
+  // membership number somebody has since corrected, which is the one piece of
+  // reassurance on this screen that must never be stale.
+  useEffect(() => { setPrintCheck(null); },
+            [aidScheme, aidMember, aidDep]);
   const { codes: schemeCodes, reload: reloadSchemeCodes } =
     useSchemeCodes(claimingAgainst, items.map((i) => i.product.id));
   const marginFor = (productId: number) =>
@@ -6017,9 +6116,56 @@ ${d.action}`}
                                   patient; for every other scheme this is a
                                   control nobody needs. */}
                               {needsPrint && (
-                                <div className={`fin-verify${print ? " is-done" : ""}`}>
+                                <div className={`fin-verify${
+                                  print && printCheck?.state !== "not_matched"
+                                    ? " is-done" : ""}${
+                                  printCheck?.state === "not_matched"
+                                    ? " is-refused" : ""}`}>
                                   <span className="fin-verify-said">
-                                    {print ? (
+                                    {/* THE FUNDER'S ANSWER REPLACES OURS.
+                                        "Print taken" is this till reporting on
+                                        itself; "First Mutual matched it" is
+                                        the thing the claim actually turns on,
+                                        and it arrives a second later. Until it
+                                        does, the row says what is happening -
+                                        a quiet second with nothing on the
+                                        screen is a second a dispenser spends
+                                        wondering whether to press the button
+                                        again. */}
+                                    {print && printCheck ? (
+                                      <>
+                                        {/* No icon while it is being asked:
+                                            a warning triangle for a second,
+                                            then a tick, reads as something
+                                            having gone wrong and righted
+                                            itself. */}
+                                        {printCheck.state === "asking" ? null
+                                          : printCheck.state === "matched"
+                                            ? <Check size={13} weight="bold" />
+                                            : <Warning size={13} weight="fill" />}
+                                        <span>
+                                          {printCheck.state === "asking"
+                                            ? `Print taken. Asking ${schemeName} `
+                                              + "whether it is this member's…"
+                                            : printCheck.state === "matched"
+                                              ? `${schemeName} matched this print `
+                                                + "to this member"
+                                                + (printCheck.match_score != null
+                                                  ? `, scoring ${Math.round(
+                                                      printCheck.match_score * 100)}%`
+                                                  : "")
+                                                + ". It goes with the claim and "
+                                                + "is kept nowhere."
+                                              : printCheck.state === "not_matched"
+                                                ? printCheck.said
+                                                : `Print taken${print.quality
+                                                    ? `, ${print.quality}% quality`
+                                                    : ""}. ${printCheck.said} `
+                                                  + "It goes with the claim, which "
+                                                  + "is what decides it."}
+                                        </span>
+                                      </>
+                                    ) : print ? (
                                       <>
                                         <Check size={13} weight="bold" />
                                         <span>
@@ -6446,9 +6592,27 @@ ${d.action}`}
                                 // it, which are different sentences: one is a
                                 // printer to set up and the other is a counter
                                 // sale with no script behind it.
-                                const absent = d.kind === "label" && !needsScript
+                                //
+                                // AND THE CATALOGUE DOES NOT GET THE LAST WORD:
+                                // `asAScript`, not the schedules on their own.
+                                // A MIRENA imported at schedule 0 greyed this
+                                // tile out in front of a dispenser who could
+                                // see perfectly well it was a script - and the
+                                // same reading was about to post the whole
+                                // dispensing as a cash counter sale. Both come
+                                // right together, because both now ask the
+                                // same question.
+                                //
+                                // Still disabled for a real counter sale, and
+                                // still for the original reason: that path
+                                // writes no script, so there is nothing a
+                                // label could be printed from. A tile that can
+                                // be switched on and prints nothing is worse
+                                // than one that explains itself.
+                                const absent = d.kind === "label" && !asAScript
                                   ? "A counter sale has no script, so there is no "
-                                    + "dispensing label to print."
+                                    + "dispensing label to print. Name a "
+                                    + "prescriber and this becomes a script."
                                   : "";
                                 const where = absent ? absent
                                   : roll.goesStraightToPrinter(d.kind)
@@ -6702,9 +6866,11 @@ ${d.action}`}
                   toast.ok(`The print was taken${taken.quality
                     ? ` at ${taken.quality}% quality` : ""}. `
                     + "It goes with the claim and is kept nowhere.");
+                  void matchPrint(taken);
                 }}
                 onSkip={() => {
                   setPrint(null);
+                  setPrintCheck(null);
                   setNoPrint(true);
                   setTakingPrint(false);
                   toast.warn(`No print. This claim goes on ${schemeName}'s `

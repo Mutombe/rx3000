@@ -519,9 +519,16 @@ def organisation(payload: dict) -> str:
 # The call
 # ---------------------------------------------------------------------------
 
-def call(path: str, body: dict, *, timeout: int = CALL_TIMEOUT) -> dict:
-    """POST a JSON payload to Nexus and return what it says."""
-    return _post(path, json.dumps(body).encode(), "application/json", timeout)
+def call(path: str, body: dict, *, timeout: int = CALL_TIMEOUT,
+         answers_for: str = "") -> dict:
+    """POST a JSON payload to Nexus and return what it says.
+
+    `answers_for` names the operation being asked about, where their platform
+    is known to put that operation's own answer behind a refusing HTTP status.
+    See `_their_answer`.
+    """
+    return _post(path, json.dumps(body).encode(), "application/json", timeout,
+                 answers_for)
 
 
 def post_multipart(path: str, parts: list, *, timeout: int = CALL_TIMEOUT) -> dict:
@@ -565,7 +572,36 @@ def _form(boundary: str, parts: list) -> bytes:
     return bytes(out)
 
 
-def _post(path: str, data: bytes, content_type: str, timeout: int) -> dict:
+def _their_answer(raw: str, operation: str) -> dict | None:
+    """Their own answer to the operation we asked about, at a refusing status.
+
+    OBSERVED 21 OCTOBER 2026, on the first BIOMETRIC_VERIFY RX5000 ever sent
+    them. Asked about a membership number that does not exist, their platform
+    answered with the complete response their section 4.7 documents -
+    operation, reference, member, status FAILED, matched false, an empty
+    `biometricSignatureResponse` - and put it behind an HTTP status that says
+    the request failed. It did not fail. It was answered, and the answer is
+    "no".
+
+    Read as an HTTP failure it became "Nexus rejected the request as it was
+    sent", followed by three hundred characters of their JSON, in front of a
+    dispenser. So where a caller says which operation it asked about, a body
+    that is that operation's own answer is returned as one, whatever status
+    carried it. Anything else still raises: a 401 is still a credential
+    problem and a 500 with no words of theirs is still an outage.
+    """
+    try:
+        body = json.loads(raw or "{}")
+    except json.JSONDecodeError:
+        return None
+    data = body.get("data") if isinstance(body, dict) else None
+    if isinstance(data, dict) and str(data.get("operation") or "") == operation:
+        return body
+    return None
+
+
+def _post(path: str, data: bytes, content_type: str, timeout: int,
+          answers_for: str = "") -> dict:
     """The request itself, however the body was built.
 
     Retried once, and only on a 401. A token can expire between being chosen
@@ -588,7 +624,12 @@ def _post(path: str, data: bytes, content_type: str, timeout: int) -> dict:
             if exc.code == 401 and attempt == 1:
                 forget_token()
                 continue
-            raise _call_refusal(exc, path) from None
+            raw = exc.read().decode(errors="replace")
+            if answers_for and exc.code not in (401, 403):
+                answered = _their_answer(raw, answers_for)
+                if answered is not None:
+                    return answered
+            raise _call_refusal(exc, path, raw) from None
         except TimeoutError:
             raise NexusError(
                 "SWITCH_TIMEOUT",
@@ -602,9 +643,13 @@ def _post(path: str, data: bytes, content_type: str, timeout: int) -> dict:
     raise NexusError("SWITCH_UNAVAILABLE", "Nexus refused the token twice.")
 
 
-def _call_refusal(exc: urllib.error.HTTPError, path: str) -> NexusError:
-    """What to tell a counter when Nexus answers with a status rather than a claim."""
-    raw = exc.read().decode(errors="replace")
+def _call_refusal(exc: urllib.error.HTTPError, path: str,
+                  raw: str = "") -> NexusError:
+    """What to tell a counter when Nexus answers with a status rather than a claim.
+
+    `raw` is read by the caller, because an HTTPError's body can only be read
+    once and `_post` has to look at it first - see `_their_answer`.
+    """
     try:
         body = json.loads(raw)
     except json.JSONDecodeError:

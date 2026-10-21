@@ -87,6 +87,16 @@ def route(db: Session, patient: Patient, sale: Sale) -> Route:
     registered the claim does not go at all - billing a ZWG fund in dollars is
     worse than not billing it.
     """
+    return route_in(db, patient, (sale.currency_code or ""))
+
+
+def route_in(db: Session, patient: Patient, currency: str) -> Route:
+    """The same routing for a counter that has a currency and no sale yet.
+
+    A print is matched against the funder before the dispensing exists, and it
+    must be matched against the SAME fund the claim will go to - the US dollar
+    fund and the ZWG fund hold different vaults under one scheme's name.
+    """
     if not patient or not patient.medical_aid_id:
         return Route(said="This patient has no medical aid on file.")
 
@@ -97,7 +107,7 @@ def route(db: Session, patient: Patient, sale: Sale) -> Route:
     if not funders:
         return Route(said=_unrouted(db, patient))
 
-    currency = (sale.currency_code or "").upper()
+    currency = (currency or "").upper()
     if currency:
         matching = [f for f in funders
                     if (f.currency_code or "").upper() == currency]
@@ -215,10 +225,23 @@ def provider(db: Session, sale: Sale) -> dict:
     switch beats one entered for stationery, because a group with several
     premises could have the form configured for whichever shop prints them.
     """
+    return provider_at(db, pharmacy_id=sale.pharmacy_id,
+                       branch_id=sale.branch_id)
+
+
+def provider_at(db: Session, *, pharmacy_id=None, branch_id=None) -> dict:
+    """The same answer for a till that has no sale yet.
+
+    A fingerprint is matched against the funder BEFORE anything is dispensed,
+    so the call that asks has a counter and a patient and no sale at all. The
+    number it must quote is the same number the claim will quote, and two
+    readings of "which pharmacy is this" would differ on exactly the group
+    that has more than one.
+    """
     from ..models import Setting
 
-    pharmacy = db.get(Pharmacy, sale.pharmacy_id) if sale.pharmacy_id else None
-    branch = db.get(Branch, sale.branch_id) if sale.branch_id else None
+    pharmacy = db.get(Pharmacy, pharmacy_id) if pharmacy_id else None
+    branch = db.get(Branch, branch_id) if branch_id else None
 
     number = (branch.ahfoz_number or "").strip() if branch else ""
     for key in ("company.ahfoz_number", "claimform.pharmacy_no"):

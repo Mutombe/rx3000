@@ -194,6 +194,61 @@ register(Integration(
 ))
 
 register(Integration(
+    key="switch.health263.biometric",
+    name="Health 263 fingerprint verification", category="switch",
+    state="unproven",
+    module="app/services/nexus_biometric.py + /api/claiming/biometric/verify",
+    blocked_on=(
+        "One verify actually answered by NH263, against a member they have "
+        "enrolled. Nothing short of that proves the vault accepts the "
+        "template a SecuGen reader produces",
+        "Their answer on the two vocabularies: this call types a fingerprint "
+        "FIM, as their biometric API's own table does, while a claim carrying "
+        "the same print types it FPI, as their claim samples do. Neither "
+        "document mentions the other",
+        "Whether a verify is required before a biometric claim or merely "
+        "allowed. Their section 4 says to call it for every claim event; "
+        "their section 6.3 describes a claim that carries the print and says "
+        "nothing about a prior verify",
+    ),
+    unblocks="Knowing at the counter that a claim will be accepted, instead "
+             "of finding out from a rejection weeks after the medicine went.",
+    notes="Their section 4, BIOMETRIC_VERIFY, asked between the scan and the "
+          "dispensing. A print on a claim is read after the patient has gone, "
+          "so a wrong card, a wrong finger or a wrong person comes back as a "
+          "rejection with the medicine off the shelf; a verify answers in "
+          "seconds while all three are still fixable. Their section 8 says "
+          "the pre-sign call 'triggers the claim', which would make a scan "
+          "submit the claim by itself - but v1.4's own change log removed "
+          "pre-sign, and what is left of it in 4.6, 4.7 and 9.7 is residue. "
+          "Nothing here submits anything. The call is built to their 4.2 with "
+          "their 9.6 sample's spellings where the two differ: both "
+          "practiceNumber and ahfozNumber, exactly one fund identifier "
+          "because their live validator refused both on the member lookup, "
+          "and the finger indicator their 4.5 requires and their own sample "
+          "omits. It never blocks a dispensing and never signs anybody out: "
+          "a funder that refuses and a switch that cannot be reached are "
+          "reported as two different sentences at the counter, and the "
+          "medicine is the pharmacist's decision either way. "
+          "RUN AGAINST THEM, 21 OCTOBER 2026, and it took three answers to "
+          "get the call right, none of which any document predicted. A "
+          "fragment of a template: 'Invalid fingerprint minutiae format "
+          "(ISO_19794_2 expected)' - so their vault does parse what is sent. "
+          "A structurally valid ISO record: 'Time Zone is a required field', "
+          "for a request carrying `timeZone` exactly as their section 4.2 "
+          "field 11 spells it; their member API's `timezone` is what it "
+          "reads, so both now go. And with both: 'Verify operation failed: "
+          "Member not found with package code: First Mutual Health and member "
+          "number: 00000000', which is the vault answering about the card. "
+          "The call, the credentials, the fund code and the request shape are "
+          "therefore proven; what is untried is a real print from the reader "
+          "against a member they have enrolled. Their refusals arrive at a "
+          "4xx carrying the whole of their own section 4.7 answer, which is "
+          "why `nexus.call` now reads a body for the operation it asked "
+          "about rather than reporting their answer as a broken request.",
+))
+
+register(Integration(
     key="era.csv", name="Remittance advice by spreadsheet", category="switch",
     state="live", module="app/services/era.py",
     notes="Funders without a switch integration send a CSV. Parsing, matching "

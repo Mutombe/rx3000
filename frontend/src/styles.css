@@ -17190,3 +17190,8 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 .fin-verify-said { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .fin-verify-said > svg { flex: 0 0 auto; }
 .fin-verify.is-done .fin-verify-said { color: var(--ok); }
+/* THE FUNDER SAYS THE PRINT IS NOT THIS MEMBER'S. Red rather than amber: the
+   amber states on this row are things nobody has done yet, and this one is an
+   answer. It does not disable anything - a pharmacist with the person in
+   front of them decides what to do about it. */
+.fin-verify.is-refused .fin-verify-said { color: var(--danger); }

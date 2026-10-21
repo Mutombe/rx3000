@@ -965,7 +965,7 @@ export default function Admin() {
             <Select
               value={String(txnKind ?? "")}
               onChange={(__value) => setTxnKind(__value)}
-              options={[{ value: "", label: "All kinds" }, { value: "claim", label: "Claim" }, { value: "eligibility", label: "Eligibility" }, { value: "authorisation", label: "Authorisation" }, { value: "reversal", label: "Reversal" }]}
+              options={[{ value: "", label: "All kinds" }, { value: "claim", label: "Claim" }, { value: "eligibility", label: "Eligibility" }, { value: "authorisation", label: "Authorisation" }, { value: "reversal", label: "Reversal" }, { value: "biometric", label: "Fingerprint" }]}
             />
           </div>
           <p className="muted small">
