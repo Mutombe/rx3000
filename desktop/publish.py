@@ -203,6 +203,24 @@ def _built_from() -> str:
     return _HEAD_AT_START or now
 
 
+def _previous_pair() -> list[Path]:
+    """The installers of the newest version already on the site.
+
+    Sorted by version rather than by name or date: `1.7.9` is after `1.7.18`
+    alphabetically and a copy restored from a backup carries the wrong date,
+    and either would keep the wrong pair.
+    """
+    def ordering(path: Path) -> tuple:
+        found = re.search(r"RX5000_([0-9]+(?:\.[0-9]+)*)_", path.name)
+        return tuple(int(n) for n in found.group(1).split(".")) if found else ()
+
+    have = [p for p in DOWNLOADS.glob("RX5000_*") if ordering(p)]
+    if not have:
+        return []
+    newest = max(ordering(p) for p in have)
+    return [p for p in have if ordering(p) == newest]
+
+
 def publish(version: str) -> list[Path]:
     DOWNLOADS.mkdir(parents=True, exist_ok=True)
 
@@ -217,10 +235,23 @@ def publish(version: str) -> list[Path]:
             raise SystemExit(f"not built: {src}")
         found.append(src)
 
-    # Clear the old ones first, so a failed copy cannot leave the page pointing
-    # at a version that is no longer there.
+    # THE VERSION BEFORE THIS ONE STAYS ON THE SITE, and that is not tidiness
+    # but the one thing standing between a till and a baffling error.
+    #
+    # A till checks `latest.json` on its own schedule and downloads the file it
+    # names. Between a new manifest going up and a particular till reading it,
+    # that till is still asking for the PREVIOUS installer — and the site
+    # answers anything it cannot find with the landing page, 200 and 43KB of
+    # HTML. Tauri then verifies a web page against the signature it holds and
+    # reports "The signature verification failed", which sounds like a broken
+    # key and is really a deleted file. It happened on 1.7.18.
+    #
+    # So only versions older than the one being replaced are cleared. One
+    # spare installer on the site costs five megabytes and spares every till
+    # that checks a minute late.
+    keep = set(wanted.values()) | {p.name for p in _previous_pair()}
     for old in DOWNLOADS.glob("RX*"):
-        if old.name not in wanted.values():
+        if old.name not in keep:
             print(f"  removing {old.name}")
             old.unlink()
 
