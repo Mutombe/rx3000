@@ -12,11 +12,13 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { useScheduleCodes } from "../schedules";
-import { ArrowClockwise, ArrowUUpLeft, CircleNotch, Pill, Printer, Warning, X }
-  from "@phosphor-icons/react";
+import { ArrowClockwise, ArrowUUpLeft, CircleNotch, PencilSimpleLine, Pill,
+  Printer, Warning, X } from "@phosphor-icons/react";
 import { prefetchRoute, api, errorText, fmtDate, fmtDateTime, money,
   sentence } from "../api";
 import { EntityLink } from "../components/Filters";
+import AlterScript from "../components/AlterScript";
+import CopyNumber from "../components/CopyNumber";
 import RowLink from "../components/RowLink";
 import LabelSheet from "../components/LabelSheet";
 import { useLabelPrinter } from "../hooks/useLabelPrinter";
@@ -210,6 +212,13 @@ export default function DispensingHistory() {
   const [spinning, setSpinning] = useState(false);
   const [loading, setLoading] = useState(true);
   const [reprint, setReprint] = useState<number | null>(null);
+  /** The script of the dispensing being corrected.
+   *
+   *  "That one went out with the wrong directions" is noticed here, on this
+   *  screen, by somebody reading this row — and the only route to a correction
+   *  was the dispensary, where the dialog asked them to find the script again
+   *  by number. The script is on the row already. */
+  const [altering, setAltering] = useState<number | null>(null);
   const toast = useToast();
 
   /** ONE CLICK, AND THE LABEL COMES OFF THE ROLL.
@@ -512,6 +521,7 @@ export default function DispensingHistory() {
                         </div>
                       </td>
                       <td className="mono">
+                        <CopyNumber value={a.rx_number} what="Rx number" />
                         <EntityLink kind="prescription" id={a.prescription_id}>
                           {a.rx_number || "No number yet"}
                         </EntityLink>
@@ -645,8 +655,10 @@ export default function DispensingHistory() {
               skeleton={<TableSkeleton cols={9} rowHeight={72}
                 headers={["When", "Script", "Patient", "Medicine", "Qty",
                           "Checked by", "Money", "Collected", ""]}
-                widths={["13ch", "11ch", "16ch", "18ch", "4ch", "12ch", "9ch",
-                         "11ch", "3ch"]}
+                // Script leads with a copy button and the last column holds
+                // two, so both are wider than the thing they stand in for was.
+                widths={["13ch", "14ch", "16ch", "18ch", "4ch", "12ch", "9ch",
+                         "11ch", "7ch"]}
                 // Script, Patient, Money and Collected each carry a second
                 // line on a real row.
                 secondLine={[1, 2, 6, 7]} />}
@@ -674,6 +686,11 @@ export default function DispensingHistory() {
                     {pick.cell(r)}
                     <td>{fmtDateTime(r.dispensed_at)}</td>
                     <td className="mono">
+                      {/* "Did that one get paid for", "has she collected it",
+                          "read me the number" — this is the screen those are
+                          asked of, and the number was the one thing on it
+                          that had to be retyped. */}
+                      <CopyNumber value={r.rx_number} what="Rx number" />
                       <EntityLink kind="prescription" id={r.prescription_id}>
                         {r.rx_number || "none"}
                       </EntityLink>
@@ -767,6 +784,27 @@ export default function DispensingHistory() {
                           ? <CircleNotch size={13} className="spin" />
                           : <Printer size={13} />}
                       </button>
+                      {/* BESIDE THE PRINTER, because they are the two things
+                          anybody does to a row on this screen: print it
+                          again, or put right what it says.
+
+                          The line on THIS row has gone out and cannot be
+                          altered — a dispensed line records something that
+                          physically happened. The rest of its script usually
+                          has not, and that is what this opens. The dialog
+                          names every line and says which of them are closed,
+                          so nothing has to be promised here. */}
+                      <button
+                        className="btn small secondary"
+                        disabled={!r.prescription_id}
+                        onClick={() => r.prescription_id
+                          && setAltering(r.prescription_id)}
+                        aria-label={`Alter ${r.rx_number || "this script"}`}
+                        title={r.prescription_id
+                          ? `Correct what is still outstanding on ${r.rx_number || "this script"}`
+                          : "This dispensing has no script behind it"}>
+                        <PencilSimpleLine size={13} />
+                      </button>
                     </td>
                   </RowLink>
                 ))}
@@ -787,6 +825,13 @@ export default function DispensingHistory() {
 
       {reprint !== null && (
         <LabelSheet rxId={reprint} onClose={() => setReprint(null)} />
+      )}
+      {/* Reloaded after a correction: the quantity and the directions on these
+          rows come off the script, so leaving the table as it was would show
+          the old figure beside a toast saying it had been changed. */}
+      {altering !== null && (
+        <AlterScript rxId={altering} onClose={() => setAltering(null)}
+                     onAltered={load} />
       )}
     </>
   );

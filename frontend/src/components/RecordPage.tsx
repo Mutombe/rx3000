@@ -11,6 +11,7 @@
  */
 import type { ReactNode } from "react";
 import Breadcrumbs, { Crumb } from "./Breadcrumbs";
+import CopyNumber from "./CopyNumber";
 import JitValue, { type Editable } from "./JitValue";
 import type { Change } from "../editable";
 import { Block } from "./Skeleton";
@@ -77,13 +78,28 @@ export interface Meta {
 
 export default function RecordPage({
   trail, eyebrow, title, subtitle, meta, facts, error, loading, actions,
-  children,
+  copy, children,
 }: {
   trail: Crumb[];
   /** What kind of thing this is — "Supplier", "Claim", "Batch". */
   eyebrow: string;
   title: ReactNode;
   subtitle?: ReactNode;
+  /** THE NUMBER THIS RECORD IS QUOTED BY, so it can be taken.
+   *
+   *  An Rx number, an invoice number, a claim reference: the title of a record
+   *  page is usually the string somebody is about to paste somewhere else, and
+   *  on every one of these pages it had to be retyped by eye.
+   *
+   *  Handled here rather than by each page passing a button inside `title`,
+   *  because of the one thing that goes wrong when a page does it itself: the
+   *  button in front of the name pushes the name right and leaves the record
+   *  type above it and the subtitle below it on the old edge, so a header
+   *  that lined up stops lining up. The gutter belongs to the whole identity
+   *  block — type, name, subtitle, identifiers — and the button hangs in it,
+   *  level with the name. The gutter is held open from the first frame, so
+   *  nothing moves when the number arrives. */
+  copy?: { value?: string | null; what?: string };
   /** How this record is identified and quoted. Four or five at most: past
    *  that it stops being a header and becomes the record. */
   meta?: Meta[];
@@ -129,7 +145,11 @@ export default function RecordPage({
             an avatar beside the title, which indented the name 58px further
             in than the trail above it and the card beneath it, and nothing
             on the screen lined up with anything else. */}
-        <div className="rp-ident">
+        <div className={`rp-ident${copy ? " has-copy" : ""}`}>
+          {copy && (
+            <CopyNumber value={copy.value} what={copy.what ?? "number"}
+                        className="rp-copy" />
+          )}
           {/* The record type, in its family colour. The word above a record
               page is where somebody confirms what they are looking at. */}
           <div className={`eyebrow ${labelTone(eyebrow)}`.trim()}>{eyebrow}</div>

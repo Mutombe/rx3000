@@ -5723,6 +5723,19 @@ td.lb-actions {
    of the name rather than the bottom of whatever the left column grew into. */
 .rp-head { align-items: flex-start; }
 .rp-ident { min-width: 0; flex: 1 1 26rem; }
+/* THE COPY BUTTON HANGS IN A GUTTER, and the whole identity block moves over
+   to make it. Put in front of the name alone it would push the name right and
+   leave the record type above and the subtitle below on the old edge: a header
+   that lined up, no longer lining up. Indenting the block keeps one left edge
+   for the type, the name, the subtitle and the identifiers, and the gutter is
+   held open whether or not there is a number yet, so nothing moves when the
+   record lands. The vertical offset is the one `.page-actions` uses, derived
+   from the title's size so a change to the title carries it along. */
+.rp-ident.has-copy { position: relative; padding-left: 1.9rem; }
+.rp-ident.has-copy > .rp-copy {
+  position: absolute; left: 0; margin-right: 0;
+  top: calc(var(--t-xs) + 2px + (var(--t-xl) * 1.2 / 2) - 8px);
+}
 /* Aligned with the name, not the last line of the identifiers. Bottom
    alignment put the buttons level with the fifth row of metadata on a
    patient and level with the title on an order, which is the same header
@@ -9206,6 +9219,37 @@ table.dt.sub th { font-size: var(--t-xs); }
   letter-spacing: 0.02em; color: var(--ink);
 }
 
+/* ---- taking the number, rather than retyping it
+   In front of the value, so a column of these is one vertical line and the
+   numbers beside them stay a left-aligned column. Quiet at rest and only
+   two thirds opaque: the number is the content, this is beside it. 24px
+   rather than the 30px an icon button takes, because it rides inside a
+   table cell and a 30px control sets the row height on its own. */
+.copy-no {
+  flex: 0 0 auto;
+  width: 24px; height: 24px; padding: 0; margin-right: 4px;
+  display: inline-grid; place-items: center; vertical-align: middle;
+  background: transparent; color: var(--ink-soft);
+  border: 1px solid transparent; border-radius: var(--r-sm);
+  opacity: 0.6; transition: opacity .12s ease, background .12s ease;
+}
+.copy-no:hover {
+  background: var(--hover); color: var(--ink);
+  border-color: var(--line); opacity: 1;
+}
+.copy-no:focus-visible { opacity: 1; box-shadow: 0 0 0 3px var(--accent-ring); }
+/* The receipt, in place. It holds for a second and a half: a toast for a copy
+   notifies somebody of something their own hand just did, and four of them
+   stack up while one person collects three numbers. */
+.copy-no.is-done {
+  opacity: 1; color: var(--ok);
+  background: var(--ok-soft); border-color: var(--ok-line);
+}
+/* NOT HIDDEN UNTIL HOVER, deliberately. Revealing it on hover is the
+   tidier-looking convention and it costs the till everything: half these
+   screens are used on a touch screen at a counter, where there is no hover
+   and a control that appears on one does not exist. */
+
 /* ------------------------------------------------------- the split bill
    Who pays what, said at the dispensary rather than discovered at the till.
 
@@ -12187,9 +12231,15 @@ button.fin-ack { cursor: pointer; }
 /* ========================================================================
    THE HEADER: the script on the far left, the routes beside the actions.
    ======================================================================== */
+/* The copy button in front, then the number over its date. A row holding a
+   column, rather than one column of three things: the button belongs to both
+   lines, so it sits beside the pair instead of above the date. */
 .disp-scriptid {
-  display: flex; flex-direction: column; justify-content: center;
+  display: flex; align-items: center;
   min-width: 0; line-height: 1.2; padding-left: 2px;
+}
+.disp-scriptid-what {
+  display: flex; flex-direction: column; justify-content: center; min-width: 0;
 }
 .disp-scriptid-no { font-size: var(--t-md); font-weight: 700; white-space: nowrap; }
 .disp-scriptid-no.is-number { font-family: var(--font-mono, ui-monospace, monospace); letter-spacing: .02em; }
@@ -13645,6 +13695,13 @@ button.fin-ack { cursor: pointer; }
   display: grid; grid-template-columns: 19rem 1fr; gap: var(--s4);
   margin-top: var(--s3); align-items: stretch;
   height: min(26rem, 55vh);
+}
+/* OPENED ON ONE SCRIPT there is no list, so there is no second column and no
+   fixed height to hold a list's place: the dialog is as tall as the lines on
+   the script, up to the same ceiling. */
+.alt-split.alt-one {
+  grid-template-columns: 1fr; height: auto; max-height: min(30rem, 62vh);
+  overflow: hidden;
 }
 .alt-find { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .alt-search {

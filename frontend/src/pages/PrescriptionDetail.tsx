@@ -23,9 +23,10 @@
  */
 import { useEffect, useState } from "react";
 import { useScheduleCodes } from "../schedules";
-import { ArrowsClockwise, PencilSimple, PencilSimpleLine, Pill, Printer, User } from "@phosphor-icons/react";
+import { ArrowsClockwise, PencilSimple, PencilSimpleLine, Pill, Printer, User, UsersThree } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, fmtDateTime, money , sentence} from "../api";
 import { EntityLink } from "../components/Filters";
+import AlterScript from "../components/AlterScript";
 import RepeatValue from "../components/RepeatValue";
 import RecordPage, { Panel } from "../components/RecordPage";
 import { Figure, GhostRows } from "../components/Skeleton";
@@ -83,6 +84,14 @@ export default function PrescriptionDetail() {
   const [trail, setTrail] = useState<Trail | null>(null);
   const [trailUnknown, setTrailUnknown] = useState(false);
   const [error, setError] = useState("");
+  const [altering, setAltering] = useState(false);
+  /** Bumped by a correction, so the page it was made from reads it back.
+   *
+   *  Both panels below would otherwise still show the quantity that was just
+   *  changed, and the alterations panel — the one thing on this screen whose
+   *  job is to say what has been corrected — would not list the correction
+   *  somebody has this second been told was made. */
+  const [nonce, setNonce] = useState(0);
 
   useEffect(() => {
     setD(null);
@@ -104,7 +113,7 @@ export default function PrescriptionDetail() {
       // this screen that says what has left the shelf, and a script whose
       // supply history is simply absent is a script that gets dispensed twice.
       .catch(() => { setTrail(null); setTrailUnknown(true); });
-  }, [id]);
+  }, [id, nonce]);
 
   const patientName = d?.patient
     ? `${d.patient.first_name} ${d.patient.last_name}`.trim() : "";
@@ -128,6 +137,10 @@ export default function PrescriptionDetail() {
       // wrong script.
       title={<span className="script-id">
         {d?.rx_number || trail?.script_id || "Unnumbered"}</span>}
+      /* The number is the whole reason anybody arrives here, and it is what
+         they take away: into a search, into a message to the rooms, down a
+         telephone to a funder querying it. */
+      copy={{ value: d?.rx_number || trail?.script_id, what: "script number" }}
       subtitle={d && (
         <>
           <EntityLink kind="patient" id={d.patient_id}>{patientName || "Walk-in"}</EntityLink>
@@ -151,6 +164,26 @@ export default function PrescriptionDetail() {
                 : <><Pill size={14} weight="bold" /> Dispense it</>}
             </button>
           )}
+          {/* THE TWO THINGS WRONG WITH A SCRIPT SOMEBODY IS LOOKING AT.
+              It says the wrong thing, or it says the right thing about the
+              wrong patient. Both were answered on the dispensary screen by a
+              dialog that asked you to find the script again by number, from a
+              page that is already open on it — which is the mistake that
+              dialog's own notes record having made once.
+
+              A draft is edited rather than altered, and the server says so, so
+              nothing is offered here: "Finish capturing it" above is the way
+              in to a draft. */}
+          {d.status !== "draft" && (
+            <button className="btn secondary" onClick={() => setAltering(true)}>
+              <PencilSimpleLine size={14} /> Alter it
+            </button>
+          )}
+          <button className="btn secondary"
+            onClick={() => navigate(`/dispense?like=${d.id}`)}
+            title="Copy these lines onto a new script and choose who it is for">
+            <UsersThree size={14} /> Same script, another patient
+          </button>
           {/* Labels are asked for again far more often than they are printed
               the first time: a bag re-bagged, a label that smudged. */}
           {d.status !== "draft" && (
@@ -423,6 +456,14 @@ export default function PrescriptionDetail() {
           </Figure>
         </Panel>
       </div>
+
+      {/* Opened on this script, so there is nothing to find and nothing to get
+          wrong. It names every line and says which of them have gone out and
+          therefore cannot be touched. */}
+      {altering && d && (
+        <AlterScript rxId={d.id} onClose={() => setAltering(false)}
+                     onAltered={() => setNonce((n) => n + 1)} />
+      )}
     </RecordPage>
   );
 }

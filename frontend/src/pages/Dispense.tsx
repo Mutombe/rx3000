@@ -95,6 +95,7 @@ import MarginTag, { shelfMargin } from "../components/MarginTag";
 import { TableSkeleton } from "../components/Skeleton";
 import AdjustStock from "../components/AdjustStock";
 import AlterScript from "../components/AlterScript";
+import CopyNumber from "../components/CopyNumber";
 import { ArrowUUpLeft, Camera, CaretDown, EyeSlash, Receipt, PencilSimpleLine, Textbox, UserCircle, XCircle } from "@phosphor-icons/react";
 import { patientOwesOn } from "../howPaid";
 import { BEFORE_THE_CLAIM, DRAFT_SCRIPT, PATIENT_BEFORE_CLAIM } from "../terms";
@@ -3022,6 +3023,68 @@ export default function Dispense() {
     })();
   }, [params]);
 
+  /** THE SAME MEDICINES, FOR SOMEBODY ELSE.
+   *
+   *  A household brings in four scripts for the same chronic regimen; a
+   *  prescriber sends the same three lines for a mother and her son; a patient
+   *  is registered twice and the second record is the one that must be
+   *  claimed. The medicines, the doses, the directions, the diagnoses and the
+   *  prescriber are all identical and all had to be keyed again, line by line,
+   *  from a script that was open on the screen a moment ago.
+   *
+   *  `?like=` copies the LINES of a script onto a fresh capture, and nothing
+   *  else. No patient — choosing one is the whole point, and the cursor is put
+   *  in that field. And deliberately no `item_id` and no `fromRx`: carrying
+   *  either would make this capture write back to the script it was copied
+   *  from, which is the one thing it must never do. What comes out of here is
+   *  a new script, with its own number, for whoever is chosen.
+   */
+  const openedLike = useRef(0);
+  useEffect(() => {
+    const likeId = Number(params.get("like"));
+    if (!Number.isFinite(likeId) || likeId <= 0 || openedLike.current === likeId) return;
+    openedLike.current = likeId;
+
+    (async () => {
+      try {
+        const rx = await api.get<any>(`/api/prescriptions/${likeId}`);
+        const copied = (rx.items ?? [])
+          .filter((i: any) => !i.not_dispensed && i.product)
+          .map((i: any) => ({
+            product: i.product,
+            quantity: i.quantity ?? 1,
+            dosage_instructions: i.dosage_instructions ?? "",
+            // The repeats start again. They belong to the script that was
+            // written for the other patient, and three of them having been
+            // used there says nothing about this one.
+            repeats_allowed: i.repeats_allowed ?? 0,
+            repeat_interval_days: i.repeat_interval_days ?? 30,
+            auto_refill: !!i.auto_refill,
+            icd10_code: i.icd10_code || DEFAULT_DIAGNOSIS,
+          }));
+        if (!copied.length) {
+          toast.warn("There is nothing on that script to copy.");
+          return;
+        }
+        setItems(copied);
+        if (rx.doctor_id) setDoctorId(rx.doctor_id);
+        setFromRx(null);
+        const number = rx.rx_number || rx.draft_ref || `#${rx.id}`;
+        toast.ok(`${copied.length} line${copied.length === 1 ? "" : "s"} copied `
+                 + `from ${number}. Choose who it is for.`);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        window.setTimeout(
+          () => document.querySelector<HTMLElement>("[data-hk='patient']")?.focus(), 30);
+      } catch (e) {
+        toast.error(errorText(e, "That script could not be copied."));
+      } finally {
+        const next = new URLSearchParams(params);
+        next.delete("like");
+        setParams(next, { replace: true });
+      }
+    })();
+  }, [params]);
+
   async function openQueued(row: { patient_id: number | null; prescription_id: number;
                                    schedule: number }) {
     if (!row.patient_id) {
@@ -4114,14 +4177,26 @@ export default function Dispense() {
             script has no number until it is dispensed, and says so rather than
             showing one that might not be the one it gets. */}
         <div className="disp-scriptid" aria-live="polite">
-          <span className={`disp-scriptid-no${fromRx || (!quoting && nextNumber) ? " is-number" : ""}`}>
-            {fromRx ? fromRx.number : quoting ? "Quote" : nextNumber ?? "New script"}
-          </span>
-          <span className="disp-scriptid-date">
-            {fmtDate(fromRx?.date ?? new Date().toISOString().slice(0, 10))}
-            {fromRx?.draft ? " · N-Repeat" : fromRx ? "" : quoting ? " · not a script"
-              : nextNumber ? " · taken on dispensing" : " · numbered on dispensing"}
-          </span>
+          {/* THE NUMBER ON SCREEN IS THE ONE PEOPLE READ OUT, so it can be
+              taken. In front of it, and in front of the date with it, so the
+              two lines stay aligned with each other.
+
+              Only for a script that exists. `nextNumber` is what this capture
+              WILL take when it is dispensed, and a number copied before it
+              has been issued is a number that may belong to somebody else's
+              script by the time it is pasted. */}
+          <CopyNumber value={fromRx?.number}
+                      what={fromRx?.draft ? "reference" : "Rx number"} />
+          <div className="disp-scriptid-what">
+            <span className={`disp-scriptid-no${fromRx || (!quoting && nextNumber) ? " is-number" : ""}`}>
+              {fromRx ? fromRx.number : quoting ? "Quote" : nextNumber ?? "New script"}
+            </span>
+            <span className="disp-scriptid-date">
+              {fmtDate(fromRx?.date ?? new Date().toISOString().slice(0, 10))}
+              {fromRx?.draft ? " · N-Repeat" : fromRx ? "" : quoting ? " · not a script"
+                : nextNumber ? " · taken on dispensing" : " · numbered on dispensing"}
+            </span>
+          </div>
         </div>
         <span className="spacer" />
         <div className="page-actions">

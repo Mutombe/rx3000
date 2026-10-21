@@ -67,10 +67,19 @@ function when(iso: string): string {
     : d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
 }
 
-export default function AlterScript({ onClose, onAltered }: {
+export default function AlterScript({ onClose, onAltered, rxId }: {
   onClose: () => void;
   onAltered?: () => void;
+  /** THE SCRIPT IS ALREADY KNOWN, so do not make somebody find it.
+   *
+   *  Opened from a dispensing on the history, or from the script's own page,
+   *  the subject is not in doubt — and offering a search there is worse than
+   *  redundant. It invites the one mistake this dialog has already made once:
+   *  a correction applied to a script that merely looked like the right one.
+   *  Given an id, the picker is not drawn at all. */
+  rxId?: number;
 }) {
+  const only = !!rxId;
   const [term, setTerm] = useState("");
   const [hits, setHits] = useState<Found[]>([]);
   const [looking, setLooking] = useState(false);
@@ -78,6 +87,7 @@ export default function AlterScript({ onClose, onAltered }: {
 
   const [rx, setRx] = useState<any>(null);
   const [opening, setOpening] = useState(false);
+  const [failed, setFailed] = useState("");
   const [itemId, setItemId] = useState<number | 0>(0);
   const [quantity, setQuantity] = useState("");
   const [dosage, setDosage] = useState("");
@@ -108,14 +118,20 @@ export default function AlterScript({ onClose, onAltered }: {
     }
   }, []);
 
-  useEffect(() => { void load(""); searchRef.current?.focus(); }, [load]);
+  useEffect(() => {
+    if (only) { void openId(rxId!); return; }
+    void load("");
+    searchRef.current?.focus();
+  }, [load, only, rxId]);
 
   // Debounced, at the same rhythm as the medicine search, so a number typed at
-  // speed is one request rather than nine.
+  // speed is one request rather than nine. Nothing to debounce when there is
+  // no search: a dialog opened on one script must not go looking for others.
   useEffect(() => {
+    if (only) return;
     const t = window.setTimeout(() => { void load(term.trim()); }, 220);
     return () => window.clearTimeout(t);
-  }, [term, load]);
+  }, [term, load, only]);
 
   // Whatever the line holds now, so a correction starts from the current value
   // rather than from empty — retyping a quantity that was already right is how
@@ -127,19 +143,35 @@ export default function AlterScript({ onClose, onAltered }: {
     setSupplyDays(String(line.supply_days ?? ""));
   }, [itemId]);
 
-  async function open(found: Found) {
+  async function openId(id: number) {
     setOpening(true);
     try {
-      const full = await api.get<any>(`/api/prescriptions/${found.id}`);
+      const full = await api.get<any>(`/api/prescriptions/${id}`);
       setRx(full);
-      setItemId(0);
       setReason("");
+      // ONE CORRECTABLE LINE NEEDS NO CHOOSING, and three do.
+      //
+      // A script with a single undispensed line offered a radio group of one
+      // and a click that could only go one way. Where there is more than one,
+      // nothing is picked: the line being corrected is a decision, and a
+      // pre-selected one is how the wrong line gets edited by somebody who
+      // thought they were choosing.
+      const spare = (full?.items ?? []).filter(
+        (i: Line) => (i.dispensings?.length ?? 0) === 0);
+      setItemId(spare.length === 1 ? spare[0].id : 0);
+      setFailed("");
     } catch (e) {
-      toast.error(errorText(e, "That script could not be opened."));
+      const said = errorText(e, "That script could not be opened.");
+      toast.error(said);
+      // With no picker beside it an empty pane would read as a script with
+      // nothing on it, so the reason is kept and shown where the lines go.
+      setFailed(said);
     } finally {
       setOpening(false);
     }
   }
+
+  const open = (found: Found) => openId(found.id);
 
   async function save() {
     if (!rx || !itemId) return;
@@ -189,10 +221,12 @@ export default function AlterScript({ onClose, onAltered }: {
           happened.
         </p>
 
-        <div className="alt-split">
+        <div className={`alt-split${only ? " alt-one" : ""}`}>
           {/* FIND IT. Live, and showing the most recent before a key is
               pressed, because the script being corrected is usually the one
-              just captured. */}
+              just captured. Not drawn at all when the caller already knows
+              which script this is. */}
+          {!only && (
           <div className="alt-find">
             <div className="alt-search">
               <MagnifyingGlass size={16} />
@@ -239,11 +273,29 @@ export default function AlterScript({ onClose, onAltered }: {
               </div>
             )}
           </div>
+          )}
 
           {/* CORRECT IT. Nothing here until a script is chosen, so the form is
               never a set of boxes with no subject. */}
           <div className="alt-work">
             {!rx ? (
+              failed ? (
+                <div className="empty alt-empty">
+                  <b>That script could not be opened</b>
+                  <p>{failed}</p>
+                  <p className="muted">
+                    Nothing has been changed. Close this and try it again from
+                    the script's own page.
+                  </p>
+                </div>
+              ) : only ? (
+                /* Not "choose a script on the left": there is no left, and the
+                   script is on its way. */
+                <div className="empty alt-empty">
+                  <b>Opening the script</b>
+                  <p>Its lines appear here in a moment.</p>
+                </div>
+              ) : (
               <div className="empty alt-empty">
                 <b>Choose a script on the left</b>
                 <p>
@@ -251,6 +303,7 @@ export default function AlterScript({ onClose, onAltered }: {
                   and cannot be corrected.
                 </p>
               </div>
+              )
             ) : (
               <>
                 <div className="alt-chosen">

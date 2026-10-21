@@ -19,6 +19,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ArrowClockwise, PencilSimpleLine, Plus } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, prefetchRoute } from "../api";
 import { EntityLink } from "../components/Filters";
+import CopyNumber from "../components/CopyNumber";
 import RowLink from "../components/RowLink";
 import Pagination, { Paged } from "../components/Pagination";
 import Select from "../components/Select";
@@ -225,7 +226,9 @@ export default function Scripts() {
               // the answer should not mean waiting to learn the question.
               headers={["Script", "State", "Patient", "Prescriber", "Items",
                         "Dispensed", "Written"]}
-              widths={["14ch", "10ch", "20ch", "18ch", "5ch", "8ch", "10ch"]}
+              // Script carries a copy button in front of the number now, so
+              // the stand-in is three characters wider than the number is.
+              widths={["17ch", "10ch", "20ch", "18ch", "5ch", "8ch", "10ch"]}
               // The script number carries a badge under it, and Dispensed a
               // second line.
               secondLine={[0, 5]} />}
@@ -234,7 +237,16 @@ export default function Scripts() {
               <thead>
                 <tr>
               {pick.head}
-                  <Th>Script</Th>
+                  {/* Declared, because the table is laid out fixed and this
+                      column now carries a button in front of an eleven
+                      character number. Left to share the width equally it
+                      clipped the last two digits — on the one column whose
+                      whole job is to be read digit by digit. */}
+                  {/* In rem, not ch. `ch` is measured in the heading's own
+                      font — 10.5px uppercase — so 17ch here was 100px, which
+                      is narrower than the column was before anything was
+                      asked of it. */}
+                  <Th style={{ width: "9.5rem" }}>Script</Th>
                   <Th>State</Th>
                   <Th>Patient</Th>
                   <Th>Prescriber</Th>
@@ -248,14 +260,30 @@ export default function Scripts() {
                   <RowLink key={r.id} to={`/prescriptions/${r.id}`}>
                 {pick.cell(r)}
                     <td>
+                      {/* In front of the number, so the buttons down this
+                          column are one vertical line and the numbers beside
+                          them stay a column too. This is the screen somebody
+                          opens holding a piece of paper, and the next thing
+                          they do with the number is paste it somewhere. */}
+                      <CopyNumber value={r.script_id} what="script number" />
                       <b className="script-id">{r.script_id}</b>
                       {/* An alteration is the fact somebody came here to
-                          find. It belongs on the row, not one click in. */}
+                          find. It belongs on the row, not one click in.
+
+                          UNDER THE NUMBER, not beside it. Beside it, the two
+                          of them were longer than the column and the cell
+                          clipped — which cost the number its last digits AND
+                          the badge entirely, so the fact this screen exists
+                          to surface was the first thing to disappear. The
+                          skeleton has always drawn this column with a second
+                          line; now there is one. */}
                       {r.alterations > 0 && (
-                        <span className="badge warn" style={{ marginLeft: 6 }}>
-                          <PencilSimpleLine size={10} weight="fill" />{" "}
-                          {r.alterations} altered
-                        </span>
+                        <div>
+                          <span className="badge warn">
+                            <PencilSimpleLine size={10} weight="fill" />{" "}
+                            {r.alterations} altered
+                          </span>
+                        </div>
                       )}
                     </td>
                     <td>
