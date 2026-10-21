@@ -1744,7 +1744,14 @@ export default function Dispense() {
     // for money they have not yet paid, and then the till would hand them
     // another for the same bag.
     if (kind === "receipt") return false;
-    if (kind === "claim") return !!split?.covered || payHow === "aid";
+    // A CLAIM COPY FOLLOWS THE CLAIM, NOT THE CARD IN THE PATIENT'S WALLET.
+    //
+    // `split.covered` is true for anybody with a membership number on file,
+    // whatever is being done today. So a member paying cash - "Not said",
+    // "Cash", any of them - still had the claim tile lit, and the button
+    // underneath promised to print a copy of a claim nobody was raising. The
+    // picker above it had already said so, one control away.
+    if (kind === "claim") return claiming;
     if (kind === "delivery") return payHow === "delivery";
     // OFF, by the pharmacy's own decision (24 Sept 2026), settled twice.
     //
@@ -3706,6 +3713,25 @@ export default function Dispense() {
                                            + "match this print.") });
     }
   }
+
+  /* A TILE FOLLOWS THE MONEY UNTIL SOMEBODY PRESSES IT, and pressing it is
+   * remembered for the rest of the script - which is right, except when the
+   * answer it was following changes underneath.
+   *
+   * Switch a member from Medical aid to Cash and the claim copy is a copy of
+   * nothing; switch back and it is wanted again. A pharmacist who pressed
+   * that tile once, three decisions ago, should not have to remember to press
+   * it twice more. So the claim's own override is dropped when the payment
+   * answer moves and the tile goes back to following `printDefault`, which
+   * now reads `claiming`. Every other tile keeps whatever was chosen: none of
+   * them is an answer to this question. */
+  useEffect(() => {
+    setPrintPick((picked) => {
+      if (!("claim" in picked)) return picked;
+      const { claim: _dropped, ...rest } = picked;
+      return rest;
+    });
+  }, [agreedPay]);
 
   // A MATCH IS AGAINST ONE CARD, so editing the card throws the answer away.
   // Left alone, "First Mutual matched this print" would sit under a
@@ -5945,33 +5971,42 @@ ${d.action}`}
                               on Medical aid. It is still a button, and moving
                               it sticks: a default is a starting point, not a
                               correction. */}
+                          {/* NO HEADING, AND NO PANEL EITHER.
+                              The buttons are Cash, Card, Mobile money -
+                              nobody reads those and wonders what they are
+                              being asked, so the row keeps its name for a
+                              screen reader and nothing else. The sunk panel
+                              that used to hold it was a box drawn around one
+                              row of buttons: it took a border, a radius and
+                              three sides of padding to say "these five things
+                              go together", which the buttons being touching
+                              already says. Worse, every form panel in this
+                              dialog carried its own `overflow-y: auto` - so a
+                              row that cannot be made shorter grew a scrollbar
+                              of its own, directly above the one the panel
+                              below it needed. The row is the control now,
+                              full width, and the COLUMN is what scrolls. */}
                           {!quoting && items.length > 0 && (
-                            <div className="fin-panel is-form fin-agreed">
-                              {/* NO HEADING. The buttons are Cash, Card,
-                                  Mobile money - nobody reads those and wonders
-                                  what they are being asked. The row keeps its
-                                  name for a screen reader, which is where a
-                                  label is actually needed. */}
-                              <div className="seg fin-agreed-seg" role="radiogroup"
-                                   aria-label="How the patient said they would pay">
-                                {([["", "Not said"],
-                                   ["cash", "Cash"],
-                                   ["card", "Card"],
-                                   ["mobile_money", "Mobile money"],
-                                   ...(patient?.medical_aid_id
-                                     ? [["medical_aid", "Medical aid"]] : [])] as
-                                   [string, string][]).map(([key, label]) => (
-                                  <button key={key || "none"} type="button" role="radio"
-                                          aria-checked={agreedPay === key}
-                                          className={agreedPay === key ? "on" : ""}
-                                          onClick={() => {
-                                            setAgreedTouched(true);
-                                            setAgreedPay(key);
-                                          }}>
-                                    {label}
-                                  </button>
-                                ))}
-                              </div>
+                            <div className="seg fin-agreed fin-agreed-seg"
+                                 role="radiogroup"
+                                 aria-label="How the patient said they would pay">
+                              {([["", "Not said"],
+                                 ["cash", "Cash"],
+                                 ["card", "Card"],
+                                 ["mobile_money", "Mobile money"],
+                                 ...(patient?.medical_aid_id
+                                   ? [["medical_aid", "Medical aid"]] : [])] as
+                                 [string, string][]).map(([key, label]) => (
+                                <button key={key || "none"} type="button" role="radio"
+                                        aria-checked={agreedPay === key}
+                                        className={agreedPay === key ? "on" : ""}
+                                        onClick={() => {
+                                          setAgreedTouched(true);
+                                          setAgreedPay(key);
+                                        }}>
+                                  {label}
+                                </button>
+                              ))}
                             </div>
                           )}
                           {/* THE SCHEME PANEL BELONGS TO THE SCHEME ANSWER.
@@ -6665,7 +6700,8 @@ ${d.action}`}
                               {[
                                 "Labels always, each carrying the script barcode",
                                 printPick.claim === undefined && printDefault("claim")
-                                  ? `claim copy because ${split?.scheme || "the scheme"} pays` : "",
+                                  ? `claim copy because the claim goes to `
+                                    + `${split?.scheme || "the scheme"}` : "",
                                 printPick.delivery === undefined && printDefault("delivery")
                                   ? "delivery label because it goes with a driver" : "",
                                 printPick.receipt === undefined && printDefault("receipt")

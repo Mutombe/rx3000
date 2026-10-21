@@ -12118,28 +12118,35 @@ button.fin-ack { cursor: pointer; }
 .fin-grid.is-three { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr); }
 .fin-grid.is-three > .fin-compliance { padding-left: var(--s5); border-left: 1px solid var(--line); }
 .fin-side .finish-sec + .finish-sec { margin-top: 0; }
-/* THE PANEL TAKES THE ROOM THAT IS THERE, RATHER THAN A FIGURE.
+/* ONE SCROLLBAR PER COLUMN, AND ONLY WHEN THERE IS SOMETHING TO SCROLL.
  *
  * 19rem was a guess, and in a dialog 42rem tall it meant the scheme's column
  * scrolled inside itself — clipping the sentence that explains what typing a
- * code does — while a hand's breadth of empty white sat underneath it. Two
- * scrollbars on one dialog, one of them unnecessary.
+ * code does — while a hand's breadth of empty white sat underneath it.
  *
- * The grid above is `align-items: start`, so its columns were only ever as
- * tall as what was in them. Stretched, each column is the dialog's height, and
- * the panel simply fills what it is given: it scrolls only when the content
- * genuinely exceeds the window, which is the only time a scrollbar is honest.
+ * The fix for that gave every form panel an `overflow-y: auto` of its own,
+ * which moved the problem rather than ending it: one dialog could show three
+ * scrollbars at once, and a panel that cannot be made shorter — a single row
+ * of payment buttons — grew one anyway, directly above the one the panel
+ * below it needed.
  *
- * `flex: 0 1 auto` rather than `1 1 auto` on purpose. It may SHRINK to fit and
- * scroll; it must not GROW, or a two line panel would be stretched to 34rem of
- * empty box, which is the same ugliness the other way round. */
+ * So the COLUMN scrolls and nothing inside it does. The grid is stretched, so
+ * each column is the dialog's height; the panels sit at the top of it at their
+ * own size, and the column overflows only when the work genuinely exceeds the
+ * window — which, on the scheme's column, is when more than one medicine is
+ * lined up. One medicine fits, and there is no scrollbar to see. */
 .disp-finish > .fin-grid { align-items: stretch; }
 .disp-finish > .fin-grid > * {
   display: flex; flex-direction: column; min-height: 0;
+  overflow-y: auto; overflow-x: clip;
 }
 .disp-finish .fin-panel.is-form {
-  flex: 0 1 auto; min-height: 0; max-height: none; overflow-y: auto; overflow-x: clip;
+  flex: 0 0 auto; min-height: 0; max-height: none; overflow: visible;
 }
+
+/* A row of buttons has one height and it is already the right one, so it is
+   not what gives way when the column is tight. */
+.disp-finish .fin-agreed-seg { flex: 0 0 auto; }
 .disp-finish #finish-warnings .fin-list { max-height: 21rem; overflow-y: auto; overflow-x: clip; }
 
 /* The schedule's name can be long ("Prescription preparation - tenth schedule"),
@@ -12733,7 +12740,6 @@ button.fin-ack { cursor: pointer; }
   display: flex; flex-wrap: wrap; gap: 2px;
 }
 .fin-agreed-seg button { flex: 1 1 auto; justify-content: center; white-space: nowrap; }
-.fin-agreed h4 { margin: 0 0 6px; }
 
 /* The code field, with the explanation on its title rather than under it.
    See the note in SchemeCode.tsx about the caption this replaced. */

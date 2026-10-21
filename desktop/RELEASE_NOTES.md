@@ -1,22 +1,23 @@
-**You can read a toast again**
+**What prints follows what the patient is actually paying**
 
-The small messages in the bottom-right corner were painted with a wash of
-their colour — on a dark screen, thirteen per cent of it. So the dispensary
-showed straight through them: medicine names, quantities and money behind the
-one sentence you had four seconds to read.
+On Pay & dispense, the claim copy was ticked for anybody with a medical aid
+number on file — whether or not a claim was being raised. A member paying cash
+was promised a printed copy of a claim nobody was sending.
 
-They are now solid. A green, an amber or a red block with nothing of the page
-behind it, and the words on them measured for contrast in both themes. The
-colour tells you what kind of message it is from across the counter, before
-you have read a word of it.
+It follows the payment buttons now. Choose Medical aid and the claim copy is
+ticked; choose Cash, Card, Mobile money or Not said and it unticks itself;
+choose Medical aid again and it comes back. Ticking or unticking it by hand
+still sticks for the rest of that script — it is only the answer that follows
+the money.
 
-**The fingerprint line says less, and says it in the right colour**
+**A cleaner Pay & dispense**
 
-When the funder answered about a print, everything it said was printed in
-green — including "this scheme has no fund code, so nothing was checked",
-which is not good news. Three answers, three colours now: green for a match,
-red for a funder saying the print is not this member's, and amber for a check
-that could not be made.
+The row of payment buttons sat inside a sunk box: a border, a radius and three
+sides of padding drawn around one row of buttons. The box is gone. The buttons
+are the control, full width, at the top of the dialog.
 
-It is also shorter. The funder's full reason is still there, on hovering over
-the line, rather than three sentences in front of a patient.
+And the scrollbars have been cut down to one. Every panel in that dialog used
+to carry its own, so you could be shown three at once — including one on the
+row of payment buttons, which scrolling cannot help. Now the column scrolls and
+nothing inside it does: with one medicine on the script there is no scrollbar
+at all, and it appears only once there is genuinely more than fits.
