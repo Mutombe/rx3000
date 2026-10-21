@@ -4206,7 +4206,10 @@ export default function Dispense() {
           <button className="btn secondary" onClick={() => { newScript(); setQuoting(true); }}>
             <Receipt size={14} /> New quote
           </button>
-          <button className="btn secondary" onClick={() => setAltering(true)}>
+          <button className="btn secondary" onClick={() => setAltering(true)}
+                  title={fromRx && !fromRx.draft
+                    ? `Correct what is still outstanding on ${fromRx.number}`
+                    : "Find a captured script and correct it"}>
             <PencilSimpleLine size={14} /> Alter script
           </button>
           {/* Beside Alter script, because they answer the same question. This
@@ -7545,7 +7548,15 @@ ${d.action}`}
       />
 
       {altering && (
-        <AlterScript onClose={() => setAltering(false)}
+        /* THE SCRIPT ON THE SCREEN IS THE ONE BEING CORRECTED.
+         *
+         * Pressing Alter with a script open and being handed a search box is
+         * the friction this whole dialog was built around: the thing to be
+         * corrected is already on the counter in front of you. With nothing
+         * open — a fresh capture, a quote, a draft that has no number yet —
+         * there is no subject, and the picker is the way in. */
+        <AlterScript rxId={fromRx && !fromRx.draft ? fromRx.id : undefined}
+                     onClose={() => setAltering(false)}
                      onAltered={() => setWorklistNonce((n) => n + 1)} />
       )}
 
