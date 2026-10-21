@@ -6114,14 +6114,23 @@ ${d.action}`}
                                   dispensary serving one of them has a reader
                                   on the counter and a sentence to say to the
                                   patient; for every other scheme this is a
-                                  control nobody needs. */}
+                                  control nobody needs.
+
+                                  ONE STATE, ONE COLOUR. Green said "done" for
+                                  all three answers below, so "the scheme has
+                                  no fund code and nothing was checked" was
+                                  printed in the colour of a match. */}
                               {needsPrint && (
                                 <div className={`fin-verify${
-                                  print && printCheck?.state !== "not_matched"
-                                    ? " is-done" : ""}${
-                                  printCheck?.state === "not_matched"
-                                    ? " is-refused" : ""}`}>
-                                  <span className="fin-verify-said">
+                                  !print ? ""
+                                    : printCheck?.state === "not_matched"
+                                      ? " is-refused"
+                                      : printCheck?.state === "unavailable"
+                                        ? " is-unchecked"
+                                        : printCheck?.state === "asking" ? ""
+                                          : " is-done"}`}>
+                                  <span className="fin-verify-said"
+                                        title={printCheck?.said || undefined}>
                                     {/* THE FUNDER'S ANSWER REPLACES OURS.
                                         "Print taken" is this till reporting on
                                         itself; "First Mutual matched it" is
@@ -6143,26 +6152,32 @@ ${d.action}`}
                                           : printCheck.state === "matched"
                                             ? <Check size={13} weight="bold" />
                                             : <Warning size={13} weight="fill" />}
+                                        {/* SHORT, because this is read over a
+                                            counter with somebody waiting. The
+                                            funder's own reason can run to
+                                            three sentences - "no NH263 fund
+                                            code on it, so there is no fund to
+                                            claim from, and nothing in their
+                                            register resembles the name" - and
+                                            that belongs on the hover, not in
+                                            front of a patient. The one it is
+                                            worth stopping for, the funder
+                                            saying no, is the one that stays
+                                            in full. */}
                                         <span>
                                           {printCheck.state === "asking"
-                                            ? `Print taken. Asking ${schemeName} `
-                                              + "whether it is this member's…"
+                                            ? `Asking ${schemeName}…`
                                             : printCheck.state === "matched"
-                                              ? `${schemeName} matched this print `
-                                                + "to this member"
+                                              ? `${schemeName} matched this print`
                                                 + (printCheck.match_score != null
-                                                  ? `, scoring ${Math.round(
+                                                  ? `, ${Math.round(
                                                       printCheck.match_score * 100)}%`
                                                   : "")
-                                                + ". It goes with the claim and "
-                                                + "is kept nowhere."
+                                                + "."
                                               : printCheck.state === "not_matched"
                                                 ? printCheck.said
-                                                : `Print taken${print.quality
-                                                    ? `, ${print.quality}% quality`
-                                                    : ""}. ${printCheck.said} `
-                                                  + "It goes with the claim, which "
-                                                  + "is what decides it."}
+                                                : `Not checked with ${schemeName}. `
+                                                  + "It goes on the claim."}
                                         </span>
                                       </>
                                     ) : print ? (

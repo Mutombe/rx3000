@@ -201,6 +201,18 @@
   --danger: #a8341f;
   --danger-soft: #fbe9e5;
   --danger-line: rgba(168, 52, 31, 0.22);
+
+  /* ---- a toast is opaque, and it is the status colour ----
+     The tints above are washes: on a dark ground `--ok-soft` is the status
+     colour at 13%, so a toast painted with it was seven eighths dispensary.
+     At a counter that is a coloured smudge over a busy screen, and the one
+     sentence somebody has four seconds to read is the one they cannot.
+     So a toast gets the colour at full strength and ink that passes on it:
+     white here, near-black on the dark ground where the status colours are
+     light. Nothing of the page behind shows through either. */
+  --toast-ok-bg: var(--ok);         --toast-ok-ink: #ffffff;
+  --toast-warn-bg: var(--warn);     --toast-warn-ink: #ffffff;
+  --toast-danger-bg: var(--danger); --toast-danger-ink: #ffffff;
   --info-soft: #e9ecf5;
   --sched-soft: #f7e7ef;
   /* The ink on a schedule badge. It used to be written straight into the rule as
@@ -3268,23 +3280,43 @@ tr.row-link:focus-visible { outline: 2px solid var(--accent); outline-offset: -2
 }
 /* A COLOURED TOAST IS STILL SOMETHING TO READ.
  *
- * These set the text to the status colour on a tint of the same colour, which
- * measured at 5.2:1 against the plain toast's 18.35:1 — inside AA and three
+ * It first set the text to the status colour on a tint of the same colour,
+ * which measured 5.2:1 against the plain toast's 18.35:1 — inside AA and three
  * and a half times harder to read than every other sentence in the product.
  * At a counter, in daylight, that is the difference between a warning and a
- * pale smudge.
+ * pale smudge. So the ink went back to the ink everything else uses and the
+ * colour stayed on the tint and the life bar.
  *
- * The ink goes back to the ink everything else uses. The colour stays where
- * colour works, on the mark down the side and on the life bar, which nobody
- * has to read. */
-.toast-ok    { border-color: var(--ok-line);     background: var(--ok-soft); }
-.toast-warn  { border-color: var(--warn-line);   background: var(--warn-soft); }
-.toast-error { border-color: var(--danger-line); background: var(--danger-soft); }
-/* `.toast-life` drains in `currentColor`, which was the status colour while
-   the text was. Named again now the text is ink. */
-.toast-ok .toast-life    { background: var(--ok); }
-.toast-warn .toast-life  { background: var(--warn); }
-.toast-error .toast-life { background: var(--danger); }
+ * THAT TINT IS A WASH, WHICH IS THE PART THAT WAS STILL WRONG. `--ok-soft` on
+ * a dark ground is the status colour at thirteen per cent: a toast painted
+ * with it is seven eighths dispensary, and what shows through is a screen full
+ * of medicine names and money. Reported from the counter as exactly that —
+ * you cannot tell what the toast is about, because of what is behind it.
+ *
+ * So the toast is the status colour at full strength and nothing shows
+ * through. The ink is whichever of white or near-black passes on it, which
+ * flips with the theme because the status colours themselves are dark on light
+ * and light on dark. A shadow puts it above the page rather than in it. */
+.toast-ok, .toast-warn, .toast-error {
+  border-color: transparent;
+  box-shadow: var(--shadow);
+}
+.toast-ok    { background: var(--toast-ok-bg);     color: var(--toast-ok-ink); }
+.toast-warn  { background: var(--toast-warn-bg);   color: var(--toast-warn-ink); }
+.toast-error { background: var(--toast-danger-bg); color: var(--toast-danger-ink); }
+/* Everything inside follows the toast's own ink: the close button had the
+   page's mid-grey, which on a strong red is a smudge in the corner. */
+.toast-ok .toast-close,
+.toast-warn .toast-close,
+.toast-error .toast-close { color: inherit; opacity: .75; }
+.toast-ok .toast-close:hover,
+.toast-warn .toast-close:hover,
+.toast-error .toast-close:hover { opacity: 1; }
+/* The life bar is the ink again rather than the status colour, which is now
+   the background it would be drawn on. */
+.toast-ok .toast-life,
+.toast-warn .toast-life,
+.toast-error .toast-life { background: currentColor; opacity: .45; }
 
 /* ---- breadcrumbs ----------------------------------------------------------
  * Quiet by default: the trail is orientation, not content. It earns attention
@@ -3557,7 +3589,10 @@ input:disabled, select:disabled, textarea:disabled {
 .toast-count {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 18px; height: 18px; padding: 0 4px; margin-left: var(--s2);
-  border-radius: var(--r-pill); background: rgba(255, 255, 255, 0.22);
+  /* The toast's own ink, thinned - a flat white was invisible on the light
+     status colours the dark theme paints a toast with. */
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, currentColor 20%, transparent);
   font-size: var(--t-xs); font-weight: 700; font-variant-numeric: tabular-nums;
 }
 
@@ -7252,6 +7287,13 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
   --danger-hover: #f7a89a;
   --danger-soft: rgba(241, 141, 125, 0.14);
   --danger-line: rgba(241, 141, 125, 0.30);
+
+  /* The state colours are LIGHT on this ground, so the ink inverts with them:
+     near-black on the colour, not white. See the light block for why a toast
+     is painted with the colour itself rather than with its wash. */
+  --toast-ok-bg: var(--ok);         --toast-ok-ink: #11131a;
+  --toast-warn-bg: var(--warn);     --toast-warn-ink: #1a1408;
+  --toast-danger-bg: var(--danger); --toast-danger-ink: #1e0d08;
   --info-soft: rgba(120, 145, 220, 0.13);
   --sched: #e893bd;
 
@@ -17195,3 +17237,9 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
    answer. It does not disable anything - a pharmacist with the person in
    front of them decides what to do about it. */
 .fin-verify.is-refused .fin-verify-said { color: var(--danger); }
+/* NOBODY COULD BE ASKED, which is neither of the other two. Amber, because it
+   is a thing left undone rather than an answer: the switch was unreachable,
+   or this scheme carries no fund code, so the print travels on the claim and
+   the claim decides. Printed green, it read as a success - which is how "no
+   NH263 fund code on this scheme" came to be the same colour as a match. */
+.fin-verify.is-unchecked .fin-verify-said { color: var(--warn); }
