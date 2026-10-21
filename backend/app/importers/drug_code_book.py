@@ -105,9 +105,17 @@ def pad(raw) -> str:
 
 
 def codes_in(raw) -> list[str]:
-    """Every code in one cell. Cimas puts three in 272 of them."""
+    """Every code in one cell. Cimas puts three in 272 of them.
+
+    Separated by spaces, by commas, or by a slash - First Mutual writes
+    "2525/2279" against Cardio Aspirin, meaning both codes answer for it. A
+    slash is safe to split on HERE and nowhere else: this is the code column,
+    a code is digits, and `pad` refuses anything that is not. In a description
+    a slash means a combination strength - "10/1000MG" - and splitting that
+    would be wrong, which is why this is not applied to the other column.
+    """
     out = []
-    for part in str(raw or "").replace(",", " ").split():
+    for part in str(raw or "").replace(",", " ").replace("/", " ").split():
         code = pad(part)
         if code and code not in out:
             out.append(code)

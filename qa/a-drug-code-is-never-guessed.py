@@ -123,6 +123,11 @@ s4.append(["FIRST MUTUAL HEALTH CODES", None])
 s4.append(["DRUG NAME", "CODE"])
 s4.append(["ABACAVIR 300MG TABLETS", 37097])
 s4.append(["ABIRATERONE 250MG TABLETS (ZYTIGA)", 26651])
+# TWO CODES SEPARATED BY A SLASH, which First Mutual writes against Cardio
+# Aspirin. Safe to split in the code column and nowhere else: a slash in a
+# DESCRIPTION is a combination strength - "10/1000MG" - and splitting that
+# would turn one medicine into two.
+s4.append(["CARDIO ASPIRIN 100MG", "2525/2279"])
 wb.save(BOOK)
 wb.close()
 
@@ -165,6 +170,12 @@ check("a cell holding three codes becomes three codes",
       str(sorted(c for c, _ in got)))
 check("and a cell holding prose becomes none",
       not any(d == "NOT A CODE AT ALL" for _c, d in got))
+check("two codes separated by a slash become two codes",
+      {"002525", "002279"} <= {c for c, _d in got},
+      str(sorted(c for c, d in got if d.startswith("CARDIO"))))
+check("but a combination strength in a description is left whole",
+      any("10/12.5" in r["description"] for r in rows),
+      "a slash in a description was split")
 
 # --- EVERY CODE IS THE SHAPE THE CLAIM PATH ACCEPTS -----------------------
 #
