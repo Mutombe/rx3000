@@ -1634,6 +1634,34 @@ class Claim(Base, TenantMixin):
     settled_amount = Column(Float, default=0.0)
     settled_at = Column(DateTime, nullable=True)
 
+    #: WHAT THE FUNDER ACTUALLY ANSWERED, KEPT WHOLE.
+    #:
+    #: `response_message` is one sentence written for a toast, and
+    #: `amount_approved` is one number. Between them they lost everything a
+    #: pharmacist asks about afterwards: which line was cut and by how much,
+    #: what the warning on it said, the transaction number to quote, the
+    #: funder's own code for the plan, and the message telling them to link
+    #: the prescription within the hour. All of it arrived and all of it was
+    #: thrown away, so the only way to see a capture result was to log in to
+    #: the funder's own portal and find the claim again.
+    #:
+    #: JSON rather than columns because it is the funder's shape, not ours: it
+    #: is read back and shown, never filtered or summed. What a report needs
+    #: is already in the columns above.
+    #:
+    #: Empty on every claim raised before this, and on every claim that never
+    #: reached a funder. The screen says which of the two it is in words
+    #: rather than drawing an empty result.
+    capture_json = Column(Text, default="")
+    #: The gateway transaction that carries the request and the raw reply, so
+    #: the capture result can get to the evidence without searching JSON.
+    capture_transaction_id = Column(String(40), default="", index=True)
+    #: When it was taken back off the funder, and why somebody did that.
+    #: `status` already says "reversed"; these say when and on whose word,
+    #: which is what the funder asks when the two systems disagree.
+    reversed_at = Column(DateTime, nullable=True)
+    reversal_reason = Column(String(200), default="")
+
     sale = relationship("Sale", back_populates="claim")
     patient = relationship("Patient")
     medical_aid = relationship("MedicalAid")

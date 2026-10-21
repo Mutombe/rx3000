@@ -570,6 +570,7 @@ def read(reply: dict, payload: dict) -> dict:
     lines = _lines(response, payload)
 
     return {
+        "capture": capture(body, payload, head, lines, meaning),
         "reference": str(transaction.get("number") or "").strip(),
         # Their referenceNumber is per consumable rather than per claim, so the
         # claim's own funder reference is the authorisation number where there
@@ -585,6 +586,148 @@ def read(reply: dict, payload: dict) -> dict:
             "REJECTED", "REVERSAL_FAILED") else None,
         "response_code": code,
     }
+
+
+def capture(body: dict, payload: dict, head: dict, lines: list,
+            meaning: str) -> dict:
+    """The claim capture result, whole, the way a funder's own screen shows it.
+
+    WHY THIS EXISTS BESIDE `read`
+
+    `read` answers the gateway's question - did it go through, how much, and
+    what do I tell the dispenser. One status, one figure, one sentence. The
+    pharmacist's questions come half an hour later and none of them fit in
+    that shape: which line was cut, by how much, what the warning on it was,
+    what transaction number to quote on the telephone, whether this funder is
+    the one that wants the prescription linked within the hour.
+
+    Every one of those arrived in the same reply and was dropped on the floor,
+    so the only way to see a capture result was to open the funder's own
+    portal and find the claim again - on a different machine, in a browser,
+    while a patient waited.
+
+    THE REQUEST IS HALF OF IT. The reply names amounts and codes; what those
+    codes ARE - this medicine, this member, this practice - is in what we
+    sent. Both halves are read here so the screen never has to join them, and
+    so a claim can still be shown when the funder's row is all that survives.
+
+    Nothing here is required. A funder that answers with a bare response code
+    produces a capture with empty sections, and the screen says which of them
+    is empty in words rather than drawing a blank table.
+    """
+    response = body.get("response") or {}
+    transaction = response.get("transactionResponse") or {}
+    provider = payload.get("provider_details") or {}
+    patient = payload.get("patient_details") or {}
+    totals = head.get("totalValues") or {}
+    sent = {int(row["line_number"]): row
+            for row in (payload.get("claim_lines") or [])
+            if str(row.get("line_number") or "").strip().isdigit()
+            or isinstance(row.get("line_number"), int)}
+
+    out = []
+    for line in lines:
+        row = sent.get(line.get("line_number")) or {}
+        out.append({
+            "line_number": line.get("line_number"),
+            "code": row.get("nappi_code") or "",
+            "description": row.get("description") or "",
+            "icd10": row.get("icd10_code") or "",
+            "quantity": row.get("quantity"),
+            "gross": row.get("total_price"),
+            "nett": line.get("approved_amount"),
+            "patient_pays": line.get("patient_pays"),
+            "status": line.get("status") or "",
+            "said": line.get("msg") or "",
+            "funder_reference": line.get("funder_reference") or "",
+        })
+
+    return {
+        # Their General panel, in their own order, because a pharmacist
+        # reading this beside the funder's portal is comparing two screens.
+        "provider_number": str(provider.get("practice_number") or "").strip(),
+        "claim_number": str((head.get("claimNumber")
+                             or payload.get("claim_number") or "")).strip(),
+        "captured_at": str(transaction.get("dateTime")
+                           or head.get("claimDateTime") or "").strip(),
+        "member_number": str(patient.get("policy_number") or "").strip(),
+        "suffix": str(patient.get("dependent_code") or "").strip(),
+        "transaction_number": str(transaction.get("number") or "").strip(),
+        "response_code": str(head.get("responseCode") or "").strip().upper(),
+        "response_said": meaning,
+        "authorisation": str(head.get("authorisationNumber") or "").strip(),
+        "totals": {
+            "currency": str(totals.get("currency") or "").strip(),
+            "gross": _amount(totals.get("grossAmount")),
+            "nett": _amount(totals.get("nettAmount")),
+            "patient_pays": _amount(totals.get("patientPayAmount")),
+            "levy": _amount(totals.get("levyAmount")),
+            "dispensing_fee": _amount(totals.get("dispensingFeeAmount")),
+            "professional_fee": _amount(totals.get("professionalFeeAmount")),
+            "discount": _amount(totals.get("discountAmount")),
+        },
+        # WHICH OF THEIR THREE CLAIM MODES THIS CLAIM WENT ON.
+        #
+        # Their own claim print carries "Bio Status: Patient (Biometrically
+        # Signed)" at the top, and it is the first thing a funder looks at
+        # when they dispute one. It is ours to say rather than theirs: it is
+        # decided by what the counter supplied - see `_biometric` - so it is
+        # read off what was sent rather than inferred from what came back.
+        "biometric": ("signed" if (payload.get("biometric") or {}).get("template")
+                      else "bypass" if (payload.get("bypass_reason") or "").strip()
+                      else ""),
+        "messages": (_message_rows(head.get("message"))
+                     + _message_rows(response.get("message"))),
+        "lines": out,
+    }
+
+
+#: What their message types mean to somebody reading the screen. Their R is a
+#: refusal they have already decided and W is a warning they have acted on -
+#: an amount cut to a tariff is a W - so the two are not the same colour.
+MESSAGE_KIND = {"R": "refused", "W": "warning", "I": "information"}
+
+
+def _message_rows(block) -> list:
+    """Their messages as rows rather than as one joined sentence.
+
+    `_messages` exists for the one line a toast carries. This keeps the code
+    beside the words, because the code is what a pharmacy quotes to NH263 and
+    what tells one "please link the prescription" apart from another.
+    """
+    from . import nexus
+
+    if isinstance(block, str):
+        said = block.strip()
+        return [{"code": "", "kind": "information", "said": said,
+                 "theirs": said}] if said else []
+    if not isinstance(block, list):
+        return []
+
+    rows = []
+    for entry in block:
+        if not isinstance(entry, dict):
+            said = str(entry).strip()
+            if said:
+                rows.append({"code": "", "kind": "information",
+                             "said": said, "theirs": said})
+            continue
+        code = str(entry.get("code") or "").strip()
+        theirs = str(entry.get("description") or "").strip()
+        kind = str(entry.get("type") or "").strip().upper()
+        known = nexus.MESSAGES.get(code) or nexus.MESSAGES.get(code.upper())
+        ours = known[1] if known else ""
+        rows.append({
+            "code": code,
+            "kind": MESSAGE_KIND.get(kind, "information"),
+            # Ours for the two kinds somebody has to act on, theirs for the
+            # rest - the same rule `_messages` follows, and for the same
+            # reason: our table explains their codes to whoever maintains this
+            # software, which is not what a counter needs to read.
+            "said": (ours if kind in ("R", "W") and ours else theirs) or ours,
+            "theirs": theirs,
+        })
+    return rows
 
 
 def _unwrap(reply: dict) -> dict:

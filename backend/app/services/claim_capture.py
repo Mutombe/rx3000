@@ -1,0 +1,503 @@
+"""The claim capture result: what the funder said, kept where it happened.
+
+WHAT THIS IS FOR
+
+A claim is sent from the dispensary in the second between the medicine being
+bagged and the patient walking to the till. Until now what came back was a
+status, a figure and a four second toast, and then the console cleared itself
+for the next patient. Everything else the funder said - the transaction number
+to quote, the line it cut and by how much, the warning that the amount claimed
+exceeded their tariff, the message telling the pharmacy to link the
+prescription and NOT to send a paper claim - arrived and was dropped.
+
+So a pharmacist with a question about a claim they had just made had exactly
+one way to answer it: open the funder's own web portal on another machine, log
+in, find the claim, and read their Claim Capture Result screen. That screen is
+the model for this one, deliberately: the pharmacists who use this product
+already know it, and two screens that show the same facts in two different
+orders is one more thing to learn for no reason.
+
+WHAT IT ADDS TO THEIRS
+
+  OUR WORDS BESIDE THEIR CODES, which `nexus.MESSAGES` has held all along and
+  nothing was showing. "Please link the prescription" is their sentence; which
+  prescription, and by when, is ours.
+
+  THE MEDICINES BY NAME. Their result names a consumable code. The pharmacy
+  dispensed Amoxicillin 500mg, and the line that was cut is the line somebody
+  has to go and look at.
+
+  WHAT IS MISSING, IN WORDS. A claim raised before this existed, one that
+  never reached a funder, one adjudicated here because the scheme has no fund
+  code: all three have no capture result, and all three are different. None of
+  them is a dash.
+
+REVERSAL IS THE OTHER HALF
+
+Their screen puts Reverse Claim beside Print Claim, and it is the honest place
+for it: the moment a pharmacist knows the capture went wrong is the moment
+they are reading the capture. A reversal here is not only a message to the
+funder - it takes the dispensing back as well, so the script returns to the
+console the way it was before anybody pressed Dispense. See `reverse`.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import time
+from datetime import datetime
+
+from sqlalchemy.orm import Session
+
+from ..models import Claim, Dispensing, Patient, Sale
+from . import claim_switch, claim_trail, claims_engine, gateway
+
+log = logging.getLogger("rx5000.claim_capture")
+
+#: What the pharmacist can do about a claim in each state. Held here rather
+#: than written out in the browser so the button and the endpoint cannot
+#: disagree about it - which is how a screen comes to offer a reversal the
+#: server then refuses.
+REVERSIBLE = claims_engine.REVERSIBLE
+
+
+class CaptureError(Exception):
+    """Something cannot be done, in the words of whoever has to read it."""
+
+    def __init__(self, message: str, status: int = 400):
+        super().__init__(message)
+        self.status = status
+
+
+# ---------------------------------------------------------------------------
+# Reading one
+# ---------------------------------------------------------------------------
+
+def result(db: Session, claim: Claim) -> dict:
+    """The capture result for one claim, whole, in the shape a screen reads.
+
+    Composed from three places on purpose: the funder's own answer where there
+    is one, the claim row always, and the sale behind it for the medicines.
+    A claim with no funder answer still produces a result - it says what
+    happened instead, which is the thing a dispenser actually needs to know.
+    """
+    kept = _kept(claim)
+    sale = claim.sale
+    patient = claim.patient
+    funder_name = claim.scheme_name or kept.get("funder") or ""
+    totals = dict(kept.get("totals") or {})
+
+    # WHAT THE CLAIM ROW KNOWS, WHERE THE FUNDER SAID NOTHING.
+    #
+    # A deferred or locally adjudicated claim has amounts and no capture, and
+    # a screen that shows nothing for those is hiding figures it holds. They
+    # are marked as ours rather than theirs, because the difference between
+    # "the funder allowed $349" and "we worked out $349" is the whole point of
+    # the screen.
+    theirs = bool(kept)
+    if not totals:
+        totals = {
+            "currency": claim.currency_code or "",
+            "gross": round(float(claim.amount_claimed or 0.0), 2),
+            "nett": round(float(claim.amount_approved or 0.0), 2),
+            "patient_pays": round(float(claim.patient_liable or 0.0), 2),
+            "levy": round(float(claim.levy or 0.0), 2),
+            "dispensing_fee": round(float(claim.dispensing_fee or 0.0), 2),
+            "professional_fee": 0.0,
+            "discount": round(float(claim.discount or 0.0), 2),
+        }
+
+    lines = kept.get("lines") or _lines_from_sale(db, sale)
+
+    return {
+        "claim_id": claim.id,
+        "sale_id": claim.sale_id,
+        "sale_number": sale.sale_number if sale else "",
+        "prescription_id": _script_of(db, sale),
+        "patient": f"{patient.first_name} {patient.last_name}".strip()
+                   if patient else "",
+        "patient_id": claim.patient_id,
+        "funder": funder_name,
+        "funder_code": kept.get("funder_code") or "",
+        "status": claim.status or "",
+        "said": claim.response_message or "",
+        "from_the_funder": theirs,
+        "simulated": bool(kept.get("simulated")),
+        "claim_number": kept.get("claim_number") or claim.claim_number or "",
+        "provider_number": kept.get("provider_number") or "",
+        "member_number": kept.get("member_number")
+                         or (patient.medical_aid_number if patient else "") or "",
+        "suffix": kept.get("suffix")
+                  or (patient.dependent_code if patient else "") or "",
+        "transaction_number": kept.get("transaction_number") or "",
+        "response_code": kept.get("response_code") or "",
+        "response_said": kept.get("response_said") or "",
+        "authorisation": kept.get("authorisation") or claim.authorisation or "",
+        "captured_at": _when(kept.get("captured_at")) or claim.submitted_at,
+        "reversed_at": claim.reversed_at,
+        "reversal_reason": claim.reversal_reason or "",
+        "totals": totals,
+        "biometric": kept.get("biometric") or "",
+        "messages": kept.get("messages") or [],
+        "lines": lines,
+        # Why there is nothing from the funder, where there is nothing. Said
+        # here rather than worked out in the browser, because the reason is a
+        # fact about the claim and the browser only has the shape of it.
+        "nothing_from_the_funder": "" if theirs else _why_nothing(claim),
+        "may_reverse": claims_engine.may_reverse(claim) and not claim.reversed_at,
+        "trail": _trail(db, claim),
+    }
+
+
+def _kept(claim: Claim) -> dict:
+    """The funder's answer off the claim row, or nothing at all.
+
+    Never raises on bad JSON. A capture result that cannot be read is the same
+    to a dispenser as one that was never taken, and a 500 in front of a
+    patient over a column nobody can see is not an improvement on either.
+    """
+    raw = (claim.capture_json or "").strip()
+    if not raw:
+        return {}
+    try:
+        kept = json.loads(raw)
+    except ValueError:
+        log.warning("the capture result on claim %s could not be read", claim.id)
+        return {}
+    return kept if isinstance(kept, dict) else {}
+
+
+def _why_nothing(claim: Claim) -> str:
+    """Why this claim has no funder's answer, in the dispensary's words."""
+    status = (claim.status or "").lower()
+    if status == "deferred":
+        return (f"Nothing has been sent yet. {claim.deferred_reason.strip()}"
+                if (claim.deferred_reason or "").strip()
+                else "Nothing has been sent to the funder yet; the claim is "
+                     "being held here.")
+    if status == "rejected" and (claim.response_message or "").strip():
+        return ("The claim did not reach a funder, so there is no capture "
+                "result from one. What stopped it: "
+                f"{claim.response_message.strip()}")
+    if status == "reversed":
+        return "This claim has been taken back off the funder."
+    return ("This claim was settled here rather than at a funder, so there "
+            "is no capture result to show. The amounts below are this "
+            "pharmacy's own working.")
+
+
+def _lines_from_sale(db: Session, sale: Sale | None) -> list:
+    """The medicines, where the funder answered nothing about them.
+
+    A rejected claim still has to show what was on it: "which line was wrong"
+    is the first question asked, and an empty table answers none of it.
+    """
+    if sale is None:
+        return []
+    out = []
+    for number, item in enumerate(claims_engine.claimable_lines(sale), start=1):
+        out.append({
+            "line_number": number,
+            "code": "",
+            "description": item.description or "",
+            "icd10": "",
+            "quantity": item.quantity,
+            "gross": round(float(claims_engine.asked_for(item)), 2),
+            "nett": None,
+            "patient_pays": None,
+            "status": "",
+            "said": "",
+            "funder_reference": "",
+        })
+    return out
+
+
+def _script_of(db: Session, sale: Sale | None) -> int | None:
+    """The prescription this sale dispensed, for the console to reopen."""
+    if sale is None:
+        return None
+    row = (db.query(Dispensing.prescription_item_id)
+           .filter(Dispensing.sale_id == sale.id).first())
+    if not row:
+        return None
+    from ..models import PrescriptionItem
+
+    item = db.get(PrescriptionItem, row[0])
+    return item.prescription_id if item else None
+
+
+def _when(stamp: str):
+    """Their yyyymmddhhmmss, or their ISO, or nothing readable at all."""
+    text = (stamp or "").strip()
+    if not text:
+        return None
+    for shape in ("%Y%m%d%H%M%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S",
+                  "%Y-%m-%d"):
+        try:
+            return datetime.strptime(text[:len(datetime.now().strftime(shape))],
+                                     shape)
+        except ValueError:
+            continue
+    return None
+
+
+def _trail(db: Session, claim: Claim) -> list:
+    """What has happened to this claim, oldest first, in sentences.
+
+    `claim_trail.trail` already answers this for the claim screens and
+    already writes it in English. A second shape for the same story is a
+    second thing to keep in step with it.
+    """
+    return claim_trail.trail(db, claim.id)
+
+
+def sheet(db: Session, claim: Claim) -> bytes:
+    """The capture result as one page of paper. See services/capture_print.
+
+    The details the result itself does not carry - who dispensed it, who
+    prescribed it, when the patient was born - are read here rather than
+    stored on the capture, because they are the pharmacy's own records and
+    the capture is the funder's answer. Mixing the two would mean a claim
+    reprinted next year quoting a prescriber who has since been corrected as
+    though the funder had said so.
+    """
+    from . import capture_print
+
+    out = result(db, claim)
+    sale = claim.sale
+    patient = claim.patient
+    provider = claim_switch.provider(db, sale) if sale else {}
+    claimable = claims_engine.claimable_lines(sale) if sale else []
+    wrote = claim_switch.prescriber(db, claimable) if claimable else {}
+
+    dispensed_by = ""
+    if sale is not None:
+        row = (db.query(Dispensing)
+               .filter(Dispensing.sale_id == sale.id).first())
+        if row is not None and row.dispensed_by_id:
+            from ..models import User
+
+            user = db.get(User, row.dispensed_by_id)
+            dispensed_by = (user.full_name if user else "") or ""
+
+    return capture_print.build(
+        out,
+        pharmacy=provider.get("facility_name") or "",
+        pharmacy_address="",
+        captured_by=dispensed_by,
+        prescriber=wrote.get("name") or "",
+        prescriber_number=wrote.get("ahfoz_number")
+                          or wrote.get("practice_number") or "",
+        patient_born=(patient.date_of_birth.strftime("%d %b %Y")
+                      if patient is not None and patient.date_of_birth else ""),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Taking one back
+# ---------------------------------------------------------------------------
+
+def reverse(db: Session, claim: Claim, *, reason: str, user) -> dict:
+    """Take the claim back off the funder, and the dispensing back off the day.
+
+    WHY BOTH, AND NOT JUST THE CLAIM
+
+    A pharmacist reverses a capture because something about it was wrong - the
+    wrong member, the wrong quantity, a line that should not have been on it.
+    Reversing only the money would leave the medicine recorded as dispensed,
+    the stock off the shelf, and the script closed, so the correction they
+    actually want to make could not be made at all. They would have to go to
+    the sale, void it, find the script, and start again.
+
+    So this is one action: the funder is told, the stock goes back to the
+    batches it came from, the sale is withdrawn, the dispensings are undone
+    and the script is active again - which is what puts it back on the console
+    for them to fix and send again.
+
+    WHAT IT REFUSES, AND WHY EACH
+
+      a sale already paid    the patient has their money's worth; that is a
+                             refund, which is the till's to do and has its own
+                             record
+      a filed receipt        a fiscalised sale cannot be withdrawn, only
+                             credited - the same rule `void_sale` states
+      a bag already given    the medicine has left the building, so putting
+                             the stock back would be a lie about the shelf
+      a claim not sent       there is nothing at the funder to reverse
+
+    The funder is told FIRST. If their answer is a refusal, nothing here has
+    moved: a pharmacy whose stock went back while the funder still holds the
+    claim is in a worse state than one that was told it could not be done.
+    """
+    why = (reason or "").strip()
+    if len(why) < 3:
+        raise CaptureError("Say why the claim is being reversed. It goes on the "
+                           "claim's record and the funder is told.")
+    if claim.reversed_at or (claim.status or "") == "reversed":
+        raise CaptureError("This claim has already been reversed.")
+    if not claims_engine.may_reverse(claim):
+        raise CaptureError(
+            f"A claim that is {claim.status or 'in this state'} is not at the "
+            "funder, so there is nothing to take back.")
+
+    sale = claim.sale
+    if sale is None:
+        raise CaptureError("The sale behind this claim is missing, so the "
+                           "dispensing cannot be taken back with it.", 409)
+
+    _refuse_if_settled(db, sale)
+
+    answer = _tell_the_funder(db, claim, sale, why, user)
+
+    # ---- the dispensing, undone --------------------------------------
+    from .. import helpers
+
+    reference = f"REVERSAL {sale.sale_number}"
+    helpers.return_sale_stock(db, sale, getattr(user, "id", None),
+                              reference=reference)
+    rx_id = _undo_dispensings(db, sale, user)
+    sale.status = "void"
+
+    claims_engine.reverse_claim(db, claim)
+    claim.reversed_at = datetime.utcnow()
+    claim.reversal_reason = why[:200]
+    claim_trail.record(db, claim.id, "reversed", source="us",
+                       currency=claim.currency_code,
+                       amount=claim.amount_approved,
+                       said=f"Reversed by {getattr(user, 'full_name', '')}: {why}")
+    db.commit()
+
+    return {
+        "reversed": True,
+        "claim_id": claim.id,
+        "prescription_id": rx_id,
+        "sale_number": sale.sale_number,
+        "said": answer,
+    }
+
+
+def _refuse_if_settled(db: Session, sale: Sale) -> None:
+    """The three states where undoing a dispensing would be a lie."""
+    from . import fiscal
+
+    if (sale.status or "") == "void":
+        raise CaptureError("This sale has already been withdrawn.")
+    if (sale.status or "") not in ("pending", "held", "parked"):
+        raise CaptureError(
+            "This sale has already been paid at the till, so taking it back "
+            "is a refund rather than a reversal. The sale's own screen does "
+            "that, and it keeps the money right.")
+    if fiscal.is_locked(db, sale):
+        raise CaptureError(
+            "This sale was filed with ZIMRA and cannot be withdrawn. A filed "
+            "receipt stands; it is reversed by a credit note, which the "
+            "sale's own page will issue.")
+    handed = (db.query(Dispensing)
+              .filter(Dispensing.sale_id == sale.id,
+                      Dispensing.collected_at.isnot(None)).count())
+    if handed:
+        raise CaptureError(
+            "This medicine has already been collected, so the stock cannot be "
+            "put back. Reverse the claim from the claiming screens instead, "
+            "which leaves the dispensing standing.")
+
+
+def _tell_the_funder(db: Session, claim: Claim, sale: Sale, why: str,
+                     user) -> str:
+    """The RV message itself, recorded as its own gateway transaction.
+
+    A reversal is a second fact about a claim rather than an amendment of the
+    first, which is why it is recorded separately - see the note on
+    `realtime_reverse`, which does the same thing from the gateway screens.
+    """
+    patient = db.get(Patient, claim.patient_id)
+    if patient is None:
+        raise CaptureError("The patient on this claim is missing, so the "
+                           "funder cannot be told who it is for.", 409)
+
+    chosen = claim_switch.route(db, patient, sale)
+    if not chosen.usable:
+        # NOTHING TO TELL, AND STILL SOMETHING TO UNDO.
+        #
+        # Most schemes on a Zimbabwean pharmacy's list carry no fund code, so
+        # their claims are adjudicated here and never sent anywhere. Refusing
+        # the whole reversal for those would mean the one case the counter
+        # most often needs - wrong member, wrong quantity, caught while the
+        # patient is still there - could not be corrected from the screen it
+        # happened on. There is nothing to take back at a funder; the
+        # dispensing is taken back all the same, and the sentence says which
+        # of the two happened.
+        return (f"{claim.scheme_name or 'This scheme'} was adjudicated here "
+                "rather than at a funder, so there was nothing to take back "
+                "there.")
+
+    funder = chosen.funder
+    adapter = gateway.adapter_for(funder)
+    body = claim_switch.payload(db, sale, patient, claim, funder,
+                                claimable=claims_engine.claimable_lines(sale),
+                                document=False)
+    transaction = gateway.new_transaction_id()
+    started = time.monotonic()
+    try:
+        answer = adapter.reverse(body, funder,
+                                 claim_number=claim.claim_number or "")
+    except gateway.GatewayError as exc:
+        gateway.record(db, transaction_id=transaction, kind="reversal",
+                       funder_id=funder.funder_id, switch_id=adapter.switch_id,
+                       status="REVERSAL_FAILED", http_status=exc.http_status,
+                       error_code=exc.code, claimed=claim.amount_claimed,
+                       request={"reverses": claim.claim_number, "reason": why},
+                       response={"error": exc.detail}, started=started)
+        raise CaptureError(
+            f"{funder.name} did not take the claim back: {exc.detail} "
+            "Nothing has been undone here, so the dispensing still stands.",
+            409) from None
+
+    gateway.record(db, transaction_id=transaction, kind="reversal",
+                   funder_id=funder.funder_id, switch_id=adapter.switch_id,
+                   status=answer.status, http_status=200,
+                   claimed=claim.amount_claimed,
+                   approved=-(claim.amount_approved or 0.0),
+                   switch_ref=answer.reference,
+                   funder_ref=answer.funder_reference,
+                   request={"reverses": claim.claim_number, "reason": why,
+                            "by": getattr(user, "full_name", "")},
+                   response={"status": answer.status,
+                             "message": answer.message},
+                   started=started, commit=False)
+    return answer.message or f"{funder.name} took the claim back."
+
+
+def _undo_dispensings(db: Session, sale: Sale, user) -> int | None:
+    """Put the script back the way it was before Dispense was pressed.
+
+    The dispensing rows are deleted rather than flagged. They are the record
+    of medicine having gone out, and medicine that came straight back over the
+    counter did not go out - a kept row with a `reversed` flag on it would be
+    counted by the controlled register, the worklist, the patient's own
+    history and every stock report, each of which would have to learn about
+    the flag. The claim's trail is where the fact that this happened lives,
+    and the stock movements record the goods coming back.
+    """
+    from ..models import PrescriptionItem
+
+    rows = db.query(Dispensing).filter(Dispensing.sale_id == sale.id).all()
+    rx_id = None
+    for row in rows:
+        item = db.get(PrescriptionItem, row.prescription_item_id)
+        if item is not None:
+            rx_id = item.prescription_id
+            if row.is_repeat and (item.repeats_used or 0) > 0:
+                item.repeats_used -= 1
+            item.next_repeat_date = None
+        db.delete(row)
+
+    if rx_id is not None:
+        from ..models import Prescription
+
+        rx = db.get(Prescription, rx_id)
+        if rx is not None and (rx.status or "") in ("completed", "dispensed"):
+            # Back on the worklist, which is what puts it back on the console.
+            rx.status = "active"
+    db.flush()
+    return rx_id

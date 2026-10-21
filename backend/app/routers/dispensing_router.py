@@ -678,6 +678,64 @@ def dispensing_attempts(days: int = dispense_attempts.DEFAULT_DAYS,
         patient_id=patient_id, limit=limit)}
 
 
+@router.get("/captures")
+def claim_captures(days: int = 30, q: str = "", only: str = "",
+                   limit: int = 200, db: Session = Depends(get_db)):
+    """Every claim this dispensary captured, and what became of it.
+
+    A tab beside the dispensings rather than a screen of its own, for the
+    same reason the refused attempts are: it is the same question - what
+    happened to this script - asked about the money rather than the medicine.
+
+    `only` narrows to "reversed" or to "refused", which are the two a
+    pharmacist goes looking for. Everything else is read at a glance from the
+    status on the row.
+    """
+    from ..models import Claim, MedicalAid, Patient, Sale
+
+    rows = (db.query(Claim)
+            .options(joinedload(Claim.patient), joinedload(Claim.medical_aid),
+                     joinedload(Claim.sale)))
+    if days:
+        rows = rows.filter(Claim.created_at >= datetime.utcnow() - timedelta(days=days))
+    if only == "reversed":
+        rows = rows.filter(Claim.status == "reversed")
+    elif only == "refused":
+        rows = rows.filter(Claim.status.in_(("rejected", "deferred")))
+    if q.strip():
+        like = f"%{q.strip()}%"
+        rows = (rows.outerjoin(Patient, Claim.patient_id == Patient.id)
+                .outerjoin(Sale, Claim.sale_id == Sale.id)
+                .filter(or_(Claim.claim_number.ilike(like),
+                            Sale.sale_number.ilike(like),
+                            Patient.first_name.ilike(like),
+                            Patient.last_name.ilike(like))))
+    rows = rows.order_by(Claim.created_at.desc()).limit(min(limit, 500)).all()
+
+    return {"rows": [{
+        "claim_id": c.id,
+        "claim_number": c.claim_number or "",
+        "at": c.submitted_at or c.created_at,
+        "patient": (f"{c.patient.first_name} {c.patient.last_name}".strip()
+                    if c.patient else ""),
+        "patient_id": c.patient_id,
+        "scheme": c.scheme_name,
+        "sale_number": c.sale.sale_number if c.sale else "",
+        "currency": c.currency_code or "",
+        "claimed": c.amount_claimed,
+        "approved": c.amount_approved,
+        "patient_pays": c.patient_liable,
+        "status": c.status or "",
+        "said": c.response_message or "",
+        # Whether there is a capture result to open, which is not the same
+        # question as whether the claim went through: a claim refused BY a
+        # funder has one and a claim that never reached one has not.
+        "has_capture": bool((c.capture_json or "").strip()),
+        "reversed_at": c.reversed_at,
+        "reversal_reason": c.reversal_reason or "",
+    } for c in rows]}
+
+
 # ---------------------------------------------------------- the will-call shelf
 
 @router.get("/history")

@@ -1465,3 +1465,86 @@ def pay_office_overview(office_id: int, days: int = 270,
     if out is None:
         raise HTTPException(404, "There is no pay office with that number.")
     return out
+
+
+# ---------- the capture result, and taking it back ----------
+#
+# NH263's own screen after a claim goes through is "Claim Capture Result",
+# with Print Claim and Reverse Claim on it. A pharmacist who has just
+# captured a claim has questions that belong to that moment - which line was
+# cut, what number do I quote, is this the funder that wants the prescription
+# linked - and until now the only place to answer them was the funder's own
+# portal, on another machine, with a patient waiting.
+#
+# See services/claim_capture.py for what is composed and why a reversal here
+# takes the dispensing back with it.
+
+@router.get("/capture/{claim_id}")
+def capture_result(claim_id: int, db: Session = Depends(get_db)):
+    """What the funder said about one claim, whole."""
+    from ..services import claim_capture
+
+    claim = db.get(Claim, claim_id)
+    if claim is None:
+        raise HTTPException(404, "There is no claim with that number.")
+    return claim_capture.result(db, claim)
+
+
+@router.get("/capture/by-sale/{sale_id}")
+def capture_for_sale(sale_id: int, db: Session = Depends(get_db)):
+    """The same, found by the sale - which is what the console holds.
+
+    The dispensary knows the sale it just made and has never been told the
+    claim's own id. Answering 404 here is ordinary rather than exceptional: a
+    counter sale and a cash script both have no claim, and the console asks
+    about every dispensing it makes.
+    """
+    from ..services import claim_capture
+
+    claim = db.query(Claim).filter(Claim.sale_id == sale_id).first()
+    if claim is None:
+        raise HTTPException(404, "Nothing was claimed on this sale.")
+    return claim_capture.result(db, claim)
+
+
+@router.get("/capture/{claim_id}/claim.pdf")
+def capture_sheet(claim_id: int, db: Session = Depends(get_db)):
+    """The capture result on one page, to staple to a query.
+
+    Their own result screen has Print Claim on it and this is the same sheet:
+    the funder's claim number, their status, their messages and what they
+    allowed on each line. Rendered from the answer kept on the claim, never
+    recomputed - see services/capture_print.
+    """
+    from ..services import claim_capture
+
+    claim = db.get(Claim, claim_id)
+    if claim is None:
+        raise HTTPException(404, "There is no claim with that number.")
+    pdf = claim_capture.sheet(db, claim)
+    name = (claim.claim_number or str(claim.id)).replace(" ", "-")
+    return Response(content=pdf, media_type="application/pdf", headers={
+        "Content-Disposition": f'inline; filename="claim-{name}.pdf"'})
+
+
+@router.post("/capture/{claim_id}/reverse")
+def reverse_capture(claim_id: int, reason: str = Body(..., embed=True),
+                    db: Session = Depends(get_db),
+                    user: User = Depends(get_current_user)):
+    """Take the claim back off the funder and the dispensing back off the day.
+
+    One action deliberately: see `claim_capture.reverse`. The answer carries
+    the script's own number so the console can reopen it exactly where the
+    pharmacist left it, which is the point of reversing at the counter rather
+    than from the claiming screens.
+    """
+    from ..services import claim_capture
+
+    claim = db.get(Claim, claim_id)
+    if claim is None:
+        raise HTTPException(404, "There is no claim with that number.")
+    try:
+        return claim_capture.reverse(db, claim, reason=reason, user=user)
+    except claim_capture.CaptureError as exc:
+        db.rollback()
+        raise HTTPException(exc.status, str(exc)) from None

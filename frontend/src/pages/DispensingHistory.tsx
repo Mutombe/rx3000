@@ -79,6 +79,25 @@ interface Row {
 }
 
 /** A dispensing that was tried and refused. See `services/dispense_attempts`. */
+type Capture = {
+  claim_id: number;
+  claim_number: string;
+  at: string;
+  patient: string;
+  patient_id: number | null;
+  scheme: string;
+  sale_number: string;
+  currency: string;
+  claimed: number;
+  approved: number;
+  patient_pays: number;
+  status: string;
+  said: string;
+  has_capture: boolean;
+  reversed_at: string | null;
+  reversal_reason: string;
+};
+
 interface Attempt {
   id: number;
   attempted_at: string;
@@ -98,7 +117,7 @@ interface Attempt {
   settled_sale: string;
 }
 
-type Tab = "out" | "refused";
+type Tab = "out" | "refused" | "captures";
 
 const TABS = [
   { key: "out" as Tab, label: "Went out",
@@ -110,6 +129,13 @@ const TABS = [
      door back into the dispensary with the same lines ticked. */
   { key: "refused" as Tab, label: "Did not go through",
     hint: "Dispensings that were refused, and can be picked up again" },
+  /* WHAT THE FUNDERS ANSWERED, and what was taken back. The capture result
+     lives on the console for as long as the dispenser is standing there and
+     then it is gone; this is where it is found afterwards. Reversals are in
+     the same list rather than in one of their own, because "was this claim
+     reversed" is asked about a claim, not about reversals. */
+  { key: "captures" as Tab, label: "Claims captured",
+    hint: "What each funder answered, and what was taken back" },
 ];
 
 /** How it reached the patient. Keys are the server's own spelling — a lookup
@@ -144,10 +170,29 @@ const WINDOWS: [string, string][] = [
   ["90", "Last 90 days"],
 ];
 
+/** The claim statuses in the words a dispenser uses for them.
+ *
+ *  The column holds the switch's vocabulary - submitted, partial, deferred -
+ *  and "partial" on its own does not say which way it went. */
+const CAPTURE_WORDS: Record<string, string> = {
+  approved: "Accepted in full",
+  partial: "Accepted in part",
+  rejected: "Rejected",
+  deferred: "Held here, not sent",
+  submitted: "With the funder",
+  reversed: "Reversed",
+  settled: "Settled",
+};
+
 export default function DispensingHistory() {
   const sched = useScheduleCodes();
   const [tab, setTab] = usePageTabs<Tab>(TABS, "out");
   const [attempts, setAttempts] = useState<Attempt[] | null>(null);
+  const [captures, setCaptures] = useState<Capture[] | null>(null);
+  /** Only what was taken back, which is what somebody is usually
+   *  looking for when they come here: a reversal is rare and is the
+   *  thing a funder or an owner asks about by name. */
+  const [reversedOnly, setReversedOnly] = useState(false);
   /** Closed ones too: "it failed twice at eleven and went out at noon" is the
    *  sentence somebody needs when a scheme asks why a claim is late. */
   const [settledToo, setSettledToo] = useState(false);
@@ -221,9 +266,25 @@ export default function DispensingHistory() {
       });
   }, [days, settledToo]);
 
+  const loadCaptures = useCallback(() => {
+    setCaptures(null);
+    const params = new URLSearchParams({
+      days, limit: "200", ...(reversedOnly ? { only: "reversed" } : {}),
+      ...(q.trim() ? { q: q.trim() } : {}),
+    });
+    api.get<{ rows: Capture[] }>(`/api/dispensing/captures?${params}`)
+      .then((r) => { setCaptures(r.rows); setFailed(""); })
+      .catch((e) => {
+        setCaptures([]);
+        setFailed(errorText(e, "The captured claims could not be loaded."));
+      });
+  }, [days, reversedOnly, q]);
+
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (tab === "refused") loadAttempts(); },
     [tab, loadAttempts]);
+  useEffect(() => { if (tab === "captures") loadCaptures(); },
+    [tab, loadCaptures]);
   // Any filter change starts again at the first page — page 4 of a different
   // question is not a page anybody asked for.
   useEffect(() => { setPage(1); },
@@ -278,9 +339,121 @@ export default function DispensingHistory() {
         primary={<Link className="btn primary" to="/dispense"><Pill size={14} weight="bold" /> Dispense a script</Link>}
       />
 
-      <PageTabs tabs={TABS.map((t) => (t.key === "refused"
-        ? { ...t, count: attempts ? attempts.length : undefined }
-        : t))} tab={tab} setTab={setTab} />
+      <PageTabs tabs={TABS.map((t) => (
+        t.key === "refused"
+          ? { ...t, count: attempts ? attempts.length : undefined }
+          : t.key === "captures"
+            ? { ...t, count: captures ? captures.length : undefined }
+            : t))} tab={tab} setTab={setTab} />
+
+      {tab === "captures" && (
+        <div className="card">
+          <div className="filter-bar">
+            <input type="search" className="filter-search"
+                   placeholder="Claim number, sale number or patient…"
+                   value={q} onChange={(e) => setQ(e.target.value)} />
+            <span className="filter-dim">
+              <Select value={days} onChange={setDays} ariaLabel="Period"
+                      options={WINDOWS.map(([v, l]) => ({ value: v, label: l }))} />
+            </span>
+            <button className={`btn small ${reversedOnly ? "" : "ghost"}`}
+                    onClick={() => setReversedOnly(!reversedOnly)}>
+              Only the ones taken back
+            </button>
+            <button className="btn small ghost" onClick={loadCaptures}>
+              <ArrowClockwise size={14} /> Refresh
+            </button>
+          </div>
+
+          {failed && <div className="alert error">{failed}</div>}
+
+          {captures === null && (
+            <TableSkeleton cols={5} rowHeight={60}
+              headers={["When", "Claim", "Patient", "What the funder said", "Money"]}
+              widths={["13ch", "14ch", "16ch", "34ch", "16ch"]}
+              secondLine={[1, 3]} />
+          )}
+
+          {captures !== null && captures.length === 0 && (
+            <div className="empty">
+              <b>No claims were captured in this period.</b>
+              <p>
+                Every claim this dispensary sends is kept here with the
+                funder's own answer, so a capture can be read again long
+                after the console has cleared.
+              </p>
+            </div>
+          )}
+
+          {captures !== null && captures.length > 0 && (
+            <div className="dt-scroll">
+              <table className="dt">
+                <thead>
+                  <tr>
+                    <Th>When</Th><Th>Claim</Th><Th>Patient</Th>
+                    <Th>What the funder said</Th><Th>Money</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {captures.map((c) => (
+                    <tr key={c.claim_id}
+                        className={c.reversed_at ? "row-warn" : ""}>
+                      <td>
+                        {fmtDateTime(c.at)}
+                        <div className="muted small">{c.scheme
+                          || "The scheme was not recorded"}</div>
+                      </td>
+                      <td className="mono">
+                        <EntityLink kind="claim" id={c.claim_id}>
+                          {c.claim_number || `Claim ${c.claim_id}`}
+                        </EntityLink>
+                        <div className="muted small">{c.sale_number
+                          || "No sale number"}</div>
+                      </td>
+                      <td>
+                        <EntityLink kind="patient" id={c.patient_id ?? 0}>
+                          <Person name={c.patient}
+                                  absent="No patient on the claim" />
+                        </EntityLink>
+                      </td>
+                      <td>
+                        {/* The status in a word, then the funder's own
+                            sentence under it. A claim that was taken back
+                            says so first: that is the fact somebody came
+                            looking for. */}
+                        {c.reversed_at ? (
+                          <span className="neg">
+                            <ArrowUUpLeft size={13} weight="bold" /> Reversed
+                            {" "}{fmtDateTime(c.reversed_at)}
+                          </span>
+                        ) : (
+                          <b>{CAPTURE_WORDS[c.status] || c.status
+                            || "Not recorded"}</b>
+                        )}
+                        <div className="muted small">
+                          {c.reversed_at
+                            ? (c.reversal_reason || "No reason was recorded")
+                            : (c.said || (c.has_capture
+                                ? "The funder answered without a message"
+                                : "Nothing came back from a funder"))}
+                        </div>
+                      </td>
+                      <td>
+                        {money(c.approved, c.currency || undefined)}
+                        <div className="muted small">
+                          {money(c.claimed, c.currency || undefined)} claimed
+                          {c.patient_pays > 0.005
+                            && `, ${money(c.patient_pays, c.currency || undefined)} to the patient`}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
 
       {tab === "refused" && (
         <div className="card">

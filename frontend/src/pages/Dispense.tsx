@@ -47,7 +47,8 @@ import AttachBarcode from "../components/AttachBarcode";
 import FingerprintCheck from "../components/FingerprintCheck";
 import type { Fingerprint as Print } from "../deviceAgent";
 import { CANCELLED, useStepUp } from "../components/StepUp";
-import { useConfirm } from "../components/Confirm";
+import { useAsk, useConfirm } from "../components/Confirm";
+import ClaimCapture, { Capture } from "../components/ClaimCapture";
 import { useScanFeed } from "../components/ScannerHub";
 import LotPicker, { LotChoice, ROTATION } from "../components/LotPicker";
 import SchemeCodeField, { NoCodeMark, unclaimable, useSchemeCodes }
@@ -477,6 +478,7 @@ export default function Dispense() {
   const [users, setUsers] = useState<User[]>([]);
   const toast = useToast();
   const askConfirm = useConfirm();
+  const askFor = useAsk();
 
   // shared patient picker
   /** What is typed into the prescriber search. */
@@ -524,6 +526,17 @@ export default function Dispense() {
   const [ixAcknowledged, setIxAcknowledged] = useState(false);
   const [busy, setBusy] = useState(false);
   const [doneSale, setDoneSale] = useState<Sale | null>(null);
+  /** What the funder said about the claim this console just made.
+   *
+   *  The console used to clear itself and show a one-line bar. The rest
+   *  of the funder's answer - the transaction number, the line they cut,
+   *  the message asking for the prescription - arrived in the same reply
+   *  and was dropped, so the only way to see it was the funder's own
+   *  portal on another machine. See components/ClaimCapture.
+   *
+   *  Null until a dispensing raises a claim, and cleared by New script,
+   *  by Escape, and by anybody starting the next patient. */
+  const [capture, setCapture] = useState<Capture | null>(null);
   // Taking the money at the counter is what happens to most scripts, so it is
   // what the dialog opens on. Sending it to the front till is the exception and
   // is one click away.
@@ -1145,6 +1158,7 @@ export default function Dispense() {
   function newScript() {
     clearScriptDraft();
     setItems([]); setPatient(null); setPatientQ(""); setDoneSale(null);
+    setCapture(null);
     // The prescriber belongs to the script, so it goes with it. It was left
     // behind here, which never showed while every fresh visit to the screen
     // started blank: now that a part-typed script comes back, pressing New
@@ -2226,6 +2240,74 @@ export default function Dispense() {
     setDoneSale(null);
   }
 
+  /** The funder's answer to the claim this dispensing raised.
+   *
+   *  Asked for by the sale, because the sale is what the console holds: the
+   *  claim's own number is the server's business. A dispensing with no claim
+   *  on it answers 404 and that is the ordinary case, not a fault - a cash
+   *  script and a counter sale both come through here.
+   */
+  async function loadCapture(saleId: number) {
+    try {
+      setCapture(await api.get<Capture>(
+        `/api/claiming/capture/by-sale/${saleId}`));
+    } catch {
+      // Nothing was claimed, or the capture could not be read. Either way the
+      // done bar below still says what happened to the sale, so this is
+      // silent rather than a toast on top of a toast.
+      setCapture(null);
+    }
+  }
+
+  /** Take the claim back, and the dispensing with it.
+   *
+   *  The reason is required and goes to the funder, onto the claim's trail
+   *  and onto the claim row - "reversed" with no reason beside it is the
+   *  state a pharmacy argues with a funder from six months later.
+   *
+   *  On success the script comes BACK to this console, outstanding lines and
+   *  all, which is the whole point of reversing here rather than from the
+   *  claiming screens: the pharmacist who got the capture wrong is standing
+   *  in front of the patient and wants to fix it and send it again.
+   */
+  async function reverseCapture() {
+    if (!capture) return;
+    const answer = await askFor({
+      title: `Reverse this claim with ${capture.funder || "the scheme"}?`,
+      body: `${capture.funder || "The scheme"} is told to take the claim back. `
+        + `${capture.sale_number} is withdrawn, the medicine goes back to the `
+        + "batches it came from, and the script returns to this console for "
+        + "you to correct and send again.",
+      field: "Why it is being reversed",
+      placeholder: "Wrong member, wrong quantity, patient declined the shortfall…",
+      required: true,
+      maxLength: 200,
+      confirmLabel: "Reverse it",
+      destructive: true,
+    });
+    if (!answer.ok) return;
+    try {
+      const said = await api.post<{ prescription_id: number | null;
+                                    sale_number: string; said: string }>(
+        `/api/claiming/capture/${capture.claim_id}/reverse`,
+        { reason: answer.value });
+      toast.ok(`${said.sale_number} reversed. ${said.said}`);
+      const rxId = said.prescription_id;
+      setCapture(null); setDoneSale(null); setDoneRxId(null);
+      setWorklistNonce((n) => n + 1);
+      if (rxId && capture.patient_id) {
+        // Straight back to where the dispenser was before they pressed
+        // Dispense: the same script, the same patient, the lines outstanding
+        // again. `openQueued` is what the worklist uses, so a reversed script
+        // opens exactly the way a queued one does.
+        await openQueued({ patient_id: capture.patient_id,
+                           prescription_id: rxId, schedule: 0 });
+      }
+    } catch (e) {
+      toast.error(errorText(e, "That claim could not be reversed."));
+    }
+  }
+
   /** A lane field has just been satisfied, so go to the next one.
    *
    *  Asked for as "once a certain field has been satisfied, the focus should
@@ -2347,8 +2429,14 @@ export default function Dispense() {
     // empty the script behind the dialog being closed.
     { combo: "Escape", label: "Close, or clear the script", group: "Finish",
       disabled: items.length === 0 && finishing === null && editing === null
-        && checking === null && laneOpen === null && !holding && !cancelTarget,
+        && checking === null && laneOpen === null && !holding && !cancelTarget
+        && capture === null,
       run: () => {
+        // The capture result is what Escape clears first, because it is what
+        // is on the screen: a dispenser who has read it presses Escape to get
+        // the console back for the next patient, which is what they were told
+        // the key does.
+        if (capture) { setCapture(null); setDoneSale(null); return; }
         if (cancelTarget) return setCancelTarget(null);
         if (holding) return setHolding(false);
         if (laneOpen !== null) return setLaneOpen(null);
@@ -2736,6 +2824,33 @@ export default function Dispense() {
       }
     } catch (e) {
       toast.error(errorText(e, "The claim copy could not be produced."));
+    } finally { setPrinting(false); }
+  }
+
+  /** The capture result on one page: the claim as the funder holds it.
+   *
+   *  NH263 put Print Claim on their result screen and it is the sheet a
+   *  pharmacy actually files against a query - the member, the funder's own
+   *  claim number and status, every line with what was allowed on it, and
+   *  the messages they answered with. It is a record of THEIR decision, which
+   *  is what makes it different from both of the documents below: the claim
+   *  form is what we ask them for, the claim copy is what we certify.
+   */
+  async function printCaptureSheet(claimId: number) {
+    setPrinting(true);
+    try {
+      const file = await api.blob(`/api/claiming/capture/${claimId}/claim.pdf`);
+      const bytes = new Uint8Array(await file.body.arrayBuffer());
+      if (await roll.willPrintDirectly("claim")) {
+        await roll.printPage(bytes, "claim");
+        toast.ok("Claim printed.");
+      } else {
+        const url = URL.createObjectURL(file.body);
+        window.open(url, "_blank", "noopener");
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      }
+    } catch (e) {
+      toast.error(errorText(e, "The claim could not be printed."));
     } finally { setPrinting(false); }
   }
 
@@ -3277,11 +3392,20 @@ export default function Dispense() {
           // nothing here that the bar does not already say.
           return;
         } else if (owed > 0.005) {
-          // The scheme's name and the total are both on the screen behind
-          // this. What is new is the number to collect and where.
-          toast.warn(`${money(owed)} to pay · ${made.sale_number}`);
+          // WHAT THE SCHEME PAID, BEFORE WHAT IS LEFT TO COLLECT.
+          //
+          // Asked for from the counter: "the toast should also say how much
+          // has been paid by the medical aid". It used to say only the
+          // shortfall, which is the one figure a patient disputes - and a
+          // dispenser who can say "the scheme paid 349, so 26 is yours"
+          // settles it without opening anything. Both figures are the
+          // SERVER'S, after adjudication, not the dialog's estimate.
+          const paid = Math.max((made.total || 0) - owed, 0);
+          toast.warn(paid > 0.005
+            ? `${schemeName} paid ${money(paid)} · ${money(owed)} to pay · ${made.sale_number}`
+            : `${money(owed)} to pay · ${made.sale_number}`);
         } else {
-          toast.ok(`Covered in full · ${made.sale_number}`);
+          toast.ok(`${schemeName} paid ${money(made.total)} in full · ${made.sale_number}`);
         }
       },
       // Where it goes next is the answer to "how it is paid", which was decided
@@ -3554,6 +3678,12 @@ export default function Dispense() {
       // report on the last one is the thing this change exists to stop.
       if (screenStillOn(before.patient)) {
         setDoneSale(finished); setDoneRxId(rx.id);
+        // THE CONSOLE FILLS WITH THE CLAIM IT JUST MADE, where there was one.
+        // Only while the dispenser is still on this script: taking their
+        // screen over to report on the last patient is the thing the check
+        // above exists to stop, and a capture result is a bigger takeover
+        // than a one-line bar.
+        if ((finished as any).claim) void loadCapture(finished.id);
       }
       // The queue is why anybody is on this screen. It refreshed itself every
       // two minutes and not on dispensing, so the count sat unchanged after the
@@ -4995,6 +5125,17 @@ export default function Dispense() {
                   the top of it and pushed every row out of sight. The
                   fields have to stay still and the lines have to scroll
                   under them. That is the whole arrangement. */}
+              {/* THE CONSOLE IS FILLED WITH THE CLAIM IT JUST MADE.
+                  Asked for: the result of the capture belongs where the
+                  capture happened, not in a four second toast and a bar. So
+                  the table gives the screen up to it - there is nothing on
+                  the script to show, because it has just gone out - and New
+                  script or Escape brings the table back. */}
+              {capture && items.length === 0 ? (
+                <ClaimCapture
+                  capture={capture}
+                  onClear={() => { setCapture(null); setDoneSale(null); }} />
+              ) : (
               <div className="disp-grid">
               {/* Column headings, always. A grid without them is a list of rows
                   that happen to line up, and they also fix the columns: the
@@ -5321,6 +5462,7 @@ ${d.action}`}
                               medicalAidId={patient?.medical_aid_id ?? null} />
               )}
               </div>
+              )}
             </div>
 
             {/* ONE ROW UNDER THE TABLE.
@@ -5338,7 +5480,15 @@ ${d.action}`}
                 being needed for the last ten seconds of it. */}
             <div className="card sec sec-go disp-bar" id="step-dispense">
               <div className="disp-status" aria-live="polite">
-                {items.length === 0 && doneSale ? (
+                {/* THE DONE BAR STANDS DOWN FOR THE CAPTURE RESULT.
+                    Everything on it - the sale number, what the scheme paid,
+                    the claim copy, the claim form, the funder's complaint -
+                    is on the result above in more detail, and the two of them
+                    on one screen is the same facts twice with the second
+                    copy squeezed into a line that ellipsises. What the bar
+                    had and the result has not is Take payment, which moves
+                    to the capture's own row. */}
+                {items.length === 0 && doneSale && !capture ? (
                   <p className={`disp-done ${doneSale.status === "paid" ? "is-paid" : "is-owed"}`}>
                     <ShieldCheck size={15} weight="fill" />
                     <span className="disp-done-text">
@@ -5472,6 +5622,49 @@ ${d.action}`}
                 )}
               </div>
               <div className="disp-commit-row">
+                {/* THE CONSOLE'S BUTTONS BELONG TO WHAT IS ON THE CONSOLE.
+                    While the capture result is up there is no script to
+                    deliver, save or finish - it has just gone out - and the
+                    three things anybody wants are about the claim. Asked for
+                    from the counter as "the bottom dispensing buttons will be
+                    replaced by the reversal button and print claim button".
+
+                    New script and Escape both clear it, which is said on the
+                    result itself rather than drawn here as a fourth button. */}
+                {capture && items.length === 0 ? (
+                  <>
+                    <span className="disp-cap-bar">
+                      {capture.funder || "The scheme"} answered.
+                      {" "}New script, or Esc, starts the next one.
+                    </span>
+                    {doneSale && doneSale.status !== "paid" && (
+                      <Link className="btn secondary" to={`/pos?settle=${doneSale.id}`}>
+                        Take payment <ArrowRight size={12} weight="bold" />
+                      </Link>
+                    )}
+                    {capture.may_reverse && (
+                      <BusyButton className="btn secondary is-danger"
+                                  busyLabel="Reversing…"
+                                  title={"Take this claim back off the funder "
+                                         + "and put the script back here"}
+                                  onClick={reverseCapture}>
+                        <ArrowUUpLeft size={14} weight="bold" /> Reverse claim
+                      </BusyButton>
+                    )}
+                    <button type="button" className="btn secondary" disabled={printing}
+                            title="The certified copy for the file"
+                            onClick={() => printClaimForm(doneRxId ?? undefined, "blank")}>
+                      <Receipt size={14} weight="bold" /> Claim copy
+                    </button>
+                    <button type="button" className="btn primary disp-go"
+                            disabled={printing}
+                            title="The claim as the funder answered it, on one page"
+                            onClick={() => printCaptureSheet(capture.claim_id)}>
+                      <Printer size={14} weight="bold" /> Print claim
+                    </button>
+                  </>
+                ) : (
+                <>
                 {/* WHETHER IT LEAVES THE BUILDING, ASKED WHERE IT IS KNOWN.
                     This was a button in the finish dialog, under "How it is
                     paid", which it is not: a delivery is paid at the door like
@@ -5567,6 +5760,8 @@ ${d.action}`}
                           onClick={() => openFinish()}>
                     Finish <kbd className="disp-kbd">F12</kbd>
                   </button>
+                )}
+                </>
                 )}
               </div>
             </div>

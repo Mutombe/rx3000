@@ -10889,6 +10889,154 @@ table.dt.sub th { font-size: var(--t-xs); }
 .disp-done-claim > svg { flex: 0 0 auto; margin-top: 2px; }
 .disp-done-claim.is-bad { color: var(--danger); }
 .disp-done-claim.is-watch { color: var(--warn); }
+/* ========================================================================
+   THE CLAIM CAPTURE RESULT, where the script used to be.
+   See components/ClaimCapture.tsx for what it is and why it took the table's
+   place rather than becoming a dialog: the script has just gone out, so the
+   table has nothing left to show, and the funder's answer is the only thing
+   on the screen worth any room.
+
+   The tone class on the wrapper sets one colour and everything inside it
+   reads from that, so a rejected capture is red in its badge, its rule and
+   its figures without three rules saying so separately.
+   ======================================================================== */
+.cap {
+  --cap-tone: var(--ok);
+  --cap-tone-soft: var(--ok-soft);
+  --cap-tone-line: var(--ok-line, var(--line));
+  display: flex; flex-direction: column; gap: var(--s3);
+  min-height: 0; overflow-y: auto; overflow-x: clip;
+  padding: var(--s3) var(--s3) var(--s4);
+}
+.cap.is-part   { --cap-tone: var(--warn); --cap-tone-soft: var(--warn-soft);
+                 --cap-tone-line: var(--warn-line, var(--line)); }
+.cap.is-held   { --cap-tone: var(--warn); --cap-tone-soft: var(--warn-soft);
+                 --cap-tone-line: var(--warn-line, var(--line)); }
+.cap.is-refused,
+.cap.is-reversed { --cap-tone: var(--danger); --cap-tone-soft: var(--danger-soft);
+                   --cap-tone-line: var(--danger-line, var(--line)); }
+
+.cap-head {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: var(--s3); flex-wrap: wrap;
+  padding-bottom: var(--s3); border-bottom: 2px solid var(--cap-tone-line);
+}
+.cap-head-what { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; min-width: 0; }
+.cap-head-what h3 {
+  margin: 0; font-size: var(--t-lg); display: flex; align-items: center; gap: 6px;
+}
+.cap-badge {
+  display: inline-flex; align-items: center; height: 22px; padding: 0 10px;
+  border-radius: 999px; background: var(--cap-tone); color: #fff;
+  font-size: var(--t-sm); font-weight: 700; letter-spacing: .01em;
+  white-space: nowrap;
+}
+/* Their response code, which is one letter and means nothing on its own -
+   so it is small, beside the funder's name, and carries the explanation on
+   its title rather than taking a line to say "P means accepted in part". */
+.cap-code {
+  font: 600 var(--t-xs)/1 var(--mono, ui-monospace, monospace);
+  padding: 3px 5px; border-radius: var(--r-sm);
+  background: var(--surface-sunk); color: var(--ink-soft);
+}
+.cap-who { color: var(--ink-soft); font-size: var(--t-sm); }
+
+.cap-note {
+  display: flex; align-items: flex-start; gap: 6px; margin: 0;
+  font-size: var(--t-sm); line-height: 1.45; color: var(--ink-soft);
+}
+.cap-note > svg { flex: 0 0 auto; margin-top: 2px; }
+.cap-note.is-warn { color: var(--warn); }
+
+/* THE MONEY, AS THREE FIGURES AND A FOOTNOTE.
+   Their screen puts six boxes in a row at one size and the two that matter
+   are the third and the fourth. What the scheme pays and what the patient
+   owes are what the counter is looking for, so those are twice the size and
+   the rest sit under them as detail. */
+.cap-monies {
+  display: flex; flex-wrap: wrap; gap: var(--s4) var(--s5);
+  align-items: flex-end;
+}
+.cap-money { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cap-money-label {
+  font-size: var(--t-xs); letter-spacing: .06em; text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.cap-money-value { font-size: var(--t-base); font-weight: 600; font-variant-numeric: tabular-nums; }
+.cap-money.is-big .cap-money-value {
+  font-size: calc(var(--t-lg) * 1.35); font-weight: 700; line-height: 1.1;
+}
+.cap-money.is-big:nth-of-type(2) .cap-money-value { color: var(--cap-tone); }
+
+.cap-facts {
+  display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4);
+  padding: var(--s2) 0; border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.cap-fact { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.cap-fact-label {
+  font-size: var(--t-xs); letter-spacing: .06em; text-transform: uppercase;
+  color: var(--ink-soft); white-space: nowrap;
+}
+.cap-fact-value {
+  font: 500 var(--t-sm)/1.3 var(--mono, ui-monospace, monospace);
+  overflow-wrap: anywhere;
+}
+
+.cap-said h4 {
+  margin: 0 0 6px; font-size: var(--t-sm); display: flex; align-items: center;
+  gap: var(--s2);
+}
+.cap-said ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.cap-msg {
+  display: flex; align-items: flex-start; gap: 6px;
+  font-size: var(--t-sm); line-height: 1.45;
+}
+.cap-msg > svg { flex: 0 0 auto; margin-top: 3px; }
+.cap-msg.is-refused { color: var(--danger); }
+.cap-msg.is-warning { color: var(--warn); }
+.cap-msg.is-information { color: var(--ink-soft); }
+.cap-msg-code {
+  flex: 0 0 auto; font: 600 var(--t-xs)/1.5 var(--mono, ui-monospace, monospace);
+  color: var(--ink-soft);
+}
+
+/* The medicine is the column anybody reads; the other five are figures of a
+   known width. Every table in the product is `table-layout: fixed` and clips,
+   so without this "Amoxicillin 500mg caps 500mg" became an ellipsis beside
+   four columns of white space. */
+.cap-lines { width: 100%; table-layout: fixed; }
+.cap-lines th:first-child, .cap-lines td:first-child {
+  width: 44%; white-space: normal;
+}
+.cap-lines th:nth-child(2), .cap-lines td:nth-child(2) { width: 8%; }
+.cap-lines th:nth-child(n+3), .cap-lines td:nth-child(n+3) { width: 16%; }
+.cap-lines .num { text-align: right; font-variant-numeric: tabular-nums; }
+.cap-lines tr.is-refused > td:first-child { box-shadow: inset 2px 0 0 var(--danger); }
+.cap-nappi {
+  margin-left: 6px; font: 500 var(--t-xs)/1 var(--mono, ui-monospace, monospace);
+  color: var(--ink-soft);
+}
+/* The funder's word about one line, under the medicine it is about rather
+   than three columns away in a table of its own, which is where their screen
+   puts it. */
+.cap-line-said {
+  display: flex; align-items: center; gap: 4px; margin-top: 2px;
+  font-size: var(--t-xs); color: var(--warn);
+}
+
+/* The sentence on the console's own bar while a capture is up: it takes the
+   room Out for delivery and Save for later had, so the three buttons beside
+   it sit where Finish was. */
+.disp-cap-bar {
+  flex: 1 1 auto; min-width: 0; font-size: var(--t-sm); color: var(--ink-soft);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.cap-clear {
+  display: flex; align-items: center; gap: 6px; margin: 0;
+  font-size: var(--t-sm); color: var(--ink-soft);
+}
+
 .disp-status .linkish, .disp-status a { flex: 0 0 auto; font-size: var(--t-base); }
 .disp-chip {
   flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px;

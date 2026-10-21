@@ -17,7 +17,7 @@ import random
 import secrets
 import string
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
 from sqlalchemy.orm import Session
@@ -108,6 +108,14 @@ class SwitchResult:
     lines: list
     message: str = ""
     rejection_reason: str | None = None
+    #: THE WHOLE ANSWER, for the screen that shows a capture result.
+    #:
+    #: The three fields above are what the gateway acts on. This is what a
+    #: pharmacist reads afterwards: every message with its code, every line
+    #: with what was cut off it, the transaction number to quote. It is the
+    #: funder's shape rather than ours and it is never acted on here - see
+    #: `nexus_claim.capture`. Empty from a switch that cannot produce one.
+    capture: dict = field(default_factory=dict)
     #: The number the claim is known by AT THE SWITCH, where that is not the
     #: same thing as the reference it answered with.
     #:
@@ -345,6 +353,19 @@ class SwitchAdapter:
     def claim(self, payload: dict, funder: Funder) -> SwitchResult:
         raise NotImplementedError
 
+    def reverse(self, payload: dict, funder: Funder, *,
+                claim_number: str) -> SwitchResult:
+        """Take a claim back off the funder.
+
+        Declared here so a caller can offer the button against any switch and
+        be told which ones can actually do it, rather than discovering it as
+        an AttributeError at a counter.
+        """
+        raise GatewayError(
+            "NOT_SUPPORTED",
+            f"{self.switch_id} has no way to reverse a claim, so this one has "
+            "to be taken back with the funder directly.")
+
     def authorisation(self, payload: dict, funder: Funder) -> dict:
         """Ask the funder to commit before the medicine leaves the shelf.
 
@@ -470,16 +491,88 @@ class SimulatorSwitch(SwitchAdapter):
                         else "Above per-claim ceiling, funder share applied"),
             })
         approved_total = round(approved_total, 2)
+        reference = "SIM-" + "".join(random.choices(string.digits, k=7))
+        # A CAPTURE RESULT FROM THE SIMULATOR SAYS SO, IN THE RESULT.
+        #
+        # The screen that shows this is the one a pharmacist reads to settle
+        # an argument with a funder, so a simulated result that looks like a
+        # funder's is the worst thing this class could produce. The message
+        # row carries the word, with no code, and the response code is the
+        # real letter so the rest of the screen behaves as it does live.
+        capture = {
+            "provider_number": str((payload.get("provider_details") or {})
+                                   .get("practice_number") or "").strip(),
+            "claim_number": str(payload.get("claim_number") or "").strip(),
+            "captured_at": "",
+            "member_number": str((payload.get("patient_details") or {})
+                                 .get("policy_number") or "").strip(),
+            "suffix": str((payload.get("patient_details") or {})
+                          .get("dependent_code") or "").strip(),
+            "transaction_number": reference,
+            "response_code": "P" if partial else "A",
+            "response_said": "Accepted in part" if partial else "Accepted in full",
+            "authorisation": "",
+            "simulated": True,
+            "totals": {
+                "currency": str((payload.get("totals") or {}).get("currency") or ""),
+                "gross": round(gross, 2),
+                "nett": approved_total,
+                "patient_pays": round(gross - approved_total, 2),
+                "levy": 0.0, "dispensing_fee": 0.0,
+                "professional_fee": 0.0, "discount": 0.0,
+            },
+            "messages": [{
+                "code": "", "kind": "warning",
+                "said": "Adjudicated by the claims simulator. No funder has "
+                        "seen this claim and nothing here is owed by anybody.",
+                "theirs": "",
+            }],
+            "lines": [{
+                "line_number": line["line_number"],
+                "code": line.get("nappi_code") or "",
+                "description": line.get("description") or "",
+                "icd10": line.get("icd10_code") or "",
+                "quantity": line.get("quantity"),
+                "gross": line.get("total_price"),
+                "nett": answer["approved_amount"],
+                "patient_pays": round(float(line.get("total_price") or 0)
+                                      - float(answer["approved_amount"] or 0), 2),
+                "status": answer["status"],
+                "said": answer["msg"],
+                "funder_reference": "",
+            } for line, answer in zip(lines, adjudicated)],
+        }
         return SwitchResult(
-            reference="SIM-" + "".join(random.choices(string.digits, k=7)),
+            reference=reference,
             funder_reference=f"{funder.funder_id.split('_')[0]}-CLM-"
                              + "".join(random.choices(string.ascii_uppercase + string.digits, k=6)),
             status="APPROVED" if not partial else "PARTIAL",
             approved=approved_total,
             lines=adjudicated,
             message="Adjudicated by simulator",
+            capture=capture,
         )
 
+
+    def reverse(self, payload: dict, funder: Funder, *,
+                claim_number: str) -> SwitchResult:
+        """Nothing to take back, said as plainly as the claim said it.
+
+        The simulator never filed anything, so this cannot fail and must not
+        read as though a funder agreed to anything.
+        """
+        self._refuse_in_production()
+        if not claim_number:
+            raise GatewayError(
+                "VALIDATION_FAILED",
+                "A reversal has to name the claim it reverses, and none was given.")
+        return SwitchResult(
+            reference="SIM-RV-" + "".join(random.choices(string.digits, k=6)),
+            funder_reference="", status="REVERSED", approved=0.0, lines=[],
+            message="Reversed by the claims simulator. No funder was told, "
+                    "because none was ever sent this claim.",
+            claim_number=claim_number,
+        )
 
     # ---- pre-authorisation ----
     #
@@ -984,6 +1077,7 @@ class Health263Switch(SwitchAdapter):
             lines=answer["lines"],
             message=answer["message"],
             rejection_reason=answer["rejection_reason"],
+            capture=answer.get("capture") or {},
             # What `nexus_claim.build` put in claimHeader.claimNumber, which is
             # what their document upload has to be addressed to.
             claim_number=(str(payload.get("claim_number") or "").strip() or number),

@@ -395,6 +395,14 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         "query_reference": "VARCHAR(40) DEFAULT ''",
         "deferred_reason": "VARCHAR(200) DEFAULT ''",
         "deferred_at": "DATETIME",
+        # The funder's whole answer, kept the way it arrived, and the gateway
+        # transaction that holds the request behind it. Everything the capture
+        # result shows used to be read once for a toast and dropped.
+        "capture_json": "TEXT",
+        "capture_transaction_id": "VARCHAR(40) DEFAULT ''",
+        # When the claim was taken back off the funder, and on whose word.
+        "reversed_at": "DATETIME",
+        "reversal_reason": "VARCHAR(200) DEFAULT ''",
         "submitted_at": "DATETIME",
         "submit_attempts": "INTEGER DEFAULT 0",
         "gross": "FLOAT DEFAULT 0",

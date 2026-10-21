@@ -31,6 +31,7 @@ the one thing neither of them is, is an approval.
 """
 from __future__ import annotations
 
+import json
 import logging
 import time
 from dataclasses import dataclass
@@ -672,7 +673,7 @@ def _attempt(db: Session, sale: Sale, patient: Patient, claim, funder: Funder,
                 "status": claim.status, "said": claim.response_message,
                 "error_code": exc.code, "transaction_id": transaction}
 
-    _answered(db, claim, result, funder)
+    _answered(db, claim, result, funder, transaction=transaction)
     out = {
         "sent": True, "switch_id": adapter.switch_id, "status": claim.status,
         "said": claim.response_message, "transaction_id": transaction,
@@ -692,8 +693,26 @@ def _attempt(db: Session, sale: Sale, patient: Patient, claim, funder: Funder,
     return out
 
 
-def _answered(db: Session, claim, result, funder: Funder) -> None:
+def _answered(db: Session, claim, result, funder: Funder, *,
+              transaction: str = "") -> None:
     """What the funder decided, onto the claim row and into its trail."""
+    # THE WHOLE ANSWER, BEFORE ANYTHING IS SUMMARISED OUT OF IT.
+    #
+    # Everything below flattens the reply into a status, a figure and a
+    # sentence, which is what the dispensing needs and is not what the
+    # pharmacist needs half an hour later. See `Claim.capture_json`.
+    #
+    # Written even when it is empty - a switch that produces no capture
+    # result leaves the column empty rather than leaving yesterday's answer
+    # on a claim that has been sent again.
+    capture = dict(result.capture or {})
+    if capture:
+        capture.setdefault("funder", funder.name)
+        capture.setdefault("funder_code", funder.funder_id)
+        capture["status"] = result.status
+    claim.capture_json = json.dumps(capture) if capture else ""
+    claim.capture_transaction_id = (transaction or "")[:40]
+
     claim.status = STATUS.get(result.status, "submitted")
     claim.amount_approved = round(float(result.approved or 0.0), 2)
     claim.patient_liable = round(max(
