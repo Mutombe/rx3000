@@ -117,6 +117,7 @@ fn main() {
             // The counter's fingerprint reader, which a web page cannot reach
             // through SecuGen's own loopback certificate. See reader.rs.
             reader::secugen_post,
+            reader::secugen_port,
             saving::save_download,
             saving::reveal_download,
         ])

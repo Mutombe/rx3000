@@ -1,18 +1,21 @@
 //! The fingerprint reader at the counter, read by the shell itself.
 //!
-//! WHY THIS IS NOT A FETCH IN THE WEB PAGE
+//! WHAT IT TALKS TO
 //!
 //! SecuGen's reader is owned by their own Windows service, `SgiBioSrv`, which
-//! offers it over loopback at `https://localhost:8000/SGIFPCapture`. That is a
-//! perfectly ordinary HTTP POST, and the page cannot make it: the service
-//! presents a certificate issued to `localhost`, which no authority will ever
-//! vouch for, so a browser refuses the connection until a human clicks through
-//! a warning page. SecuGen's own documentation tells people to go to
-//! `https://localhost:8000/SGIFPCapture` in their browser once and accept the
-//! exception - which is why their demo page works in Edge and nothing worked in
-//! ours. A WebView2 profile is not the browser the pharmacist clicked in, there
-//! is no warning page to click inside an app window, and asking a dispensary to
-//! click through a certificate warning to hand over medicine is not a workflow.
+//! offers it over loopback as `SGIFPCapture` - on 8443 in the service they ship
+//! today, on 8000 in older ones, and on whatever a reconfigured one was given.
+//! The page decides which to try; this file is handed one URL at a time.
+//!
+//! IT SENDS AN ORIGIN HEADER, AND MUST
+//!
+//! Their licence is issued per domain, so the service reads the request's
+//! `Origin` and refuses the call outright - ErrorCode 10004, "WebAPI may not
+//! have received the origin header from the browser" - when there is none. A
+//! browser sends one without being asked and this does not, so the header is
+//! written in below. Without it every scan on a till is refused by the service
+//! before the sensor is ever touched, which is indistinguishable at a counter
+//! from a reader that does not work.
 //!
 //! WHY NOT THROUGH THE DEVICE AGENT
 //!
@@ -31,6 +34,12 @@
 //! machine it is running on. Windows already has a client that can be told to
 //! accept a loopback certificate, and this file declares the seven functions it
 //! needs the same way `printing.rs` declares the spooler's five.
+//!
+//! Their service presents a certificate for `SGWEBAPI` signed by SecuGen's own
+//! authority, which their installer puts in the machine's trusted roots. So it
+//! often validates - and the certificate errors are ignored anyway, because a
+//! till whose trust store did not get it would otherwise lose the reader for a
+//! reason no pharmacy could ever diagnose.
 //!
 //! WHAT IT WILL NOT DO
 //!
@@ -78,7 +87,35 @@ pub async fn secugen_post(
     }
 }
 
-/// `https://localhost:8000/SGIFPCapture` in four parts, without a URL crate.
+/// The port SecuGen's own installer wrote down on this machine.
+///
+/// THE MACHINE KNOWS, SO IT SHOULD BE ASKED. Their installer does not register
+/// a Windows service; it puts a program in the machine's Run key, so it starts
+/// at logon - and the command it writes there names the port:
+///
+///     HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run
+///     SgiBioSrv = C:\Program Files\SecuGen\SgiBioSrv\sgibiosrv.exe -s -p:8443
+///
+/// The page tries the ports their service is known to use anyway, so this is
+/// not needed for the two that are documented. It is what makes a till whose
+/// service somebody moved work without anybody being told to configure it.
+/// `None` where there is no entry, no port in it, or no Windows: the caller
+/// carries on with its own list.
+#[tauri::command]
+pub async fn secugen_port() -> Option<u16> {
+    #[cfg(windows)]
+    {
+        tauri::async_runtime::spawn_blocking(windows_impl::port_in_run_key)
+            .await
+            .unwrap_or(None)
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
+/// `https://localhost:8443/SGIFPCapture` in four parts, without a URL crate.
 fn split_url(url: &str) -> Result<(String, u16, String, bool), String> {
     let (scheme, rest) = url
         .split_once("://")
@@ -166,6 +203,79 @@ mod windows_impl {
     #[link(name = "kernel32")]
     extern "system" {
         fn GetLastError() -> u32;
+    }
+
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn RegGetValueW(
+            key: Handle,
+            subkey: *const u16,
+            value: *const u16,
+            flags: u32,
+            kind: *mut u32,
+            data: *mut c_void,
+            len: *mut u32,
+        ) -> i32;
+    }
+
+    const HKEY_LOCAL_MACHINE: isize = -2147483646; // 0x8000_0002
+    const RRF_RT_REG_SZ: u32 = 0x0000_0002;
+    // A 32-bit installer's Run entry lives under WOW6432Node, which is the
+    // same key by another name and has to be asked for by name.
+    const RUN_KEYS: [&str; 2] = [
+        r"SOFTWARE\Microsoft\Windows\CurrentVersion\Run",
+        r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run",
+    ];
+
+    /// `-p:8443` out of SecuGen's own Run command, in either registry view.
+    pub fn port_in_run_key() -> Option<u16> {
+        RUN_KEYS
+            .iter()
+            .filter_map(|key| read_string(key, "SgiBioSrv"))
+            .find_map(|command| port_in(&command))
+    }
+
+    /// The port a Run command names, and nothing if it names none.
+    ///
+    /// Their own flag, not any number on the line: the path to the program has
+    /// digits in it on plenty of machines, and a guessed port is worse than no
+    /// guess - it is one this would then try first for ever.
+    pub fn port_in(command: &str) -> Option<u16> {
+        let rest = command.split("-p:").nth(1)?;
+        let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+        match digits.parse::<u16>() {
+            Ok(port) if port > 0 => Some(port),
+            _ => None,
+        }
+    }
+
+    fn read_string(subkey: &str, value: &str) -> Option<String> {
+        let subkey_w = wide(subkey);
+        let value_w = wide(value);
+        let mut len: u32 = 0;
+        let hive = HKEY_LOCAL_MACHINE as Handle;
+        // Twice: once for the size, once for the bytes. The registry's own
+        // protocol, and the string is a command line rather than anything
+        // this has an opinion about the length of.
+        let ok = unsafe {
+            RegGetValueW(hive, subkey_w.as_ptr(), value_w.as_ptr(), RRF_RT_REG_SZ,
+                         std::ptr::null_mut(), std::ptr::null_mut(), &mut len)
+        };
+        if ok != 0 || len == 0 || len > 8192 {
+            return None;
+        }
+        let mut buf = vec![0u16; (len as usize / 2) + 1];
+        let mut size = (buf.len() * 2) as u32;
+        let ok = unsafe {
+            RegGetValueW(hive, subkey_w.as_ptr(), value_w.as_ptr(), RRF_RT_REG_SZ,
+                         std::ptr::null_mut(), buf.as_mut_ptr() as *mut c_void,
+                         &mut size)
+        };
+        if ok != 0 {
+            return None;
+        }
+        let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+        Some(String::from_utf16_lossy(&buf[..end]))
     }
 
     const WINHTTP_ACCESS_TYPE_NO_PROXY: u32 = 1;
@@ -261,7 +371,13 @@ mod windows_impl {
             }
         }
 
-        let headers = wide("Content-Type: application/x-www-form-urlencoded");
+        // THE ORIGIN IS NOT OPTIONAL. Their service answers 10004 and never
+        // looks at the sensor without one; `localhost` is the domain their own
+        // default licence covers, and the request does not leave the machine.
+        let headers = wide(
+            "Content-Type: application/x-www-form-urlencoded\r\n\
+             Origin: https://localhost",
+        );
         let bytes = body.as_bytes();
         let sent = unsafe {
             WinHttpSendRequest(
@@ -275,14 +391,18 @@ mod windows_impl {
             )
         };
         if sent == 0 {
-            // 12029 is "cannot connect", which on loopback means their service
-            // is not running - the one failure a pharmacy can act on.
+            // NOTHING IS LISTENING HERE, which is not the same as a reader
+            // saying no, and the page is the one that knows the difference
+            // matters: it has more than one port to try before it can tell a
+            // pharmacy that SecuGen's service is not running. So this is the
+            // one answer that goes back as a token rather than as a sentence.
+            //
+            // 12029 cannot connect, 12007 host not resolved, 12002 timed out
+            // before anything accepted - all of them, on loopback, mean the
+            // same thing: try the next port.
             let code = unsafe { GetLastError() };
-            if code == 12029 || code == 12007 {
-                return Err(format!(
-                    "Nothing answered at {host}:{port}. SecuGen's service \
-                     (SgiBioSrv) is not running on this till."
-                ));
+            if code == 12029 || code == 12007 || code == 12002 {
+                return Err(format!("NOANSWER {host}:{port}"));
             }
             return Err(fault("The request could not be sent"));
         }
@@ -323,5 +443,68 @@ mod windows_impl {
     /// a pharmacy reading this to us over the telephone can say which.
     fn fault(what: &str) -> String {
         format!("{what} (Windows error {})", unsafe { GetLastError() })
+    }
+}
+
+/// Against the real service, where there is one.
+///
+/// THE TWO FAULTS THIS FILE WAS WRITTEN TO FIX CANNOT BE SEEN IN A UNIT TEST.
+/// A wrong port and a missing `Origin` header both compile, both pass review,
+/// and both present at a counter as a reader that does not work. So this test
+/// asks the service on the bench, and says so and stops where there is none -
+/// a build machine has no reader, and that must not be a failing test.
+///
+///     cargo test --manifest-path desktop/src-tauri/Cargo.toml reader
+#[cfg(all(test, windows))]
+mod tests {
+    use super::windows_impl::{port_in, port_in_run_key, post};
+
+    const PORTS: [(&str, u16, bool); 3] = [
+        ("localhost", 8443, true), ("localhost", 8000, true),
+        ("localhost", 8000, false),
+    ];
+
+    #[test]
+    fn the_service_on_this_machine_answers_and_does_not_refuse_the_origin() {
+        let mut said = String::new();
+        for (host, port, secure) in PORTS {
+            match post(host, port, "/SGIFPCapture", secure,
+                       "Timeout=1&TemplateFormat=ISO&FakeDetection=0&ImageWSQRate=0",
+                       8_000) {
+                Ok(body) => {
+                    println!("{host}:{port} answered: {body}");
+                    assert!(body.contains("ErrorCode"),
+                            "something other than SgiBioSrv is on {port}: {body}");
+                    // 10004 is their "no origin header". It is the whole
+                    // reason the header is written in `post`, and a scan is
+                    // refused by the service before the sensor is touched.
+                    assert!(!body.contains("10004"),
+                            "the service refused the call for want of an \
+                             Origin header: {body}");
+                    return;
+                }
+                Err(why) => said.push_str(&format!("  {host}:{port} -> {why}\n")),
+            }
+        }
+        println!("No SecuGen service on this machine, so nothing was proved:\n{said}");
+    }
+
+    /// The machine's own statement of the port, which is the one place it is
+    /// written down: their installer registers no service, it puts a program
+    /// in the Run key, and that command names the port.
+    #[test]
+    fn the_port_comes_out_of_their_own_run_command() {
+        assert_eq!(
+            port_in(r"C:\Program Files\SecuGen\SgiBioSrv\sgibiosrv.exe -s -p:8443"),
+            Some(8443)
+        );
+        // A path with digits in it must not be read as a port.
+        assert_eq!(port_in(r"C:\Program Files 64\SecuGen\sgibiosrv.exe -s"), None);
+        assert_eq!(port_in("sgibiosrv.exe -s -p:"), None);
+        assert_eq!(port_in("sgibiosrv.exe -p:99999"), None);
+        match port_in_run_key() {
+            Some(port) => println!("this machine's Run key says port {port}"),
+            None => println!("no SgiBioSrv entry in this machine's Run key"),
+        }
     }
 }

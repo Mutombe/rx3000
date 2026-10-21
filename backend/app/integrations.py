@@ -216,8 +216,8 @@ register(Integration(
     notes="The hardware arrived and answered the question: it is a SecuGen "
           "Hamster Pro, model HUPx-AP, 500 dpi optical USB, badged by New "
           "Health 263 and supplied on connection. It is read through SecuGen's "
-          "own WebAPI service on the till at localhost:8000, not through a "
-          "guessed-at binding to their DLL. Templates are ISO_19794_2 "
+          "own WebAPI service on the till, not through a guessed-at binding "
+          "to their DLL. Templates are ISO_19794_2 "
           "minutiae, which is what their specification's own sample claim "
           "carries; enrolment needs six prints. Driven end to end against the "
           "simulator - the dialog captures, the gateway validates the quality, "
@@ -231,7 +231,22 @@ register(Integration(
           "a browser tab in development. A till therefore needs SecuGen's "
           "driver and their SgiBioSrv and nothing of ours; This Till reports "
           "whether the reader answers, holds the per-machine licence key, and "
-          "will take a test print.",
+          "will take a test print. "
+          "Two further faults were ours and were found against the running "
+          "service, both of which looked exactly like a dead reader. THE "
+          "PORT: their manual says 8000 and the build they ship today binds "
+          "8443, so one hard-coded port reported that their service was not "
+          "running while their own demo page scanned a finger on the same "
+          "machine; both ports are now tried and the one that answers is "
+          "remembered. THE ORIGIN HEADER: their licence is per domain, so the "
+          "service refuses a request that carries no Origin with ErrorCode "
+          "10004 and never reads the sensor - a browser sends one for free "
+          "and a program does not. Their SgiBioSrv is also not a Windows "
+          "service but a program in the machine's Run key, so it starts at "
+          "logon and Get-Service finds nothing. The service has now answered "
+          "RX5000's own call on a development machine, with its own code 55, "
+          "no reader attached - which is what SecuGen's demo page says in the "
+          "same state. The sensor itself is still the one thing untried.",
 ))
 
 register(Integration(

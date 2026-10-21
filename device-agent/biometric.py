@@ -25,6 +25,11 @@ import time
 import urllib.parse
 import urllib.request
 
+try:                                  # a till is Windows; a developer may not be
+    import winreg
+except ImportError:                   # pragma: no cover - not Windows
+    winreg = None
+
 from drivers import is_production, simulator_refusal
 
 log = logging.getLogger("rx3000.agent.biometric")
@@ -145,17 +150,30 @@ class SecuGenReader(BiometricDriver):
     agent must not do - invent its own idea of a template format - cannot
     happen.
 
-        BIOMETRIC_SECUGEN_URL   https://localhost:8000  (their default port)
+        BIOMETRIC_SECUGEN_URL   where their service is, if it is not on one of
+                                the ports in `PORTS`
         BIOMETRIC_LICENSE       the per-domain licence key; without one their
                                 service runs for sixty days and then stops
         BIOMETRIC_TEMPLATE_FORMAT   ISO (their default) or ANSI
         BIOMETRIC_FAKE_DETECTION    0 off, up to 5; a high level refuses real
                                     fingers on dry hands, so it is off here
 
-    WHY THE CERTIFICATE IS NOT CHECKED. Their service is HTTPS on localhost
-    with a certificate issued to localhost, which no public authority will ever
-    vouch for. The connection does not leave the machine, so the certificate
-    proves nothing either way; what matters is that the port is loopback.
+    WHICH PORT. Their manual says 8000 and warns that "the port number may
+    change depending on the way the service is configured"; the service they
+    ship today binds 8443. A single hard-coded port is therefore a till that
+    reports no reader with the reader plugged in, so `PORTS` are tried in turn
+    and the one that answers is kept for the rest of the run.
+
+    THE ORIGIN HEADER IS REQUIRED. Their licence is per domain, so the service
+    reads `Origin` and refuses the call with 10004 when the request carries
+    none - which a browser never does and a program always does.
+
+    WHY THE CERTIFICATE IS NOT CHECKED. Their service presents a certificate
+    for SGWEBAPI signed by SecuGen's own authority, which their installer
+    trusts machine-wide. The connection does not leave the machine, so the
+    certificate proves little either way; what matters is that the port is
+    loopback, and a till whose trust store never got their authority must not
+    lose its reader over it.
 
     The template crosses this process and is forgotten, as with every driver
     here: it is returned to the caller and never written down.
@@ -172,6 +190,15 @@ class SecuGenReader(BiometricDriver):
     # begins `Rk1SACAyMAAA` — "FMR 20", the ISO 19794-2 header — so ISO is both
     # SecuGen's default and the one their switch is shown handling.
     STANDARDS = {"ISO": "ISO_19794_2", "ANSI": "ANSI378", "SG400": "SG400"}
+
+    # Where their service may be listening, in the order worth trying: 8443 is
+    # what the current service binds, 8000 is their manual's default and what
+    # older installations answer on. All loopback, so a port with nothing
+    # behind it is refused at once rather than timing out.
+    #
+    # Twin of `PORTS` in frontend/src/reader.ts. Edit neither alone.
+    PORTS = ("https://localhost:8443", "https://localhost:8000",
+             "http://localhost:8000")
 
     # Their own error numbers, from the WebAPI manual. Worth translating,
     # because "ErrorCode 55" at a counter is not an instruction and "the reader
@@ -194,16 +221,42 @@ class SecuGenReader(BiometricDriver):
         60: "The reader would not give its serial number.",
         61: "That reader model is not supported by the installed service.",
         101: "Too little of the print was read. Press the whole fingertip flat and scan again.",
+        102: "That template is of a kind this service does not read.",
+        103: "That template cannot be read.",
+        104: "That template cannot be read.",
         105: "No usable detail in that image. Wipe the sensor and the finger, then scan again.",
+        106: "The two prints did not match.",
         1000: "The till is out of memory.",
+        2000: "Something went wrong inside the SecuGen service. Restart it.",
+        3000: "Something went wrong inside the SecuGen service. Restart it.",
         4000: "The reader was asked for something it did not understand.",
+        6000: "The SecuGen service could not read its own certificate. Reinstall it.",
         10001: "The SecuGen licence on this till is not valid.",
         10002: "The SecuGen licence does not cover this till.",
-        10003: "The SecuGen licence has expired.",
+        # Their manual calls 10003 "License expired"; their service also
+        # answers it for a key it cannot decode, which is what a mistyped one
+        # looks like.
+        10003: "The SecuGen licence on this till was refused — it has expired, or it was pasted wrong.",
+        # Ours to fix, not the pharmacy's: their service refuses a call that
+        # carries no Origin header, and a browser is the only caller that sends
+        # one for free.
+        10004: "This till asked SecuGen's service without an origin, which it refuses. Update RX5000.",
     }
 
     def __init__(self):
-        self.base = os.getenv("BIOMETRIC_SECUGEN_URL", "https://localhost:8000").rstrip("/")
+        # One port where somebody has named one, the search otherwise. `base`
+        # is wherever the service was last found, so the second call onwards
+        # costs one request.
+        named = os.getenv("BIOMETRIC_SECUGEN_URL", "").rstrip("/")
+        if named:
+            self.bases = [named]
+        else:
+            # What the machine itself says first, then the documented ports.
+            self.bases = list(dict.fromkeys(self._written_down()
+                                            + list(self.PORTS)))
+        self.base = self.bases[0]
+        # (when, what) of the last status, see `status`.
+        self._remembered: tuple[float, dict] | None = None
         self.licence = os.getenv("BIOMETRIC_LICENSE", "")
         self.template_format = os.getenv("BIOMETRIC_TEMPLATE_FORMAT", "ISO").upper()
         # Reported to the claim in NH263's vocabulary, not SecuGen's, because
@@ -212,18 +265,84 @@ class SecuGenReader(BiometricDriver):
         self.fake_detection = os.getenv("BIOMETRIC_FAKE_DETECTION", "0")
         self.device_id = os.getenv("BIOMETRIC_DEVICE_ID", "")
 
+    # Where their installer says the service is, which is the one statement of
+    # it on the machine. SecuGen register no Windows service: they put a
+    # program in the Run key so it starts at logon, and the command names the
+    # port - "sgibiosrv.exe -s -p:8443". The documented ports are tried anyway;
+    # this is what makes a till whose service was moved work with nothing set.
+    RUN_KEYS = (r"SOFTWARE\Microsoft\Windows\CurrentVersion\Run",
+                r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run")
+
+    @classmethod
+    def _written_down(cls) -> list:
+        if winreg is None:
+            return []
+        for path in cls.RUN_KEYS:
+            try:
+                with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, path) as key:
+                    command = str(winreg.QueryValueEx(key, "SgiBioSrv")[0])
+            except OSError:
+                continue
+            port = cls._port_in(command)
+            if port:
+                return [f"https://localhost:{port}"]
+        return []
+
+    @staticmethod
+    def _port_in(command: str) -> str:
+        """The port out of a Run command, or "" if it names none.
+
+        Their own flag and not any number on the line: the path to the program
+        has digits in it on plenty of machines, and a guessed port is worse
+        than no guess - it is a port this would then try first for ever.
+        """
+        _, flag, rest = command.partition("-p:")
+        if not flag:
+            return ""
+        digits = ""
+        for ch in rest:
+            if not ch.isdigit():
+                break
+            digits += ch
+        return digits if digits and 0 < int(digits) < 65536 else ""
+
     # -- the wire ---------------------------------------------------------
 
     def _post(self, route: str, fields: dict, timeout: float) -> dict:
+        """Their service, at whichever of `bases` has it.
+
+        Raises `OSError` when none of them does, naming what was tried: the
+        caller turns that into the sentence a counter reads.
+        """
         body = urllib.parse.urlencode(fields).encode()
-        req = urllib.request.Request(
-            f"{self.base}/{route}", data=body,
-            headers={"Content-Type": "application/x-www-form-urlencoded"})
         ctx = ssl.create_default_context()
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
-        with urllib.request.urlopen(req, timeout=timeout, context=ctx) as res:
-            return json.loads(res.read().decode() or "{}")
+        tried = []
+        for base in [self.base] + [b for b in self.bases if b != self.base]:
+            req = urllib.request.Request(
+                f"{base}/{route}", data=body,
+                headers={"Content-Type": "application/x-www-form-urlencoded",
+                         # NOT OPTIONAL: no Origin, no scan. Their licence is
+                         # per domain, so the service answers 10004 and never
+                         # looks at the sensor. localhost is the domain their
+                         # own default licence covers.
+                         "Origin": "https://localhost"})
+            try:
+                with urllib.request.urlopen(req, timeout=timeout, context=ctx) as res:
+                    answer = json.loads(res.read().decode() or "{}")
+            except Exception as exc:  # nothing there, or not their service
+                tried.append(f"{base} ({exc})")
+                continue
+            # Every answer of theirs carries one, refusals included, so this is
+            # what "SgiBioSrv is on this port" looks like. 8000 is a popular
+            # port and a till may well have something else on it.
+            if "ErrorCode" not in answer:
+                tried.append(f"{base} (not SecuGen's service)")
+                continue
+            self.base = base
+            return answer
+        raise OSError("; ".join(tried) or "no port to try")
 
     def _said(self, code: int, fallback: str) -> str:
         return self.SAYS.get(code, f"{fallback} (SecuGen code {code})")
@@ -236,7 +355,24 @@ class SecuGenReader(BiometricDriver):
         A zero-millisecond capture returns at once: either their "no finger
         before the timeout", which means the sensor is there and waiting, or
         the reason there is no sensor.
+
+        BRIEFLY REMEMBERED, AND IT HAS TO BE. "At once" is two and a quarter
+        seconds when nothing is plugged in, because their service goes and
+        enumerates the USB bus before it answers. The browser gives the whole
+        of `/status` 1.2 seconds - printers, drawer, terminal and reader - and
+        anything slower reads as no agent at all, so a till with the reader
+        unplugged lost its printers too. Three seconds is long enough to
+        coalesce the several probes one page load makes and short enough that
+        plugging a reader in and looking again shows it.
         """
+        fresh = self._remembered
+        if fresh and (time.monotonic() - fresh[0]) < 3.0:
+            return dict(fresh[1])
+        out = self._ask()
+        self._remembered = (time.monotonic(), dict(out))
+        return out
+
+    def _ask(self) -> dict:
         out = {"driver": self.name, "format": self.standard,
                "enrolment_captures": self.enrolment_captures,
                "licensed": bool(self.licence)}
@@ -244,11 +380,20 @@ class SecuGenReader(BiometricDriver):
             data = self._post("SGIFPCapture", self._fields(timeout_ms=1), timeout=8)
         except Exception as exc:  # their service not installed, or not running
             log.info("secugen service unreachable: %s", exc)
+            # The same sentence the installed till says, because a pharmacy
+            # reading it out over the telephone should not get two of them.
+            # The scheme is ours to worry about and not a counter's: http and
+            # https on one port are one place to a pharmacy, so the list is
+            # the ports, said once each.
+            where = dict.fromkeys(b.split("//")[-1] for b in self.bases)
             out.update(ready=False, message=(
-                "The SecuGen service is not running on this till. Install "
-                "SecuGen WebAPI (SgiBioSrv) and plug the reader in."))
+                "Nothing answered on this till at " + ", ".join(where)
+                + ". SecuGen's service (SgiBioSrv) is not running on this "
+                  "machine."))
             return out
         code = int(data.get("ErrorCode") or 0)
+        # Where it was found, for the screen that has to say so.
+        out["url"] = self.base
         present = code in (0, 54)  # 54 is "nobody put a finger on it", which is fine
         if present:
             out.update(
@@ -284,6 +429,10 @@ class SecuGenReader(BiometricDriver):
             log.warning("secugen capture failed: %s", exc)
             return {"captured": False, "finger": finger,
                     "message": "The SecuGen service on this till did not answer."}
+        # A capture is better evidence than the remembered status, in either
+        # direction: a print proves the reader is there, and a refusal names a
+        # fault the next `/status` should not paper over for three seconds.
+        self._remembered = None
         return self._outcome(data, finger)
 
     def _outcome(self, data: dict, finger: str) -> dict:

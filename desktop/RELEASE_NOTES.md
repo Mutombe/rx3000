@@ -1,48 +1,39 @@
-**The label comes off the roll on its own**
+**The fingerprint reader is read properly now**
 
-Dispensing a script prints its label. No window asking which printer, no
-preview to answer, nothing to click after the dispensing is finished. In the
-dispensing history and on a dispensing's own record, one click on the printer
-sends the label, and the button says beforehand which printer it is going to.
+A till with SecuGen's driver installed, their service running and the reader
+plugged in was told by RX5000 that there was no reader — while SecuGen's own
+test page scanned a finger on the same machine. Both faults were ours.
 
-The window that used to appear was not asking you a question it needed
-answering. It appeared because the label was being made into a small document
-and Windows was being asked to find something that could print that kind of
-document to a named printer. On Windows 11 nothing is registered to do that
-unless a PDF reader has been installed, so the request came back refused and
-the print dialog was all that was left. Choosing a printer in the settings
-could not have fixed it, and nothing said why, so the setting looked as though
-it did nothing.
+RX5000 asked for the reader on the port SecuGen's manual documents, and the
+version of their service they ship today listens on a different one, so
+nothing was there to answer. And it asked without the one thing their licence
+check insists on, which their service refuses the whole request over, before
+the sensor is ever touched.
 
-A printer is now drawn on directly, the way the screen is. The label is laid
-out once from the same figures the preview uses, and then either handed to a
-label printer in its own language or drawn onto any other printer through
-Windows. Nothing has to be installed, and a sticker comes out at its real
-size rather than stretched to whatever paper happens to be loaded.
+Nothing has to be set up for this. A till reads the port out of what SecuGen's
+own installer left on the machine, and tries the published ones after that. A
+reader that works in SecuGen's test page now works in the dispensary.
 
-**A till with no printer set says so**
+**And when something really is missing, it says which**
 
-It used to open the print dialog, where the label sits on the page wherever the
-browser decides to put it. It now says, in one sentence, that no printer is set
-for labels on this till and where to set one. The same words are on the button
-before it is pressed, so nobody has to dispense a script to find out.
+"No fingerprint reader is plugged into this till" is now a different sentence
+from "SecuGen's service is not running on this machine" — and that service is
+not a Windows service: it starts when somebody signs in, so signing out and in
+again is usually what brings it back. A licence that has expired or was pasted
+wrong says so in those words. Every one of these appears both in This Till and
+in the fingerprint window at the counter.
 
-A dispensing that printed nothing used to say nothing at all, which is how a
-box leaves the counter without a sticker.
+**This Till will take a test print**
 
-**A till with one label printer plugged in works it out**
+Settings, then This Till, then Test the reader. It says what the reader is,
+what quality the print came out at, and that the print was sent nowhere and
+kept nowhere. That is the whole chain checked without starting a claim for a
+real member, and it is worth doing once on every counter machine.
 
-If nothing has been chosen and exactly one label roll is attached, that is the
-one, and the screen says which printer it settled on. Where it genuinely cannot
-tell, with two rolls attached and neither of them the Windows default, it asks
-rather than guesses.
+**A till with no reader keeps its printers**
 
-**Receipts take the same one route**
-
-The four places a receipt could be printed from gave three different answers
-about where it would go. They now share the route the labels use.
-
-**A counter sale no longer offers a label it cannot make**
-
-There is no script behind a front-shop sale, so there is nothing to put on a
-dispensing label. The tile says that instead of appearing to work.
+Asking SecuGen's service about a reader that is not plugged in takes it over
+two seconds to answer. RX5000 waited barely one for the whole of a till's
+hardware — printers, cash drawer, card terminal and reader — so a till with the
+reader unplugged reported that none of it was there. Receipt and label printers
+on such a till went quiet for a reason that had nothing to do with them.

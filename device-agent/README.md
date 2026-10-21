@@ -93,7 +93,7 @@ the application falls back to the browser's print dialog.
 | `BIOMETRIC_DRIVER` | `none` | `secugen` (= `health263`), `simulator` or `none` |
 | `BIOMETRIC_MIN_QUALITY` | `60` | Below this the image is retaken, not submitted |
 | `BIOMETRIC_DEVICE_ID` | — | Identifier of the reader issued to this till |
-| `BIOMETRIC_SECUGEN_URL` | `https://localhost:8000` | Where SecuGen's own service listens |
+| `BIOMETRIC_SECUGEN_URL` | — | Only for a service on a port of its own; by default 8443 then 8000 are tried |
 | `BIOMETRIC_LICENSE` | — | SecuGen licence key; without one their service stops after 60 days |
 | `BIOMETRIC_TEMPLATE_FORMAT` | `ISO` | `ISO` or `ANSI`, whichever the switch accepts |
 | `BIOMETRIC_FAKE_DETECTION` | `0` | 0–5; a high setting refuses dry hands |
@@ -211,9 +211,20 @@ Two installs on the till:
 1. **The reader's driver.** Plug it in and Windows Update fetches it, or take
    the WBF driver from <https://secugen.com/download>.
 2. **SecuGen WebAPI (`SgiBioSrv`)** from <https://webapi.secugen.com/>, which
-   is the service this driver calls at `https://localhost:8000/SGIFPCapture`.
-   It runs unlicensed for sixty days; after that it needs a key in
-   `BIOMETRIC_LICENSE`.
+   is the service this driver calls at `SGIFPCapture`. It runs unlicensed for
+   sixty days; after that it needs a key in `BIOMETRIC_LICENSE`.
+
+   Two things about it are not obvious and both present as a broken reader.
+   **The port**: their manual says 8000, the build they ship today binds 8443,
+   and its own entry under `HKLM\…\CurrentVersion\Run` names which — so the
+   driver tries both rather than trusting either. **The `Origin` header**:
+   their licence is per domain, so a request without one is refused with
+   ErrorCode 10004 before the sensor is read. A browser always sends one; this
+   driver and `reader.rs` both send `https://localhost`.
+
+   It is also **not a Windows service**, whatever the name suggests: that Run
+   entry starts it at logon, so `Get-Service SgiBioSrv` finds nothing on a till
+   where it is running, and nothing answers on a till nobody has logged into.
 
 **The desktop app makes the same call without this agent.** `reader.rs` in the
 shell posts to `SGIFPCapture` through WinHTTP, which is how a real till reads

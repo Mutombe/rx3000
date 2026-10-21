@@ -62,6 +62,10 @@ class Stub(BaseHTTPRequestHandler):
     def do_POST(self):          # noqa: N802 - their name, not ours
         length = int(self.headers.get("Content-Length") or 0)
         ASKED.append({"route": self.path,
+                      # Their service refuses a call that carries no origin -
+                      # ErrorCode 10004 - so what the driver sends is as much
+                      # part of the contract as the fields are.
+                      "origin": self.headers.get("Origin"),
                       "fields": {k: v[0] for k, v in
                                  parse_qs(self.rfile.read(length).decode()).items()}})
         body = json.dumps(ANSWER).encode()
@@ -84,6 +88,11 @@ def reader(**env) -> biometric.SecuGenReader:
     """A driver pointed at the stand-in rather than at a counter."""
     r = biometric.SecuGenReader()
     r.base = f"http://127.0.0.1:{PORT}"
+    # BOTH, OR THIS GUARD TALKS TO THE REAL SERVICE. The driver looks for
+    # SecuGen's service on the ports it is known to use, so a `base` alone
+    # leaves the search free to escape to port 8443 on a developer's machine -
+    # which it did, and the answers came from the reader on the bench.
+    r.bases = [r.base]
     for k, v in env.items():
         setattr(r, k, v)
     return r
@@ -211,12 +220,65 @@ check("and says which it is", "no fingerprint reader" in st.get("message", "").l
 
 dead = biometric.SecuGenReader()
 dead.base = "http://127.0.0.1:1"      # nothing listens there, ever
+dead.bases = [dead.base]
 st = dead.status()
 check("their service not being installed reads as no reader, with what to "
       "install", st.get("ready") is False and "SgiBioSrv" in st.get("message", ""),
       st.get("message", ""))
+check("and it names where it looked, because a port is the thing to check",
+      "127.0.0.1:1" in st.get("message", ""), st.get("message", ""))
 check("and a capture against it refuses rather than raising",
       dead.capture().get("captured") is False)
+
+print("\nIt finds their service wherever their installer put it\n")
+
+# THE FAULT THIS SECTION EXISTS FOR. Their manual documents 8000; the service
+# they ship today binds 8443. A single hard-coded port is a till that reports
+# no reader with the reader plugged in and SecuGen's own demo page scanning
+# fingers on the same machine a second earlier.
+check("8443 is one of the ports looked at",
+      "https://localhost:8443" in biometric.SecuGenReader.PORTS,
+      str(biometric.SecuGenReader.PORTS))
+check("and their manual's 8000 is still another",
+      any(p.endswith(":8000") for p in biometric.SecuGenReader.PORTS))
+
+# The machine's own statement of the port, which is what their installer
+# leaves behind: HKLM\...\Run, SgiBioSrv = "...\sgibiosrv.exe -s -p:8443".
+port_in = biometric.SecuGenReader._port_in
+check("the port is read out of SecuGen's own Run command",
+      port_in(r"C:\Program Files\SecuGen\SgiBioSrv\sgibiosrv.exe -s -p:8443")
+      == "8443")
+check("a command that names no port is not guessed at",
+      port_in(r"C:\Program Files 64\SecuGen\sgibiosrv.exe -s") == "")
+check("and neither is a flag with nothing after it",
+      port_in("sgibiosrv.exe -s -p:") == "")
+check("a port out of range is no port",
+      port_in("sgibiosrv.exe -p:99999") == "")
+
+ANSWER.clear(); ANSWER.update({"ErrorCode": 54})
+ASKED.clear()
+moved = biometric.SecuGenReader()
+moved.bases = ["http://127.0.0.1:1", f"http://127.0.0.1:{PORT}"]
+moved.base = moved.bases[0]
+st = moved.status()
+check("a service on the second port is found anyway", st.get("ready") is True,
+      st.get("message", ""))
+check("and the port that answered is the one asked next time",
+      moved.base == f"http://127.0.0.1:{PORT}", moved.base)
+check("the call carried an Origin header, without which their service "
+      "refuses it (10004)",
+      ASKED and ASKED[-1].get("origin") == "https://localhost",
+      str(ASKED[-1].get("origin") if ASKED else "nothing was asked"))
+
+# Something else on the port is not their service, and 8000 is a popular port.
+elsewhere = biometric.SecuGenReader()
+elsewhere.bases = [f"http://127.0.0.1:{PORT}"]
+elsewhere.base = elsewhere.bases[0]
+ANSWER.clear(); ANSWER.update({"hello": "I am a dev server"})
+st = elsewhere.status()
+check("something else answering on the port is not mistaken for a reader",
+      st.get("ready") is False and "SgiBioSrv" in st.get("message", ""),
+      st.get("message", ""))
 
 print("\nThe template is in transit and never at rest\n")
 

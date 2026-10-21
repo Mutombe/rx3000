@@ -3,7 +3,7 @@
  *  TWO WAYS TO THE SAME SENSOR, AND ONLY ONE OF THEM EXISTS ON A REAL TILL.
  *
  *  SecuGen's own Windows service owns the reader and offers it at
- *  `https://localhost:8000/SGIFPCapture`. Two things in this product can make
+ *  `https://localhost:8443/SGIFPCapture`. Two things in this product can make
  *  that call:
  *
  *    the desktop shell, through `secugen_post` (see `reader.rs`), which is
@@ -16,13 +16,24 @@
  *      development - but the installer does not ship it, so on every real till
  *      the answer to "is there a reader" was no, whatever was plugged in.
  *
- *  The page cannot make the call itself. Their certificate is issued to
- *  `localhost` and signed by nobody, so a browser refuses the connection until
- *  somebody clicks through a warning page - which is why SecuGen's own demo
- *  works in Edge, where that was clicked once, and nothing worked in ours.
- *
  *  So: the shell where there is one, the agent otherwise, and the rest of the
  *  product asks this module rather than either of them.
+ *
+ *  TWO THINGS THE MANUAL DOES NOT MAKE OBVIOUS, BOTH FOUND AGAINST THE REAL
+ *  SERVICE, AND BOTH OF WHICH LOOKED EXACTLY LIKE A BROKEN READER.
+ *
+ *  THE PORT. The manual says 8000 and adds "the port number may change
+ *  depending on the way the service is configured". The service SecuGen ship
+ *  today binds 8443, so a till with everything installed and the reader
+ *  plugged in reported that SgiBioSrv was not running, because nothing was
+ *  listening on the one port we asked. Hence `PORTS`: the ones their service
+ *  is known to use, tried in turn, and the one that answers is remembered.
+ *
+ *  THE ORIGIN HEADER. Their licence is per domain, so the service reads the
+ *  request's `Origin` and refuses the call outright - ErrorCode 10004 - when
+ *  there is not one. A browser always sends it; a call made from the shell
+ *  does not unless it is told to, which is why `reader.rs` sends one and why
+ *  the agent's driver does too.
  *
  *  THE ERROR TABLE IS A TWIN AND IS GUARDED AS ONE.
  *
@@ -39,9 +50,17 @@ import { Said } from "./api";
 import { canPrintDirect, invokeShell } from "./shellPrinter";
 import { readStored, writeStored } from "./storage";
 
-/** Where SecuGen's service answers. Their manual's default, and it moves only
- *  where somebody has reconfigured their service. */
-const DEFAULT_URL = "https://localhost:8000";
+/** Where SecuGen's service may be listening, in the order worth trying.
+ *
+ *  8443 is what the service they ship today binds. 8000 is what their manual
+ *  calls the default, and is what older installations answer on. Nothing here
+ *  is slow: all three are loopback, and a port with nothing behind it is
+ *  refused instantly rather than timing out.
+ *
+ *  Twin of `SecuGenReader.PORTS`. Edit neither alone. */
+const PORTS = [
+  "https://localhost:8443", "https://localhost:8000", "http://localhost:8000",
+];
 
 /** A print below this is refused here rather than sent and rejected weeks
  *  later by the funder. The agent's own floor, in its own words. */
@@ -68,12 +87,24 @@ const SAYS: Record<number, string> = {
   60: "The reader would not give its serial number.",
   61: "That reader model is not supported by the installed service.",
   101: "Too little of the print was read. Press the whole fingertip flat and scan again.",
+  102: "That template is of a kind this service does not read.",
+  103: "That template cannot be read.",
+  104: "That template cannot be read.",
   105: "No usable detail in that image. Wipe the sensor and the finger, then scan again.",
+  106: "The two prints did not match.",
   1000: "The till is out of memory.",
+  2000: "Something went wrong inside the SecuGen service. Restart it.",
+  3000: "Something went wrong inside the SecuGen service. Restart it.",
   4000: "The reader was asked for something it did not understand.",
+  6000: "The SecuGen service could not read its own certificate. Reinstall it.",
   10001: "The SecuGen licence on this till is not valid.",
   10002: "The SecuGen licence does not cover this till.",
-  10003: "The SecuGen licence has expired.",
+  // Their manual calls 10003 "License expired"; their service also answers it
+  // for a key it cannot decode, which is what a mistyped one looks like.
+  10003: "The SecuGen licence on this till was refused — it has expired, or it was pasted wrong.",
+  // Ours to fix, not the pharmacy's: their service refuses a call that carries
+  // no Origin header, and a browser is the only caller that sends one for free.
+  10004: "This till asked SecuGen's service without an origin, which it refuses. Update RX5000.",
 };
 
 /** What SecuGen call a template format, and what NH263 call the same thing in
@@ -93,9 +124,12 @@ function said(code: number, fallback: string): string {
    pharmacy's data. Nothing has to be filled in - the defaults are SecuGen's
    own - so a till with the service installed works with no setting touched. */
 
+/** The port that answered last time, or where to start looking. */
 export function readerUrl(): string {
-  return readStored("reader_url") || DEFAULT_URL;
+  return readStored("reader_url") || PORTS[0];
 }
+/** For a service somebody has moved to a port of their own. Blank forgets it
+ *  and goes back to trying `PORTS`. */
 export function setReaderUrl(url: string) {
   writeStored("reader_url", url.trim() || null);
 }
@@ -138,6 +172,8 @@ export interface ReaderState {
   configured?: boolean;
   /** Which of the two paths answered. */
   via: Via;
+  /** Where SecuGen's service was found, for a screen that has to say so. */
+  url?: string;
 }
 
 /** Their form fields, as the agent's driver sends them. */
@@ -157,22 +193,101 @@ function fields(timeoutMs: number): string {
   return form.toString();
 }
 
-async function post(timeoutMs: number): Promise<any> {
+/** What `reader.rs` answers when nothing is listening on that port at all.
+ *
+ *  The one machine-readable thing it returns, and it has to be: this module
+ *  tries more than one port, so it must tell "there is nothing there, try the
+ *  next one" apart from "the service answered and the answer was no". The
+ *  sentence a counter reads is written here, where the whole list is known. */
+const NO_ANSWER = "NOANSWER";
+
+function nothingThere(err: unknown): boolean {
+  return String((err as any)?.message || err).startsWith(NO_ANSWER);
+}
+
+/** Where this machine says their service is, if it says anything.
+ *
+ *  Asked once per call and never remembered: a reinstall of theirs can move
+ *  the port, and the answer costs a registry read. An older shell does not
+ *  know the command at all, which is a reason to carry on with `PORTS` and
+ *  not a fault worth a sentence. */
+async function writtenDown(): Promise<string[]> {
+  try {
+    const port = await invokeShell<number | null>("secugen_port", {});
+    return port ? [`https://localhost:${port}`] : [];
+  } catch {
+    return [];
+  }
+}
+
+/** One call to SecuGen's service at a known port.
+ *
+ *  `null` where something answered that is not their service - port 8000 is a
+ *  popular port and a till may well have something else on it. */
+async function post(base: string, timeoutMs: number): Promise<any | null> {
   const text = await invokeShell<string>("secugen_post", {
-    url: `${readerUrl()}/SGIFPCapture`,
+    url: `${base}/SGIFPCapture`,
     body: fields(timeoutMs),
     timeoutMs: Math.round(timeoutMs) + 10_000,
   });
   try {
-    return JSON.parse(text || "{}");
+    const data = JSON.parse(text || "{}");
+    // Their every answer carries one, including the refusals, so this is what
+    // "SgiBioSrv is on this port" looks like.
+    return "ErrorCode" in data ? data : null;
   } catch {
-    // Something other than their service is listening on that port, which is
-    // worth saying plainly rather than as a JSON parse error.
-    // `Said`, not `Error`: a plain Error is replaced by "that did not work"
-    // the moment anything passes it through `errorText`, and this sentence is
-    // the one that tells a till something other than SgiBioSrv has the port.
-    throw new Said("What answered on that port is not SecuGen's service.");
+    return null;
   }
+}
+
+/** The same call, against whichever port their service is on.
+ *
+ *  The one that answered is remembered, so this costs a single request on
+ *  every call after the first. An answer of "no reader" or "licence refused"
+ *  is still an answer: the search stops there, because the service was found,
+ *  and saying which fault it is is the entire job of this module.
+ */
+async function reach(timeoutMs: number): Promise<{ base: string; data: any }> {
+  const first = readStored("reader_url");
+  const order = [...new Set([
+    // The port that answered last time, then the one SecuGen's own installer
+    // wrote into this machine's Run key - which is the till stating its own
+    // answer rather than anybody configuring it - then the documented two.
+    ...(first ? [first] : []), ...(await writtenDown()), ...PORTS,
+  ])];
+  const silent: string[] = [];
+  const others: string[] = [];
+  // The scheme is ours to worry about and not a counter's: http and https on
+  // one port are one place to a pharmacy, and naming it twice reads as a fault
+  // in the message rather than in the till.
+  const where = (base: string) => base.replace(/^https?:\/\//, "");
+  const list = (places: string[]) => [...new Set(places)].join(", ");
+  for (const base of order) {
+    let data: any | null;
+    try {
+      data = await post(base, timeoutMs);
+    } catch (err) {
+      // Anything but "nothing is listening there" is a fault worth reading:
+      // a certificate Windows would not accept, a host that is not loopback.
+      if (!nothingThere(err)) throw err;
+      silent.push(where(base));
+      continue;
+    }
+    if (!data) {
+      others.push(where(base));
+      continue;
+    }
+    if (base !== first) writeStored("reader_url", base);
+    return { base, data };
+  }
+  // `Said`, not `Error`: a plain Error is replaced by "that did not work" the
+  // moment anything passes it through `errorText`, and this sentence is the
+  // one that tells a till what to go and look at.
+  throw new Said(others.length
+    ? `What answered at ${list(others)} is not SecuGen's service, and nothing `
+      + "answered anywhere else on this till. Is SgiBioSrv running?"
+    : `Nothing answered on this till at ${list(silent)}. SecuGen's service `
+      + "(SgiBioSrv) is not running on this machine.");
 }
 
 /** Is there a reader, without asking anybody for a finger.
@@ -187,29 +302,34 @@ async function shellStatus(): Promise<ReaderState> {
     format: STANDARDS[readerFormat()] ?? readerFormat(),
     min_quality: MIN_QUALITY, licensed: !!readerLicence(),
   };
-  let data: any;
+  let found: { base: string; data: any };
   try {
-    data = await post(1);
+    found = await reach(1);
   } catch (err: any) {
     return { ...base, message: String(err?.message || err) };
   }
+  const { data } = found;
   const code = Number(data.ErrorCode || 0);
   if (code === 0 || code === 54) {
     return {
-      ...base, ready: true,
+      ...base, ready: true, url: found.base,
       device_id: data.SerialNumber || null,
       model: data.Model || "SecuGen",
       message: "Reader ready",
     };
   }
-  return { ...base, message: said(code, "The reader did not answer.") };
+  // The service was found and said no, which is the useful half of this: its
+  // own number for "nothing is plugged in" reads as that and not as a missing
+  // service.
+  return { ...base, url: found.base,
+           message: said(code, "The reader did not answer.") };
 }
 
 /** One impression, through the shell. */
 async function shellCapture(finger: string, timeoutMs: number): Promise<Fingerprint> {
   let data: any;
   try {
-    data = await post(timeoutMs);
+    data = (await reach(timeoutMs)).data;
   } catch (err: any) {
     return { captured: false, finger, message: String(err?.message || err) };
   }

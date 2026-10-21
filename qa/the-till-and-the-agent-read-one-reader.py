@@ -3,9 +3,9 @@
 
 WHY THERE ARE TWO COPIES AT ALL
 
-SecuGen's own Windows service owns the reader and offers it on loopback at
-`https://localhost:8000/SGIFPCapture`. Two things in this product make that
-call:
+SecuGen's own Windows service owns the reader and offers it on loopback as
+`SGIFPCapture` - on 8443 in the build they ship today, on 8000 in older ones.
+Two things in this product make that call:
 
     device-agent/biometric.py   a Python program a pharmacy has to install
     frontend/src/reader.ts      the desktop shell, through reader.rs
@@ -24,10 +24,18 @@ other says "No fingerprint reader is plugged into this till."
 
 WHAT IS COMPARED
 
-Every error number, every sentence against it, the template formats, and the
-quality floor below which a print is refused here rather than sent and rejected
-weeks later by the funder. Nothing is compared by eye: both tables are parsed
-out of their own source files.
+Every error number, every sentence against it, the template formats, the ports
+their service is looked for on, and the quality floor below which a print is
+refused here rather than sent and rejected weeks later by the funder. Nothing
+is compared by eye: both tables are parsed out of their own source files.
+
+AND THE TWO THINGS THE SERVICE ITSELF INSISTS ON
+
+A port that is actually theirs, and an `Origin` header - no origin, ErrorCode
+10004, and the sensor is never touched. Both were got wrong once, on both
+paths at once, and neither is visible in a unit test: a till reported that
+SecuGen's service was not running while their own demo page scanned a finger
+on the same machine a second earlier.
 
     Run: python qa/the-till-and-the-agent-read-one-reader.py
 """
@@ -40,6 +48,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 AGENT = ROOT / "device-agent" / "biometric.py"
 TILL = ROOT / "frontend" / "src" / "reader.ts"
+# The shell's own half of the till path: it makes the request, so it is the one
+# that has to carry the header their service refuses a call without.
+SHELL = ROOT / "desktop" / "src-tauri" / "src" / "reader.rs"
+# A support call's first question, and it asks the service the same way.
+SETUP = ROOT / "device-agent" / "setup-till.ps1"
 
 passed = failed = 0
 
@@ -130,6 +143,60 @@ check("both paths map SecuGen's format names to NH263's the same way",
       agent_std == till_std, f"agent {agent_std} vs till {till_std}")
 check("and ISO is still the one NH263's own sample carries",
       till_std.get("ISO") == "ISO_19794_2", str(till_std))
+
+print("\nThey look for the service in the same places\n")
+
+def ports(text: str) -> list[str]:
+    return re.findall(r'"(https?://localhost:\d+)"', text)
+
+
+agent_ports = ports(block(agent_src, "    PORTS = (", "(", ")"))
+till_ports = ports(block(till_src, "const PORTS = [", "[", "]"))
+check("both paths try the same ports in the same order",
+      agent_ports == till_ports and len(till_ports) > 1,
+      f"agent {agent_ports} vs till {till_ports}")
+check("8443 is tried, which is what the service they ship today binds",
+      "https://localhost:8443" in till_ports, str(till_ports))
+check("and 8000 too, which their manual calls the default",
+      any(p.endswith(":8000") for p in till_ports), str(till_ports))
+
+shell_src = SHELL.read_text(encoding="utf-8")
+setup_src = SETUP.read_text(encoding="utf-8")
+check("the till's setup script tries 8443 as well",
+      "https://localhost:8443" in setup_src)
+
+# AND THEY ASK THE MACHINE BEFORE THEY GUESS. SecuGen register no Windows
+# service: their installer writes "sgibiosrv.exe -s -p:8443" into the Run key,
+# so the port is stated on the machine. A list of known ports is the fallback,
+# not the answer - a service somebody moved is found without anybody being
+# told to configure anything.
+for name, src in (("the shell", shell_src), ("the agent", agent_src),
+                  ("the setup script", setup_src)):
+    check(f"{name} reads the port out of SecuGen's Run entry",
+          "CurrentVersion\\Run" in src and "-p:" in src)
+check("and the page asks the shell for it", "secugen_port" in till_src)
+
+print("\nEvery one of them sends an origin, because the service refuses a call "
+      "without one\n")
+
+# ErrorCode 10004: "WebAPI may not have received the origin header from the
+# browser". A request without it is refused before the sensor is read, so this
+# is not a nicety - it is the difference between a reader and no reader.
+for name, src in (("the shell", shell_src), ("the agent", agent_src),
+                  ("the setup script", setup_src)):
+    check(f"{name} sends an Origin header",
+          re.search(r'"Origin"\s*[:=]|Origin: https', src) is not None)
+check("and both paths explain 10004 rather than printing the number",
+      "origin" in till_says.get(10004, "").lower()
+      and till_says.get(10004) == agent_says.get(10004),
+      f"the till says {till_says.get(10004)!r}")
+
+print("\nAnd they say the same thing when the service is not there at all\n")
+
+for name, src in (("the till", till_src), ("the agent", agent_src)):
+    check(f"{name} names the ports it tried",
+          "Nothing answered on this till at" in src)
+    check(f"{name} says which program is missing", "SgiBioSrv" in src)
 
 print("\nThe quality floor is one number\n")
 

@@ -33,6 +33,8 @@ export interface AgentStatus {
   biometric?: {
     driver: string; ready: boolean; device_id?: string | null;
     configured?: boolean; min_quality?: number; message?: string;
+    /** Where the agent found SecuGen's service, which is not one fixed port. */
+    url?: string;
   };
 }
 
@@ -100,7 +102,12 @@ async function call<T>(path: string, body?: unknown, timeoutMs = 5000): Promise<
 /** Null when the agent is not running — every caller treats that as "no hardware". */
 export async function probe(): Promise<AgentStatus | null> {
   try {
-    return await call<AgentStatus>("/status", undefined, 1200);
+    // FOUR SECONDS, NOT ONE. Nothing listening on loopback is refused in
+    // microseconds, so this budget is only ever spent on an agent that IS
+    // there and is busy: asking SecuGen's service about a reader that is not
+    // plugged in takes it two and a quarter seconds to enumerate the USB bus,
+    // and at 1.2s the whole agent read as absent - printers, drawer and all.
+    return await call<AgentStatus>("/status", undefined, 4000);
   } catch {
     return null;
   }

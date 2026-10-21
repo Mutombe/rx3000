@@ -39,7 +39,10 @@ const WHAT_IT_TAKES = [
   ["The reader's own Windows driver", "plug it in and let Windows Update find it, "
     + "or take it from secugen.com/download"],
   ["SecuGen's WebAPI service (SgiBioSrv)", "from webapi.secugen.com; it answers "
-    + "on this machine only, at localhost:8000"],
+    + "on this machine only, on port 8443, or 8000 on an older install — both "
+    + "are tried, so there is nothing to set. It is not a Windows service: it "
+    + "starts when somebody signs in, so if nothing answers, sign out and in "
+    + "again"],
 ] as const;
 
 export default function ReaderCheck() {
@@ -120,8 +123,15 @@ export default function ReaderCheck() {
       {reader && (
         <p className="muted small">
           {reader.via === "shell"
-            ? "Read directly from SecuGen's service on this machine."
-            : "Read through the device agent beside this browser."}
+            ? reader.url
+              ? `Read directly from SecuGen's service, at ${
+                  reader.url.replace(/^https?:\/\//, "")}.`
+              : "Read directly from SecuGen's service on this machine."
+            : reader.url
+              ? `Read through the device agent beside this browser, which `
+                + `found SecuGen's service at ${
+                  reader.url.replace(/^https?:\/\//, "")}.`
+              : "Read through the device agent beside this browser."}
         </p>
       )}
 
