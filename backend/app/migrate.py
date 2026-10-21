@@ -234,6 +234,17 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         "ahfoz_number": "VARCHAR(40) DEFAULT ''",
         "hpa_number": "VARCHAR(40) DEFAULT ''",
         "speciality": "VARCHAR(80) DEFAULT ''",
+
+        # Which entry in the national register this prescriber came off, where
+        # they came off it at all. Null on every existing row and on anybody
+        # typed in at a counter, which is deliberate: the register makes a
+        # prescriber findable and a pharmacy may still have one it is not on.
+        #
+        # No FOREIGN KEY in the ALTER. SQLite cannot add a constraint to an
+        # existing table without rebuilding it, and the column is read as a
+        # plain id either way; `create_all` builds the proper constraint on a
+        # fresh database.
+        "prescriber_id": "INTEGER",
     },
     "price_overrides": {
         # Which figure was set by hand: the line's price, or what the scheme is

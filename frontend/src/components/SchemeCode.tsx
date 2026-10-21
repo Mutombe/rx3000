@@ -23,6 +23,23 @@ import { Warning } from "@phosphor-icons/react";
 import { api, errorText } from "../api";
 import { useToast } from "./Toast";
 
+/** What the national code book offers for one medicine.
+ *
+ *  `confidence` is how much it rests on, strongest first: "confirmed" where
+ *  the book's name match lands on the code the medicine already carries once
+ *  its leading zeros are put back - two answers from different starting
+ *  points - then name-and-strength, then name alone, then "several", which is
+ *  shown and never picked because those are pack sizes the name cannot tell
+ *  apart.
+ */
+export interface Suggestion {
+  product_id: number;
+  confidence: "confirmed" | "name and strength" | "name" | "several" | "nothing";
+  codes: string[];
+  says: { code: string; descriptions: string[]; listed_by: string[] }[];
+  said: string;
+}
+
 export interface SchemeCode {
   product_id: number;
   code: string;
@@ -141,6 +158,15 @@ export default function SchemeCodeField({
   const [typed, setTyped] = useState(known?.code ?? "");
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
+  /** WHAT THE NATIONAL CODE BOOK OFFERS, when there is nothing to show.
+   *
+   *  The dispenser still reads the code off the box - that is the authority
+   *  and it is what this field has always asked for. What the book saves is
+   *  typing six digits from memory when the box is not in front of you, which
+   *  is most of a repeat. Offered with what it rests on, because the book
+   *  cannot tell a 10ml syringe from a box of needles and says so.
+   */
+  const [book, setBook] = useState<Suggestion | null>(null);
 
   useEffect(() => { setTyped(known?.code ?? ""); }, [known?.code, productId]);
 
@@ -151,6 +177,37 @@ export default function SchemeCodeField({
   // action are one warning with extra reading.
   const missing = blank || doubtful;
   const borrowed = known?.origin === "general" && !doubtful;
+
+  /* ASKED ONLY WHEN IT IS WANTED: when this line has no usable code AND the
+     dispenser has the field open. An ordinary line, which is most of them,
+     costs no request at all, and a basket of eight does not fetch eight
+     proposals nobody will read. */
+  useEffect(() => {
+    if (!missing || (!open && !compact)) { return; }
+    let live = true;
+    api.get<Suggestion>(`/api/scheme-codes/suggest/${productId}`)
+      .then((s) => { if (live) setBook(s); })
+      // A book we could not reach is not a book that says nothing. Left null,
+      // so the field asks for the code off the box exactly as it always did.
+      .catch(() => { if (live) setBook(null); });
+    return () => { live = false; };
+  }, [productId, missing, open, compact]);
+
+  async function take(code: string) {
+    setTyped(code);
+    setBusy(true);
+    try {
+      const said = await rememberCode(medicalAidId, productId, code);
+      toast.ok(said?.message || `${scheme} will be billed ${code} for ${productName}.`);
+      onSaved();
+      setOpen(false);
+    } catch (e) {
+      toast.error(errorText(e));
+      setTyped(known?.code ?? "");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function save() {
     const next = typed.trim();
@@ -168,6 +225,39 @@ export default function SchemeCodeField({
       setBusy(false);
     }
   }
+
+  /* WHAT THE BOOK OFFERS, under the field.
+     Only ONE code is ever offered as a tap, and only where the book rests on
+     more than a coincidence. "several" is deliberately not tappable: those are
+     the pack sizes of one medicine, and which pack this shelf line is cannot
+     be read off its name - so it says so and sends the dispenser to the box,
+     which is what it would have had to do anyway. */
+  const offer = book && book.codes.length === 1
+    && (book.confidence === "confirmed"
+        || book.confidence === "name and strength"
+        || book.confidence === "name")
+    ? book : null;
+  const fromTheBook = missing && book && (
+    <span className={`sc-book${offer ? "" : " is-note"}`}>
+      {offer ? (
+        <>
+          <button type="button" className="sc-take" disabled={busy}
+                  title={book.said}
+                  onClick={() => void take(offer.codes[0])}>
+            Use {offer.codes[0]}
+          </button>
+          <span className="sc-book-what">
+            {book.says[0]?.descriptions[0] ?? "from the national code book"}
+            {book.says[0]?.listed_by?.length
+              ? ` · ${book.says[0].listed_by.join(", ")}`
+              : ""}
+          </span>
+        </>
+      ) : (
+        <span className="sc-book-what">{book.said}</span>
+      )}
+    </span>
+  );
 
   const field = (
     <span className={`sc-field${missing ? " is-missing" : ""}`}>
@@ -221,6 +311,7 @@ export default function SchemeCodeField({
           : undefined}>
           {field}
         </span>
+        {fromTheBook}
       </span>
     );
   }
@@ -229,6 +320,7 @@ export default function SchemeCodeField({
     <div className="field sc-line">
       <label htmlFor={`sc-${productId}`}>{scheme} code</label>
       {field}
+      {fromTheBook}
       <span className="hint">
         {doubtful
           ? <><Warning size={12} weight="fill" /> {known?.said}</>

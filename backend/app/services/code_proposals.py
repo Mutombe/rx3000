@@ -1,0 +1,180 @@
+"""What the code book suggests for a medicine, and how sure it is.
+
+A claim line is adjudicated on the drug code. Measured on this installation,
+of the 1,480 medicines Care Xpress has actually dispensed, 793 carry no code at
+all and 606 carry a code that cannot be one - a four or five digit number out
+of the pharmacy's own catalogue, sitting in the field the funder adjudicates
+on. Eighty-one could be a real code.
+
+WHY THIS PROPOSES AND DOES NOT WRITE
+
+Because matching 16,457 shelf labels to 30,830 published descriptions by text
+cannot be done safely without a person, and that was measured before this was
+written rather than assumed:
+
+* Padding the pharmacy's own four-digit codes to six digits put 2,227 of them
+  in the book, and only 410 of those named the same medicine. "DOVE COTTON
+  BUDS PKT 100S" came out as "essentiale capsules". The four-digit numbers are
+  catalogue numbers, not drug codes with the zeros eaten.
+* Matching on the words of the name put "1ML SYRINGE PROCEDURE" against both a
+  10ml syringe and a box of 21G needles, because what those three labels share
+  is the word "syringe" or "needle" and nothing else.
+* It proposed a different code for medicines that already carried a valid one.
+  Which of the two is right is not a question text can answer.
+
+`scheme_codes.nappi_shaped` already says why this matters: "A WRONG CODE IS
+WORSE THAN A MISSING ONE, AND IT DOES NOT LOOK WORSE." A blank is marked on
+the screen and fixed at the counter. A plausible wrong code reads as answered
+and comes back from the funder weeks later as `A21 Drug/Tariff code/ICD not
+found`, by which time the medicine has gone and so has the patient.
+
+So this ranks candidates, says what each match rests on, and writes nothing.
+The writing is `scheme_codes.remember`, which is what the dispensary's own
+correction field already calls and what somebody reviewing a list will call -
+in both cases a person has seen the medicine and the candidate together.
+
+HOW SURE IT IS, IN THE ORDER A PHARMACIST SHOULD TRUST IT
+
+  `name and strength`  the molecule words and every dose figure agree, and the
+                       book has exactly one code for that pair. The strongest
+                       thing text can say.
+  `name`               the molecule words agree and the strength does not
+                       appear, or is not in the book's description. One code.
+  `several`            the above matched more than one code. Shown, never
+                       picked: those are usually pack sizes of the same
+                       medicine, and which pack this shelf line is cannot be
+                       read off its name.
+  `nothing`            not in the book under any spelling we can recognise.
+"""
+from __future__ import annotations
+
+from sqlalchemy.orm import Session
+
+from ..importers.drug_code_book import match_key, strengths_in
+from ..models import DrugCode, Product
+from . import scheme_codes
+
+#: How sure a proposal is, strongest first.
+#:
+#: TWO INDEPENDENT ROUTES TO THE SAME CODE is the only tier safe to write
+#: without a person, and it was not designed - it was found. Padding the
+#: pharmacy's own codes to six digits is not evidence on its own: it put
+#: "DOVE COTTON BUDS" against "essentiale capsules" 1,817 times. Matching the
+#: name is not conclusive on its own either: it put "1ML SYRINGE PROCEDURE"
+#: against a box of needles. But where the name match lands on exactly the
+#: code the pharmacy already holds once it is padded, the two agree having
+#: started from different things - the label's words and the label's number -
+#: and a coincidence would have to be a coincidence twice over.
+CONFIRMED = "confirmed"
+NAME_AND_STRENGTH = "name and strength"
+NAME_ONLY = "name"
+SEVERAL = "several"
+NOTHING = "nothing"
+
+
+def _book(db: Session, country: str = "ZW") -> tuple[dict, dict]:
+    """The code book keyed two ways: by name and strength, and by name alone.
+
+    Read whole, once, because this is asked for a list of medicines at a time
+    and fifteen thousand rows is a few megabytes against a query per line.
+    """
+    by_both: dict[tuple[str, str], set[str]] = {}
+    by_name: dict[str, set[str]] = {}
+    rows = (db.query(DrugCode.code, DrugCode.match_key, DrugCode.strengths)
+            .filter(DrugCode.country == country, DrugCode.active.is_(True))
+            .all())
+    for code, key, strengths in rows:
+        if not key:
+            continue
+        by_both.setdefault((key, strengths or ""), set()).add(code)
+        by_name.setdefault(key, set()).add(code)
+    return by_both, by_name
+
+
+def padded(code: str) -> str:
+    """The pharmacy's own code in the form a funder adjudicates on, or "".
+
+    Only ever used to COMPARE against a code the book arrived at some other
+    way. Padding on its own proves nothing - see the note on `CONFIRMED`.
+    """
+    text = (code or "").strip()
+    return text.zfill(6) if text.isdigit() and len(text) <= 6 else ""
+
+
+def for_one(name: str, by_both: dict, by_name: dict, has: str = "") -> dict:
+    """What the book offers for one shelf label."""
+    key = match_key(name)
+    if not key:
+        return {"confidence": NOTHING, "codes": [], "on": ""}
+    strengths = strengths_in(name)
+    mine = padded(has)
+
+    exact = by_both.get((key, strengths), set())
+    loose = by_name.get(key, set())
+
+    # THE TWO ROUTES AGREE. Checked against every candidate set, including the
+    # ambiguous ones: where the book offers five codes for a molecule and one
+    # of them is the code the pharmacy already holds, that is the pack this
+    # shelf line is - which is exactly the question the name could not answer.
+    if mine and (mine in exact or mine in loose):
+        return {"confidence": CONFIRMED, "codes": [mine],
+                "on": f"{key} names it, and {has} is {mine} once padded"}
+
+    if len(exact) == 1:
+        return {"confidence": NAME_AND_STRENGTH, "codes": sorted(exact),
+                "on": f"{key} at {strengths}" if strengths else key}
+    if len(exact) > 1:
+        return {"confidence": SEVERAL, "codes": sorted(exact),
+                "on": f"{key} at {strengths}"}
+    if len(loose) == 1:
+        return {"confidence": NAME_ONLY, "codes": sorted(loose), "on": key}
+    if len(loose) > 1:
+        return {"confidence": SEVERAL, "codes": sorted(loose), "on": key}
+    return {"confidence": NOTHING, "codes": [], "on": key}
+
+
+def describe(db: Session, codes: list[str],
+             country: str = "ZW") -> dict[str, dict]:
+    """What the book says each of these codes is, and who publishes it."""
+    if not codes:
+        return {}
+    out: dict[str, dict] = {}
+    for row in (db.query(DrugCode)
+                .filter(DrugCode.country == country,
+                        DrugCode.code.in_(list(codes)[:200])).all()):
+        at = out.setdefault(row.code, {"code": row.code, "descriptions": [],
+                                       "listed_by": set()})
+        if row.description not in at["descriptions"]:
+            at["descriptions"].append(row.description)
+        at["listed_by"].update(f for f in (row.listed_by or "").split(",") if f)
+    for at in out.values():
+        at["listed_by"] = sorted(at["listed_by"])
+    return out
+
+
+def for_products(db: Session, products: list[Product],
+                 country: str = "ZW") -> list[dict]:
+    """A proposal for each of these medicines, with what it stands on.
+
+    Every row says what the medicine carries TODAY as well as what the book
+    offers, because the decision is between the two and a screen showing only
+    the proposal invites somebody to accept one over a code that was right.
+    """
+    by_both, by_name = _book(db, country)
+    out = []
+    for product in products:
+        had = (product.nappi_code or "").strip()
+        guess = for_one(product.name or "", by_both, by_name, had)
+        out.append({
+            "product_id": product.id,
+            "name": product.name,
+            "has": had,
+            # Said in the words the funder will answer in. A four-digit
+            # catalogue number is not a code the funder can find, and the
+            # screen has to say that rather than show a filled-in field.
+            "has_is_usable": scheme_codes.nappi_shaped(had),
+            "confidence": guess["confidence"],
+            "codes": guess["codes"],
+            "matched_on": guess["on"],
+        })
+    return out

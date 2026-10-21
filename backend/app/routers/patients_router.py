@@ -9,12 +9,14 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 
 from .. import schemas
 from ..auth import get_current_user
+from ..config import settings
 from ..database import get_db
 from ..services import insurance_standing
 from ..services import patient_duplicates
 from ..services import paging
 from ..models import (BatchAllocation, Dispensing, Doctor, MedicalAid, Patient,
-                      Prescription, PrescriptionItem, Sale, SaleItem, User)
+                      Prescriber, Prescription, PrescriptionItem, Sale,
+                      SaleItem, User)
 from .periods_router import require_step_up
 
 log = logging.getLogger(__name__)
@@ -349,6 +351,139 @@ def list_doctors(include_retired: bool = False, db: Session = Depends(get_db)):
     if not include_retired:
         query = query.filter(Doctor.active.is_(True))
     return query.order_by(Doctor.name).all()
+
+
+@router.get("/prescribers/register")
+def search_the_register(q: str = "", limit: int = 8,
+                        db: Session = Depends(get_db)):
+    """Everybody licensed to prescribe in this country, by name.
+
+    The dispensary's picker reads the pharmacy's OWN prescribers, and when it
+    finds none it says "No prescriber on file matches ... Add them" to somebody
+    holding a script and a queue. What follows is a new record typed under
+    pressure: a different spelling of a prescriber the shop already has, no
+    speciality, and a practice number somebody guessed.
+
+    So when the shop's own list has nothing, this is asked instead. It is
+    searched rather than listed: five thousand prescribers is not a dropdown,
+    and the picker already types before it chooses.
+
+    WHAT COMES BACK IS NOT A PRESCRIBER THIS PHARMACY CAN CLAIM FOR YET. The
+    published register carries no practice number, so every row here says so.
+    Taking one creates the pharmacy's own record with the name and speciality
+    right, which is the half that cannot be got wrong quietly; the number is
+    still asked for.
+    """
+    wanted = squash_a_name(q)
+    if len(wanted) < 2:
+        return {"found": [], "said": "Type at least two letters of their name."}
+
+    # ONE REGISTER PER COUNTRY, because the register is national law: the
+    # Zimbabwean one is the HPA's and South Africa's is the HPCSA's. A row from
+    # the wrong one is somebody who cannot legally write a script here, and
+    # offering them at this counter is worse than offering nobody.
+    here = (settings.jurisdiction.code or "ZW").upper()
+
+    rows = (db.query(Prescriber)
+            .filter(Prescriber.active.is_(True),
+                    Prescriber.country == here,
+                    Prescriber.match_name.contains(wanted))
+            .order_by(Prescriber.name)
+            .limit(max(1, min(limit, 25))).all())
+
+    # The ones this pharmacy already holds, so the picker never offers to add
+    # somebody who is already on the list under a slightly different spelling.
+    held = {d.prescriber_id for d in db.query(Doctor)
+            .filter(Doctor.prescriber_id.isnot(None)).all()}
+    by_name = {squash_a_name(d.name) for d in db.query(Doctor).all()}
+
+    return {
+        "found": [{
+            "id": p.id,
+            "name": p.name,
+            "title": p.title,
+            "speciality": p.speciality,
+            "email": p.email,
+            # Already on this pharmacy's list, by the register or by the name
+            # somebody typed before the register existed.
+            "on_file": p.id in held or p.match_name in by_name,
+        } for p in rows],
+        "said": ("Nobody in the national register matches that name."
+                 if not rows else
+                 "From the national register. Their practice number is not in "
+                 "it and is still to be recorded."),
+    }
+
+
+def squash_a_name(name: str) -> str:
+    """A name with its spacing, case and titles taken out.
+
+    The same reduction the register was loaded under, so a search matches what
+    the import matched on. Shared with `importers/zim_practitioners` by
+    repeating four characters of regex rather than by importing an importer
+    into a router.
+    """
+    text = re.sub(r"\b(DR|DOCTOR|PROF|PROFESSOR|MISS|MRS|MR|MS|SR|SISTER)\b",
+                  " ", (name or "").upper())
+    return re.sub(r"[^A-Z]", "", text)
+
+
+@router.post("/prescribers/register/{prescriber_id}/use",
+             response_model=schemas.DoctorOut)
+def take_one_onto_the_list(prescriber_id: int, db: Session = Depends(get_db)):
+    """Put a registered prescriber on this pharmacy's own list.
+
+    The register is read by every pharmacy and written by none of them. What a
+    pharmacy keeps is its own row: the number it holds for this prescriber,
+    whether it has granted them the portal, whether it has retired them from
+    its own picker. That row is made here, the first time a script is actually
+    captured against somebody - so a shop that has seen forty prescribers holds
+    forty rows and not the whole country.
+    """
+    entry = db.get(Prescriber, prescriber_id)
+    if entry is None or not entry.active:
+        raise HTTPException(404, "That prescriber is not in the register.")
+    here = (settings.jurisdiction.code or "ZW").upper()
+    if (entry.country or "").upper() != here:
+        # Refused rather than taken quietly. A prescriber on another country's
+        # register cannot write a script here, and a claim naming one would be
+        # rejected for a reason nobody at the counter could see.
+        raise HTTPException(
+            400,
+            f"{entry.name} is on the {entry.country} register, and this "
+            f"pharmacy dispenses in {here}. A prescriber has to be on this "
+            f"country's register to write a script here.")
+
+    # Already taken, under the register or under a name somebody typed first.
+    # Returned rather than refused: the dispenser asked for this prescriber and
+    # the pharmacy has them, which is the answer to what was asked.
+    found = (db.query(Doctor).filter(Doctor.prescriber_id == entry.id).first()
+             or next((d for d in db.query(Doctor).all()
+                      if squash_a_name(d.name) == entry.match_name), None))
+    if found is not None:
+        if found.prescriber_id is None:
+            # Tie the row somebody typed to the register entry it was always
+            # meant to be, so the next search knows the pharmacy has them.
+            found.prescriber_id = entry.id
+            if not found.speciality:
+                found.speciality = entry.speciality
+            db.commit()
+            db.refresh(found)
+        return found
+
+    doctor = Doctor(name=entry.name, prescriber_id=entry.id,
+                    speciality=entry.speciality, email=entry.email,
+                    phone=entry.phone, hpa_number=entry.hpa_number,
+                    # NOT GUESSED. A funder adjudicates on the practice number
+                    # and the register has none, so it is left visibly empty
+                    # for the pharmacy to fill. A blank is missing; a plausible
+                    # wrong one is rejected months later.
+                    practice_number="", ahfoz_number="", active=True)
+    db.add(doctor)
+    db.commit()
+    db.refresh(doctor)
+    log.info("prescriber.taken_from_register id=%s name=%s", entry.id, entry.name)
+    return doctor
 
 
 @router.post("/doctors", response_model=schemas.DoctorOut)

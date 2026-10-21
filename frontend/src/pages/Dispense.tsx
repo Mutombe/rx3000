@@ -74,7 +74,8 @@ import type { Line } from "../escpos";
 import { labelLines } from "../deviceAgent";
 import {
   CoverageReport, Doctor, Label, Patient,
-  Prescription, PrescriptionItem, Product, Sale, SchedulePolicy, User,
+  Prescription, PrescriptionItem, Product, RegisteredPrescriber, Sale,
+  SchedulePolicy, User,
 } from "../types";
 import Pagination, { Paged } from "../components/Pagination";
 import Checkbox from "../components/Checkbox";
@@ -484,6 +485,17 @@ export default function Dispense() {
   // shared patient picker
   /** What is typed into the prescriber search. */
   const [doctorQ, setDoctorQ] = useState("");
+  /** THE NATIONAL REGISTER, asked only when the shop's own list has nobody.
+   *
+   *  What happened before: "No prescriber on file matches ... Add them", to
+   *  somebody holding a script with a queue behind them. What follows is a
+   *  record typed under pressure - a second spelling of a prescriber the shop
+   *  already has, no speciality, and a practice number guessed. So the country
+   *  is searched before anyone is asked to invent one.
+   */
+  const [registered, setRegistered] = useState<RegisteredPrescriber[]>([]);
+  const [registerSaid, setRegisterSaid] = useState("");
+  const [takingOn, setTakingOn] = useState(0);
   /** The lane search the cursor is in. Its placeholder turns from the field's
    *  name into what to type. */
   const [laneFocus, setLaneFocus] = useState<"patient" | "doctor" | "product" | null>(null);
@@ -823,6 +835,68 @@ export default function Dispense() {
     api.get<User[]>("/api/auth/roster").then(setUsers)
       .catch((e) => toast.error(errorText(e, "Could not load colleagues")));
   }, []);
+
+  /* THE NATIONAL REGISTER, asked only when the shop's own list has nobody.
+   *
+   *  Gated on the shop's list having no match, so the ordinary case - a
+   *  prescriber this pharmacy dispenses for every week - costs no request at
+   *  all. Debounced, because this is a search box somebody types a surname
+   *  into letter by letter.
+   *
+   *  A failure here leaves the register silent rather than saying the
+   *  prescriber is not registered. "We could not ask" and "they are not on it"
+   *  are different answers and only one of them is a reason to type a new
+   *  record.
+   */
+  useEffect(() => {
+    const typed = doctorQ.trim();
+    if (doctorId !== "" || typed.length < 3) {
+      setRegistered([]); setRegisterSaid("");
+      return;
+    }
+    const q = typed.toLowerCase();
+    const onFile = doctors.some((d) =>
+      `${d.name} ${d.practice_number ?? ""} ${d.ahfoz_number ?? ""}`
+        .toLowerCase().includes(q));
+    if (onFile) { setRegistered([]); setRegisterSaid(""); return; }
+
+    let live = true;
+    const timer = window.setTimeout(() => {
+      api.get<{ found: RegisteredPrescriber[]; said: string }>(
+        `/api/prescribers/register?q=${encodeURIComponent(typed)}`)
+        .then((r) => { if (!live) return; setRegistered(r.found); setRegisterSaid(r.said); })
+        .catch(() => { if (!live) return; setRegistered([]); setRegisterSaid(""); });
+    }, 250);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [doctorQ, doctorId, doctors]);
+
+  /** Take a registered prescriber onto this pharmacy's own list and use them.
+   *
+   *  One action, because from the dispenser's side it is one thing: this is
+   *  who wrote the script. The pharmacy's record is made behind it.
+   */
+  const useRegistered = useCallback(async (entry: RegisteredPrescriber) => {
+    setTakingOn(entry.id);
+    try {
+      const made = await api.post<Doctor>(
+        `/api/prescribers/register/${entry.id}/use`, {});
+      setDoctors((was) => was.some((d) => d.id === made.id)
+        ? was.map((d) => (d.id === made.id ? made : d))
+        : [...was, made].sort((a, b) => a.name.localeCompare(b.name)));
+      setDoctorId(made.id);
+      setDoctorQ("");
+      setRegistered([]);
+      laneAdvance("doctor");
+      if (!made.practice_number && !made.ahfoz_number) {
+        toast.warn(`${made.name} is on your list now. The register carries no `
+                   + "practice number, so record theirs before this claim goes.");
+      }
+    } catch (e) {
+      toast.error(errorText(e, "That prescriber could not be taken on."));
+    } finally {
+      setTakingOn(0);
+    }
+  }, [toast]);
 
   /* `loadLists` is gone, and with it four round trips.
    *
@@ -4549,16 +4623,44 @@ export default function Dispense() {
                   );
                 }
                 if (hits.length === 0) {
+                  /* NOBODY ON THE SHOP'S OWN LIST. Before offering to invent a
+                     record, show who the country says is licensed to write
+                     this script. Typing a prescriber from nothing, in front of
+                     a queue, is what produces a second spelling of somebody
+                     already on file and a practice number that was guessed. */
                   return (
-                    <div className="pick-none">
-                      <span>No prescriber on file matches &ldquo;{doctorQ.trim()}&rdquo;.</span>
-                      <button type="button" className="linkish"
-                              onClick={() => setNewDoctor({
-                                name: doctorQ.trim(), practice_number: "",
-                                ahfoz_number: "", phone: "" })}>
-                        Add them
-                      </button>
-                    </div>
+                    <>
+                      <div className="pick-none">
+                        <span>No prescriber on file matches &ldquo;{doctorQ.trim()}&rdquo;.</span>
+                        <button type="button" className="linkish"
+                                onClick={() => setNewDoctor({
+                                  name: doctorQ.trim(), practice_number: "",
+                                  ahfoz_number: "", phone: "" })}>
+                          Add them
+                        </button>
+                      </div>
+                      {registered.length > 0 && (
+                        <div className="reg-head">{registerSaid}</div>
+                      )}
+                      {registered.map((r) => (
+                        <div key={`reg-${r.id}`}
+                             className={`product-pick doc-pick is-register${
+                               takingOn === r.id ? " is-busy" : ""}`}
+                             onClick={() => { if (!takingOn) void useRegistered(r); }}>
+                          <span>
+                            <b>{r.title ? `${r.title} ${r.name}` : r.name}</b>
+                            {r.speciality && (
+                              <span className="muted"> · {r.speciality}</span>
+                            )}
+                          </span>
+                          <span className="doc-nums">
+                            {r.on_file
+                              ? <span className="doc-num"><span>Already</span><b>on file</b></span>
+                              : <span className="doc-num is-missing"><span>Prac</span><b>none</b></span>}
+                          </span>
+                        </div>
+                      ))}
+                    </>
                   );
                 }
                 return hits.map((d) => (

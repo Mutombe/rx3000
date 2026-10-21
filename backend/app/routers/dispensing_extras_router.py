@@ -22,7 +22,8 @@ from ..models import (
     PriceOverride, Product, Sale, Shift, StockMovement, Supplier, User, Waybill,
 )
 from ..services import supply_facts
-from ..services import (pricing, branches, churn, deliveries as delivery_svc,
+from ..services import (code_proposals, pricing, branches, churn,
+                        deliveries as delivery_svc,
                         price_history, repeat_performance,
                         scheme_codes as scheme_codes_svc)
 
@@ -114,6 +115,55 @@ def scheme_codes(medical_aid_id: int | None = Body(default=None),
     """
     return {"codes": list(scheme_codes_svc.for_products(
         db, medical_aid_id, product_ids).values())}
+
+
+@router.get("/scheme-codes/suggest/{product_id}")
+def what_the_book_says(product_id: int, db: Session = Depends(get_db)):
+    """What the national code book offers for this medicine.
+
+    THE DISPENSER STILL READS THE CODE OFF THE BOX. That is the authority and
+    this does not replace it - what it replaces is typing six digits from
+    memory when the box is not in front of you, which is most of the time on a
+    repeat.
+
+    Offered rather than applied. The book cannot tell a 10ml syringe from a box
+    of needles - both labels say "syringe" or "needle" and nothing else - so a
+    proposal is shown with what it rests on, and somebody who can see the
+    medicine decides. See `services/code_proposals` for what was measured
+    before that was settled.
+    """
+    product = db.get(Product, product_id)
+    if product is None:
+        raise HTTPException(status_code=404, detail="Product not found")
+    out = code_proposals.for_products(db, [product])[0]
+    told = code_proposals.describe(db, out["codes"])
+    return {
+        **out,
+        # What each offered code IS, in the funders' own words, and who
+        # publishes it. A bare six digits tells a dispenser nothing about
+        # whether it is the right six digits.
+        "says": [told[c] for c in out["codes"] if c in told],
+        "said": _how_sure(out),
+    }
+
+
+def _how_sure(out: dict) -> str:
+    """What the proposal rests on, in the words to put on the screen."""
+    if out["confidence"] == code_proposals.CONFIRMED:
+        return ("The book names this medicine and lands on the code already "
+                "against it, which is the same number once the leading zeros "
+                "are put back. Two answers agreeing.")
+    if out["confidence"] == code_proposals.NAME_AND_STRENGTH:
+        return ("The book has one code for this medicine at this strength. "
+                "Check it against the box before you take it.")
+    if out["confidence"] == code_proposals.NAME_ONLY:
+        return ("The book names this medicine but not this strength. Check the "
+                "strength on the box before you take it.")
+    if out["confidence"] == code_proposals.SEVERAL:
+        return ("The book has several codes for this medicine - usually the "
+                "pack sizes. Which one this is cannot be read off the name, "
+                "so it has to come off the box.")
+    return "This medicine is not in the national code book. The code is on the box."
 
 
 @router.put("/scheme-codes/{medical_aid_id}/{product_id}")

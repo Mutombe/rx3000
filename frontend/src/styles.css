@@ -13330,6 +13330,51 @@ button.fin-ack { cursor: pointer; }
 .doc-num > b { font-family: var(--mono, ui-monospace, monospace); font-size: var(--t-md); }
 .doc-num.is-missing > b { color: var(--warn-ink, #8a6100); font-weight: 600; }
 
+/* THE NATIONAL REGISTER, under the shop's own list and visibly not part of it.
+   These are not prescribers this pharmacy holds: they are people licensed to
+   write a script in this country, offered because inventing a record in front
+   of a queue is how a second spelling of somebody already on file gets made.
+   Taking one creates the pharmacy's row, so the row has to look like a
+   different kind of thing from the ones above it. */
+.reg-head {
+  padding: 6px var(--s3) 2px;
+  font-size: var(--t-xs);
+  color: var(--ink-soft);
+  border-top: 1px solid var(--line);
+}
+.doc-pick.is-register { background: var(--surface-sunk); }
+.doc-pick.is-register:hover { background: var(--hover); }
+.doc-pick.is-register.is-busy { opacity: .55; pointer-events: none; }
+
+/* WHAT THE NATIONAL CODE BOOK OFFERS, under the code field.
+   Under and not inside: the field asks for the code off the box, which is the
+   authority, and this is a shortcut past typing it. One tap where the book
+   rests on more than a coincidence, and a sentence where it does not. */
+.sc-book {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  flex-wrap: wrap;
+  margin-top: 4px;
+  font-size: var(--t-xs);
+  line-height: 1.35;
+}
+.sc-book.is-note { color: var(--ink-soft); }
+.sc-take {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border: 1px solid var(--ok-line, var(--line));
+  border-radius: var(--r-sm, 4px);
+  background: var(--ok-soft, var(--surface-sunk));
+  color: var(--ok, inherit);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--t-xs);
+  cursor: pointer;
+}
+.sc-take:hover:not(:disabled) { background: var(--hover); }
+.sc-take:disabled { opacity: .5; cursor: default; }
+.sc-book-what { color: var(--ink-soft); min-width: 0; overflow-wrap: anywhere; }
+
 /* The camera, at the end of the medicine field: a counter with no scanner on it
    uses the phone or the laptop in front of it instead. */
 .lane-scan { margin-right: 2px; }

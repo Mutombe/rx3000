@@ -234,6 +234,10 @@ class DoctorBase(BaseModel):
 
 class DoctorOut(ORM, DoctorBase):
     id: int
+    #: The national register entry this prescriber was taken from, where they
+    #: came off it. None for anybody typed at a counter, and for every
+    #: prescriber on file before the register existed.
+    prescriber_id: Optional[int] = None
 
 
 class SupplierBase(BaseModel):

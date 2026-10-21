@@ -677,6 +677,91 @@ class FormularyEntry(Base):
     product = relationship("Product")
 
 
+class DrugCode(Base):
+    """The national drug code book, as the funders publish it.
+
+    A claim line is adjudicated on this code. The funder matches the code and
+    not the name, so a line carrying the wrong one is paid for the wrong
+    medicine and a line carrying none is not paid at all.
+
+    WHAT WE FOUND WHEN WE READ THEIR LISTS SIDE BY SIDE
+
+    Nine funders published nine spreadsheets, which looks like nine code
+    systems and is not. Of the 3,234 medicines named by more than one of them,
+    2,820 carry THE SAME CODE at every funder: it is one national book - what
+    Alliance Health's own file calls the "H263 Code" beside its own column of
+    the same numbers unpadded. So this table holds the book once, and
+    `SchemeProductCode` holds only the places a funder genuinely differs.
+
+    SIX DIGITS, ZERO-PADDED, ALWAYS
+
+    Their files disagree about the padding and only the padding: Alliance
+    writes 000127 and BonVie writes 127 for the same medicine, because Excel
+    reads a code as a number and eats the leading zeros. The padded form is the
+    real one - `services/scheme_codes.nappi_shaped` refuses anything shorter
+    than six digits, and Alliance Health rejected a live claim on 18 October
+    2026 with "A21 Drug/Tariff code/ICD not found" against a four-digit code.
+    So the padding is applied on the way in, here, once, rather than left for
+    every reader to remember.
+
+    WHY THE DESCRIPTION IS PART OF THE KEY
+
+    Because one code carries several descriptions across their files - the
+    brand at one funder and the molecule at another, and both truncated to
+    twenty-eight characters by whatever produced the sheet. All of them are
+    kept, because matching a shelf label against the book succeeds on whichever
+    spelling happens to be closer, and throwing eight of nine away would throw
+    away the one that would have matched.
+
+    WHAT THIS TABLE IS NOT
+
+    It is not a mapping to the pharmacy's own catalogue. Matching 16,457 shelf
+    lines to 20,344 published descriptions by text cannot be done safely
+    without a person: measured here, it put "1ML SYRINGE PROCEDURE" against a
+    box of needles and proposed a different code for a medicine that already
+    had a valid one. A wrong code is worse than a missing one and does not look
+    worse, so this is the book to search and to propose from, and the writing
+    of a code against a medicine stays a decision somebody makes.
+    """
+    __tablename__ = "drug_codes"
+    __table_args__ = (
+        UniqueConstraint("country", "code", "description",
+                         name="uq_drug_code_description"),
+    )
+    id = Column(Integer, primary_key=True)
+    #: The book is national. Zimbabwe's is NH263's; South Africa's is not this.
+    country = Column(String(2), default="ZW", index=True)
+    #: Six digits, zero-padded. See the note above - this is not optional.
+    code = Column(String(12), nullable=False, index=True)
+    description = Column(String(220), nullable=False)
+    #: The description reduced to the words that say WHICH medicine, for
+    #: matching against a shelf label. Indexed because that is the only
+    #: question ever asked of it.
+    match_key = Column(String(220), default="", index=True)
+    #: The dose figures in the description, comparable: "20mg", "10mg 1000mg".
+    #: Held beside the name because a combination is written in either order
+    #: and the strength is what tells two codes for one molecule apart.
+    strengths = Column(String(120), default="")
+    #: Which funders publish this code UNDER THIS DESCRIPTION, comma-joined.
+    #:
+    #: Per row and not per code, because the row is per (code, description) and
+    #: the funders describe one code differently: 007313 is "ACCUMAX CO (
+    #: QUINAPRIL/ HCT 10/12.5 MG" at BonVie and "ACCUMAX CO QUINAPRIL HCT TABS
+    #: 10/12.5" at Alliance, so it is two rows with one funder each. Asking a
+    #: single row who publishes a code therefore gets a partial answer - which
+    #: is why `services/code_proposals.describe` unions the rows for a code
+    #: before answering, and why anything showing "will First Mutual recognise
+    #: this" has to go through that rather than read this column.
+    listed_by = Column(String(200), default="", index=True)
+    #: Where the file came from and when, so a pharmacy can see which edition
+    #: it is working from. These change annually.
+    source = Column(String(120), default="")
+    loaded_at = Column(DateTime, default=datetime.utcnow)
+    #: Withdrawn from a later edition. Kept, never deleted: a claim filed last
+    #: year under a code that has since gone still has to be explainable.
+    active = Column(Boolean, default=True, index=True)
+
+
 class DiagnosisCode(Base):
     """ICD-10. A claim line without one is rejected by the scheme."""
     __tablename__ = "diagnosis_codes"
@@ -746,10 +831,84 @@ class MedicalAid(Base):
     formulary = relationship("Formulary")
 
 
+class Prescriber(Base):
+    """Everybody licensed to write a script in this country, as one register.
+
+    GLOBAL, LIKE THE ICD-10 CODES AND THE FUNDER REGISTER, AND FOR THE SAME
+    REASON. A prescriber is not a fact about a pharmacy. Dr Moyo at Parirenyatwa
+    is the same Dr Moyo whichever counter her script is carried into, and every
+    pharmacy in Zimbabwe typing her in by hand produces a different spelling of
+    her, a different speciality and, where somebody guesses, a different
+    practice number. `Doctor` stays per-pharmacy because the things on it are:
+    the portal login this pharmacy granted, the number this pharmacy holds for
+    her, whether this pharmacy has retired her from its own picker.
+
+    WHY IT IS NOT MERGED INTO `Doctor`
+
+    Because then it would be copied five thousand times into every new tenant,
+    and a correction to one spelling would correct it for one pharmacy. The
+    register is loaded once and read by everyone; a pharmacy's own row is made
+    from it the first time a script is actually captured against that
+    prescriber, so a shop that has seen forty prescribers holds forty rows and
+    not the whole country.
+
+    ONE REGISTER PER COUNTRY. `country` carries the ISO code because the
+    register is national law: the Zimbabwean one is the HPA's, South Africa's
+    is the HPCSA's, and a row from one means nothing in the other.
+
+    WHAT IT CANNOT DO ON ITS OWN
+
+    The register published as names and specialities carries no practice
+    number, and a funder adjudicates a claim on that number. So loading it
+    makes every prescriber in the country FINDABLE and does not by itself make
+    one CLAIMABLE: the number is still the pharmacy's to record, which is what
+    `Doctor.ahfoz_number` is for and what `importers/carexpress_prescribers`
+    fills from a pharmacy's own script history.
+    """
+    __tablename__ = "prescribers"
+    __table_args__ = (
+        UniqueConstraint("country", "match_name", "speciality",
+                         name="uq_prescriber_in_register"),
+    )
+    id = Column(Integer, primary_key=True)
+    #: ISO country code. The register is national, and a South African
+    #: prescriber is not findable from a Zimbabwean counter.
+    country = Column(String(2), default="ZW", index=True)
+    name = Column(String(160), nullable=False, index=True)
+    #: The name with its spacing, case and titles taken out, which is the only
+    #: thing two lists of the same person ever agree on. Indexed because it is
+    #: what both the search and the de-duplication look up.
+    match_name = Column(String(160), default="", index=True)
+    title = Column(String(20), default="")
+    #: "Medical Practitioner", "Specialist Paediatrician", "Dental Therapist".
+    #: Recorded rather than filtered on: who may prescribe what is a clinical
+    #: judgement and a legal one, it differs by schedule, and a register that
+    #: silently hides a dental therapist is a register that looks broken to the
+    #: dispenser holding her script.
+    speciality = Column(String(120), default="", index=True)
+    email = Column(String(160), default="")
+    phone = Column(String(40), default="")
+    #: Health Professions Authority registration, where the register gives one.
+    hpa_number = Column(String(40), default="", index=True)
+    #: Which list this row came off, and when. A register is republished and
+    #: somebody has to be able to see which edition a pharmacy is working from.
+    source = Column(String(80), default="")
+    loaded_at = Column(DateTime, default=datetime.utcnow)
+    #: Struck off, retired or dead. Kept, never deleted, so every script that
+    #: names them goes on naming them.
+    active = Column(Boolean, default=True, index=True)
+
+
 class Doctor(Base, TenantMixin):
     __tablename__ = "doctors"
     id = Column(Integer, primary_key=True)
     name = Column(String(120), nullable=False)
+    #: The national register entry this prescriber was taken from, where they
+    #: came off it rather than being typed at a counter. Nullable for ever:
+    #: every prescriber on file before the register existed has none, and a
+    #: locum who is genuinely not on it should still be dispensable.
+    prescriber_id = Column(Integer, ForeignKey("prescribers.id"),
+                           nullable=True, index=True)
     #: The practice number on the prescriber's own stationery.
     practice_number = Column(String(30), default="")
     #: What a Zimbabwean funder adjudicates a claim on.
@@ -788,6 +947,7 @@ class Doctor(Base, TenantMixin):
     portal_locked_until = Column(DateTime, nullable=True)
     portal_last_seen = Column(DateTime, nullable=True)
 
+    prescriber = relationship("Prescriber")
 
 
 class Patient(Base, TenantMixin):

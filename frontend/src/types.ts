@@ -29,6 +29,27 @@ export interface Doctor {
   speciality?: string;
   phone: string;
   email: string;
+  /** The national register entry they were taken from, where they came off
+   *  it. Absent for anybody typed at a counter. */
+  prescriber_id?: number | null;
+}
+
+/** One line of the national prescriber register.
+ *
+ *  Not a prescriber this pharmacy holds - somebody licensed to write a script
+ *  in this country, who can be taken onto the pharmacy's own list. The
+ *  published register has no practice number, so a row from it is findable and
+ *  not yet claimable.
+ */
+export interface RegisteredPrescriber {
+  id: number;
+  name: string;
+  title: string;
+  speciality: string;
+  email: string;
+  /** Already on this pharmacy's list, under the register or under a name
+   *  somebody typed before the register existed. */
+  on_file: boolean;
 }
 
 export interface Supplier {
