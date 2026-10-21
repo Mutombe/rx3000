@@ -22,7 +22,7 @@ from ..auth import get_current_user, require_role
 from .. import auth
 from ..database import get_db
 from ..models import (
-    AuditLog, Claim, ClaimBatch, DiagnosisCode, FeeModel, FeeTier, Formulary, FormularyEntry, MedicalAid, PayOffice, Product, RemittanceLine, User,
+    AuditLog, Claim, ClaimBatch, ClaimDocumentLink, DiagnosisCode, FeeModel, FeeTier, Formulary, FormularyEntry, MedicalAid, PayOffice, Product, RemittanceLine, ScriptDocument, User,
 )
 from ..services import formulary as formulary_service, pricing
 from .periods_router import require_step_up
@@ -1548,3 +1548,148 @@ def reverse_capture(claim_id: int, reason: str = Body(..., embed=True),
     except claim_capture.CaptureError as exc:
         db.rollback()
         raise HTTPException(exc.status, str(exc)) from None
+
+
+# ---------------------------------------------------------------------------
+# The paper behind the claim
+# ---------------------------------------------------------------------------
+#
+# A pharmacy is handed a prescription, builds a claim from it and puts the
+# paper in a box. These four endpoints are what make the paper findable: it is
+# photographed, kept against the script, filed against the claim, and sent to
+# the switch where the switch takes documents. See services/script_documents.
+
+
+@router.get("/to-link")
+def claims_to_link(days: int = 30, q: str = "", only: str = "",
+                   limit: int = 200, db: Session = Depends(get_db)):
+    """Claims, with how much paper is filed against each.
+
+    `only=none` is the list somebody actually comes here for: the claims with
+    nothing attached, which is the pile that loses an argument with a funder.
+    """
+    from ..services import script_documents
+
+    return {"rows": script_documents.claims_to_link(
+        db, days=days, q=q, only=only, limit=limit)}
+
+
+@router.get("/claims/{claim_id}/documents")
+def claim_documents_list(claim_id: int, db: Session = Depends(get_db)):
+    """Everything ever filed against this claim, and what became of each.
+
+    Removed links are returned too. "This was attached and then taken off on
+    Tuesday" is the answer to the question somebody is asking, and leaving it
+    out would make the screen say there was never anything there.
+    """
+    from ..services import script_documents
+
+    claim = db.get(Claim, claim_id)
+    if claim is None:
+        raise HTTPException(404, "There is no claim with that number.")
+    shelf = script_documents.shelf(
+        db, patient_id=claim.patient_id,
+        prescription_id=None)
+    return {"claim_id": claim.id,
+            "claim_number": claim.claim_number or "",
+            "documents": script_documents.for_claim(db, claim.id),
+            # What this patient has had photographed before, so a repeat is
+            # linked to the paper that is already here instead of being
+            # photographed again.
+            "on_file": shelf}
+
+
+@router.post("/documents")
+async def upload_document(file: UploadFile = File(...),
+                          kind: str = Form(default="prescription"),
+                          note: str = Form(default=""),
+                          claim_id: int = Form(default=0),
+                          prescription_id: int = Form(default=0),
+                          patient_id: int = Form(default=0),
+                          db: Session = Depends(get_db),
+                          user: User = Depends(get_current_user)):
+    """Take a photograph or a scan in, and file it where it was asked for.
+
+    ANY FORMAT IS TAKEN. What the switch will accept is narrower and is
+    reported rather than enforced here: the document that answers the
+    pharmacy's own query is the one in its own hands.
+    """
+    from ..services import script_documents
+
+    raw = await file.read()
+    try:
+        document = script_documents.take(
+            db, content=raw, file_name=file.filename or "document",
+            mime_type=file.content_type or "", kind=kind, note=note,
+            prescription_id=prescription_id or None,
+            patient_id=patient_id or None, user=user)
+    except script_documents.DocumentError as exc:
+        raise HTTPException(exc.status, exc.said) from None
+
+    out = {"document": script_documents.describe(db, document)}
+    if claim_id:
+        claim = db.get(Claim, claim_id)
+        if claim is None:
+            raise HTTPException(404, "There is no claim with that number.")
+        out["link"] = script_documents.link(db, document, claim, user=user)
+        out["said"] = out["link"].get("said", "")
+    return out
+
+
+@router.post("/documents/{document_id}/link")
+def link_document(document_id: int, claim_id: int = Body(..., embed=True),
+                  db: Session = Depends(get_db),
+                  user: User = Depends(get_current_user)):
+    """File a document that is already here against another claim.
+
+    One photograph of one script backs every claim raised off it, which on a
+    six month repeat is six claims.
+    """
+    from ..services import script_documents
+
+    document = db.get(ScriptDocument, document_id)
+    if document is None:
+        raise HTTPException(404, "That document is not on file.")
+    claim = db.get(Claim, claim_id)
+    if claim is None:
+        raise HTTPException(404, "There is no claim with that number.")
+    return script_documents.link(db, document, claim, user=user)
+
+
+@router.post("/documents/links/{link_id}/remove")
+def unlink_document(link_id: int, reason: str = Body(default="", embed=True),
+                    db: Session = Depends(get_db),
+                    user: User = Depends(get_current_user)):
+    """Take a document off a claim it does not belong to.
+
+    The row stays and says who took it off and why. What was already uploaded
+    stays uploaded: a funder's store is not ours to empty, and a screen that
+    implied otherwise would be lying to the next person who read it.
+    """
+    from ..services import script_documents
+
+    row = db.get(ClaimDocumentLink, link_id)
+    if row is None:
+        raise HTTPException(404, "That link is not on file.")
+    return script_documents.unlink(db, row, reason=reason, user=user)
+
+
+@router.get("/documents/{document_id}/file")
+def document_file(document_id: int, download: int = 0,
+                  db: Session = Depends(get_db)):
+    """The file itself, shown in the browser.
+
+    Inline by default: the whole point is to look at the doctor's writing, and
+    a download that lands in a folder is a document nobody opens.
+    """
+    from ..services import script_documents
+
+    row = db.get(ScriptDocument, document_id)
+    if row is None or not row.content:
+        raise HTTPException(404, "That document is not on file.")
+    how = "attachment" if download else "inline"
+    name = (row.file_name or "document").replace('"', "")
+    return Response(
+        content=row.content,
+        media_type=row.mime_type or "application/octet-stream",
+        headers={"Content-Disposition": f'{how}; filename="{name}"'})

@@ -47,6 +47,7 @@ import {
   X,
   Basket,
   LinkSimple,
+  Paperclip,
   SealCheck,
   ShieldCheck,
   Warning,
@@ -272,6 +273,11 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // here where the money is already the pharmacy's.
       { to: "/claim-matching", label: "Payments to match",
         page: "Claim matching", icon: LinkSimple },
+      // The paper each claim was built from. A funder holding a claim back
+      // asks to see the doctor's own writing, and the answer used to be a
+      // box in a storeroom filed by nothing anybody could search.
+      { to: "/claim-prescriptions", label: "Scripts on claims",
+        page: "Claim prescriptions", icon: Paperclip },
       // What a scheme has not paid for, ready to send back and ask about.
       // The list CareXpress already emails funders, with a record of having
       // asked — so a script nobody has chased can be told from one chased

@@ -17397,3 +17397,70 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
    the claim decides. Printed green, it read as a success - which is how "no
    NH263 fund code on this scheme" came to be the same colour as a match. */
 .fin-verify.is-unchecked .fin-verify-said { color: var(--warn); }
+
+/* ==========================================================================
+   THE PAPER BEHIND A CLAIM                       pages/ClaimPrescriptions.tsx
+
+   A list of claims with what is filed against each, and a two column panel
+   over it: adding paper on the left, what is already there on the right.
+   Reading what is there is the common act and gets the wider column; adding
+   is the rarer one and is a column that does not move when the list under it
+   grows.
+   ========================================================================== */
+.cp-note { margin: 0 0 var(--s2); }
+/* Attached, in the same green the rest of the product says "this is done" in.
+   Nothing attached is drawn by the row's own warn tone, so the two states are
+   told apart at the width of the column rather than by reading. */
+.cp-have { color: var(--ok); display: inline-flex; align-items: center; gap: 4px; }
+
+.cp-modal { max-width: 1040px; width: calc(100vw - var(--s6)); }
+.cp-head {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: var(--s3); margin-bottom: var(--s3);
+}
+.cp-head h3 { margin: 0 0 2px; }
+.cp-head p { margin: 0; }
+
+.cp-grid {
+  display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+  gap: var(--s4); align-items: start;
+}
+/* ONE COLUMN ON A NARROW SCREEN, and the upload first: on a phone at the
+   counter the thing being done is photographing the page. */
+@media (max-width: 860px) {
+  .cp-grid { grid-template-columns: minmax(0, 1fr); }
+}
+.cp-side, .cp-main { min-width: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.cp-side h4, .cp-main h4 { margin: 0; }
+.cp-spare { margin-top: var(--s3) !important; }
+.cp-side .field { display: flex; flex-direction: column; gap: 4px; }
+.cp-side .field > span { font-size: var(--t-sm); color: var(--ink-soft); }
+
+.cp-list { list-style: none; margin: 0; padding: 0; display: flex;
+  flex-direction: column; gap: var(--s2); }
+.cp-list > li {
+  display: flex; flex-direction: column; gap: 4px; align-items: flex-start;
+  padding: var(--s2); border: 1px solid var(--line); border-radius: var(--radius-sm);
+}
+/* What was taken off again is quieter than what is on: it is there to be
+   found in an argument, not to be read first. */
+.cp-gone > li { border-style: dashed; opacity: .85; }
+
+.cp-doc {
+  display: flex; flex-direction: column; gap: 4px;
+  padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--surface-sunk);
+}
+.cp-doc-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--s2);
+}
+.cp-doc-name {
+  font-weight: 600; display: inline-flex; align-items: center; gap: 6px;
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.cp-doc-note { margin: 0; }
+.cp-doc p { margin: 0; }
+.cp-doc .ok, .cp-doc .warn {
+  display: inline-flex; align-items: flex-start; gap: 6px;
+}

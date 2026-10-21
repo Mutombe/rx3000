@@ -27,6 +27,7 @@ const ClaimDetail = lazy(() => import("./pages/ClaimDetail"));
 const ClaimRecovery = lazy(() => import("./pages/ClaimRecovery"));
 const ClaimCheck = lazy(() => import("./pages/ClaimCheck"));
 const ClaimMatching = lazy(() => import("./pages/ClaimMatching"));
+const ClaimPrescriptions = lazy(() => import("./pages/ClaimPrescriptions"));
 const ClaimQueries = lazy(() => import("./pages/ClaimQueries"));
 const ClaimAssessment = lazy(() => import("./pages/ClaimAssessment"));
 const SchemeDetail = lazy(() => import("./pages/SchemeDetail"));
@@ -311,6 +312,10 @@ export default function Staff() {
                 <Route path="/claim-recovery" element={<ClaimRecovery />} />
                 <Route path="/claim-check" element={<ClaimCheck />} />
                 <Route path="/claim-matching" element={<ClaimMatching />} />
+                {/* The paper behind the claim, which is what a
+                    funder asks for when it holds one back. */}
+                <Route path="/claim-prescriptions"
+                       element={<ClaimPrescriptions />} />
                 <Route path="/claim-queries" element={<ClaimQueries />} />
                 <Route path="/claim-assessment" element={<ClaimAssessment />} />
                 {/* The funder's own page. Every claims screen named a scheme

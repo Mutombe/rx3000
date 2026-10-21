@@ -462,6 +462,115 @@ class SwitchDocument(Base, TenantMixin):
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
 
 
+class ScriptDocument(Base, TenantMixin):
+    """A scan or a photograph of the paper behind a dispensing.
+
+    WHAT IT IS
+
+    A prescription arrives in a Zimbabwean pharmacy on paper, in a patient's
+    hand. Everything this product knows about it afterwards was typed in by a
+    dispenser, and the paper goes in a box. When a funder queries a claim
+    eighteen months later - and a funder with a shortfall to argue always
+    does - the question is not what the system says was prescribed; it is to
+    see the doctor's own writing. The box is in a storeroom, filed by nothing
+    anybody can search.
+
+    So the paper is photographed at the counter and kept here against the
+    script, where the claim that was built from it can be found beside it.
+
+    ANY FILE AT ALL
+
+    A pharmacy photographs with the phone in its pocket, scans to PDF on the
+    office machine, and is sent authorisations as whatever the funder's office
+    produced that morning. Refusing a file for its type would mean the paper
+    does not get uploaded at all, which is the state this is here to end. What
+    the switch itself will accept is a narrower list, and that is checked when
+    a document is sent rather than when it is taken in: a document the funder
+    will not take is still the document that answers the query.
+
+    WHY THE BYTES ARE ON THE ROW
+
+    The same reason the compliance certificates are: a pharmacy running one
+    machine in a back office has no object store, and a path into a filesystem
+    is a broken link the first time somebody restores a backup onto a different
+    box. These are kept, and not dropped the way `SwitchDocument.content` is -
+    that one is a copy held long enough to prove what was sent, this one is
+    the pharmacy's own record of what it was handed.
+    """
+    __tablename__ = "script_documents"
+
+    id = Column(Integer, primary_key=True)
+    #: The script this is the paper for. Nullable because a photograph is
+    #: sometimes taken before anybody knows which script it belongs to - an
+    #: authorisation faxed ahead of the patient, a page of a repeat book - and
+    #: a document that cannot be filed until it is identified is a document
+    #: that stays on somebody's phone.
+    prescription_id = Column(Integer, ForeignKey("prescriptions.id"),
+                             nullable=True, index=True)
+    #: Who it is about, which is known even when the script is not.
+    patient_id = Column(Integer, ForeignKey("patients.id"),
+                        nullable=True, index=True)
+    #: prescription | authorisation | identity | other. Free text for the same
+    #: reason the compliance kinds are: a pharmacy will be handed something
+    #: nobody anticipated and should not have to wait for a release to file it.
+    kind = Column(String(20), default="prescription", index=True)
+    file_name = Column(String(200), default="")
+    mime_type = Column(String(80), default="")
+    byte_count = Column(Integer, default=0)
+    #: Ours, of what was taken in. What answers "is this the same file you
+    #: sent the funder" without comparing two megabytes by eye.
+    sha256 = Column(String(64), default="")
+    content = Column(LargeBinary, nullable=True)
+    #: What the person who uploaded it says it is.
+    note = Column(String(300), default="")
+    uploaded_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+    links = relationship("ClaimDocumentLink", back_populates="document",
+                         cascade="all, delete-orphan")
+
+
+class ClaimDocumentLink(Base, TenantMixin):
+    """One document, filed against one claim, by one person, at one time.
+
+    WHY A TABLE AND NOT A COLUMN
+
+    One photograph of one script backs every claim raised off it, which on a
+    six month repeat is six claims. The funder wants the paper against each of
+    them, and the pharmacy should photograph it once.
+
+    WHY IT IS KEPT AFTER THE UPLOAD
+
+    This is the linking history, and it is read in an argument: who linked the
+    prescription to the claim the funder says has none, and when. The upload's
+    own fate - queued, sent, refused by the virus scanner, missed inside the
+    hour - belongs to `SwitchDocument` and is pointed at from here rather than
+    copied, so the two cannot disagree about whether the funder has it.
+    """
+    __tablename__ = "claim_document_links"
+
+    id = Column(Integer, primary_key=True)
+    document_id = Column(Integer, ForeignKey("script_documents.id"),
+                         nullable=False, index=True)
+    claim_id = Column(Integer, ForeignKey("claims.id"), nullable=False,
+                      index=True)
+    #: The upload this link asked for, where the claim went to a switch at
+    #: all. A claim adjudicated in the dispensary has none, and the link is
+    #: still worth having: it is the pharmacy's own filing.
+    switch_document_id = Column(Integer, ForeignKey("switch_documents.id"),
+                                nullable=True, index=True)
+    linked_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    #: Why it was unlinked, where it was. Nothing is deleted: a document that
+    #: was linked to the wrong claim and taken off again is exactly the thing
+    #: somebody asks about later.
+    removed_at = Column(DateTime, nullable=True)
+    removed_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    removed_reason = Column(String(200), default="")
+
+    document = relationship("ScriptDocument", back_populates="links")
+
+
 class Mixture(Base, TenantMixin):
     """An extemporaneous preparation: a recipe made up in the dispensary.
 

@@ -33,10 +33,18 @@ interface Props {
   /** Refused above this, in megabytes. A browser reading a 300MB file as text
    *  simply stops responding, which reads as a crash rather than a limit. */
   maxMb?: number;
+  /** Hand back the File and never read it.
+   *
+   *  A photograph of a prescription has no text to read: `file.text()` on
+   *  three megabytes of JPEG decodes it as UTF-8 and hands the caller the
+   *  mojibake, which is both slow and useless. The uploader wants the bytes,
+   *  and the bytes are the File. */
+  raw?: boolean;
 }
 
 export default function FileDrop({
   accept = ".csv,text/csv", onFile, label = "CSV file", hint, maxMb = 20,
+  raw = false,
 }: Props) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -79,6 +87,11 @@ export default function FileDrop({
       onFile("", file.name, file);
       return;
     }
+    if (raw) {
+      setChosen({ name: file.name, size: file.size });
+      onFile("", file.name, file);
+      return;
+    }
     file.text()
       .then((text) => {
         setChosen({ name: file.name, size: file.size });
@@ -114,7 +127,7 @@ export default function FileDrop({
           <>
             <span className="fd-name">{chosen.name}</span>
             <span className="fd-meta">
-              {(chosen.size / 1024).toFixed(0)} KB · read
+              {(chosen.size / 1024).toFixed(0)} KB{raw ? "" : " · read"}
             </span>
             <span className="fd-swap">Choose another, or drop one here</span>
           </>
