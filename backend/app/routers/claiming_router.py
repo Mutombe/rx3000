@@ -1574,6 +1574,20 @@ def claims_to_link(days: int = 30, q: str = "", only: str = "",
         db, days=days, q=q, only=only, limit=limit)}
 
 
+@router.get("/document-links")
+def document_link_history(days: int = 30, limit: int = 200,
+                          db: Session = Depends(get_db)):
+    """The linking history: what was filed against what, and by whom.
+
+    Read in an argument rather than in a day's work. A per-claim list cannot
+    answer "what did we attach on Tuesday", which is the question asked when
+    a batch comes back queried.
+    """
+    from ..services import script_documents
+
+    return {"rows": script_documents.history(db, days=days, limit=limit)}
+
+
 @router.get("/claims/{claim_id}/documents")
 def claim_documents_list(claim_id: int, db: Session = Depends(get_db)):
     """Everything ever filed against this claim, and what became of each.

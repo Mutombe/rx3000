@@ -400,6 +400,42 @@ def for_claim(db: Session, claim_id: int) -> list[dict]:
     return out
 
 
+def history(db: Session, *, days: int = 30, limit: int = 200) -> list[dict]:
+    """Every filing and unfiling, newest first.
+
+    THE LINKING HISTORY, which is read in an argument rather than in a day's
+    work: who attached a prescription to the claim a funder says has none, on
+    what day, and whether the funder was ever actually sent it. A per-claim
+    list cannot answer "what did we do on Tuesday", and that is the question
+    asked when a batch comes back queried.
+    """
+    since = datetime.utcnow() - timedelta(days=max(1, min(days, 400)))
+    rows = (db.query(ClaimDocumentLink)
+            .filter(ClaimDocumentLink.created_at >= since)
+            .order_by(ClaimDocumentLink.id.desc())
+            .limit(max(1, min(limit, 500))).all())
+
+    people = {p.id: p for p in db.query(Patient).join(
+        Claim, Claim.patient_id == Patient.id).filter(
+        Claim.id.in_({r.claim_id for r in rows} or {0}))}
+    claims = {c.id: c for c in db.query(Claim).filter(
+        Claim.id.in_({r.claim_id for r in rows} or {0}))}
+
+    out = []
+    for row in rows:
+        document = db.get(ScriptDocument, row.document_id)
+        one = describe_link(db, row, document)
+        claim = claims.get(row.claim_id)
+        patient = people.get(claim.patient_id) if claim else None
+        one["patient"] = (f"{patient.first_name} {patient.last_name}".strip()
+                          if patient else "")
+        one["patient_id"] = claim.patient_id if claim else None
+        one["kind_said"] = (KINDS.get(document.kind, "Something else")
+                            if document else "")
+        out.append(one)
+    return out
+
+
 def shelf(db: Session, *, patient_id: int | None = None,
           prescription_id: int | None = None, limit: int = 50) -> list[dict]:
     """What has already been uploaded for this patient or script.
