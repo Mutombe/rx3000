@@ -29,6 +29,15 @@ import { Check, Plus, X } from "@phosphor-icons/react";
 
 interface BranchRow { id: number; name: string; code: string }
 
+/** The home branch, which carries where it is as well as what it is called.
+ *
+ *  The address is here because of a real misreading: this page sits above the
+ *  company profile, the company profile shows head office's street, and an
+ *  administrator took that street for the dispenser's own. A branch is
+ *  licensed in its own right and has its own.
+ */
+interface HomeBranch extends BranchRow { address?: string; phone?: string }
+
 interface Cover {
   branch_id: number;
   branch: string;
@@ -48,7 +57,7 @@ interface Move {
 }
 
 interface Placement {
-  branch: BranchRow | null;
+  branch: HomeBranch | null;
   all_branches: boolean;
   /** What they can actually see, said in words, so nobody has to infer it. */
   sees: string;
@@ -227,6 +236,18 @@ export default function StaffPlacement({ userId, name, onChanged }: {
               value: p.branch
                 ? <span className="branch-chip">{p.branch.name}</span>
                 : <span className="muted">Not placed</span>,
+            },
+            {
+              // THE SHOP'S OWN STREET, because the screen underneath this one
+              // shows the business's and somebody read that as this person's.
+              label: "Where that is",
+              value: p.branch
+                ? (p.branch.address
+                   || <span className="muted">
+                        Nobody has recorded this shop's address
+                      </span>)
+                : <span className="muted">No shop, so no address</span>,
+              hint: p.branch?.phone || undefined,
             },
             { label: "Sees", value: p.sees },
             {

@@ -34,6 +34,7 @@ from sqlalchemy.orm import Session
 
 from .. import branch_scope
 from ..models import Branch, StaffTransfer, User, UserBranch
+from . import pharmacy_identity
 
 
 class PlacementError(Exception):
@@ -187,7 +188,17 @@ def describe(db: Session, user: User) -> dict:
         visible = branch_scope.for_user(db, user)
 
     return {
-        "branch": ({"id": home.id, "name": home.name, "code": home.code}
+        # WHERE THAT SHOP IS, not only what it is called.
+        #
+        # An administrator reading this page next to the company profile sees
+        # head office's street there and reasonably takes it for this person's,
+        # because nothing on the screen said otherwise. A branch is licensed in
+        # its own right and has its own street and its own telephone, and this
+        # is the page where somebody checks them.
+        "branch": ({"id": home.id, "name": home.name, "code": home.code,
+                    "address": pharmacy_identity.street_and_town(home.address,
+                                                                 home.city),
+                    "phone": (home.phone or "").strip()}
                    if home else None),
         "all_branches": bool(user.all_branches),
         # What they can see right now, which is the thing the scoping actually

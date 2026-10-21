@@ -423,6 +423,11 @@ def _whose_pharmacy(db: Session) -> dict:
         "pharmacy_name": me.get("name") or settings.PHARMACY_NAME,
         "pharmacy_reg_no": me.get("reg_no") or settings.PHARMACY_REG_NO,
         "pharmacy_registered_name": me.get("registered_name", ""),
+        # WHICH SHOP, where the business has more than one and the asking till
+        # stands in one of them. The name over the door is the group's; this is
+        # the line that tells a customer which counter served them, and the
+        # address under it is that counter's rather than head office's.
+        "pharmacy_branch": me.get("branch", ""),
         "pharmacy_address": me.get("address") or settings.PHARMACY_ADDRESS,
         "pharmacy_city": me.get("city", ""),
         "pharmacy_phone": me.get("phone") or settings.PHARMACY_PHONE,

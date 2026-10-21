@@ -34,6 +34,11 @@ import { claimPrintView } from "./printView";
 export interface Letterhead {
   display_name?: string;
   legal_name?: string;
+  /** The shop this document is printed in, where the business has more than
+   *  one and the person printing it stands in exactly one. Empty for a
+   *  single-shop pharmacy and for head office, where naming one of four shops
+   *  would be a guess. The address below it is that shop's. */
+  branch?: string;
   registration_no?: string;
   vat_no?: string;
   tax_no?: string;
@@ -315,6 +320,10 @@ function foot(head: Letterhead): string {
 function fromLines(head: Letterhead): string[] {
   return [
     head.legal_name && head.legal_name !== head.display_name ? head.legal_name : "",
+    // Named above the street, because the street under it is this shop's and a
+    // reader holding two statements from one group has to be able to tell them
+    // apart. Skipped where it only repeats the name already at the top.
+    head.branch && head.branch !== head.display_name ? head.branch : "",
     ...(head.address ?? []),
     head.phone ? `Tel ${head.phone}` : "",
     head.email ?? "",

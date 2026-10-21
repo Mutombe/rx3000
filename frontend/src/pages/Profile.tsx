@@ -52,6 +52,14 @@ export default function Profile() {
   const [pinPassword, setPinPassword] = useState("");
   const [pinBusy, setPinBusy] = useState(false);
   const [pinState, setPinState] = useState<{ pin_set: boolean } | null>(null);
+  /** The shop this person is standing in, and where it is.
+   *
+   *  Said on this page because of a real misreading: the company profile below
+   *  carries the business's street, somebody read it as their own branch's,
+   *  and concluded the system was mixing the branches up. It was not - it had
+   *  simply never said which address was whose.
+   */
+  const [here, setHere] = useState<{ branch: string; address: string[] } | null>(null);
 
   useEffect(() => {
     api.get<{ pin_set: boolean }>("/api/auth/pin").then(setPinState).catch(() => undefined);
@@ -94,8 +102,12 @@ export default function Profile() {
     api.get<{ fields: CompanyField[]; editable: boolean }>("/api/profile/company")
       .then((c) => { setFields(c.fields); setEditable(c.editable); })
       .catch((e) => toast.error(errorText(e)));
-    api.get<{ logo?: string }>("/api/profile/company/letterhead")
-      .then((h) => setLogo(h.logo || ""))
+    api.get<{ logo?: string; branch?: string; address?: string[] }>(
+      "/api/profile/company/letterhead")
+      .then((h) => {
+        setLogo(h.logo || "");
+        setHere({ branch: h.branch || "", address: h.address || [] });
+      })
       .catch(() => setLogo(""));
   }, []);
 
@@ -390,6 +402,23 @@ export default function Profile() {
 
       <section className="card">
         <h3 className="card-title"><Buildings size={18} /> Company profile</h3>
+        {/* WHOSE ADDRESS THIS IS. The fields below belong to the business and
+            print on statutory returns; the shop somebody actually stands in
+            has its own street, its own telephone and its own council
+            registration, kept under Branches. Without this line the two are
+            indistinguishable on the screen, and the one that is wrong for you
+            is the one you are reading. */}
+        {here?.branch && (
+          <p className="hint">
+            These are the business's details. You are working at{" "}
+            <b>{here.branch}</b>
+            {here.address.length
+              ? <>, at {here.address.join(", ")}</>
+              : <>, and nobody has recorded that shop's address yet</>}
+            {" "}— that is what prints on what you sell and dispense, not the
+            street below. A branch's own details are changed under Branches.
+          </p>
+        )}
         {!editable && fields && (
           <p className="alert warn">
             These details print on receipts and statutory returns, so only an

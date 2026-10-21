@@ -18,6 +18,13 @@ export interface PharmacyIdentity {
   /** The registered company, printed under it. A real till slip carries both:
    *  the licence is held by one and the customer recognises the other. */
   registeredName: string;
+  /** WHICH SHOP, where the business has more than one and this till stands in
+   *  one of them. The name over the door is the group's and prints on every
+   *  slip in the group; this is the line that says which counter served the
+   *  customer, and the address under it is that counter's. Empty for a
+   *  single-shop pharmacy, and for anybody who covers several shops - naming
+   *  one of two would be a guess. */
+  branch: string;
   regNo: string;
   address: string;
   city: string;
@@ -34,8 +41,8 @@ export interface PharmacyIdentity {
 }
 
 const FALLBACK: PharmacyIdentity = {
-  name: "", registeredName: "", regNo: "", address: "", city: "", phone: "",
-  vatNo: "", tin: "",
+  name: "", registeredName: "", branch: "", regNo: "", address: "", city: "",
+  phone: "", vatNo: "", tin: "",
 };
 
 let cached: Promise<PharmacyIdentity> | null = null;
@@ -45,7 +52,8 @@ export function pharmacyIdentity(): Promise<PharmacyIdentity> {
     cached = api
       .get<{
         pharmacy_name?: string; pharmacy_reg_no?: string;
-        pharmacy_registered_name?: string; pharmacy_address?: string;
+        pharmacy_registered_name?: string; pharmacy_branch?: string;
+        pharmacy_address?: string;
         pharmacy_city?: string; pharmacy_phone?: string;
         pharmacy_vat_no?: string; pharmacy_tin?: string;
         pharmacy_logo?: string;
@@ -53,6 +61,7 @@ export function pharmacyIdentity(): Promise<PharmacyIdentity> {
       .then((d) => ({
         name: d.pharmacy_name ?? "",
         registeredName: d.pharmacy_registered_name ?? "",
+        branch: d.pharmacy_branch ?? "",
         regNo: d.pharmacy_reg_no ?? "",
         address: d.pharmacy_address ?? "",
         city: d.pharmacy_city ?? "",

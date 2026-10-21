@@ -288,6 +288,24 @@ export function receiptLines(sale: Sale, shop: PharmacyIdentity, width = 42,
   if (shop.registeredName && shop.registeredName !== shop.name) {
     centred(shop.registeredName);
   }
+  // WHICH SHOP, where the business has more than one. Every slip in a group
+  // carried the group's name and head office's street, so a customer holding
+  // two receipts from two branches could not tell which counter served them -
+  // and neither could the pharmacy, when one came back over the counter.
+  //
+  // Pharmacies name a branch with the group in front of it - "Care Xpress
+  // Chinamano" - so printed whole it repeats the line above it on a roll 42
+  // characters wide. What is wanted is the part that differs.
+  const which = (() => {
+    const branch = (shop.branch || "").trim();
+    if (!branch) return "";
+    const over = (shop.name || "").trim();
+    if (!over || branch.toLowerCase() === over.toLowerCase()) return "";
+    return branch.toLowerCase().startsWith(over.toLowerCase())
+      ? branch.slice(over.length).replace(/^[\s,-]+/, "").trim() || branch
+      : branch;
+  })();
+  if (which) centred(which, { bold: true });
   const where = shopAddress(shop);
   if (where) centred(where);
   if (shop.phone) centred(`Tel ${shop.phone}`);

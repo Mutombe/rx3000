@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..models import Setting, User
+from ..services import pharmacy_identity
 from .. import auth
 
 router = APIRouter(prefix="/api/profile", tags=["profile"])
@@ -217,9 +218,36 @@ def letterhead(db: Session = Depends(get_db),
     One request rather than each report assembling its own header out of six
     settings lookups, which is how one document ends up showing the VAT number
     and another does not.
+
+    THE ADDRESS IS THE BRANCH'S WHERE THERE IS ONE. Every document printed by
+    every shop in a group carried head office's street, because this read the
+    company profile and nothing else - and a statement, a remittance or a
+    report headed with an address the reader cannot visit is a document that
+    looks careless about everything else on it.
     """
     stored = _many(db, [f"company.{k}" for k in COMPANY_FIELDS] + [LOGO_KEY])
     values = {k: stored[f"company.{k}"] for k in COMPANY_FIELDS}
+
+    # The shop this document is being printed in, where the person printing it
+    # stands in exactly one. See `pharmacy_identity.branch_in_force`.
+    branch = pharmacy_identity.branch_in_force(db)
+
+    def at(field: str) -> str:
+        """The branch's own, or "" where it has not been filled in."""
+        return (getattr(branch, field, "") or "").strip() if branch else ""
+
+    if at("address"):
+        # Street and town as ONE line, for the reason the dispensing label
+        # states: a branch's street under the group's town is an address in the
+        # wrong place, and a town written into the street field and appended
+        # again reads "Harare, Harare". The country is the business's either
+        # way - a branch is not in a different one.
+        where = [pharmacy_identity.street_and_town(at("address"), at("city")),
+                 values.get("country")]
+    else:
+        where = [values.get("address_line1"), values.get("address_line2"),
+                 values.get("city"), values.get("country")]
+
     return {
         **values,
         "logo": stored[LOGO_KEY] or "",
@@ -227,10 +255,20 @@ def letterhead(db: Session = Depends(get_db),
         # under another, and a statement carries the trading name with the legal
         # entity beneath it.
         "display_name": values.get("trading_name") or values.get("legal_name") or "",
-        "address": [line for line in (values.get("address_line1"),
-                                      values.get("address_line2"),
-                                      values.get("city"),
-                                      values.get("country")) if line],
+        # WHICH SHOP, named on its own line above the street so a reader can
+        # tell two branches of one group apart. Empty for a single-shop
+        # pharmacy and for anybody who sees the whole group, where naming one
+        # would be a guess between several.
+        "branch": (branch.name or "").strip() if branch else "",
+        "address": [line for line in where if line],
+        # A branch is licensed in its own right and the number on the paper is
+        # the premises'. The VAT and taxpayer numbers are the group's, and are
+        # deliberately not overlaid: a branch has none of its own.
+        "registration_no": at("registration_no") or values.get("registration_no"),
+        "phone": at("phone") or values.get("phone"),
+        "email": at("email") or values.get("email"),
+        "responsible_pharmacist": (at("responsible_pharmacist")
+                                   or values.get("responsible_pharmacist")),
     }
 
 
