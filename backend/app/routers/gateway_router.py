@@ -9,7 +9,7 @@ import logging
 import time
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy import desc, func, or_
 from sqlalchemy.orm import Session
 
@@ -277,33 +277,84 @@ def claims_routing(db: Session = Depends(get_db)):
     linked = {f.medical_aid_id: f for f in db.query(Funder)
               .filter(Funder.medical_aid_id.isnot(None)).all()}
 
+    schemes = db.query(MedicalAid).order_by(MedicalAid.name).all()
+    by_id = {s.id: s for s in schemes}
+    # Which scheme already answers for each of their funds, so an unrouted
+    # scheme can be told to move its patients rather than offered a fund that
+    # will be refused.
+    taken_by = {f.switch_fund_code: by_id.get(f.medical_aid_id)
+                for f in linked.values() if f.switch_fund_code}
+
     routed, unrouted = [], []
-    for scheme in db.query(MedicalAid).order_by(MedicalAid.name).all():
+    for scheme in schemes:
         insured = int(counts.get(scheme.id) or 0)
         funder = linked.get(scheme.id)
         if funder is not None:
             routed.append({
+                "scheme_id": scheme.id,
                 "scheme": scheme.name, "scheme_code": scheme.scheme_code or "",
+                "currency": scheme.currency_code or "",
                 "insured_patients": insured, "fund": funder.name,
+                "fund_currency": funder.currency_code or "",
                 "fund_code": funder.switch_fund_code or "",
                 "submission_code": funder.switch_submission_code or "",
                 "switch": funder.switch_id or "", "active": bool(funder.active),
+                # THE ROUTE EXISTS AND STILL WILL NOT CARRY A CLAIM.
+                #
+                # `claim_switch.route_in` matches the fund's currency against
+                # the SALE's, so a scheme pointed at a fund in the other
+                # currency routes on this screen and refuses at the counter.
+                # It is the exact shape of the First Mutual fault: the scheme
+                # was linked, and every USD sale against it stayed here.
+                "mismatch": bool(
+                    (scheme.currency_code or "").upper()
+                    and (funder.currency_code or "").upper()
+                    and (scheme.currency_code or "").upper()
+                    != (funder.currency_code or "").upper()),
             })
             continue
+        likely = nexus_funders.suggest(scheme.name, scheme.currency_code or "")
+        # THE SAME FUND UNDER TWO SCHEME NAMES, which is the ordinary case in
+        # a pharmacy that imported a patient list and was set up for NH263
+        # afterwards: one scheme carries the patients and another carries the
+        # code. Pointing the fund at this one is refused, correctly, because
+        # it would unroute the other. So the answer is not a picker at all -
+        # it is "move these patients onto that scheme" - and this is what
+        # lets the screen say so instead of offering a dead end.
+        twin = None
+        for item in likely:
+            holder = taken_by.get(item["fund_code"])
+            if holder and holder.id != scheme.id:
+                twin = {"fund": item["name"], "fund_code": item["fund_code"],
+                        "scheme": holder.name, "scheme_id": holder.id,
+                        "insured_patients": int(counts.get(holder.id) or 0)}
+                break
         unrouted.append({
+            "scheme_id": scheme.id,
             "scheme": scheme.name, "scheme_code": scheme.scheme_code or "",
             "insured_patients": insured,
             "currency": scheme.currency_code or "",
             # Offered, never chosen: see `nexus_funders.suggest`.
-            "likely": nexus_funders.suggest(scheme.name, scheme.currency_code or ""),
+            "likely": likely,
+            "twin": twin,
         })
     unrouted.sort(key=lambda row: -row["insured_patients"])
+    routed.sort(key=lambda row: (not row["mismatch"], -row["insured_patients"]))
+
     return {
         "register": nexus_funders.PUBLISHED,
         "funds_held": db.query(Funder).count(),
         "routed": routed,
         "unrouted": unrouted,
         "insured_patients_unrouted": sum(r["insured_patients"] for r in unrouted),
+        "funds": [{
+            "name": name, "currency": currency, "funder_code": funder_code,
+            "submission_code": submission, "fund_code": fund,
+            "administrator": nexus_funders.ADMINISTRATORS.get(funder_code, ""),
+            "taken_by": (taken_by.get(fund).name
+                         if taken_by.get(fund) is not None else ""),
+        } for name, currency, funder_code, submission, fund
+            in nexus_funders.FUNDS],
     }
 
 
@@ -323,6 +374,123 @@ def load_the_register(db: Session = Depends(get_db)):
     """
     out = nexus_funders.load(db)
     return out | {"routing": "/api/gateway/routing"}
+
+
+@router.post("/api/gateway/routing/scheme/{scheme_id}",
+             dependencies=[Depends(get_current_user)])
+def point_a_scheme_at_a_fund(scheme_id: int, fund_code: str = Body("", embed=True),
+                             db: Session = Depends(get_db)):
+    """Say which of NH263's funds a scheme is, so its claims can go.
+
+    THE FIELD THAT DECIDED EVERYTHING AND HAD NO WRITER.
+
+    `claim_switch.route` sends a claim only where a `Funder` row points at the
+    patient's scheme, and `nexus_funders.load` makes that link only where the
+    scheme's own code is already one of NH263's. So a pharmacy whose schemes
+    were named by hand - which is every pharmacy that imported a patient list -
+    had no route for any of them, and `MedicalAid.scheme_code` was read on six
+    screens and written on none. There was no form, no endpoint and no import
+    that could set it. The one field standing between a dispensing and a funder
+    could only be changed by somebody with the database open.
+
+    A claim filed with the wrong fund is settled to the wrong account and found
+    on a remittance a month later, so this refuses rather than guesses:
+
+      * a fund their register does not contain,
+      * a fund already standing for another scheme, because one fund row points
+        at one scheme and silently stealing it would unroute the other,
+      * a fund in a currency the scheme is not in - which is the whole First
+        Mutual fault, where "First Mutual Health" is their ZWG society and a
+        USD sale against it could never have gone anywhere.
+
+    Passing no code unlinks the scheme, which is how a mistake made here is
+    undone without a developer.
+    """
+    from ..models import MedicalAid, Patient
+
+    scheme = db.get(MedicalAid, scheme_id)
+    if scheme is None:
+        raise HTTPException(404, "No such scheme.")
+
+    wanted = (fund_code or "").strip().upper()
+    if not wanted:
+        held = (db.query(Funder)
+                .filter(Funder.medical_aid_id == scheme.id).first())
+        if held is None:
+            return {"linked": False,
+                    "said": f"{scheme.name} was not pointed at a fund anyway."}
+        was = held.name
+        held.medical_aid_id = None
+        db.commit()
+        return {"linked": False, "said": (
+            f"{scheme.name} is no longer claimed from {was}. Dispensings "
+            "against it are adjudicated here until it is pointed at a fund "
+            "again.")}
+
+    fund = nexus_funders.by_fund_code(wanted)
+    if fund is None:
+        raise HTTPException(400, (
+            f"{wanted} is not a fund in NH263's register ({nexus_funders.PUBLISHED}). "
+            "The code has to come from them."))
+
+    row = (db.query(Funder)
+           .filter(Funder.funder_id == nexus_funders.funder_id(wanted)).first())
+    if row is None:
+        raise HTTPException(400, (
+            f"{fund['name']} is in NH263's register and not in this "
+            "pharmacy's funders table. Load the register first."))
+
+    if row.medical_aid_id and row.medical_aid_id != scheme.id:
+        other = db.get(MedicalAid, row.medical_aid_id)
+        raise HTTPException(409, (
+            f"{fund['name']} already stands for "
+            f"{other.name if other else 'another scheme'} in this pharmacy. "
+            "One fund answers for one scheme, so pointing it here would stop "
+            f"{other.name if other else 'that scheme'} claiming. Move the "
+            "patients onto one scheme instead, or take the fund off the other "
+            "one first."))
+
+    theirs = (fund["currency"] or "").upper()
+    ours = (scheme.currency_code or "").upper()
+    if ours and theirs and ours != theirs:
+        raise HTTPException(400, (
+            f"{scheme.name} is recorded in {ours} and {fund['name']} claims in "
+            f"{theirs}. The same scheme in two currencies is two funds at "
+            "NH263, and a claim in the wrong one is paid into the wrong "
+            f"account. Point this scheme at their {ours} fund, or correct the "
+            "currency on the scheme if it is wrong."))
+
+    # Both ends, because either alone is half a link: the funder row is what
+    # `route` reads, and the scheme's code is what a reload of the register
+    # re-links from if the row is ever rebuilt.
+    was = scheme.scheme_code or ""
+    scheme.scheme_code = fund["submission_code"]
+    # A scheme that never said which currency it was in takes the fund's. It
+    # is the fund that decides, and a blank here is what let a USD sale be
+    # attempted against a ZWG society in the first place.
+    if not ours:
+        scheme.currency_code = theirs
+    row.medical_aid_id = scheme.id
+    db.commit()
+
+    insured = (db.query(func.count(Patient.id))
+               .filter(Patient.medical_aid_id == scheme.id,
+                       Patient.medical_aid_number != "").scalar() or 0)
+    return {
+        "linked": True,
+        "scheme": scheme.name,
+        "fund": fund["name"],
+        "fund_code": fund["fund_code"],
+        "submission_code": fund["submission_code"],
+        "currency": theirs,
+        "insured_patients": int(insured),
+        "was": was,
+        "said": (
+            f"{scheme.name} now claims from {fund['name']} at NH263, in "
+            f"{theirs}. {insured} insured patient"
+            f"{'' if insured == 1 else 's'} on it will have their claims sent "
+            "to the switch instead of being adjudicated here."),
+    }
 
 
 @router.get("/api/gateway/tariffs", response_model=list[schemas.TariffOut],

@@ -49,6 +49,7 @@ import {
   LinkSimple,
   Paperclip,
   SealCheck,
+  ShareNetwork,
   ShieldCheck,
   Warning,
   TrendUp,
@@ -294,6 +295,12 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       { to: "/claims-held", label: "Held claims", page: "Claims held",
         icon: Warning },
       { to: "/authorisations", label: "Authorisations", icon: SealCheck },
+      // WHETHER A CLAIM LEAVES THE BUILDING AT ALL. A scheme with no fund
+      // behind it is adjudicated in this software and filed with nobody,
+      // which looks on the console exactly like a funder having answered.
+      // Nothing in the product said which schemes those were.
+      { to: "/claims-routing", label: "Claims routing", page: "Claims routing",
+        icon: ShareNetwork },
       { to: "/claiming-calendar", label: "Scheme calendar", icon: CalendarCheck },
     ],
   },

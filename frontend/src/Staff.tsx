@@ -30,6 +30,7 @@ const ClaimMatching = lazy(() => import("./pages/ClaimMatching"));
 const ClaimPrescriptions = lazy(() => import("./pages/ClaimPrescriptions"));
 const ClaimQueries = lazy(() => import("./pages/ClaimQueries"));
 const ClaimAssessment = lazy(() => import("./pages/ClaimAssessment"));
+const ClaimsRouting = lazy(() => import("./pages/ClaimsRouting"));
 const SchemeDetail = lazy(() => import("./pages/SchemeDetail"));
 const PriceRules = lazy(() => import("./pages/PriceRules"));
 const ClaimReceivables = lazy(() => import("./pages/ClaimReceivables"));
@@ -317,6 +318,10 @@ export default function Staff() {
                 <Route path="/claim-prescriptions"
                        element={<ClaimPrescriptions />} />
                 <Route path="/claim-queries" element={<ClaimQueries />} />
+                {/* Whether a claim reaches a funder at all, which nothing in
+                    the product could say. The endpoint behind it had been
+                    answering since it was written and had no caller. */}
+                <Route path="/claims-routing" element={<ClaimsRouting />} />
                 <Route path="/claim-assessment" element={<ClaimAssessment />} />
                 {/* The funder's own page. Every claims screen named a scheme
                     and none of them could open one. */}
