@@ -122,6 +122,52 @@ def renders(form) -> list[str]:
     return bad
 
 
+def span(cap) -> tuple[float, float]:
+    """What a caption actually covers across the paper, in millimetres.
+
+    MEASURED, not estimated. The old 0.62-of-the-size-per-character guess was
+    tuned twice and still reported collisions that are not there, and a
+    caption given a cell to centre in does not start at its own x at all: it
+    starts half the slack in. Guessing both at once is how a heading ends up
+    touching the cell beside it with this saying nothing.
+    """
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+
+    font = "Helvetica-Bold" if cap.bold else "Helvetica"
+    w = stringWidth(cap.text, font, cap.size) * PT
+    if cap.width:
+        # Where the ink lands, which is not the cell: a short heading in a
+        # wide cell covers the middle of it, and one too long for its cell
+        # hangs out of both ends.
+        return (cap.x + (cap.width - w) / 2, w)
+    return (cap.x, w)
+
+
+def values_sit_in_their_boxes(form) -> list[str]:
+    """A value that is drawn inside a box stays inside it.
+
+    Only on bond paper, where we draw the boxes: on bought stationery the box
+    is already printed and the overlay's business is to agree with it. Here
+    both come out of the same template, so a value wider than the box it is
+    drawn into is ours, and it looks exactly like a clerk wrote past the line.
+
+    The member's surname did this - the box was 36.5mm and the field 35mm
+    starting 1.7mm in, so a long surname printed through the right-hand rule.
+    """
+    bad = []
+    for key, b in form.fields.items():
+        inside = [r for r in form.rules if r.height
+                  and r.x <= b.x <= r.x + r.width
+                  and r.y <= b.y <= r.y + r.height]
+        if not inside:
+            continue
+        r = min(inside, key=lambda r: r.width * r.height)
+        if b.x < r.x + 0.2 or b.x + b.width > r.x + r.width - 0.2:
+            bad.append(f"{key} runs from {b.x:.1f} to {b.x + b.width:.1f}mm "
+                       f"and its box is {r.x:.1f} to {r.x + r.width:.1f}")
+    return bad
+
+
 def captions_clear_of_values(form) -> list[str]:
     """On the bond paper version, a caption must not sit on a value.
 
@@ -137,14 +183,10 @@ def captions_clear_of_values(form) -> list[str]:
     """
     bad = []
     for cap in form.captions:
-        # What the caption actually covers. 0.5 of the size per character was
-        # too mean: these captions are UPPERCASE Helvetica, where the average
-        # advance is nearer 0.62, and the difference let MEDICAL SCHEME and
-        # PATIENT DETAILS sit on the boxes beside them with this saying nothing.
-        cw = len(cap.text) * cap.size * 0.62 * PT
+        cx, cw = span(cap)
         ch = cap.size * 0.4 * PT
         for name, b in boxes(form):
-            if (cap.x < b.x + b.width and b.x < cap.x + cw
+            if (cx < b.x + b.width and b.x < cx + cw
                     and cap.y < b.y + b.size * 0.4 * PT and b.y < cap.y + ch):
                 bad.append(f'caption "{cap.text[:26]}" sits on {name}')
                 break
@@ -163,10 +205,12 @@ def captions_clear_of_each_other(form) -> list[str]:
     bad = []
     caps = list(form.captions)
     for i, a in enumerate(caps):
-        aw, ah = len(a.text) * a.size * 0.62 * PT, a.size * 0.4 * PT
+        ax, aw = span(a)
+        ah = a.size * 0.4 * PT
         for b in caps[i + 1:]:
-            bw, bh = len(b.text) * b.size * 0.62 * PT, b.size * 0.4 * PT
-            if (a.x < b.x + bw and b.x < a.x + aw
+            bx, bw = span(b)
+            bh = b.size * 0.4 * PT
+            if (ax < bx + bw and bx < ax + aw
                     and a.y < b.y + bh and b.y < a.y + ah):
                 bad.append(f'caption "{a.text[:22]}" sits on "{b.text[:22]}"')
     return bad
@@ -197,6 +241,7 @@ def renders_full(form) -> list[str]:
 def report() -> int:
     form = claim_form.FORM
     faults = (renders(form) + on_top_of_each_other(form)
+              + values_sit_in_their_boxes(form)
               + captions_clear_of_values(form)
               + captions_clear_of_each_other(form)
               + renders_full(form))
@@ -234,6 +279,19 @@ def plant() -> int:
               "nothing")
         return 1
     print(f"ok  planted fault caught: {bad[0]}")
+
+    # And a value widened until it runs through the box drawn round it.
+    wide = dataclasses.replace(
+        form, fields={**form.fields,
+                      "member_number": claim_form.Box(
+                          x=form.fields["member_number"].x,
+                          y=form.fields["member_number"].y, width=90)})
+    spill = values_sit_in_their_boxes(wide)
+    if not spill:
+        print("FAIL  a value was widened past the box drawn round it and this "
+              "said nothing")
+        return 1
+    print(f"ok  planted fault caught: {spill[0]}")
     return 0
 
 

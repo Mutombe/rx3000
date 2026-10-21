@@ -79,6 +79,10 @@ class Grid:
     row_height: float
     rows: int
     columns: dict[str, Box]      # x/width per column; y is ignored
+    #: The heading row's height above the table's first rule, drawn only on
+    #: blank paper. Zero leaves the headings standing on nothing, which is
+    #: what they did: boxed columns under unboxed headings.
+    head: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -89,6 +93,14 @@ class Caption:
     y: float
     size: float = 6.5
     bold: bool = False
+    #: Centre the text in `x .. x + width` instead of starting it at `x`.
+    #:
+    #: A heading over a column is centred or it is wrong, and centring it by
+    #: hand means measuring a string nobody has measured: every one of these
+    #: was a guess, and REASON ended up touching the cell beside it. Giving
+    #: the cell and letting the renderer do the arithmetic is one number
+    #: instead of two and cannot drift when a column moves.
+    width: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -151,18 +163,24 @@ FORM = Form(
     height=279.4,                # 11 inches, the standard length
     fields={
         # ---- who it is for -------------------------------------------------
-        "patient_name":     Box(x=38.0, y=14.3, width=70.0),
-        "postal_address":   Box(x=38.0, y=25.3, width=70.0),
+        # 68 and not 70: the box drawn round these on bond paper ends at
+        # 108, and a value allowed to fill its last two millimetres prints
+        # through the rule.
+        "patient_name":     Box(x=38.0, y=14.3, width=68.0),
+        "postal_address":   Box(x=38.0, y=25.3, width=68.0),
         "medical_scheme":   Box(x=124.9, y=14.3, width=52.0),
         "claim_date":       Box(x=131.1, y=22.8, width=46.0),
         "member_surname":   Box(x=49.2, y=33.8, width=35.0),
-        "member_initials":  Box(x=111.4, y=33.5, width=16.0),
+        "member_initials":  Box(x=111.4, y=33.8, width=16.0),
         "member_number":    Box(x=54.4, y=42.4, width=28.0),
         "gross_claimed":    Box(x=66.0, y=50.5, width=22.5, align="right"),
+        # The suffix and the date of birth are one row of boxes on the form
+        # and were read off the scan onto baselines 2mm apart, so the date
+        # printed low in its boxes beside a suffix that printed centred.
         "dependant_suffix": Box(x=98.3, y=57.7, width=6.0, align="centre"),
-        "birth_day":        Box(x=107.3, y=59.8, width=5.7, align="centre"),
-        "birth_month":      Box(x=114.0, y=59.8, width=7.3, align="centre"),
-        "birth_year":       Box(x=122.3, y=59.8, width=6.2, align="centre"),
+        "birth_day":        Box(x=107.3, y=57.7, width=5.7, align="centre"),
+        "birth_month":      Box(x=114.0, y=57.7, width=7.3, align="centre"),
+        "birth_year":       Box(x=122.3, y=57.7, width=6.2, align="centre"),
         # ---- who did it ----------------------------------------------------
         "doctor_no":        Box(x=24.0, y=83.6, width=21.5),
         "pharmacy_no":      Box(x=61.3, y=83.6, width=21.5),
@@ -199,7 +217,11 @@ FORM = Form(
     # They are columns here because they are columns on the paper, and leaving
     # them out would run the drug name across both of them.
     table=Grid(
-        top=107.8, row_height=6.37, rows=5,
+        # The heading band is the gap between the funder's own heading cells
+        # (98.1) and the table's first rule, so the two halves of the same row
+        # line up across the gutter instead of stepping by a fifth of a
+        # millimetre, which at print size is a visible nick.
+        top=107.8, row_height=6.37, rows=5, head=5.03,
         columns={
             "drug":       Box(x=14.5, y=0.0, width=40.2, size=8),
             "line_no":    Box(x=56.7, y=0.0, width=3.1, size=6, align="centre"),
@@ -234,8 +256,11 @@ FORM = Form(
     # which is not cosmetic: MEDICAL SCHEME on one line is twenty millimetres
     # long and runs into the box its own value lands in.
     captions=(
+        # CENTRED over the form's band rather than measured to a point. The
+        # title is how a clerk tells one form from another, and off centre it
+        # reads as a bad photocopy of something else.
         Caption("CERTIFIED COPY OF DOCTOR'S PRESCRIPTION / MEDICAL AID "
-                "DRUG CLAIM FORM", 18.2, 6.9, 10.5, bold=True),
+                "DRUG CLAIM FORM", 13.5, 6.9, 10.5, bold=True, width=174.4),
         Caption("PATIENT'S", 21.7, 12.3),
         Caption("NAME", 21.7, 16.6),
         Caption("POSTAL", 21.7, 23.2),
@@ -250,97 +275,105 @@ FORM = Form(
         Caption("$", 63.5, 50.5),
         # The funder's own side of the sheet. We never write in these, and a
         # claim printed without them is missing the boxes a clerk date stamps.
-        Caption("CLAIM NUMBER", 149.2, 34.7, 7),
-        Caption("DATE STAMP", 137.3, 45.9, 7),
-        Caption("DATE STAMP", 164.7, 45.9, 7),
-        Caption("DELAY", 141.5, 63.0, 5),
-        Caption("P.M.", 151.5, 63.0, 5),
-        Caption("B/P", 162.0, 62.0, 4.5),
-        Caption("O/R", 162.0, 64.4, 4.5),
-        Caption("STAFF", 171.0, 63.0, 5),
-        Caption("PATIENT DETAILS", 100.6, 51.0, 7),
-        Caption("SUFFIX", 98.3, 54.3, 5),
-        Caption("DATE OF BIRTH", 107.3, 54.3, 5),
+        Caption("CLAIM NUMBER", 131.0, 34.7, 7, width=56.9),
+        Caption("DATE STAMP", 131.0, 45.9, 7, width=28.45),
+        Caption("DATE STAMP", 159.45, 45.9, 7, width=28.45),
+        Caption("DELAY", 131.0, 63.0, 5, width=14.225),
+        Caption("P.M.", 145.225, 63.0, 5, width=14.225),
+        Caption("B/P", 159.45, 62.0, 4.5, width=14.225),
+        Caption("O/R", 159.45, 64.4, 4.5, width=14.225),
+        Caption("STAFF", 173.675, 63.0, 5, width=14.225),
+        Caption("PATIENT DETAILS", 96.0, 51.2, 7, width=34.0),
+        Caption("SUFFIX", 97.8, 54.6, 5, width=6.9),
+        Caption("DATE OF BIRTH", 106.65, 54.6, 5, width=22.25),
         # The member's declaration, which is what makes the signature mean
-        # something. Six lines on the original and six here.
+        # something. Six lines on the original and six here, standing off the
+        # box above them: they were set 1.8mm under its rule and read as
+        # something that had overflowed out of it.
         Caption("I confirm that the details given above are correct and that "
-                "this claim", 16.3, 55.4, 5),
+                "this claim", 16.3, 56.6, 5),
         Caption("is lodged against my medical aid society in the utmost good "
-                "faith.", 16.3, 57.2, 5),
+                "faith.", 16.3, 58.5, 5),
         Caption("I confirm that the amount claimed herein is not claimable "
-                "from", 16.3, 59.0, 5),
+                "from", 16.3, 60.4, 5),
         Caption("another source and I understand that no awards are payable "
-                "in", 16.3, 60.8, 5),
+                "in", 16.3, 62.3, 5),
         Caption("respect of this claim until such time as my medical aid "
-                "society has", 16.3, 62.6, 5),
+                "society has", 16.3, 64.2, 5),
         Caption("received contributions in respect of the stated period of "
-                "treatment.", 16.3, 64.4, 5),
+                "treatment.", 16.3, 66.1, 5),
         Caption("MEMBER'S SIGNATURE", 21.3, 72.0),
         Caption("DATE", 102.1, 72.0),
-        Caption("DOCTOR'S No.", 26.7, 77.9, 6),
-        Caption("PHARMACY No.", 64.4, 77.9, 6),
-        Caption("PRESCRIPTION No.", 107.5, 77.9, 6),
-        Caption("B/P", 153.5, 76.5, 4.5),
-        Caption("O/R", 153.5, 78.8, 4.5),
-        Caption("P.M.", 163.0, 77.9, 5),
-        Caption("STAFF", 171.5, 77.9, 5),
+        Caption("DOCTOR'S No.", 23.4, 77.9, 6, width=22.9),
+        Caption("PHARMACY No.", 60.8, 77.9, 6, width=22.5),
+        Caption("PRESCRIPTION No.", 106.8, 77.9, 6, width=25.8),
+        Caption("B/P", 152.8, 76.5, 4.5, width=11.7),
+        Caption("O/R", 152.8, 78.8, 4.5, width=11.7),
+        Caption("P.M.", 164.5, 77.9, 5, width=11.7),
+        Caption("STAFF", 176.2, 77.9, 5, width=11.7),
         Caption("NAME OF", 20.3, 92.0, 6),
         Caption("PHARMACY", 20.3, 95.2, 6),
         Caption("NAME OF", 118.4, 92.0, 6),
         Caption("DOCTOR", 118.4, 95.2, 6),
-        # the drug table's headings, each centred in its own column
-        Caption("NAME OF DRUG", 27.4, 102.2, 5.5, bold=True),
-        Caption("LINE", 55.9, 102.2, 5.5, bold=True),
-        Caption("P/R", 61.6, 102.2, 5.5, bold=True),
-        Caption("PRICE CODE", 68.8, 102.2, 5.5, bold=True),
-        Caption("QUANT.", 85.0, 102.2, 5.5, bold=True),
-        Caption("DAY", 95.0, 102.2, 5.5, bold=True),
-        Caption("MTH", 101.1, 102.2, 5.5, bold=True),
-        Caption("YR", 107.8, 102.2, 5.5, bold=True),
-        Caption("CHARGE", 116.0, 102.2, 5.5, bold=True),
-        Caption("R.P.", 127.3, 102.2, 4.5, bold=True),
+        # The drug table's headings, each centred in its own column: the cells
+        # are the gaps between the grid's own rules, so a column that moves
+        # takes its heading with it.
+        Caption("NAME OF DRUG", 13.5, 102.0, 5.5, bold=True, width=42.2),
+        Caption("LINE", 55.7, 102.0, 5.5, bold=True, width=5.1),
+        Caption("P/R", 60.8, 102.0, 5.5, bold=True, width=5.2),
+        Caption("PRICE CODE", 66.0, 102.0, 5.5, bold=True, width=17.5),
+        Caption("QUANT.", 83.5, 102.0, 5.5, bold=True, width=10.2),
+        Caption("DAY", 93.7, 102.0, 5.5, bold=True, width=6.1),
+        Caption("MTH", 99.8, 102.0, 5.5, bold=True, width=6.2),
+        Caption("YR", 106.0, 102.0, 5.5, bold=True, width=6.0),
+        Caption("CHARGE", 112.0, 102.0, 5.5, bold=True, width=15.2),
+        Caption("R.P.", 127.2, 102.0, 4.5, bold=True, width=4.0),
         # and the funder's columns beside them, which carry the SHORTFALL the
         # till later asks the patient for.
-        Caption("AWARD", 138.5, 102.2, 5.5, bold=True),
-        Caption("SHORTFALL", 151.9, 102.2, 5.5, bold=True),
-        Caption("REASON", 166.8, 102.2, 5.5, bold=True),
-        Caption("B/P", 175.9, 100.8, 4.5, bold=True),
-        Caption("O/R", 175.9, 102.9, 4.5, bold=True),
-        Caption("STAFF", 181.5, 102.2, 4.5, bold=True),
+        Caption("AWARD", 133.6, 102.0, 5.5, bold=True, width=15.7),
+        Caption("SHORTFALL", 149.3, 102.0, 5.5, bold=True, width=16.1),
+        Caption("REASON", 165.4, 102.0, 5.5, bold=True, width=9.9),
+        Caption("B/P", 175.3, 100.8, 4.5, bold=True, width=4.8),
+        Caption("O/R", 175.3, 102.9, 4.5, bold=True, width=4.8),
+        Caption("STAFF", 180.1, 102.0, 4.5, bold=True, width=7.8),
         Caption("GROSS", 94.0, 140.0, 9, bold=True),
         Caption("$", 109.8, 140.0, 8, bold=True),
         # The notes, in the band under the table that was empty here and is
         # not empty on the form. Note one says BLUE on the original, meaning
         # its tinted ground; on bond paper there is no blue, so it says what
         # is true of this sheet instead.
-        Caption("NOTES", 15.4, 137.4, 5, bold=True),
+        Caption("NOTES", 15.4, 139.0, 5, bold=True),
         Caption("1) ANY SECTION NOT COMPLETED BY THE COMPUTER MUST BE "
-                "COMPLETED BY", 15.4, 139.4, 5),
+                "COMPLETED BY", 15.4, 141.0, 5),
         Caption("   MEMBER/PATIENT. ALL OTHER SECTIONS ARE FOR OFFICIAL USE "
-                "ONLY.", 15.4, 141.4, 5),
+                "ONLY.", 15.4, 143.0, 5),
         Caption("2) IF ANOTHER CLAIM FORM IS ATTACHED TO THIS FORM, ENSURE "
                 "THAT IT IS SUBMITTED TOGETHER WITH THIS FORM.",
-                15.4, 143.4, 5),
+                15.4, 145.0, 5),
         Caption("3) PLEASE ADHERE TO ANY OTHER SPECIAL CONDITIONS OF YOUR "
-                "MEDICAL AID SOCIETY.", 15.4, 145.4, 5),
+                "MEDICAL AID SOCIETY.", 15.4, 147.0, 5),
         Caption("4) CERTAIN SECTIONS OF THE FORM MAY NOT BE REQUIRED BY YOUR "
                 "MEDICAL AID SOCIETY AND WILL REMAIN BLANK.",
-                15.4, 147.4, 5),
+                15.4, 149.0, 5),
         Caption("5) RETAIN THIS FORM FOR SUBMISSION TO THE DEPARTMENT OF "
                 "TAXES IF YOU ARE NOT COVERED BY A DRUG BENEFIT SCHEME.",
-                15.4, 149.4, 5),
+                15.4, 151.0, 5),
         Caption("6) DO NOT LOSE THIS FORM AS A FEE MAY BE CHARGED FOR A COPY.",
-                15.4, 151.4, 5),
+                15.4, 153.0, 5),
         Caption("7) PLEASE CHECK ALL DETAILS CAREFULLY. IF ANY INFORMATION "
                 "PRINTED BY THE COMPUTER IS INCORRECT OR HAS BEEN OMITTED, "
-                "PLEASE NOTIFY US.", 15.4, 153.4, 5),
-        Caption("REPEATS LEFT ON PRESCRIPTION", 135.1, 143.1, 7, bold=True),
-        Caption("PATIENT COUNSELLING", 66.6, 161.9, 15, bold=True),
+                "PLEASE NOTIFY US.", 15.4, 155.0, 5),
+        # Over the box it labels, and not a hand's width to the right of it.
+        Caption("REPEATS LEFT ON PRESCRIPTION", 133.6, 142.8, 7, bold=True,
+                width=54.3),
+        Caption("PATIENT COUNSELLING", 13.5, 164.5, 15, bold=True,
+                width=174.4),
         Caption("THE INFORMATION GIVEN BELOW IS ONLY A GUIDE. IF IT DOES NOT",
-                40.5, 166.1, 9),
+                13.5, 169.0, 9, width=174.4),
         Caption("AGREE WITH INSTRUCTIONS GIVEN BY YOUR DOCTOR, PLEASE",
-                57.3, 170.5, 9),
-        Caption("FOLLOW THE DOCTOR'S INSTRUCTIONS.", 64.5, 174.8, 9),
+                13.5, 173.0, 9, width=174.4),
+        Caption("FOLLOW THE DOCTOR'S INSTRUCTIONS.", 13.5, 177.0, 9,
+                width=174.4),
         Caption("NAME", 26.5, 181.7, 8),
         Caption("DATE", 127.3, 181.7, 8),
     ),
@@ -348,38 +381,65 @@ FORM = Form(
         # the boxes the values go in, so a clerk sees fields rather than text
         Rule(36.0, 10.4, 72.0, 6.2),      # patient's name
         Rule(36.0, 20.8, 72.0, 6.2),      # postal address
+        # THE SCHEME AND THE DATE had nothing drawn round them at all, so two
+        # of the four values in the top band floated in white while the other
+        # two sat in boxes. The date is underlined rather than boxed because
+        # its value lands further in - the stationery prints DATE inside the
+        # field - and an indented value in a box reads as a mistake where an
+        # underlined one does not.
+        Rule(123.5, 10.4, 64.4, 6.2),     # medical scheme
+        Rule(129.5, 24.0, 58.4, 0),       # the claim date
         Rule(13.5, 29.8, 174.4, 0),       # the band under the patient
+        Rule(47.5, 31.0, 38.0, 6.2),      # member's surname
+        Rule(109.8, 31.0, 18.0, 6.2),     # member's initials
         Rule(16.3, 39.1, 67.0, 6.2),      # member's number
         Rule(16.3, 47.4, 73.2, 6.2),      # gross amount claimed
+        # The patient's own panel. Its caption and four boxes were loose
+        # between the member's half and the funder's, belonging to neither.
+        Rule(96.0, 47.5, 34.0, 16.0),
         # Under their captions, not through them: the box top was at 53.0 and
         # SUFFIX and DATE OF BIRTH sit on that line.
         Rule(97.8, 55.0, 6.9, 7.0),       # suffix
-        Rule(106.8, 55.0, 6.7, 7.0),      # day of birth
-        Rule(113.5, 55.0, 8.3, 7.0),      # month
-        Rule(121.8, 55.0, 7.2, 7.0),      # year
-        # the funder's own side
-        Rule(131.0, 30.7, 54.8, 7.4),     # claim number
-        Rule(131.0, 40.7, 27.9, 18.6),    # date stamp
-        Rule(158.9, 40.7, 26.9, 18.6),    # date stamp
-        Rule(140.3, 60.0, 9.3, 8.8), Rule(149.6, 60.0, 9.3, 8.8),
-        Rule(161.0, 60.0, 9.3, 8.8), Rule(170.3, 60.0, 9.3, 8.8),
-        Rule(49.9, 72.0, 38.8, 0), Rule(109.4, 72.0, 21.6, 0),
+        # Equal boxes on the centres they already had. The three were 6.7,
+        # 8.3 and 7.2 wide around the same three centres, which is noise off
+        # the scan and prints as a wobble.
+        Rule(106.65, 55.0, 7.0, 7.0),     # day of birth
+        Rule(114.15, 55.0, 7.0, 7.0),     # month
+        Rule(121.9, 55.0, 7.0, 7.0),      # year
+        # The funder's own side, every block square to the band's right edge
+        # at 187.9. The stamp cells used to stand in from both margins while
+        # the blocks above them ran the full width.
+        Rule(131.0, 30.7, 56.9, 7.4),     # claim number
+        Rule(131.0, 40.7, 28.45, 18.6),   # date stamp
+        Rule(159.45, 40.7, 28.45, 18.6),  # date stamp
+        Rule(131.0, 60.0, 14.225, 8.8), Rule(145.225, 60.0, 14.225, 8.8),
+        Rule(159.45, 60.0, 14.225, 8.8), Rule(173.675, 60.0, 14.225, 8.8),
+        # A signature needs room to be a signature, so the line is as long as
+        # the space allows rather than as long as the word above it.
+        Rule(49.9, 72.0, 46.1, 0), Rule(109.4, 72.0, 21.6, 0),
         Rule(13.5, 73.5, 174.4, 0),       # the band under the signature
         Rule(23.4, 78.9, 22.9, 6.5),      # doctor's number
         Rule(60.8, 78.9, 22.5, 6.5),      # pharmacy's number
         Rule(106.8, 78.9, 25.8, 6.5),     # prescription number
-        Rule(152.8, 74.3, 8.8, 11.3), Rule(161.6, 74.3, 8.9, 11.3),
-        Rule(170.5, 74.3, 9.1, 11.3),
-        Rule(34.0, 90.5, 70.5, 5.5), Rule(128.5, 90.5, 57.5, 5.5),
-        # the funder's columns beside the drug table: a heading cell and a
-        # body cell each, which is the grid without thirty rectangles.
-        Rule(133.6, 98.1, 15.7, 5.2), Rule(133.6, 103.3, 15.7, 31.9),
-        Rule(149.3, 98.1, 16.1, 5.2), Rule(149.3, 103.3, 16.1, 31.9),
-        Rule(165.4, 98.1, 9.9, 5.2), Rule(165.4, 103.3, 9.9, 31.9),
-        Rule(175.3, 98.1, 4.8, 5.2), Rule(175.3, 103.3, 4.8, 31.9),
-        Rule(180.1, 98.1, 7.8, 5.2), Rule(180.1, 103.3, 7.8, 31.9),
+        Rule(152.8, 74.3, 11.7, 11.3), Rule(164.5, 74.3, 11.7, 11.3),
+        Rule(176.2, 74.3, 11.7, 11.3),
+        Rule(34.0, 90.5, 70.5, 5.5), Rule(128.5, 90.5, 59.4, 5.5),
+        # The funder's columns beside the drug table: a heading cell and a
+        # body cell each, which is the grid without thirty rectangles. Both
+        # meet the drug table's own rules exactly - 103.13 under the heading
+        # band and 134.98 under the fifth row.
+        Rule(133.6, 98.1, 15.7, 5.03), Rule(133.6, 103.13, 15.7, 31.85),
+        Rule(149.3, 98.1, 16.1, 5.03), Rule(149.3, 103.13, 16.1, 31.85),
+        Rule(165.4, 98.1, 9.9, 5.03), Rule(165.4, 103.13, 9.9, 31.85),
+        Rule(175.3, 98.1, 4.8, 5.03), Rule(175.3, 103.13, 4.8, 31.85),
+        Rule(180.1, 98.1, 7.8, 5.03), Rule(180.1, 103.13, 7.8, 31.85),
         Rule(112.0, 136.4, 15.2, 5.0),    # the gross, under CHARGE
+        # Somewhere to write the repeats that are left, which the caption has
+        # been asking for on its own.
+        Rule(133.6, 144.4, 54.3, 8.2),
         Rule(13.5, 183.2, 174.4, 0),      # under the counselling name and date
+        # The pharmacy's own foot of the sheet, off the counselling half.
+        Rule(13.5, 235.0, 174.4, 0),
     ),
 )
 
@@ -523,8 +583,11 @@ def render_full(values: dict, lines: list[dict], counselling: list[str], *,
     c.setFillColorRGB(0.1, 0.1, 0.1)
     for cap in form.captions:
         px, py = at(cap.x, cap.y)
-        c.setFont("Helvetica-Bold" if cap.bold else "Helvetica",
-                  cap.size * scale)
+        font = "Helvetica-Bold" if cap.bold else "Helvetica"
+        size = cap.size * scale
+        c.setFont(font, size)
+        if cap.width:
+            px += (cap.width * scale * mm - c.stringWidth(cap.text, font, size)) / 2
         c.drawString(px, py, cap.text)
 
     # The drug table as a real grid, which the overlay never draws because the
@@ -542,13 +605,20 @@ def render_full(values: dict, lines: list[dict], counselling: list[str], *,
         x1, y1 = at(left, y)
         x2, _ = at(right, y)
         c.line(x1, y1, x2, y1)
-    top_y = at(left, g.top - lift)[1]
+    # The heading band above it, so the column names sit in cells like the
+    # funder's do rather than floating over the first rule.
+    head_y = top_y = at(left, g.top - lift)[1]
+    if g.head:
+        head_y = at(left, g.top - lift - g.head)[1]
+        x1, _ = at(left, 0)
+        x2, _ = at(right, 0)
+        c.line(x1, head_y, x2, head_y)
     bot_y = at(left, g.top - lift + g.rows * g.row_height)[1]
     for b in cols:
         x1, _ = at(b.x - 1, 0)
-        c.line(x1, top_y, x1, bot_y)
+        c.line(x1, head_y, x1, bot_y)
     x1, _ = at(right, 0)
-    c.line(x1, top_y, x1, bot_y)
+    c.line(x1, head_y, x1, bot_y)
 
     # And the values, through the same placement the overlay uses.
     c.setFillColorRGB(0, 0, 0)
