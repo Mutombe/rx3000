@@ -1616,6 +1616,19 @@ async def upload_document(file: UploadFile = File(...),
     """
     from ..services import script_documents
 
+    claim = db.get(Claim, claim_id) if claim_id else None
+    if claim_id and claim is None:
+        raise HTTPException(404, "There is no claim with that number.")
+
+    # THE SCRIPT IS WORKED OUT HERE, from the claim, rather than asked of the
+    # screen. A photograph filed against the claim belongs to the script that
+    # claim was dispensed from, and the screen knowing that would mean every
+    # row of a two hundred row list carrying an answer used by one of them.
+    if claim is not None and not prescription_id:
+        prescription_id = script_documents.script_for_claim(db, claim) or 0
+    if claim is not None and not patient_id:
+        patient_id = claim.patient_id or 0
+
     raw = await file.read()
     try:
         document = script_documents.take(
@@ -1627,10 +1640,7 @@ async def upload_document(file: UploadFile = File(...),
         raise HTTPException(exc.status, exc.said) from None
 
     out = {"document": script_documents.describe(db, document)}
-    if claim_id:
-        claim = db.get(Claim, claim_id)
-        if claim is None:
-            raise HTTPException(404, "There is no claim with that number.")
+    if claim is not None:
         out["link"] = script_documents.link(db, document, claim, user=user)
         out["said"] = out["link"].get("said", "")
     return out

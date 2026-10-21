@@ -43,7 +43,6 @@ type Row = {
   documents: number;
   upload_state: string;
   upload_said: string;
-  prescription_id: number | null;
 };
 
 type Link = {
@@ -313,11 +312,10 @@ function ClaimPaper({ row, onClose, onChanged, say }: {
     form.append("file", file);
     form.append("kind", kind);
     form.append("note", note);
+    /* The claim is all this sends. Which script it was dispensed from and
+       which patient it is about are both facts about the claim, and the
+       server reads them off it rather than trusting a screen to agree. */
     form.append("claim_id", String(row.claim_id));
-    if (row.prescription_id) {
-      form.append("prescription_id", String(row.prescription_id));
-    }
-    if (row.patient_id) form.append("patient_id", String(row.patient_id));
     try {
       const r = await api.post<{ said?: string }>(
         "/api/claiming/documents", form);

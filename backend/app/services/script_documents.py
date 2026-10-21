@@ -456,12 +456,23 @@ def claims_to_link(db: Session, *, days: int = 30, q: str = "",
                .filter(SwitchDocument.claim_id.in_(ids or [0]))
                .order_by(SwitchDocument.id).all()}
 
+    # THREE QUERIES RATHER THAN SIX HUNDRED. Two hundred claims asked one at a
+    # time for their patient, their scheme and their sale is six hundred round
+    # trips, which is nothing against SQLite on the same machine and is the
+    # whole page against a hosted Postgres.
+    people = {p.id: p for p in db.query(Patient).filter(
+        Patient.id.in_({c.patient_id for c in found if c.patient_id} or {0}))}
+    schemes = {s.id: s for s in db.query(MedicalAid).filter(
+        MedicalAid.id.in_({c.medical_aid_id for c in found
+                           if c.medical_aid_id} or {0}))}
+    sales = {s.id: s for s in db.query(Sale).filter(
+        Sale.id.in_({c.sale_id for c in found if c.sale_id} or {0}))}
+
     out = []
     for claim in found:
-        patient = db.get(Patient, claim.patient_id) if claim.patient_id else None
-        scheme = (db.get(MedicalAid, claim.medical_aid_id)
-                  if claim.medical_aid_id else None)
-        sale = db.get(Sale, claim.sale_id) if claim.sale_id else None
+        patient = people.get(claim.patient_id)
+        scheme = schemes.get(claim.medical_aid_id)
+        sale = sales.get(claim.sale_id)
         sent = waiting.get(claim.id)
         out.append({
             "claim_id": claim.id,
@@ -479,7 +490,6 @@ def claims_to_link(db: Session, *, days: int = 30, q: str = "",
             # What the switch has, where it was ever asked for anything.
             "upload_state": (sent.state if sent else ""),
             "upload_said": (sent.last_error or "") if sent else "",
-            "prescription_id": _script_of(db, sale),
         })
 
     if only == "none":
@@ -489,11 +499,21 @@ def claims_to_link(db: Session, *, days: int = 30, q: str = "",
     return out
 
 
-def _script_of(db: Session, sale: Sale | None) -> int | None:
-    """The script behind a sale, so the screen can offer what was photographed.
+def script_for_claim(db: Session, claim: Claim) -> int | None:
+    """The script a claim was dispensed from, where there is one.
 
-    A counter sale has none, which is not a fault: it is a sale with no script
-    and the screen says so rather than drawing an empty link.
+    Worked out HERE rather than sent up to the screen and back: the list page
+    would have had to walk every claim's sale lines to put it on two hundred
+    rows, to use it on the one row somebody then uploads against.
+    """
+    return _script_of(db, db.get(Sale, claim.sale_id) if claim.sale_id else None)
+
+
+def _script_of(db: Session, sale: Sale | None) -> int | None:
+    """The script behind a sale, so a document files against the paper's script.
+
+    A counter sale has none, which is not a fault: it is a sale with no script,
+    and the document is then filed against the patient alone.
     """
     if sale is None:
         return None
