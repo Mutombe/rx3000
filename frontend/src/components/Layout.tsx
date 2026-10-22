@@ -71,6 +71,7 @@ import DemoBar from "./DemoBar";
 import ScannerChip from "./ScannerChip";
 import ThemeToggle from "./ThemeToggle";
 import Tooltips from "./Tooltips";
+import TopSearch from "./TopSearch";
 import TillLock from "./TillLock";
 import UpdateChip from "./UpdateChip";
 import Palette from "./Palette";
@@ -457,6 +458,21 @@ export default function Layout({ children }: { children: ReactNode }) {
       }),
     })).filter((group) => group.links.length > 0);
   }, [session]);
+  /** The screens the search may offer: exactly the ones the rail draws.
+   *
+   *  Flattened out of `visibleNav` rather than out of `NAV`, so a screen this
+   *  person may not open cannot be offered by the search either — one filter,
+   *  one answer. `page` where a screen calls itself something longer than the
+   *  rail has room for, because that longer name is what somebody searches
+   *  for: the rail says Ledger and the page says General ledger. */
+  const searchableScreens = React.useMemo(
+    () => visibleNav.flatMap((group) => group.links.map((l) => ({
+      to: l.to,
+      label: l.page || l.label,
+      section: group.section,
+    }))),
+    [visibleNav],
+  );
   const [, setReady] = useState(0);
   const navigate = useNavigate();
   const [palette, setPalette] = useState(false);
@@ -808,6 +824,20 @@ export default function Layout({ children }: { children: ReactNode }) {
           >
             {collapsed ? <List size={20} weight="bold" /> : <X size={20} weight="bold" />}
           </button>
+          {/* THE SEARCH, IN THE SPACE THE BAR WAS ALREADY WASTING.
+              The bar is `justify-content: flex-end`, so everything on it sat
+              to the right and the whole left half was empty on every screen
+              in the product. One box there finds any record this person is
+              allowed to see, and the screens as well — the navigation is
+              already in this browser and already filtered to them, so "where
+              is stock take" answers without a request.
+
+              `visibleNav` is passed rather than imported: it is the list the
+              rail itself draws, after the capability, group-wide and platform
+              filters, so the search cannot offer a screen the rail would not.
+              Importing NAV here instead would be a second filter to keep in
+              step with the first. */}
+          <TopSearch screens={searchableScreens} />
           {/* Beside the profile, not inside it. Appearance is changed far more
               often than a profile is opened. A till by a window is squinted at
               twice a day, and burying it under a caret makes people live with

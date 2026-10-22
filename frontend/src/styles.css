@@ -6823,10 +6823,156 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
    open anyway. It is the first thing in the bar and the bar is `flex-end`, so
    `margin-right: auto` pushes everything else over and leaves it at the start
    — on the bar's own centre line, which is the whole complaint it answers. */
+/* ========================================================================
+   THE ONE SEARCH BOX, top of every screen.
+
+   It takes the left half of the bar, which the bar was already wasting:
+   `.topbar` is `justify-content: flex-end`, so every chip sat to the right
+   and nothing at all was drawn in the space between the menu button and
+   RX-Assistant. `flex: 1` with `min-width: 0` makes it take the room — the
+   `min-width` is not optional, because a flex item will not shrink below the
+   intrinsic width of its own placeholder, and this placeholder is long.
+
+   Capped, because a search field running the full width of a 2,000px monitor
+   is its own kind of wrong — the same cap and the same reason as
+   `.filter-search` further down this sheet.
+   ======================================================================== */
+.gs { position: relative; flex: 1 1 20rem; min-width: 0; max-width: 34rem; }
+.gs-field {
+  display: flex; align-items: center; gap: var(--s2);
+  height: 34px; padding: 0 var(--s2);
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--surface-sunk); color: var(--ink-soft);
+}
+.gs-field:hover { border-color: var(--line-strong); }
+.gs-field:focus-within {
+  background: var(--surface); border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.gs-box {
+  flex: 1 1 auto; min-width: 0;
+  border: 0; background: none; outline: none; padding: 0;
+  font: inherit; font-size: var(--t-sm); color: var(--ink);
+  height: 100%;
+}
+.gs-box::placeholder { color: var(--ink-faint); }
+/* The key, shown rather than documented somewhere else. Looking at the box is
+   how anybody learns the shortcut for it. Hidden once something is typed: it
+   is a hint, and a hint that stays is furniture. */
+.gs-key {
+  flex: none; font-size: 10px; letter-spacing: .04em;
+  color: var(--ink-faint); border: 1px solid var(--line);
+  border-radius: 3px; padding: 1px 4px; background: var(--surface);
+}
+.gs-field:focus-within .gs-key { display: none; }
+
+.gs-panel {
+  position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 60;
+  max-height: min(70vh, 32rem); overflow-y: auto; overscroll-behavior: contain;
+  background: var(--surface); border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg); box-shadow: 0 12px 32px rgba(20, 20, 26, 0.18);
+  padding: var(--s1);
+}
+/* A GROUP'S NAME ONCE, ABOVE ITS ROWS. On every row it would be noise; the
+   rows are already coloured by family, so the heading only has to say which
+   category inside that family this is. */
+.gs-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--s2);
+  padding: var(--s2) var(--s2) var(--s1);
+  font-size: var(--t-xs); font-weight: 700;
+  text-transform: uppercase; letter-spacing: .06em;
+}
+.gs-more { font-weight: 400; text-transform: none; letter-spacing: normal;
+           color: var(--ink-faint); }
+.gs-row {
+  display: grid; grid-template-columns: 1fr auto; align-items: baseline;
+  gap: 0 var(--s2);
+  padding: var(--s2); border-radius: var(--r-sm);
+  border-left: 3px solid transparent;
+  cursor: pointer;
+}
+.gs-row.is-at { background: var(--hover); }
+.gs-title { font-size: var(--t-sm); color: var(--ink); font-weight: 600;
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gs-sub { grid-column: 1; font-size: var(--t-xs); color: var(--ink-soft);
+          overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gs-note {
+  grid-row: 1 / span 2; grid-column: 2; align-self: center;
+  font-size: var(--t-xs); color: var(--ink-soft);
+  background: var(--tint-weak); border-radius: 999px;
+  padding: 1px var(--s2); white-space: nowrap;
+}
+.gs-none { padding: var(--s3) var(--s2); font-size: var(--t-sm);
+           color: var(--ink-soft); margin: 0; }
+/* What the box read the query as, above the first heading. Quiet: it is an
+   explanation of the order, not a result. */
+.gs-shape {
+  margin: 0; padding: var(--s2) var(--s2) 0;
+  font-size: var(--t-xs); color: var(--ink-faint); font-style: italic;
+}
+/* IT IS WORKING. A ring rather than a bar, in the corner the key hint
+   vacates, so nothing moves when it appears. */
+.gs-busy {
+  flex: none; width: 13px; height: 13px; border-radius: 50%;
+  border: 2px solid var(--line-strong); border-top-color: var(--accent);
+  animation: gs-spin .7s linear infinite;
+}
+@keyframes gs-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  /* No spin for somebody who has asked for no motion; the ring still says
+     something is happening by being there at all. */
+  .gs-busy { animation: none; border-top-color: var(--line-strong);
+             border-right-color: var(--accent); }
+}
+.gs-foot {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--s2);
+  padding: var(--s2); margin-top: var(--s1);
+  border-top: 1px solid var(--line-soft);
+  font-size: var(--t-xs); color: var(--ink-faint);
+}
+
+/* FIVE FAMILIES, NOT TEN HUES.
+ *
+ * Ten categories do not want ten colours: this sheet has about six
+ * distinguishable semantic colours and a rule about them — if everything is
+ * loud, nothing is. So the colour says what KIND of thing a row is and the
+ * heading says which category, and each family's colour already means that
+ * elsewhere in this product rather than being assigned here. */
+.gs-fam-people   { color: var(--brand); }
+.gs-fam-medicine { color: var(--sched); }
+.gs-fam-work     { color: var(--warn); }
+.gs-fam-money    { color: var(--ok); }
+.gs-fam-place    { color: var(--ink-soft); }
+.gs-row.gs-fam-people   { border-left-color: var(--brand-line); }
+.gs-row.gs-fam-medicine { border-left-color: var(--sched); }
+.gs-row.gs-fam-work     { border-left-color: var(--warn-line); }
+.gs-row.gs-fam-money    { border-left-color: var(--ok-line); }
+.gs-row.gs-fam-place    { border-left-color: var(--line); }
+/* The row's own text stays the reading colour; only the rule down its left
+   edge and the heading above it carry the family's hue. A list of forty rows
+   in five colours of text is unreadable, and the edge is enough to group them
+   at a glance. */
+.gs-row .gs-title { color: var(--ink); }
+
+@media (max-width: 900px) {
+  /* On a phone the bar has room for the menu button, the profile and little
+     else, so the box becomes the icon-width field it can afford rather than
+     pushing the chips off the end. The panel still opens full width. */
+  .gs { flex: 0 1 11rem; min-width: 7rem; }
+  .gs-key { display: none; }
+  .gs-panel { left: 0; right: auto; width: min(92vw, 26rem); }
+}
+
 .topbar-menu {
   display: none;
   width: 38px; height: 38px; flex: none;
-  margin-right: auto;
+  /* `margin-right: auto` was here, to push the chips to the right on a bar
+     that had nothing in its left half. The search box now fills that half and
+     grows, so an auto margin as well would add a second claim on the same
+     space: the gap would open between this button and the search rather than
+     the search taking it. */
   align-items: center; justify-content: center;
   border: 1px solid var(--line); border-radius: var(--r-sm);
   background: var(--surface); color: var(--ink);

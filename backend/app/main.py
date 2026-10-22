@@ -52,6 +52,7 @@ from .routers import (
     stocktake_router,
     scan_router,
     scanner_router,
+    search_router,
     shifts_router, stock_router, system_router, to_follows_router,
     samples_router,
     instruments_router,
@@ -272,6 +273,7 @@ for router_module in (
     order_formats_router, rfq_router,
     freetype_router,
     edit_router,
+    search_router,
 ):
     app.include_router(router_module.router)
 app.include_router(samples_router.router)
