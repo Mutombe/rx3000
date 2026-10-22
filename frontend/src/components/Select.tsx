@@ -87,7 +87,11 @@ export default function Select({
   const [open, setOpen] = useState(Boolean(openOnMount));
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  const [making, setMaking] = useState(false);
+  /** Which press is the current one, and what this field last put there
+   *  itself. Both are refs: they are read after an await, where the closure's
+   *  copy is the one from before it. */
+  const made = useRef(0);
+  const ours = useRef("");
   /** What is being added right now, shown on the trigger while it is being
    *  written. See `make` — this is the whole of the optimistic half. */
   const [pending, setPending] = useState("");
@@ -143,8 +147,12 @@ export default function Select({
    *  choice wins: they were looking at the screen and this was not.
    */
   async function make(text: string) {
-    if (making) return;
-    setMaking(true);
+    // THE LATEST PRESS IS THE ONE THAT COUNTS. This was a flat "already
+    // making, do nothing" guard, which meant that adding a second thing into
+    // the same field while the first was still being written was a press that
+    // did nothing at all and said nothing either. Rare, and a dead press is
+    // never acceptable: the person pressed it, so it answers.
+    const mine = ++made.current;
     setPending(text);
     setOpen(false);
     setQuery("");
@@ -152,13 +160,20 @@ export default function Select({
     triggerRef.current?.focus();
     const was = value;
     try {
-      const made = await onCreate?.(text);
-      if (typeof made === "string" && made && valueRef.current === was) {
-        onChange(made);
+      const fresh = await onCreate?.(text);
+      if (typeof fresh !== "string" || !fresh || mine !== made.current) return;
+      // Their choice wins if they made one meanwhile - they were looking at
+      // the screen and this was not. What this field put there itself is not
+      // their choice, so a first row landing after a second was asked for
+      // does not block the second.
+      if (valueRef.current === was || valueRef.current === ours.current) {
+        ours.current = fresh;
+        onChange(fresh);
       }
     } finally {
-      setMaking(false);
-      setPending("");
+      // Only the latest press clears the mark; an earlier one landing must
+      // not take the newer one's label off the field.
+      if (mine === made.current) setPending("");
     }
   }
 
