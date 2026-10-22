@@ -5,8 +5,15 @@
  *  they allow, and who owes the difference — had to be reassembled from three
  *  columns and a memory of the scheme's rules.
  */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { Paperclip } from "@phosphor-icons/react";
 import { api, errorText, fmtDateTime, money } from "../api";
+/* THE PAPER THE CLAIM WAS BUILT FROM. This page is where somebody lands when
+   a funder writes about a claim by number, and it was the one place with
+   nothing to say about the prescription behind it — the question the letter
+   is usually asking. See components/ClaimPaper. */
+import ClaimPaper, { PaperDocument, UPLOAD_WORDS }
+  from "../components/ClaimPaper";
 import { EntityLink } from "../components/Filters";
 import RecordPage, { Panel } from "../components/RecordPage";
 
@@ -67,17 +74,34 @@ export default function ClaimDetail() {
    *  rather than inside it: the claim is what the page is, and a trail that
    *  fails to load should cost the reader the trail, not the claim. */
   const [trail, setTrail] = useState<Trail | null>(null);
+  /** Every document ever filed against this claim, the ones taken off again
+   *  included: "it was attached and then removed on Tuesday" is the answer
+   *  somebody is looking for, and leaving it out says there was never one. */
+  const [paper, setPaper] = useState<PaperDocument[] | null>(null);
+  const [attaching, setAttaching] = useState(false);
+
+  const loadPaper = useCallback(() => {
+    api.get<{ documents: PaperDocument[] }>(
+      `/api/claiming/claims/${id}/documents`)
+      .then((r) => setPaper(r.documents))
+      .catch(() => setPaper([]));
+  }, [id]);
 
   useEffect(() => {
     setD(null);
     setTrail(null);
+    setPaper(null);
+    loadPaper();
     api.get<Data>(`/api/claims/${id}`)
       .then(setD)
       .catch((e) => setError(errorText(e, "That claim could not be opened.")));
     api.get<Trail>(`/api/claiming/claims/${id}/trail`)
       .then(setTrail)
       .catch(() => { /* the claim is the page; the trail sits beside it */ });
-  }, [id]);
+  }, [id, loadPaper]);
+
+  const here = (paper || []).filter((x) => !x.link?.removed_at);
+  const gone = (paper || []).filter((x) => x.link?.removed_at);
 
   return (
     <RecordPage
@@ -237,6 +261,94 @@ export default function ClaimDetail() {
           )}
         </table>
       </Panel>
+
+      {/* THE PAPER BEHIND IT, between the medicines and the trail.
+          A funder holding a claim back writes to ask for the doctor's own
+          writing, and it is this page the claim number is looked up on. The
+          answer used to be on a screen somebody had to know existed; here it
+          is on the claim, with the way to put it right beside it. */}
+      <Panel title="The paper behind this claim"
+             count={paper ? here.length : undefined}
+             aside={
+               <button className="btn small"
+                       onClick={() => setAttaching(true)}>
+                 <Paperclip size={13} weight="bold" /> Attach a prescription
+               </button>
+             }>
+        {paper === null && <p className="muted">Reading…</p>}
+        {paper !== null && here.length === 0 && (
+          <div className="empty">
+            <p>
+              Nothing is filed against this claim. A funder querying it would
+              be told the prescription is in a box in the storeroom.
+            </p>
+          </div>
+        )}
+        {here.length > 0 && (
+          <table className="dt">
+            <thead>
+              <tr>
+                <Th>Document</Th><Th>What it is</Th>
+                <Th>Filed</Th><Th>Where it got to</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {here.map((x) => (
+                <tr key={x.id}>
+                  <td>
+                    <a href={`/api/claiming/documents/${x.id}/file`}
+                       target="_blank" rel="noreferrer">{x.file_name}</a>
+                    {x.note && <div className="muted small">{x.note}</div>}
+                  </td>
+                  <td>{x.kind_said || "What it is was not recorded"}</td>
+                  <td>
+                    {fmtDateTime(x.link?.at || x.at)}
+                    <div className="muted small">
+                      {x.link?.by || x.by || "Who filed it was not recorded"}
+                    </div>
+                  </td>
+                  <td>
+                    {x.link?.upload_state === "uploaded" ? (
+                      <span className="ok">The funder has it</span>
+                    ) : x.link?.upload_state ? (
+                      <span className="warn">
+                        {UPLOAD_WORDS[x.link.upload_state]
+                          || x.link.upload_state}
+                      </span>
+                    ) : (
+                      <span>Filed here only</span>
+                    )}
+                    <div className="muted small">
+                      {x.link?.upload_said
+                        || "This claim went to no switch that takes documents"}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {gone.length > 0 && (
+          <p className="muted small">
+            {gone.length === 1
+              ? "One document was attached to this claim and taken off again"
+              : `${gone.length} documents were attached to this claim and taken off again`}
+            {": "}
+            {gone.map((x) => `${x.file_name} on ${fmtDateTime(
+              x.link?.removed_at || "")}${x.link?.removed_by
+                ? ` by ${x.link.removed_by}` : ""}`).join("; ")}.
+          </p>
+        )}
+      </Panel>
+
+      {attaching && d && (
+        <ClaimPaper
+          claim={{ claimId: d.id, claimNumber: d.claim_number,
+                   patient: d.patient.name, scheme: d.scheme.name,
+                   at: d.submitted_at || "" }}
+          onClose={() => setAttaching(false)}
+          onChanged={loadPaper} />
+      )}
 
       {/* WHAT HAPPENED TO IT, IN ORDER.
           The dates on the claim itself hold the LAST of each kind, which is

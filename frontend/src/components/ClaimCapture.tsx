@@ -94,6 +94,10 @@ export type Capture = {
   lines: CaptureLine[];
   nothing_from_the_funder: string;
   may_reverse: boolean;
+  /** How much paper already stands against this claim. On the result so the
+   *  console's Attach script button can say "done" rather than say nothing
+   *  to a dispenser who still has the page in their hand. */
+  documents: number;
 };
 
 /** What the claim's state means for the money, as a word and a colour.

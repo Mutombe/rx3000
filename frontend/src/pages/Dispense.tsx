@@ -49,6 +49,11 @@ import type { Fingerprint as Print } from "../deviceAgent";
 import { CANCELLED, useStepUp } from "../components/StepUp";
 import { useAsk, useConfirm } from "../components/Confirm";
 import ClaimCapture, { Capture } from "../components/ClaimCapture";
+/* THE PAPER, WHILE IT IS STILL IN THE DISPENSER'S HAND. NH263 reverse an
+   undocumented claim an hour after it is captured, and the funder's own
+   message on the result often says so in as many words. Walking to another
+   screen to attach the script is how the hour is lost. */
+import ClaimPaper from "../components/ClaimPaper";
 import { useScanFeed } from "../components/ScannerHub";
 import LotPicker, { LotChoice, ROTATION } from "../components/LotPicker";
 import SchemeCodeField, { NoCodeMark, unclaimable, useSchemeCodes }
@@ -97,7 +102,7 @@ import { TableSkeleton } from "../components/Skeleton";
 import AdjustStock from "../components/AdjustStock";
 import AlterScript from "../components/AlterScript";
 import CopyNumber from "../components/CopyNumber";
-import { ArrowUUpLeft, Camera, CaretDown, EyeSlash, Receipt, PencilSimpleLine, Textbox, UserCircle, XCircle } from "@phosphor-icons/react";
+import { ArrowUUpLeft, Camera, CaretDown, EyeSlash, Paperclip, Receipt, PencilSimpleLine, Textbox, UserCircle, XCircle } from "@phosphor-icons/react";
 import { patientOwesOn } from "../howPaid";
 import { BEFORE_THE_CLAIM, DRAFT_SCRIPT, PATIENT_BEFORE_CLAIM } from "../terms";
 import { routeForSchedule, scheduleCode, useScheduleCodes } from "../schedules";
@@ -550,6 +555,21 @@ export default function Dispense() {
    *  Null until a dispensing raises a claim, and cleared by New script,
    *  by Escape, and by anybody starting the next patient. */
   const [capture, setCapture] = useState<Capture | null>(null);
+  /** Whether the paper dialog is up over the capture result. Its own state
+   *  rather than part of the capture, because closing it must leave the
+   *  result standing — the dispenser is still reading what the funder said. */
+  const [capturePaper, setCapturePaper] = useState(false);
+  /** How much paper is on the captured claim, so the button says whether it
+   *  has been done. Seeded from the capture result and moved by the dialog,
+   *  which is the only thing on this screen that can change it. */
+  const [capturePaperCount, setCapturePaperCount] = useState(0);
+
+  /* Seeded from the result and then owned by this screen, because the dialog
+     is the only thing here that can move it and the result is not refetched
+     while the dispenser is reading it. */
+  useEffect(() => {
+    setCapturePaperCount(capture?.documents ?? 0);
+  }, [capture?.claim_id, capture?.documents]);
   // Taking the money at the counter is what happens to most scripts, so it is
   // what the dialog opens on. Sending it to the front till is the exception and
   // is one click away.
@@ -2368,7 +2388,8 @@ export default function Dispense() {
         { reason: answer.value });
       toast.ok(`${said.sale_number} reversed. ${said.said}`);
       const rxId = said.prescription_id;
-      setCapture(null); setDoneSale(null); setDoneRxId(null);
+      setCapture(null); setCapturePaper(false);
+      setDoneSale(null); setDoneRxId(null);
       setWorklistNonce((n) => n + 1);
       if (rxId && capture.patient_id) {
         // Straight back to where the dispenser was before they pressed
@@ -2511,7 +2532,9 @@ export default function Dispense() {
         // is on the screen: a dispenser who has read it presses Escape to get
         // the console back for the next patient, which is what they were told
         // the key does.
-        if (capture) { setCapture(null); setDoneSale(null); return; }
+        if (capture) {
+          setCapture(null); setCapturePaper(false); setDoneSale(null); return;
+        }
         if (cancelTarget) return setCancelTarget(null);
         if (holding) return setHolding(false);
         if (laneOpen !== null) return setLaneOpen(null);
@@ -4326,6 +4349,31 @@ export default function Dispense() {
         <LabelSheet rxId={reprintRx} onClose={closeReprint} />
       )}
 
+      {/* The script filed against the claim that has just been captured. Over
+          the result rather than instead of it: the dispenser is still reading
+          what the funder said, and closing this puts them back on it. */}
+      {capturePaper && capture && (
+        <ClaimPaper
+          claim={{ claimId: capture.claim_id,
+                   claimNumber: capture.claim_number,
+                   patient: capture.patient,
+                   memberNumber: capture.member_number,
+                   scheme: capture.funder,
+                   at: capture.captured_at || "" }}
+          onClose={() => setCapturePaper(false)}
+          onChanged={() => {
+            api.get<{ documents: { link?: { removed_at: string | null } }[] }>(
+              `/api/claiming/claims/${capture.claim_id}/documents`)
+              .then((r) => setCapturePaperCount(
+                r.documents.filter((x) => !x.link?.removed_at).length))
+              /* The button's wording is a courtesy; the dialog behind it has
+                 already said what happened. A failed recount leaves the
+                 wording as it was rather than putting an error over a
+                 capture the dispenser is still reading. */
+              .catch(() => undefined);
+          }} />
+      )}
+
       {/* Entered here, used here. The new driver is selected the moment it
           saves, because somebody who has just typed a name into this dialog
           has already chosen them. */}
@@ -5314,7 +5362,9 @@ export default function Dispense() {
               {capture && items.length === 0 ? (
                 <ClaimCapture
                   capture={capture}
-                  onClear={() => { setCapture(null); setDoneSale(null); }} />
+                  onClear={() => {
+                    setCapture(null); setCapturePaper(false); setDoneSale(null);
+                  }} />
               ) : (
               <div className="disp-grid">
               {/* Column headings, always. A grid without them is a list of rows
@@ -5822,6 +5872,24 @@ ${d.action}`}
                         Take payment <ArrowRight size={12} weight="bold" />
                       </Link>
                     )}
+                    {/* THE SCRIPT, ATTACHED WHERE IT IS STILL IN HAND.
+                        Before the reversal and the two printers, because it
+                        is the one of the four with a clock on it: the switch
+                        gives an hour and then takes the claim back. The
+                        button says how much paper is already on it, so a
+                        dispenser can tell "not done yet" from "done". */}
+                    <button type="button" className="btn secondary"
+                            title={capturePaperCount
+                              ? "What is already filed against this claim"
+                              : "Photograph or upload the prescription this "
+                                + "claim was built from"}
+                            onClick={() => setCapturePaper(true)}>
+                      <Paperclip size={14} weight="bold" />{" "}
+                      {capturePaperCount
+                        ? (capturePaperCount === 1 ? "Script attached"
+                            : `${capturePaperCount} attached`)
+                        : "Attach script"}
+                    </button>
                     {capture.may_reverse && (
                       <BusyButton className="btn secondary is-danger"
                                   busyLabel="Reversing…"

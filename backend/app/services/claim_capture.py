@@ -50,7 +50,8 @@ from datetime import datetime
 from sqlalchemy.orm import Session
 
 from ..models import Claim, Dispensing, Patient, Sale
-from . import claim_switch, claim_trail, claims_engine, gateway
+from . import (claim_switch, claim_trail, claims_engine, gateway,
+               script_documents)
 
 log = logging.getLogger("rx5000.claim_capture")
 
@@ -145,6 +146,12 @@ def result(db: Session, claim: Claim) -> dict:
         # fact about the claim and the browser only has the shape of it.
         "nothing_from_the_funder": "" if theirs else _why_nothing(claim),
         "may_reverse": claims_engine.may_reverse(claim) and not claim.reversed_at,
+        # HOW MUCH PAPER IS ALREADY ON IT. Carried on the result because the
+        # console's Attach script button has to say "done" or "not done yet",
+        # and a dispenser with the script still in hand reading a button that
+        # says nothing will attach it twice or not at all. One extra query on
+        # a path that has just made six.
+        "documents": script_documents.counts_for(db, [claim.id]).get(claim.id, 0),
         "trail": _trail(db, claim),
     }
 

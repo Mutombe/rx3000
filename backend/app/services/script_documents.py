@@ -400,6 +400,28 @@ def for_claim(db: Session, claim_id: int) -> list[dict]:
     return out
 
 
+def counts_for(db: Session, claim_ids: list[int]) -> dict[int, int]:
+    """How many documents stand against each of these claims, in one query.
+
+    Public because four lists now carry this column — the claims screen, the
+    captured-claims history, the claim itself and the console that has just
+    captured one — and a count worked out four ways is four chances for a
+    screen to say a claim has paper behind it when it has not.
+
+    REMOVED LINKS DO NOT COUNT. A document taken off a claim is still in the
+    linking history, which is where "it was here on Monday" is answered; what
+    this reports is what a funder asking today would actually be sent.
+    """
+    if not claim_ids:
+        return {}
+    rows = (db.query(ClaimDocumentLink.claim_id,
+                     func.count(ClaimDocumentLink.id))
+            .filter(ClaimDocumentLink.claim_id.in_(claim_ids),
+                    ClaimDocumentLink.removed_at.is_(None))
+            .group_by(ClaimDocumentLink.claim_id).all())
+    return {claim_id: int(total or 0) for claim_id, total in rows}
+
+
 def history(db: Session, *, days: int = 30, limit: int = 200) -> list[dict]:
     """Every filing and unfiling, newest first.
 
@@ -456,17 +478,25 @@ def shelf(db: Session, *, patient_id: int | None = None,
 
 
 def claims_to_link(db: Session, *, days: int = 30, q: str = "",
-                   only: str = "", limit: int = 200) -> list[dict]:
+                   only: str = "", scheme_id: int = 0,
+                   limit: int = 200) -> list[dict]:
     """The claim list this screen is built around.
 
     Their own screen searches by reference number, member number and funder,
     which is what a pharmacy has in front of it: a page from a funder asking
     about a claim by number, or a member on the telephone.
+
+    THE FUNDER IS ITS OWN FILTER and not part of the text search. A funder
+    writes about a batch of its own claims, and a free-text match on the
+    scheme's name would also catch a patient called Cimas — of whom this
+    production database has two.
     """
     since = datetime.utcnow() - timedelta(days=max(1, min(days, 400)))
     rows = (db.query(Claim)
             .filter(func.coalesce(Claim.submitted_at, Claim.created_at) >= since)
             .order_by(Claim.id.desc()))
+    if scheme_id:
+        rows = rows.filter(Claim.medical_aid_id == scheme_id)
 
     term = (q or "").strip()
     if term:
@@ -482,11 +512,7 @@ def claims_to_link(db: Session, *, days: int = 30, q: str = "",
     found = rows.limit(max(1, min(limit, 500))).all()
     ids = [c.id for c in found]
 
-    counts = dict(db.query(ClaimDocumentLink.claim_id,
-                           func.count(ClaimDocumentLink.id))
-                  .filter(ClaimDocumentLink.claim_id.in_(ids or [0]),
-                          ClaimDocumentLink.removed_at.is_(None))
-                  .group_by(ClaimDocumentLink.claim_id).all())
+    counts = counts_for(db, ids)
     waiting = {r.claim_id: r for r in
                db.query(SwitchDocument)
                .filter(SwitchDocument.claim_id.in_(ids or [0]))

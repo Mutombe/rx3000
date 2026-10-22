@@ -712,8 +712,17 @@ def claim_captures(days: int = 30, q: str = "", only: str = "",
                             Patient.last_name.ilike(like))))
     rows = rows.order_by(Claim.created_at.desc()).limit(min(limit, 500)).all()
 
+    # HOW MUCH PAPER IS BEHIND EACH, because this list is where a pharmacy
+    # reads a capture back weeks later — which is exactly when a funder has
+    # written to ask for the prescription. Without the column the answer was
+    # on a different screen and the question was asked on this one.
+    from ..services import script_documents
+
+    paper = script_documents.counts_for(db, [c.id for c in rows])
+
     return {"rows": [{
         "claim_id": c.id,
+        "documents": paper.get(c.id, 0),
         "claim_number": c.claim_number or "",
         "at": c.submitted_at or c.created_at,
         "patient": (f"{c.patient.first_name} {c.patient.last_name}".strip()

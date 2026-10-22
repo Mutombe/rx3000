@@ -17741,7 +17741,10 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 .fin-verify.is-unchecked .fin-verify-said { color: var(--warn); }
 
 /* ==========================================================================
-   THE PAPER BEHIND A CLAIM                       pages/ClaimPrescriptions.tsx
+   THE PAPER BEHIND A CLAIM                     components/ClaimPaper.tsx
+   The .cp- rules are the dialog's, which now opens from the claims screen,
+   the captured-claims history, the claim itself and the dispensing console.
+   The list around it is still pages/ClaimPrescriptions.tsx.
 
    A list of claims with what is filed against each, and a two column panel
    over it: adding paper on the left, what is already there on the right.

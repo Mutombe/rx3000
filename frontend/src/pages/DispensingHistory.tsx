@@ -12,12 +12,17 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { useScheduleCodes } from "../schedules";
-import { ArrowClockwise, ArrowUUpLeft, CircleNotch, PencilSimpleLine, Pill,
-  Printer, Warning, X } from "@phosphor-icons/react";
+import { ArrowClockwise, ArrowUUpLeft, CircleNotch, Paperclip,
+  PencilSimpleLine, Pill, Printer, Warning, X } from "@phosphor-icons/react";
 import { prefetchRoute, api, errorText, fmtDate, fmtDateTime, money,
   sentence } from "../api";
 import { EntityLink } from "../components/Filters";
 import AlterScript from "../components/AlterScript";
+/* THE PAPER BEHIND A CAPTURED CLAIM, opened from the row it is about. This
+   list is where a capture is read back weeks later, which is when a funder
+   has written asking to see the doctor's own writing — so the answer is
+   given here rather than on a screen somebody has to go and find. */
+import ClaimPaper, { paperWords } from "../components/ClaimPaper";
 import CopyNumber from "../components/CopyNumber";
 import RowLink from "../components/RowLink";
 import LabelSheet from "../components/LabelSheet";
@@ -95,6 +100,9 @@ type Capture = {
   patient_pays: number;
   status: string;
   said: string;
+  /** How many documents stand against it today. Removed links do not count:
+   *  what this says is what the funder would actually be sent. */
+  documents: number;
   has_capture: boolean;
   reversed_at: string | null;
   reversal_reason: string;
@@ -191,6 +199,9 @@ export default function DispensingHistory() {
   const [tab, setTab] = usePageTabs<Tab>(TABS, "out");
   const [attempts, setAttempts] = useState<Attempt[] | null>(null);
   const [captures, setCaptures] = useState<Capture[] | null>(null);
+  /* The claim whose paper is being looked at. One at a time, because the
+     dialog is about one claim and the row behind it is what was clicked. */
+  const [paperOn, setPaperOn] = useState<Capture | null>(null);
   /** Only what was taken back, which is what somebody is usually
    *  looking for when they come here: a reversal is rare and is the
    *  thing a funder or an owner asks about by name. */
@@ -377,9 +388,10 @@ export default function DispensingHistory() {
           {failed && <div className="alert error">{failed}</div>}
 
           {captures === null && (
-            <TableSkeleton cols={5} rowHeight={60}
-              headers={["When", "Claim", "Patient", "What the funder said", "Money"]}
-              widths={["13ch", "14ch", "16ch", "34ch", "16ch"]}
+            <TableSkeleton cols={7} rowHeight={60}
+              headers={["When", "Claim", "Patient", "What the funder said",
+                        "Money", "Paper", ""]}
+              widths={["13ch", "14ch", "16ch", "28ch", "14ch", "15ch", "11ch"]}
               secondLine={[1, 3]} />
           )}
 
@@ -401,6 +413,7 @@ export default function DispensingHistory() {
                   <tr>
                     <Th>When</Th><Th>Claim</Th><Th>Patient</Th>
                     <Th>What the funder said</Th><Th>Money</Th>
+                    <Th>Paper</Th><Th> </Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -454,6 +467,30 @@ export default function DispensingHistory() {
                           {c.patient_pays > 0.005
                             && `, ${money(c.patient_pays, c.currency || undefined)} to the patient`}
                         </div>
+                      </td>
+                      {/* WHAT IS FILED AGAINST IT, which is the question a
+                          funder asks about a claim it is holding back. Said
+                          in words on every row rather than drawn only where
+                          there is something: "nothing attached" is the
+                          answer somebody came here for. */}
+                      <td>
+                        {c.documents ? (
+                          <span className="cp-have">
+                            <Paperclip size={13} weight="bold" />
+                            {" "}{paperWords(c.documents)}
+                          </span>
+                        ) : (
+                          <span className="neg">
+                            <Warning size={13} weight="bold" />
+                            {" "}{paperWords(0)}
+                          </span>
+                        )}
+                      </td>
+                      <td className="right">
+                        <button className="btn small"
+                                onClick={() => setPaperOn(c)}>
+                          View and link
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -825,6 +862,20 @@ export default function DispensingHistory() {
 
       {reprint !== null && (
         <LabelSheet rxId={reprint} onClose={() => setReprint(null)} />
+      )}
+      {/* The list is reloaded on every change rather than on close, because
+          the count on the row behind it is the whole point of the column and
+          a dialog left open for a minute should not be sitting over a stale
+          one. */}
+      {paperOn && (
+        <ClaimPaper
+          claim={{ claimId: paperOn.claim_id,
+                   claimNumber: paperOn.claim_number,
+                   patient: paperOn.patient,
+                   scheme: paperOn.scheme,
+                   at: paperOn.at }}
+          onClose={() => setPaperOn(null)}
+          onChanged={loadCaptures} />
       )}
       {/* Reloaded after a correction: the quantity and the directions on these
           rows come off the script, so leaving the table as it was would show

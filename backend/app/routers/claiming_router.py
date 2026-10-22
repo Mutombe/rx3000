@@ -1562,7 +1562,8 @@ def reverse_capture(claim_id: int, reason: str = Body(..., embed=True),
 
 @router.get("/to-link")
 def claims_to_link(days: int = 30, q: str = "", only: str = "",
-                   limit: int = 200, db: Session = Depends(get_db)):
+                   scheme_id: int = 0, limit: int = 200,
+                   db: Session = Depends(get_db)):
     """Claims, with how much paper is filed against each.
 
     `only=none` is the list somebody actually comes here for: the claims with
@@ -1571,7 +1572,7 @@ def claims_to_link(days: int = 30, q: str = "", only: str = "",
     from ..services import script_documents
 
     return {"rows": script_documents.claims_to_link(
-        db, days=days, q=q, only=only, limit=limit)}
+        db, days=days, q=q, only=only, scheme_id=scheme_id, limit=limit)}
 
 
 @router.get("/document-links")

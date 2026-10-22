@@ -346,7 +346,10 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // The paper each claim was built from. A funder holding a claim back
       // asks to see the doctor's own writing, and the answer used to be a
       // box in a storeroom filed by nothing anybody could search.
-      { to: "/claim-prescriptions", label: "Scripts on claims",
+      // Named for the VERB. "Scripts on claims" described the list; what
+      // somebody comes looking for is the act, and they look for it in the
+      // words the funder's own portal uses.
+      { to: "/claim-prescriptions", label: "Link prescriptions",
         page: "Claim prescriptions", icon: Paperclip, needs: CLAIMS },
       // What a scheme has not paid for, ready to send back and ask about.
       // The list CareXpress already emails funders, with a record of having
@@ -587,6 +590,10 @@ export default function Layout({ children }: { children: ReactNode }) {
       group: "Dispensing", needs: SCRIPTS },
     { id: "go.authorisations", title: "Authorisations", to: "/authorisations",
       group: "Dispensing", needs: CLAIMS },
+    // Typed as a verb, because that is how it is asked for. The screen is
+    // "Prescriptions on claims"; what somebody wants is to link one.
+    { id: "go.claim-paper", title: "Link a prescription to a claim",
+      to: "/claim-prescriptions", group: "Dispensing", needs: CLAIMS },
     { id: "go.operations", title: "Dispensary operations",
       to: "/dispensary/operations", group: "Dispensing", needs: SCRIPTS },
     // ---- the till ------------------------------------------------------
