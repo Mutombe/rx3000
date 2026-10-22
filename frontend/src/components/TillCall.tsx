@@ -166,7 +166,26 @@ export default function TillCall() {
         const now = new Set(next.calls.map(fingerprint));
         const before = known.current;
         known.current = now;
-        if (!before) return;                    // the first answer teaches only
+
+        // THE FIRST ANSWER IS STATE, NOT AN ARRIVAL.
+        //
+        // Everything is new to a page that has just opened, so nothing here
+        // rings and nothing opens by itself: a till that chimes four times on
+        // load is a till whose speakers get turned off, and a payment dialog
+        // that appears the instant somebody signs in is one they close before
+        // reading.
+        //
+        // But it is not nothing either, and this is the correction. It used to
+        // return here, so a cashier who sat down at a counter with four bags
+        // already waiting was never told about any of them - the prompt only
+        // worked for somebody who happened to be signed in at the moment the
+        // dispenser pressed Finish. The bar is drawn, silently, saying what is
+        // there. State on the screen; sound and dialog for what arrives next.
+        if (!before) {
+          const already = next.calls.filter((c) => !tillCalls.isPutOff(c.id));
+          if (already.length) setCalling((open) => open ?? already[0]);
+          return;
+        }
 
         const arrived = next.calls.filter((c) => !before.has(fingerprint(c)));
         if (!arrived.length) return;
@@ -293,7 +312,7 @@ export default function TillCall() {
           It is here even when the dialog is not, which is the whole point of
           separating them: somebody mid-keystroke still sees that money has
           arrived and what it is worth, and reaches it when they are ready. */}
-      {live && !dialog && (
+      {live && !dialog && !taking && (
         <div className="tc-bar" role="status">
           <span className="tc-ring" aria-hidden="true">
             <HandCoins size={16} weight="fill" />

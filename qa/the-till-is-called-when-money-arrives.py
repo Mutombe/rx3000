@@ -315,6 +315,12 @@ check("a bag marked 'medical aid' never opens the prompt on a claim",
       called["S-SHORT"]["agreed_payment"] == "",
       "a claim cannot be a till tender and the scheme's share has already "
       "come off; see CLAIM_IS_NOT_A_TILL_TENDER")
+check("and the till's own row does not print it either",
+      's.agreed_payment !== "medical_aid"' in
+      (SRC / "pages" / "POS.tsx").read_text(encoding="utf-8"),
+      "most dispensary bags say medical aid, because that is what the "
+      "patient told the dispenser. Printed on the row it told a cashier to "
+      "reach for something this till does not accept")
 with tenancy.unscoped(), branch_scope.every_branch():
     shortfall.agreed_payment = "card"
     db.commit()
@@ -465,9 +471,22 @@ check("and the till's own list no longer does",
       "two notes a fifth apart played twice sounds like a fault")
 
 check("the sound is made on an arrival and not on every answer",
-      "if (!before) return;" in call and "arrived" in call,
+      "if (!before) {" in call and "arrived" in call,
       "everything is new to a page that has just opened, and a till that "
       "chimes five times on load is a till whose speakers get turned off")
+check("but the first answer still DRAWS what is already waiting",
+      re.search(r"if \(!before\) \{[\s\S]{0,400}?setCalling\(", call)
+      is not None,
+      "it used to return here, so a cashier who sat down at a counter with "
+      "four bags already on it was never told about any of them - the prompt "
+      "only worked for somebody signed in at the moment Finish was pressed")
+check("and it does that without ringing or opening anything",
+      re.search(r"if \(!before\) \{[\s\S]{0,400}?\n *\}", call)
+      is not None
+      and "somethingArrived" not in re.search(
+          r"if \(!before\) \{([\s\S]{0,400}?)\n *\}", call).group(1),
+      "a payment dialog that appears the instant somebody signs in is one "
+      "they close before reading")
 check("the fingerprint it compares includes the amount",
       re.search(r"function fingerprint[\s\S]{0,200}call\.owed", call)
       is not None,

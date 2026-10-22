@@ -1593,7 +1593,16 @@ export default function POS() {
                         the counter. Drawn only when somebody said - most
                         scripts say nothing, and a row that always carries a
                         line is a row nobody reads. */}
-                    {s.agreed_payment && (
+                    {/* EXCEPT THE ONE ANSWER THAT IS NOT A WAY OF PAYING
+                        HERE. Most of these bags say "medical aid", because
+                        that is what the patient told the dispenser — and a
+                        claim is not a tender this till accepts. The scheme's
+                        share has already come off the figure in the next
+                        column, so printing it told a cashier to reach for
+                        something that does not exist and said nothing about
+                        the money they are actually collecting. See
+                        CLAIM_IS_NOT_A_TILL_TENDER. */}
+                    {s.agreed_payment && s.agreed_payment !== "medical_aid" && (
                       <div className="cell-note"
                            title="What the patient said at the dispensary. The till still records what is actually paid.">
                         said {AGREED_LABELS[s.agreed_payment] ?? s.agreed_payment}
