@@ -187,7 +187,13 @@ def pending(db: Session, *, limit: int = 60) -> tuple[list[dict], int, list[dict
         .all()
     )
     if not rows:
-        return [], total, []
+        # Zero, written out. This line read `return [], total, []` and `total`
+        # is not defined here - it is a name from `due_reminders` further down
+        # the file - so an empty queue raised NameError and the whole rail,
+        # every tile and all five panels, came back 500. The one state nobody
+        # tests is the one where there is nothing to do, and it is the state a
+        # new installation opens in.
+        return [], 0, []
 
     patients = {
         p.id: p for p in

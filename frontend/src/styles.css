@@ -4593,8 +4593,43 @@ img { -webkit-user-drag: none; user-select: none; }
 }
 .wl-head {
   display: flex; align-items: center; justify-content: space-between;
+  gap: var(--s2);
   font-size: var(--t-sm); text-transform: uppercase; letter-spacing: .06em;
   color: var(--ink-soft); font-weight: 600;
+}
+/* THE SEARCH THAT REPLACED THE WORD "WORKLIST".
+ *
+ * It takes everything to the left of the refresh button: `flex: 1` with
+ * `min-width: 0`, because a flex item will not shrink below the intrinsic
+ * width of its own placeholder without it, and that is what pushes the
+ * refresh button off the end of a 320px rail.
+ *
+ * `.filter-search` was the obvious thing to reuse and is wrong here: its
+ * `min-width: 12rem` and `max-width: 46rem` are written for a page-wide
+ * filter bar, and `var(--control)` is a form field's height in a strip that
+ * has to stay furniture. Quieter than a form field on purpose — a bordered
+ * white box at the top of this panel competes with the three figures beneath
+ * it for the first thing the eye lands on, and the figures are the reason the
+ * rail exists.
+ *
+ * The inherited uppercase and letter-spacing from `.wl-head` are undone: they
+ * were set for a one-word label, and a patient's surname typed in spaced-out
+ * capitals is unreadable at 13px. */
+.wl-find {
+  flex: 1 1 auto; min-width: 0;
+  height: 28px; padding: 0 var(--s2);
+  font: inherit; font-size: var(--t-sm); font-weight: 400;
+  text-transform: none; letter-spacing: normal;
+  color: var(--ink); background: var(--surface-sunk);
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+}
+.wl-find::placeholder {
+  color: var(--ink-soft); text-transform: none; letter-spacing: normal;
+}
+.wl-find:hover { border-color: var(--line-strong); }
+.wl-find:focus-visible {
+  outline: none; background: var(--surface);
+  border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft);
 }
 /* FIGURES IN ONE STRIP, NOT A ROW OF BOXES.
  *

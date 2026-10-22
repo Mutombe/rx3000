@@ -4,10 +4,70 @@
  *  because a queue you have to navigate to is a queue you check twice a day. The
  *  whole point is that it is in view while the work is happening.
  *
- *  Three panels, in the order a dispenser needs them: what is waiting and how
- *  urgent, which chronic patients are drifting, and who is due a repeat. Every
- *  row is truncated at the source — a name that pushes the quantity out of a
- *  narrow column makes the panel useless at exactly the width it has to live at.
+ *  EVERY WORD ON THIS RAIL, AND WHERE IT IS DECIDED
+ *
+ *  Eight words were printed here and not one of them said what it meant, so
+ *  two dispensers could read the same number differently and both be certain.
+ *  Each is settled in exactly one place in the backend, and that place is
+ *  named below. `MEANS` carries the same sentences to the screen, as the title
+ *  on each tile and tab: the rail is 320px and cannot print a definition, and
+ *  a word nobody can look up is a word nobody trusts.
+ *
+ *    Waiting        A prescription line captured and not yet fully handed
+ *                   out: the script is neither a draft nor cancelled, the
+ *                   line is not marked do-not-dispense, and less has gone out
+ *                   than was written. `worklist._pending_base`, and the count
+ *                   is of the whole backlog rather than the sixty rows sent.
+ *    Time-critical  Of what is waiting, the lines where a missed dose matters
+ *                   in hours: the medicine's name or active ingredient is one
+ *                   of about twenty held in `worklist.URGENT_WORDS` — insulin,
+ *                   warfarin, amoxicillin, phenytoin, rifampicin — or its
+ *                   category is one of the nine in `URGENT_CATEGORIES`.
+ *                   Explicitly NOT the drug schedule: a schedule is a legal
+ *                   classification, and reading it as urgency puts a
+ *                   controlled sleeping tablet above a child's antibiotic.
+ *                   `worklist._severity`, band 1.
+ *    Overdue        A repeat whose next collection date is already past and
+ *                   which still has repeats left. The late slice of Due, not
+ *                   a list of its own. `worklist.due_reminders`, `days < 0`.
+ *    Asked          What patients have asked for THEMSELVES through the app
+ *                   and nobody has answered: a repeat request, a question, or
+ *                   a correction they say their own record needs.
+ *                   `repeat_requests.waiting` + `patient_messages.waiting`,
+ *                   both on `status == "asked"`.
+ *    Chronic        The patient's own record says so — their conditions field
+ *                   names diabetes, hypertension, asthma, epilepsy, HIV or
+ *                   one of the other thirteen in `worklist.CHRONIC_WORDS`. A
+ *                   fact about the person, not about the medicine, which is
+ *                   why it is not the same thing as band 2 on the queue.
+ *    Due            A repeat falling within the next fortnight, the overdue
+ *                   ones included. Fourteen days, defined once as
+ *                   `worklist.REPEAT_HORIZON_DAYS`, because this rail and the
+ *                   panel beside it once used 7 and 14 and printed
+ *                   "Repeats due 53" next to "Due 0" on one screen.
+ *    Draft          A script somebody started capturing and never finished.
+ *                   It holds no Rx number, and Waiting excludes drafts by
+ *                   name, so the queue cannot see it: a patient was served
+ *                   halfway and the only person who knows is whoever walked
+ *                   away from it. `/api/prescriptions/queue/unfinished`.
+ *    Queue          Was a fifth tab, and was Waiting under a second name —
+ *                   the same filter, the same rows, the same number printed
+ *                   twice. It is gone, which is what leaves four.
+ *
+ *  THREE TILES ARE THE FILTERS; FOUR TABS ARE THE LISTS
+ *
+ *  The tiles were three ways of pressing two tabs. Now Waiting opens the
+ *  queue, Time-critical opens the queue narrowed to band 1, and Overdue opens
+ *  the repeat book narrowed to what is late — so each tile reaches somewhere
+ *  no tab does, and the four tabs are the four lists that genuinely differ
+ *  from one another.
+ *
+ *  Every row is truncated at the source — a name that pushes the quantity out
+ *  of a narrow column makes the panel useless at exactly the width it has to
+ *  live at. That is also the limit on the search that replaced the heading: it
+ *  looks through what the server sent, which is sixty queue lines and sixty
+ *  due repeats, worst first. Where that is not the whole list the rail says
+ *  so, because an absent name must not read as no such patient.
  */
 import { useCallback, useEffect, useState } from "react";
 import { api, errorText } from "../api";
@@ -112,6 +172,63 @@ const BAND_CLASS: Record<number, string> = {
   1: "wl-band-1", 2: "wl-band-2", 3: "wl-band-3", 4: "wl-band-4", 5: "wl-band-5",
 };
 
+/** What each word on the rail means, said on the control that carries it.
+ *
+ *  The file docstring above says the same things at length and names the
+ *  function that decides each one; this is the sentence a dispenser gets by
+ *  resting on the tile. Here rather than in a help panel because a help panel
+ *  is a screen somebody has to decide to open about a word they have already
+ *  guessed the meaning of — and they guess wrong in the direction that costs
+ *  the most, which is reading Time-critical as "the controlled drugs".
+ *
+ *  Keyed by `Panel` where there is one, so the tabs index it directly. */
+const MEANS: Record<string, string> = {
+  waiting:
+    "Captured and not yet fully handed out: not a draft, not cancelled, and "
+    + "less has gone out than was written. Counted across the whole backlog, "
+    + "not the rows on this rail.",
+  critical:
+    "Of what is waiting, the lines where a missed dose matters in hours — the "
+    + "medicine or its category is on the time-critical list. Not the drug "
+    + "schedule, which is a legal classification rather than an urgency.",
+  overdue:
+    "A repeat whose collection date has already passed and which still has "
+    + "repeats left. The late slice of Due.",
+  queue:
+    "Everything waiting to be dispensed, most urgent first and oldest first "
+    + "within that.",
+  asked:
+    "What patients have asked for themselves through the app and nobody has "
+    + "answered yet — a repeat, a question, or a correction to their own "
+    + "record.",
+  chronics:
+    "The patient's own record names a long-term condition. A fact about the "
+    + "person, not about the medicine.",
+  due:
+    "A repeat falling in the next fortnight, the overdue ones included.",
+  drafts:
+    "Started and never finished. It holds no Rx number, so the queue cannot "
+    + "see it: somebody was served halfway.",
+};
+
+/** Does any of this row's text contain what was typed?
+ *
+ *  A plain case-folded substring over the fields the row already shows, and
+ *  nothing cleverer. On a rail where six rows are visible, somebody is
+ *  searching for a name they half-remember or half-see, and a fuzzy match
+ *  that answers "mut" with three other patients is worse than no search at
+ *  all in front of a queue — it returns people who are not there.
+ *
+ *  An empty box matches everything, so the panels can filter unconditionally. */
+const hits = (
+  needle: string,
+  ...fields: (string | number | null | undefined)[]
+): boolean => {
+  const want = needle.trim().toLowerCase();
+  if (!want) return true;
+  return fields.some((f) => String(f ?? "").toLowerCase().includes(want));
+};
+
 export default function DispensaryWorklist({
   onPick,
   onPickDraft,
@@ -163,6 +280,25 @@ export default function DispensaryWorklist({
   const panel = panelProp ?? ownPanel;
   const setPanel = (next: Panel) => { setOwnPanel(next); onPanelChange?.(next); };
   const [failed, setFailed] = useState("");
+  /** What the tile that was pressed narrows its panel to; "" is the whole panel.
+   *
+   *  This is what makes the three tiles worth their room. Waiting and
+   *  Time-critical both used to call `setPanel("queue")` and show the same
+   *  unfiltered list, and Time-critical's own highlight read
+   *  `panel === "queue" ? "" : ""` — a ternary with one answer either way, so
+   *  the tile could never light up and pressing it did nothing anybody could
+   *  see. Local, not lifted: the page's keyboard shortcuts choose a panel, and
+   *  a shortcut landing on an inherited filter would show a short list for a
+   *  reason that is nowhere on the screen. */
+  const [only, setOnly] = useState<"" | "critical" | "overdue">("");
+  /** What is typed in the search that replaced the heading. */
+  const [find, setFind] = useState("");
+  /** Open a panel, optionally narrowed. Every tile and tab goes through here,
+   *  so a filter cannot survive a move to a panel it does not apply to. */
+  const show = (next: Panel, narrow: "" | "critical" | "overdue" = "") => {
+    setOnly(narrow);
+    setPanel(next);
+  };
 
   /* Returns the promise rather than dropping it.
      Without the `return` the refresh button had nothing to wait on: it resolved
@@ -260,7 +396,10 @@ export default function DispensaryWorklist({
   if (failed) {
     return (
       <aside className="wl">
-        <div className="wl-head"><span>Worklist</span></div>
+        {/* No heading and no search: there is no list to search, and a box
+            that takes typing and can answer nothing is worse than none. The
+            sentence says what happened, which is the only thing this rail can
+            honestly carry right now. */}
         <p className="wl-empty">{failed}</p>
         <BusyButton className="btn ghost small" onClick={load} icon={ArrowsClockwise} busyLabel="Trying…"><ArrowClockwise size={14} weight="bold" /> 
           Try again
@@ -271,22 +410,56 @@ export default function DispensaryWorklist({
 
   /* SCOPED LOADING.
    *
-   * There was a branch here that returned the rail with the word Worklist and
-   * six grey bars. So on arrival there was no refresh button, no Waiting tile,
-   * no Queue tab: the reader was shown a panel that did not say what it was
-   * for, and then a different panel. None of that furniture is fetched. The
-   * three tiles are labelled in this file and they are also the panel's
-   * filters, so withholding them withheld controls as well as words.
-   *
-   * The frame is unconditional now and `counts` is read through `data?`, so
-   * the labels and the tabs are there from the first frame and only the
-   * figures pulse. */
+   * There was a branch here that returned the rail with one word and six grey
+   * bars. So on arrival there was no refresh button, no Waiting tile and no
+   * tabs: the reader was shown a panel that did not say what it was for, and
+   * then a different panel. None of that furniture is fetched. The three tiles
+   * are labelled in this file and they are also the panel's filters, so
+   * withholding them withheld controls as well as words — and the search in
+   * the head is the same argument again: it filters what is already here, so
+   * it can be typed in before the first row lands. */
   const counts = data?.counts;
+
+  /* WHAT IS ACTUALLY SHOWN: the tile's narrowing, then the search.
+   *
+   * Derived here, once, rather than inside each panel, so a row cannot be in
+   * one panel's reckoning and out of another's for a reason nobody wrote
+   * down. The searched fields are the ones the row prints — searching text a
+   * dispenser cannot see returns rows they cannot account for. */
+  const queueRows = (data?.queue ?? [])
+    .filter((r) => only !== "critical" || r.band === 1)
+    .filter((r) => hits(find, r.patient, r.product, r.rx_number, r.band_label));
+  const askedRows = (data?.requests ?? [])
+    .filter((r) => hits(find, r.patient, r.product, r.note, r.deliver_to));
+  const saidRows = (data?.messages ?? [])
+    .filter((r) => hits(find, r.patient, r.body, r.proposed, r.field_said,
+                        r.current));
+  const chronicRows = (data?.chronics ?? [])
+    .filter((r) => hits(find, r.patient, r.conditions, r.call, r.state));
+  const dueRows = (data?.reminders ?? [])
+    .filter((r) => only !== "overdue" || r.overdue)
+    .filter((r) => hits(find, r.patient, r.product, r.call));
+  const draftRows = drafts.filter((d) => hits(
+    find, d.draft_ref,
+    d.patient ? `${d.patient.first_name} ${d.patient.last_name}` : ""));
 
   return (
     <aside className="wl">
       <div className="wl-head">
-        <span>Worklist</span>
+        {/* THE SEARCH IS THE HEADING NOW.
+            "Worklist" labelled a rail that is unmistakably the worklist: it
+            sits inside the dispensary, under three named tiles and four named
+            tabs. What the word cost was the only strip of this panel wide
+            enough to ask for a name in — so a patient ringing about a script
+            forty rows down was found by scrolling, during the call. */}
+        <input
+          className="wl-find"
+          type="search"
+          value={find}
+          onChange={(e) => setFind(e.target.value)}
+          placeholder="Search this list"
+          aria-label="Search the worklist panel showing"
+        />
         {/* Turns while it is loading. A refresh that looks identical before and
             after the press is why people press it four times. */}
         <BusyButton
@@ -298,25 +471,31 @@ export default function DispensaryWorklist({
         />
       </div>
 
-      {/* The three numbers a dispenser acts on, before any list. */}
+      {/* The three numbers a dispenser acts on, before any list — and each one
+          is the filter that reaches its own number. Waiting is the queue,
+          Time-critical is band 1 of it, Overdue is the late end of the repeat
+          book: three destinations none of the four tabs below can reach. */}
       <div className="wl-stats">
         <button
-          className={`wl-stat${panel === "queue" ? " is-on" : ""}`}
-          onClick={() => setPanel("queue")}
+          className={`wl-stat${panel === "queue" && only !== "critical" ? " is-on" : ""}`}
+          onClick={() => show("queue")}
+          title={MEANS.waiting}
         >
           <b><Figure ready={!!counts} w="3ch">{counts?.waiting}</Figure></b>
           <span>Waiting</span>
         </button>
         <button
-          className={`wl-stat${panel === "queue" ? "" : ""}${counts?.time_critical ? " is-urgent" : ""}`}
-          onClick={() => setPanel("queue")}
+          className={`wl-stat${panel === "queue" && only === "critical" ? " is-on" : ""}${counts?.time_critical ? " is-urgent" : ""}`}
+          onClick={() => show("queue", "critical")}
+          title={MEANS.critical}
         >
           <b><Figure ready={!!counts} w="3ch">{counts?.time_critical}</Figure></b>
           <span>Time-Critical</span>
         </button>
         <button
-          className={`wl-stat${panel === "due" ? " is-on" : ""}${counts?.overdue_repeats ? " is-urgent" : ""}`}
-          onClick={() => setPanel("due")}
+          className={`wl-stat${panel === "due" && only === "overdue" ? " is-on" : ""}${counts?.overdue_repeats ? " is-urgent" : ""}`}
+          onClick={() => show("due", "overdue")}
+          title={MEANS.overdue}
         >
           <b><Figure ready={!!counts} w="3ch">{counts?.overdue_repeats}</Figure></b>
           <span>Overdue</span>
@@ -328,12 +507,21 @@ export default function DispensaryWorklist({
           keeping them apart lets the number stay legible when the rail is
           narrow enough to clip the word. */}
       <div className="wl-tabs">
-        {/* The four names are written here and the four counts are not, so the
-            names are drawn and the counts wait. A tab whose word is a grey bar
-            is a tab nobody can decide to press. */}
-        {([["queue", "Queue", counts?.waiting],
-           // What patients have asked for themselves. First after the queue
-           // because somebody is waiting on an answer to each one.
+        {/* FOUR, NOT FIVE.
+            "Queue" was Waiting under a second name: one filter, one set of
+            rows, the same number printed in two places, and two controls that
+            did the same thing. Five tabs in a two-column grid also sat 3 + 2,
+            so the rail ended on a half-row. The Waiting tile above is the way
+            into the queue, and these four are the lists that genuinely differ
+            from one another.
+
+            The names are written here and the counts are not, so the names are
+            drawn at once and only the figures wait. A tab whose word is a grey
+            bar is a tab nobody can decide to press. Each carries its meaning
+            as its title, because Asked and Due are the two words on this rail
+            that everybody thinks they already understand. */}
+        {([// What patients have asked for themselves, first: somebody is
+           // waiting on an answer to each one.
            ["asked", "Asked", counts?.asked ?? data?.requests?.length],
            ["chronics", "Chronic", data?.chronics.length],
            // The whole repeat book, not the page of it that was sent.
@@ -344,8 +532,8 @@ export default function DispensaryWorklist({
           <button
             key={key}
             className={panel === key ? "on" : ""}
-            onClick={() => setPanel(key)}
-            title={n === undefined ? label : `${label}: ${n}`}
+            onClick={() => show(key)}
+            title={n === undefined ? MEANS[key] : `${label}: ${n}. ${MEANS[key]}`}
           >
             <span>{label}</span>
             <span className="wl-tab-n">
@@ -363,13 +551,15 @@ export default function DispensaryWorklist({
               statement that every script was finished.
             </p>
           )}
-          {!draftsUnknown && drafts.length === 0 && (
+          {!draftsUnknown && draftRows.length === 0 && (
             <p className="wl-empty">
-              Nothing was left half-captured. Every script started has been
-              finished or cancelled.
+              {find
+                ? `No unfinished script matches “${find}”.`
+                : "Nothing was left half-captured. Every script started has "
+                  + "been finished or cancelled."}
             </p>
           )}
-          {drafts.map((d) => (
+          {draftRows.map((d) => (
             <button
               key={d.id}
               className="wl-row"
@@ -406,8 +596,19 @@ export default function DispensaryWorklist({
               <Block w="40%" h={11} />
             </div>
           ))}
-          {data && data.queue.length === 0 && <p className="wl-empty">Nothing waiting to be dispensed.</p>}
-          {data?.queue.map((row) => (
+          {/* THE THREE WAYS THIS PANEL CAN BE EMPTY ARE THREE DIFFERENT
+              FACTS, and one sentence for all of them is how "nothing waiting"
+              comes to mean "your search found nobody". */}
+          {data && queueRows.length === 0 && (
+            <p className="wl-empty">
+              {find
+                ? `Nothing on the queue matches “${find}”.`
+                : only === "critical"
+                  ? "Nothing waiting is time-critical."
+                  : "Nothing waiting to be dispensed."}
+            </p>
+          )}
+          {queueRows.map((row) => (
             // One wrapper per line: the row opens the script, and the cancel
             // control beside it cannot live inside it — a button inside a
             // button is not allowed, and the click would open the script too.
@@ -501,9 +702,15 @@ export default function DispensaryWorklist({
           ))}
           {counts && counts.showing < counts.waiting && (
             // Said plainly. A list that quietly shows 200 of 258 is the same
-            // lie as a total that reports its own cap.
+            // lie as a total that reports its own cap — and once there is a
+            // search box the cap matters more, not less: a name absent from
+            // the sixty rows the server sent would otherwise read as a
+            // patient who is not on the queue at all.
             <p className="wl-empty">
-              Showing the {counts.showing} most urgent of {counts.waiting}.
+              {find || only === "critical"
+                ? `Looked through the ${counts.showing} most urgent of `
+                  + `${counts.waiting}, which is what this rail holds.`
+                : `Showing the ${counts.showing} most urgent of ${counts.waiting}.`}
             </p>
           )}
         </div>
@@ -517,8 +724,12 @@ export default function DispensaryWorklist({
           why. See backend services/repeat_requests.py. */}
       {panel === "asked" && (
         <div className="wl-list">
-          {data && data.requests.length === 0 && data.messages.length === 0 && (
-            <p className="wl-empty">Nobody has asked for anything.</p>
+          {data && askedRows.length === 0 && saidRows.length === 0 && (
+            <p className="wl-empty">
+              {find
+                ? `Nothing anybody has asked matches “${find}”.`
+                : "Nobody has asked for anything."}
+            </p>
           )}
 
           {/* QUESTIONS AND CORRECTIONS, above the repeat requests because a
@@ -529,7 +740,7 @@ export default function DispensaryWorklist({
               proposed. Applying one is the only path in this system by which
               the app can change a patient's address or number, and it is
               reached from here, by a person. */}
-          {data?.messages.map((row) => (
+          {saidRows.map((row) => (
             <div key={`m${row.id}`} className="wl-row">
               <span className="wl-row-top">
                 <span className="wl-patient">{row.patient}</span>
@@ -562,7 +773,7 @@ export default function DispensaryWorklist({
               </span>
             </div>
           ))}
-          {data?.requests.map((row) => (
+          {askedRows.map((row) => (
             <div key={row.id} className="wl-row">
               <span className="wl-row-top">
                 <span className="wl-patient">{row.patient}</span>
@@ -611,8 +822,14 @@ export default function DispensaryWorklist({
               <Block w="40%" h={11} />
             </div>
           ))}
-          {data && data.chronics.length === 0 && <p className="wl-empty">No chronic patients on file.</p>}
-          {data?.chronics.map((row) => (
+          {data && chronicRows.length === 0 && (
+            <p className="wl-empty">
+              {find
+                ? `No chronic patient matches “${find}”.`
+                : "No chronic patients on file."}
+            </p>
+          )}
+          {chronicRows.map((row) => (
             <div key={row.patient_id} className={`wl-row wl-state-${row.state.replace(/\s+/g, "-")}`}>
               <span className="wl-row-top">
                 <span className="wl-patient">{row.patient}</span>
@@ -645,8 +862,14 @@ export default function DispensaryWorklist({
               <Block w="40%" h={11} />
             </div>
           ))}
-          {data && data.reminders.length === 0 && (
-            <p className="wl-empty">No repeats due in the next fortnight.</p>
+          {data && dueRows.length === 0 && (
+            <p className="wl-empty">
+              {find
+                ? `No repeat due in the next fortnight matches “${find}”.`
+                : only === "overdue"
+                  ? "No repeat is overdue."
+                  : "No repeats due in the next fortnight."}
+            </p>
           )}
           {/* A button, like every other row in this rail. These were <div>s: the
               panel told a dispenser a repeat was due and then gave them no way
@@ -654,7 +877,7 @@ export default function DispensaryWorklist({
               patient by hand. Clicking now loads the line into the form, where
               the checking pharmacist's initials are captured, which is why the
               old shortcut button could never have worked. */}
-          {data?.reminders.map((row, i) => (
+          {dueRows.map((row, i) => (
             <button
               key={`${row.patient_id}-${i}`}
               className={`wl-row${row.overdue ? " wl-band-1" : ""}`}
@@ -700,6 +923,22 @@ export default function DispensaryWorklist({
               </span>
             </button>
           ))}
+          {data && counts?.due !== undefined
+            && data.reminders.length < counts.due && (
+            // THE SAME SENTENCE THE QUEUE HAS CARRIED ALL ALONG, and this
+            // panel never did: the tab says 577 and the server sends the
+            // sixty soonest, so 517 due repeats were never on the rail and
+            // nothing said so. It matters most with a search in the head —
+            // asking for a patient whose repeat is four months out and being
+            // told nothing matched is a wrong answer, not a short list.
+            <p className="wl-empty">
+              {find || only === "overdue"
+                ? `Looked through the ${data.reminders.length} soonest of `
+                  + `${counts.due} due repeats, which is what this rail holds.`
+                : `Showing the ${data.reminders.length} soonest of `
+                  + `${counts.due} due repeats.`}
+            </p>
+          )}
         </div>
       )}
     </aside>
