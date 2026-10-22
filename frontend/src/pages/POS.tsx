@@ -1463,7 +1463,18 @@ export default function POS() {
       {/* ADDING TO A BAG THAT IS ALREADY WAITING.
           Above everything, because every figure under it is about to go onto
           somebody else's invoice rather than onto a new sale, and that is not
-          a thing to discover from the receipt. */}
+          a thing to discover from the receipt.
+
+          WHY IT NAMES THE BAG AND DOES NOT LIST IT. The medicines already on
+          it are not drawn here, for the two reasons this product has written
+          down elsewhere: a till screen is angled at the shop and a dispensed
+          line discloses a diagnosis to whoever is next in the queue (see
+          `isDispensing` in howPaid.ts and the no-scheme-panel note in
+          SettleSale), and a dispensed line is not editable at a counter
+          anyway - the quantity was decided against a script, by a pharmacist,
+          with the register entry written. What a cashier needs is which bag,
+          whose it is, and what is already owed on it. The whole sale is one
+          click away on its own row in Awaiting payment. */}
       {addingTo && (
         <div className="adding-to" role="status">
           <span className="adding-mark" aria-hidden="true">

@@ -179,6 +179,17 @@ def call(db: Session, user: User, *, now: datetime | None = None) -> dict:
                .options(joinedload(Sale.claim).joinedload(Claim.medical_aid),
                         joinedload(Sale.patient))
                .filter(Sale.status.in_(STILL_OWED))
+               # NEWEST FIRST, and twice the cap, because the two filters
+               # below remove rows: a bag covered in full owes nothing and
+               # yesterday's uncollected one is not a call. Taking the cap
+               # here would answer with fifteen after filtering fifty.
+               #
+               # A counter busy enough to have more than fifty bags inside a
+               # day would have the oldest of them left off this prompt. They
+               # are still on the till's own Awaiting-payment list, which is
+               # the complete one and has no horizon; this is the thing that
+               # interrupts somebody, and it is deliberately about the last
+               # day's work rather than the whole ledger.
                .order_by(Sale.created_at.desc())
                .limit(AT_MOST * 2).all())
     taken = collected_on(db, [s.id for s in sales])
