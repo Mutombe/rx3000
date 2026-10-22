@@ -190,9 +190,11 @@ export function useJitAdd<T>({
     return [...options, ...made.filter((o) => !known.has(o.value))];
   }, [made]);
 
-  /* The first box worth typing in: the first required one still empty, or the
-     first of all of them. What was typed is already in box one, so on a list
-     that only needs a name the cursor lands on nothing and Enter saves. */
+  /* The first box worth typing in: the first required one still empty, or
+     else the name itself. A driver searched by name opens with the cursor in
+     the telephone box, which is the only thing still being asked for; a list
+     that needs nothing but a name opens on the name already typed, so Enter
+     saves without anything being touched. */
   const focusAt = Math.max(0, fields.findIndex(
     (f) => f.required && !(values[f.key] || "").trim()));
 
@@ -229,8 +231,15 @@ export function useJitAdd<T>({
               onChange={(e) => setValues(
                 (v) => ({ ...v, [f.key]: e.target.value }))}
               onKeyDown={(e) => {
-                if (e.key === "Enter") { e.preventDefault(); make(); }
-                if (e.key === "Escape") { e.preventDefault(); cancel(); }
+                // Stopped as well as handled, for the same reason the
+                // backdrop is: Escape must close this and not the dialog
+                // this one was opened from.
+                if (e.key === "Enter") {
+                  e.preventDefault(); e.stopPropagation(); make();
+                }
+                if (e.key === "Escape") {
+                  e.preventDefault(); e.stopPropagation(); cancel();
+                }
               }}
             />
             {f.hint && <small className="muted">{f.hint}</small>}

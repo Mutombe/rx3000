@@ -258,6 +258,35 @@ for name, why in sorted(NOT_OURS.items()):
           len(why) > 20, "a one-word reason is not a reason")
 
 # --------------------------------------------------------------------------
+print("\nTHE OTHER SEARCHABLE CONTROL IS SEARCHABLE FOR A DIFFERENT REASON")
+
+#: `LookupInput` is a box you type into to find ONE thing in a list somebody
+#: else publishes. There is no add row and there should not be: the three
+#: lists it is pointed at are a drug catalogue entry, which needs a schedule
+#: and a drug code before it may be dispensed at all, and the ICD-10
+#: diagnoses, which the World Health Organisation decides. A fourth pointed
+#: at a list the pharmacy owns belongs on a Select with the offer instead.
+PUBLISHED = {
+    "components/NewOrder.tsx": "the drug catalogue, searched to order from",
+    "components/NewPriceRule.tsx": "the same catalogue, for a rule on one "
+                                   "product",
+    "pages/Authorisations.tsx": "the ICD-10 diagnoses, which the WHO decides",
+}
+looking = sorted(
+    path.relative_to(SRC).as_posix() for path in SRC.rglob("*.tsx")
+    if "search={" in path.read_text(encoding="utf-8")
+    and path.name != "LookupInput.tsx")
+check("every typed-in search is pointed at a list somebody else publishes",
+      looking == sorted(PUBLISHED),
+      f"{looking} against {sorted(PUBLISHED)}: a new one has to be decided "
+      "on, like the dropdowns above")
+check("and none of them pretends to be able to add to it",
+      not any("onCreate" in read(f) and "LookupInput" in read(f)
+              and "useJitAdd" not in read(f) for f in PUBLISHED),
+      "a catalogue entry needs a schedule and a drug code; a diagnosis is "
+      "not ours to invent")
+
+# --------------------------------------------------------------------------
 print("\nTHE DIALOG SHUTS ON THE PRESS, NOT WHEN THE SERVER ANSWERS")
 
 hook = read("hooks/useJitAdd.tsx")
