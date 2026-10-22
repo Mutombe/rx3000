@@ -286,6 +286,21 @@ check("with nobody else on a counter she is still interrupted, because the "
       "money has nowhere else to go",
       post, f"{post!r}: a one-person pharmacy would never collect anything")
 
+# A COUNTER SOMEWHERE ELSE IS NOT THIS COUNTER. The other branch's cashier
+# goes on duty first: a till twelve kilometres away attends to nothing here,
+# and reading it as cover is how a shop with one pharmacist in it stops being
+# told about its own money.
+with tenancy.unscoped(), branch_scope.every_branch():
+    db.add(Shift(pharmacy_id=ours.id, branch_id=other.id,
+                 user_id=far_cashier.id, status="open"))
+    db.add(Shift(pharmacy_id=theirs.id, user_id=their_cashier.id,
+                 status="open"))
+    db.commit()
+
+at, why, post = till.at_a_till(db, dispenser)
+check("a cashier at the other branch does not cover this shop's counter",
+      at and post, f"{at!r} {why!r} {post!r}")
+
 with tenancy.unscoped(), branch_scope.every_branch():
     db.add(Shift(pharmacy_id=ours.id, branch_id=front.id,
                  user_id=cashier.id, status="open"))
