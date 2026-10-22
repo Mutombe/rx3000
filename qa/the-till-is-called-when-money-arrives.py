@@ -245,10 +245,13 @@ check("and `_paid_on` and the prompt agree about what has been tendered",
 # ======================================================================
 print("\nONLY SOMEBODY AT A COUNTER IS CALLED")
 
-at, why = till.at_a_till(db, cashier)
+at, why, post = till.at_a_till(db, cashier)
 check("a cashier is at a counter whether or not they have opened a drawer",
       at and why, f"{at!r} {why!r}")
-at, why = till.at_a_till(db, dispenser)
+check("and the counter is their post, so they are called wherever they are",
+      post, "a cashier checking a price is still the person the customer is "
+            "walking towards")
+at, why, post = till.at_a_till(db, dispenser)
 check("a dispenser is not, so nobody is interrupted by money they sent",
       not at, f"{at!r} {why!r}")
 check("and the dispenser's answer says that in its own shape, not as an "
@@ -262,12 +265,46 @@ with tenancy.unscoped(), branch_scope.every_branch():
     db.add(Shift(pharmacy_id=ours.id, branch_id=front.id,
                  user_id=dispenser.id, status="open"))
     db.commit()
-at, why = till.at_a_till(db, dispenser)
+at, why, post = till.at_a_till(db, dispenser)
 check("a pharmacist who opens a drawer at lunchtime IS at a counter",
       at and "drawer" in why, f"{at!r} {why!r}")
 check("and is called about the same ten dollars",
       owed_for(dispenser).get("S-SHORT") == 10.0,
       str(owed_for(dispenser)))
+
+# ======================================================================
+print("\nAND THE COUNTER'S WORK IS NOT PUT IN FRONT OF THE DISPENSARY")
+
+# Reported from the counter: a pharmacist halfway through a script was
+# prompted to take payment for the bag she had just dispensed, over the claim
+# buttons she needed. She had covered the till earlier, so she had a drawer
+# open and the prompt - which is written to interrupt wherever its person is
+# - duly interrupted her. Nobody else was on a counter at that moment, which
+# is the case where interrupting her is RIGHT, so the rule is about who else
+# is on duty rather than about who she is.
+check("with nobody else on a counter she is still interrupted, because the "
+      "money has nowhere else to go",
+      post, f"{post!r}: a one-person pharmacy would never collect anything")
+
+with tenancy.unscoped(), branch_scope.every_branch():
+    db.add(Shift(pharmacy_id=ours.id, branch_id=front.id,
+                 user_id=cashier.id, status="open"))
+    db.commit()
+
+at, why, post = till.at_a_till(db, dispenser)
+check("once the cashier opens theirs, the pharmacist is no longer the "
+      "counter", at and not post, f"{at!r} {why!r} {post!r}")
+check("she may still take money, and is shown everything when she stands at "
+      "the till",
+      owed_for(dispenser).get("S-SHORT") == 10.0,
+      "the entitlement is unchanged; what changed is who gets interrupted")
+at, why, post = till.at_a_till(db, cashier)
+check("and the cashier is still called wherever they are", at and post,
+      f"{at!r} {why!r} {post!r}")
+check("the answer says which of the two it is, in a field of its own",
+      till.call(db, dispenser)["post"] is False
+      and till.call(db, cashier)["post"] is True,
+      "the screen cannot decide who to interrupt from `mine` alone")
 
 # ======================================================================
 print("\nONE COUNTER IS NEVER CALLED ABOUT ANOTHER'S MONEY")
@@ -459,6 +496,29 @@ check("the prompt is mounted in the shell, so it reaches every screen",
       "<TillCall />" in layout,
       "mounted on the till screen alone it is a prompt for somebody who was "
       "already looking at the till")
+
+# ... AND REACHES EVERY SCREEN FOR THE PERSON WHOSE POST IT IS, which is not
+# the same as reaching everybody. The server says which; the screen has to
+# act on it, or the pharmacist is interrupted again by the next release.
+check("the screen asks whose post the counter is before interrupting anybody",
+      "post: boolean" in call and "!answer.post" in call,
+      "`mine` alone cannot tell a cashier from a pharmacist covering a till")
+check("somebody covering a till is answered at the till and nowhere else",
+      '!next.post && !onTill.current' in call,
+      "no sound, no bar and no dialog away from the counter: the queue has "
+      "somebody attending to it")
+check("and nothing is remembered while they are away",
+      re.search(r"!next\.post && !onTill\.current[\s\S]{0,400}?"
+                r"known\.current = null", call) is not None,
+      "otherwise the hour of arrivals they were not told about counts as "
+      "already known, and the bar never draws when they do reach the till")
+check("the till screen is recognised by where they are standing",
+      'where.pathname.startsWith("/pos")' in call)
+check("and the dispensing console offers the way there rather than the money",
+      'to={`/pos?settle=${doneSale.id}`}' in (
+          SRC / "pages" / "Dispense.tsx").read_text(encoding="utf-8"),
+      "a dispenser who wants to settle it themselves goes to the till; they "
+      "are not handed the counter's queue in the middle of a script")
 
 # ONE RING. Two watchers on one arrival is two notes played twice.
 rings = sorted(p.relative_to(SRC).as_posix()

@@ -32,6 +32,26 @@
  *  mid-script is not interrupted by the money they themselves just sent, and
  *  there is no setting anybody has to remember to tick.
  *
+ *  AND ONE MORE LINE, WHICH WAS REPORTED FROM THE COUNTER
+ *
+ *  A pharmacist halfway through a script was being prompted to take payment
+ *  for the very bag she had just dispensed, over the claim buttons she needed
+ *  next. She had a drawer open — she had covered the till earlier — so she
+ *  was at a counter by the only test there was, and this component duly
+ *  interrupted her wherever she stood.
+ *
+ *  So the server now also says whether the counter is this person's POST.
+ *  When it is, nothing changes: they are called wherever they are, which is
+ *  the whole argument above. When it is not — a pharmacist covering a till
+ *  while a cashier is on duty — there is no sound, no bar and no dialog
+ *  anywhere except the till screen itself, where everything waiting is shown
+ *  the moment they arrive. They still take the money; they are no longer
+ *  handed the counter's queue in the middle of a script.
+ *
+ *  The one case that keeps its interruption is the one that needs it: with
+ *  nobody else on a counter, a drawer open in your name makes you the
+ *  counter, and the server says so.
+ *
  *  AND WHEN THE DIALOG OPENS BY ITSELF
  *
  *  Always, except for the two cases where opening it would destroy work: while
@@ -76,6 +96,9 @@ export interface Call {
 interface Answer {
   mine: boolean;
   why: string;
+  /** Whether the counter is this person's post, as against a till they are
+   *  covering. See the note at the top: it decides who is interrupted. */
+  post: boolean;
   calls: Call[];
   owed: number;
   as_at: string;
@@ -122,6 +145,12 @@ export default function TillCall() {
   const where = useLocation();
 
   const [answer, setAnswer] = useState<Answer | null>(null);
+  /** Standing at the till, for somebody whose post it is not. Held in a ref
+   *  as well because `look` runs on a timer and would otherwise poll with the
+   *  screen it was on when the timer was set. */
+  const atTheTill = where.pathname.startsWith("/pos");
+  const onTill = useRef(atTheTill);
+  onTill.current = atTheTill;
   const [currencyState, setCurrencyState] = useState<any>(null);
   /** The bag being prompted about, if any. */
   const [calling, setCalling] = useState<Call | null>(null);
@@ -151,7 +180,11 @@ export default function TillCall() {
     api.get<Answer>("/api/pos/till-call")
       .then((next) => {
         setAnswer(next);
-        if (!next.mine) {
+        // Not their post and not at the till: this is somebody else's queue
+        // and they are in the middle of something. Nothing is remembered, so
+        // when they do walk to the counter the bar draws silently from a
+        // clean sheet rather than ringing about an hour of arrivals.
+        if (!next.mine || (!next.post && !onTill.current)) {
           // Not this person's counter. Nothing is remembered, so somebody who
           // opens a drawer later starts from a clean sheet rather than being
           // rung at about everything that arrived while they were elsewhere.
@@ -303,7 +336,7 @@ export default function TillCall() {
     navigate(`/pos?add=${id}`);
   }
 
-  if (!answer?.mine) return null;
+  if (!answer?.mine || (!answer.post && !atTheTill)) return null;
   const world = currencyWorld(currencyState);
 
   return (

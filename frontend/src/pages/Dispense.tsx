@@ -4373,8 +4373,6 @@ export default function Dispense() {
       {/* The script filed against the claim that has just been captured. Over
           the result rather than instead of it: the dispenser is still reading
           what the funder said, and closing this puts them back on it. */}
-      {newDriver.modal}
-
       {capturePaper && capture && (
         <ClaimPaper
           claim={{ claimId: capture.claim_id,
@@ -4396,6 +4394,10 @@ export default function Dispense() {
               .catch(() => undefined);
           }} />
       )}
+
+      {/* The driver named into the round's own field, which is the short
+          form; the full one below is still there for a licence and a vehicle. */}
+      {newDriver.modal}
 
       {/* Entered here, used here. The new driver is selected the moment it
           saves, because somebody who has just typed a name into this dialog

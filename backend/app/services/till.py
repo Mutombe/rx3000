@@ -17,7 +17,9 @@ So the till is CALLED. This module answers two questions, and nothing else
 reads them differently:
 
   `at_a_till`   — is this person at a counter at all, which decides who gets
-                  called and, just as importantly, who does not.
+                  called and, just as importantly, who does not; and whether
+                  the counter is their post, which decides who is interrupted
+                  in the middle of something else.
   `call`        — what is waiting, and what each one is actually owed, which
                   is not the sale's total.
 
@@ -114,8 +116,24 @@ def owed_on(sale: Sale, collected: float = 0.0) -> float:
     return max(0.0, due)
 
 
-def at_a_till(db: Session, user: User) -> tuple[bool, str]:
-    """Is this person at a counter, and how the software knows.
+def _counter_is_covered(db: Session, user: User) -> bool:
+    """Is somebody whose post IS the counter on duty right now?
+
+    Asked so that the pharmacist is not interrupted by work that belongs to
+    the person standing at the front - and so that she IS interrupted on the
+    morning nobody is. A one-person pharmacy, a cashier off sick, the hour
+    before opening: in every one of those the money has nobody else to go to,
+    and silence would mean it is never collected.
+    """
+    rows = (db.query(User.role)
+              .join(Shift, Shift.user_id == User.id)
+              .filter(Shift.status == "open", Shift.user_id != user.id)
+              .all())
+    return any((role or "").strip().lower() in TILL_ROLES for (role,) in rows)
+
+
+def at_a_till(db: Session, user: User) -> tuple[bool, str, bool]:
+    """Is this person at a counter, how the software knows, and is it theirs.
 
     WHY THIS IS NOT A SETTING SOMEBODY TICKS
 
@@ -129,17 +147,35 @@ def at_a_till(db: Session, user: User) -> tuple[bool, str]:
     a shift. A cashier who has signed in and not yet opened their float is
     still the person the patient is walking towards.
 
+    AND THE THIRD ANSWER, WHICH IS WHOSE JOB THIS IS.
+
+    Reported from the counter: a pharmacist halfway through a script was being
+    prompted to take payment for the very bag she had just dispensed, over the
+    buttons she needed for the claim. She had a drawer open - she had covered
+    the till earlier - so by the test above she was "at a till", and the
+    prompt is written to interrupt wherever its person happens to be. Both
+    halves were right and the result was wrong.
+
+    So `post` says whether the counter is where this person actually stands.
+    True for somebody whose post it is, and for anybody with a drawer open
+    when nobody else is on the counter. False for a pharmacist covering a till
+    while a cashier is on duty: still entitled to take money, still shown
+    everything the moment they stand at the till, and no longer interrupted in
+    the dispensary by a queue that has somebody attending to it.
+
     The reason is returned in words because it is shown: somebody being
     interrupted by a payment prompt is owed an explanation of why them.
     """
+    if (getattr(user, "role", "") or "").strip().lower() in TILL_ROLES:
+        return True, "the counter is your post", True
     open_drawer = (db.query(Shift.id)
                      .filter(Shift.user_id == user.id, Shift.status == "open")
                      .first())
     if open_drawer:
-        return True, "you have a drawer open"
-    if (getattr(user, "role", "") or "").strip().lower() in TILL_ROLES:
-        return True, "the counter is your post"
-    return False, ""
+        if _counter_is_covered(db, user):
+            return True, "you have a drawer open", False
+        return True, "you have a drawer open and nobody else is on the counter", True
+    return False, "", False
 
 
 def _who(patient: Patient | None) -> str:
@@ -167,11 +203,11 @@ def call(db: Session, user: User, *, now: datetime | None = None) -> dict:
     The two must not collapse into one empty list or a till operator cannot
     tell a quiet morning from a prompt that is not working.
     """
-    mine, why = at_a_till(db, user)
+    mine, why, post = at_a_till(db, user)
     at = now or datetime.utcnow()
     if not mine:
-        return {"mine": False, "why": "", "calls": [], "owed": 0.0,
-                "as_at": at.isoformat()}
+        return {"mine": False, "why": "", "post": False, "calls": [],
+                "owed": 0.0, "as_at": at.isoformat()}
 
     sales = (db.query(Sale)
                # The claim's own scheme, eagerly: `scheme_name` reads it for
@@ -249,6 +285,9 @@ def call(db: Session, user: User, *, now: datetime | None = None) -> dict:
     return {
         "mine": True,
         "why": why,
+        # Whether this person is to be INTERRUPTED wherever they are, or only
+        # answered when they come to the counter. See `at_a_till`.
+        "post": post,
         "calls": calls,
         "owed": round(sum(row["owed"] for row in calls), 2),
         "as_at": at.isoformat(),
