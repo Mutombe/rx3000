@@ -8,6 +8,7 @@ import { Link, useParams } from "react-router-dom";
 import Variants from "../components/Variants";
 import { api, errorText, fmtDate, fmtDateTime, money } from "../api";
 import Select from "../components/Select";
+import { useJitAdd } from "../hooks/useJitAdd";
 import { useToast } from "../components/Toast";
 import DataTable, { Column } from "../components/DataTable";
 import PageTabs, { TabDef, usePageTabs } from "../components/PageTabs";
@@ -82,11 +83,25 @@ export default function ProductDetail() {
   // came back, it does not ask the server. The whole page threw
   // `.map is not a function` and rendered white. `qa/response-shape.py` now
   // reads every such assertion against what the handler actually returns.
-  useEffect(() => {
+  const loadDepartments = useCallback(() => {
     api.get<{ items: { id: number; name: string }[] }>("/api/stock-categories")
       .then((d) => setDepartments(d.items ?? []))
       .catch(() => setDepartments([]));
   }, []);
+
+  useEffect(loadDepartments, [loadDepartments]);
+
+  /* A PRODUCT THAT BELONGS SOMEWHERE THE SHOP HAS NOT NAMED YET. Filing it
+     under the wrong department because the right one is not on the list is
+     how "uncategorised" became the largest department in the shop. */
+  const newDepartment = useJitAdd<{ id: number; name: string }>({
+    noun: "department",
+    path: "/api/stock-categories",
+    option: (d) => ({ value: String(d.id), label: d.name }),
+    after: loadDepartments,
+    fields: [{ key: "name", label: "Name", required: true,
+               hint: "What the shelf is called on the shop floor" }],
+  });
 
   /** File this product under a department.
    *
@@ -460,9 +475,14 @@ export default function ProductDetail() {
                 onChange={file}
                 disabled={filing || !p}
                 ariaLabel="Department"
-                options={[{ value: "", label: "Not filed" },
-                          ...departments.map((d) => ({
-                            value: String(d.id), label: d.name }))]}
+                searchable
+                onCreate={newDepartment.onCreate}
+                createLabel={newDepartment.label}
+                options={newDepartment.with([
+                  { value: "", label: "Not filed" },
+                  ...departments.map((d) => ({
+                    value: String(d.id), label: d.name })),
+                ])}
               />
             </dd>
           </div>
@@ -682,6 +702,7 @@ export default function ProductDetail() {
           empty="No stock movements recorded"
         />
       )}
+      {newDepartment.modal}
     </RecordPage>
   );
 }

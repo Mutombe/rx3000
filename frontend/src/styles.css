@@ -13201,6 +13201,35 @@ button.fin-ack { cursor: pointer; }
 .sel-new > svg { flex: 0 0 auto; }
 .sel-new > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* WHILE IT IS BEING ADDED, and after the dialog has already gone.
+   The field reads as though the choice were made - because as far as the
+   person is concerned it was, they pressed the button - and says quietly
+   that the writing is still happening. Not a spinner over the field: a
+   spinner is a thing to wait for, and the entire point is that nobody is
+   waiting. The text is `--ink`, not `--ink-faint`, because it is what was
+   typed rather than a placeholder; the border carries the accent so the one
+   field that is still catching up is findable at a glance. */
+.sel-trigger.making { border-color: var(--accent); }
+.sel-trigger.making .sel-value { color: var(--ink); }
+.sel-making-mark {
+  flex: 0 0 auto; font-size: var(--t-xs); color: var(--accent);
+  letter-spacing: 0.04em; animation: jit-breathe 1.6s ease-in-out infinite;
+}
+@keyframes jit-breathe { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .sel-making-mark { animation: none; opacity: 0.8; }
+}
+
+/* The add-it-here dialog. Narrow because it asks for two things at most: see
+   hooks/useJitAdd.tsx, where what it is allowed to ask for is argued. */
+.jit-modal .field + .field { margin-top: var(--s4); }
+/* "needed", beside the label rather than as a star nobody decodes. The rule
+   this product follows everywhere else: say it in words. */
+.jit-must {
+  margin-left: var(--s2); font-style: normal; font-size: var(--t-xs);
+  font-weight: 500; color: var(--ink-faint); letter-spacing: 0.02em;
+}
+
 /* AIR UNDER THE ANSWER, whatever the answer brings with it.
    The picker is a question, and what follows is the work that question asked
    for - the scheme's card and the claim's timing, or the driver and the

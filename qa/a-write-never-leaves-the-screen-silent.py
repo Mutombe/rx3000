@@ -117,9 +117,32 @@ QUIET = {
         "to whoever draws one, and ScannerChip disables the control while a "
         "pairing code is being made. The feedback is real and this file "
         "cannot see it",
+    "pages/SchemeDetail.tsx":
+        "all four writes are JitValue saves - a fact changed where it is "
+        "read - and JitValue shows ` saving…` beside the value while the "
+        "write is out and then says what the save did in the server's own "
+        "words. The feedback is real and this file cannot see it",
+    "pages/ContactDetail.tsx": "the same: the one write is a JitValue save",
+    "pages/AccountDetail.tsx": "the same, from the account's header",
+    "pages/BinsUnassigned.tsx":
+        "the write is the `run` of a BulkAction, which disables the bar, "
+        "shows `Working…` on the button and reports the sentence the server "
+        "returns. Same case as ScannerHub",
     "components/ScriptTotals.tsx":
         "a pricing figure that cannot be worked out must not stop anybody "
         "dispensing, so it simply does not appear",
+    "hooks/useJitAdd.tsx":
+        "the dialog is already gone when the write is sent - that is the "
+        "whole mechanism - and the field it was searched in is what says so, "
+        "reading as what was typed with an `adding` mark on it until the row "
+        "lands. A button cannot say anything about a press that removed it, "
+        "and a failure toasts and puts the field back",
+    "components/TermSelect.tsx":
+        "an allergy IS its own value here, not an id the server has to "
+        "issue, so the chip is on the record on the press and the panel "
+        "closes under it. The write behind it only puts the word in the "
+        "vocabulary for next time; it takes the chip back off and says so if "
+        "it fails, which is the rollback written by hand",
     "components/LabelSheet.tsx":
         "recording that a label was reprinted must never delay the label; "
         "a failure warns afterwards and the sticker still goes on the box",
@@ -128,11 +151,17 @@ QUIET = {
 #: What the sweep has reached. It comes down as screens are done; a rise means
 #: a new screen was written that writes without saying so.
 #:
-#: Nought. Every write in the product now answers the press, and the two that
+#: Nought. Every write in the product now answers the press, and the ones that
 #: answer it somewhere this file cannot see are named in QUIET above with the
 #: reason. Five fell to nought by fixing three screens — the certificate coming
 #: off a register, a wholesaler's order link being minted, and both actions on
 #: held stock — and by writing down why the other two were never faults.
+#:
+#: Five more fell with the just-in-time sweep: both price-rule actions were
+#: fixed outright, and four screens turned out to be writing through a control
+#: that says so itself — JitValue, which shows ` saving…` beside the value,
+#: and BulkAction, which shows `Working…` on its own button. A file-level
+#: check cannot see either, which is what QUIET is for.
 CEILING = 0
 
 
@@ -184,9 +213,9 @@ def main() -> int:
         return 1
     if not silent:
         # The sweep is finished, so this is a ratchet rather than a worklist.
-        print("\n  Every write in the product answers the press. The two that "
-              "answer it\n  somewhere this file cannot see are named in QUIET, "
-              "with the reason.")
+        print(f"\n  Every write in the product answers the press. The "
+              f"{len(QUIET)} that answer it\n  somewhere this file cannot see "
+              f"are named in QUIET, with the reason.")
         return 0
     print("\n  Held at the ceiling. Every one of these is a screen where "
           "pressing a\n  button that writes shows nothing until the server "

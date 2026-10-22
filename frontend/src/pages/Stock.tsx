@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { useScheduleCodes } from "../schedules";
 import { useToast } from "../components/Toast";
 import { useSession } from "../session";
@@ -23,6 +23,7 @@ import { ScanBar, ScanResult, useWedgeScanner } from "../components/Scanner";
 import { useScanFeed } from "../components/ScannerHub";
 import Checkbox from "../components/Checkbox";
 import Select from "../components/Select";
+import { useJitAdd } from "../hooks/useJitAdd";
 import { Link, useNavigate } from "react-router-dom";
 import { Clock, Plus, Prohibit, Warning } from "@phosphor-icons/react";
 import IconButton from "../components/IconButton";
@@ -633,21 +634,23 @@ export default function Stock() {
   }
 
   useEffect(load, [q, lowOnly]);
-  useEffect(() => {
+  const loadSuppliers = useCallback(() => {
     api.get<Supplier[]>("/api/suppliers")
       .then(setSuppliers).catch(() => setSuppliers([]));
   }, []);
+  useEffect(loadSuppliers, [loadSuppliers]);
   // Only the count. The list itself is the Needs attention tab's own business.
   useEffect(() => {
     api.get<{ items: unknown[] }>("/api/stock/alerts")
       .then((r) => setWatching(r.items.length))
       .catch(() => setWatching(0));
   }, []);
-  useEffect(() => {
+  const loadDepartments = useCallback(() => {
     api.get<{ items: { id: number; name: string; dispensable: boolean }[] }>("/api/stock-categories")
       .then((d) => setDepartments(d.items ?? []))
       .catch(() => setDepartments([]));
   }, []);
+  useEffect(loadDepartments, [loadDepartments]);
   useEffect(() => {
     if (tab === "movements")
       api
@@ -716,44 +719,32 @@ export default function Stock() {
     },
   });
 
-  /** Add a department from the search that did not find one.
-   *
-   *  The list closes on the press and the field settles on the new row when
-   *  the server names it - only the server issues an id, so there is nothing
-   *  honest to settle on before then. A failure says so and leaves the field
-   *  as it was, rather than choosing something nobody asked for.
-   */
-  async function makeDepartment(name: string): Promise<string | void> {
-    try {
-      const made = await api.post<{ id: number; name: string }>(
-        "/api/stock-categories", { name });
-      setDepartments((all) => (all.some((d) => d.id === made.id)
-        ? all : [...all, { ...made, dispensable: false } as any]));
-      toast.ok(`${made.name} is a department now.`);
-      return String(made.id);
-    } catch (err: any) {
-      toast.error(errorText(err, `${name} could not be added as a department.`));
-    }
-  }
+  /* THE TWO THIS SCREEN ALREADY OFFERED, now through the same hook as every
+     other list in the product. They were written here first and by hand, so
+     this screen asked for a name alone and settled only when the server
+     answered; everywhere else now shuts the dialog on the press and carries
+     on. One of those is better and it should not depend on which screen you
+     happen to be standing on. See hooks/useJitAdd. */
+  const newDepartment = useJitAdd<{ id: number; name: string }>({
+    noun: "department",
+    path: "/api/stock-categories",
+    option: (d) => ({ value: String(d.id), label: d.name }),
+    after: loadDepartments,
+    fields: [{ key: "name", label: "Name", required: true,
+               hint: "What the shelf is called on the shop floor" }],
+  });
 
-  /** The same, for a supplier nobody has entered yet.
-   *
-   *  A delivery note in somebody's hand from a wholesaler the catalogue has
-   *  never seen is an ordinary morning, and the answer was to leave the
-   *  product half-entered and go and find the Suppliers screen.
-   */
-  async function makeSupplier(name: string): Promise<string | void> {
-    try {
-      const made = await api.post<{ id: number; name: string }>(
-        "/api/suppliers", { name });
-      setSuppliers((all) => (all.some((x) => x.id === made.id)
-        ? all : [...all, made as any]));
-      toast.ok(`${made.name} is on the supplier list.`);
-      return String(made.id);
-    } catch (err: any) {
-      toast.error(errorText(err, `${name} could not be added as a supplier.`));
-    }
-  }
+  const newSupplier = useJitAdd<Supplier>({
+    noun: "wholesaler",
+    path: "/api/suppliers",
+    option: (x) => ({ value: String(x.id), label: x.name }),
+    after: loadSuppliers,
+    fields: [
+      { key: "name", label: "Name", required: true },
+      { key: "phone", label: "Telephone", kind: "tel",
+        hint: "Who is rung when an order is short" },
+    ],
+  });
 
   function openNew() {
     setEditing(null); setForm({ ...EMPTY });
@@ -1281,16 +1272,16 @@ export default function Stock() {
                     placeholder="None"
                     clearable
                     searchable
-                    onCreate={makeDepartment}
-                    createLabel={(t) => `Add "${t}" as a department`}
-                    options={departments.map((d) => ({
+                    onCreate={newDepartment.onCreate}
+                    createLabel={newDepartment.label}
+                    options={newDepartment.with(departments.map((d) => ({
                       value: String(d.id),
                       label: d.name,
                       // Said here, where the filing decision is made: this is
                       // what puts a line in front of a dispenser, or keeps it
                       // in the shop.
                       hint: d.dispensable ? "dispensed here" : "shop only",
-                    }))}
+                    })))}
                   />
                 </div>
                 <div className="field">
@@ -1301,9 +1292,10 @@ export default function Stock() {
                     placeholder="None"
                     clearable
                     searchable
-                    onCreate={makeSupplier}
-                    createLabel={(t) => `Add "${t}" as a supplier`}
-                    options={suppliers.map((sup) => ({ value: String(sup.id), label: sup.name }))}
+                    onCreate={newSupplier.onCreate}
+                    createLabel={newSupplier.label}
+                    options={newSupplier.with(suppliers.map((sup) => ({
+                      value: String(sup.id), label: sup.name })))}
                   />
                 </div>
               </div>
@@ -1453,6 +1445,8 @@ export default function Stock() {
             : undefined}
         />
       )}
+      {newDepartment.modal}
+      {newSupplier.modal}
     </>
   );
 }

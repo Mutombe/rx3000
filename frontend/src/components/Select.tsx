@@ -88,8 +88,16 @@ export default function Select({
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [making, setMaking] = useState(false);
+  /** What is being added right now, shown on the trigger while it is being
+   *  written. See `make` — this is the whole of the optimistic half. */
+  const [pending, setPending] = useState("");
   const [rect, setRect] = useState<{ top: number; left: number; width: number; above: boolean } | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  /** The value as it stands now, for `make` to read after its await. Read
+   *  through a ref because the closure captured the value as it was when the
+   *  row was pressed, and the point is to notice that it has moved. */
+  const valueRef = useRef(value);
+  valueRef.current = value;
   const panelRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -116,21 +124,41 @@ export default function Select({
 
   /** Make it, close, and settle on it when the server names it.
    *
-   *  THE LIST CLOSES ON THE PRESS. The person is halfway through a form with
-   *  somebody waiting; the supplier they just added is not the thing they
-   *  came here to think about. `onCreate` does the writing and says whether
-   *  it worked - this only gets out of the way and takes the answer.
+   *  THE LIST CLOSES ON THE PRESS AND THE FIELD ALREADY READS AS DONE. The
+   *  person is halfway through a form with somebody waiting; the wholesaler
+   *  they just added is not the thing they came here to think about. So the
+   *  panel shuts, the focus goes back to the field they were in, the field
+   *  shows what they typed as though it were already chosen, and the writing
+   *  happens behind that while they fill in the next three fields.
+   *
+   *  NOTHING IS DISABLED WHILE IT RUNS. Disabling the field would make the
+   *  optimistic half pointless: the reason to show the answer early is to let
+   *  somebody carry on, and a form that greys out as a reward for using it
+   *  teaches people to wait.
+   *
+   *  AND IT DOES NOT PRETEND. If the write fails, the pending label goes and
+   *  the field is left exactly as it was, with the caller saying why — a
+   *  value that silently did not save is one somebody will swear they
+   *  entered. If the person chose something else in the meantime, their
+   *  choice wins: they were looking at the screen and this was not.
    */
   async function make(text: string) {
     if (making) return;
     setMaking(true);
+    setPending(text);
     setOpen(false);
     setQuery("");
+    // Back into the field it was searched in, before the write starts.
+    triggerRef.current?.focus();
+    const was = value;
     try {
       const made = await onCreate?.(text);
-      if (typeof made === "string" && made) onChange(made);
+      if (typeof made === "string" && made && valueRef.current === was) {
+        onChange(made);
+      }
     } finally {
       setMaking(false);
+      setPending("");
     }
   }
 
@@ -226,11 +254,18 @@ export default function Select({
            is exactly 224. The stock reports picker is a jump menu that is
            never selected, so it was the only one that showed it, and it was
            blamed on the page header's cascade for months. */
-        className={`sel-trigger${open ? " open" : ""}${invalid ? " invalid" : ""}${selected ? "" : " unset"}`}
+        className={`sel-trigger${open ? " open" : ""}${invalid ? " invalid" : ""}`
+          + `${selected || pending ? "" : " unset"}${pending ? " making" : ""}`}
         onClick={() => setOpen((o) => !o)}
         onKeyDown={onKeyDown}
       >
-        <span className="sel-value">{selected ? selected.label : placeholder}</span>
+        <span className="sel-value">
+          {selected ? selected.label : pending || placeholder}
+        </span>
+        {/* Said rather than spun. "Adding" is what is happening and it is the
+            word somebody would use; a bare spinner beside a value that reads
+            as chosen is a field that looks broken. */}
+        {pending && !selected && <span className="sel-making-mark">adding</span>}
         {clearable && selected && !disabled && (
           <span
             className="sel-clear"

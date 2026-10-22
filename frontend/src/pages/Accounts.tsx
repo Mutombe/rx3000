@@ -8,6 +8,7 @@ import PageTabs, { TabDef, usePageTabs } from "../components/PageTabs";
 import { Company, Contact } from "../types";
 import Checkbox from "../components/Checkbox";
 import Select from "../components/Select";
+import { useJitAdd } from "../hooks/useJitAdd";
 import IconButton from "../components/IconButton";
 import ClaudeIcon from "../components/ClaudeIcon";
 import PageHead from "../components/PageHead";
@@ -159,6 +160,22 @@ export default function Accounts() {
     { key: "created_at", header: "Added", sortable: true,
       render: (c) => <span className="muted">{fmtDate(c.created_at)}</span> },
   ];
+
+  /* A CONTACT USUALLY ARRIVES BEFORE THE ACCOUNT DOES. Somebody rings from a
+     clinic nobody has filed yet, and the contact form's only answer was
+     "None" — which is how a directory fills up with people who belong to
+     nothing. */
+  const newCompany = useJitAdd<Company>({
+    noun: "account",
+    path: "/api/crm/companies",
+    option: (c) => ({ value: String(c.id), label: c.name }),
+    after: () => { load(); },
+    article: "an",
+    fields: [
+      { key: "name", label: "Name", required: true },
+      { key: "phone", label: "Telephone", kind: "tel" },
+    ],
+  });
 
   function load() {
     api.get<Company[]>(`/api/crm/companies?q=${encodeURIComponent(q)}`).then(setCompanies).catch((e) => toast.error(errorText(e)))
@@ -373,7 +390,13 @@ export default function Accounts() {
                   <Select
                     value={String(ctForm.company_id ?? "")}
                     onChange={(__value) => setCt("company_id")({ target: { value: __value } } as any)}
-                    options={[{ value: "", label: "None" }, ...companies.map((c) => ({ value: String(c.id), label: c.name }))]}
+                    searchable
+                    onCreate={newCompany.onCreate}
+                    createLabel={newCompany.label}
+                    options={newCompany.with([
+                      { value: "", label: "None" },
+                      ...companies.map((c) => ({ value: String(c.id), label: c.name })),
+                    ])}
                   />
                 </div>
               </div>
@@ -461,6 +484,7 @@ export default function Accounts() {
           </div>
         </div>
       )}
+      {newCompany.modal}
     </>
   );
 }

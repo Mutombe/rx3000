@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { useToast } from "../components/Toast";
 import { api, fmtDateTime, errorText  } from "../api";
 import { usePatientSearch } from "../hooks/usePatientSearch";
@@ -8,6 +8,7 @@ import { applyFilters, emptyFilters, EntityLink, FilterBar, FilterState } from "
 import { HelpdeskStats, Patient, Ticket, User } from "../types";
 import Checkbox from "../components/Checkbox";
 import Select from "../components/Select";
+import { useJitAdd } from "../hooks/useJitAdd";
 import IconButton from "../components/IconButton";
 import ClaudeIcon from "../components/ClaudeIcon";
 import AiPhase from "../components/AiPhase";
@@ -138,13 +139,50 @@ export default function HelpDesk() {
   useEffect(load, [filter]);
   useEffect(() => { api.get<User[]>("/api/auth/roster").then(setUsers)
     .catch((e) => toast.error(errorText(e, "The list of colleagues could not be loaded."))); }, []);
-  useEffect(() => {
+  const loadCompanies = useCallback(() => {
     api.get<any>("/api/crm/companies?limit=200")
-      .then((d) => setCompanies(d.items ?? d ?? []))
+      .then((d) => { setCompanies(d.items ?? d ?? []); setCrmUnknown(false); })
       // The comment below says filing a case against nobody is how it stops
       // being anybody's. An empty picker is exactly how that happens.
       .catch(() => { setCompanies([]); setCrmUnknown(true); });
   }, []);
+  useEffect(loadCompanies, [loadCompanies]);
+
+  /* THE CALL IS HAPPENING NOW. Somebody is on the telephone from a clinic
+     this directory has never heard of, and the only way to file their case
+     against them was to hang up and go to the accounts screen. */
+  const newCompany = useJitAdd<{ id: number; name: string }>({
+    noun: "account",
+    path: "/api/crm/companies",
+    option: (c) => ({ value: String(c.id), label: c.name }),
+    after: loadCompanies,
+    article: "an",
+    fields: [
+      { key: "name", label: "Name", required: true },
+      { key: "phone", label: "Telephone", kind: "tel" },
+    ],
+  });
+
+  /* And the person at it. Scoped to the account the case is already filed
+     against, which is why this one is only offered once there is one. */
+  const newContact = useJitAdd<{ id: number; first_name: string;
+                                 last_name: string }>({
+    noun: "contact",
+    path: "/api/crm/contacts",
+    option: (c) => ({ value: String(c.id),
+                      label: `${c.first_name} ${c.last_name}`.trim() }),
+    body: (v) => ({ ...v, company_id: form.company_id }),
+    after: () => {
+      if (!form.company_id) return;
+      api.get<any>(`/api/crm/contacts?company_id=${form.company_id}&limit=100`)
+        .then((d) => setContacts(d.items ?? d ?? [])).catch(() => undefined);
+    },
+    fields: [
+      { key: "first_name", label: "First name", required: true },
+      { key: "last_name", label: "Surname" },
+      { key: "phone", label: "Telephone", kind: "tel" },
+    ],
+  });
   // The people at the account this case belongs to, so the picker never offers
   // somebody from a different company.
   useEffect(() => {
@@ -548,9 +586,14 @@ export default function HelpDesk() {
                     // The contact belonged to the old account.
                     contact_id: null,
                   })}
-                  options={[{ value: "", label: "Not about an account" },
-                            ...companies.map((c: any) => ({
-                              value: String(c.id), label: c.name }))]}
+                  searchable
+                  onCreate={newCompany.onCreate}
+                  createLabel={newCompany.label}
+                  options={newCompany.with([
+                    { value: "", label: "Not about an account" },
+                    ...companies.map((c: any) => ({
+                      value: String(c.id), label: c.name })),
+                  ])}
                 />
                 {crmUnknown && (
                   <p className="hint is-warn">
@@ -560,17 +603,26 @@ export default function HelpDesk() {
                   </p>
                 )}
               </div>
-              {form.company_id && contacts.length > 0 && (
+              {/* Once there is an account, not once there are people at it:
+                  the first contact at a new account has to be addable, and a
+                  picker that hides itself until somebody exists can never be
+                  the place that somebody is made. */}
+              {!!form.company_id && (
                 <div className="field">
                   <label>Who raised it</label>
                   <Select
                     value={form.contact_id ? String(form.contact_id) : ""}
                     onChange={(v) => setForm({ ...form, contact_id: v ? Number(v) : null })}
-                    options={[{ value: "", label: "Nobody in particular" },
-                              ...contacts.map((c: any) => ({
-                                value: String(c.id),
-                                label: `${c.first_name} ${c.last_name}`.trim(),
-                                hint: c.job_title || undefined }))]}
+                    searchable
+                    onCreate={newContact.onCreate}
+                    createLabel={newContact.label}
+                    options={newContact.with([
+                      { value: "", label: "Nobody in particular" },
+                      ...contacts.map((c: any) => ({
+                        value: String(c.id),
+                        label: `${c.first_name} ${c.last_name}`.trim(),
+                        hint: c.job_title || undefined })),
+                    ])}
                   />
                 </div>
               )}
@@ -583,6 +635,8 @@ export default function HelpDesk() {
           </div>
         </div>
       )}
+      {newCompany.modal}
+      {newContact.modal}
     </>
   );
 }

@@ -6,6 +6,7 @@ import { api, fmtDate, money, currentCurrency, errorText  } from "../api";
 import { Avatar } from "../components/record";
 import { Company, Contact, CrmDashboard, Deal } from "../types";
 import Select from "../components/Select";
+import { useJitAdd } from "../hooks/useJitAdd";
 import { Plus, XCircle } from "@phosphor-icons/react";
 import { Block, Figure } from "../components/Skeleton";
 import PageHead from "../components/PageHead";
@@ -34,6 +35,40 @@ export default function Pipeline() {
   const [deals, setDeals] = useState<Deal[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
+
+  /* A DEAL IS USUALLY THE FIRST TIME EITHER OF THESE IS WRITTEN DOWN. The
+     clinic rang this morning and is not on any list yet; naming it here beats
+     filing the deal under "None", which is how a pipeline ends up full of
+     opportunities nobody can ring. */
+  const newCompany = useJitAdd<Company>({
+    noun: "company",
+    path: "/api/crm/companies",
+    option: (c) => ({ value: String(c.id), label: c.name }),
+    after: () => { api.get<Company[]>("/api/crm/companies")
+      .then(setCompanies).catch(() => undefined); },
+    fields: [
+      { key: "name", label: "Name", required: true },
+      { key: "phone", label: "Telephone", kind: "tel" },
+    ],
+  });
+  const newContact = useJitAdd<Contact>({
+    noun: "contact",
+    path: "/api/crm/contacts",
+    option: (c) => ({ value: String(c.id),
+                      label: `${c.first_name} ${c.last_name}`.trim() }),
+    after: () => { api.get<Contact[]>("/api/crm/contacts")
+      .then(setContacts).catch(() => undefined); },
+    /* The search box holds whatever was typed, which is usually the whole
+       name, so it fills the first box and the surname is separated by hand.
+       Splitting it here would guess wrong on every double-barrelled name in
+       Zimbabwe, and a contact filed under the wrong surname is one nobody
+       finds again. */
+    fields: [
+      { key: "first_name", label: "First name", required: true },
+      { key: "last_name", label: "Surname" },
+      { key: "phone", label: "Telephone", kind: "tel" },
+    ],
+  });
   const [stats, setStats] = useState<CrmDashboard | null>(null);
   const [loading, setLoading] = useState(true);
   const [dragging, setDragging] = useState<number | null>(null);
@@ -289,7 +324,13 @@ export default function Pipeline() {
                   <Select
                     value={String(form.company_id ?? "")}
                     onChange={(__value) => set("company_id")({ target: { value: __value } } as any)}
-                    options={[{ value: "", label: "None" }, ...companies.map((c) => ({ value: String(c.id), label: c.name }))]}
+                    searchable
+                    onCreate={newCompany.onCreate}
+                    createLabel={newCompany.label}
+                    options={newCompany.with([
+                      { value: "", label: "None" },
+                      ...companies.map((c) => ({ value: String(c.id), label: c.name })),
+                    ])}
                   />
                 </div>
                 <div className="field">
@@ -297,7 +338,14 @@ export default function Pipeline() {
                   <Select
                     value={String(form.contact_id ?? "")}
                     onChange={(__value) => set("contact_id")({ target: { value: __value } } as any)}
-                    options={[{ value: "", label: "None" }, ...contacts.map((c) => ({ value: String(c.id), label: `${c.first_name} ${c.last_name}` }))]}
+                    searchable
+                    onCreate={newContact.onCreate}
+                    createLabel={newContact.label}
+                    options={newContact.with([
+                      { value: "", label: "None" },
+                      ...contacts.map((c) => ({ value: String(c.id),
+                        label: `${c.first_name} ${c.last_name}` })),
+                    ])}
                   />
                 </div>
               </div>
@@ -327,6 +375,8 @@ export default function Pipeline() {
           </div>
         </div>
       )}
+      {newCompany.modal}
+      {newContact.modal}
     </>
   );
 }

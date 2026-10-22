@@ -54,6 +54,7 @@ import ClaimCapture, { Capture } from "../components/ClaimCapture";
    message on the result often says so in as many words. Walking to another
    screen to attach the script is how the hour is lost. */
 import ClaimPaper from "../components/ClaimPaper";
+import { useJitAdd } from "../hooks/useJitAdd";
 import { useScanFeed } from "../components/ScannerHub";
 import LotPicker, { LotChoice, ROTATION } from "../components/LotPicker";
 import SchemeCodeField, { NoCodeMark, unclaimable, useSchemeCodes }
@@ -619,6 +620,26 @@ export default function Dispense() {
   const [deliverTo, setDeliverTo] = useState("");
   const [deliveryFee, setDeliveryFee] = useState("");
   const [addingDriver, setAddingDriver] = useState(false);
+
+  /* THE SAME OFFER THE DROPDOWN MAKES EVERYWHERE ELSE. The link beside this
+     field opens the full driver form, which is where a licence number and a
+     vehicle are recorded; this is for the case the field is actually in — a
+     name typed into the search box that is not on the list, with a patient
+     at the counter waiting to be told when their medicine arrives. */
+  const newDriver = useJitAdd<{ id: number; full_name: string }>({
+    noun: "driver",
+    path: "/api/drivers",
+    option: (d) => ({ value: String(d.id), label: d.full_name }),
+    after: () => {
+      api.get<typeof drivers>("/api/drivers").then(setDrivers)
+        .catch(() => undefined);
+    },
+    fields: [
+      { key: "full_name", label: "Name", required: true },
+      { key: "phone", label: "Telephone", required: true, kind: "tel",
+        hint: "Half of what a driver record is for is ringing them" },
+    ],
+  });
 
   useEffect(() => {
     // Fetched when the route is chosen, not on load: a dispensary that never
@@ -4352,6 +4373,8 @@ export default function Dispense() {
       {/* The script filed against the claim that has just been captured. Over
           the result rather than instead of it: the dispenser is still reading
           what the funder said, and closing this puts them back on it. */}
+      {newDriver.modal}
+
       {capturePaper && capture && (
         <ClaimPaper
           claim={{ claimId: capture.claim_id,
@@ -6753,7 +6776,10 @@ ${d.action}`}
                                   ariaLabel="Driver: who is taking it"
                                   value={String(driverId ?? "")}
                                   onChange={(v) => setDriverId(v === "" ? "" : Number(v))}
-                                  options={[
+                                  searchable
+                                  onCreate={newDriver.onCreate}
+                                  createLabel={newDriver.label}
+                                  options={newDriver.with([
                                     // The field's own name while nothing is
                                     // chosen. Opening the list is the hint a
                                     // dropdown has instead of a placeholder.
@@ -6766,7 +6792,7 @@ ${d.action}`}
                                         + (d.over_cod_limit ? " · over limit" : "")
                                         + (d.licence_expired ? " · licence expired" : ""),
                                     })),
-                                  ]}
+                                  ])}
                                 />
                                 <button type="button" className="linkish fin-field-link"
                                         onClick={() => setAddingDriver(true)}>

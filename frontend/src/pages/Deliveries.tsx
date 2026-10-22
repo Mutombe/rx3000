@@ -12,6 +12,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, fmtDateTime, money, prefetchRoute, errorText  } from "../api";
 import { EntityLink , TableSearch, useSearch } from "../components/Filters";
 import Select from "../components/Select";
+import { useJitAdd } from "../hooks/useJitAdd";
 import BulkBar, { SelectAll, SelectRow } from "../components/BulkBar";
 import { useSelection } from "../hooks/useSelection";
 import PageTabs, { TabDef, usePageTabs } from "../components/PageTabs";
@@ -99,6 +100,24 @@ export default function Deliveries() {
         "The list of drivers could not be loaded.")));
   }
   useEffect(load, []);
+
+  /* A DRIVER WHO IS STANDING THERE AND IS NOT ON THE LIST. A delivery that
+     goes out unassigned records nobody, which is exactly the waybill that is
+     argued about later — so the list has to be addable from the moment the
+     round is being made up, not from the drivers screen afterwards. */
+  const newDriver = useJitAdd<DriverOption>({
+    noun: "driver",
+    path: "/api/drivers",
+    option: (d) => ({ value: String(d.id), label: d.full_name }),
+    after: () => {
+      api.get<DriverOption[]>("/api/drivers").then(setDrivers).catch(() => undefined);
+    },
+    fields: [
+      { key: "full_name", label: "Name", required: true },
+      { key: "phone", label: "Telephone", required: true, kind: "tel",
+        hint: "Half of what a driver record is for is ringing them" },
+    ],
+  });
 
   const list = rows[tab] ?? [];
   /* A driver rings about one waybill, or a customer about their own address.
@@ -522,7 +541,10 @@ export default function Deliveries() {
               <Select
                 value={driverId}
                 onChange={setDriverId}
-                options={[
+                searchable
+                onCreate={newDriver.onCreate}
+                createLabel={newDriver.label}
+                options={newDriver.with([
                   { value: "", label: "Not assigned yet" },
                   ...drivers.map((d) => ({
                     value: String(d.id),
@@ -532,7 +554,7 @@ export default function Deliveries() {
                       + (d.licence_expired ? " · licence expired" : "")
                       + (d.over_cod_limit ? " · over cash limit" : ""),
                   })),
-                ]}
+                ])}
               />
             </label>
             {!drivers.length && (
@@ -579,7 +601,10 @@ export default function Deliveries() {
           value={bulkDriver}
           onChange={setBulkDriver}
           ariaLabel="Driver for the round"
-          options={[
+          searchable
+          onCreate={newDriver.onCreate}
+          createLabel={newDriver.label}
+          options={newDriver.with([
             { value: "", label: "Pick a driver…" },
             ...drivers.map((d) => ({
               value: String(d.id),
@@ -587,7 +612,7 @@ export default function Deliveries() {
                 + (d.licence_expired ? " · licence expired" : "")
                 + (d.over_cod_limit ? " · over cash limit" : ""),
             })),
-          ]}
+          ])}
         />
         <BusyButton className="btn primary sm" onClick={dispatchAll}
                     disabled={!bulkDriver
@@ -604,6 +629,7 @@ export default function Deliveries() {
           </span>
         )}
       </BulkBar>
+      {newDriver.modal}
     </div>
   );
 }

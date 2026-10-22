@@ -24,10 +24,11 @@
  *  box is not a price; the sentence under the form is what the customer will
  *  actually be charged, worked out on a real product.
  */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { X } from "@phosphor-icons/react";
 
 import { api, errorText } from "../api";
+import { useJitAdd } from "../hooks/useJitAdd";
 import LookupInput, { LookupItem } from "./LookupInput";
 import Select from "./Select";
 import { useToast } from "./Toast";
@@ -74,15 +75,50 @@ export default function NewPriceRule({ onClose, onSaved }: {
    *  deliberately, rather than the pharmacist being told no twice. */
   const [underCost, setUnderCost] = useState("");
 
-  useEffect(() => {
+  const loadGroups = useCallback(() => {
     api.get<{ groups: Group[] }>("/api/pricing/groups")
       .then((d) => setGroups(d.groups)).catch(() => setGroups([]));
-    api.get<Aid[]>("/api/medical-aids")
-      .then((d) => setAids(Array.isArray(d) ? d : [])).catch(() => setAids([]));
+  }, []);
+  const loadCategories = useCallback(() => {
     api.get<{ items?: { id: number; name: string }[] }>("/api/stock-categories")
       .then((d) => setCategories(d.items ?? []))
       .catch(() => setCategories([]));
   }, []);
+
+  useEffect(() => {
+    loadGroups();
+    loadCategories();
+    api.get<Aid[]>("/api/medical-aids")
+      .then((d) => setAids(Array.isArray(d) ? d : [])).catch(() => setAids([]));
+  }, [loadGroups, loadCategories]);
+
+  /* A group that nobody is in yet is the right thing to make here, which is
+     not true of most lists: a group IS its terms, and the terms are the rule
+     being written on this screen. The endpoint says as much - "Start a group.
+     The terms come after, as rules on it." The customers go in afterwards,
+     on the price rules screen, which is where they were always put.
+
+     The scheme half of this same picker gets no offer. A funder is not a list
+     this pharmacy owns: it has a code, a claim route and a card, and a
+     half-made one claims wrongly in silence. See hooks/useJitAdd. */
+  const newGroup = useJitAdd<{ id: number; name: string }>({
+    noun: "customer group",
+    path: "/api/pricing/groups",
+    option: (g) => ({ value: `g:${g.id}`, label: `${g.name} (nobody in it yet)` }),
+    after: loadGroups,
+    fields: [
+      { key: "name", label: "What the group is called", required: true,
+        hint: "Staff, pensioners, the clinic up the road" },
+    ],
+  });
+
+  const newDepartment = useJitAdd<{ id: number; name: string }>({
+    noun: "department",
+    path: "/api/stock-categories",
+    option: (c) => ({ value: String(c.id), label: c.name }),
+    after: loadCategories,
+    fields: [{ key: "name", label: "Name", required: true }],
+  });
 
   /** A product, searched rather than remembered. */
   const findProduct = async (q: string): Promise<LookupItem[]> => {
@@ -240,7 +276,9 @@ export default function NewPriceRule({ onClose, onSaved }: {
 
           <label htmlFor="pr-who">
             Who pays it
-            <Select id="pr-who" value={who} onChange={setWho} options={[
+            <Select id="pr-who" value={who} onChange={setWho}
+                    onCreate={newGroup.onCreate} createLabel={newGroup.label}
+                    options={newGroup.with([
               { value: "", label: "Everybody" },
               ...groups.map((g) => ({
                 value: `g:${g.id}`,
@@ -249,11 +287,11 @@ export default function NewPriceRule({ onClose, onSaved }: {
               })),
               ...aids.map((a) => ({ value: `a:${a.id}`,
                                     label: `Patients on ${a.name}` })),
-            ]} />
+            ])} />
             {groups.length === 0 && (
               <span className="muted small">
-                No customer group exists yet, so this can only be everybody or
-                a scheme. Groups are made on the price rules screen.
+                No customer group exists yet. Type a name into the list to
+                start one, or leave this as everybody or a scheme.
               </span>
             )}
           </label>
@@ -271,9 +309,12 @@ export default function NewPriceRule({ onClose, onSaved }: {
             <label htmlFor="pr-cat">
               Which department
               <Select id="pr-cat" value={categoryId} onChange={setCategoryId}
-                      options={[{ value: "", label: "Choose one" },
-                                ...categories.map((c) => ({
-                                  value: String(c.id), label: c.name }))]} />
+                      onCreate={newDepartment.onCreate}
+                      createLabel={newDepartment.label}
+                      options={newDepartment.with(
+                        [{ value: "", label: "Choose one" },
+                         ...categories.map((c) => ({
+                           value: String(c.id), label: c.name }))])} />
             </label>
           )}
           {onWhat === "p" && (
@@ -339,6 +380,8 @@ export default function NewPriceRule({ onClose, onSaved }: {
             {saving ? "Writing it" : "Write the rule"}
           </button>
         </div>
+        {newGroup.modal}
+        {newDepartment.modal}
       </div>
     </div>
   );

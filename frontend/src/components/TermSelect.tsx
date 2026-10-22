@@ -61,11 +61,21 @@ export default function TermSelect({
   kind, value, onChange, placeholder, id, disabled, emptyLabel,
 }: Props) {
   const chosen = useMemo(() => parseTerms(value), [value]);
+  /** The record as it stands now, for the write to read after it lands. The
+   *  closure captured the value as it was when the row was pressed, and two
+   *  allergies added in quick succession would otherwise have the second
+   *  overwrite the first. */
+  const valueRef = useRef(value);
+  valueRef.current = value;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [options, setOptions] = useState<Term[]>([]);
   const [loading, setLoading] = useState(false);
-  const [adding, setAdding] = useState(false);
+  /** The names being written right now. Not a boolean and not a disabled
+   *  button: a second allergy must be addable while the first is still being
+   *  filed, and the only thing worth refusing is the SAME word twice from a
+   *  double press. */
+  const writing = useRef<Set<string>>(new Set());
   const [highlight, setHighlight] = useState(0);
   const boxRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -161,18 +171,50 @@ export default function TermSelect({
     commit(chosen.filter((c) => c !== name));
   }
 
-  async function addNew() {
-    if (!canAdd || adding) return;
-    setAdding(true);
-    try {
-      const term = await api.post<Term>("/api/clinical-terms", { kind, name: typed });
-      pick(term.name);
-      search("");
-    } catch (e) {
-      toast.error(errorText(e, "That could not be added to the list."));
-    } finally {
-      setAdding(false);
-    }
+  /** Add what was typed, and carry on.
+   *
+   *  THE WORD IS THE VALUE HERE, which is what makes this safe to show
+   *  before the server has answered. Everywhere else in the product an added
+   *  row is settled on an id only the server can issue; this field stores the
+   *  words themselves, so the chip is already correct the instant it is
+   *  pressed and the write behind it is only putting the term in the
+   *  vocabulary for the next person.
+   *
+   *  So the chip appears, the panel closes, the cursor goes back to the field
+   *  and the next allergy can be typed while the first is still being filed.
+   *  Two things are still waited for and neither holds anybody up: a term the
+   *  vocabulary spells differently is corrected on the record when it lands,
+   *  and a write that fails takes its chip back off and says so, because an
+   *  allergy that looks recorded and is not is the one outcome this field
+   *  cannot have.
+   */
+  function addNew() {
+    if (!canAdd) return;
+    const name = typed;
+    const key = name.toLowerCase();
+    if (writing.current.has(key)) return;
+    writing.current.add(key);
+    pick(name);
+    search("");
+    api.post<Term>("/api/clinical-terms", { kind, name })
+      .then((term) => {
+        const proper = (term?.name || "").trim();
+        if (!proper || proper === name) return;
+        // Their spelling wins - it is the one the dispensing check matches
+        // against - but only on this record, and only if nobody has since
+        // taken the chip off themselves.
+        const now = parseTerms(valueRef.current);
+        if (!now.some((c) => c.toLowerCase() === name.toLowerCase())) return;
+        commit(now.map((c) => (c.toLowerCase() === name.toLowerCase()
+          ? proper : c)));
+      })
+      .catch((e) => {
+        const now = parseTerms(valueRef.current);
+        commit(now.filter((c) => c.toLowerCase() !== name.toLowerCase()));
+        toast.error(errorText(e, `${name} could not be added to the list, so `
+          + "it is not on this record."));
+      })
+      .finally(() => { writing.current.delete(key); });
   }
 
   function onKey(e: React.KeyboardEvent) {
@@ -287,11 +329,10 @@ export default function TermSelect({
                   className={`term-option term-add${highlight >= shown.length ? " is-on" : ""}`}
                   onMouseEnter={() => setHighlight(shown.length)}
                   onClick={addNew}
-                  disabled={adding}
                 >
                   <Plus size={12} weight="bold" />
                   <span>
-                    {adding ? "Adding…" : <>Add &ldquo;<b>{typed}</b>&rdquo; to the list</>}
+                    Add &ldquo;<b>{typed}</b>&rdquo; to the list
                   </span>
                 </button>
               )}

@@ -26,6 +26,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Plus, Users } from "@phosphor-icons/react";
 
 import { api, errorText } from "../api";
+import { useRowWork } from "../hooks/useRowWork";
 import { EntityLink } from "../components/Filters";
 import NewPriceRule from "../components/NewPriceRule";
 import PageHead from "../components/PageHead";
@@ -71,6 +72,7 @@ export default function PriceRules() {
   /** The group being named, or null. A whole screen for one field is a screen
    *  nobody goes to; the field appears where the groups are listed. */
   const [newGroup, setNewGroup] = useState<string | null>(null);
+  const work = useRowWork<number>();
   const toast = useToast();
 
   const load = useCallback(() => {
@@ -88,28 +90,44 @@ export default function PriceRules() {
   }, [toast]);
   useEffect(load, [load]);
 
-  async function makeGroup() {
+  /** Start a group, with the field closed before the write is sent.
+   *
+   *  The same gesture as the picker in the new-rule dialog, which offers to
+   *  start a group from the field it was searched in: the press is the end of
+   *  it, and the group appearing in the list below is the confirmation. A
+   *  failure says so and puts the name back in the box, because a group
+   *  somebody typed and did not get is one they will write a rule against.
+   */
+  function makeGroup() {
     const name = (newGroup || "").trim();
     if (!name) return;
-    try {
-      await api.post("/api/pricing/groups", { name, note: "" });
-      toast.ok(`${name} exists. Put customers in it, then write its terms as `
-        + `a rule aimed at it.`);
-      setNewGroup(null);
-      load();
-    } catch (e) {
-      toast.error(errorText(e, "That group could not be made."));
-    }
+    setNewGroup(null);
+    api.post("/api/pricing/groups", { name, note: "" })
+      .then(() => {
+        toast.ok(`${name} exists. Put customers in it, then write its terms `
+          + `as a rule aimed at it.`);
+        load();
+      })
+      .catch((e) => {
+        toast.error(errorText(e, `${name} could not be made.`));
+        setNewGroup(name);
+      });
   }
 
-  async function flip(rule: Rule) {
-    try {
-      await api.put(`/api/pricing/rules/${rule.id}`, { active: !rule.active });
-      toast.ok(`"${rule.name}" is ${rule.active ? "switched off" : "live"}.`);
-      load();
-    } catch (e) {
-      toast.error(errorText(e, "That rule could not be switched."));
-    }
+  /** Switch a rule on or off, saying so on the row it is happening to.
+   *
+   *  A rule that goes on looking exactly as it did is one somebody presses
+   *  again, and the second press switches it back - at the till, on every
+   *  sale, until somebody notices. */
+  function flip(rule: Rule) {
+    void work.run(rule.id,
+      rule.active ? "Switching it off" : "Switching it on",
+      () => api.put(`/api/pricing/rules/${rule.id}`, { active: !rule.active }),
+      {
+        ok: `"${rule.name}" is ${rule.active ? "switched off" : "live"}.`,
+        failed: `"${rule.name}" was left as it was.`,
+        after: load,
+      });
   }
 
   const shown = windowOf(rules?.rules ?? [], page, 25);
@@ -204,7 +222,9 @@ export default function PriceRules() {
             </thead>
             <tbody>
               {shown.rows.map((rule) => (
-                <tr key={rule.id} className={rule.live ? "" : "is-off"}>
+                <tr key={rule.id}
+                    className={`${rule.live ? "" : "is-off"} `
+                               + work.rowClass(rule.id)}>
                   <td>
                     <b>{rule.name}</b>
                     <div className="muted small">
@@ -232,10 +252,12 @@ export default function PriceRules() {
                   </td>
                   <td className="actions">
                     <button className="btn ghost small" onClick={() => flip(rule)}
+                            disabled={work.busy(rule.id)}
                             title={rule.active
                               ? "Stop applying this at the till"
                               : "Apply this at the till again"}>
-                      {rule.active ? "Switch off" : "Switch on"}
+                      {work.saidFor(rule.id)
+                        || (rule.active ? "Switch off" : "Switch on")}
                     </button>
                   </td>
                 </tr>

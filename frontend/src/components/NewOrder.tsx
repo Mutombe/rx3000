@@ -12,13 +12,14 @@
  *  The cost defaults to what the product last cost and stays editable, because
  *  the reason for raising an order by hand is often that the price has moved.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, Trash, X } from "@phosphor-icons/react";
 import { closeThenSave } from "../hooks/useOptimisticList";
 import { api, errorText, money } from "../api";
 import BusyButton from "./BusyButton";
 import LookupInput, { LookupItem } from "./LookupInput";
 import Select from "./Select";
+import { useJitAdd } from "../hooks/useJitAdd";
 import { useToast } from "./Toast";
 import Th from "./Th";
 
@@ -43,7 +44,7 @@ export default function NewOrder({ onClose, onCreated }: {
   const [found, setFound] = useState<Record<string, any>>({});
   const toast = useToast();
 
-  useEffect(() => {
+  const loadSuppliers = useCallback(() => {
     api.get<Supplier[]>("/api/suppliers")
       .then((rows) => {
         setSuppliers(rows);
@@ -52,6 +53,23 @@ export default function NewOrder({ onClose, onCreated }: {
       })
       .catch(() => setSuppliers([]));
   }, []);
+
+  useEffect(loadSuppliers, [loadSuppliers]);
+
+  /* A DELIVERY NOTE FROM A WHOLESALER NOBODY HAS ENTERED IS AN ORDINARY
+     MORNING, and the answer used to be to abandon this order, go and find the
+     suppliers screen, and come back to an empty form. */
+  const newSupplier = useJitAdd<Supplier>({
+    noun: "wholesaler",
+    path: "/api/suppliers",
+    option: (s) => ({ value: String(s.id), label: s.name }),
+    after: loadSuppliers,
+    fields: [
+      { key: "name", label: "Name", required: true },
+      { key: "phone", label: "Telephone", kind: "tel",
+        hint: "Who is rung when an order is short" },
+    ],
+  });
 
   const total = useMemo(
     () => lines.reduce((n, l) => n + (Number(l.quantity) || 0) * (Number(l.cost) || 0), 0),
@@ -121,10 +139,14 @@ export default function NewOrder({ onClose, onCreated }: {
           <div className="field span-5">
             <label>Supplier</label>
             <Select value={supplierId} onChange={setSupplierId}
-                    ariaLabel="Supplier"
-                    options={[{ value: "", label: "Which wholesaler?" },
-                              ...suppliers.map((s) => ({
-                                value: String(s.id), label: s.name }))]} />
+                    ariaLabel="Supplier" searchable
+                    onCreate={newSupplier.onCreate}
+                    createLabel={newSupplier.label}
+                    options={newSupplier.with([
+                      { value: "", label: "Which wholesaler?" },
+                      ...suppliers.map((s) => ({
+                        value: String(s.id), label: s.name })),
+                    ])} />
           </div>
           <div className="field span-7">
             <label>Note <span className="muted">optional</span></label>
@@ -222,6 +244,8 @@ export default function NewOrder({ onClose, onCreated }: {
           </BusyButton>
         </div>
       </div>
+      {/* Over this dialog, because it was summoned from a field on it. */}
+      {newSupplier.modal}
     </div>
   );
 }
