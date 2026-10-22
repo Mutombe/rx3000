@@ -91,6 +91,24 @@ def pad(raw) -> str:
     000127 is another's 127 and they are the same medicine. Returns "" for
     anything that is not a plain number, which is how the twelve prose entries
     in the Cimas sheet are left out rather than loaded as codes.
+
+    THE PADDING IS ON THE VALUE, NOT THE TEXT, and it refuses what will not
+    fit in six. `zfill` alone returned a cell unchanged whenever it was
+    already longer, so two kinds of bad cell went straight through:
+
+    * Cimas writes "0010119" for Acular, which is 010119 carrying one extra
+      leading zero. In a zero-padded numeric field a leading zero means
+      nothing, so reading it as its value is a correction and not a guess -
+      and 010119 is independently Acular's code at Generation.
+    * Row 928 of the same sheet holds the integer 2173002174002470: three
+      codes typed into one cell with nothing between them, by which point
+      Excel has eaten the first one's leading zeros. That cannot be read back
+      and is refused here - see `refused_in`.
+
+    SQLite accepted both without complaint. Postgres refused the long one with
+    `value too long for type character varying(12)`, which is the only reason
+    either was ever seen, and is the reason this importer is never again
+    proved by a local run alone.
     """
     text = str(raw or "").strip()
     if text.endswith(".0"):
@@ -101,7 +119,25 @@ def pad(raw) -> str:
     text = text.split()[0] if text.split() else ""
     if not text.isdigit():
         return ""
-    return text.zfill(6)
+    value = str(int(text))
+    return value.zfill(6) if len(value) <= 6 else ""
+
+
+def refused_in(raw) -> list[str]:
+    """What a code cell holds that cannot be read as a code at all.
+
+    Listed rather than guessed at, which is this importer's rule everywhere
+    else and `code_proposals`' rule for the same reason: a wrong code is worse
+    than a missing one and it does not look worse. Three cells in thirty
+    thousand, all three in one funder's sheet, and each one is a cell somebody
+    has to open rather than a defect this can repair.
+    """
+    out = []
+    for part in str(raw or "").replace(",", " ").replace("/", " ").split():
+        text = part[:-2] if part.endswith(".0") else part
+        if text.isdigit() and len(str(int(text))) > 6:
+            out.append(text)
+    return out
 
 
 def codes_in(raw) -> list[str]:
@@ -159,7 +195,8 @@ def match_key(text: str) -> str:
     return " ".join(sorted(set(w for w in words if w not in FORM_WORDS)))[:220]
 
 
-def read_sheet(path: str, sheet, funder: str) -> list[dict]:
+def read_sheet(path: str, sheet, funder: str,
+               refused: list[dict] | None = None) -> list[dict]:
     """Every (code, description) pair on one sheet, however it is laid out.
 
     THE COLUMNS ARE FOUND RATHER THAN NUMBERED. Their nine sheets head the code
@@ -219,6 +256,14 @@ def read_sheet(path: str, sheet, funder: str) -> list[dict]:
         if not desc or desc.lower() in ("description", "drug name", "name",
                                         "drug description"):
             continue
+        # WHAT COULD NOT BE READ IS COLLECTED, NOT DROPPED SILENTLY. The
+        # caller passes a list in; three cells in thirty thousand land in it,
+        # and a run that says nothing about them is how they stayed invisible
+        # until Postgres refused one outright.
+        if refused is not None:
+            for bad in refused_in(row[code_at]):
+                refused.append({"funder": ALIASES.get(funder, funder),
+                                "code": bad, "description": desc[:220]})
         for code in codes_in(row[code_at]):
             out.append({"code": code, "description": desc[:220],
                         "match_key": match_key(desc),
@@ -227,7 +272,8 @@ def read_sheet(path: str, sheet, funder: str) -> list[dict]:
     return out
 
 
-def read_file(path: str) -> list[dict]:
+def read_file(path: str,
+              refused: list[dict] | None = None) -> list[dict]:
     """Every pair in a workbook, whichever of the two shapes it has.
 
     A sheet per funder - the nine-sheet dictionary - or one funder per file,
@@ -250,7 +296,9 @@ def read_file(path: str) -> list[dict]:
     for name in book.sheetnames:
         anonymous = re.fullmatch(r"(sheet\d*|worksheet|drug file|\s*)",
                                  name.strip().lower())
-        out.extend(read_sheet(path, book[name], stem if anonymous else name.upper()))
+        out.extend(read_sheet(path, book[name],
+                              stem if anonymous else name.upper(),
+                              refused=refused))
     book.close()
     return out
 
@@ -316,8 +364,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     rows: list[dict] = []
+    refused: list[dict] = []
     for path in args.file:
-        got = read_file(path)
+        got = read_file(path, refused=refused)
         print(f"{len(got):>6} rows from {path.split('/')[-1]}")
         rows.extend(got)
     if not rows:
@@ -342,6 +391,16 @@ def main(argv: list[str] | None = None) -> int:
           f"{out['unchanged']} already right")
     print("  No product was touched. A code is written against a medicine by "
           "somebody who has looked at both - see services/code_proposals.")
+    if refused:
+        # NAMED, EVERY TIME, APPLIED OR NOT. A code is six digits; a cell
+        # holding more is codes run together, and the leading zeros of the
+        # first are already gone. Somebody has to open the sheet.
+        print()
+        print(f"  {len(refused)} cell(s) hold something that cannot be read "
+              "as a code and were left out rather than guessed at:")
+        for bad in refused:
+            print(f"    {bad['funder']:<14} {bad['code']:<20} "
+                  f"{bad['description'][:42]}")
     if not args.apply:
         print("  Nothing was written. Run it again with --apply.")
     return 0

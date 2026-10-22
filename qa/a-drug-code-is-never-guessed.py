@@ -187,6 +187,46 @@ check("every code the book holds is one the claim path accepts",
 check("which means six digits, zero-padded, always",
       all(len(r["code"]) == 6 and r["code"].isdigit() for r in rows))
 
+# --- AND SIX IS A CEILING, NOT JUST A FLOOR -------------------------------
+#
+# `pad` zero-FILLED and never capped, so a cell already longer than six came
+# through untouched. This guard did not catch it because it builds its own
+# small book: the three cells that broke it are in Cimas's sheet, and the only
+# thing that ever objected was Postgres - `value too long for type character
+# varying(12)` - on a column SQLite had been ignoring the width of all along.
+# Which is the whole argument for the portability guard beside this one: a
+# green local import proved nothing about the import that matters.
+check("a code longer than six digits is refused, not truncated",
+      drug_code_book.pad(2173002174002470) == "",
+      "sixteen digits is three codes run together, and the first one's "
+      "leading zeros are already gone - there is no way back to them")
+check("and it is NAMED, so somebody can open the sheet",
+      drug_code_book.refused_in(2173002174002470) == ["2173002174002470"])
+# The other half: a leading zero carries no meaning in a zero-padded numeric
+# field, so reading "0010119" as its value is a correction and not a guess -
+# and 010119 is independently Acular's code at Generation.
+check("an insignificant leading zero is corrected rather than refused",
+      drug_code_book.pad("0010119") == "010119"
+      and drug_code_book.pad("0036017") == "036017")
+check("and a correction is not a refusal",
+      drug_code_book.refused_in("0010119") == [])
+check("padding is still the identity on a code that is already right",
+      all(drug_code_book.pad(c) == c
+          for c in ("007270", "021186", "000127", "000000")))
+check("and a short code still pads up",
+      drug_code_book.pad("127") == "000127"
+      and drug_code_book.pad("2525") == "002525")
+# A COLUMN THAT CANNOT HOLD WHAT THE IMPORTER MAKES IS THE BUG, EITHER WAY
+# ROUND. Whichever is changed later, this fails rather than discovering it
+# against a live database again.
+width = DrugCode.__table__.c.code.type.length
+check("the code column is wide enough for every code the book can make",
+      width is not None and width >= 6, f"code is varchar({width})")
+check("and the importer cannot make one wider than the column",
+      all(len(drug_code_book.pad(v)) in (0, 6) for v in
+          ("1", "123456", "1234567", "99999999999999999999", "0000001")),
+      "pad must answer either nothing or exactly six digits")
+
 # --- loading it ------------------------------------------------------------
 out = drug_code_book.load(db, rows, source="guard", apply=True)
 check("the book loads", out["added"] > 0, str(out))
