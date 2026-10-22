@@ -17980,3 +17980,12 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
   background: var(--ok-soft); color: var(--ok); border-color: var(--ok-line);
   margin-left: var(--s2);
 }
+/* CLEAR OF THE DISPENSARY'S OWN BOTTOM FURNITURE.
+   The dense dispensary sticks its key strip and its Finish button to the
+   bottom of the page, and a fixed bar at 16px lands across both — covering
+   "F12 Finish" with a notice about somebody else's money, which is the one
+   place this bar could do actual harm. `.doing` learnt the same lesson and
+   solved it the same way. Nothing else in the product sticks anything to the
+   bottom centre, so this is the only exception. */
+body:has(.disp-dense) .tc-bar,
+body:has(.disp-dense) .tc-taking { bottom: 5.5rem; }
