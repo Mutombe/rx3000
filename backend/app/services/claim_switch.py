@@ -666,9 +666,15 @@ def _attempt(db: Session, sale: Sale, patient: Patient, claim, funder: Funder,
                        funder_id=funder.funder_id, switch_id=adapter.switch_id,
                        status="REJECTED", http_status=exc.http_status,
                        error_code=exc.code, claimed=claim.amount_claimed,
-                       request=body, response={"error": exc.detail},
+                       request=body,
+                       # THEIR WORDS, NOT OURS. The sentence goes on the claim
+                       # for the counter to read; this row is the evidence,
+                       # and their codes and per-line messages are what
+                       # anybody asking "why did this fail" needs.
+                       response=(getattr(exc, "body", None)
+                                 or {"error": exc.detail}),
                        started=started, commit=False)
-        _refused(db, claim, exc)
+        _refused(db, claim, exc, transaction=transaction)
         return {"sent": True, "switch_id": adapter.switch_id,
                 "status": claim.status, "said": claim.response_message,
                 "error_code": exc.code, "transaction_id": transaction}
@@ -741,9 +747,25 @@ def _answered(db: Session, claim, result, funder: Funder, *,
     db.flush()
 
 
-def _refused(db: Session, claim, exc: gateway.GatewayError) -> None:
-    """A claim the funder refused, or one that never got there."""
+def _refused(db: Session, claim, exc: gateway.GatewayError, *,
+             transaction: str = "") -> None:
+    """A claim the funder refused, or one that never got there.
+
+    `transaction` is the gateway row that carries what was sent and what came
+    back, where a call was made at all. Empty when nothing left the building.
+    """
     claim.submit_attempts = (claim.submit_attempts or 0) + 1
+    # WHERE THE EVIDENCE FOR A REFUSAL LIVES, and it is not here.
+    #
+    # `capture_json` holds the funder's answer in the shape `_answered` builds
+    # - a claim number, the lines, their messages - and the result screen
+    # reads those keys. Their refusal is a different shape entirely, and
+    # putting it in this column would leave that screen drawing an empty
+    # capture result in place of the sentence that actually says what
+    # stopped the claim. So the whole refusal goes to the gateway row, which
+    # is the audit trail, and the claim keeps the pointer to it.
+    if transaction:
+        claim.capture_transaction_id = transaction[:40]
     if exc.code in WORTH_ANOTHER_GO:
         # HELD, NOT LOST. The medicine has gone out; this is the state
         # `defer_claim` was written for, and the claim is sent again later.

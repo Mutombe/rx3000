@@ -1,4 +1,4 @@
-import { ChangeEvent, useEffect, useMemo, useState } from "react";
+import { ChangeEvent, Fragment, useEffect, useMemo, useState } from "react";
 import { Archive, ArrowSquareOut, Check, Pause, Plus, Trash } from "@phosphor-icons/react";
 import { useToast } from "../components/Toast";
 import FileDrop from "../components/FileDrop";
@@ -73,6 +73,13 @@ interface Txn {
   amount_approved: number | null; switch_reference: string | null;
   duration_ms: number | null; created_at: string;
 }
+
+/** One call's two bodies, from `/api/gateway/transactions/{id}`. */
+interface TxnCall {
+  transaction_id: string;
+  request: unknown;
+  response: unknown;
+}
 interface Notice {
   id: number; scope: string; target_id: number | null; severity: string;
   category: string | null; body: string; active: boolean;
@@ -125,6 +132,11 @@ export default function Admin() {
   const [txnMeta, setTxnMeta] = useState<Paged<Txn> | null>(null);
   const [txnPage, setTxnPage] = useState(1);
   const [txnKind, setTxnKind] = useState("");
+  /** The call whose two bodies are open, and the bodies themselves. One at a
+   *  time: eight thousand characters of JSON twice over is not something to
+   *  have four of on one screen. */
+  const [openTxn, setOpenTxn] = useState("");
+  const [call, setCall] = useState<TxnCall | null>(null);
   const [noticeMeta, setNoticeMeta] = useState<Paged<Notice> | null>(null);
   const [noticePage, setNoticePage] = useState(1);
   const [noticeActive, setNoticeActive] = useState(true);
@@ -231,6 +243,24 @@ export default function Admin() {
   }
 
   useEffect(() => setTxnPage(1), [txnKind]);
+
+  /** Open one call, or shut the one that is open.
+   *
+   *  Fetched on the press rather than with the list: the list is fifty rows
+   *  and almost nobody opens one, so carrying both bodies for all of them is
+   *  half a megabyte nobody reads.
+   */
+  function openCall(id: string) {
+    if (openTxn === id) { setOpenTxn(""); setCall(null); return; }
+    setOpenTxn(id);
+    setCall(null);
+    api.get<TxnCall>(`/api/gateway/transactions/${encodeURIComponent(id)}`)
+      .then(setCall)
+      .catch((e) => {
+        setOpenTxn("");
+        toast.error(errorText(e, "That call could not be read."));
+      });
+  }
   useEffect(() => setNoticePage(1), [noticeActive]);
 
   /** Stop showing a counter notice.
@@ -978,11 +1008,13 @@ export default function Admin() {
                 <Th>When</Th><Th>Transaction</Th><Th>Kind</Th><Th>Status</Th>
                 <Th className="num">Claimed</Th><Th className="num">Approved</Th>
                 <Th className="num">Took</Th>
+                <th className="actions" />
               </tr>
             </thead>
             <tbody>
               {txns.map((t) => (
-                <tr key={t.transaction_id}>
+                <Fragment key={t.transaction_id}>
+                <tr>
                   <td>{fmtDateTime(t.created_at)}</td>
                   <td className="mono">
                     {t.transaction_id}
@@ -1000,13 +1032,43 @@ export default function Admin() {
                   <td className="num">{t.amount_claimed != null ? money(t.amount_claimed) : "none"}</td>
                   <td className="num">{t.amount_approved != null ? money(t.amount_approved) : "none"}</td>
                   <td className="num">{t.duration_ms != null ? `${t.duration_ms} ms` : "none"}</td>
+                  <td className="actions">
+                    {/* WHAT WAS SAID, which this table has always had and
+                        never shown. A rejection's reason is in the answer,
+                        and the alternative to reading it here was reading it
+                        in the funder's own portal. */}
+                    <button type="button" className="btn ghost small"
+                            onClick={() => openCall(t.transaction_id)}>
+                      {openTxn === t.transaction_id ? "Hide it" : "What was said"}
+                    </button>
+                  </td>
                 </tr>
+                {openTxn === t.transaction_id && (
+                  <tr className="txn-said">
+                    <td colSpan={8}>
+                      {!call ? <div className="muted">Reading the call…</div> : (
+                        <div className="txn-bodies">
+                          <div>
+                            <h4>Sent</h4>
+                            <pre>{JSON.stringify(call.request, null, 2)}</pre>
+                          </div>
+                          <div>
+                            <h4>Came back</h4>
+                            <pre>{JSON.stringify(call.response, null, 2)}</pre>
+                          </div>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               ))}
             </tbody>
           </table>
           {tabLoading && txns.length === 0
-            ? <TableSkeleton cols={7} rowHeight={63}
-                widths={["14ch", "16ch", "10ch", "9ch", "8ch", "8ch", "6ch"]} />
+            ? <TableSkeleton cols={8} rowHeight={63}
+                widths={["14ch", "16ch", "10ch", "9ch", "8ch", "8ch", "6ch",
+                         "10ch"]} />
             : txns.length === 0 && <div className="empty">Nothing has been sent to a switch yet</div>}
           {txnMeta && (
             <Pagination meta={txnMeta} noun="transactions" onPage={setTxnPage} />

@@ -110,9 +110,20 @@ class NexusError(RuntimeError):
     import keeps the dependency pointing one way.
     """
 
-    def __init__(self, code: str, detail: str, *, answered: bool = False):
+    def __init__(self, code: str, detail: str, *, answered: bool = False,
+                 body: dict | None = None):
         self.code = code
         self.detail = detail
+        #: WHAT THEY ACTUALLY SENT BACK, where they sent anything.
+        #:
+        #: `detail` is one sentence, written to be read at a counter by
+        #: somebody holding a patient's medicine. It is the right thing to
+        #: show there and the wrong thing to KEEP: their refusal carries a
+        #: code, the line it is about and their own description, and all of
+        #: it was being thrown away the moment the sentence was made. The
+        #: pharmacy then had to sign in to NH263's own portal to find out why
+        #: a claim failed.
+        self.body = body or {}
         #: True when NH263 themselves refused this in words, as opposed to the
         #: call never arriving, the credentials being refused, or this software
         #: deciding it was not worth sending. It is the difference between "the
@@ -655,6 +666,8 @@ def _call_refusal(exc: urllib.error.HTTPError, path: str,
     except json.JSONDecodeError:
         body = {}
     said = _said(body) or raw.strip()[:300]
+    # Attached to every refusal made below, so whoever catches it can keep it.
+    keep = body if isinstance(body, dict) else {}
 
     # THEIR HTTP STATUS DOES NOT SAY WHOSE PROBLEM IT IS. Observed against
     # their platform on 17 October 2026, from two member lookups that differed
@@ -676,25 +689,28 @@ def _call_refusal(exc: urllib.error.HTTPError, path: str,
     # words of theirs stays what it looks like.
     refusal = _rejection(body)
     if refusal and exc.code >= 500:
-        return _by_their_words(refusal)
+        return _by_their_words(refusal, keep)
     if refusal and 400 <= exc.code < 500 and exc.code not in (401, 403, 404):
-        return _by_their_words(refusal)
+        return _by_their_words(refusal, keep)
 
     if exc.code == 401:
         return NexusError(
             "SWITCH_REJECTED_CREDENTIALS",
             "Nexus would not accept this system's sign-in for that request. The "
-            "credentials need checking with NH263.")
+            "credentials need checking with NH263.",
+            body=keep)
     if exc.code == 403:
         return NexusError(
             "SWITCH_REJECTED_CREDENTIALS",
             "Nexus accepted the sign-in but not the permission to do that. NH263 "
-            "has to widen what this account may do.")
+            "has to widen what this account may do.",
+            body=keep)
     if exc.code == 404:
         return NexusError(
             "SWITCH_UNAVAILABLE",
             f"Nexus has no {path} to call. Either the address has moved or this "
-            "software is older than their platform.")
+            "software is older than their platform.",
+            body=keep)
     if exc.code in (408, 504):
         return NexusError(
             "SWITCH_TIMEOUT",
@@ -872,8 +888,12 @@ def _rejection(body) -> dict | None:
     return None
 
 
-def _by_their_words(refusal: dict) -> NexusError:
-    """One of their rejections, as the nearest thing in the gateway's vocabulary."""
+def _by_their_words(refusal: dict, body: dict | None = None) -> NexusError:
+    """One of their rejections, as the nearest thing in the gateway's vocabulary.
+
+    `body` is their whole answer, carried on the error so that what is written
+    down afterwards is theirs rather than our one-line reading of it.
+    """
     description = str(refusal.get("description") or "").strip()
     code = str(refusal.get("code") or "").strip()
     lower = description.lower()
@@ -881,11 +901,12 @@ def _by_their_words(refusal: dict) -> NexusError:
         if fragment in lower:
             return NexusError(gateway_code,
                               f"{sentence} Nexus said: {description}",
-                              answered=True)
+                              answered=True, body=body)
     known = MESSAGES.get(code)
     words = description or (known[1] if known else "") or f"message code {code}"
     return NexusError("VALIDATION_FAILED",
-                      f"Nexus refused this request: {words}.", answered=True)
+                      f"Nexus refused this request: {words}.",
+                      answered=True, body=body)
 
 
 def _said(body: dict) -> str:

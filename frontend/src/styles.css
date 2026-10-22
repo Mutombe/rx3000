@@ -18021,3 +18021,27 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
    bottom centre, so this is the only exception. */
 body:has(.disp-dense) .tc-bar,
 body:has(.disp-dense) .tc-taking { bottom: 5.5rem; }
+
+/* ---------- what was said to the switch ----------
+   The two bodies of one call, under the row they belong to. Side by side
+   because the question is always "we sent that and they said this", and
+   wrapped rather than scrolled sideways: a line of their JSON that runs off
+   the edge is the line somebody needed. */
+.txn-said > td { background: var(--surface-sunk); padding: var(--s3); }
+.txn-bodies {
+  display: grid; grid-template-columns: 1fr 1fr; gap: var(--s4);
+}
+.txn-bodies h4 {
+  margin: 0 0 var(--s2); font-size: var(--t-xs); font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-faint);
+}
+.txn-bodies pre {
+  margin: 0; max-height: 22rem; overflow: auto;
+  padding: var(--s3); background: var(--surface);
+  border: 1px solid var(--line); border-radius: var(--r-md);
+  font-size: var(--t-xs); line-height: 1.5;
+  white-space: pre-wrap; word-break: break-word;
+}
+@media (max-width: 900px) {
+  .txn-bodies { grid-template-columns: 1fr; }
+}

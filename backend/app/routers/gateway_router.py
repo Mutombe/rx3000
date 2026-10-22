@@ -5,6 +5,7 @@ and clean HTTP statuses regardless of which switch answered.
 """
 import base64
 import binascii
+import json
 import logging
 import time
 from datetime import datetime
@@ -219,7 +220,10 @@ def submit_claim(body: schemas.ClaimRequest, db: Session = Depends(get_db)):
                        switch_id=header.switch_destination or "", status="REJECTED",
                        http_status=exc.http_status, error_code=exc.code,
                        claimed=body.totals.gross_amount,
-                       request=payload, response={"error": exc.detail}, started=started)
+                       request=payload,
+                       response=(getattr(exc, "body", None)
+                                 or {"error": exc.detail}),
+                       started=started)
         raise _fail(exc) from exc
 
     shortfall = round(body.totals.gross_amount - result.approved, 2)
@@ -542,6 +546,57 @@ def list_transactions_paged(kind: str = "", page: int = 1,
     """
     result = paging.page(_txn_query(db, kind), page=page, per_page=per_page)
     return result.envelope(_txn_row)
+
+
+@router.get("/api/gateway/transactions/{transaction_id}",
+            dependencies=[Depends(get_current_user)])
+def one_transaction(transaction_id: str, db: Session = Depends(get_db)):
+    """What was sent on one call, and what came back, word for word.
+
+    THE EVIDENCE WAS ALWAYS KEPT AND NEVER READABLE. Every call writes its
+    request and the answer into `gateway_transactions`, and the only way to
+    see either was a database client - so when NH263 refused a claim, the
+    pharmacy's way of finding out why was to sign in to NH263's own portal
+    and look the transaction up there. The row beside this one says a claim
+    was REJECTED and gives their code; this says what they actually said.
+
+    The request is the payload as this software built it, with any biometric
+    template already stripped by `gateway.redact` before it was stored - the
+    template has one life and an audit table is not part of it. Both are
+    capped at eight thousand characters where they were written, so a long
+    claim is the start of itself rather than nothing at all.
+    """
+    from ..models import GatewayTransaction
+
+    row = (db.query(GatewayTransaction)
+             .filter(GatewayTransaction.transaction_id == transaction_id)
+             .first())
+    if row is None:
+        raise HTTPException(
+            404, "There is no call by that number in this pharmacy's log.")
+
+    def read(raw: str):
+        """Their shape where it is JSON, their text where it is not."""
+        text = (raw or "").strip()
+        if not text:
+            return None
+        try:
+            return json.loads(text)
+        except ValueError:
+            # Truncated at eight thousand characters, or never JSON. Showing
+            # the characters beats showing nothing and saying nothing.
+            return {"text": text}
+
+    return {
+        "transaction_id": row.transaction_id,
+        "kind": row.kind,
+        "status": row.status,
+        "error_code": row.error_code,
+        "http_status": row.http_status,
+        "created_at": row.created_at,
+        "request": read(row.request_json),
+        "response": read(row.response_json),
+    }
 
 
 @router.get("/api/gateway/claims/documents", dependencies=[Depends(get_current_user)])
