@@ -153,13 +153,32 @@ def iso(when: datetime | None = None) -> str:
 
 def descriptor(file_name: str, mime: str, document_type: str, *,
                transaction_id: str, correlation_id: str = "",
-               when: datetime | None = None) -> dict:
-    """Their section 7.3, one entry per attachment."""
+               document_id: str = "", when: datetime | None = None) -> dict:
+    """Their section 7.3 and the Document Details table under it.
+
+    THE TWO TABLES ASK FOR DIFFERENT FIELDS. Section 7.3 lists seven and the
+    Document Details table beneath it lists four, of which `DocumentId` -
+    "A 100, Required, a string representation (identifier) of the document" -
+    appears in neither section 7.3 nor either of their samples. The union is
+    sent: a field they did not ask for is tolerated, as their own samples
+    establish by carrying three that section 7.2 never documents, and a
+    required field left out is a refusal inside an hour that reads as a fault
+    in the upload.
+
+    The identifier is the document's own sha256 where the caller has it. That
+    is stable across a retry, so a second attempt at the same file is the same
+    document to them rather than a second one; it is unique per document; and
+    it is sixty-four characters, which fits their hundred.
+    """
     moment = iso(when)
     return {
         "originalFileName": file_name,
         "mimeType": mime,
         "documentType": document_type,
+        # Their Document Details table, where section 7.3 is silent. Falls
+        # back to the transaction id rather than going empty: a required
+        # string that is present and reused beats one that is absent.
+        "documentId": (document_id or transaction_id or "")[:100],
         "transactionId": transaction_id,
         # Their sample sends a user name here. A scheduled upload has no user
         # behind it and the software is the honest answer; inventing a

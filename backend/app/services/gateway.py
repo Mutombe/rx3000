@@ -780,6 +780,9 @@ class Health263Switch(SwitchAdapter):
                     document["file_name"], document["mime_type"],
                     document.get("document_type") or nexus_documents.SUPPORTING,
                     transaction_id=claim.get("transaction_number") or "",
+                    # The document's own digest, which the queue has already
+                    # taken to compare against the one they answer with.
+                    document_id=nexus_documents.digest(document.get("content")),
                     when=document.get("created_at"))
                 for document in documents]
             body = nexus_documents.payload(
