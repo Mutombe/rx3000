@@ -16,7 +16,7 @@
  *  out and shown, because handing back the wrong change is the error a till
  *  makes most often.
  */
-import { useMemo, useState } from "react";
+import { ReactNode, useMemo, useState } from "react";
 import { money } from "../api";
 import BusyButton from "./BusyButton";
 import Tenders, { TenderLine, blankLine, inBase } from "./Tenders";
@@ -35,9 +35,32 @@ const TITLE: Record<string, string> = {
   mobile_money: "Take a mobile payment",
 };
 
+/** Something else to do with this sale, offered beside taking the money.
+ *
+ *  WHY THE DIALOG TAKES THESE RATHER THAN OWNING THEM
+ *
+ *  When the counter is CALLED about a bag rather than a cashier going to look
+ *  for it, taking the money is not the only honest answer. The customer is
+ *  holding a toothbrush, which belongs on this same receipt; or the cashier is
+ *  halfway through something else and will come back to it. Both are decisions
+ *  about the sale, so they belong on the dialog that is asking about the sale
+ *  — and neither is this dialog's business to carry out, because what "come
+ *  back to it" means is a fact about the counter, not about the money.
+ *
+ *  Absent when the dialog is opened from the till's own list, where the row is
+ *  still on screen behind it and both answers are already a click away.
+ */
+export interface SettleExtra {
+  key: string;
+  label: string;
+  hint?: string;
+  icon?: ReactNode;
+  run: () => void;
+}
+
 export default function SettleSale({
   sale, owed, method, patientId, currencies, base, rates, aidCovers = 0,
-  onCancel, onConfirm,
+  extra = [], onCancel, onConfirm,
 }: {
   /** The invoice number, so the person can see they are settling the right one. */
   sale: string;
@@ -49,6 +72,8 @@ export default function SettleSale({
   base: string;
   rates: Record<string, number>;
   aidCovers?: number;
+  /** Other answers to "what about this sale", where there are any. */
+  extra?: SettleExtra[];
   onCancel: () => void;
   onConfirm: (choice: SettleChoice) => Promise<void>;
 }) {
@@ -130,6 +155,25 @@ export default function SettleSale({
           <div className="alert warn">
             That is <b>{money(short)}</b> short of what is owed. Use
             &ldquo;Part&rdquo; if they are paying some of it now.
+          </div>
+        )}
+
+        {/* THE OTHER TWO ANSWERS, above the money and not beside it.
+            Putting them in the action row would put "deal with it later" next
+            to "take four dollars", one keystroke apart, on a dialog that opens
+            by itself while somebody is doing something else. They are their
+            own row, named in full, with what each one does written next to
+            it. */}
+        {extra.length > 0 && (
+          <div className="settle-else">
+            {extra.map((item) => (
+              <button key={item.key} type="button" className="settle-else-one"
+                      onClick={item.run}>
+                {item.icon}
+                <span className="settle-else-name">{item.label}</span>
+                {item.hint && <span className="settle-else-hint">{item.hint}</span>}
+              </button>
+            ))}
           </div>
         )}
 

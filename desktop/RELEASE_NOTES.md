@@ -1,61 +1,87 @@
-**One search box, at the top of every screen**
+**The till is told when money arrives at it**
 
-There were eleven search boxes, each on the screen that owns one kind of
-thing. That works for somebody who already knows which of sixty screens a
-thing lives on — which is exactly the knowledge a new dispenser has not got
-and a busy one should not have to use. The question at the counter is "Moyo",
-or "021186", or "RX-10428", never "which screen is this on".
+No money is taken at a dispensary. A dispenser hands the bag over, the scheme
+takes its share there and then, and the shortfall is the patient's to pay at
+the front — so pressing Finish sends money to the till. The till's half of that
+was a tab somebody had to remember to look at, which is no use to the one
+person who cannot look: a cashier facing a customer. The patient walked to the
+front and queued at a counter that did not know they were coming.
 
-The box sits in the space the top bar was already wasting, and Ctrl+K or "/"
-reaches it from anywhere. It finds patients, prescribers, staff, medicines,
-schemes, funder codes, scripts, deliveries, suppliers, orders and sales — and
-the screens themselves, so "where is stock take" is answered before you have
-finished typing it. The funder code book, fifteen thousand codes, was
-searchable from nowhere at all until now.
+Now the counter is called. A short sound, a bar that says what arrived and what
+it is worth, and the payment dialog itself — the same one the Awaiting payment
+list opens, not a shallower copy of it. It works from every screen in the
+product, because a cashier checking a price is still the person the customer is
+walking towards.
 
-**It only ever shows you what is yours**
+**It only ever calls somebody who is at a counter**
 
-Every kind is gated on the same permission as the screen for it, so a search
-and the menu cannot disagree about what somebody may look up: a cashier gets
-no staff results, and the heading is absent rather than empty. One pharmacy
-cannot see another's records and one branch cannot see another's takings,
-because the search asks the database through the same filter every other
-screen uses rather than through a copy of the data kept somewhere else.
+A drawer open in your name, or the counter being your post. Nobody else is
+interrupted at all, so a dispenser is never rung about money they themselves
+just sent, and there is no setting anybody has to remember to tick. One branch
+is never called about another branch's takings.
 
-Where a search finds nothing it says how many kinds of record it looked
-through, so an empty answer reads as "not yours to see" rather than "no such
-thing".
+The figure is what the patient owes, never the gross. A cashier shown the whole
+total asks a scheme member for the funder's money as well as their own, and
+they pay it. A claim that was held covers nothing until it has actually been
+sent, and a script the scheme covered in full is not a call at all.
 
-**It answers while you type, and it reads what you typed**
+**And a claim answered later is also money arriving**
 
-Every word has to match something rather than the whole phrase matching one
-field. A patient's name is two columns, so "nomsa moyo" used to find nobody;
-it now finds her written either way round, and "moyo 0772" finds her by name
-and number at once. What begins with the word is offered above what merely
-contains it.
+A held claim finally sent, a funder paying short, a rejection — each moves what
+the patient owes on a bag already sitting on the list. The counter is called
+again on the new figure rather than the old one changing in silence under a row
+somebody had already looked at.
 
-And the box reads the shape of what you typed. "021186" is a funder code and
-nothing else, so codes come first. "RX-10428" is a script. "0772" is the start
-of a telephone number — not a four-digit code — so patients come first. It
-says in words how it read you, because a list that reorders itself silently is
-one nobody can correct.
+**Three answers, not one**
 
-Colour says what sort of thing each row is: people, medicine, work in
-progress, money, and plain for a screen.
+The dialog opens on the payment type the patient told the dispenser — they said
+card, the machine is ready, the dialog opens on card — and it is still
+changeable, because what somebody says in one room and does in another are
+different things.
 
-**The code book and the national register are now on the live system**
+Beside taking the money:
 
-Five thousand and ten practitioners with their specialities, and fifteen
-thousand and thirty-nine funder codes from nine published lists, loaded onto
-the live database. Both are read by every branch and every pharmacy, and next
-year's edition is a re-run rather than a migration.
+*Add more goods.* A patient collecting a script with a shortfall picks up a
+toothbrush on the way to the counter. That was two sales, two receipts and, on
+a card, two bank charges for one person in one queue. The till now opens on
+that bag, the goods go on the same receipt, and the scheme's figure does not
+move: the funder was asked about the medicine and is not asked about the
+toothbrush.
 
-One cell in the Cimas sheet holds three codes typed together with nothing
-between them, and it is reported rather than guessed at — a wrong code reads
-as answered and comes back weeks later as "Drug/Tariff code not found".
+*Deal with it later.* Nothing is taken, and the bag goes to the top of Awaiting
+payment marked **fresh**. A deferral that leaves the row twentieth in a list of
+twenty is a deferral that loses it.
 
-**And the dispensary worklist no longer breaks when there is nothing to do**
+It will not open itself on top of your typing or on top of a basket with
+things already scanned into it. The sound still plays and the bar still
+appears, so nothing is missed; what is withheld is the stolen keystroke.
 
-An empty queue took the whole rail down — every tile and every list, replaced
-by a failure. It is the state a new installation opens in and the state a
-quiet afternoon reaches.
+**Everybody sees what their job is**
+
+A cashier's sidebar carried the whole dispensary — the script queue, the
+repeats, the to-follows, the controlled register, the thirteen claims screens,
+the ledger and the stock room. Fifty entries, two thirds of them somebody
+else's work, and the two they actually use buried among them.
+
+It now shows the till, the cash office, fiscalisation, the lay-bys, the money
+owed, the patients and over-the-counter selling. The pharmacist keeps the whole
+dispensary, the bookkeeper keeps the books, the stock room keeps the stock
+room. Nothing was taken away from anybody who had a use for it, and the search
+box and Ctrl+K are filtered by exactly the same rule, so nothing is hidden from
+the person who reads and offered to the person who types.
+
+**Money owed no longer counts a medical aid's share as a patient's debt**
+
+A hundred-dollar script with ninety on the scheme and ten taken at the counter
+showed as ninety still outstanding, on the one screen whose whole job is to say
+who to chase. The pharmacy was chasing patients for money funders had already
+agreed to pay.
+
+**Smaller things**
+
+The branch chip at the top is ours now rather than the operating system's grey
+list, and it carries **Add a branch** under the shops — which is where somebody
+is standing when the thought occurs.
+
+The dispensary's funder-code field has stopped explaining pack sizes in a
+paragraph. The sentence is on the field's own tooltip where it belongs.

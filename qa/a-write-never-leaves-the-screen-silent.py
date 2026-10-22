@@ -75,7 +75,13 @@ ROW = ("useOptimisticList", "useRowWork", "closeThenSave", "useDoing", "rowClass
 BUTTON = ("BusyButton",)
 #: The same thing, written by hand: a flag that disables a control or swaps its
 #: label while the request is out. Older than the component and just as real.
-FLAG = r"(busy|saving|pending|working|submitting|sending|posting|adding|asking|filing|creating|removing|deleting|closing|settling)"
+#:
+#: `taking` and `collecting` are the till's own words for it. "Taking the
+#: money…" is the label the POS has shown on a settling row since before this
+#: guard existed, and the prompt that calls a counter shows the same one; the
+#: vocabulary was simply missing them, so a screen doing exactly the pattern
+#: this expression looks for was being counted as saying nothing.
+FLAG = r"(busy|saving|pending|working|submitting|sending|posting|adding|asking|filing|creating|removing|deleting|closing|settling|taking|collecting)"
 HAND = re.compile(
     # disabled={busy === "close"} — the control is out of reach while it works
     r"disabled=\{[^}]*" + FLAG

@@ -6871,7 +6871,15 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
   max-height: min(70vh, 32rem); overflow-y: auto; overscroll-behavior: contain;
   background: var(--surface); border: 1px solid var(--line-strong);
   border-radius: var(--r-lg); box-shadow: 0 12px 32px rgba(20, 20, 26, 0.18);
-  padding: var(--s1);
+  /* NO PADDING, AND THE CORNERS CLIP INSTEAD.
+     The rows are square so their coloured rule is a straight edge, and a
+     padded panel would float that rule in a gutter and inset every hover band
+     from the sides. Full-bleed rows with `overflow: hidden` give the rule the
+     panel's own edge and keep the one rounded corner anybody actually looks
+     at — the panel's, which `overflow-y: auto` above already clips to. A
+     blanket `overflow: hidden` here would reset that axis and take the
+     panel's scrolling with it. */
+  padding: 0;
 }
 /* A GROUP'S NAME ONCE, ABOVE ITS ROWS. On every row it would be noise; the
    rows are already coloured by family, so the heading only has to say which
@@ -6885,10 +6893,23 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
 }
 .gs-more { font-weight: 400; text-transform: none; letter-spacing: normal;
            color: var(--ink-faint); }
+/* SQUARE, BECAUSE THE COLOUR IS AN EDGE AND NOT A SHAPE.
+ *
+ * This had the row's own `border-radius`, and a 3px rule down a rounded box
+ * is not a rule: the browser curves it at both ends, so what was meant to be
+ * a clean vertical bar reads as a lozenge tapering to nothing top and bottom,
+ * and a column of them looks like a row of thumbprints rather than a list
+ * with a coloured margin.
+ *
+ * Rounding the row only works if the whole row is filled with the colour, and
+ * a list of forty rows in five filled colours is unreadable. So the row is
+ * square: the rule is a rule, the hover highlight is a clean band, and the
+ * panel around them keeps its own radius, which is the corner anybody
+ * actually sees. */
 .gs-row {
   display: grid; grid-template-columns: 1fr auto; align-items: baseline;
   gap: 0 var(--s2);
-  padding: var(--s2); border-radius: var(--r-sm);
+  padding: var(--s2); border-radius: 0;
   border-left: 3px solid transparent;
   cursor: pointer;
 }
@@ -10015,7 +10036,45 @@ table.dt.sub th { font-size: var(--t-xs); }
 /* The branch picker, where somebody has a choice. It has to read as the same
    chip as the fixed one beside it on another till — the difference is that one
    can be changed, not that they are different objects. */
-.branch-chip.is-pick { padding-right: var(--s1); cursor: pointer; }
+/* THE BRANCH PICKER, drawn here rather than by the operating system.
+ *
+ * `.branch-chip.is-pick` used to wrap a native `<select>`, which Windows
+ * renders as a grey list in its own typeface with its own highlight, dropped
+ * over a dark interface — on the one control in this product that changes
+ * what every number on the screen means. See components/BranchPicker. */
+.bp { position: relative; flex: none; }
+.bp-menu {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 60;
+  min-width: 15rem; max-height: 60vh; overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg); box-shadow: 0 12px 32px rgba(20, 20, 26, 0.18);
+  padding: 0;
+}
+/* Square rows inside a rounded panel, for the same reason the search panel's
+   are: a row that reaches the panel's own edge gives its highlight the full
+   width, and the corner anybody sees is the panel's. */
+.bp-row, .bp-add {
+  display: flex; align-items: center; gap: var(--s2);
+  width: 100%; padding: var(--s2) var(--s3);
+  border: 0; border-radius: 0; background: none; text-align: left;
+  font-size: var(--t-sm); color: var(--ink); cursor: pointer;
+  text-decoration: none;
+}
+.bp-row:hover, .bp-add:hover { background: var(--hover); }
+.bp-row.is-on { background: var(--accent-soft); font-weight: 600; }
+/* What the row means, where the name does not say it. Pushed right so the
+   names stay in one column and read as a list. */
+.bp-what {
+  margin-left: auto; font-size: var(--t-xs); color: var(--ink-faint);
+  white-space: nowrap;
+}
+/* A row that LEAVES, under a rule. Flush beneath three rows that merely
+   change a filter is how somebody navigates away by accident. */
+.bp-add {
+  border-top: 1px solid var(--line); color: var(--brand); font-weight: 600;
+}
+.branch-chip.is-open { border-color: var(--accent); background: var(--surface); }
+.branch-chip.is-pick { padding-right: var(--s2); cursor: pointer; }
 .branch-chip.is-pick select {
   border: 0; background: none; color: inherit; font: inherit;
   padding: 0 var(--s1) 0 0; height: auto; min-width: 0; cursor: pointer;
@@ -17802,4 +17861,122 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 @media (max-width: 720px) {
   .cr-fund { grid-template-columns: 1fr auto; gap: var(--s2); }
   .cr-fund-code, .cr-fund-who { display: none; }
+}
+
+/* ==========================================================================
+   THE COUNTER, CALLED — components/TillCall.tsx
+   ==========================================================================
+   A dispenser hands a bag over and the shortfall becomes money owed at the
+   front. The till used to learn that from a tab somebody had to remember to
+   look at, which is no use to the one person who cannot look: a cashier facing
+   a customer. So the counter is rung, and this is the bar that says what
+   arrived while the dialog is deliberately staying out of the way.
+
+   BOTTOM CENTRE, which is the only piece of furniture there. The action chip
+   (`.doing`) is bottom left, the toasts and the download stack are bottom
+   right; a fourth thing in either corner would land on one of them. */
+.tc-bar {
+  position: fixed; z-index: 470;
+  left: 50%; transform: translateX(-50%);
+  bottom: var(--s4);
+  width: min(52rem, calc(100vw - 2 * var(--s4)));
+  display: flex; align-items: center; gap: var(--s3);
+  padding: var(--s3) var(--s3) var(--s3) var(--s4);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  box-shadow: var(--e3), 0 10px 30px rgba(0, 0, 0, 0.18);
+  font-size: var(--t-sm);
+}
+/* The one piece of colour on it, and it is spent on the thing that changed:
+   money is here. Not red — nothing is wrong — and not a bell, which is what
+   an alert looks like. */
+.tc-ring {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; flex: none;
+  border-radius: var(--r-pill);
+  background: var(--ok-soft); color: var(--ok);
+  border: 1px solid var(--ok-line);
+}
+.tc-what { min-width: 0; flex: 1 1 auto; color: var(--ink); }
+.tc-what b { font-variant-numeric: tabular-nums; }
+.tc-which { color: var(--ink-soft); }
+.tc-more { color: var(--ink-soft); flex: none; white-space: nowrap; }
+.tc-go {
+  flex: none; display: inline-flex; align-items: center; gap: 4px;
+  padding: 6px var(--s3); border-radius: var(--r-md);
+  background: var(--accent); color: var(--surface);
+  border: 1px solid var(--accent); font-weight: 600; cursor: pointer;
+  font-size: var(--t-sm);
+}
+.tc-go:hover { filter: brightness(1.12); }
+.tc-later, .tc-close {
+  flex: none; display: inline-flex; align-items: center; gap: 4px;
+  padding: 6px var(--s2); border-radius: var(--r-md);
+  background: transparent; color: var(--ink-soft);
+  border: 1px solid var(--line); cursor: pointer; font-size: var(--t-sm);
+}
+.tc-later:hover, .tc-close:hover { color: var(--ink); border-color: var(--line-strong); }
+.tc-taking {
+  position: fixed; z-index: 470; left: 50%; transform: translateX(-50%);
+  bottom: var(--s4); padding: 6px var(--s4);
+  border-radius: var(--r-pill); background: var(--surface);
+  border: 1px solid var(--line-strong); box-shadow: var(--e3);
+  font-size: var(--t-sm); color: var(--ink-soft);
+}
+/* On a phone the row becomes two: what arrived, then what to do about it.
+   Squeezed onto one line the amount is the first thing to be truncated, and
+   the amount is the whole message. */
+@media (max-width: 720px) {
+  .tc-bar { flex-wrap: wrap; }
+  .tc-what { flex: 1 1 100%; }
+  .tc-go { flex: 1 1 auto; justify-content: center; }
+}
+
+/* The other two answers on the payment dialog, when it opened by itself.
+   Their own row, named in full: next to "Take four dollars" they would be one
+   keystroke from the money. */
+.settle-else {
+  display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2);
+  margin-top: var(--s4);
+}
+.settle-else-one {
+  display: grid; grid-template-columns: auto 1fr; gap: 2px var(--s2);
+  align-items: center; text-align: left;
+  padding: var(--s2) var(--s3); border-radius: var(--r-md);
+  background: var(--surface-sunk); color: var(--ink);
+  border: 1px solid var(--line-soft); cursor: pointer;
+}
+.settle-else-one:hover { border-color: var(--line-strong); background: var(--surface); }
+.settle-else-one > svg { grid-row: span 2; color: var(--ink-soft); }
+.settle-else-name { font-weight: 600; font-size: var(--t-sm); }
+.settle-else-hint { font-size: var(--t-xs); color: var(--ink-soft); }
+@media (max-width: 560px) {
+  .settle-else { grid-template-columns: 1fr; }
+}
+
+/* Adding shop goods to a bag the dispensary already sent over. Above the
+   till's own heading, because every figure under it is going onto somebody
+   else's invoice and that is not a thing to discover from the receipt. */
+.adding-to {
+  display: flex; align-items: center; gap: var(--s3);
+  margin-bottom: var(--s3); padding: var(--s3) var(--s4);
+  border: 1px solid var(--ok-line); border-radius: var(--r-lg);
+  background: var(--ok-soft); color: var(--ink);
+  font-size: var(--t-sm);
+}
+.adding-to > span:nth-child(2) { flex: 1 1 auto; min-width: 0; }
+.adding-to .btn { flex: none; }
+.adding-mark {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; flex: none; border-radius: var(--r-pill);
+  background: var(--surface); color: var(--ok); border: 1px solid var(--ok-line);
+}
+
+/* A bag the counter was called about and somebody chose to come back to. It
+   sits at the top of Awaiting payment, out of date order, and without a word
+   on it that reads as the sort being broken. */
+.badge.fresh {
+  background: var(--ok-soft); color: var(--ok); border-color: var(--ok-line);
+  margin-left: var(--s2);
 }

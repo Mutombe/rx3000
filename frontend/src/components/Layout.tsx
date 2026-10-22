@@ -59,6 +59,7 @@ import React, { ReactNode, useEffect, useRef, useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import ActingAs from "./ActingAs";
 import Blobatar from "./Blobatar";
+import BranchPicker from "./BranchPicker";
 import { routeTone } from "../entityTone";
 import { viewBranch, viewingBranch } from "../api";
 import { api, configureLocale, fmtDateTime, setToken } from "../api";
@@ -71,6 +72,7 @@ import DemoBar from "./DemoBar";
 import ScannerChip from "./ScannerChip";
 import ThemeToggle from "./ThemeToggle";
 import Tooltips from "./Tooltips";
+import TillCall from "./TillCall";
 import TopSearch from "./TopSearch";
 import TillLock from "./TillLock";
 import UpdateChip from "./UpdateChip";
@@ -134,8 +136,17 @@ interface NavLinkDef {
   // nav only ever passes a size and a weight through.
   icon: React.ComponentType<any>;
   tier?: number;
-  /** A capability from the server's matrix. Absent means everybody sees it. */
-  needs?: string;
+  /** A capability from the server's matrix. Absent means everybody sees it.
+   *
+   *  A LIST MEANS ANY ONE OF THEM, which the dispensary needs and a single
+   *  name could not express. Dispensing is three capabilities — a script, an
+   *  over-the-counter sale, a controlled medicine — because a pharmacy has
+   *  always been able to say "the till staff may sell cough syrup and go
+   *  nowhere near a prescription". The screen those people share is the same
+   *  screen, so gating it on one of the three would hide it from somebody
+   *  entitled to it, and gating it on none left the whole dispensary in a
+   *  cashier's sidebar. */
+  needs?: string | string[];
   /**
    * A screen about the whole estate rather than one shop. Hidden from somebody
    * scoped to a single branch, because what they would get is not a smaller
@@ -154,6 +165,50 @@ interface NavLinkDef {
   platform?: true;
 }
 
+/** Dispensing at all, by any of the three routes.
+ *
+ *  Used by the dispensary's own screen, which serves all three. */
+const DISPENSES = ["dispense.prescription", "dispense.otc", "dispense.controlled"];
+
+/** THE SCRIPT SIDE OF THE DISPENSARY, which is what a counter does not need.
+ *
+ *  "They don't have to see the whole dispensary shenanigans. They just have to
+ *  see the till and other necessary tools." A cashier holds `dispense.otc` and
+ *  nothing else, so this is the line that divides the two: the screens below
+ *  it are about prescriptions — the queue, the repeats, the holds, the
+ *  controlled register, the to-follows — and the person at the front counter
+ *  does not work any of them.
+ *
+ *  It is a courtesy and not the rule. Every one of these screens refuses on
+ *  its own, and the server is where that is decided; what this prevents is a
+ *  cashier reading a sidebar of fifty entries, two thirds of which are
+ *  somebody else's job, and concluding the software is for somebody else.
+ */
+const SCRIPTS = "dispense.prescription";
+
+/** WORKING THE CLAIMS CYCLE, which is thirteen screens and none of them a
+ *  counter's. Held by the administrator, the manager, the pharmacist and the
+ *  accountant — everybody whose week includes chasing a funder. A cashier has
+ *  it in neither direction: they cannot send a claim and are not asked to read
+ *  one, and a sidebar that offers them thirteen screens about it is a sidebar
+ *  that buries the two they use. */
+const CLAIMS = "claims.submit";
+
+/** DOING STOCK AT ALL, which is the widest of the stock capabilities: the
+ *  administrator, the manager, the supervisor, the pharmacist and the
+ *  assistant. Everybody whose day includes a shelf.
+ *
+ *  Not the cashier, who has none of the stock capabilities in any direction —
+ *  they cannot receive, count, adjust, write off or price anything. A price at
+ *  the counter is looked up by the till's own search, which is the screen they
+ *  are already on with the box in their hand. */
+const STOCK = "stock.count";
+
+/** Signing off what somebody else counted, and the paper a branch trades on.
+ *  A narrower set, because these are the manager's half of stock rather than
+ *  the floor's. */
+const STOCK_SIGNS = "stock.approve";
+
 const NAV: { section: string; links: NavLinkDef[] }[] = [
   {
     section: "Dispensary",
@@ -162,32 +217,39 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // patient, the prescriber and the medicines go in at the top; the lines
       // build in the table below; F12 finishes it. Everything else in this
       // section is something that happens before or after this screen.
-      { to: "/dispense", label: "Dispensary", icon: Prescription, tier: 1 },
+      { to: "/dispense", label: "Dispensary", icon: Prescription, tier: 1,
+        needs: DISPENSES },
       { to: "/patients", label: "Patients", icon: Users, tier: 1 },
-      { to: "/to-follows", label: "To follows", icon: ClockCountdown },
-      { to: "/will-call", label: "Will call", icon: Bag },
+      { to: "/to-follows", label: "To follows", icon: ClockCountdown,
+        needs: SCRIPTS },
+      { to: "/will-call", label: "Will call", icon: Bag, needs: SCRIPTS },
       // What has already gone out, as against what is still to go. A
       // dispensary is asked about yesterday several times a day.
-      { to: "/dispensing-history", label: "Dispensing history", icon: ClockCounterClockwise },
+      { to: "/dispensing-history", label: "Dispensing history",
+        icon: ClockCounterClockwise, needs: SCRIPTS },
       // Today, as it is happening: how much has gone out, what is waiting,
       // how long people wait, what is on hold. History is the ledger; this
       // is the board.
-      { to: "/dispensary/operations", label: "Operations", page: "Dispensary operations", icon: Gauge },
+      { to: "/dispensary/operations", label: "Operations",
+        page: "Dispensary operations", icon: Gauge, needs: SCRIPTS },
       // Scripts by their number. The history above lists dispensings —
       // the events, so a script supplied over four visits appears four
       // times there and one never dispensed appears not at all.
-      { to: "/scripts", label: "Scripts", icon: Prescription },
-      { to: "/repeats", label: "Repeats", icon: ArrowsClockwise },
-      { to: "/compounding", label: "Compounding", icon: Flask },
-      { to: "/register", label: "Controlled Register", icon: Notebook },
-      { to: "/deliveries", label: "Deliveries", icon: Van },
-      { to: "/drivers", label: "Drivers", icon: IdentificationCard },
-      { to: "/reminders", label: "Patient Adherence", icon: BellRinging },
+      { to: "/scripts", label: "Scripts", icon: Prescription, needs: SCRIPTS },
+      { to: "/repeats", label: "Repeats", icon: ArrowsClockwise, needs: SCRIPTS },
+      { to: "/compounding", label: "Compounding", icon: Flask, needs: SCRIPTS },
+      { to: "/register", label: "Controlled Register", icon: Notebook,
+        needs: SCRIPTS },
+      { to: "/deliveries", label: "Deliveries", icon: Van, needs: SCRIPTS },
+      { to: "/drivers", label: "Drivers", icon: IdentificationCard,
+        needs: SCRIPTS },
+      { to: "/reminders", label: "Patient Adherence", icon: BellRinging,
+        needs: SCRIPTS },
       // THE SHORTHAND, AND WHOSE IT IS. Reachable from the picker mid-script
       // too, but a dispenser setting their codes up does it at the start of a
       // shift rather than halfway through somebody's prescription, and a page
       // only reachable from inside a dialog is a page nobody finds.
-      { to: "/my-codes", label: "My codes", icon: Keyboard },
+      { to: "/my-codes", label: "My codes", icon: Keyboard, needs: SCRIPTS },
     ],
   },
   {
@@ -212,26 +274,31 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
   {
     section: "Stock",
     links: [
-      { to: "/stock", label: "Inventory", icon: Package },
-      { to: "/stock-categories", label: "Departments", page: "Stock departments", icon: ChartBar },
+      { to: "/stock", label: "Inventory", icon: Package, needs: STOCK },
+      { to: "/stock-categories", label: "Departments",
+        page: "Stock departments", icon: ChartBar, needs: STOCK },
       // What each line earns against the money it ties up. The buying
       // conversation, which units sold alone cannot have.
       { to: "/stock-performance", label: "Stock performance", icon: TrendUp, needs: "reports.money" },
-      { to: "/orders", label: "Procurement", icon: Truck },
+      { to: "/orders", label: "Procurement", icon: Truck, needs: STOCK },
       // The wholesalers themselves, which had no screen at all: create, edit
       // and retire existed on the server with no caller, so a supplier could
       // only be reached by following a link off an order.
       // Asking around before buying. Beside Procurement because it is the
       // step before an order, not a separate concern.
-      { to: "/rfqs", label: "Quotes", icon: Scales },
-      { to: "/suppliers", label: "Suppliers", icon: Buildings },
-      { to: "/stock-take", label: "Stock Take", page: "Stock take", icon: ClipboardText },
-      { to: "/samples", label: "Samples", page: "Sample register", icon: Gift },
-      { to: "/recall", label: "Recall", icon: Siren },
-      { to: "/branches", label: "Branches", icon: Storefront },
+      { to: "/rfqs", label: "Quotes", icon: Scales, needs: STOCK },
+      { to: "/suppliers", label: "Suppliers", icon: Buildings, needs: STOCK },
+      { to: "/stock-take", label: "Stock Take", page: "Stock take",
+        icon: ClipboardText, needs: STOCK },
+      { to: "/samples", label: "Samples", page: "Sample register", icon: Gift,
+        needs: STOCK },
+      { to: "/recall", label: "Recall", icon: Siren, needs: STOCK },
+      { to: "/branches", label: "Branches", icon: Storefront,
+        needs: STOCK_SIGNS },
       // The paper a branch trades on, and when it dies. Three of these
       // lapsing closes the shop.
-      { to: "/compliance", label: "Licences", page: "Licences and compliance", icon: SealCheck },
+      { to: "/compliance", label: "Licences", page: "Licences and compliance",
+        icon: SealCheck, needs: STOCK_SIGNS },
     ],
   },
   {
@@ -253,7 +320,7 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // worth chasing today. Every figure on it existed across six reports
       // and nobody could reach the answer.
       { to: "/claim-recovery", label: "Recovery", page: "Claim recovery",
-        icon: Coins, tier: 1 },
+        icon: Coins, tier: 1, needs: CLAIMS },
       // READ BEFORE SENDING, so it sits before sending. A rejected claim
       // costs twice — the money does not arrive, and somebody spends an
       // afternoon finding out why and waiting another cycle for it.
@@ -264,45 +331,48 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       { to: "/claim-receivables", label: "What funders owe",
         page: "Claims receivable", icon: Coins, needs: "reports.money" },
       { to: "/claim-check", label: "Before sending", page: "Claim check",
-        icon: ShieldCheck },
+        icon: ShieldCheck, needs: CLAIMS },
       // Batching and sending claims is the weekly round.
-      { to: "/claiming", label: "Claiming", icon: PaperPlaneTilt, tier: 1 },
+      { to: "/claiming", label: "Claiming", icon: PaperPlaneTilt, tier: 1,
+        needs: CLAIMS },
       // When each funder wants its claims and when it pays. A cut-off missed
       // costs a whole cycle.
-      { to: "/remittances", label: "Remittances", icon: Receipt },
+      { to: "/remittances", label: "Remittances", icon: Receipt, needs: CLAIMS },
       // Money that arrived against nothing. It works what remittances
       // brought in, so it sits under them — and it is the only queue
       // here where the money is already the pharmacy's.
       { to: "/claim-matching", label: "Payments to match",
-        page: "Claim matching", icon: LinkSimple },
+        page: "Claim matching", icon: LinkSimple, needs: CLAIMS },
       // The paper each claim was built from. A funder holding a claim back
       // asks to see the doctor's own writing, and the answer used to be a
       // box in a storeroom filed by nothing anybody could search.
       { to: "/claim-prescriptions", label: "Scripts on claims",
-        page: "Claim prescriptions", icon: Paperclip },
+        page: "Claim prescriptions", icon: Paperclip, needs: CLAIMS },
       // What a scheme has not paid for, ready to send back and ask about.
       // The list CareXpress already emails funders, with a record of having
       // asked — so a script nobody has chased can be told from one chased
       // three times and still unpaid.
       { to: "/claim-queries", label: "Unpaid scripts",
-        page: "Claim queries", icon: Question },
+        page: "Claim queries", icon: Question, needs: CLAIMS },
       // Paid, but not in full. The few reasons behind most of it come before
       // the many lines, because seven hundred lines short by a few cents is
       // one tariff disagreement rather than seven hundred problems.
       { to: "/claim-assessment", label: "Paid short",
-        page: "Claim assessment", icon: Scales },
+        page: "Claim assessment", icon: Scales, needs: CLAIMS },
       // The exception queue: claims that could not go, and cover that has to
       // be agreed before dispensing. Both were buried inside other screens.
       { to: "/claims-held", label: "Held claims", page: "Claims held",
-        icon: Warning },
-      { to: "/authorisations", label: "Authorisations", icon: SealCheck },
+        icon: Warning, needs: CLAIMS },
+      { to: "/authorisations", label: "Authorisations", icon: SealCheck,
+        needs: CLAIMS },
       // WHETHER A CLAIM LEAVES THE BUILDING AT ALL. A scheme with no fund
       // behind it is adjudicated in this software and filed with nobody,
       // which looks on the console exactly like a funder having answered.
       // Nothing in the product said which schemes those were.
       { to: "/claims-routing", label: "Claims routing", page: "Claims routing",
-        icon: ShareNetwork },
-      { to: "/claiming-calendar", label: "Scheme calendar", icon: CalendarCheck },
+        icon: ShareNetwork, needs: CLAIMS },
+      { to: "/claiming-calendar", label: "Scheme calendar", icon: CalendarCheck,
+        needs: CLAIMS },
     ],
   },
   {
@@ -310,18 +380,22 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
     links: [
       // Everything with two records of one fact: card, bank, claims, cash,
       // stock, and money out with drivers. They were in five places.
-      { to: "/reconciliation", label: "Reconciliation", icon: ArrowsLeftRight },
+      { to: "/reconciliation", label: "Reconciliation", icon: ArrowsLeftRight,
+        needs: "cash.reconcile" },
       // Creditors sit beside the ledger rather than under Stock:
       // procurement is about getting the goods, this is about what is owed
       // for them, and the person who reads it is doing the books.
-      { to: "/payables", label: "Creditors", icon: Receipt },
+      { to: "/payables", label: "Creditors", icon: Receipt,
+        needs: "supplier.pay" },
       // DEBTORS, WHICH WERE NOT HERE AT ALL. Creditors had a screen and the
       // money owed TO the pharmacy did not, and a pharmacy's largest debtor
       // is always the medical aids.
       { to: "/claim-receivables", label: "Debtors", page: "Claims receivable",
         icon: Coins, needs: "reports.money" },
-      { to: "/ledger", label: "Ledger", page: "General ledger", icon: Scales },
-      { to: "/periods", label: "Periods", page: "Trading periods", icon: CalendarCheck },
+      { to: "/ledger", label: "Ledger", page: "General ledger", icon: Scales,
+        needs: "reports.money" },
+      { to: "/periods", label: "Periods", page: "Trading periods",
+        icon: CalendarCheck, needs: "cash.reconcile" },
     ],
   },
   {
@@ -338,7 +412,8 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       { to: "/reports", label: "Analytics", icon: ChartLineUp, needs: "reports.money" },
       // What a repeat patient is worth beyond the line, and what to have
       // on the shelf before the month that sells it.
-      { to: "/seasons", label: "Basket & seasons", page: "Basket and seasons", icon: Basket },
+      { to: "/seasons", label: "Basket & seasons", page: "Basket and seasons",
+        icon: Basket, needs: STOCK },
       // Was "Pulse AI", which asked one question at a time against a fixed
       // snapshot and could not be asked where anything was. Same route, so
       // anybody's bookmark still works.
@@ -446,7 +521,12 @@ export default function Layout({ children }: { children: ReactNode }) {
     return NAV.map((group) => ({
       ...group,
       links: group.links.filter((l) => {
-        if (l.needs && !session.can(l.needs)) return false;
+        // Any one of them is enough. `some` and not `every`: these are
+        // alternative routes to the same screen, not a set of requirements.
+        if (l.needs) {
+          const want = Array.isArray(l.needs) ? l.needs : [l.needs];
+          if (!want.some((cap) => session.can(cap))) return false;
+        }
         if (l.groupWide && !session.me?.all_branches) return false;
         // Explicitly false, not merely absent. An api deployed before this
         // field existed sends neither true nor false, and treating that as no
@@ -489,34 +569,45 @@ export default function Layout({ children }: { children: ReactNode }) {
   // adds its own line here, or registers its own command on itself; neither
   // needs this list to be complete, because the palette shows whatever is
   // registered rather than a menu somebody has to remember to update.
+  // GATED ON THE SAME CAPABILITIES AS THE RAIL, and that is not a detail.
+  // A command is a way into a screen exactly as a sidebar entry is, so a
+  // dispensary hidden from the rail and offered by Ctrl+K is not hidden at
+  // all — it is hidden from the person who reads and offered to the person who
+  // types, which is the wrong way round.
   const where: { id: string; title: string; to: string; keys?: string;
-                 group: string; needs?: string }[] = [
+                 group: string; needs?: string | string[] }[] = [
     // ---- the dispensing journey, in the order it happens ---------------
     { id: "go.dispense", title: "Dispense a script", to: "/dispense",
-      keys: "Ctrl+D", group: "Dispensing" },
+      keys: "Ctrl+D", group: "Dispensing", needs: DISPENSES },
     { id: "go.scripts", title: "Scripts waiting", to: "/scripts",
-      group: "Dispensing" },
+      group: "Dispensing", needs: SCRIPTS },
     { id: "go.repeats", title: "Repeats due", to: "/repeats",
-      group: "Dispensing" },
+      group: "Dispensing", needs: SCRIPTS },
     { id: "go.history", title: "Dispensing history", to: "/dispensing-history",
-      group: "Dispensing" },
+      group: "Dispensing", needs: SCRIPTS },
     { id: "go.authorisations", title: "Authorisations", to: "/authorisations",
-      group: "Dispensing" },
+      group: "Dispensing", needs: CLAIMS },
     { id: "go.operations", title: "Dispensary operations",
-      to: "/dispensary/operations", group: "Dispensing" },
+      to: "/dispensary/operations", group: "Dispensing", needs: SCRIPTS },
     // ---- the till ------------------------------------------------------
     { id: "go.till", title: "Till", to: "/pos", keys: "Ctrl+T", group: "Till" },
     // ---- what somebody checks between scripts --------------------------
     { id: "go.patients", title: "Patients", to: "/patients", group: "People" },
     // The product list is the inventory screen; "/products/:id" is one
     // product and there is no index at "/products".
-    { id: "go.stock", title: "Inventory", to: "/stock", group: "Stock" },
-    { id: "go.reports", title: "Reports", to: "/reports", group: "Reports" },
+    { id: "go.stock", title: "Inventory", to: "/stock", group: "Stock",
+      needs: STOCK },
+    { id: "go.reports", title: "Reports", to: "/reports", group: "Reports",
+      needs: "reports.money" },
   ];
 
   const commands = [
     ...where
-      .filter((w) => !w.needs || session.can(w.needs))
+      // Unknown shows everything, for the reason written out above
+      // `visibleNav`: a slow or failed read of the session must look slow
+      // rather than look like a smaller product.
+      .filter((w) => !w.needs || !session.known
+        || (Array.isArray(w.needs) ? w.needs : [w.needs]).some((c) => session.can(c)))
       .map((w) => ({
         id: w.id,
         title: w.title,
@@ -879,33 +970,25 @@ export default function Layout({ children }: { children: ReactNode }) {
             const viewing = viewingBranch();
             const here = choices.find((b) => String(b.id) === viewing);
 
-            /* A choice, for the two people who have one. */
+            /* A choice, for the two people who have one.
+               Drawn by this product rather than by the operating system: see
+               BranchPicker for why, and for the "add a branch" row a native
+               `<select>` had nowhere to put. */
             if (choices.length > 1) {
               return (
-                <label className="branch-chip is-pick"
-                       title="Which branch the figures on every screen are about">
-                  {here
-                    ? <Storefront size={13} weight="fill" aria-hidden="true" />
-                    : <Buildings size={13} weight="fill" aria-hidden="true" />}
-                  <select
-                    value={viewing}
-                    aria-label="Branch"
-                    onChange={(e) => {
-                      viewBranch(e.target.value);
-                      /* Reloaded rather than re-rendered. Every figure on
-                         screen was fetched under the previous branch, and
-                         swapping the header without re-fetching leaves one
-                         branch's numbers under another branch's name — which
-                         is worse than either of them alone. */
-                      window.location.reload();
-                    }}
-                  >
-                    <option value="">All branches</option>
-                    {choices.map((b) => (
-                      <option key={b.id} value={String(b.id)}>{b.name}</option>
-                    ))}
-                  </select>
-                </label>
+                <BranchPicker
+                  choices={choices}
+                  viewing={viewing}
+                  onPick={(value) => {
+                    viewBranch(value);
+                    /* Reloaded rather than re-rendered. Every figure on
+                       screen was fetched under the previous branch, and
+                       swapping the header without re-fetching leaves one
+                       branch's numbers under another branch's name — which
+                       is worse than either of them alone. */
+                    window.location.reload();
+                  }}
+                />
               );
             }
 
@@ -1034,6 +1117,15 @@ export default function Layout({ children }: { children: ReactNode }) {
           anywhere is reachable from anywhere, which is the whole point of a
           registry: the pathways are not ours to enumerate. */}
       <Palette open={palette} onClose={() => setPalette(false)} />
+      {/* THE COUNTER, CALLED WHEN MONEY ARRIVES AT IT.
+          Mounted here for the same reason as the palette: a cashier checking a
+          price or looking up a patient is still the person the customer is
+          walking towards, and a prompt that only works on the till screen is a
+          prompt for somebody who was already looking at the till. It renders
+          nothing at all for anybody who is not at a counter — the server
+          decides that, in services/till.py, so there is no setting to tick and
+          a dispenser is never interrupted by money they themselves sent. */}
+      <TillCall />
       {/* The key map reads the live registry, so it shows the shortcuts of the
           screen somebody is actually on plus the ones that work everywhere. */}
       <KeyMap keys={mapped} open={keymap} onClose={() => setKeymap(false)} />

@@ -237,7 +237,20 @@ export default function SchemeCodeField({
         || book.confidence === "name and strength"
         || book.confidence === "name")
     ? book : null;
-  const fromTheBook = missing && book && (
+  /* AND IN THE BILLING LIST, ONLY THE OFFER IS DRAWN.
+     The "several codes" sentence is four lines of prose, and the billing list
+     gives it a column about 130px wide. It wrapped to nine lines, shoved
+     "Erythromycin 250mg" sideways, and made the one row a dispenser can do
+     nothing about the loudest thing in the dialog — while the two rows that
+     DO want a tap, "add code", sat quietly underneath it.
+
+     It is the same mistake, in the same column, that the note a few lines
+     below this one already records about "the shop's own": a caption on a row
+     in a narrow list is a caption nobody reads and everybody has to look past.
+     So the sentence goes where that one went — onto the control's title — and
+     the list keeps the short tappable offer, which is the only part of this
+     that is an action. */
+  const fromTheBook = missing && book && (offer || !compact) && (
     <span className={`sc-book${offer ? "" : " is-note"}`}>
       {offer ? (
         <>
@@ -305,10 +318,14 @@ export default function SchemeCodeField({
             is kept where there is room for it: on the field's own title, and
             in the mark that appears when a code CANNOT be claimed. A caption
             on every ordinary line is a caption nobody reads. */}
-        <span className="sc-field-wrap" title={borrowed
-          ? "The pharmacy's own NAPPI, standing in. No code has been "
-            + "published or typed for this scheme."
-          : undefined}>
+        <span className="sc-field-wrap" title={
+          // What the book found, where there is room for a sentence. The list
+          // itself has none, and this is the one place it can be read without
+          // costing the row its shape.
+          (book && !offer && book.said) || (borrowed
+            ? "The pharmacy's own NAPPI, standing in. No code has been "
+              + "published or typed for this scheme."
+            : undefined)}>
           {field}
         </span>
         {fromTheBook}

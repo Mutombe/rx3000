@@ -992,6 +992,26 @@ class SaleCreate(CardTender):
     pack_expiries: dict[int, date] = {}
 
 
+class SaleAddItems(BaseModel):
+    """Front-shop goods added to a bag the dispensary has already sent over.
+
+    ONE RECEIPT, BECAUSE THERE IS ONE CUSTOMER.
+
+    A patient collecting a script with a shortfall picks up a toothbrush on the
+    way to the counter. Rung up separately that is two sales, two receipts and
+    two card payments for one person standing in one queue — and if they pay by
+    card, two bank charges the pharmacy carries.
+
+    So the lines go onto the sale that is already waiting. The claim is left
+    exactly as it was: the funder was asked about the medicine and is not asked
+    about the toothbrush, which is why `claims_engine` is not called from here
+    and why the patient's own share grows by the whole of what was added.
+    """
+    items: list[SaleItemIn]
+    #: The expiry printed on the pack, by product id, exactly as on a new sale.
+    pack_expiries: dict[int, date] = {}
+
+
 class SaleItemOut(ORM):
     id: int
     product_id: int

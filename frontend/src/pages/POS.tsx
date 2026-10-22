@@ -14,6 +14,7 @@ import { ScanBar, ScanResult } from "../components/Scanner";
 import { useScanFeed } from "../components/ScannerHub";
 import { useConnection } from "../components/Connection";
 import * as queue from "../offline/queue";
+import * as tillCalls from "../tillCalls";
 import * as deviceAgent from "../deviceAgent";
 import * as labelRun from "../labelRun";
 import { usePharmacy } from "../hooks/usePharmacy";
@@ -21,7 +22,7 @@ import { CurrencyState, Patient, Product, Sale } from "../types";
 import Select from "../components/Select";
 import IconButton from "../components/IconButton";
 import MobileMoney from "../components/MobileMoney";
-import { ClockCounterClockwise, Eye, Printer, Truck, Warning } from "@phosphor-icons/react";
+import { ClockCounterClockwise, Eye, Plus, Printer, Truck, Warning } from "@phosphor-icons/react";
 import { KeyBar } from "../components/KeyMap";
 import { Command } from "../commands";
 import { useCommands } from "../hooks/useCommands";
@@ -37,7 +38,6 @@ import { Refreshable, TableSkeleton } from "../components/Skeleton";
 import SettleSale from "../components/SettleSale";
 import { useDoing } from "../components/Doing";
 import Th from "../components/Th";
-import { somethingArrived } from "../chime";
 import { useRowPicker } from "../hooks/useRowPicker";
 
 type Tab = "till" | "pending" | "history";
@@ -130,6 +130,13 @@ export default function POS() {
   /** The sale the dispensary sent over, so the till opens on it. */
   const [params, setParams] = useSearchParams();
   const settleId = Number(params.get("settle")) || 0;
+  /** A bag the counter was CALLED about, and the customer is holding
+   *  something else off a shelf. The prompt sends them here with the bag
+   *  named in the address rather than copying the basket into itself: this
+   *  screen already has the scanner, the pricing, the pack dates and the
+   *  quick-product dialog, and a second basket somewhere else would be a
+   *  second place for a prescription-only medicine to be sold. */
+  const addId = Number(params.get("add")) || 0;
   const session = useSession();
   /** A code that found nothing, held while a line is made for it.
    *
@@ -257,11 +264,6 @@ export default function POS() {
   const scanRef = useRef<HTMLInputElement>(null);
   const { online } = useConnection();
 
-  /* WHAT IS ALREADY ON THE LIST, so an arrival can be told from a reload.
-     A ref rather than state: comparing against state would make the effect
-     that sets it depend on itself. */
-  const known = useRef<Set<number> | null>(null);
-
   useEffect(() => { loadPending(); }, []);
 
   /* THE LIST IS FILLED BY SOMEBODY IN ANOTHER ROOM.
@@ -338,19 +340,28 @@ export default function POS() {
     api.get<Sale[]>("/api/pos/sales?status=pending,part_paid&limit=20"
       + (pendingQ.trim() ? `&q=${encodeURIComponent(pendingQ.trim())}` : ""))
       .then((r) => {
-        setPending(r);
+        // FRESH FIRST. A bag the counter was called about and somebody chose
+        // to come back to goes to the top of this list and says so, which is
+        // what "deal with it later" has to mean: a decision to defer that
+        // leaves the row twentieth in a list of twenty is a decision to lose
+        // it. Anything settled meanwhile stops being put off.
+        tillCalls.keepOnly(r.map((s) => s.id));
+        const fresh = new Set(tillCalls.putOff().map((o) => o.id));
+        setPending(fresh.size
+          ? [...r].sort((a, b) => Number(fresh.has(b.id)) - Number(fresh.has(a.id)))
+          : r);
         setPendingUnknown(false);
-        // ARRIVALS, NOT CONTENTS. The first answer teaches the page what is
-        // already there and says nothing: everything is "new" to a page that
-        // has just opened, and a till that chimes five times on load is a till
-        // whose speakers get turned off.
-        const now = new Set(r.map((s) => s.id));
-        const before = known.current;
-        known.current = now;
-        if (before && !pendingQ.trim()) {
-          const arrived = [...now].some((id) => !before.has(id));
-          if (arrived) somethingArrived();
-        }
+        // THE RING IS NOT THIS SCREEN'S ANY MORE, and nor is the set of ids
+        // this list used to keep in order to make it.
+        //
+        // It was made here, which meant it only ever reached somebody who was
+        // already looking at the till - and the whole reason for a sound is
+        // the person who is NOT looking. It is made by
+        // `components/TillCall.tsx`, which is mounted above every screen in
+        // the product and polls the same two states this list does.
+        //
+        // Deliberately not made in both places: two watchers on one arrival
+        // is two notes a fifth apart played twice, which sounds like a fault.
       })
       // A `.finally` is not a `.catch`. This one turned the spinner off and
       // left an empty list behind, which on a till reads as "nothing is
@@ -364,6 +375,16 @@ export default function POS() {
       // counter.
       .catch(() => setOutWith({}));
   }
+
+  /* WHETHER THE PROMPT MAY OPEN ITSELF, answered by the only screen that
+     knows. `TillCall` opens the payment dialog wherever somebody is, which is
+     the point of it - but not on top of a basket with four things scanned
+     into it. There is nothing to store: it is true while there are lines at
+     the counter and false the moment there are not. */
+  useEffect(() => {
+    tillCalls.setBusyAtCounter(cart.length > 0);
+    return () => tillCalls.setBusyAtCounter(false);
+  }, [cart.length]);
 
   function loadHistory() {
     setHistoryLoading(true);
@@ -388,6 +409,96 @@ export default function POS() {
     setTab("pending");
     loadPending();
   }, [settleId]);
+
+  /** A bag to put more goods on, named in the address by the prompt.
+   *
+   *  Fetched rather than passed: the prompt carries four facts about the sale
+   *  and this screen needs the whole record, and an address somebody has
+   *  bookmarked or reloaded has to work the same way.
+   */
+  const [addingTo, setAddingTo] = useState<Sale | null>(null);
+  useEffect(() => {
+    if (!addId) { setAddingTo(null); return; }
+    setTab("till");
+    api.get<Sale>(`/api/pos/sales/${addId}`)
+      .then((bag) => {
+        if (bag.status !== "pending" && bag.status !== "part_paid") {
+          toast.warn(`${bag.sale_number} has already been settled, so nothing `
+            + "can be added to it. Ring these goods up as their own sale.");
+          setAddingTo(null);
+          return;
+        }
+        setAddingTo(bag);
+        window.setTimeout(() => scanRef.current?.focus(), 60);
+      })
+      // Never silently: a cashier sent here by a prompt would otherwise scan a
+      // basket into an ordinary sale and settle it separately, which is the
+      // two-receipt outcome this exists to avoid.
+      .catch((e) => {
+        toast.error(errorText(e, "That bag could not be opened, so nothing has "
+          + "been added to it. Find it in Awaiting payment instead."));
+        setAddingTo(null);
+      });
+  }, [addId]);
+
+  /** Stop adding, and leave the bag exactly as it was. */
+  function stopAdding() {
+    setAddingTo(null);
+    const next = new URLSearchParams(params);
+    next.delete("add");
+    setParams(next, { replace: true });
+  }
+
+  /** Put what is on the counter onto a bag that is already waiting.
+   *
+   *  ONE RECEIPT, BECAUSE THERE IS ONE CUSTOMER. A patient collecting a script
+   *  with a shortfall and a toothbrush in their hand is one person in one
+   *  queue; rung up separately they are two sales, two receipts, and on a card
+   *  two bank charges the pharmacy carries.
+   *
+   *  The claim is not touched - the funder was asked about the medicine and is
+   *  not asked about the toothbrush - so the whole of what is added is the
+   *  patient's. The server does that arithmetic; see `add_to_sale`.
+   *
+   *  Nothing is settled here. The grown bag goes straight into the payment
+   *  dialog, and a basket added and then abandoned leaves a sale still waiting
+   *  to be paid for, which is true.
+   */
+  async function addToWaitingBag(bag: Sale) {
+    const pack = packProblem();
+    if (pack) {
+      toast.warn(pack);
+      return;
+    }
+    setBusy(true);
+    try {
+      const grown = await api.post<Sale>(`/api/pos/sales/${bag.id}/items`, {
+        items: cart.map((l) => ({ product_id: l.product.id, quantity: l.quantity,
+                                  price_override_id: l.priceOverrideId ?? null })),
+        pack_expiries: Object.fromEntries(
+          packNeeded.filter((l) => packExpiry[l.product_id])
+            .map((l) => [l.product_id, packExpiry[l.product_id]])),
+      });
+      const added = Math.max(0, round2((grown.total || 0) - (bag.total || 0)));
+      clearTheCounter();
+      stopAdding();
+      // It is no longer the figure it was put off at, so the counter is called
+      // about it again rather than left marked "later" at the old amount.
+      tillCalls.forget(bag.id);
+      toast.ok(`${money(added)} added to ${grown.sale_number}. `
+        + `${money(patientOwesOn(grown))} to collect.`);
+      loadPending();
+      setSettling({ sale: grown,
+                    method: grown.agreed_payment && grown.agreed_payment !== "medical_aid"
+                      ? grown.agreed_payment : "cash" });
+    } catch (e: any) {
+      // The basket is left exactly as it was, so it can be tried again.
+      toast.error(errorText(e, `Nothing was added to ${bag.sale_number}. `
+        + "What is on the counter is still here."));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   /** Does this look like a script number rather than a medicine?
    *
@@ -889,8 +1000,22 @@ export default function POS() {
    *  money twice.
    */
   function completeSale() {
-    if (!online) return checkoutOffline();
     if (!cart.length) return;
+    // ADDING TO A BAG IS NOT A NEW SALE, so it does not go down the path that
+    // makes one. It needs the line, which only the server has, so there is no
+    // offline version of it: a bag added to while the line is down would be a
+    // second sale against a patient who already owes on the first.
+    if (addingTo) {
+      if (!online) {
+        toast.error("These goods cannot be added to "
+          + `${addingTo.sale_number} while the server is unreachable. Ring them `
+          + "up as their own sale, or wait for the line.");
+        return;
+      }
+      void addToWaitingBag(addingTo);
+      return;
+    }
+    if (!online) return checkoutOffline();
     // Held back rather than sent to be refused: the server would decline this
     // sale anyway, and the cashier would read "not enough stock" about a shelf
     // they can see is full. Asked here, it is a date away from being sold.
@@ -1335,6 +1460,28 @@ export default function POS() {
           knows what screen they are on; the strapline under the title was
           costing the basket a hundred and thirty pixels to say so again. The
           subtitle stays on the pages you arrive at, not the one you live in. */}
+      {/* ADDING TO A BAG THAT IS ALREADY WAITING.
+          Above everything, because every figure under it is about to go onto
+          somebody else's invoice rather than onto a new sale, and that is not
+          a thing to discover from the receipt. */}
+      {addingTo && (
+        <div className="adding-to" role="status">
+          <span className="adding-mark" aria-hidden="true">
+            <Plus size={14} weight="bold" />
+          </span>
+          <span>
+            Adding to <b>{addingTo.rx_number || addingTo.sale_number}</b>
+            {addingTo.patient && (
+              <> for {addingTo.patient.first_name} {addingTo.patient.last_name}</>
+            )}
+            {" · "}<b>{money(patientOwesOn(addingTo))}</b> already to collect on it.
+            {" "}Scan what they are buying; it goes on the same receipt.
+          </span>
+          <button type="button" className="btn ghost small" onClick={stopAdding}>
+            Not this bag
+          </button>
+        </div>
+      )}
       <div className={`page-head${tab === "till" ? " till-head" : ""}`}>
         <div>
           <h1>Front Shop</h1>
@@ -1418,6 +1565,16 @@ export default function POS() {
                   <td className="mono">
                     <EntityLink kind="sale" id={s.id}>{s.sale_number}</EntityLink>
                     {settleId === s.id && <span className="muted small"> · just dispensed</span>}
+                    {/* CALLED ABOUT, AND PUT OFF. The counter was rung about
+                        this bag and whoever is at it chose to come back to it,
+                        so it sits at the top of this list and says why it is
+                        there. Without the word the row would simply be out of
+                        date order, which reads as the sort being broken. */}
+                    {tillCalls.isPutOff(s.id) && (
+                      <span className="badge fresh" title={
+                        "The counter was called about this one and it was left "
+                        + "for later. Nothing has been taken."}>fresh</span>
+                    )}
                     {/* Which script this bag is. It is what the cashier just
                         searched for or scanned, and answering in invoice
                         numbers alone is answering in a language they did not
@@ -2087,7 +2244,12 @@ export default function POS() {
               disabled={cart.length === 0 || (splitMode && shortfall > 0)}
               onClick={completeSale}>
               {mobileState ? "Waiting for customer…" : terminalState ? "Waiting for card…"
-                : payMethod === "medical_aid" ? "Submit claim & complete" : "Complete sale"}
+                : addingTo
+                  // Not "Complete sale": nothing is completed by this press.
+                  // The goods go onto the waiting bag and the payment dialog
+                  // opens on the new figure.
+                  ? `Add to ${addingTo.rx_number || addingTo.sale_number}`
+                  : payMethod === "medical_aid" ? "Submit claim & complete" : "Complete sale"}
               <span className="till-take-key">F12</span>
             </button>
           </div>

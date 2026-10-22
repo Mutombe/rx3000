@@ -15,7 +15,7 @@ from ..models import (AuditLog, BatchAllocation, Patient, Prescription,
                       SaleTender, User, PriceOverride,
 )
 from ..services import (claims_engine, currency, fefo, fiscal, pack_dates,
-                        posting, reconciliation, stepup)
+                        posting, reconciliation, stepup, till)
 from . import shifts_router
 
 
@@ -217,20 +217,15 @@ CLAIM_IS_NOT_A_TILL_TENDER = (
 def _scheme_share(db: Session, sale: Sale) -> float:
     """What a funder has accepted on this sale, and the till must not ask for.
 
-    Nothing where there is no claim, and nothing where the claim was refused
-    or taken back: then the whole sale is the patient's, which is the same
-    rule the till's own screen uses for the figure it displays. The two have
-    to agree or the cashier is shown one number and charged another.
-
-    A HELD claim counts for nothing here on purpose. It has not been sent, so
-    no funder has promised anything, and treating it as cover would hand over
-    medicine against money nobody has agreed to pay.
+    THE RULE ITSELF NOW LIVES IN `services/till.py`, and this is the name the
+    settlement below and two test modules already call it by. It moved because
+    a third caller appeared — the prompt that calls a cashier to the counter —
+    and an arithmetic that decides what a patient is charged cannot have three
+    copies: the figure on the prompt, the figure on the row and the figure the
+    server actually collects have to be the same figure or somebody is charged
+    twice for a scheme's share.
     """
-    claim = getattr(sale, "claim", None)
-    if claim is None or claim.status in ("rejected", "reversed", "deferred"):
-        return 0.0
-    return round(max(0.0, float(sale.total or 0.0)
-                     - float(claim.patient_liable or 0.0)), 2)
+    return till.scheme_share(sale)
 
 
 def _settle_payment(db: Session, sale: Sale, payment_method: str,
@@ -372,50 +367,37 @@ def _settle_payment(db: Session, sale: Sale, payment_method: str,
     sale.status = "paid"
 
 
-@router.post("/sales", response_model=schemas.SaleOut)
-def create_sale(body: schemas.SaleCreate, db: Session = Depends(get_db),
-                user: User = Depends(get_current_user),
-                x_step_up: str = Header(default="")):
-    """Direct POS sale: builds the basket, moves stock, settles payment."""
-    if not body.items:
-        raise HTTPException(
-            status_code=400,
-            detail="There is nothing on this sale. Add a line before taking "
-                   "payment.")
+def _basket_onto(db: Session, sale: Sale, items, *, user: User,
+                 x_step_up: str, pack_expiries, patient_id) -> tuple[float, float]:
+    """Put a basket of front-shop lines onto a sale, and move the stock.
 
-    # A till replaying a sale it took while the line was down sends the same
-    # reference every time. If this one has been seen, the sale is already on
-    # the books and the right answer is the sale we already have — not a second
-    # one, and not an error either, because from the till's point of view the
-    # request succeeded and it needs the result to clear its queue.
-    if body.client_ref:
-        seen = db.query(Sale).filter(Sale.client_ref == body.client_ref).first()
-        if seen:
-            return seen
+    WHY THIS IS A FUNCTION AND NOT A LOOP INSIDE ONE ENDPOINT
 
-    shift = shifts_router.current_open_shift(db, user.id)
-    sale = Sale(
-        client_ref=body.client_ref or None,
-        taken_offline_at=body.taken_offline_at,
-        sale_number=helpers.next_number(db, Sale, "INV", "sale_number"),
-        patient_id=body.patient_id,
-        cashier_id=user.id,
-        shift_id=shift.id if shift else None,
-    )
-    db.add(sale)
-    db.flush()
+    Two endpoints build counter lines now: the ordinary till sale, and adding
+    goods to a bag the dispensary has already sent over — a patient who owes a
+    shortfall and picks up a toothbrush on the way to the counter, which is one
+    receipt and one payment rather than two.
 
+    Everything refused in here is refused for both: a retired code, a schedule
+    that may not be sold at a till, a pack with no expiry date on the shelf, a
+    price nobody authorised. A second copy of this loop would be a second place
+    for a prescription-only medicine to be sold over the counter, and that is
+    precisely the hole the schedule check below was written to close.
+
+    Returns what it added, ex-VAT and VAT, so the caller can total a new sale
+    or add to an existing one.
+    """
     subtotal = vat_total = 0.0
     # One query for the basket rather than one a line: a ten-item sale was ten
     # round trips before the till could total it.
     basket = {p.id: p for p in db.query(Product)
-              .filter(Product.id.in_([l.product_id for l in body.items])).all()}
+              .filter(Product.id.in_([l.product_id for l in items])).all()}
     # The dates the cashier read off the packs, written onto this branch's stock
     # before anything is drawn from it. A shop whose opening count arrived with
     # no expiry dates cannot sell anything at all until this happens, and the
     # person holding the box is the only one who can answer.
-    pack_dates.apply(db, _till_branch(db, user), user.id, basket, body.pack_expiries)
-    for line in body.items:
+    pack_dates.apply(db, _till_branch(db, user), user.id, basket, pack_expiries)
+    for line in items:
         product = basket.get(line.product_id)
         if not product:
             raise HTTPException(status_code=404, detail=f"Product {line.product_id} not found")
@@ -495,8 +477,47 @@ def create_sale(body: schemas.SaleCreate, db: Session = Depends(get_db),
             )
             helpers.record_register_entry(
                 db, product, -line.quantity, "dispense", user.id,
-                patient_id=body.patient_id, reference=sale.sale_number,
+                patient_id=patient_id, reference=sale.sale_number,
             )
+    return round(subtotal, 2), round(vat_total, 2)
+
+
+@router.post("/sales", response_model=schemas.SaleOut)
+def create_sale(body: schemas.SaleCreate, db: Session = Depends(get_db),
+                user: User = Depends(get_current_user),
+                x_step_up: str = Header(default="")):
+    """Direct POS sale: builds the basket, moves stock, settles payment."""
+    if not body.items:
+        raise HTTPException(
+            status_code=400,
+            detail="There is nothing on this sale. Add a line before taking "
+                   "payment.")
+
+    # A till replaying a sale it took while the line was down sends the same
+    # reference every time. If this one has been seen, the sale is already on
+    # the books and the right answer is the sale we already have — not a second
+    # one, and not an error either, because from the till's point of view the
+    # request succeeded and it needs the result to clear its queue.
+    if body.client_ref:
+        seen = db.query(Sale).filter(Sale.client_ref == body.client_ref).first()
+        if seen:
+            return seen
+
+    shift = shifts_router.current_open_shift(db, user.id)
+    sale = Sale(
+        client_ref=body.client_ref or None,
+        taken_offline_at=body.taken_offline_at,
+        sale_number=helpers.next_number(db, Sale, "INV", "sale_number"),
+        patient_id=body.patient_id,
+        cashier_id=user.id,
+        shift_id=shift.id if shift else None,
+    )
+    db.add(sale)
+    db.flush()
+
+    subtotal, vat_total = _basket_onto(
+        db, sale, body.items, user=user, x_step_up=x_step_up,
+        pack_expiries=body.pack_expiries, patient_id=body.patient_id)
 
     sale.subtotal = round(subtotal, 2)
     sale.vat_amount = round(vat_total, 2)
@@ -562,14 +583,11 @@ def _paid_on(db: Session, sale_ids: list[int]) -> dict[int, float]:
     Summed from the tenders rather than stored on the sale: a second column
     holding the same fact is a second thing to keep right, and this one only
     changes when a tender is written.
+
+    Moved to `services/till.py` with the scheme's share, for the same reason:
+    what is still owed is one subtraction and three screens now do it.
     """
-    if not sale_ids:
-        return {}
-    rows = (db.query(SaleTender.sale_id,
-                     func.coalesce(func.sum(SaleTender.amount_in_base), 0.0))
-              .filter(SaleTender.sale_id.in_(sale_ids))
-              .group_by(SaleTender.sale_id).all())
-    return {sale_id: round(total or 0.0, 2) for sale_id, total in rows}
+    return till.collected_on(db, sale_ids)
 
 
 @router.get("/owed")
@@ -592,7 +610,18 @@ def money_owed(patient_id: int = 0, db: Session = Depends(get_db),
     rows = []
     for sale in sales:
         collected = paid.get(sale.id, 0.0)
-        balance = round((sale.total or 0.0) - collected, 2)
+        # WHAT THE PATIENT OWES, NOT WHAT THE SALE CAME TO.
+        #
+        # This was `total - collected`, which on a dispensing counts the
+        # funder's accepted share as a debt the patient has not settled. A
+        # script of a hundred dollars with ninety on the scheme and ten taken
+        # at the counter showed as ninety still owed, on the one screen whose
+        # job is to say who to chase — so the pharmacy chases a patient for
+        # money a medical aid has already agreed to pay.
+        #
+        # `till.owed_on` is the same subtraction the till itself makes when it
+        # decides what to charge, so this list and that counter now agree.
+        balance = till.owed_on(sale, collected)
         if balance <= 0.005:
             continue
         person = sale.patient
@@ -606,6 +635,7 @@ def money_owed(patient_id: int = 0, db: Session = Depends(get_db),
             "phone": (person.phone or "") if person else "",
             "total": round(sale.total or 0.0, 2),
             "paid": collected,
+            "covered": till.scheme_share(sale),
             "balance": balance,
             "days": (datetime.utcnow() - sale.created_at).days if sale.created_at else 0,
         })
@@ -614,6 +644,97 @@ def money_owed(patient_id: int = 0, db: Session = Depends(get_db),
         "total_owed": round(sum(r["balance"] for r in rows), 2),
         "patients": len({r["patient_id"] for r in rows if r["patient_id"]}),
     }
+
+
+@router.get("/till-call")
+def till_call(db: Session = Depends(get_db),
+              user: User = Depends(get_current_user)):
+    """What the counter is being called about, for whoever is asking.
+
+    Polled from wherever a cashier happens to be, which is the whole point:
+    money is sent to the till by somebody in another room, and the person who
+    collects it was the one person the software never told.
+
+    Deliberately narrow and deliberately safe to ask often. It answers three
+    things a prompt needs — who is at the counter, what is owed on each bag
+    waiting, and what the dispenser said the patient would pay with — and it
+    answers "this is not your counter" as a different shape from "your counter
+    is clear", because a prompt that cannot tell those apart is one nobody can
+    tell is working.
+
+    See `services/till.py` for who counts as being at a till and why it is not
+    a setting somebody has to remember to tick.
+    """
+    return till.call(db, user)
+
+
+@router.post("/sales/{sale_id}/items", response_model=schemas.SaleOut)
+def add_to_sale(sale_id: int, body: schemas.SaleAddItems,
+                db: Session = Depends(get_db),
+                user: User = Depends(get_current_user),
+                x_step_up: str = Header(default="")):
+    """Add front-shop goods to a sale that is still waiting to be paid for.
+
+    THE PATIENT WITH A SHORTFALL AND A TOOTHBRUSH.
+
+    The dispensary sends a bag to the till with an amount to collect. On the
+    way to the counter the patient picks something off a shelf, and until now
+    that was a second sale: a second receipt, a second card payment, a second
+    bank charge, and two rows in the day's takings for one person.
+
+    WHAT THIS DELIBERATELY DOES NOT DO
+
+    It does not touch the claim. The funder was asked about the medicine and
+    has answered about the medicine; it is not asked about the toothbrush and
+    its approved figure does not move. `patient_liable` is re-derived instead,
+    because that column means "what this person owes on this sale" and every
+    screen in the product reads it that way — leaving it behind would show a
+    cashier one figure and charge another, which is the exact fault the
+    scheme's share was moved out of the tenders to fix.
+
+    It does not settle anything either. The sale stays where it was in the
+    till's list, now worth more, and the money is taken by `pay_sale` as
+    before — so a basket that was added and then abandoned leaves a bag
+    waiting to be paid for, which is true, rather than a sale marked paid.
+    """
+    if not body.items:
+        raise HTTPException(
+            status_code=400,
+            detail="Nothing was added. Scan at least one line first.")
+    sale = db.get(Sale, sale_id)
+    if not sale:
+        raise HTTPException(status_code=404, detail="Sale not found")
+    # Only a bag that is still owed for. A settled sale has been receipted and
+    # may have been filed with the revenue authority; adding a line to it would
+    # change a document somebody has already been given.
+    if sale.status not in till.STILL_OWED:
+        raise HTTPException(
+            status_code=400,
+            detail=(f"{sale.sale_number} has already been settled, so nothing "
+                    "can be added to it. Ring the extra goods up as their own "
+                    "sale."))
+
+    added_ex, added_vat = _basket_onto(
+        db, sale, body.items, user=user, x_step_up=x_step_up,
+        pack_expiries=body.pack_expiries, patient_id=sale.patient_id)
+
+    sale.subtotal = round(float(sale.subtotal or 0.0) + added_ex, 2)
+    sale.vat_amount = round(float(sale.vat_amount or 0.0) + added_vat, 2)
+    sale.total = round(float(sale.subtotal) + float(sale.vat_amount), 2)
+
+    claim = getattr(sale, "claim", None)
+    if claim is not None:
+        # The funder's figure stands; the rest is the patient's. Clamped, so a
+        # claim approved for more than the sale now comes to cannot make the
+        # till hand money back.
+        approved = min(float(claim.amount_approved or 0.0), float(sale.total))
+        claim.patient_liable = round(max(0.0, float(sale.total) - approved), 2)
+
+    db.commit()
+    db.refresh(sale)
+    log.info("%s items added to %s by user %s; it now comes to %.2f",
+             len(body.items), sale.sale_number, user.id, sale.total)
+    return sale
 
 
 @router.get("/sales/{sale_id}/pay", response_model=schemas.SaleOut)
