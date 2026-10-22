@@ -1,50 +1,61 @@
-**Every word on the worklist now says what it means**
+**One search box, at the top of every screen**
 
-Eight words were printed down the right of the dispensary — Waiting,
-Time-Critical, Overdue, Queue, Asked, Chronic, Due, Drafts — and not one of
-them said what it meant. Two dispensers could read the same number differently
-and both be certain, and the readings that cost the most are the plausible
-ones: Time-Critical taken to mean the controlled drugs, Chronic taken to be a
-fact about the medicine, Due taken to exclude what is already overdue.
+There were eleven search boxes, each on the screen that owns one kind of
+thing. That works for somebody who already knows which of sixty screens a
+thing lives on — which is exactly the knowledge a new dispenser has not got
+and a busy one should not have to use. The question at the counter is "Moyo",
+or "021186", or "RX-10428", never "which screen is this on".
 
-Rest on any tile or tab and it tells you. Waiting is a line captured and not
-yet fully handed out. Time-Critical is where a missed dose matters in hours,
-read off the medicine and never off its schedule — a schedule is a legal
-classification, and treating it as urgency puts a controlled sleeping tablet
-above a child's antibiotic. Chronic is the patient's own record, not the
-medicine. Due is the next fortnight with the overdue included, and Overdue is
-the late slice of it.
+The box sits in the space the top bar was already wasting, and Ctrl+K or "/"
+reaches it from anywhere. It finds patients, prescribers, staff, medicines,
+schemes, funder codes, scripts, deliveries, suppliers, orders and sales — and
+the screens themselves, so "where is stock take" is answered before you have
+finished typing it. The funder code book, fifteen thousand codes, was
+searchable from nowhere at all until now.
 
-**Three of the five filters were two lists under different names**
+**It only ever shows you what is yours**
 
-The Queue tab and the Waiting tile ran the same filter, printed the same
-number and opened the same panel. The Overdue tile opened the repeat book
-without narrowing it, so a tile counting late repeats showed a list that was
-not of them. And Time-Critical could not light up at all: pressing it did
-nothing anybody could see.
+Every kind is gated on the same permission as the screen for it, so a search
+and the menu cannot disagree about what somebody may look up: a cashier gets
+no staff results, and the heading is absent rather than empty. One pharmacy
+cannot see another's records and one branch cannot see another's takings,
+because the search asks the database through the same filter every other
+screen uses rather than through a copy of the data kept somewhere else.
 
-The three tiles are the filters now, and each reaches somewhere the tabs
-cannot — the queue, the urgent end of the queue, the late end of the repeat
-book. Four tabs remain, which are the four lists that genuinely differ from
-one another.
+Where a search finds nothing it says how many kinds of record it looked
+through, so an empty answer reads as "not yours to see" rather than "no such
+thing".
 
-**Search, where the word "Worklist" was**
+**It answers while you type, and it reads what you typed**
 
-The rail is unmistakably the worklist; it sits inside the dispensary under
-three named tiles and four named tabs. What the heading cost was the only
-strip wide enough to ask for a name in, so a patient ringing about a script
-forty rows down was found by scrolling, during the call.
+Every word has to match something rather than the whole phrase matching one
+field. A patient's name is two columns, so "nomsa moyo" used to find nobody;
+it now finds her written either way round, and "moyo 0772" finds her by name
+and number at once. What begins with the word is offered above what merely
+contains it.
 
-Every panel is searched, and an empty result says which emptiness it is:
-nothing here, nothing matching what you typed, or nothing in the slice the
-tile narrowed to. The rail holds the sixty most urgent of the queue and the
-sixty soonest of the repeat book, so a search says what it looked through —
-a name that is not in those sixty must not read as a patient who is not
-there. The repeat book never said this at all: the tab read 577 and 517 of
-them were never on the rail.
+And the box reads the shape of what you typed. "021186" is a funder code and
+nothing else, so codes come first. "RX-10428" is a script. "0772" is the start
+of a telephone number — not a four-digit code — so patients come first. It
+says in words how it read you, because a list that reorders itself silently is
+one nobody can correct.
 
-**And the rail no longer breaks when there is nothing to do**
+Colour says what sort of thing each row is: people, medicine, work in
+progress, money, and plain for a screen.
 
-An empty queue took the whole panel down — every tile and every list,
-replaced by a failure. It is the state a new installation opens in and the
-state a quiet afternoon reaches, and it is fixed.
+**The code book and the national register are now on the live system**
+
+Five thousand and ten practitioners with their specialities, and fifteen
+thousand and thirty-nine funder codes from nine published lists, loaded onto
+the live database. Both are read by every branch and every pharmacy, and next
+year's edition is a re-run rather than a migration.
+
+One cell in the Cimas sheet holds three codes typed together with nothing
+between them, and it is reported rather than guessed at — a wrong code reads
+as answered and comes back weeks later as "Drug/Tariff code not found".
+
+**And the dispensary worklist no longer breaks when there is nothing to do**
+
+An empty queue took the whole rail down — every tile and every list, replaced
+by a failure. It is the state a new installation opens in and the state a
+quiet afternoon reaches.
