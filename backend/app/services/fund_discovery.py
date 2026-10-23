@@ -30,6 +30,18 @@ came back in the reply naming one we did not ask for."
 
 That reply is the answer to the question the pharmacy was being asked to guess.
 
+PROVEN, AND NOT RELIABLE FIRST TIME. Tested against their live platform on 23
+October 2026, practice 270822, test indicator Y: First Mutual Health answered
+`fundCode: FMHZW`, `productName: First Mutual Health`, currency ZWG. The same
+request, repeated five times within a few minutes, answered twice and said "no
+beneficiary on that membership" the other three times.
+
+So a single "no beneficiary" from this call is not proof of anything, and the
+screen offers "Ask again" rather than retrying by itself: a retry hidden inside
+the call would also hide a membership number that is genuinely wrong, which is
+the commoner fault by far and the one a pharmacist can fix. Their inconsistency
+is theirs to explain and is worth putting to them.
+
 WHY THIS IS A SEPARATE CALL AND NOT THE ORDINARY ONE
 
 Because what is safe for discovery is not safe for a claim. Letting their

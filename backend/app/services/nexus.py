@@ -857,10 +857,38 @@ REFUSALS = (
      "NH263 have not enabled this pharmacy for that fund yet, so nothing can "
      "be sent for it. They call it a soft launch, and only they can switch it "
      "on. Nothing is wrong at the counter."),
+    # ORDER MATTERS HERE: the first fragment that matches wins, so the
+    # specific sentences come before the general one.
+    #
+    # "NOT FOUND" WAS SENDING EVERY PHARMACIST TO THE FUND CODE. Observed on
+    # 23 October 2026 against Generation Health and Quest Vitality, which
+    # phrase an unknown membership as "Member with number 14305110 and suffix
+    # 00 not found" - and this software answered that with "where that is a
+    # fund code it is recorded against the funder in this system and can be
+    # corrected here". So the one sentence a dispenser reads, with a patient
+    # at the counter, named the wrong field: the fund code was right, the
+    # number on the card was not, and the advice was to go and change the
+    # thing that was working. Other administrators phrase the same refusal as
+    # "no beneficiary found" and reach the membership sentence instead, so the
+    # same fault read as a fund problem at two funders and a card problem at
+    # the rest.
+    ("member with number", "MEMBER_NOT_COVERED",
+     "The funder has no beneficiary on that membership, so there is nobody to "
+     "dispense to against it. Check the membership number and the dependant "
+     "code on the card. The fund this scheme claims from is not the problem."),
+    ("member not found", "MEMBER_NOT_COVERED",
+     "The funder has no beneficiary on that membership, so there is nobody to "
+     "dispense to against it. Check the membership number and the dependant "
+     "code on the card. The fund this scheme claims from is not the problem."),
+    # THE ONE THAT REALLY IS THE FUND CODE, in their own words: "Fund with code
+    # NOTAFUND not found", observed 17 October 2026.
+    ("fund with code", "VALIDATION_FAILED",
+     "Nexus does not know the fund code this claim was sent under. It is "
+     "recorded against the funder in this system and can be corrected here, "
+     "on the claims routing screen."),
     ("not found", "VALIDATION_FAILED",
-     "Nexus does not recognise something this request named. Where that is a "
-     "fund code it is recorded against the funder in this system and can be "
-     "corrected here."),
+     "Nexus does not recognise something this request named, and their "
+     "sentence below says which. Nothing at the counter is at fault."),
     # Their claim endpoint's only refusal, whatever the cause. Answering a
     # counter with their sentence alone leaves a dispenser reading "there was a
     # problem" with a patient waiting, so the two things that have to be in
