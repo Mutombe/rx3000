@@ -1,3 +1,26 @@
+**What the funder was asked is on the dispensing it belongs to**
+
+The request and the answer to every call this software makes have always
+been kept, word for word, and the only screen that read them was the switch
+log on the Admin tab. So the question a pharmacist actually asks - this one
+did not go through, what happened? - was asked on a dispensing and answered
+on somebody else's screen, by somebody else, if at all. A funder query
+arriving months later is answered from the dispensing record, and the call
+that produced it was not beside it.
+
+The dispensing now carries a panel listing every call behind it, each with
+what was sent and what came back in full, one press away. The captures tab
+on the dispensing history gains a line per row saying whether a switch was
+reached at all - which the claim's own status cannot say, because "they
+refused it" and "nobody was ever asked" both arrive there as a status.
+
+How a call was tied to the handover is said on the row. A claim call carries
+the claim number, so that link is exact. A fingerprint is asked before any
+claim exists, so there is nothing to join on but the membership number and
+the clock: those are matched inside a twenty minute window and the row says
+they were matched that way, because a call that merely happened at the same
+minute must not be presented as part of the dispensing.
+
 **A fingerprint that was not checked now says who stopped it**
 
 "Not checked with the scheme. It goes on the claim." was one sentence
