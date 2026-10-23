@@ -55,6 +55,11 @@ SWAPS = [
     ("Alliance Multimed, Select Usd", "Alliance Usd Manual"),
     ("Fbc Usd Biometric",        "Fbc Usd Manual"),
     ("Northern Usd Biometric",   "Northern Usd Manual"),
+    # Found by `funds_remote --apply` refusing to link: Cimas MAIN was spoken
+    # for by a one-patient row while twelve waited on it. The same shape as
+    # the five above, and the reason that refusal is worth reading rather
+    # than retrying.
+    ("Cimas Main Biometric",     "Cimas Zwl Manual"),
 ]
 
 #: (scheme, the fund its funder named). Societies with no link anywhere.
