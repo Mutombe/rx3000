@@ -38,16 +38,17 @@ COMPANY_FIELDS = {
     # other statutory identifiers, because that is the screen an administrator
     # already fills in; a branch with its own number overrides it on its row.
     "ahfoz_number": "AHFoZ provider number, which funders pay against",
-    # THE GROUP'S NUMBER, WHERE THE PHARMACY IS ONE SHOP OF SEVERAL.
+    # NH263'S GROUP PRACTICE NUMBER IS NOT OFFERED HERE, DELIBERATELY.
     #
-    # NH263's Record 02 field 3, optional, "group practice number of SP, if
-    # applicable". It is not the practice number under another name: the
-    # practice number identifies THIS dispensary and this one is the number the
-    # group bills under, so a single-shop pharmacy leaves it empty and a group
-    # fills it in once. Their normalised copy of every claim carries the field
-    # whether or not anything was sent in it, which is how it came to be
-    # noticed; nothing here was ever filling it.
-    "group_practice_number": "Group practice number, if this shop bills under a group",
+    # Record 02 field 3, optional, "group practice number of SP, if
+    # applicable". The funder confirmed on 23 October 2026 that it is issued to
+    # multi-practitioner clinical practices - a surgery of several doctors or
+    # dentists - and never to a pharmacy, which is given an AHFoZ number
+    # instead. The three are different numbers and a practice number is a
+    # doctor's. So no dispensary this software serves can have one, and a box
+    # nobody can fill reads as a field somebody forgot rather than as one that
+    # does not apply. The claim still carries the key as null, because their
+    # normalised copy of a claim carries it whether or not anything was sent.
     "vat_no": "VAT registration number",
     "tax_no": "Income tax number",
     "phone": "Telephone",

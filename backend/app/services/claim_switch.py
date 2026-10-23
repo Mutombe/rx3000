@@ -251,18 +251,17 @@ def provider_at(db: Session, *, pharmacy_id=None, branch_id=None) -> dict:
         row = db.query(Setting).filter(Setting.key == key).first()
         number = (row.value or "").strip() if row else ""
 
-    # THE GROUP'S NUMBER IS THE BUSINESS'S, NOT THE BRANCH'S, which is the
-    # whole point of it: a group of shops bills under one number while each
-    # shop keeps its own practice number. So it is read from the company
-    # profile only, and a pharmacy that is not part of a group leaves it empty
-    # and sends nothing - their field is optional and an invented value would
-    # be a false statement about who the claim belongs to.
-    group = db.query(Setting).filter(
-        Setting.key == "company.group_practice_number").first()
-
+    # A PHARMACY'S GROUP PRACTICE NUMBER IS ALWAYS EMPTY, so this is a
+    # constant rather than a lookup. The funder confirmed the number goes to
+    # multi-practitioner clinical practices only; a pharmacy has an AHFoZ
+    # number and nothing else. The key stays on the payload, sent as null,
+    # because their own sample sends null and their normalised copy of a claim
+    # carries the field either way. If this ever serves a practice that does
+    # have one, it belongs on the company and never on a branch - the group's
+    # number is the business's, which is the whole point of it.
     return {
         "ahfoz_number": number,
-        "group_practice_number": (group.value or "").strip() if group else "",
+        "group_practice_number": "",
         "practice_type": "Pharmacy",
         "facility_name": ((branch.name if branch else "")
                           or (pharmacy.name if pharmacy else "")),

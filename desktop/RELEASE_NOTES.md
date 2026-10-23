@@ -27,12 +27,15 @@ was asked about; what this pharmacy worked out is the claim's total, which is
 at the top, and one line under the table says so. The levy is charged on the
 claim and not per medicine, so a per-medicine column would have been made up.
 
-**A group practice number, for a shop that bills under a group**
+**No group practice number box, because no pharmacy has one**
 
-NH263's claim carries one beside the practice number, optional, for a pharmacy
-that is one of several. Nothing was ever filling it. It sits on the company
-profile beside the AHFoZ number, and a pharmacy that is not part of a group
-leaves it empty and sends nothing.
+NH263's claim carries the field beside the practice number, optional, and this
+build briefly offered it on the company profile. The funder has since confirmed
+it is issued to multi-practitioner clinical practices - a surgery of several
+doctors or dentists - and never to a pharmacy, which is given an AHFoZ number
+instead. A practice number is a doctor's, an AHFoZ number is the pharmacy's,
+and the three are not one number under different names. The box is gone rather
+than left for somebody to guess at, and the claim sends nothing in the field.
 
 **The till's call keeps clear of the locked-till strip**
 
