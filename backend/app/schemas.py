@@ -2251,6 +2251,11 @@ class MemberStanding(BaseModel):
     #: Whether a fingerprint can be asked for at all, which decides which of
     #: the funder's claim modes is available before anything is dispensed.
     biometric: dict = {}
+    #: WHICH OF NH263'S THREE CLAIM MODES THIS DISPENSING WILL USE, worked out
+    #: from their own answer about this beneficiary rather than from a tick on
+    #: a scheme row. `mode` is sign, link, bypass or none; `why` is the
+    #: sentence the counter reads. See `services/biometric_mode.py`.
+    biometric_mode: dict = {}
     #: THE FUND THE FUNDER ANSWERED ON, in their own words about this member.
     #:
     #: Their section 2.4 publishes funderCode, funderName and productName, and

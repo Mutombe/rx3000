@@ -1,0 +1,207 @@
+"""Which of NH263's three claim modes this dispensing is going to use.
+
+THE RULE WAS IN THE WRONG PLACE AND IN THE WRONG SHAPE.
+
+Until now one column decided it: `MedicalAid.biometric_required`, a tick on a
+scheme row. Four of thirty-eight rows carried it, so two members of the same
+administrator behaved differently depending on which imported row they happened
+to sit on - a print demanded of one and never asked of the other, with nothing
+about either of them deciding it.
+
+Their section 6.3 does not work that way. It names three ways a claim may
+satisfy their biometric requirement, and the first of them is the default:
+
+  1. **Biometric signed claim** - "the default claim submission process that
+     requires a biometric signature on each claim submitted".
+  2. **BioBypass** - `bypassIndicator=Y` with a stated reason. Their own note:
+     retrospective billing "must not be allowed by default and should only be
+     enabled for specific providers".
+  3. **BioLink** - no biometric object at all, where the funder has approved
+     the 12/24/36-hour linking rule and a verification exists inside that
+     window; OR the beneficiary is registered as having no readable
+     fingerprints; OR the beneficiary is a child under seven.
+
+So the question is per claim and per beneficiary, and the facts that settle it
+are facts NH263 themselves publish: `bioEnrolmentStatus` from the member
+lookup, the beneficiary's age, and whether this pharmacy holds a recent
+verification. None of them is a tick on a scheme.
+
+WHAT THIS DELIBERATELY DOES NOT DO. It does not stop a dispensing, ever. It
+decides what the claim will carry and says so in words, and the medicine goes
+out either way - a funder who has not enrolled their own member is not a reason
+to refuse somebody their medicine.
+
+AND IT DOES NOT ASK FOR SOMETHING THAT CANNOT WORK. A member their platform
+reports as not enrolled has no print in the vault to match against, so asking
+for one produces a scan, a call, and a refusal, in front of the patient. That
+case goes to the bypass with the reason stated, which is what their section 6.3
+mode 2 is for.
+"""
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta
+
+from sqlalchemy.orm import Session
+
+from ..models import BiometricVerification
+
+#: How far back a verification still answers for a claim.
+#:
+#: THEIR 6.3 OFFERS 12, 24 AND 36 AND THE FUNDER CHOOSES. Twenty-four is the
+#: middle of the three and what this deployment runs on; it is one number in
+#: one place so that a funder who says otherwise is a one-line change rather
+#: than a search.
+#:
+#: NOTHING HERE ASSUMES THE RULE WAS APPROVED. The linking rule applies "if the
+#: funder has approved" it, which is paperwork this product cannot see. Where a
+#: link is used the sentence says so, so a claim refused for a missing
+#: biometric object is traceable to the assumption that caused it rather than
+#: to a mystery.
+LINK_WINDOW_HOURS = 24
+
+#: Their 6.3: "if the beneficiary is a child less than 7 years old, then the
+#: claim can be submitted as-is and claim will be allowed automatically."
+CHILD_UNDER = 7
+
+#: What travels as `bypassReason`, 40 characters in their 4.2 field 4.
+#: Deliberately not WRKFW: their own note says retrospective billing must not
+#: be allowed by default.
+BYPASS_NOT_ENROLLED = "MEMBER NOT ENROLLED WITH FUNDER"
+BYPASS_NO_READER = "NO FINGERPRINT READER AT THIS COUNTER"
+BYPASS_DECLINED = "PRINT NOT OBTAINED AT COUNTER"
+
+
+def _age_on(born, today: date | None = None) -> int | None:
+    if not born:
+        return None
+    if isinstance(born, datetime):
+        born = born.date()
+    if not isinstance(born, date):
+        return None
+    today = today or date.today()
+    years = today.year - born.year
+    if (today.month, today.day) < (born.month, born.day):
+        years -= 1
+    return years
+
+
+def last_verification(db: Session, *, member_number: str, suffix: str,
+                      funder_id: str, within_hours: int = LINK_WINDOW_HOURS):
+    """The most recent match for this beneficiary with this funder, if any.
+
+    Scoped to the funder on purpose: a verification against one vault is not
+    evidence to another, and their 6.3 link is a link to a verification THEY
+    received.
+    """
+    if not member_number or not funder_id:
+        return None
+    since = datetime.utcnow() - timedelta(hours=within_hours)
+    return (db.query(BiometricVerification)
+              .filter(BiometricVerification.member_number == member_number,
+                      BiometricVerification.dependant_suffix == (suffix or "00"),
+                      BiometricVerification.funder_id == funder_id,
+                      BiometricVerification.verified_at >= since)
+              .order_by(BiometricVerification.verified_at.desc())
+              .first())
+
+
+def remember(db: Session, *, member_number: str, suffix: str, funder_id: str,
+             fund_code: str = "", patient_id: int | None = None,
+             transaction_id: str = "", match_score: float | None = None,
+             finger: str = "", commit: bool = True) -> None:
+    """Write down that a print matched. Never the print.
+
+    Called from one place - the moment the vault says yes - because a claim
+    that links to a verification is relying on this row having been written,
+    and a verification recorded from two places is a verification recorded
+    twice or not at all.
+    """
+    if not member_number or not funder_id:
+        return
+    db.add(BiometricVerification(
+        patient_id=patient_id, member_number=member_number,
+        dependant_suffix=(suffix or "00"), funder_id=funder_id,
+        fund_code=fund_code, transaction_id=transaction_id,
+        match_score=match_score, finger=finger))
+    if commit:
+        db.commit()
+    else:
+        db.flush()
+
+
+def _said_hours_ago(when: datetime) -> str:
+    gap = datetime.utcnow() - when
+    minutes = max(1, int(gap.total_seconds() // 60))
+    if minutes < 60:
+        return f"{minutes} minute{'' if minutes == 1 else 's'} ago"
+    hours = minutes // 60
+    return f"{hours} hour{'' if hours == 1 else 's'} ago"
+
+
+def decide(db: Session, *, funder, patient=None, member_number: str = "",
+           dependent_code: str = "", enrolment: dict | None = None,
+           date_of_birth=None, scheme_name: str = "") -> dict:
+    """Which mode this claim will use, and the sentence that says why.
+
+    `enrolment` is the `biometric` block the member lookup returned - see
+    `nexus_member._enrolment`. Absent or unknown is not treated as "no": their
+    6.3 default is a signed claim, so an unanswered question means the print is
+    asked for, which is the conservative half.
+    """
+    name = scheme_name or getattr(funder, "name", "") or "this funder"
+    state = str((enrolment or {}).get("state") or "UNKNOWN").upper()
+    out = {"mode": "sign", "why": "", "bypass_reason": "",
+           "enrolment": state, "linked_at": "", "window_hours": LINK_WINDOW_HOURS}
+
+    if funder is None:
+        # No funder, no biometric question: nothing is going to NH263 and the
+        # claim is worked out here. Saying "a print is needed" on a claim
+        # nobody will see is a demand with no claim behind it.
+        return {**out, "mode": "none",
+                "why": "This claim is not going to a funder, so no print is "
+                       "needed for it."}
+
+    # ---- their 6.3 mode 3, in the order the document lists the exceptions ---
+    years = _age_on(date_of_birth if date_of_birth is not None
+                    else getattr(patient, "date_of_birth", None))
+    if years is not None and years < CHILD_UNDER:
+        return {**out, "mode": "link",
+                "why": f"A child under {CHILD_UNDER} is not enrolled, and "
+                       f"{name} allow the claim as it is. No print is asked "
+                       f"for."}
+
+    if state == "NO_READABLE_PRINTS":
+        return {**out, "mode": "link",
+                "why": f"{name} record that this member has no readable "
+                       f"fingerprints, so the claim goes as it is. Asking for "
+                       f"a print would be asking for something they cannot "
+                       f"give."}
+
+    recent = last_verification(
+        db, member_number=member_number,
+        suffix=dependent_code, funder_id=getattr(funder, "funder_id", "") or "")
+    if recent is not None:
+        return {**out, "mode": "link",
+                "linked_at": recent.verified_at.isoformat(),
+                "why": f"This member's print was matched by {name} "
+                       f"{_said_hours_ago(recent.verified_at)}. Within their "
+                       f"{LINK_WINDOW_HOURS}-hour linking rule the claim goes "
+                       f"without another one."}
+
+    # ---- their 6.3 mode 2 -------------------------------------------------
+    if state == "NOT_ENROLLED":
+        return {**out, "mode": "bypass",
+                "bypass_reason": BYPASS_NOT_ENROLLED,
+                "why": f"{name} have no fingerprint enrolled for this member, "
+                       f"so there is nothing for a print to be matched "
+                       f"against. The claim goes with the reason stated. "
+                       f"Enrolling the member is theirs to do."}
+
+    # ---- their 6.3 mode 1, which is the default ---------------------------
+    return {**out, "mode": "sign",
+            "why": (f"{name} verify members by fingerprint on every claim. "
+                    f"Take the member's print before dispensing."
+                    if state == "ENROLLED" else
+                    f"{name} did not say whether this member has enrolled a "
+                    f"fingerprint, and a signed claim is the default. Take "
+                    f"the print; if they refuse it the claim still goes.")}

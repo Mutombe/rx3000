@@ -34,7 +34,7 @@ from datetime import datetime
 
 from sqlalchemy.orm import Session
 
-from . import claim_switch, gateway, nexus
+from . import biometric_mode, claim_switch, gateway, nexus
 
 log = logging.getLogger(__name__)
 
@@ -110,6 +110,14 @@ def _blank(state: str, said: str, **extra) -> dict:
         "currency": "",
         "benefits_said": "",
         "biometric": {},
+        # NOTHING WAS ASKED, SO NOTHING IS CLAIMED ABOUT THE PRINT EITHER.
+        # The branches below that DID reach a funder overwrite this with a
+        # real decision; the ones that never got that far leave it, because
+        # "no print is needed" and "nobody was asked" are different facts and
+        # only one of them is true here. See `biometric_mode`.
+        "biometric_mode": {"mode": "none", "why": "", "enrolment": "UNKNOWN",
+                           "bypass_reason": "", "linked_at": "",
+                           "window_hours": biometric_mode.LINK_WINDOW_HOURS},
         "beneficiaries_on_policy": 0,
         "dependant_code_corrected": "",
         "checked_at": datetime.utcnow().isoformat(),
@@ -171,6 +179,21 @@ def look_up(db: Session, patient, provider: dict) -> dict:
             f"{scheme.name} is not on a switch that answers member enquiries, "
             f"so nothing was asked. The claim is worked out here.",
             funder_name=scheme.name)
+
+    def how_the_claim_signs(enrolment: dict | None = None) -> dict:
+        """Which of their three modes applies, for the answers that have a
+        funder behind them.
+
+        A LOOKUP THAT FAILED IS NOT A REASON TO STOP ASKING FOR A PRINT. Most
+        of this pharmacy's memberships come back refused, and if a refusal
+        quietly turned the print off, the claims that most need one would be
+        the ones that never asked. An unanswered enrolment question falls to
+        their 6.3 default, which is a signed claim.
+        """
+        return biometric_mode.decide(
+            db, funder=way.funder, patient=patient, member_number=policy,
+            dependent_code=str(getattr(patient, "dependent_code", "") or ""),
+            enrolment=enrolment, scheme_name=scheme.name)
 
     # THE DEPENDANT CODE IS THE QUESTION, NOT A DETAIL OF IT.
     #
@@ -307,22 +330,26 @@ def look_up(db: Session, patient, provider: dict) -> dict:
                           f"is what to check.")
             return _blank("bad", detail, funder_name=scheme.name,
                           transaction_id=txn, retry=True,
+                          biometric_mode=how_the_claim_signs(),
                           dependant_code_corrected=fixed)
         if exc.code in NOT_THE_MEMBER:
             return _blank("warn", exc.detail, funder_name=scheme.name,
-                          transaction_id=txn, retry=True)
+                          transaction_id=txn, retry=True,
+                          biometric_mode=how_the_claim_signs())
         # ANYTHING ELSE IS AMBER, NOT RED. A refusal this software has not met
         # before might be about the member and might be about the request, and
         # a red mark beside somebody's name is an accusation to be sure of.
         return _blank("warn", exc.detail, funder_name=scheme.name,
-                      transaction_id=txn, retry=True)
+                      transaction_id=txn, retry=True,
+                      biometric_mode=how_the_claim_signs())
     except Exception as exc:                                   # noqa: BLE001
         log.exception("The member lookup for patient %s failed", patient.id)
         return _blank(
             "warn",
             f"{scheme.name} could not be asked about this membership just now, "
             f"so nothing is known either way. Dispensing is not affected.",
-            funder_name=scheme.name, retry=True)
+            funder_name=scheme.name, retry=True,
+            biometric_mode=how_the_claim_signs())
 
     gateway.record(db, transaction_id=txn, kind="eligibility",
                    funder_id=way.funder.funder_id,
@@ -380,6 +407,18 @@ def look_up(db: Session, patient, provider: dict) -> dict:
         "currency": said_by_them.get("currency") or "",
         "benefits_said": benefits.get("said") or "",
         "biometric": said_by_them.get("biometric") or {},
+        # WHICH OF THEIR THREE CLAIM MODES THIS MEMBER IS GOING TO USE.
+        #
+        # Decided here because this is where their answer about the member
+        # already is: the enrolment status came back with this lookup, the
+        # beneficiary's date of birth is on the patient, and the funder is in
+        # hand. Deciding it anywhere else would mean asking them twice, and
+        # the counter already waits once. See `biometric_mode`.
+        "biometric_mode": biometric_mode.decide(
+            db, funder=way.funder, patient=patient,
+            member_number=policy, dependent_code=answered_under,
+            enrolment=said_by_them.get("biometric") or {},
+            scheme_name=name),
         "beneficiaries_on_policy": said_by_them.get("beneficiaries_on_policy") or 0,
         #: The dependant code their platform actually answered under, where it
         #: differed from the one on file and the record was corrected to it.

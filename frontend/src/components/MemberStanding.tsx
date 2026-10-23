@@ -47,6 +47,18 @@ export type Standing = {
   currency: string;
   benefits_said: string;
   biometric: Record<string, unknown>;
+  /** WHICH OF NH263'S THREE CLAIM MODES THIS DISPENSING WILL USE, decided by
+   *  the server from their own answer about this beneficiary rather than from
+   *  a tick on a scheme row. "sign" asks for a print, "link" and "bypass" do
+   *  not and say why, "none" is a claim no funder will see. Their §6.3. */
+  biometric_mode?: {
+    mode: "sign" | "link" | "bypass" | "none";
+    why: string;
+    enrolment: string;
+    bypass_reason: string;
+    linked_at: string;
+    window_hours: number;
+  };
   beneficiaries_on_policy: number;
   /** The dependant code the funder answered under, where it differed from the
    *  one on file and the record was corrected to it. Empty the rest of the

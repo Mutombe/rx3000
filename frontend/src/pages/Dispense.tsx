@@ -747,10 +747,12 @@ export default function Dispense() {
   /** Paid by medical aid: the card at the counter. */
   const [schemes, setSchemes] = useState<{
     id: number; name: string;
-    /** Whether this funder verifies its members by fingerprint. The claim is
-     *  refused without a print, so the dispensary has to ask for one before
-     *  the medicine goes out rather than find out in a remittance. */
-    biometric_required?: boolean;
+    /* The scheme's `biometric_required` tick used to be read here to decide
+       whether to ask for a print. It is gone: four of thirty-eight rows
+       carried it, so two members of one administrator behaved differently
+       according to which imported row they sat on. Their §6.3 decides it per
+       beneficiary and the server answers it with the member lookup. See
+       `signing` below. */
   }[]>([]);
   /** The print taken for this dispensing, while this screen is open.
    *
@@ -4062,8 +4064,6 @@ export default function Dispense() {
    *  the current fact. A funder that asks for a print refuses a claim that
    *  has none - `gateway.validate_biometric` - so this is the difference
    *  between asking for a finger now and losing the claim later. */
-  const needsPrint = claiming && schemes.some(
-    (m) => m.id === Number(aidScheme) && m.biometric_required);
 
   /** Ask the funder whether the print just taken is this member's.
    *
@@ -4215,6 +4215,23 @@ export default function Dispense() {
    *  after the medicine has gone. */
   const asked = useMemberStanding(
     patient?.id, patient?.medical_aid_id, patient?.medical_aid_number);
+
+  /** Which of NH263's three claim modes this dispensing is going to use.
+   *
+   *  THE FUNDER DECIDES IT, NOT A TICK ON A SCHEME ROW. It used to be that
+   *  tick, a column four of the thirty-eight scheme rows
+   *  carried - so two members of the same administrator behaved differently
+   *  according to which imported row they happened to sit on, with nothing
+   *  about either of them deciding it.
+   *
+   *  Their section 6.3 makes a signed claim the default and names three
+   *  exceptions, all of them facts about the beneficiary: no readable prints,
+   *  a child under seven, or a verification inside the linking window. The
+   *  server works those out from the member lookup that already ran when this
+   *  patient was chosen, so nothing here asks a second time and no control
+   *  was added to this screen for it. See `services/biometric_mode.py`. */
+  const signing = asked.standing?.biometric_mode || null;
+  const needsPrint = claiming && signing?.mode === "sign";
 
   const splitKey = JSON.stringify(pricedItems) + `|${patient?.id ?? ""}|${JSON.stringify(aidCard)}`;
   useEffect(() => {
@@ -6754,6 +6771,30 @@ ${d.action}`}
                                   all three answers below, so "the scheme has
                                   no fund code and nothing was checked" was
                                   printed in the colour of a match. */}
+                              {/* WHAT THE CLAIM IS GOING TO CARRY, WHERE IT IS
+                                  NOT A PRINT. Their §6.3 lets a claim travel
+                                  with no biometric object in three cases - no
+                                  readable prints on record, a child under
+                                  seven, or a verification inside the linking
+                                  window - and a fourth, the stated bypass,
+                                  where the member is not enrolled with them.
+
+                                  None of those gains a control. The counter
+                                  cannot change any of them, so what it gets is
+                                  the sentence: this is what will happen, and
+                                  this is why. The print row below appears only
+                                  where a print is actually wanted. */}
+                              {claiming && signing
+                               && (signing.mode === "link"
+                                   || signing.mode === "bypass") && (
+                                <div className="fin-verify is-unchecked">
+                                  <span className="fin-verify-said"
+                                        title={signing.why}>
+                                    <ShieldCheck size={13} weight="fill" />
+                                    <span>{signing.why}</span>
+                                  </span>
+                                </div>
+                              )}
                               {needsPrint && (
                                 <div className={`fin-verify${
                                   !print ? ""

@@ -361,6 +361,53 @@ class Tariff(Base):
     active = Column(Boolean, default=True)
 
 
+class BiometricVerification(Base, TenantMixin):
+    """That a print was matched, when, and for whom. Never the print itself.
+
+    WHAT THIS IS FOR, WHICH IS NOT AUDIT. `GatewayTransaction` already keeps
+    every call for dispute. This exists because NH263's section 6.3 gives a
+    claim three ways to satisfy their biometric requirement, and one of them -
+    BioLink - is "a verification received within the last 12/24/36 hours". A
+    claim can travel with no biometric object at all if one of those exists,
+    and without somewhere to look it up, every dispensing re-verifies a member
+    who was verified ten minutes ago at the same counter.
+
+    So this is the index that question is answered from: membership, suffix and
+    funder, with the moment it happened.
+
+    THE TEMPLATE IS NOT HERE AND WILL NOT BE. A fingerprint is biometric
+    personal data under the Cyber and Data Protection Act, the matching happens
+    in the funder's vault and not on this machine, and a pharmacy that stored
+    one would be keeping the one thing in this exchange worth stealing. What is
+    kept is that a match happened, which is a fact about an event rather than
+    about a body.
+
+    THE WINDOW IS THE FUNDER'S TO SET. Their 6.3 lists 12, 24 and 36 hours and
+    says the rule applies where the funder has approved it. Nothing here
+    assumes approval; `biometric_mode` reads the window from one place and the
+    sentence it produces says what it is relying on.
+    """
+    __tablename__ = "biometric_verifications"
+    id = Column(Integer, primary_key=True)
+    #: Where there is one. A verification is about a membership, and a
+    #: membership can be presented by somebody with no patient record yet.
+    patient_id = Column(Integer, ForeignKey("patients.id"), nullable=True, index=True)
+    member_number = Column(String(40), default="", index=True)
+    dependant_suffix = Column(String(4), default="00")
+    #: Whose vault answered. A verification with one funder is not evidence to
+    #: another, so the link is only ever followed within the same one.
+    funder_id = Column(String(40), default="", index=True)
+    fund_code = Column(String(20), default="")
+    verified_at = Column(DateTime, default=datetime.utcnow, index=True)
+    #: Our own reference for the call, so this row and the audit row that
+    #: carries their whole answer can be put side by side.
+    transaction_id = Column(String(40), default="", index=True)
+    #: Theirs, where they gave one. Their own sample returns null for it even
+    #: on a success, so it is recorded when present and never relied upon.
+    match_score = Column(Float, nullable=True)
+    finger = Column(String(20), default="")
+
+
 class GatewayTransaction(Base, TenantMixin):
     """Every call through the gateway, kept for dispute and audit.
 

@@ -497,9 +497,42 @@ NO_FINGERPRINT = "No fingerprint reader at this dispensary"
 BYPASS_SETTING = "claims.biometric_bypass_reason"
 
 
-def bypass_reason(db: Session, sale: Sale) -> str:
-    """Why this claim carries no fingerprint, in words a funder may read."""
+def bypass_reason(db: Session, sale: Sale, funder=None) -> str:
+    """Why this claim carries no fingerprint, in words a funder may read.
+
+    EMPTY IS AN ANSWER AND IT IS THEIR THIRD MODE. `nexus_claim._biometric`
+    sends no biometric object at all when this is blank, which is their 6.3
+    BioLink: the claim is linked to a verification their platform already has,
+    or allowed outright for a beneficiary who cannot give a print.
+
+    This used to be incapable of returning blank, so every print-less claim
+    went out as a bypass - including the ones that should have linked, and
+    including, after a reader arrived, claims whose stated reason was "no
+    fingerprint reader at this dispensary" while a reader sat on the counter.
+    A reason on a claim is read by the funder, so a reason that is not true is
+    worse than the claim having no print.
+
+    The two link cases decidable without asking them again are checked here:
+    a verification this pharmacy took inside the window, and a child under
+    their age bar. The third - a beneficiary they record as having no readable
+    prints - is their answer to a member lookup and is not kept on this side,
+    so it still travels as a stated reason rather than as a link.
+    """
     from ..models import Setting
+    from . import biometric_mode
+
+    patient = getattr(sale, "patient", None)
+    funder_id = str(getattr(funder, "funder_id", "") or "")
+    member = str(getattr(patient, "medical_aid_number", "") or "").strip()
+    suffix = str(getattr(patient, "dependent_code", "") or "").strip() or "00"
+
+    if funder_id and member and biometric_mode.last_verification(
+            db, member_number=member, suffix=suffix, funder_id=funder_id):
+        return ""
+
+    years = biometric_mode._age_on(getattr(patient, "date_of_birth", None))
+    if years is not None and years < biometric_mode.CHILD_UNDER:
+        return ""
 
     row = (db.query(Setting)
            .filter(Setting.key == BYPASS_SETTING).first())
@@ -671,7 +704,7 @@ def payload(db: Session, sale: Sale, patient: Patient, claim, funder: Funder,
         # carries the claim at the dispensaries that have no reader, and a
         # claim that arrives with both is not ambiguous: their section 6.3
         # reads the print first.
-        "bypass_reason": bypass_reason(db, sale),
+        "bypass_reason": bypass_reason(db, sale, funder),
         "biometric": _print_block(biometric),
         "patient_details": {
             "policy_number": (patient.medical_aid_number or "").strip(),
@@ -827,17 +860,27 @@ def _attempt(db: Session, sale: Sale, patient: Patient, claim, funder: Funder,
     # sentence that tells somebody to use the reader, and a poor image refuses
     # it with the one that tells them to wipe the sensor.
     print_taken = _print_block(biometric)
-    try:
-        gateway.validate_biometric(
-            SimpleNamespace(template=print_taken.get("template", ""),
-                            quality=print_taken.get("quality"))
-            if print_taken else None,
-            funder)
-    except gateway.GatewayError as exc:
-        _refused(db, claim, exc)
-        return {"sent": False, "switch_id": funder.switch_id,
-                "status": claim.status, "said": claim.response_message,
-                "error_code": exc.code}
+    # EXCEPT WHERE THEIR OWN RULE ALLOWS THE CLAIM WITHOUT ONE.
+    #
+    # Their 6.3 BioLink: a verification inside the linking window, or a
+    # beneficiary who cannot give a print, and the claim goes as it is. A
+    # blank bypass reason IS that case - see `bypass_reason` - so refusing the
+    # claim here would be this product enforcing a rule the funder does not
+    # have. No live funder carries the flag today, so nothing changes now;
+    # this is here so that ticking one later refuses the right claims.
+    links = not print_taken and not bypass_reason(db, sale, funder)
+    if not links:
+        try:
+            gateway.validate_biometric(
+                SimpleNamespace(template=print_taken.get("template", ""),
+                                quality=print_taken.get("quality"))
+                if print_taken else None,
+                funder)
+        except gateway.GatewayError as exc:
+            _refused(db, claim, exc)
+            return {"sent": False, "switch_id": funder.switch_id,
+                    "status": claim.status, "said": claim.response_message,
+                    "error_code": exc.code}
 
     try:
         body = payload(db, sale, patient, claim, funder, claimable=claimable,

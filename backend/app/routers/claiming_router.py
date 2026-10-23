@@ -499,6 +499,20 @@ def verify_print(biometric: schemas.BiometricCapture = Body(...),
 
     out = {**said, "state": "matched" if said.get("matched") else "not_matched",
            "where": "vault"}
+    # THE ONE PLACE A VERIFICATION IS WRITTEN DOWN. Their 6.3 lets a claim
+    # travel with no biometric object where it can be linked to a verification
+    # from the last 12/24/36 hours, and without this row there is nothing to
+    # link to - so every dispensing re-verifies a member who was verified ten
+    # minutes ago at the same counter. The print itself is not kept; see
+    # models.BiometricVerification.
+    if said.get("matched"):
+        from ..services import biometric_mode
+        biometric_mode.remember(
+            db, member_number=member, suffix=suffix or "00",
+            funder_id=funder.funder_id, fund_code=(funder.switch_fund_code or ""),
+            patient_id=held.id if held else None, transaction_id=txn,
+            match_score=said.get("match_score"),
+            finger=biometric.finger or "", commit=False)
     gateway.record(db, transaction_id=txn, kind="biometric",
                    funder_id=funder.funder_id, switch_id=(funder.switch_id or ""),
                    status="MATCHED" if said.get("matched") else "NOT_MATCHED",

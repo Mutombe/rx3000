@@ -208,6 +208,54 @@ for state, colour in (("is-ok", "--ok"), ("is-bad", "--danger"),
           f"{state} has a colour of its own")
 
 # ---------------------------------------------------------------------------
+print("\n5. a print is asked for when THEY say so, not when a row is ticked\n")
+
+# WHAT THIS REPLACED. `MedicalAid.biometric_required` decided it: a tick on a
+# scheme row, carried by four of thirty-eight, so two members of the same
+# administrator behaved differently according to which imported row they sat
+# on. Their 6.3 makes a signed claim the default and names three exceptions,
+# every one of them a fact about the beneficiary rather than about a row.
+MODE = read(ROOT / "backend" / "app" / "services" / "biometric_mode.py")
+
+check('"mode": "sign"' in MODE and '"mode": "link"' in MODE
+      and '"mode": "bypass"' in MODE,
+      "all three of their claim modes exist here, not one flag")
+check("LINK_WINDOW_HOURS" in MODE,
+      "the linking window is one number in one place")
+check("CHILD_UNDER" in MODE and "NO_READABLE_PRINTS" in MODE,
+      "their two outright exceptions are honoured")
+check("a signed claim is the default" in MODE,
+      "and an unanswered question falls to their default, not to silence")
+check("template" not in MODE.split("WHAT THIS DELIBERATELY DOES NOT DO")[-1]
+      or "not kept" in MODE or "never" in MODE,
+      "nothing here holds a print")
+
+MODELS = read(ROOT / "backend" / "app" / "models.py")
+check("class BiometricVerification" in MODELS,
+      "a verification is written down so a claim can link to it")
+check("biometric_verifications" in MODELS and "template" not in
+      MODELS.split("class BiometricVerification")[1].split("class ")[0],
+      "and the row holds no template, only that a match happened")
+
+check('biometric_mode.remember(' in read(
+          ROOT / "backend" / "app" / "routers" / "claiming_router.py"),
+      "the one place a match is recorded is where the vault said yes")
+
+SWITCH = read(ROOT / "backend" / "app" / "services" / "claim_switch.py")
+check("biometric_mode.last_verification(" in SWITCH,
+      "a claim looks for a link before stating a bypass reason")
+check("return \"\"" in SWITCH,
+      "and a blank reason is how their third mode is expressed")
+
+console = read(CONSOLE)
+check("biometric_mode" in console and ".biometric_required" not in console,
+      "the console reads their answer and no longer reads the tick")
+check('signing?.mode === "sign"' in console,
+      "a print is asked for in exactly one of the three cases")
+check('signing.mode === "link"' in console,
+      "and the other two say what the claim will carry instead")
+
+# ---------------------------------------------------------------------------
 print()
 if failures:
     print(f"{len(failures)} thing(s) the counter still does not ask or does not say:")
