@@ -383,6 +383,15 @@ function patientPortion(sale: Sale): number {
  */
 const takesOver = (e: ReactFocusEvent<HTMLInputElement>) => e.currentTarget.select();
 
+/** What one line of the table stands at, which the stylesheet also says.
+ *  Only ever used to decide HOW MANY blank rows a frame has room for; the
+ *  height each one ends up at is flexbox's business, not this number's. */
+const A_LINE_STANDS_AT = 34;
+/** Enough to look like a table on the first paint, before the frame has been
+ *  measured. One frame later the real count replaces it. Low rather than high:
+ *  rows appearing is unremarkable, rows vanishing is a flicker. */
+const ROWS_UNTIL_MEASURED = 8;
+
 export default function Dispense() {
   const session = useSession();
   /** The script this screen last put out, so the menu can act on it.
@@ -443,6 +452,37 @@ export default function Dispense() {
    *  line will occupy, is the trip this saves. The field above still works and
    *  is still the keyboard's way in; this is the mouse's. */
   const [newLine, setNewLine] = useState(false);
+  /** HOW MANY BLANK ROWS THE FRAME HAS ROOM FOR - counted, not guessed.
+   *
+   *  It used to be twenty-four, written in the file, and the box they sit in
+   *  clips what will not fit. On most screens that sliced the last one through
+   *  the middle: the table ended on a band of nothing with no line under it,
+   *  and the totals strip below looked unattached to the columns it totals.
+   *
+   *  So they are counted off the measured frame instead, and each then takes an
+   *  equal share of it (`flex: 1 1 0`, in the stylesheet). The share lands
+   *  within a pixel or two of the 34px a real line stands at, and the bottom
+   *  edge of the last row falls exactly on the floor of the table - which is
+   *  the line the totals hang from.
+   *
+   *  Held as state rather than a ref because the element is conditional: a
+   *  ref would still be null on the mount that matters. */
+  const [waitingBox, setWaitingBox] = useState<HTMLDivElement | null>(null);
+  const [waitingRows, setWaitingRows] = useState(ROWS_UNTIL_MEASURED);
+  useEffect(() => {
+    if (!waitingBox) return;
+    const count = () => {
+      const room = waitingBox.clientHeight;
+      // Nought while the card is laid out, or hidden. Keeping the last count
+      // beats collapsing the table to one row and growing it back.
+      if (!room) return;
+      setWaitingRows(Math.max(1, Math.round(room / A_LINE_STANDS_AT)));
+    };
+    count();
+    const watch = new ResizeObserver(count);
+    watch.observe(waitingBox);
+    return () => watch.disconnect();
+  }, [waitingBox]);
   /** Lines whose price is being authorised, by product id. The row keeps its
    *  old figure with a spinner beside it rather than flickering to the new one
    *  and back if the code is refused. */
@@ -5769,8 +5809,9 @@ ${d.action}`}
                   decorative, so it stays hidden from assistive technology: the
                   keyboard has F3, which is the documented way in. */}
               <div className="rx-waiting" aria-hidden="true"
+                   ref={setWaitingBox}
                    onDoubleClick={() => setNewLine(true)}>
-              {Array.from({ length: newLine ? 23 : 24 }).map((_, i) => (
+              {Array.from({ length: waitingRows }).map((_, i) => (
                 <div key={`waiting-${i}`} className="rx-item rx-item-waiting"
                      aria-hidden="true">
                   <div className="rx-item-head">
@@ -5783,14 +5824,12 @@ ${d.action}`}
                   </div>
                 </div>
               ))}
-              {/* The rules run to the floor of the table. Without this the
-                  columns stopped at the eighth row and the rest of the frame was
-                  an empty box, which reads as the table ending early. */}
-              <div className="rx-item rx-item-waiting rx-item-fill" aria-hidden="true">
-                <div className="rx-item-head">
-                  <span /><span /><span /><span /><span /><span />
-                </div>
-              </div>
+              {/* There used to be a stretching row here to carry the column
+                  rules down to the floor, because the rows above stopped short
+                  of it. They no longer do - there are exactly as many as fit,
+                  each taking its share - so the last row's own bottom edge IS
+                  the floor, and a filler would only add the partial band this
+                  was meant to remove. */}
               </div>
               {/* The table's own last row: what the columns above add up to.
                   Bound to the lines. Delete the last one and it goes with it. */}

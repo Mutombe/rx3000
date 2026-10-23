@@ -8006,7 +8006,7 @@ table.dt.sub th { font-size: var(--t-xs); }
   border-radius: var(--r-sm); padding: 1px; margin-left: auto;
 }
 .lookup-picked button:hover { color: var(--danger); background: var(--hover); }
-.lookup-ok { color: var(--ok, var(--accent)); flex-shrink: 0; }
+.lookup-ok { color: var(--ok); flex-shrink: 0; }
 .lookup-warn { color: var(--danger); flex-shrink: 0; }
 .lookup-code {
   font-family: var(--mono, ui-monospace, monospace);
@@ -8088,7 +8088,7 @@ table.dt.sub th { font-size: var(--t-xs); }
 }
 .tender-total.short { border-color: var(--warn, var(--danger)); }
 .tender-total.over { border-color: var(--accent); }
-.tender-total.exact { border-color: var(--ok, var(--accent)); }
+.tender-total.exact { border-color: var(--ok); }
 /* The running total is a conclusion; whatever follows it starts a new thought
    and should not sit against it. */
 .tender-total + * { margin-top: var(--s4); }
@@ -11050,10 +11050,6 @@ table.dt.sub th { font-size: var(--t-xs); }
   border: 0; border-bottom: 1px solid var(--rule);
   margin: 0; padding: 0; border-radius: 0;
 }
-.disp-dense .disp-grid > .rx-item-fill {
-  flex: 1 0 auto; display: flex; border-bottom: 0;
-}
-.disp-dense .disp-grid > .rx-item-fill > .rx-item-head { flex: 1 1 auto; }
 
 .disp-dense .disp-grid .rx-item-head {
   display: grid;
@@ -11520,9 +11516,18 @@ table.dt.sub th { font-size: var(--t-xs); }
   flex: 1 1 0; min-height: 0; overflow: hidden;
   display: flex; flex-direction: column;
 }
-.disp-dense .rx-waiting > .rx-item { flex: 0 0 auto; }
-.disp-dense .rx-waiting > .rx-item-fill { flex: 1 0 auto; display: flex; border-bottom: 0; }
-.disp-dense .rx-waiting > .rx-item-fill > .rx-item-head { flex: 1 1 auto; }
+/* AN EXACT NUMBER OF ROWS, EACH TAKING AN EQUAL SHARE OF THE FRAME.
+   The count comes from the console, which measures this box and divides by the
+   34px a real line stands at; these rules then share the box out between
+   however many that was, so the sum is the box to the pixel and the last row's
+   bottom edge is the floor of the table. A fixed height here would put the
+   remainder back - and the remainder, sliced off by the `overflow: hidden`
+   above, was the band of nothing the totals used to hang from. */
+.disp-dense .rx-waiting > .rx-item { flex: 1 1 0; min-height: 0; }
+.disp-dense .rx-waiting > .rx-item > .rx-item-head { min-height: 0; height: 100%; }
+/* The last line is drawn by the frame's own border, not the row's, so the two
+   do not sit a pixel apart under the eye. */
+.disp-dense .rx-waiting > .rx-item:last-child { border-bottom: 0; }
 
 /* ---- the lane: one row of fields, one slim line of the patient's context ----
    The fields were pinned to grid row 2, from when a heading was row 1. With the
@@ -17748,41 +17753,112 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
   color: var(--ink-soft);
 }
 .fp-pad b { color: var(--ink); font-size: 0.95rem; }
-.fp-pad > svg { color: var(--ink-faint); }
 /* Waiting for a finger is the one state worth animating: it is the only one
    where the software is asking the room for something. */
 .fp-pad.is-waiting {
   border-style: solid; border-color: var(--line);
   background: var(--accent-soft);
 }
-.fp-pad.is-waiting > svg {
-  color: var(--accent); animation: fp-ping 1.4s ease-in-out infinite;
-  position: relative; z-index: 1;
-}
-@keyframes fp-ping {
-  0%, 100% { opacity: 0.45; transform: scale(0.96); }
-  50%      { opacity: 1;    transform: scale(1.04); }
-}
-/* A ring leaving the pad, once per pulse. The dialog takes the print by
-   itself now, so this is the only thing telling the room that the sensor is
-   live and watching — it has to read as equipment that is on, from across a
-   counter, without a word. */
 .fp-pad { position: relative; overflow: hidden; }
-.fp-pad.is-waiting::before {
-  content: ""; position: absolute; left: 50%; top: 52px;
-  width: 92px; height: 92px; margin: -46px 0 0 -46px;
-  border: 1px solid var(--accent); border-radius: 50%;
-  animation: fp-ring 2.1s ease-out infinite;
-  pointer-events: none;
+
+/* ---- the glass -----------------------------------------------------------
+
+   THREE BY FOUR, BECAUSE THE SENSOR IS. A Hamster Pro reads 300x400 at 500
+   dpi, so a window of that shape is the size and proportion of the thing the
+   patient is about to put a finger on — and the impression, when it comes
+   back, lands in the frame it was already being drawn in rather than
+   appearing out of an empty box.
+
+   The plate is light in both themes on purpose. It is not a surface of this
+   application, it is a lit piece of equipment, and a fingerprint read by an
+   optical sensor is dark ridges on white: inverting it to suit a dark page
+   would be showing something other than what the glass read. */
+.fp-window {
+  position: relative;
+  width: 168px; height: 224px;
+  flex: 0 0 auto;
+  border-radius: var(--r-md);
+  overflow: hidden;
+  background: #f7f9fb;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent),
+              0 1px 3px rgba(0, 0, 0, 0.18);
 }
-@keyframes fp-ring {
-  0%   { opacity: 0.55; transform: scale(0.55); }
-  70%  { opacity: 0;    transform: scale(1.5); }
-  100% { opacity: 0;    transform: scale(1.5); }
+/* The drawn print that holds the frame while the reader watches. */
+.fp-ridges {
+  display: block; width: 100%; height: 100%;
+  fill: none; stroke: #b9c4cf; stroke-width: 4; stroke-linecap: round;
+  transition: stroke 160ms ease;
 }
+.fp-window.is-live .fp-ridges { stroke: var(--accent); opacity: 0.55; }
+/* The impression itself. One last pass of the sweep goes over it as it lands,
+   as a thing laid on top rather than as something done to the picture: an
+   animation that hides the image would leave it hidden wherever animations do
+   not run, and the image is the point. */
+.fp-shot {
+  display: block; width: 100%; height: 100%;
+  object-fit: cover; object-position: center;
+}
+.fp-window.is-shot::after {
+  content: ""; position: absolute; left: 0; right: 0; height: 40%;
+  background: linear-gradient(to bottom, transparent,
+              color-mix(in srgb, var(--accent) 30%, transparent) 80%,
+              color-mix(in srgb, var(--accent) 90%, transparent) 98%,
+              transparent);
+  top: -40%; opacity: 0;
+  animation: fp-pass 520ms ease-out 1;
+  pointer-events: none; z-index: 1;
+}
+@keyframes fp-pass {
+  0%   { top: -40%; opacity: 0.9; }
+  100% { top: 100%; opacity: 0; }
+}
+/* The sweep. One line crossing the glass, with its own glow ahead of it, for
+   as long as the sensor is actually watching — this is the whole of what
+   tells the room the equipment is on. */
+.fp-window.is-live::before {
+  content: ""; position: absolute; left: 0; right: 0; height: 34%;
+  background: linear-gradient(to bottom,
+              transparent,
+              color-mix(in srgb, var(--accent) 22%, transparent) 72%,
+              color-mix(in srgb, var(--accent) 85%, transparent) 97%,
+              transparent);
+  animation: fp-sweep 1.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  pointer-events: none; z-index: 1;
+}
+@keyframes fp-sweep {
+  0%   { top: -34%; opacity: 0; }
+  12%  { opacity: 1; }
+  88%  { opacity: 1; }
+  100% { top: 100%; opacity: 0; }
+}
+/* Corner brackets: the frame reads as an instrument rather than a picture,
+   and they close in a touch on the read that was good enough to send. */
+.fp-corners { position: absolute; inset: 7px; pointer-events: none; z-index: 2; }
+.fp-corners > i {
+  position: absolute; width: 15px; height: 15px;
+  border: 2px solid color-mix(in srgb, var(--ink) 35%, transparent);
+  transition: inset 220ms ease, border-color 220ms ease;
+}
+.fp-corners > i:nth-child(1) { top: 0; left: 0; border-right: 0; border-bottom: 0; }
+.fp-corners > i:nth-child(2) { top: 0; right: 0; border-left: 0; border-bottom: 0; }
+.fp-corners > i:nth-child(3) { bottom: 0; left: 0; border-right: 0; border-top: 0; }
+.fp-corners > i:nth-child(4) { bottom: 0; right: 0; border-left: 0; border-top: 0; }
+.fp-window.is-live .fp-corners > i { border-color: var(--accent); }
+.fp-window.is-done { box-shadow: inset 0 0 0 2px var(--ok); }
+.fp-window.is-done .fp-corners { inset: 3px; }
+.fp-window.is-done .fp-corners > i { border-color: var(--ok); }
+/* What the sensor made of it, in the sensor's own numbers. */
+.fp-readout {
+  display: flex; align-items: baseline; gap: var(--s2);
+  font-family: var(--font-mono);
+  font-size: var(--t-xs); letter-spacing: 0.04em;
+  text-transform: uppercase; color: var(--ink-soft);
+}
+.fp-readout > b { font-size: var(--t-sm); color: var(--ink); letter-spacing: 0; }
+.fp-readout > em { font-style: normal; color: var(--ink-faint); }
 @media (prefers-reduced-motion: reduce) {
-  .fp-pad.is-waiting > svg { animation: none; opacity: 1; }
-  .fp-pad.is-waiting::before { animation: none; opacity: 0.3; transform: scale(1); }
+  .fp-window.is-live::before { animation: none; top: 33%; opacity: 0.5; }
+  .fp-window.is-shot::after { animation: none; }
 }
 .fp-fingers button { flex: 1 1 0; }
 .fp-actions { gap: var(--s2); }

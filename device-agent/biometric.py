@@ -18,12 +18,15 @@ import base64
 import hashlib
 import json
 import logging
+import math
 import os
 import random
 import ssl
+import struct
 import time
 import urllib.parse
 import urllib.request
+import zlib
 
 try:                                  # a till is Windows; a developer may not be
     import winreg
@@ -33,6 +36,62 @@ except ImportError:                   # pragma: no cover - not Windows
 from drivers import is_production, simulator_refusal
 
 log = logging.getLogger("rx3000.agent.biometric")
+
+
+def drawn_impression(seed: str, quality: int, w: int = 180, h: int = 240) -> str:
+    """A picture of a fingerprint that is nobody's, as a PNG data URI.
+
+    FOR THE SIMULATOR ONLY, and invented end to end - which is the simulator's
+    whole contract. The template it returns beside this is a hash of the
+    finger's name; these are ridges drawn from the same seed. It exists so the
+    capture dialog can be driven on a bench with no reader plugged in, and
+    `is_production()` refuses the driver that calls it long before here.
+
+    The ridges are a sine of the distance from a core, warped into the loop
+    pattern a real print makes and faded at the edges, because a fingertip
+    does not reach the corners of the glass. A poor quality adds speckle, so
+    the "wet finger" the simulator offers looks like what it claims to be.
+    """
+    rng = random.Random(seed)
+    lean = rng.uniform(-0.14, 0.14)
+    phase = rng.uniform(0, 6.28)
+    # About thirty ridges across the pad, which is the pitch of a real finger
+    # at the 500 dpi this sensor reads at. Fewer and it draws a dartboard.
+    turns = rng.uniform(96.0, 112.0)
+    core_x, core_y = w * 0.5 + rng.uniform(-6, 6), h * 0.46
+    speckle = max(0, 70 - quality) / 70.0
+    rows = []
+    for y in range(h):
+        row = bytearray()
+        for x in range(w):
+            dx = (x - core_x) / (w * 0.5)
+            dy = (y - core_y) / (h * 0.5)
+            # Tighter above the core than below it: that asymmetry is what
+            # makes a loop a loop rather than a set of rings.
+            dyw = dy * 0.66 if dy < 0 else dy * 0.34
+            angle = math.atan2(dyw, dx)
+            d = (math.sqrt(dx * dx + dyw * dyw) + dy * 0.20 + lean * dx
+                 + 0.035 * math.sin(2.0 * angle + 1.1)
+                 + 0.022 * math.sin(3.0 * angle - 0.4))
+            ink = 240 - 200 * ((math.sin(d * turns + phase) * 0.5 + 0.5) ** 1.5)
+            fade = 1.0 - (dx * dx * 1.05 + dy * dy * 0.74)
+            v = 250 - (250 - ink) * max(0.0, min(1.0, fade * 2.6))
+            if speckle:
+                v += rng.uniform(-70, 70) * speckle
+            row.append(max(0, min(255, int(v))))
+        rows.append(bytes(row))
+
+    def chunk(kind: bytes, payload: bytes) -> bytes:
+        body = kind + payload
+        return (struct.pack(">I", len(payload)) + body
+                + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF))
+
+    raw = b"".join(b"\x00" + r for r in rows)
+    png = (b"\x89PNG\r\n\x1a\n"
+           + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0))
+           + chunk(b"IDAT", zlib.compress(raw, 9))
+           + chunk(b"IEND", b""))
+    return "data:image/png;base64," + base64.b64encode(png).decode()
 
 
 class BiometricDriver:
@@ -128,6 +187,9 @@ class SimulatorBiometric(BiometricDriver):
             "quality": quality,
             "finger": finger,
             "device_id": self.device_id,
+            # Drawn, not read. Same seed as the template beside it, so one
+            # finger looks the same twice, and a poor scan looks poor.
+            "image": drawn_impression(f"rx3000:{finger}", quality),
             "message": "Fingerprint captured",
         }
         if quality < 60:
@@ -410,9 +472,11 @@ class SecuGenReader(BiometricDriver):
             "Timeout": str(int(timeout_ms)),
             "TemplateFormat": self.template_format,
             "FakeDetection": self.fake_detection,
-            # No image comes back with the template: a WSQ of the fingertip is
-            # the one thing here that would be worth stealing, and nothing in
-            # this product displays it.
+            # NO WSQ. Their service returns a plain bitmap of the impression
+            # whatever this is set to, and the counter shows that for a second
+            # so somebody can see the glass read a print rather than a smudge.
+            # The WSQ is the other thing: the compressed format enrolment
+            # registers are built from, worth stealing and of no use here.
             "ImageWSQRate": "0",
         }
         if self.licence:
@@ -473,6 +537,12 @@ class SecuGenReader(BiometricDriver):
             # NIST's own number, 1 best to 5 worst. Sent on because a funder
             # that rejects a print often quotes it back.
             "nfiq": data.get("NFIQ"),
+            # THE IMPRESSION AS A PICTURE, for the dialog to show while it
+            # closes. Handed to the browser and kept by nobody: it is not
+            # logged here, it is stripped before the print goes to a claim,
+            # and there is no column for one anywhere in this product.
+            "image": (f"data:image/bmp;base64,{data['BMPBase64']}"
+                      if data.get("BMPBase64") else ""),
             "message": "Fingerprint captured",
         }
         if good:

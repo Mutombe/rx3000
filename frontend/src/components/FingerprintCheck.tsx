@@ -22,13 +22,29 @@
  *  that finds no finger simply starts listening again, because a patient who
  *  was still rolling up a sleeve has not done anything wrong.
  *
+ *  IT SHOWS THE IMPRESSION IT READ
+ *
+ *  SecuGen's service returns a bitmap of the impression beside the template,
+ *  and this used to throw it away. A pad that pulses and then closes gives the
+ *  room no way to tell a good read from a poor one until the funder answers,
+ *  and leaves the person wondering whether the glass saw anything at all. So
+ *  the picture goes up in the window for a beat, with the quality the sensor
+ *  scored it at, and the dialog closes on it.
+ *
+ *  THE PICTURE NEVER LEAVES THIS DIALOG. It is stripped from the print before
+ *  it is handed on, so nothing downstream can send it by accident: the claim
+ *  carries a template and a quality, as it always did. It is held in this
+ *  component's state and dies with the component.
+ *
  *  WHAT IT DELIBERATELY DOES NOT DO
  *
  *  It does not store anything. A template is biometric personal data under the
  *  Cyber and Data Protection Act, it is held for as long as this dialog is
  *  open, handed to the dispensing that claims with it, and dropped. There is
  *  no column for one on `Patient` and there is not going to be: an enrolment
- *  register is the funder's business, not a pharmacy's.
+ *  register is the funder's business, not a pharmacy's. The same is true of
+ *  the image, with the WSQ - the format enrolment registers are built from -
+ *  never asked for at all.
  *
  *  It also does not block. A dispensary with no reader is the normal case
  *  today, and a counter that cannot hand over medicine because a sensor is
@@ -37,7 +53,7 @@
  *  lets the person carry on.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Fingerprint, Warning, X } from "@phosphor-icons/react";
+import { Warning, X } from "@phosphor-icons/react";
 import type { Fingerprint as Print } from "../deviceAgent";
 // THE SHELL FIRST, THE DEVICE AGENT SECOND, and this dialog does not care
 // which: `reader` answers for whichever path this build has. It used to ask
@@ -62,6 +78,40 @@ const FINGERS: [string, string][] = [
  *  hold the sensor open all afternoon. */
 const ROUNDS = 3;
 
+/** How long the impression stays on the glass before the dialog acts on it.
+ *
+ *  Long enough to see that a print was read and at what quality, short enough
+ *  that nobody at a counter is waiting on an animation. A scan that came back
+ *  with no picture does not wait at all. */
+const LOOK_AT_IT = 1100;
+
+/** A fingerprint drawn rather than iconised, for the window to hold while the
+ *  sensor is watching.
+ *
+ *  A 56px glyph in the middle of a pad reads as decoration. This is the shape
+ *  and the size of the thing the glass is waiting for, so the window already
+ *  looks like what it will look like a second later - and the impression,
+ *  when it arrives, replaces it in the same frame rather than appearing out of
+ *  an empty box.
+ *
+ *  Generated once: eleven nested arches leaning off true, which is a loop,
+ *  which is around sixty per cent of fingers. */
+const RIDGES: string[] = Array.from({ length: 18 }, (_, i) => {
+  const cx = 152, cy = 214;
+  const rx = 10 + i * 8.2, ry = 8 + i * 9.6;
+  const lean = i * 1.0;
+  // THE INNER ONES STOP SHORT. A loop's core is a handful of recurving ridges
+  // that never reach the edge of the finger; drawn full length they make a
+  // hollow channel down the middle, which is what a horseshoe looks like and
+  // not what a print looks like.
+  const foot = Math.min(400, cy + 58 + i * 48);
+  return `M ${cx - rx + lean} ${foot}`
+    + ` C ${cx - rx - 2} ${cy + ry * 0.72}, ${cx - rx * 0.94} ${cy - ry},`
+    + ` ${cx + lean * 0.5} ${cy - ry}`
+    + ` C ${cx + rx * 0.94} ${cy - ry}, ${cx + rx + 2} ${cy + ry * 0.72},`
+    + ` ${cx + rx - lean} ${foot}`;
+});
+
 export default function FingerprintCheck({
   scheme, member, onTaken, onSkip, onClose,
 }: {
@@ -82,14 +132,21 @@ export default function FingerprintCheck({
   const [said, setSaid] = useState("");
   const [poor, setPoor] = useState(false);
   const [pickFinger, setPickFinger] = useState(false);
+  /** The impression on the glass right now, as a data URI, and what the
+   *  sensor scored it. Both die with this component; see the header. */
+  const [shot, setShot] = useState("");
+  const [score, setScore] = useState<number | null>(null);
+  /** A good print is in hand and the dialog is showing it before it acts. */
+  const [done, setDone] = useState(false);
   const alive = useRef(true);
   const rounds = useRef(0);
+  const hold = useRef(0);
 
   useEffect(() => {
     alive.current = true;
     readerStatus().then((s) => { if (alive.current) setFound(s); })
       .catch(() => { if (alive.current) setFound(null); });
-    return () => { alive.current = false; };
+    return () => { alive.current = false; window.clearTimeout(hold.current); };
   }, []);
 
   /** What the reader is, as far as this till can tell.
@@ -106,11 +163,23 @@ export default function FingerprintCheck({
     setWaiting(true);
     setSaid("");
     setPoor(false);
+    setShot("");
+    setScore(null);
     try {
       const print = await takePrint(which);
       if (!alive.current) return;
+      // THE PICTURE COMES OFF HERE AND GOES NO FURTHER. What the caller gets
+      // is the print without it, so no claim, no log and no retry can carry a
+      // fingertip anywhere by accident.
+      const { image, ...carry } = print;
+      if (image) setShot(image);
+      if (typeof print.quality === "number") setScore(print.quality);
       if (print.captured && print.template) {
-        onTaken(print);
+        setDone(true);
+        if (!image) { onTaken(carry); return; }
+        hold.current = window.setTimeout(() => {
+          if (alive.current) onTaken(carry);
+        }, LOOK_AT_IT);
         return;
       }
       // The reader answered and there is no print: nobody presented a finger,
@@ -119,7 +188,16 @@ export default function FingerprintCheck({
       // to watching, which is what the person expects it to be doing.
       setPoor(!!print.retake);
       setSaid(print.message || "No print that time.");
-      if (++rounds.current < ROUNDS) return void listen(which);
+      if (++rounds.current < ROUNDS) {
+        // A poor read is worth looking at too - a smudge and a half-placed
+        // finger need different things said to the patient - so it holds for
+        // the same beat before the glass goes back to watching.
+        if (!image) return void listen(which);
+        hold.current = window.setTimeout(() => {
+          if (alive.current) void listen(which);
+        }, LOOK_AT_IT);
+        return;
+      }
     } catch (err: any) {
       // Not the reader answering - the agent itself could not be reached, and
       // trying again in a loop would only ask a dead service four times.
@@ -136,7 +214,9 @@ export default function FingerprintCheck({
   }, [ready]);
 
   function again(which = finger) {
+    window.clearTimeout(hold.current);
     rounds.current = 0;
+    setDone(false);
     setFinger(which);
     setPickFinger(false);
     void listen(which);
@@ -146,7 +226,7 @@ export default function FingerprintCheck({
     <div className="modal-backdrop" role="dialog" aria-modal="true"
          aria-label="The member's fingerprint"
          onClick={(e) => { if (e.target === e.currentTarget && !waiting) onClose(); }}>
-      <div className="modal fp-modal" style={{ maxWidth: 400 }}>
+      <div className="modal fp-modal" style={{ maxWidth: 380 }}>
         <div className="fp-head">
           <h2>Fingerprint</h2>
           <button type="button" className="btn ghost sm" aria-label="Close"
@@ -164,12 +244,45 @@ export default function FingerprintCheck({
             while the patient waits for an instruction. */}
         <div className={`fp-pad${waiting ? " is-waiting" : ""}`}
              aria-live="polite">
-          <Fingerprint size={56} weight={waiting ? "duotone" : "light"} />
+          {/* THE GLASS, AT THE SIZE AND SHAPE OF THE SENSOR'S OWN FIELD -
+              three by four, which is the 300×400 a Hamster Pro reads. The
+              drawn print sits in it while the reader watches, and the
+              impression lands in the same frame, so nothing jumps. */}
+          <div className={`fp-window${waiting ? " is-live" : ""}`
+                          + `${shot ? " is-shot" : ""}${done ? " is-done" : ""}`}>
+            {shot ? (
+              <img className="fp-shot" src={shot}
+                   alt="The impression the reader took" />
+            ) : (
+              <svg className="fp-ridges" viewBox="0 0 300 400" aria-hidden="true">
+                {RIDGES.map((d, i) => <path key={i} d={d} />)}
+              </svg>
+            )}
+            <span className="fp-corners" aria-hidden="true">
+              <i /><i /><i /><i />
+            </span>
+          </div>
+          {/* What the sensor made of it, in its own numbers. Up only once
+              there is something to put a number on. */}
+          <span className="fp-readout">
+            {score !== null ? (
+              <>
+                <b>{score}%</b> quality
+                <em>{FINGERS.find(([k]) => k === finger)?.[1] ?? finger}</em>
+              </>
+            ) : (
+              <>
+                <b>{reader?.device_id ? "Sensor live" : "Sensor"}</b>
+                <em>{reader?.model || "SecuGen"} · 500 dpi</em>
+              </>
+            )}
+          </span>
           <b>
-            {waiting ? "Place a finger on the reader"
-              : reader === undefined ? "Looking for the reader"
-                : ready ? "Ready"
-                  : "No reader on this till"}
+            {done ? "Print taken"
+              : waiting ? "Place a finger on the reader"
+                : reader === undefined ? "Looking for the reader"
+                  : ready ? "Ready"
+                    : "No reader on this till"}
           </b>
           {reader && !ready && reader.message && (
             <span className="muted small">{reader.message}</span>

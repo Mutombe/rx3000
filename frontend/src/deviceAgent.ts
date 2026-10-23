@@ -56,6 +56,11 @@ export interface Fingerprint {
    *  there, it needs doing again. A different thing from nobody presenting
    *  one, and the dialog says which. */
   retake?: boolean;
+  /** The picture the sensor read, as a complete data URI, where the reader
+   *  returned one. SHOWN AND DROPPED: it exists so the person at the counter
+   *  can see that the glass read a print rather than a smudge, it is stripped
+   *  before the print is handed on, and nothing sends it anywhere. */
+  image?: string;
   message?: string;
 }
 

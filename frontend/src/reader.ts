@@ -184,8 +184,12 @@ function fields(timeoutMs: number): string {
     // Off: a high level refuses real fingers on dry hands, and a dispensary
     // sees plenty of those.
     FakeDetection: "0",
-    // No image comes back with the template. A picture of a fingertip is the
-    // one thing here worth stealing and nothing in this product shows one.
+    // NO WSQ. Their service hands back a plain bitmap of the impression
+    // whatever this is set to, and the dialog shows that for a second so the
+    // person can see the glass read a print and not a smudge. The WSQ is the
+    // other thing: a compressed image in the format enrolment registers are
+    // built from, which is the one thing in this exchange worth stealing and
+    // which nothing in this product has any use for.
     ImageWSQRate: "0",
   });
   const licence = readerLicence();
@@ -341,8 +345,13 @@ async function shellCapture(finger: string, timeoutMs: number): Promise<Fingerpr
              message: "The reader read a print but made no template of it." };
   }
   const quality = Number(data.ImageQuality || 0);
+  // Their own key for the impression as a bitmap. Carried on a poor scan too:
+  // "that is what the glass read" is most of what a person needs in order to
+  // know whether to wipe the sensor or to ask for a different finger.
+  const bmp = data.BMPBase64 || "";
   return {
     captured: quality >= MIN_QUALITY,
+    image: bmp ? `data:image/bmp;base64,${bmp}` : undefined,
     // A poor image is reported WITHOUT its template, exactly as the agent
     // does: a scan below the floor must not be sendable by accident.
     template: quality >= MIN_QUALITY ? template : undefined,
