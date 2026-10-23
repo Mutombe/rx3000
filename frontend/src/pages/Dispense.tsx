@@ -4115,6 +4115,19 @@ export default function Dispense() {
      *  "none"    - not a member of anything, so the bill is the bill. */
     basis?: "terms" | "unknown" | "none";
     scheme?: string; why?: string;
+    /** WHETHER THE CLAIM CAN REACH A FUNDER AT ALL, which is not the same
+     *  question as what the scheme covers.
+     *
+     *  This pane answered "the scheme carries 48.47 and the patient owes
+     *  14.53" for schemes whose claim could be sent to nobody, because the
+     *  estimate works out the SCHEME'S TERMS and never asked whether there
+     *  was a route. The dispenser found out afterwards, from a claim that had
+     *  stayed here, with the medicine already handed over.
+     *
+     *  `null` where there is no scheme on the sale, which is a cash sale and
+     *  asks nobody anything. `routing_said` names the field to fix. */
+    will_reach_funder?: boolean | null;
+    routing_said?: string;
   } | null>(null);
 
   // On the medical aid choice the estimate is made against the card, which may
@@ -7123,6 +7136,29 @@ ${d.action}`}
                             {split && !split.covered && split.why && (
                               <p className="fin-note is-warn">
                                 <Warning size={13} weight="fill" /><span>{split.why}</span>
+                              </p>
+                            )}
+                            {/* AND WHETHER IT WILL REACH ANYBODY, SAID NOW.
+                                Every reason a claim stops in this pharmacy is
+                                a fact about this pharmacy's own setup and was
+                                true before the patient walked in: no NH263
+                                fund code on the scheme, the fund held in the
+                                other currency, no adapter for the switch, a
+                                funder left pointed at the simulator. It used
+                                to be discovered from a claim that had already
+                                stayed here, which is the wrong moment and the
+                                wrong person. The sentence names the field. */}
+                            {split?.will_reach_funder === false && (
+                              <p className="fin-note is-warn">
+                                <Warning size={13} weight="fill" />
+                                <span>
+                                  <b>This claim will not reach a funder.</b>{" "}
+                                  {split.routing_said
+                                    || "The reason was not recorded, which is "
+                                       + "itself worth reporting."}{" "}
+                                  The medicine can still go; the claim will be
+                                  settled here and no funder will see it.
+                                </span>
                               </p>
                             )}
                           </section>

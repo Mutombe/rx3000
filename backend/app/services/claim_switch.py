@@ -38,6 +38,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from types import SimpleNamespace
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from .. import nexus_funders
@@ -107,7 +108,24 @@ def route_in(db: Session, patient: Patient, currency: str) -> Route:
                .order_by(Funder.id).all())
     if not funders:
         return Route(said=_unrouted(db, patient))
+    return decide(funders, currency)
 
+
+def decide(funders: list, currency: str) -> Route:
+    """Which of a scheme's funds a claim goes to, once the rows are in hand.
+
+    SPLIT OUT OF `route_in` SO THERE IS STILL ONLY ONE OF IT. The sidebar
+    badge has to count the schemes whose claims reach nobody, and it has a
+    budget of three queries for the whole sidebar - so it loads every scheme
+    and its funds in one go and asks this per scheme, rather than calling
+    `route_in` and paying for a query each. Writing the same four tests a
+    second time for the badge is how a badge comes to disagree with the
+    counter, and the day it did, the badge would read zero.
+
+    Takes the ACTIVE funders for one scheme and the currency the claim will be
+    in. `funders` is never empty here: a scheme with no fund cannot claim and
+    its explanation needs the database, which is `_unrouted`'s job.
+    """
     currency = (currency or "").upper()
     if currency:
         matching = [f for f in funders
@@ -139,6 +157,85 @@ def route_in(db: Session, patient: Patient, currency: str) -> Route:
                            "which adjudicates here and files nothing with "
                            "anybody."))
     return Route(funder=funder)
+
+
+def readiness(db: Session, scheme, currency: str = "") -> Route:
+    """Could a claim for this scheme reach anybody, asked with no patient.
+
+    "NOBODY WAS EVER ASKED" IS A CONFIGURATION FAULT AND IT IS KNOWABLE THE
+    MOMENT A SCHEME IS SET UP.
+
+    Every reason `route_in` refuses, bar one, is a fact about this pharmacy's
+    own setup rather than anything about the person at the counter: the scheme
+    carries no NH263 fund code, the fund it points at is held in another
+    currency, the switch has no adapter, or the funder is pointed at the
+    simulator. None of those need a patient to discover, and all of them were
+    discovered the same way - by a pharmacist being told at a counter, with
+    the medicine already bagged, that the claim had stayed here.
+
+    So this asks the question with a stand-in subject, and it asks `route_in`
+    itself rather than re-deciding. A SECOND CHECKER WOULD DRIFT, and the
+    routing screen already proves it: it tested the fund's currency against
+    the scheme's by hand and therefore passed a funder pointed at the
+    simulator, which refuses every claim at the counter.
+
+    The one reason this cannot see is a patient with no medical aid, which is
+    not a fault at all - it is a cash sale, and nobody should be asked.
+    """
+    stand_in = SimpleNamespace(
+        medical_aid_id=scheme.id, medical_aid=scheme,
+        medical_aid_number="", dependent_code="00", national_id="")
+    return route_in(db, stand_in, currency or (scheme.currency_code or ""))
+
+
+def count_that_cannot_claim(db: Session) -> int:
+    """How many carried schemes a claim could not be sent for. For a badge.
+
+    THE NUMBER HAS TO REACH SOMEBODY WHO NEVER OPENS THE ROUTING SCREEN. A
+    fault visible only on a screen nobody has a reason to open is a fault that
+    waits for a counter to find it, which is the whole complaint: every reason
+    a claim stops here is a field in this pharmacy's own setup and all of them
+    were true before anybody walked in.
+
+    ONE QUERY, AND THE COUNTER'S OWN DECISION. The whole sidebar has a budget
+    of three selects, because it refreshes on every navigation and on a timer
+    (see `qa/nav-counts.py`). So every scheme and its active funds are loaded
+    in one statement and `decide` is asked per scheme in memory - the same
+    function `route_in` asks, so this cannot disagree with what the counter
+    will do.
+
+    Only schemes somebody actually carries a card for. A dormant scheme with
+    nobody on it is a tidy-up, and a badge that counts those is a badge that
+    always shows a number and therefore means nothing.
+    """
+    from sqlalchemy import and_, exists
+
+    from ..models import MedicalAid, Patient
+
+    rows = (db.query(MedicalAid, Funder)
+            .outerjoin(Funder, and_(Funder.medical_aid_id == MedicalAid.id,
+                                    Funder.active.is_(True)))
+            .filter(MedicalAid.active.is_(True),
+                    exists().where(and_(
+                        Patient.medical_aid_id == MedicalAid.id,
+                        Patient.medical_aid_number != "")))
+            .all())
+
+    funds: dict[int, list] = {}
+    schemes: dict[int, MedicalAid] = {}
+    for scheme, funder in rows:
+        schemes[scheme.id] = scheme
+        if funder is not None:
+            funds.setdefault(scheme.id, []).append(funder)
+
+    total = 0
+    for scheme_id, scheme in schemes.items():
+        held = funds.get(scheme_id)
+        if not held:
+            total += 1          # no fund at all, and no need to say why here
+        elif not decide(held, scheme.currency_code or "").usable:
+            total += 1          # linked, and the counter would refuse it
+    return total
 
 
 # ---------------------------------------------------------------------------

@@ -60,6 +60,15 @@ interface Routed {
   insured_patients: number; fund: string; fund_currency: string;
   fund_code: string; submission_code: string; switch: string;
   active: boolean; mismatch: boolean;
+  /** THE WHOLE VERDICT, from the code the counter itself asks.
+   *
+   *  `mismatch` is this screen's own reading of one of the four reasons a
+   *  route refuses, and it was the only one drawn - so a funder pointed at
+   *  the simulator, or a switch with no adapter registered, read here as a
+   *  scheme that claims and refused every claim at the counter. Optional for
+   *  an older server, which sent neither. */
+  ready?: boolean;
+  blocked?: string;
 }
 interface Fund {
   name: string; currency: string; funder_code: string;
@@ -70,6 +79,10 @@ interface Data {
   register: string; funds_held: number;
   routed: Routed[]; unrouted: Unrouted[];
   insured_patients_unrouted: number; funds: Fund[];
+  /** How many schemes would refuse at a counter today, linked or not, and how
+   *  many people that is. Optional for an older server. */
+  not_ready?: number;
+  insured_patients_not_ready?: number;
 }
 
 type Tab = "stuck" | "going";
@@ -249,6 +262,10 @@ export default function ClaimsRouting() {
   const stuck = data?.unrouted ?? [];
   const going = data?.routed ?? [];
   const wrongWay = going.filter((r) => r.mismatch).length;
+  /* THE ONES THAT WOULD REFUSE AT A COUNTER TODAY. `ready === false` and not
+   * `!ready`: an older server sends neither field, and a screen that reads
+   * "undefined" as "broken" would accuse every scheme in the shop. */
+  const blocked = going.filter((r) => r.ready === false);
 
   return (
     <div className="page">
@@ -287,14 +304,25 @@ export default function ClaimsRouting() {
           </span>
         </div>
       )}
-      {data && wrongWay > 0 && (
+      {/* EVERY REASON A CLAIM WOULD STOP HERE TODAY, not just the currency.
+          This counted the schemes pointed at a fund in the wrong currency,
+          which is one of four faults, so a funder left pointed at the claims
+          simulator was not in the figure and refused every claim at the
+          counter. The server now decides with the same function the counter
+          asks, and this reads its answer. */}
+      {data && blocked.length > 0 && (
         <div className="alert error cr-headline">
           <Warning size={18} weight="fill" />
           <span>
-            <b>{wrongWay} scheme{wrongWay === 1 ? " is" : "s are"} pointed at a
-            fund in the other currency.</b> These look routed here and are
-            refused at the counter: a sale in one currency never goes to a fund
-            in the other, because that is two different vaults at NH263.
+            <b>{blocked.length} scheme{blocked.length === 1 ? "" : "s"} would
+            be refused at the counter today</b>
+            {!!data.insured_patients_not_ready && (
+              <>, which is {data.insured_patients_not_ready.toLocaleString()}
+              {" "}insured patient
+              {data.insured_patients_not_ready === 1 ? "" : "s"}</>
+            )}. These look linked and are not: the reason is on each row, and
+            every one of them is a field in this pharmacy's own setup rather
+            than anything about a patient.
           </span>
         </div>
       )}
@@ -451,7 +479,8 @@ export default function ClaimsRouting() {
                 <tbody>
                   {going.map((r) => (
                     <tr key={r.scheme_id}
-                        className={r.mismatch ? "row-warn" : undefined}>
+                        className={r.mismatch || r.ready === false
+                          ? "row-warn" : undefined}>
                       <td>
                         <EntityLink kind="scheme" id={r.scheme_id}>
                           {r.scheme}
@@ -467,7 +496,16 @@ export default function ClaimsRouting() {
                       </td>
                       <td>
                         {r.fund}
-                        {r.mismatch ? (
+                        {r.ready === false ? (
+                          /* The server's own sentence, which names the field
+                             to fix. It covers the currency clash as well, so
+                             there is one place the reason comes from. */
+                          <div className="neg small">
+                            <Warning size={12} weight="fill" /> {r.blocked
+                              || "a claim for this scheme would not reach "
+                                 + "anybody, and the reason was not recorded"}
+                          </div>
+                        ) : r.mismatch ? (
                           <div className="neg small">
                             <Warning size={12} weight="fill" /> claims in{" "}
                             {r.fund_currency} and this scheme is{" "}

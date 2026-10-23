@@ -114,6 +114,22 @@ def for_nav(db: Session) -> dict[str, int]:
             Dispensing.collected_at.is_(None),
             Dispensing.dispensed_at <= datetime.utcnow() - timedelta(days=7)))
 
+    # A SCHEME WHOSE CLAIMS REACH NOBODY IS SOMEBODY'S JOB TODAY.
+    #
+    # Every reason a claim stops in this pharmacy rather than going to a funder
+    # is a field in this pharmacy's own setup - no NH263 fund code, the fund
+    # held in the other currency, a switch with no adapter, a funder left
+    # pointed at the simulator - and all of them were true before anybody
+    # walked in. They were found by a pharmacist at a counter with the medicine
+    # already bagged, because the one screen that shows them is one nobody has
+    # a reason to open. Counted here so the number goes looking for a person.
+    #
+    # Counted rather than listed, and only for schemes somebody carries a card
+    # for: see `claim_switch.count_that_cannot_claim` for why that is cheap
+    # enough for a badge that refreshes on every navigation.
+    from . import claim_switch
+    out["/claims-routing"] = claim_switch.count_that_cannot_claim(db)
+
     # --- front shop ---------------------------------------------------------
     batch["/laybys"] = (
         db.query(LayBy).filter(LayBy.status == "active",

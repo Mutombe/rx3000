@@ -302,7 +302,39 @@ def claim_estimate(patient_id: int | None = Body(default=None),
         if scheme:
             patient = SimpleNamespace(medical_aid_id=scheme.id, medical_aid=scheme,
                                       medical_aid_number=(member_number or "").strip())
-    return claims_engine.estimate(db, patient, rows)
+
+    out = claims_engine.estimate(db, patient, rows)
+
+    # AND WHETHER ANY OF IT WILL REACH A FUNDER, ASKED BEFORE THE BAG GOES.
+    #
+    # This endpoint answered "the scheme carries 48.47 and the patient owes
+    # 14.53" for a scheme whose claim could not be sent to anybody, because it
+    # estimates the SCHEME'S TERMS and never asked whether there was a route.
+    # The pharmacist found out afterwards, from a claim that had stayed here,
+    # with the medicine already handed over - and every reason it stays here is
+    # a fact about this pharmacy's own setup that was true before the patient
+    # walked in: no NH263 fund code on the scheme, the fund held in another
+    # currency, no adapter for the switch, a funder pointed at the simulator.
+    #
+    # Decided by `claim_switch.route_in`, which is what the claim itself will
+    # ask. A second opinion here would eventually disagree with the one that
+    # counts, and the day it did somebody would be told the claim had gone.
+    going = None
+    if patient is not None and getattr(patient, "medical_aid_id", None):
+        from ..services import claim_switch
+
+        scheme_now = getattr(patient, "medical_aid", None)
+        going = claim_switch.route_in(
+            db, patient, (getattr(scheme_now, "currency_code", "") or ""))
+
+    return out | {
+        "will_reach_funder": bool(going.usable) if going is not None else None,
+        # The sentence names the field to fix. Empty where the claim will go,
+        # and None where there is no scheme at all - a cash sale asks nobody
+        # anything and there is nothing wrong with that.
+        "routing_said": (going.said if going is not None and not going.usable
+                         else ""),
+    }
 
 
 # ---------------------------------------------------------------------------

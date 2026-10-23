@@ -171,7 +171,21 @@ finally:
 event.remove(engine, "before_cursor_execute", _count)
 
 print(f"        {n} select(s) for the whole sidebar")
-check(n <= 3,
+# THREE FOR THE BATCH, AND ONE FOR THE SCHEMES THAT CANNOT CLAIM.
+#
+# This guard was written against thirteen round trips - one per badge - and
+# that is what the number is here to prevent. The fourth is a single statement
+# loading every carried scheme with its active funds, which the claims-routing
+# badge then decides in memory with `claim_switch.decide`, the same function
+# the counter asks. It cannot be folded into `_count_many`, which composes
+# countable queries: whether a fund can carry a claim depends on the adapter
+# registry, and writing that rule a second time in SQL is how a badge comes to
+# disagree with the counter - and the day it did, the badge would read zero
+# while every claim in the shop stayed here.
+#
+# Bounded, not per badge. Raise this only for another statement that is also
+# bounded, and never for one per row.
+check(n <= 4,
       f"the badges cost {n} select(s), not one per badge. This refreshes on "
       f"every navigation and on a timer, so each one is paid all day")
 

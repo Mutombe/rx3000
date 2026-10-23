@@ -21,7 +21,7 @@ from ..database import get_db
 from ..services import paging
 from ..models import Funder, GatewayTransaction, Tariff, User
 from .. import integrations, nexus_funders, parity
-from ..services import claim_documents, gateway
+from ..services import claim_documents, claim_switch, gateway
 
 router = APIRouter(prefix="", tags=["gateway"])
 
@@ -294,6 +294,11 @@ def claims_routing(db: Session = Depends(get_db)):
         insured = int(counts.get(scheme.id) or 0)
         funder = linked.get(scheme.id)
         if funder is not None:
+            # Only where there is a fund to test. A scheme with none cannot
+            # claim by definition, and asking anyway would run the whole
+            # "which fund is this likely to be" search twice for every one
+            # of them - the unrouted branch below does that search already.
+            ready = claim_switch.readiness(db, scheme)
             routed.append({
                 "scheme_id": scheme.id,
                 "scheme": scheme.name, "scheme_code": scheme.scheme_code or "",
@@ -315,6 +320,18 @@ def claims_routing(db: Session = Depends(get_db)):
                     and (funder.currency_code or "").upper()
                     and (scheme.currency_code or "").upper()
                     != (funder.currency_code or "").upper()),
+                # AND THE WHOLE VERDICT, FROM THE CODE THAT ACTUALLY DECIDES.
+                #
+                # `mismatch` above is this screen's own reading of one of the
+                # several reasons a route refuses, and it was the only one
+                # drawn - so a funder pointed at the simulator, or a switch
+                # with no adapter registered, appeared on this screen as a
+                # scheme that claims and refused every claim at the counter.
+                # `claim_switch.readiness` asks `route_in`, which is what the
+                # counter asks, so this screen cannot say yes to something
+                # the counter will say no to.
+                "ready": ready.usable,
+                "blocked": ready.said,
             })
             continue
         likely = nexus_funders.suggest(scheme.name, scheme.currency_code or "")
@@ -343,7 +360,10 @@ def claims_routing(db: Session = Depends(get_db)):
             "twin": twin,
         })
     unrouted.sort(key=lambda row: -row["insured_patients"])
-    routed.sort(key=lambda row: (not row["mismatch"], -row["insured_patients"]))
+    # The ones that will refuse at the counter first, then by how many people
+    # that is. A scheme that claims cleanly is not what anybody opened this
+    # screen to read.
+    routed.sort(key=lambda row: (row["ready"], -row["insured_patients"]))
 
     return {
         "register": nexus_funders.PUBLISHED,
@@ -351,6 +371,14 @@ def claims_routing(db: Session = Depends(get_db)):
         "routed": routed,
         "unrouted": unrouted,
         "insured_patients_unrouted": sum(r["insured_patients"] for r in unrouted),
+        # WHAT WOULD REFUSE AT A COUNTER TODAY, counted here so a badge can
+        # carry it to somebody who has not opened this screen. An unrouted
+        # scheme is in this figure too: the question is not "is it linked" but
+        # "would a claim for it reach anybody", and those are different.
+        "not_ready": len([r for r in routed if not r["ready"]]) + len(unrouted),
+        "insured_patients_not_ready":
+            sum(r["insured_patients"] for r in routed if not r["ready"])
+            + sum(r["insured_patients"] for r in unrouted),
         "funds": [{
             "name": name, "currency": currency, "funder_code": funder_code,
             "submission_code": submission, "fund_code": fund,
