@@ -223,6 +223,31 @@ check("files_for_real" in read(ROOT / "frontend" / "src" / "pages"
       "and one screen says which the pharmacy is doing right now")
 
 # ---------------------------------------------------------------------------
+print("\n6. one screen, one story\n")
+
+# THE COUNTER CONTRADICTED ITSELF IN FOUR PLACES AT ONCE. On a scheme with no
+# fund behind it, the bill read "First Mutual Health pays $2.44" immediately
+# above "This claim will not reach a funder"; the hover on that same figure
+# said it was what the scheme "is asked for"; the prints line said the claim
+# "goes to First Mutual Health"; and the same sixty-word reason was printed
+# twice, once on the fingerprint row and once on the warning, with a patient
+# waiting. The figures are right - they are what the scheme's terms carry, and
+# they decide what the patient pays - so none of this is about the arithmetic.
+# It is about who is named as the payer of a claim nobody will ever see.
+DISPENSE = read(ROOT / "frontend" / "src" / "pages" / "Dispense.tsx")
+
+check(DISPENSE.count("will_reach_funder === false") >= 4,
+      "the bill, the hover, the prints line and the warning all ask first")
+check('? "Worked out here"' in DISPENSE,
+      "the bill stops naming the scheme as the payer")
+check("because no funder will see this claim" in DISPENSE,
+      "the prints line says where the copy is really going")
+check("What this pharmacy worked out, line by line." in DISPENSE,
+      "and the hover on the figure says whose working it is")
+check("printCheck.said === split?.routing_said" in DISPENSE,
+      "the reason is said once on a screen, not twice")
+
+# ---------------------------------------------------------------------------
 print()
 if failures:
     print(f"{len(failures)} thing(s) a claim still says that is not true:")

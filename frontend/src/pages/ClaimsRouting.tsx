@@ -131,6 +131,13 @@ function ChooseTheFund({ scheme, funds, routed, onClose, onChosen }: {
       .filter((f) => !said
         || f.name.toLowerCase().includes(said)
         || f.fund_code.toLowerCase().includes(said)
+        // BOTH OF THEIR CODES, because a pharmacy is handed whichever one the
+        // person on the telephone had in front of them. The submission code
+        // is the likelier of the two: it is what their member lookup and
+        // their documents API ask for, so it is the one already written down
+        // in the file - and typing it here found nothing at all, which reads
+        // as the fund not being in the register.
+        || f.submission_code.toLowerCase().includes(said)
         || f.administrator.toLowerCase().includes(said))
       .slice()
       .sort((a, b) => {
@@ -196,7 +203,11 @@ function ChooseTheFund({ scheme, funds, routed, onClose, onChosen }: {
                   <span className={`badge ${f.currency === want ? "ok" : "muted"}`}>
                     {f.currency}
                   </span>
-                  <span className="cr-fund-code mono">{f.fund_code}</span>
+                  <span className="cr-fund-code mono">{f.fund_code}
+                    {f.submission_code && f.submission_code !== f.fund_code && (
+                      <span className="muted"> · {f.submission_code}</span>
+                    )}
+                  </span>
                   <span className="cr-fund-who">
                     {spoken ? `already ${f.taken_by}` : f.administrator}
                   </span>

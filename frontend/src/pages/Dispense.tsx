@@ -6724,9 +6724,19 @@ ${d.action}`}
                                                       printCheck.where || "",
                                                       schemeName)}
                                                     <span className="fin-verify-why">
-                                                      {printCheck.said
-                                                        || "Nothing was said about why, which is itself worth reporting."}
-                                                      {" The print goes on the claim."}
+                                                      {/* THE SAME REASON, TWICE, ON ONE SCREEN.
+                                                          When the fingerprint and the claim stopped
+                                                          for the same reason - which is the usual
+                                                          case, because routing decides both - this
+                                                          row and the bill's warning printed the
+                                                          identical sixty words, with a patient
+                                                          waiting. The bill keeps the explanation;
+                                                          this row says what became of the print. */}
+                                                      {printCheck.said === split?.routing_said
+                                                        ? "The print goes on the claim."
+                                                        : (printCheck.said
+                                                            || "Nothing was said about why, which is itself worth reporting.")
+                                                          + " The print goes on the claim."}
                                                     </span>
                                                   </>}
                                         </span>
@@ -6988,14 +6998,33 @@ ${d.action}`}
                               {schemeCarries && (
                                 <>
                                   <dt>
-                                    {split!.scheme || "Scheme"}
-                                    {estimated ? " pays" : " is asked for"}
+                                    {/* "First Mutual Health pays 2.44" sat
+                                        directly above "this claim will not
+                                        reach a funder", on the same screen,
+                                        about the same claim. The figure is
+                                        real - it is what the scheme's terms
+                                        carry, and it is what decides the
+                                        patient's share - but naming the
+                                        scheme as the payer of a claim no
+                                        funder will ever see is the one thing
+                                        this screen must not do. */}
+                                    {split?.will_reach_funder === false
+                                      ? "Worked out here"
+                                      : <>{split!.scheme || "Scheme"}
+                                          {estimated ? " pays" : " is asked for"}</>}
                                   </dt>
                                   <dd>
                                     <button type="button" className="fin-figure"
                                             aria-expanded={billOpen === "claim"}
-                                            title={`What ${split!.scheme || "the scheme"} is asked for, line by line. `
-                                              + "Open it to change one. The patient covers the difference."}
+                                            title={(split?.will_reach_funder === false
+                                              // The hover said "asked for" on a
+                                              // claim nobody is asked. The lines
+                                              // are still worth opening and still
+                                              // decide the patient's share.
+                                              ? "What this pharmacy worked out, line by line. "
+                                                + "Open it to change one. The patient covers the difference."
+                                              : `What ${split!.scheme || "the scheme"} is asked for, line by line. `
+                                                + "Open it to change one. The patient covers the difference.")}
                                             onClick={() => { setBillEdit(null);
                                               setBillOpen(billOpen === "claim" ? null : "claim"); }}>
                                       {money(estimated
@@ -7242,8 +7271,15 @@ ${d.action}`}
                               {[
                                 "Labels always, each carrying the script barcode",
                                 printPick.claim === undefined && printDefault("claim")
-                                  ? `claim copy because the claim goes to `
-                                    + `${split?.scheme || "the scheme"}` : "",
+                                  ? (split?.will_reach_funder === false
+                                      // It is still worth printing - it is the
+                                      // pharmacy's own record of what it
+                                      // worked out - but it is not going to
+                                      // anybody, and this line said it was.
+                                      ? "claim copy for this pharmacy's file, "
+                                        + "because no funder will see this claim"
+                                      : `claim copy because the claim goes to `
+                                        + `${split?.scheme || "the scheme"}`) : "",
                                 printPick.delivery === undefined && printDefault("delivery")
                                   ? "delivery label because it goes with a driver" : "",
                                 printPick.receipt === undefined && printDefault("receipt")
