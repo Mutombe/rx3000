@@ -49,6 +49,47 @@ NOT_THE_MEMBER = {"SWITCH_UNAVAILABLE", "SWITCH_NOT_CONFIGURED",
                   "CONFIG_MISSING", "TIMEOUT"}
 
 
+def _tidy(text) -> str:
+    return "".join(ch for ch in str(text or "").lower() if ch.isalpha())
+
+
+def _which_of_them(patient, roster: list) -> str:
+    """Which beneficiary on the policy this patient is, by their own names.
+
+    THE FUNDER HAS ALREADY SAID WHO IS ON THE MEMBERSHIP. A refusal that
+    reported only how many left a pharmacist to read a card the funder had just
+    described, so this reads it instead.
+
+    Surname and first name must both agree, compared on letters alone, because
+    the two sides disagree about punctuation, spacing and case and about
+    nothing else that matters. A date of birth settles a tie between relatives
+    who share a first name.
+
+    Returns "" unless exactly one beneficiary matches. Two people called
+    Moyo on one policy is precisely the case where guessing dispenses against
+    the wrong person's benefit, and the sentence naming the codes is the right
+    answer there.
+    """
+    surname = _tidy(getattr(patient, "last_name", ""))
+    first = _tidy(getattr(patient, "first_name", ""))
+    if not surname or not first:
+        return ""
+
+    close = [p for p in roster
+             if _tidy(p.get("last_name")) == surname
+             and _tidy(p.get("first_name")) == first]
+    if len(close) > 1:
+        born = str(getattr(patient, "date_of_birth", "") or "")[:10]
+        if born:
+            narrowed = [p for p in close
+                        if str(p.get("date_of_birth") or "")[:10] == born]
+            if len(narrowed) == 1:
+                close = narrowed
+    if len(close) != 1:
+        return ""
+    return str(close[0].get("suffix") or "").strip()
+
+
 def _blank(state: str, said: str, **extra) -> dict:
     return {
         "state": state,
@@ -95,11 +136,26 @@ def look_up(db: Session, patient, provider: dict) -> dict:
     policy = str(getattr(patient, "medical_aid_number", "") or "").strip()
     national = str(getattr(patient, "id_number", "") or "").strip()
     if not (policy or national):
+        # AND WHETHER THERE IS A SECOND WALL BEHIND THIS ONE.
+        #
+        # Typing the number off the card is the obvious fix and on an unrouted
+        # scheme it buys nothing: the next screen says the scheme has no fund
+        # code and the claim is worked out here anyway. Two walls discovered
+        # one at a time, with a patient waiting, is how a counter decides the
+        # software is wasting its time. So both are said now.
+        from ..models import Funder
+        routed = bool(db.query(Funder)
+                        .filter(Funder.medical_aid_id == scheme.id).first())
+        wall = ("" if routed else
+                f" {scheme.name} also has no NH263 fund code yet, so claims "
+                f"on it are worked out here until one is set on Claims "
+                f"routing.")
         return _blank(
             "warn",
             f"{scheme.name} matches a member on a membership number or a "
             f"national identity number, and this patient has neither on file. "
-            f"Nothing was asked.")
+            f"Nothing was asked. Put the membership number from the card on "
+            f"this patient and it will be.{wall}")
 
     # ROUTING FIRST, because an unrouted scheme is the commonest case by far
     # and the sentence for it is already written, already short, and already
@@ -166,6 +222,31 @@ def look_up(db: Session, patient, provider: dict) -> dict:
                 if (exc.body or {}).get("found"):
                     answered_under = suffix
                     raise
+                # THE POLICY CAME BACK WITH THE REFUSAL, SO STOP GUESSING.
+                #
+                # Where their reply listed the beneficiaries, there is nothing
+                # left to try blindly: this patient either is one of them or is
+                # not, and their names say which. Matching on the name turns
+                # "check the dependant code on the card" into no question at
+                # all, which is the whole point of having asked.
+                roster = (exc.body or {}).get("policy") or []
+                hit = _which_of_them(patient, roster)
+                if hit and hit != suffix:
+                    tries = [hit]
+                    enquiry = enquire(hit)
+                    try:
+                        answer = adapter.eligibility(enquiry, way.funder)
+                        answered_under = hit
+                        break
+                    except gateway.GatewayError as second:
+                        last = second
+                        if (second.body or {}).get("found"):
+                            answered_under = hit
+                        raise
+                if roster:
+                    # Named, and none of them is this patient. Another blind
+                    # suffix would be asking the same answered question again.
+                    raise
                 # Only a genuine blank is worth another code. A switch that is
                 # down is down for every suffix, and hammering it three times
                 # at a counter helps nobody.
@@ -203,6 +284,19 @@ def look_up(db: Session, patient, provider: dict) -> dict:
                               f"dependant code {answered_under or 'none'}, not "
                               f"the {filed or 'blank one'} on file, so the "
                               f"record has been corrected to match.")
+            elif (exc.body or {}).get("policy"):
+                # THEY NAMED EVERYBODY ON IT AND THIS PATIENT IS NOT THERE.
+                #
+                # The sentence is REPLACED rather than added to. The one
+                # underneath says "check the dependant code on the card", and
+                # appending to it leaves a pharmacist reading an instruction
+                # and then its contradiction in the same breath. The code was
+                # never the problem: the number belongs to another family.
+                roster = (exc.body or {}).get("policy") or []
+                detail = (f"{scheme.name} has {len(roster)} people on this "
+                          f"membership and none of them is this patient, so "
+                          f"the number on file is somebody else's. The "
+                          f"dependant code is not what is wrong.")
             elif len(tries) > 1:
                 # AND WHERE EVERY CODE DREW A BLANK, say so, so that "check the
                 # dependant code on the card" is not advice to repeat work this

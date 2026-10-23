@@ -159,6 +159,22 @@ check("dependant_code_corrected" in src
       and "dependant_code_corrected" in read(ROOT / "backend" / "app" / "schemas.py"),
       "and it survives the schema on its way to the screen")
 
+# THE FUNDER NAMES EVERYBODY ON THE POLICY WHEN IT REFUSES A SUFFIX, and this
+# used to be thrown away - leaving "check the dependant code on the card" in
+# front of somebody whose funder had just described who was on it.
+member = read(ROOT / "backend" / "app" / "services" / "nexus_member.py")
+gate = read(ROOT / "backend" / "app" / "services" / "gateway.py")
+check("policy=[" in member and "self.policy = policy" in member,
+      "a refusal carries the roster when the policy itself was found")
+check('"policy": list(getattr(exc, "policy"' in gate,
+      "and the gateway passes it through rather than dropping it")
+check("def _which_of_them" in src,
+      "which the lookup matches this patient against, by name")
+check("len(close) != 1" in src,
+      "and refuses to pick where two of them could be this person")
+check("is not what is wrong" in src,
+      "where nobody on the policy is this patient, it says the number is")
+
 # ---------------------------------------------------------------------------
 print("\n3. and the mark is honest about what it knows\n")
 

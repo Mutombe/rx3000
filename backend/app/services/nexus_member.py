@@ -107,7 +107,23 @@ ENROLMENT = {
 
 
 class NotFound(LookupError):
-    """The funder answered, and nobody of that description is on the policy."""
+    """The funder answered, and nobody of that description is on the policy.
+
+    WHEN THE POLICY ITSELF WAS FOUND, IT COMES WITH THE REFUSAL. Their reply
+    lists every beneficiary on the membership - suffix, name and date of birth
+    - and a refusal that threw that away left a pharmacist reading "check the
+    dependant code on the card" while the funder had just said who was on it.
+    Carried here so the caller can work out which of them this patient is
+    instead of asking somebody to look.
+
+    Empty where the membership itself is unknown, which is the other and
+    genuinely dead end.
+    """
+
+    def __init__(self, message: str, policy: list | None = None):
+        super().__init__(message)
+        #: [{"suffix", "first_name", "last_name", "date_of_birth"}], theirs.
+        self.policy = policy or []
 
 
 # ---------------------------------------------------------------------------
@@ -241,7 +257,16 @@ def read(reply: dict, *, suffix: str = "") -> dict:
         raise NotFound(
             f"The funder knows this membership but has no beneficiary {suffix} "
             f"on it. There are {len(dependants)} on the policy, so check the "
-            f"dependant code on the card.{codes}")
+            f"dependant code on the card.{codes}",
+            # AND WHO THEY ARE, not merely how many. The caller can match this
+            # patient against the roster by name and settle the code without
+            # anybody reading a card.
+            policy=[{"suffix": str(d.get("suffix") or "").strip(),
+                     "first_name": str(d.get("firstName") or "").strip(),
+                     "last_name": str(d.get("surname") or "").strip(),
+                     "initials": str(d.get("initials") or "").strip(),
+                     "date_of_birth": _date(d.get("dob"))}
+                    for d in dependants])
 
     standing, says = STANDING.get(
         str(person.get("status") or "").strip().upper(),

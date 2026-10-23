@@ -17961,7 +17961,11 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 .ms-mark.is-bad { color: var(--danger); }
 .ms-mark.is-warn { color: var(--warn); }
 .ms-mark.is-looking { color: var(--ink-soft); }
-.ms-mark:not(:disabled):hover { background: var(--surface-2); }
+/* NO PLATE BEHIND IT ON HOVER. The mark sits inside the medical aid field,
+   against that field's own tint, and a grey disc appearing under it read as a
+   second control arriving rather than as the one already there responding.
+   The glyph deepens instead, which is the whole feedback it needs. */
+.ms-mark:not(:disabled):hover { background: none; filter: brightness(0.82); }
 .ms-mark:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* THE SAME VERDICT WHERE THERE IS NO ROOM FOR AN ICON: on the Medical aid

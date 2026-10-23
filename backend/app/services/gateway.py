@@ -885,8 +885,14 @@ class Health263Switch(SwitchAdapter):
             # the advice is opposite: the first is worth re-asking under
             # another dependant code, the second is a conversation with the
             # patient. See `member_standing`, which does the re-asking.
-            raise GatewayError("MEMBER_NOT_COVERED", str(exc),
-                               answered=True, body={"found": False}) from None
+            raise GatewayError(
+                "MEMBER_NOT_COVERED", str(exc), answered=True,
+                body={"found": False,
+                      # The roster where their reply carried one, so the caller
+                      # can tell "this policy exists and this patient is one of
+                      # these people" from "nobody knows this membership".
+                      "policy": list(getattr(exc, "policy", []) or [])},
+            ) from None
 
         # A MEMBERSHIP THAT IS NOT IN FORCE IS A REFUSAL, NOT A BALANCE. The
         # two are separated because the advice differs: a suspended member can

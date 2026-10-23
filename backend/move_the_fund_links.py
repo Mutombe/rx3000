@@ -77,6 +77,13 @@ FRESH = [
 #: plain USD First Mutual fund, and the ZWG row already holds FMHZW.
 REHOME = [
     ("First Mutual Health", "First Mutual Health ZWG"),
+    # The generic society rows. Somebody picking "CIMAS Medical Aid" from a
+    # dropdown lands on a row that reaches nobody, while the row holding 1,456
+    # Cimas members claims perfectly well - and `_unrouted` already tells the
+    # pharmacist, patient by patient, to move them across. Doing it once beats
+    # doing it at a counter with somebody waiting.
+    ("CIMAS Medical Aid", "Cimas Usd Manual"),
+    ("Alliance Health", "Alliance Usd Manual"),
 ]
 
 
