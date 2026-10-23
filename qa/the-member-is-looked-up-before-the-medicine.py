@@ -12,10 +12,13 @@ own test script came back TERMINATED.
 
 THE MARK HAS TO BE A RETRY, AND IT HAS TO HAVE FOUR STATES.
 
-A retry, because their platform is not consistent: the same lookup, the same
-membership, five times in a few minutes answered twice and said "no
-beneficiary" three times. A mark that only reported that sends a dispenser to
-check a card that is perfectly correct.
+A retry, because the network between this counter and their platform is not
+reliable, and a timeout is the one failure a second press settles. Their
+ANSWERS are reliable: measured on 23 October 2026, three asks against each of
+six memberships returned the identical fund, standing and product every time.
+What varies is the dependant code on the card - 00 answers where 01 does not,
+member by member - which is why the sentence points there and not at the
+patient.
 
 Four states, because "the funder says this membership is terminated" and "the
 funder could not be reached" are facts about different people. Only the first
@@ -108,6 +111,15 @@ with tenancy.unscoped(), branch_scope.every_branch():
     said = member_standing.look_up(db, blank, {"ahfoz_number": "270822"})
     check(said["state"] == "warn" and "neither on file" in said["said"],
           "a membership with no number is amber, and says what is missing")
+
+    # AND NEITHER OF THOSE OFFERS A RETRY. Nothing was asked of anybody, so
+    # pressing again asks nobody again and returns the identical sentence -
+    # a button that exists only to repeat itself at a busy counter.
+    check(said["retry"] is False,
+          "nothing-was-asked offers no retry, because a retry cannot help")
+    unrouted = member_standing.look_up(db, member, {"ahfoz_number": "270822"})
+    check(unrouted["retry"] is False,
+          "and nor does a scheme with no fund code")
     db.close()
 
 # ---------------------------------------------------------------------------

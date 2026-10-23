@@ -30,17 +30,28 @@ came back in the reply naming one we did not ask for."
 
 That reply is the answer to the question the pharmacy was being asked to guess.
 
-PROVEN, AND NOT RELIABLE FIRST TIME. Tested against their live platform on 23
-October 2026, practice 270822, test indicator Y: First Mutual Health answered
-`fundCode: FMHZW`, `productName: First Mutual Health`, currency ZWG. The same
-request, repeated five times within a few minutes, answered twice and said "no
-beneficiary on that membership" the other three times.
+PROVEN, AND THEIR ANSWER IS DETERMINISTIC. Tested against their live platform
+on 23 October 2026, practice 270822, test indicator Y: First Mutual Health
+answered `fundCode: FMHZW`, `productName: First Mutual Health`, currency ZWG.
+Asked three times over against each of six memberships, their platform returned
+the identical fund, standing and product every single time, eighteen for
+eighteen. An earlier reading of this file claimed they equivocated - the same
+lookup answering twice in five - and that was wrong: what varied between those
+five attempts was the dependant code, which this software was changing without
+noticing it had.
 
-So a single "no beneficiary" from this call is not proof of anything, and the
-screen offers "Ask again" rather than retrying by itself: a retry hidden inside
-the call would also hide a membership number that is genuinely wrong, which is
-the commoner fault by far and the one a pharmacist can fix. Their inconsistency
-is theirs to explain and is worth putting to them.
+WHICH MAKES THE DEPENDANT CODE THE WHOLE GAME. It is what decides whether
+there is a beneficiary to find at all, and it is per member, not per scheme:
+of six Cellmed memberships, four answered under suffix 00 and two answered
+under both, while 01 drew "no beneficiary" for the other four. Records imported
+into this installation carry 00 by default, which is the importer's choice and
+not any funder's convention - NH263 number a principal 01 - so a single "no
+beneficiary" is far more likely to be the suffix than the membership.
+
+So the screen offers "Ask again" rather than retrying by itself. A retry hidden
+inside the call would hide a membership number that is genuinely wrong, which
+is the fault a pharmacist can actually fix, and it would hide the suffix
+question too - which is theirs to explain and worth putting to them.
 
 WHY THIS IS A SEPARATE CALL AND NOT THE ORDINARY ONE
 
@@ -51,11 +62,19 @@ is found a month later on a remittance. So the fund a claim goes under stays
 the fund the pharmacy pointed the scheme at, deliberately, and this call exists
 only to tell a human which fund that ought to be.
 
-NOTHING IS LINKED AUTOMATICALLY. It reports, with the membership it asked
-about, and a person presses the button. Their answer is about one member, and
-one member is evidence about a scheme rather than proof: a pharmacy may hold
-two funds' members under one scheme row, which is itself worth discovering and
-is not something to resolve by silently picking the first answer.
+NOTHING IS LINKED AUTOMATICALLY, AND ONE SCHEME ROW IS NOT ONE FUND.
+
+This file used to say a pharmacy "may" hold two funds' members under one scheme
+row. It does. "Cellmed Usd Manual" carries 166 members at CareXpress and their
+own administrator puts them on at least two different funds - three memberships
+on Cellmed Diaspora Plan, two on Cellmed Premium USD, answered stably and
+repeatedly. There is no single correct fund code to write against that row.
+
+So this reports, with the membership it asked about, and a person decides. The
+fund a claim is filed under is settled per dispensing by the member lookup that
+`member_standing` now performs before anything is counted, and the link on the
+scheme row is the fallback for when nobody could be asked - not the other way
+round.
 """
 from __future__ import annotations
 

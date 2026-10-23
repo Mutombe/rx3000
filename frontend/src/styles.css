@@ -17983,9 +17983,25 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 .ms-dot.is-warn { background: var(--warn); cursor: pointer; }
 .ms-dot.is-looking { background: var(--ink-soft); }
 
-/* The lane keeps the pair on one baseline: the funder's answer, then this
-   pharmacy's own shield. */
-.disp-aid .ms-mark { margin-inline-end: 2px; }
+/* THE PAIR SAT ON TOP OF EACH OTHER.
+   `.lane-icon` is `position: absolute; right: 8px`, which is right for the
+   fields where it is the only thing at that end. The picked aid field is a
+   flex row, so the new mark flowed to the end of the row and the shield was
+   lifted out of flow and painted over it - two icons in one place, which is
+   how the funder's answer and this pharmacy's own record came to look like a
+   single smudged glyph.
+   In this one field the shield rejoins the flow and the row's own gap does
+   the spacing, so they read left to right: what the funder said, then that a
+   card is on file. */
+.lane-field.disp-aid.is-picked { padding-right: 8px; }
+.lane-field.disp-aid.is-picked .lane-icon {
+  position: static;
+  transform: none;
+  right: auto;
+  top: auto;
+  flex: 0 0 auto;
+}
+.lane-field.disp-aid.is-picked .ms-mark { flex: 0 0 auto; }
 
 /* THE REASONING, ONE HOVER AWAY.
    Three lines of prose under a one-line field is furniture on every line

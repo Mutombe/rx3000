@@ -52,6 +52,15 @@ NOT_THE_MEMBER = {"SWITCH_UNAVAILABLE", "SWITCH_NOT_CONFIGURED",
 def _blank(state: str, said: str, **extra) -> dict:
     return {
         "state": state,
+        # WHETHER ASKING AGAIN COULD POSSIBLY ANSWER DIFFERENTLY.
+        #
+        # Most amber here is not a failed call - it is a call that was never
+        # made, because the scheme has no fund code or the patient has no
+        # membership number. Pressing a retry on those asks nobody anything
+        # and returns the identical sentence, so offering one is an invitation
+        # to be told the same thing twice. Default false; the paths that did
+        # reach their platform turn it on.
+        "retry": False,
         "standing": "",
         "said": said,
         "funder_name": "",
@@ -128,24 +137,29 @@ def look_up(db: Session, patient, provider: dict) -> dict:
                        error_code=exc.code, request=enquiry,
                        response={"error": exc.detail}, started=started)
         db.commit()
+        # A CALL WAS MADE AND IT CAME BACK, so asking again is a real
+        # question. Not because their platform equivocates - measured on 23
+        # October 2026 it does not, three identical asks give three identical
+        # answers - but because the thing between here and it does: a timeout
+        # or a dropped connection is exactly the case a second press settles.
         if exc.code in THEIR_VERDICT:
             return _blank("bad", exc.detail, funder_name=scheme.name,
-                          transaction_id=txn)
+                          transaction_id=txn, retry=True)
         if exc.code in NOT_THE_MEMBER:
             return _blank("warn", exc.detail, funder_name=scheme.name,
-                          transaction_id=txn)
+                          transaction_id=txn, retry=True)
         # ANYTHING ELSE IS AMBER, NOT RED. A refusal this software has not met
         # before might be about the member and might be about the request, and
         # a red mark beside somebody's name is an accusation to be sure of.
         return _blank("warn", exc.detail, funder_name=scheme.name,
-                      transaction_id=txn)
+                      transaction_id=txn, retry=True)
     except Exception as exc:                                   # noqa: BLE001
         log.exception("The member lookup for patient %s failed", patient.id)
         return _blank(
             "warn",
             f"{scheme.name} could not be asked about this membership just now, "
             f"so nothing is known either way. Dispensing is not affected.",
-            funder_name=scheme.name)
+            funder_name=scheme.name, retry=True)
 
     gateway.record(db, transaction_id=txn, kind="eligibility",
                    funder_id=way.funder.funder_id,
@@ -168,6 +182,9 @@ def look_up(db: Session, patient, provider: dict) -> dict:
 
     return {
         "state": state,
+        # Their platform answered the same lookup differently minutes apart on
+        # 23 October 2026, so even a good answer is worth being able to repeat.
+        "retry": True,
         "standing": standing,
         "said": says,
         "funder_name": name,

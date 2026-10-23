@@ -11,11 +11,16 @@
  *  blocks: a funder that cannot be reached is not a reason to refuse somebody
  *  their medicine.
  *
- *  WHY A FAILURE IS A RETRY AND NOT JUST A COLOUR. Their platform is not
- *  consistent. The same lookup, same membership, five times in a few minutes
- *  on 23 October 2026, answered twice and said "no beneficiary" three times.
- *  A mark that only reported that would send a dispenser to check a card that
- *  is perfectly correct, so the mark IS the retry: press it and ask again.
+ *  WHY A FAILURE IS A RETRY AND NOT JUST A COLOUR. Not because the funder
+ *  equivocates — measured on 23 October 2026 against six memberships, three
+ *  asks each, their answer is identical every time — but because the network
+ *  between here and them does not share that virtue. A timeout is the one
+ *  case a second press genuinely settles, so the mark IS the retry.
+ *
+ *  AND WHY "NO BENEFICIARY" IS STILL NOT THE PATIENT'S FAULT. What decides
+ *  that answer is the dependant code, and this pharmacy's imported records
+ *  carry 00 where their platform wants 01, or the reverse, member by member.
+ *  So the sentence points at the card's dependant code, never at the person.
  *
  *  AND WHY THERE ARE FOUR COLOURS AND NOT THREE. "The funder says this
  *  membership is terminated" and "the funder could not be reached" are
@@ -25,7 +30,8 @@
  *  sentence on the hover, a different claim about whose problem it is.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowClockwise, CircleNotch, ShieldCheck } from "@phosphor-icons/react";
+import { ArrowClockwise, CircleNotch, ShieldCheck, ShieldWarning }
+  from "@phosphor-icons/react";
 import { api } from "../api";
 import { useToast } from "./Toast";
 
@@ -44,12 +50,18 @@ export type Standing = {
   beneficiaries_on_policy: number;
   checked_at: string;
   transaction_id: string;
+  /** Whether asking again could answer differently. False where nothing was
+   *  asked of anybody - no fund code on the scheme, no membership number on
+   *  the patient - because a retry there returns the identical sentence and
+   *  reads as the software nagging about its own configuration. */
+  retry?: boolean;
 };
 
 const COULD_NOT_ASK: Standing = {
   state: "warn", standing: "", funder_name: "", product_name: "",
   fund_code: "", currency: "", benefits_said: "", biometric: {},
   beneficiaries_on_policy: 0, checked_at: "", transaction_id: "",
+  retry: true,
   said: "This pharmacy could not put the question just now, so nothing is "
       + "known either way. Press to ask again. Dispensing is not affected.",
 };
@@ -114,17 +126,27 @@ const TONE: Record<string, string> = {
   looking: "is-looking", none: "is-none",
 };
 
-/** Whether this state is one a press can do anything about. */
-function retryable(state: string) {
-  return state === "bad" || state === "warn";
+/** Whether this state is one a press can do anything about.
+ *
+ *  THE SERVER DECIDES, not the colour. Most amber at this counter is a scheme
+ *  with no fund code - nothing was asked of anybody, so a retry asks nobody
+ *  again and comes back word for word. Offering one there turns a statement
+ *  into a button that nags.
+ */
+function retryable(standing: Standing) {
+  return standing.retry === true
+    && (standing.state === "bad" || standing.state === "warn");
 }
 
-function Glyph({ state, size }: { state: string; size: number }) {
+function Glyph({ state, size, can }: { state: string; size: number; can: boolean }) {
   if (state === "looking")
     return <CircleNotch size={size} weight="bold" className="spin" />;
   if (state === "ok")
     return <ShieldCheck size={size} weight="fill" />;
-  return <ArrowClockwise size={size} weight="bold" />;
+  // A RETRY GLYPH ONLY WHERE A RETRY IS REAL. Where nothing was asked, the
+  // mark is a warning and not a button dressed as one.
+  return can ? <ArrowClockwise size={size} weight="bold" />
+             : <ShieldWarning size={size} weight="fill" />;
 }
 
 /** The mark itself, sized to sit beside the shield it accompanies. */
@@ -134,7 +156,7 @@ export function StandingMark({ asked, size = 15 }: {
 }) {
   const { standing, again } = asked;
   if (!standing || standing.state === "none") return null;
-  const can = retryable(standing.state);
+  const can = retryable(standing);
   const said = can ? `${standing.said} Press to ask again.` : standing.said;
   return (
     <button type="button"
@@ -142,7 +164,7 @@ export function StandingMark({ asked, size = 15 }: {
             data-tip={said} aria-label={said}
             disabled={!can}
             onClick={(e) => { e.stopPropagation(); if (can) again(); }}>
-      <Glyph state={standing.state} size={size} />
+      <Glyph state={standing.state} size={size} can={can} />
     </button>
   );
 }
@@ -157,13 +179,13 @@ export function StandingMark({ asked, size = 15 }: {
 export function StandingDot({ asked }: { asked: Asked }) {
   const { standing, again } = asked;
   if (!standing || standing.state === "none") return null;
-  const can = retryable(standing.state);
+  const can = retryable(standing);
   const said = can ? `${standing.said} Press to ask again.` : standing.said;
   return (
     <span className={`ms-dot ${TONE[standing.state] || ""}`}
           data-tip={said} aria-label={said} role="img"
           onClick={(e) => { if (can) { e.stopPropagation(); again(); } }}>
-      <Glyph state={standing.state} size={9} />
+      <Glyph state={standing.state} size={9} can={can} />
     </span>
   );
 }
