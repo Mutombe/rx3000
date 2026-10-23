@@ -1,3 +1,22 @@
+**Every claim and every call says whether it was real or a rehearsal**
+
+NH263 carry one character on each call: Y if the request is a test, N if it
+is going straight to production. There is one set of addresses, so that
+character is the whole difference between a rehearsal and a claim - and a
+claim marked as a test is accepted, answered with a transaction number and
+approved amounts, and paid by nobody. Nothing in this product said which was
+happening.
+
+It is written onto the claim and onto the call as they are made, not worked
+out afterwards: the setting behind it changes, and a claim filed as a
+rehearsal last week would otherwise start reading as real the day it is
+turned off. The capture result, the printed copy of it, the switch log, and
+the list of calls on a dispensing all say which it was. The claims routing
+screen says which the pharmacy is doing right now, before anything else on
+the page.
+
+Claims raised before this all read as rehearsals, which is what they were.
+
 **A claim says who decided it, and no funder is quoted unasked**
 
 A claim raised for a scheme with no fund behind it is worked out in this

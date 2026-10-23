@@ -29,6 +29,10 @@ export type FunderCall = {
    *  "member and time" where a fingerprint was matched on the membership
    *  number and the clock, which is the best there is and is not the same. */
   linked_by: string;
+  /** Whether the switch was told this was a test. Optional for an older
+   *  server; undefined is not drawn, because a screen that reads silence as
+   *  "this was a rehearsal" is making a claim of its own. */
+  filed_as_test?: boolean;
 };
 
 type Bodies = { transaction_id: string; request: unknown; response: unknown };
@@ -114,6 +118,9 @@ export default function FunderCalls({ calls }: { calls: FunderCall[] }) {
                     <span className={`badge ${state.tone}`}>{state.label}</span>
                     {c.error_code && (
                       <span className="muted small"> {c.error_code}</span>
+                    )}
+                    {c.filed_as_test === true && (
+                      <div><span className="badge warn">Sent as a test</span></div>
                     )}
                     {c.said && <div className="small">{c.said}</div>}
                     {!c.said && !c.error_code && (

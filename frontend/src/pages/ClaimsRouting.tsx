@@ -77,6 +77,14 @@ interface Fund {
 }
 interface Data {
   register: string; funds_held: number;
+  /** Whether NH263 is being told these are real claims.
+   *
+   *  Their test indicator rides on every call and is "Y" - a rehearsal -
+   *  until a deployment turns it off. There is one set of URLs, so that one
+   *  character is the whole difference. A claim marked as a test comes back
+   *  accepted, with a transaction number, and is never paid. Optional for an
+   *  older server, which did not say. */
+  files_for_real?: boolean;
   routed: Routed[]; unrouted: Unrouted[];
   insured_patients_unrouted: number; funds: Fund[];
   /** How many schemes would refuse at a counter today, linked or not, and how
@@ -322,6 +330,32 @@ export default function ClaimsRouting() {
           simulator was not in the figure and refused every claim at the
           counter. The server now decides with the same function the counter
           asks, and this reads its answer. */}
+      {/* REHEARSAL OR REAL, said before anything else on the screen. Drawn
+          only when the server actually answered the question: an older one
+          did not, and a screen that reads silence as "these are tests" would
+          be making the same kind of claim this page exists to stop. */}
+      {data?.files_for_real === false && (
+        <div className="alert error cr-headline">
+          <Warning size={18} weight="fill" />
+          <span>
+            <b>Every claim is going out marked as a test.</b> NH263 accept a
+            claim marked this way, answer it with a transaction number, and
+            pay none of them. The same mark rides on every fingerprint check
+            and member lookup. It is one setting on the server,
+            {" "}<code>NEXUS_LIVE_CLAIMS</code>, and nothing in the pharmacy
+            changes it.
+          </span>
+        </div>
+      )}
+      {data?.files_for_real === true && (
+        <div className="alert cr-headline">
+          <span>
+            Claims, fingerprint checks and member lookups are going to NH263
+            as real. Anything that reaches a funder from here is a claim they
+            will act on.
+          </span>
+        </div>
+      )}
       {data && blocked.length > 0 && (
         <div className="alert error cr-headline">
           <Warning size={18} weight="fill" />

@@ -386,6 +386,13 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         "formulary_id": "INTEGER",
         "active": "BOOLEAN DEFAULT 1",
     },
+    # Every call to a switch, and whether the switch was told it was a test.
+    # The table itself is created by the model; this is here so an install
+    # that already has it gains the column rather than silently reading every
+    # historical call as real the day live claims are turned on.
+    "gateway_transactions": {
+        "filed_as_test": "BOOLEAN DEFAULT 1",
+    },
     "claims": {
         # THE CURRENCY THE AMOUNTS ARE IN.
         #
@@ -411,6 +418,12 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         # result shows used to be read once for a toast and dropped.
         "capture_json": "TEXT",
         "capture_transaction_id": "VARCHAR(40) DEFAULT ''",
+        # Whether the funder was told this was a test. Written down rather
+        # than worked out later: the setting behind it changes, and a claim
+        # filed as a rehearsal must not start reading as real the day it is
+        # turned off. 1 for everything raised before this existed, which is
+        # the truth - nothing had been filed for real.
+        "filed_as_test": "BOOLEAN DEFAULT 1",
         # When the claim was taken back off the funder, and on whose word.
         "reversed_at": "DATETIME",
         "reversal_reason": "VARCHAR(200) DEFAULT ''",

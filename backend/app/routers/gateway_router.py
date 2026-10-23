@@ -365,9 +365,21 @@ def claims_routing(db: Session = Depends(get_db)):
     # screen to read.
     routed.sort(key=lambda row: (row["ready"], -row["insured_patients"]))
 
+    # WHETHER ANY OF THIS IS REAL, which nothing in the product said.
+    #
+    # Every call to NH263 carries their test indicator, and it is `Y` until a
+    # deployment turns it off - section 2.2 field 11: "Y if sending request to
+    # Test environment, N if sending directly to Prod". There is one set of
+    # URLs, so the indicator is the whole difference between a rehearsal and a
+    # claim. A pharmacy whose claims all go out marked as tests sees them
+    # accepted, sees a transaction number come back, and is paid for none of
+    # them - and until now there was no screen anywhere that said so.
+    from ..services import nexus
+
     return {
         "register": nexus_funders.PUBLISHED,
         "funds_held": db.query(Funder).count(),
+        "files_for_real": nexus.live_claims(),
         "routed": routed,
         "unrouted": unrouted,
         "insured_patients_unrouted": sum(r["insured_patients"] for r in unrouted),
@@ -547,6 +559,9 @@ def _txn_row(t):
         "amount_approved": t.amount_approved, "switch_reference": t.switch_reference,
         "funder_reference": t.funder_reference, "duration_ms": t.duration_ms,
         "created_at": t.created_at,
+        # Whether the switch was told this was a test. Every other column on
+        # this row reads the same for a rehearsal as for a claim.
+        "filed_as_test": bool(getattr(t, "filed_as_test", True)),
     }
 
 
@@ -622,6 +637,7 @@ def one_transaction(transaction_id: str, db: Session = Depends(get_db)):
         "error_code": row.error_code,
         "http_status": row.http_status,
         "created_at": row.created_at,
+        "filed_as_test": bool(getattr(row, "filed_as_test", True)),
         "request": read(row.request_json),
         "response": read(row.response_json),
     }

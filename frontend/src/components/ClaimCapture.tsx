@@ -84,6 +84,14 @@ export type Capture = {
   suffix: string;
   transaction_number: string;
   group_practice_number: string;
+  /** Whether the funder was told this was a test.
+   *
+   *  A rehearsal looks exactly like a claim here otherwise: NH263 accept one
+   *  marked as a test, answer it with a transaction number and approved
+   *  amounts, and pay none of it. Read off the claim, so a result opened
+   *  after going live still says what it was when it was filed. Optional for
+   *  an older server. */
+  filed_as_test?: boolean;
   response_code: string;
   response_said: string;
   authorisation: string;
@@ -240,6 +248,16 @@ export default function ClaimCapture({ capture, onClear }: {
         <Fact label="Member" value={capture.member_number
           + (capture.suffix ? ` · ${capture.suffix}` : "")} />
         <Fact label="Fund" value={capture.funder_code} />
+        {/* ONLY WHERE A FUNDER ACTUALLY ANSWERED. A claim settled in this
+            pharmacy was not filed with anybody, as a test or otherwise, and
+            the sentence above the table already says so - tagging it here as
+            well would be two different facts wearing one label. */}
+        {capture.from_the_funder && (
+          <Fact label="Filed as"
+                value={capture.filed_as_test === false
+                  ? "A real claim"
+                  : "A test - the funder will not pay it"} />
+        )}
         <Fact label="Practice" value={capture.provider_number} />
         <Fact label="Group practice" value={capture.group_practice_number} />
         <Fact label="Authorisation" value={capture.authorisation} />

@@ -136,6 +136,15 @@ def build(capture: dict, *, pharmacy: str, pharmacy_address: str = "",
                         if capture.get("provider_number") else "") if x]
     if bits:
         flow.append(Paragraph(" &middot; ".join(bits), st["sub"]))
+    if rehearsal:
+        # Immediately under the pharmacy's name, where it cannot be filed
+        # without being read. A sheet that reaches an accountant or a funder
+        # with a transaction number on it and no mark is a sheet that will be
+        # treated as a claim.
+        flow.append(Paragraph(
+            "FILED AS A TEST. This claim was sent to the funder marked as a "
+            "test, so it will not be paid. The amounts below are their "
+            "answer to a rehearsal.", st["warn"]))
     flow.append(Spacer(1, 5 * mm))
 
     # ---- who it is for, and what became of it ---------------------------
@@ -180,6 +189,10 @@ def build(capture: dict, *, pharmacy: str, pharmacy_address: str = "",
     # nobody was asked about. They are dropped instead, and the sentence under
     # the table says who answered and why it was not a funder.
     theirs = bool(capture.get("from_the_funder"))
+    # ON THE PAPER TOO. This is the sheet a pharmacy files and argues a claim
+    # from months later, and a rehearsal prints identically to a claim without
+    # it - same transaction number, same approved amounts, no money ever.
+    rehearsal = theirs and capture.get("filed_as_test") is not False
     head = ["Code", "Medicine", "Diag.", "Qty", "Claimed"]
     if theirs:
         head += ["Scheme", "Patient"]

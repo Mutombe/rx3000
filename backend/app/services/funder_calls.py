@@ -78,6 +78,10 @@ def _row(call, linked_by: str) -> dict:
         "at": call.created_at,
         "duration_ms": call.duration_ms,
         "said": _said(call.response_json),
+        # Whether the switch was told this was a test. A rehearsal and a claim
+        # are the same row otherwise, and the difference is whether any money
+        # was ever going to follow.
+        "filed_as_test": bool(getattr(call, "filed_as_test", True)),
         # WHETHER THIS IS THIS DISPENSING'S CALL OR ONLY ONE NEARBY.
         # "claim" is exact: the claim number is in the request. "member and
         # time" is a fingerprint matched on the membership number and the

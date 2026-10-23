@@ -191,6 +191,38 @@ for path in READ_AT_A_COUNTER:
           else f"{path.name} blames the product to nobody")
 
 # ---------------------------------------------------------------------------
+print("\n5. a rehearsal is tagged as one, and stays tagged\n")
+
+MODELS = read(ROOT / "backend" / "app" / "models.py")
+check(MODELS.count("filed_as_test = Column(Boolean, default=True)") == 2,
+      "the claim and the call each carry it, defaulting to a rehearsal")
+check('"filed_as_test": "BOOLEAN DEFAULT 1"' in read(ROOT / "backend" / "app"
+                                                     / "migrate.py"),
+      "and an install that predates the column gains it, set to a rehearsal")
+check("filed_as_test=not nexus.live_claims()" in read(ROOT / "backend" / "app"
+                                                      / "services" / "gateway.py"),
+      "every call records which it was as it is written")
+check("claim.filed_as_test = not nexus.live_claims()" in read(SWITCH),
+      "and the claim is tagged before the call goes, not after it answers")
+
+for path, what in (
+        (ROOT / "backend" / "app" / "services" / "claim_capture.py",
+         "the capture result"),
+        (ROOT / "backend" / "app" / "services" / "capture_print.py",
+         "the printed copy"),
+        (ROOT / "frontend" / "src" / "components" / "ClaimCapture.tsx",
+         "the capture screen"),
+        (ROOT / "frontend" / "src" / "components" / "FunderCalls.tsx",
+         "the list of calls"),
+        (ROOT / "backend" / "app" / "routers" / "gateway_router.py",
+         "the switch log")):
+    check("filed_as_test" in read(path), f"{what} says which it was")
+
+check("files_for_real" in read(ROOT / "frontend" / "src" / "pages"
+                               / "ClaimsRouting.tsx"),
+      "and one screen says which the pharmacy is doing right now")
+
+# ---------------------------------------------------------------------------
 print()
 if failures:
     print(f"{len(failures)} thing(s) a claim still says that is not true:")

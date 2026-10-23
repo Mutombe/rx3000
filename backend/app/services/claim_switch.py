@@ -756,7 +756,13 @@ def send(db: Session, sale: Sale, patient: Patient, claim, *,
 def _attempt(db: Session, sale: Sale, patient: Patient, claim, funder: Funder,
              *, claimable: list | None = None, user=None, biometric=None) -> dict:
     """The call itself, once there is a funder to make it to."""
-    from . import claims_engine
+    from . import claims_engine, nexus
+
+    # SET BEFORE THE CALL, not after it. A claim refused by the funder, or one
+    # that never gets an answer, was still filed under whichever indicator was
+    # in force - and those are exactly the claims somebody reads back later to
+    # work out why no money came.
+    claim.filed_as_test = not nexus.live_claims()
 
     if claimable is None:
         claimable = claims_engine.claimable_lines(sale)

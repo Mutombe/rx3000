@@ -1231,7 +1231,13 @@ def record(db: Session, *, transaction_id: str, kind: str, funder_id: str, switc
     half-settled sale if anything after it failed. So that caller flushes and
     its own commit covers this row too.
     """
+    # WHETHER THE SWITCH WAS TOLD THIS WAS A TEST, settled here because the
+    # indicator is one deployment setting and every adapter that has the
+    # concept reads the same one. Written onto the row rather than worked out
+    # when somebody looks: the setting changes, and a call made as a rehearsal
+    # must not start reading as real the day it is turned off.
     db.add(GatewayTransaction(
+        filed_as_test=not nexus.live_claims(),
         transaction_id=transaction_id, kind=kind, funder_id=funder_id, switch_id=switch_id,
         status=status, error_code=error_code, http_status=http_status,
         amount_claimed=claimed, amount_approved=approved,

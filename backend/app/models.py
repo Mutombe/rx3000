@@ -382,6 +382,25 @@ class GatewayTransaction(Base, TenantMixin):
     request_json = Column(Text, default="")
     response_json = Column(Text, default="")
     duration_ms = Column(Integer, default=0)
+    #: Whether this call went out marked as a test.
+    #:
+    #: NH263 carry one character on every call - section 2.2 field 11, "Y if
+    #: sending request to Test environment, N if sending directly to Prod" -
+    #: and there is one set of URLs, so that character is the whole difference
+    #: between a rehearsal and a claim. A claim marked as a test is accepted,
+    #: answered with a transaction number, and never paid.
+    #:
+    #: WRITTEN DOWN RATHER THAN WORKED OUT LATER. The indicator comes from a
+    #: deployment setting that changes, so a claim filed as a rehearsal last
+    #: week would read as real the day the setting is turned off. Nothing in
+    #: the row would say otherwise, and the pharmacy would be chasing money
+    #: for claims nobody was ever going to pay.
+    #:
+    #: True by default, and for everything raised before this column existed,
+    #: because nothing had been filed for real up to that point. It is the
+    #: safe way round: a real claim mistaken for a rehearsal understates, and
+    #: a rehearsal mistaken for a real claim has a pharmacy expecting money.
+    filed_as_test = Column(Boolean, default=True)
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
 
 
@@ -1925,6 +1944,25 @@ class Claim(Base, TenantMixin):
     #: The gateway transaction that carries the request and the raw reply, so
     #: the capture result can get to the evidence without searching JSON.
     capture_transaction_id = Column(String(40), default="", index=True)
+    #: Whether this went to the funder marked as a test.
+    #:
+    #: NH263 carry one character on every call - section 2.2 field 11, "Y if
+    #: sending request to Test environment, N if sending directly to Prod" -
+    #: and there is one set of URLs, so that character is the whole difference
+    #: between a rehearsal and a claim. A claim marked as a test is accepted,
+    #: answered with a transaction number, and never paid.
+    #:
+    #: WRITTEN DOWN RATHER THAN WORKED OUT LATER. The indicator comes from a
+    #: deployment setting that changes, so a claim filed as a rehearsal last
+    #: week would read as real the day the setting is turned off. Nothing in
+    #: the row would say otherwise, and the pharmacy would be chasing money
+    #: for claims nobody was ever going to pay.
+    #:
+    #: True by default, and for everything raised before this column existed,
+    #: because nothing had been filed for real up to that point. It is the
+    #: safe way round: a real claim mistaken for a rehearsal understates, and
+    #: a rehearsal mistaken for a real claim has a pharmacy expecting money.
+    filed_as_test = Column(Boolean, default=True)
     #: When it was taken back off the funder, and why somebody did that.
     #: `status` already says "reversed"; these say when and on whose word,
     #: which is what the funder asks when the two systems disagree.

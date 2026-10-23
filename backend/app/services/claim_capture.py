@@ -129,6 +129,12 @@ def result(db: Session, claim: Claim) -> dict:
         # The group's number, where the pharmacy bills under one. Empty on
         # almost every capture, and the screen draws no fact that is empty.
         "group_practice_number": kept.get("group_practice_number") or "",
+        # A REHEARSAL LOOKS EXACTLY LIKE A CLAIM ON THIS SCREEN OTHERWISE.
+        # The funder accepts one marked as a test, answers it with a
+        # transaction number and approved amounts, and pays none of it. Read
+        # off the claim rather than off today's setting, so a result opened
+        # after going live still says what it was when it was filed.
+        "filed_as_test": bool(getattr(claim, "filed_as_test", True)),
         "member_number": kept.get("member_number")
                          or (patient.medical_aid_number if patient else "") or "",
         "suffix": kept.get("suffix")
