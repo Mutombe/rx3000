@@ -1,3 +1,35 @@
+**A fingerprint that was not checked now says who stopped it**
+
+"Not checked with the scheme. It goes on the claim." was one sentence
+standing in for four entirely different faults, and it is the commonest
+answer the whole funder integration gives. Nobody at a counter could tell
+whether this pharmacy's own setup stopped the call, the funder refused the
+request we sent, the switch could not be reached, or the fingerprint vault
+had looked and declined. The reason was known all along and sat in a hover
+tooltip, which on a touch screen at a counter is nowhere at all.
+
+The row now leads with whose side the fault is on, and the funder's own
+words follow on a line underneath it. The distinction that matters most is
+the funder refusing the REQUEST, which is this software's fault and not the
+patient's: NH263 answered the first fingerprint ever sent them with a
+complaint about the format of the minutiae, and the old screen showed that
+as "not checked", indistinguishable from the switch being down.
+
+**The switch log keeps the calls that were refused before they were made**
+
+A claim or a fingerprint that could not be routed - no NH263 fund code on
+the scheme, a fund held in another currency, a funder pointed at the
+simulator, no adapter for the switch - returned silently and wrote nothing
+anywhere. The switch log held only the calls that got as far as a socket,
+so the most likely outcome of either returned a counter saying nobody was
+asked and a log with nothing in it. There was no screen in the product that
+could say why.
+
+Both now write a row the moment they refuse: not sent, not routed, no HTTP
+status because there was no HTTP, and the sentence naming the exact field to
+fix. Two tests had been asserting the silence; they now require the row and
+still prove that nothing went out over the wire.
+
 **The claim result shows every figure the funder gave, and invents none**
 
 A claim answered by NH263 comes back with twelve amounts on each medicine —
