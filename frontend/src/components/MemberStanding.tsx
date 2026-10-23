@@ -48,6 +48,10 @@ export type Standing = {
   benefits_said: string;
   biometric: Record<string, unknown>;
   beneficiaries_on_policy: number;
+  /** The dependant code the funder answered under, where it differed from the
+   *  one on file and the record was corrected to it. Empty the rest of the
+   *  time, which is most of the time. */
+  dependant_code_corrected?: string;
   checked_at: string;
   transaction_id: string;
   /** Whether asking again could answer differently. False where nothing was

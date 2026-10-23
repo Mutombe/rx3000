@@ -138,6 +138,28 @@ check('"bad"' in src and '"warn"' in src,
       "so one is red and the other amber")
 
 # ---------------------------------------------------------------------------
+print("\n4. the dependant code is asked, not assumed\n")
+
+# THEIR ANSWER DEPENDS ENTIRELY ON THE SUFFIX, and this software used to send
+# one and report the result as a fact about the member. A CareXpress membership
+# asked against all thirteen First Mutual funds on 23 October 2026 answered
+# once, under 00, while the record carried 01 - so the counter was told she had
+# no membership when her funder knew her and would have said TERMINATED.
+check('dict.fromkeys([filed, "01", "00"])' in src,
+      "a blank answer is re-asked under the other dependant codes")
+check('exc.code != "MEMBER_NOT_COVERED"' in src,
+      "but only a blank one - a switch that is down is down for every suffix")
+check("patient.dependent_code = answered_under" in src,
+      "the code their platform answered under is written back to the record")
+check("so the record has been" in src,
+      "and the dispenser is told it changed, rather than it changing quietly")
+check("none \\n" not in src and "is what to check" in src,
+      "where every code draws a blank, it says the number is the thing to check")
+check("dependant_code_corrected" in src
+      and "dependant_code_corrected" in read(ROOT / "backend" / "app" / "schemas.py"),
+      "and it survives the schema on its way to the screen")
+
+# ---------------------------------------------------------------------------
 print("\n3. and the mark is honest about what it knows\n")
 
 mark = read(MARK)

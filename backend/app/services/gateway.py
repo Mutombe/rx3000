@@ -880,17 +880,27 @@ class Health263Switch(SwitchAdapter):
             # answered: the funder replied and placed no such beneficiary. Not
             # an outage, and the sentence names the card and the dependant
             # code to check.
+            # `found: False` is how a caller tells "this suffix is wrong" from
+            # "this member is off the scheme". Both are MEMBER_NOT_COVERED and
+            # the advice is opposite: the first is worth re-asking under
+            # another dependant code, the second is a conversation with the
+            # patient. See `member_standing`, which does the re-asking.
             raise GatewayError("MEMBER_NOT_COVERED", str(exc),
-                               answered=True) from None
+                               answered=True, body={"found": False}) from None
 
         # A MEMBERSHIP THAT IS NOT IN FORCE IS A REFUSAL, NOT A BALANCE. The
         # two are separated because the advice differs: a suspended member can
         # pay their subscription, a terminated one cannot.
+        # Both carry `found: True`: the funder located this beneficiary and
+        # then refused them, which is a different fact from not finding them
+        # at all and is the one that settles the dependant code.
         if said["standing"] in ("SUSPENDED", "LAPSED"):
-            raise GatewayError("MEMBER_SUSPENDED", said["said"], answered=True)
+            raise GatewayError("MEMBER_SUSPENDED", said["said"], answered=True,
+                               body={"found": True, "standing": said["standing"]})
         if said["standing"] == "TERMINATED":
             raise GatewayError("MEMBER_NOT_COVERED", said["said"],
-                               answered=True)
+                               answered=True,
+                               body={"found": True, "standing": said["standing"]})
 
         benefits = said["benefits"]
         return {

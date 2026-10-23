@@ -70,6 +70,7 @@ def _blank(state: str, said: str, **extra) -> dict:
         "benefits_said": "",
         "biometric": {},
         "beneficiaries_on_policy": 0,
+        "dependant_code_corrected": "",
         "checked_at": datetime.utcnow().isoformat(),
         "transaction_id": "",
     } | extra
@@ -115,19 +116,63 @@ def look_up(db: Session, patient, provider: dict) -> dict:
             f"so nothing was asked. The claim is worked out here.",
             funder_name=scheme.name)
 
-    enquiry = {
-        "member": {
-            "policy_number": policy,
-            "dependent_code": str(getattr(patient, "dependent_code", "") or "").strip(),
-            "national_id": national,
-        },
-        "provider": provider,
-    }
+    # THE DEPENDANT CODE IS THE QUESTION, NOT A DETAIL OF IT.
+    #
+    # Their platform answers per membership number AND suffix, and a suffix
+    # that does not match returns "No beneficary(ies) found for lookup
+    # criteria" - which this software reported as "the funder has no
+    # beneficiary on that membership". True about the question asked, and
+    # badly misleading about the member.
+    #
+    # Measured 23 October 2026: one CareXpress membership was asked against all
+    # thirteen First Mutual funds under both codes - 26 lookups, one answer,
+    # under 00, while the record carried 01. Under 01 every fund said "no
+    # beneficiary". So the counter was told she had no membership when her
+    # funder knew her perfectly well and would have said TERMINATED, which is
+    # a different conversation with the patient entirely.
+    #
+    # Neither code is a safe default. Of six Cellmed memberships the same day,
+    # four answered under 00 and two under both. So ask under what is on file,
+    # and where that draws a blank ask under the others before believing it.
+    filed = str(getattr(patient, "dependent_code", "") or "").strip()
+    tries = list(dict.fromkeys([filed, "01", "00"]))
 
+    def enquire(suffix):
+        return {"member": {"policy_number": policy,
+                           "dependent_code": suffix,
+                           "national_id": national},
+                "provider": provider}
+
+    enquiry = enquire(filed)
     txn = gateway.new_transaction_id()
     started = time.monotonic()
+    answered_under = filed
     try:
-        answer = adapter.eligibility(enquiry, way.funder)
+        last = None
+        for attempt, suffix in enumerate(tries):
+            enquiry = enquire(suffix)
+            try:
+                answer = adapter.eligibility(enquiry, way.funder)
+                answered_under = suffix
+                break
+            except gateway.GatewayError as exc:
+                last = exc
+                # A FUNDER THAT FOUND THE BENEFICIARY HAS SETTLED THE SUFFIX,
+                # even when it then refuses them. Terminated and "no such
+                # beneficiary" are both MEMBER_NOT_COVERED and mean opposite
+                # things: one says this is the right code and the person is off
+                # the scheme, the other says the code is wrong. `gateway` marks
+                # them apart with `found`.
+                if (exc.body or {}).get("found"):
+                    answered_under = suffix
+                    raise
+                # Only a genuine blank is worth another code. A switch that is
+                # down is down for every suffix, and hammering it three times
+                # at a counter helps nobody.
+                if exc.code != "MEMBER_NOT_COVERED" or attempt == len(tries) - 1:
+                    raise
+        else:                                                  # pragma: no cover
+            raise last
     except gateway.GatewayError as exc:
         gateway.record(db, transaction_id=txn, kind="eligibility",
                        funder_id=way.funder.funder_id,
@@ -143,8 +188,32 @@ def look_up(db: Session, patient, provider: dict) -> dict:
         # answers - but because the thing between here and it does: a timeout
         # or a dropped connection is exactly the case a second press settles.
         if exc.code in THEIR_VERDICT:
-            return _blank("bad", exc.detail, funder_name=scheme.name,
-                          transaction_id=txn, retry=True)
+            detail = exc.detail
+            fixed = ""
+            if (exc.body or {}).get("found"):
+                # THEY FOUND HER, AND UNDER A CODE THE RECORD DID NOT HOLD.
+                # A refusal is still an answer about this beneficiary, so the
+                # suffix is settled and worth keeping - otherwise the claim
+                # that follows asks the question that already drew a blank.
+                if answered_under != filed:
+                    patient.dependent_code = answered_under
+                    db.commit()
+                    fixed = answered_under
+                    detail = (f"{detail} {scheme.name} knows this member under "
+                              f"dependant code {answered_under or 'none'}, not "
+                              f"the {filed or 'blank one'} on file, so the "
+                              f"record has been corrected to match.")
+            elif len(tries) > 1:
+                # AND WHERE EVERY CODE DREW A BLANK, say so, so that "check the
+                # dependant code on the card" is not advice to repeat work this
+                # has already done three times.
+                shown = ", ".join(s or "blank" for s in tries)
+                detail = (f"{detail} Asked under dependant code {shown}; none "
+                          f"of them matched, so the membership number itself "
+                          f"is what to check.")
+            return _blank("bad", detail, funder_name=scheme.name,
+                          transaction_id=txn, retry=True,
+                          dependant_code_corrected=fixed)
         if exc.code in NOT_THE_MEMBER:
             return _blank("warn", exc.detail, funder_name=scheme.name,
                           transaction_id=txn, retry=True)
@@ -180,6 +249,26 @@ def look_up(db: Session, patient, provider: dict) -> dict:
         says = (f"{name} confirms this membership is in force"
                 + (f", on {product}" if product else "") + ".")
 
+    # AND IF ANOTHER CODE IS WHAT ANSWERED, THE RECORD IS CORRECTED HERE.
+    #
+    # The funder is the authority on their own dependant codes, and this is
+    # their answer about this membership, not a guess from a name. Leaving the
+    # wrong code on the patient would mean the claim that follows asks the
+    # question that already failed - the lookup would look fixed and the money
+    # would still not move.
+    #
+    # It is said out loud rather than done quietly, because a dispenser who
+    # sees the card should know the two disagree.
+    corrected = ""
+    if answered_under != filed:
+        patient.dependent_code = answered_under
+        db.commit()
+        corrected = answered_under
+        says = (f"{says} {name} knows this member under dependant code "
+                f"{answered_under or 'none'}, not the "
+                f"{filed or 'blank one'} on file, so the record has been "
+                f"corrected to match their answer.").strip()
+
     return {
         "state": state,
         # Their platform answered the same lookup differently minutes apart on
@@ -198,6 +287,9 @@ def look_up(db: Session, patient, provider: dict) -> dict:
         "benefits_said": benefits.get("said") or "",
         "biometric": said_by_them.get("biometric") or {},
         "beneficiaries_on_policy": said_by_them.get("beneficiaries_on_policy") or 0,
+        #: The dependant code their platform actually answered under, where it
+        #: differed from the one on file and the record was corrected to it.
+        "dependant_code_corrected": corrected,
         "checked_at": datetime.utcnow().isoformat(),
         "transaction_id": txn,
     }

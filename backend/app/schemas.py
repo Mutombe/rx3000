@@ -2241,6 +2241,13 @@ class MemberStanding(BaseModel):
     product_name: str = ""
     member: dict = {}
     beneficiaries_on_policy: int = 0
+    #: The dependant code their platform answered under, where it differed from
+    #: the one on file and the record was corrected to match. Empty when the
+    #: code on file was right, which is the ordinary case.
+    #:
+    #: It is published because a dispenser holding the card should be told the
+    #: two disagreed rather than have it changed under them.
+    dependant_code_corrected: str = ""
     #: Whether a fingerprint can be asked for at all, which decides which of
     #: the funder's claim modes is available before anything is dispensed.
     biometric: dict = {}
