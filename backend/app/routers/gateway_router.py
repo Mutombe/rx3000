@@ -21,7 +21,7 @@ from ..database import get_db
 from ..services import paging
 from ..models import Funder, GatewayTransaction, Tariff, User
 from .. import integrations, nexus_funders, parity
-from ..services import claim_documents, claim_switch, gateway
+from ..services import claim_documents, claim_switch, fund_discovery, gateway
 
 router = APIRouter(prefix="", tags=["gateway"])
 
@@ -418,6 +418,67 @@ def load_the_register(db: Session = Depends(get_db)):
     """
     out = nexus_funders.load(db)
     return out | {"routing": "/api/gateway/routing"}
+
+
+@router.post("/api/gateway/routing/scheme/{scheme_id}/ask-the-funder",
+             dependencies=[Depends(get_current_user)])
+def ask_the_funder_which_fund(scheme_id: int, patient_id: int = Body(0, embed=True),
+                              db: Session = Depends(get_db)):
+    """Put the question to the funder instead of making the pharmacy guess it.
+
+    THE QUESTION WAS BEING ASKED OF THE WRONG PARTY. Thirteen of this
+    installation's unlinked schemes are ambiguous between two or three funds,
+    and every one of them is ambiguous WITHIN ONE ADMINISTRATOR: "Cimas Usd
+    Manual" is Cimas Tongaat Hulett or Cimas Healthguard International, and
+    nothing in this database says which. It is on the member's card.
+
+    The administrator, though, a scheme's name does identify - and their
+    platform will resolve a member to one of that administrator's funds if it
+    is asked with the funder code rather than the fund code. So the thing a
+    pharmacy cannot know is the thing the funder answers for free, and the
+    thing a pharmacy can know is all this call needs to put the question.
+
+    See `fund_discovery` for why this is a separate call from the ordinary
+    lookup, and why nothing is linked on the strength of it.
+    """
+    from ..models import MedicalAid, Patient
+    from ..services import nexus
+
+    scheme = db.get(MedicalAid, scheme_id)
+    if scheme is None:
+        raise HTTPException(404, "No such scheme.")
+
+    if patient_id:
+        patient = db.get(Patient, patient_id)
+        if patient is None or patient.medical_aid_id != scheme.id:
+            raise HTTPException(404, "That patient is not on this scheme.")
+    else:
+        # ANY MEMBER OF IT WILL DO, because the question is about the fund and
+        # not about them. The one with a membership number on file is picked,
+        # since a lookup without one has nothing to match on.
+        patient = (db.query(Patient)
+                   .filter(Patient.medical_aid_id == scheme.id,
+                           Patient.medical_aid_number != "")
+                   .order_by(Patient.id).first())
+        if patient is None:
+            raise HTTPException(400, (
+                f"No patient on {scheme.name} has a membership number on "
+                f"file, so there is nobody for the funder to look up. The "
+                f"question needs one member of the scheme to ask about."))
+
+    provider = claim_switch.provider_at(db)
+    try:
+        return fund_discovery.ask_the_funder(db, scheme, patient, provider)
+    except fund_discovery.CannotAsk as exc:
+        raise HTTPException(400, str(exc)) from None
+    except gateway.GatewayError as exc:
+        # THEIR WORDS, which are the useful part. "Provider not launched for
+        # soft-launch fund/funder: X" and "no beneficiary found" are weeks
+        # apart in what they ask of whom, and a generic failure hides which.
+        raise HTTPException(502 if not exc.answered else 400,
+                            exc.detail) from None
+    except nexus.NexusError as exc:
+        raise HTTPException(502, exc.detail) from None
 
 
 @router.post("/api/gateway/routing/scheme/{scheme_id}",

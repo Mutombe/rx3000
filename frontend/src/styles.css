@@ -17922,6 +17922,21 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 .cr-likely { margin-bottom: 4px; }
 .cr-likely b { color: var(--ink); font-weight: 600; }
 
+/* WHAT THE FUNDER THEMSELVES SAID, which is the only line on that row that is
+   not this software's own resemblance score, so it is the one that reads as a
+   statement rather than as a suggestion. */
+.cr-theirs {
+  margin-bottom: 6px;
+  padding: 6px 8px;
+  border-left: 3px solid var(--ok);
+  background: var(--surface-2);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+}
+.cr-theirs.is-thin { border-left-color: var(--line); }
+.cr-theirs .small { color: var(--ink-soft); }
+.cr-row-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
 @media (max-width: 720px) {
   .cr-fund { grid-template-columns: 1fr auto; gap: var(--s2); }
   .cr-fund-code, .cr-fund-who { display: none; }

@@ -1,0 +1,236 @@
+"""Ask the funder which of their funds a member is actually on.
+
+THE PHARMACY WAS BEING ASKED A QUESTION ONLY THE FUNDER CAN ANSWER.
+
+`nexus_funders` ships NH263's whole register, so no code has to be obtained
+from anybody. What nobody here can know is which of an administrator's funds a
+given patient is on: thirteen of this installation's unlinked schemes are
+ambiguous, and every one of them is ambiguous between funds of a SINGLE
+administrator - "Cimas Usd Manual" is either Cimas Tongaat Hulett or Cimas
+Healthguard International, "Fmh Usd Manual" either FMH ZAOGA or FMH MSU
+Student. That is on the member's card, not in this database, and
+`nexus_funders.load` refuses to guess it from a name for good reason.
+
+But the funder knows, and their own platform will say so.
+
+HOW, which turns on a quirk of their validator rather than on their document.
+
+Their section 2.2 marks funderCode and fundCode both compulsory and their live
+validator refuses both together: "Provide exactly one of fundCode or
+funderCode". Exactly one goes. Every ordinary lookup this software makes sends
+the FUND code, because that is the fund the claim will be filed under - and
+their reply then echoes it, which is why an ordinary lookup tells us nothing we
+did not already say.
+
+Sent the FUNDER code instead - the administrator, which a scheme's name does
+identify - their platform resolves the member to one of that administrator's
+funds itself and names it in the reply. Observed 17 October 2026: "asked with a
+funder code alone they answered for a fund of their own choosing, and fundCode
+came back in the reply naming one we did not ask for."
+
+That reply is the answer to the question the pharmacy was being asked to guess.
+
+WHY THIS IS A SEPARATE CALL AND NOT THE ORDINARY ONE
+
+Because what is safe for discovery is not safe for a claim. Letting their
+platform choose the fund on a claim means an administrator with four funds in
+two currencies has one picked for it, and a claim paid into the wrong currency
+is found a month later on a remittance. So the fund a claim goes under stays
+the fund the pharmacy pointed the scheme at, deliberately, and this call exists
+only to tell a human which fund that ought to be.
+
+NOTHING IS LINKED AUTOMATICALLY. It reports, with the membership it asked
+about, and a person presses the button. Their answer is about one member, and
+one member is evidence about a scheme rather than proof: a pharmacy may hold
+two funds' members under one scheme row, which is itself worth discovering and
+is not something to resolve by silently picking the first answer.
+"""
+from __future__ import annotations
+
+import logging
+import time
+
+from sqlalchemy.orm import Session
+
+from .. import nexus_funders
+from . import gateway, nexus, nexus_member
+
+log = logging.getLogger(__name__)
+
+
+class CannotAsk(Exception):
+    """There is no question to put, and the sentence says what is missing."""
+
+
+def _administrator(scheme) -> tuple[str, str]:
+    """The funder code to ask under, and who that is in words.
+
+    Taken from the candidate funds their register offers for this scheme's
+    name. Where the candidates disagree about the administrator the name is
+    not even that much evidence, and asking under a guessed administrator
+    would produce a confident answer about the wrong society.
+    """
+    likely = nexus_funders.suggest(scheme.name, scheme.currency_code or "",
+                                   limit=99)
+    if not likely:
+        raise CannotAsk(
+            f"Nothing in NH263's register ({nexus_funders.PUBLISHED}) resembles "
+            f"{scheme.name}"
+            + (f" among their {scheme.currency_code} funds"
+               if scheme.currency_code else "")
+            + ", so there is no administrator to put the question to. This is "
+              "the case to ask NH263 about.")
+
+    # `suggest` does not return the funder code, so it is read back off the
+    # register by the fund code it did return.
+    codes = {}
+    for item in likely:
+        fund = nexus_funders.by_fund_code(item["fund_code"])
+        if fund:
+            codes.setdefault(fund["funder_code"], fund["administrator"]
+                             or fund["funder_code"])
+    if len(codes) != 1:
+        named = ", ".join(sorted(codes.values()))
+        raise CannotAsk(
+            f"{scheme.name} resembles funds at more than one administrator "
+            f"({named}), so there is no single one to ask. Point it at a fund "
+            f"by hand instead.")
+    code, who = next(iter(codes.items()))
+    return code, who
+
+
+def ask_the_funder(db: Session, scheme, patient, provider: dict) -> dict:
+    """Which fund this funder says this member is on.
+
+    Raises `CannotAsk` where the question cannot be put, and `GatewayError`
+    where it was put and refused - their refusals are the useful part of this
+    and are passed through in their own words, because "Provider not launched
+    for soft-launch fund/funder: X" is a different problem from "no beneficiary
+    found" and the two need different people.
+    """
+    funder_code, administrator = _administrator(scheme)
+
+    policy = str(getattr(patient, "medical_aid_number", "") or "").strip()
+    national = str(getattr(patient, "id_number", "") or "").strip()
+    if not (policy or national):
+        raise CannotAsk(
+            "A funder matches a member on a membership number or a national "
+            "identity number, and this patient has neither on file, so there "
+            "is nobody for them to look up.")
+
+    practice = str(provider.get("ahfoz_number") or "").strip()
+    if not practice:
+        raise CannotAsk(
+            "NH263 will not answer an enquiry that does not say which pharmacy "
+            "is asking, and this pharmacy has no AHFoZ number recorded.")
+
+    creds = nexus.Credentials()
+    creds.require(nexus.Credentials.FOR_LOOKUP)
+
+    member = {
+        "policy_number": policy,
+        "dependent_code": str(getattr(patient, "dependent_code", "") or "").strip(),
+        "national_id": national,
+    }
+    body = nexus_member.request(
+        member,
+        practice_number=practice,
+        # THE WHOLE POINT OF THIS CALL: the administrator and no fund, so that
+        # the fund in the reply is theirs rather than ours echoed back.
+        funder_code=funder_code,
+        fund_code="",
+        system_identifier=creds.nexus_system_identifier,
+        auth_key=creds.nexus_auth_key,
+        test_indicator=nexus.test_indicator(),
+    )
+
+    txn = gateway.new_transaction_id()
+    started = time.monotonic()
+    try:
+        reply = nexus_member.ask(body, timeout=gateway.SWITCH_TIMEOUT_SECONDS)
+    except nexus.NexusError as exc:
+        gateway.record(db, transaction_id=txn, kind="eligibility",
+                       funder_id=f"NX_{funder_code}", switch_id="HEALTH_263",
+                       request=body,
+                       response=getattr(exc, "body", None) or {"said": exc.detail},
+                       status="REJECTED" if exc.answered else "FAILED",
+                       error_code=exc.code, http_status=0, started=started)
+        db.commit()
+        raise gateway.GatewayError(exc.code, exc.detail, answered=exc.answered,
+                                   body=getattr(exc, "body", None)) from None
+
+    gateway.record(db, transaction_id=txn, kind="eligibility",
+                   funder_id=f"NX_{funder_code}", switch_id="HEALTH_263",
+                   request=body, response=reply,
+                   status="PROCESSED", error_code="", http_status=200,
+                   started=started)
+    db.commit()
+
+    try:
+        said = nexus_member.read(
+            reply, suffix=str(getattr(patient, "dependent_code", "") or "").strip())
+    except nexus_member.NotFound as exc:
+        # THEIR REFUSAL IS STILL AN ANSWER ABOUT LAUNCH. A lookup that reaches
+        # their platform and finds no beneficiary proves this pharmacy IS
+        # launched for that administrator, which is worth saying - the two
+        # failures read identically on a screen and are weeks apart in effort.
+        raise gateway.GatewayError(
+            "MEMBER_NOT_COVERED",
+            f"{administrator} answered, so this pharmacy can reach them, but "
+            f"they have no beneficiary on that membership. {exc}",
+            answered=True) from None
+
+    theirs = (said.get("fund_code") or "").strip().upper()
+    fund = nexus_funders.by_fund_code(theirs) if theirs else None
+    return {
+        "scheme_id": scheme.id,
+        "scheme": scheme.name,
+        "asked_under": funder_code,
+        "administrator": administrator,
+        # The membership the answer is about, so nobody treats one member's
+        # fund as the whole scheme's without knowing whose it was.
+        "membership": policy or f"national ID on file for {patient.id}",
+        "fund_code": theirs,
+        "fund": (fund or {}).get("name", ""),
+        "fund_currency": (fund or {}).get("currency", ""),
+        "product_name": said.get("product_name") or "",
+        "standing": said.get("standing") or "",
+        "transaction_id": txn,
+        "said": _in_words(scheme, administrator, said, fund, theirs),
+    }
+
+
+def _in_words(scheme, administrator: str, said: dict, fund: dict | None,
+              theirs: str) -> str:
+    """What was learned, for somebody deciding whether to act on it."""
+    product = (said.get("product_name") or "").strip()
+    named = f" They call the member's product {product}." if product else ""
+
+    if not theirs:
+        return (f"{administrator} recognised this member but did not name a "
+                f"fund in their reply, so there is nothing here to point "
+                f"{scheme.name} at.{named}")
+    if fund is None:
+        return (f"{administrator} answered on fund {theirs}, which is not in "
+                f"NH263's register as this software holds it "
+                f"({nexus_funders.PUBLISHED}). Their register has been "
+                f"reissued, or this code is one to ask them about.{named}")
+
+    wrong_currency = (scheme.currency_code
+                      and fund["currency"].upper()
+                      != scheme.currency_code.strip().upper())
+    warn = ""
+    if wrong_currency:
+        # THE ONE ANSWER NOT TO ACT ON. Their funds settle per currency, so
+        # pointing a USD scheme at a ZWG fund is a claim paid in the other
+        # currency - and this is the shape of that mistake arriving with a
+        # funder's authority behind it.
+        warn = (f" This scheme is recorded in {scheme.currency_code} and that "
+                f"fund settles in {fund['currency']}, so this member is "
+                f"probably on a different scheme from the one they are filed "
+                f"under here. Check the card before pointing anything at it.")
+
+    return (f"{administrator} says this member is on {fund['name']}, which is "
+            f"fund {fund['fund_code']} settling in {fund['currency']}.{named}"
+            f" That is their answer about one member of {scheme.name}, not "
+            f"about all of them.{warn}")

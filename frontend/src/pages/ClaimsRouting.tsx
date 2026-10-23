@@ -252,6 +252,17 @@ function ChooseTheFund({ scheme, funds, routed, onClose, onChosen }: {
   );
 }
 
+/** What the funder said when asked which fund one of their members is on. */
+type TheirAnswer = {
+  scheme_id: number; scheme: string;
+  asked_under: string; administrator: string;
+  membership: string;
+  fund_code: string; fund: string; fund_currency: string;
+  product_name: string; standing: string;
+  transaction_id: string;
+  said: string;
+};
+
 export default function ClaimsRouting() {
   const [data, setData] = useState<Data | null>(null);
   const [tab, setTab] = usePageTabs<Tab>(TABS, "stuck");
@@ -259,6 +270,8 @@ export default function ClaimsRouting() {
   const [spinning, setSpinning] = useState(false);
   const [failed, setFailed] = useState("");
   const [choosing, setChoosing] = useState<Unrouted | Routed | null>(null);
+  /** Their answers, by scheme, kept on the row that asked for them. */
+  const [answers, setAnswers] = useState<Record<number, TheirAnswer>>({});
   const toast = useToast();
 
   const load = useCallback(() => {
@@ -280,6 +293,29 @@ export default function ClaimsRouting() {
       load();
     } catch (e) {
       toast.error(errorText(e, "Their register could not be loaded."));
+    }
+  }
+
+  // ASK THEM RATHER THAN GUESS. The fund a member is on is on their card and
+  // in the funder's system, and nowhere in this database - so the screen used
+  // to offer two or three names it had scored from a resemblance. Their own
+  // platform resolves a member to one of an administrator's funds when asked
+  // with the funder code, and the administrator IS what a scheme's name
+  // identifies. Nothing is linked on the answer: it is one member's fund, and
+  // a person reads it and decides.
+  async function askTheFunder(scheme: Unrouted) {
+    try {
+      const out = await api.post<TheirAnswer>(
+        `/api/gateway/routing/scheme/${scheme.scheme_id}/ask-the-funder`, {});
+      setAnswers((held) => ({ ...held, [scheme.scheme_id]: out }));
+      toast.ok(out.fund
+        ? `${out.administrator} say this member is on ${out.fund}.`
+        : `${out.administrator} answered, and named no fund.`);
+    } catch (e) {
+      // Their refusals are the point. "Provider not launched for soft-launch
+      // fund/funder" and "no beneficiary on that membership" are different
+      // problems for different people, and both arrive here in their words.
+      toast.error(errorText(e, "The funder could not be asked."));
     }
   }
 
@@ -490,15 +526,47 @@ export default function ClaimsRouting() {
                             the fund has to come from NH263.
                           </div>
                         )}
-                        {/* Still offered where a twin was named, because the
-                            twin is a resemblance and this scheme may be a
-                            different fund of the same administrator's. It is
-                            the quieter of the two there. */}
-                        <button className={`btn small ${r.twin ? "ghost" : "secondary"}`}
-                                onClick={() => setChoosing(r)}>
-                          {r.twin ? "Or point it at another fund"
-                                  : "Point it at a fund"}
-                        </button>
+                        {/* WHAT THEY THEMSELVES SAID, above every guess on
+                            this row, because it is the only line here that
+                            is not a resemblance. */}
+                        {answers[r.scheme_id] && (
+                          <div className={"cr-theirs"
+                            + (answers[r.scheme_id].fund ? "" : " is-thin")}>
+                            {answers[r.scheme_id].fund && (
+                              <div>
+                                <b>{answers[r.scheme_id].fund}</b>{" "}
+                                <span className="mono">
+                                  {answers[r.scheme_id].fund_code}
+                                </span>{" "}
+                                <span className="badge muted">
+                                  {answers[r.scheme_id].fund_currency}
+                                </span>
+                              </div>
+                            )}
+                            <div className="small">
+                              {answers[r.scheme_id].said}
+                            </div>
+                          </div>
+                        )}
+                        <div className="cr-row-acts">
+                          {/* ASKING COSTS ONE CALL AND ANSWERS THE QUESTION
+                              THE GUESSES ARE ABOUT, so it leads. */}
+                          <BusyButton className="btn small secondary"
+                                      onClick={() => askTheFunder(r)}
+                                      busyLabel="Asking them…">
+                            {answers[r.scheme_id] ? "Ask again"
+                                                  : "Ask the funder"}
+                          </BusyButton>
+                          {/* Still offered where a twin was named, because the
+                              twin is a resemblance and this scheme may be a
+                              different fund of the same administrator's. It is
+                              the quieter of the two there. */}
+                          <button className={`btn small ${r.twin ? "ghost" : "ghost"}`}
+                                  onClick={() => setChoosing(r)}>
+                            {r.twin ? "Or point it at another fund"
+                                    : "Point it at a fund"}
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
