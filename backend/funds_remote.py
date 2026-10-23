@@ -15,18 +15,27 @@ no fund code, which is what makes their platform resolve the member itself and
 name the fund. See `services/fund_discovery` for why that is a different call
 from the ordinary lookup.
 
-IT WRITES NOTHING. Not to this database and not to theirs: a member lookup is
-a question. The linking itself is a decision about where money lands, and it
-belongs to somebody who can see the cards - the Claims routing screen does it
-in two presses per scheme, informed by exactly this answer.
+THIS IS THE ONBOARDING STEP. A new pharmacy arrives with its own names for the
+societies - "Cimas Usd Manual", "FMH USD" - because that is what its old system
+called them, and not one of those names is a fund code. Asking each society
+which fund its own members are on is the only way to find out, and doing it by
+hand is the afternoon CareXpress lost.
 
-    python funds_remote.py            # CareXpress, pharmacy 5
-    python funds_remote.py 13
+IT ASKS BEFORE IT WRITES, AND BY DEFAULT IT ONLY ASKS. A member lookup is a
+question; the linking is a decision about where money lands. Run plain, it
+reports and writes nothing. Run with --apply it makes only the links that have
+nothing left to decide - the currency agrees, the fund answers for no other
+scheme - and reports the rest for somebody who can see the cards.
+
+    python funds_remote.py                    # CareXpress, report only
+    python funds_remote.py 13                 # another pharmacy
+    python funds_remote.py 13 --apply         # and link the unambiguous ones
 
 Credentials come from the environment and are never printed.
 """
 from __future__ import annotations
 
+import argparse
 import io
 import os
 import pathlib
@@ -47,7 +56,12 @@ def _target() -> str:
 
 
 os.environ["DATABASE_URL"] = _target()
-PHARMACY = int(sys.argv[1]) if len(sys.argv) > 1 else 5
+parser = argparse.ArgumentParser()
+parser.add_argument("pharmacy", nargs="?", type=int, default=5)
+parser.add_argument("--apply", action="store_true",
+                    help="make the links that have nothing left to decide")
+args = parser.parse_args()
+PHARMACY = args.pharmacy
 
 #: How many of a scheme's members to ask about before giving up on it. Their
 #: platform answered the same lookup twice in five on 23 October 2026, so one
@@ -159,6 +173,9 @@ def ask(code: str, number: str, suffix: str):
 
 
 answered = 0
+#: (scheme id, its name, the fund their funder named) - only where the currency
+#: agrees, so the apply phase has nothing left to weigh up.
+decided: list = []
 for row in work:
     head = f"{row['name'][:30]:30} {(row['currency'] or '-'):4} {row['people']:>7,}"
     if not row["members"]:
@@ -226,7 +243,62 @@ for row in work:
           + (f" · {product}" if product else "")
           + f" · on lookup {tried}"
           + ("  << CURRENCY DISAGREES" if clash else ""))
+    if not clash:
+        decided.append((row["scheme"].id, row["name"], fund))
 
-print(f"\n{answered} of {len(stuck)} answered with a fund.")
-print("Nothing was written. The Claims routing screen links them, two "
-      "presses each.")
+print(f"\n{answered} of {len(stuck)} answered with a fund, "
+      f"{len(decided)} of them without a currency disagreement.")
+
+# ---------------------------------------------------------------------------
+# AND THEN, IF ASKED, THE LINKING ITSELF.
+#
+# This is the onboarding step. A new pharmacy arrives with its own names for
+# the societies - "Cimas Usd Manual", "FMH USD" - because that is what its old
+# system called them, and none of those names is a fund code. Asking each
+# society which fund its own members are on is the only way to find out, and
+# doing it by hand is the afternoon CareXpress lost.
+#
+# A LINK IS ONLY MADE WHERE THERE IS NOTHING TO DECIDE. The currency must
+# agree, the fund must not already answer for another scheme, and the scheme
+# must still be unlinked when the write happens. Anything else is reported and
+# left for a person, because a claim filed under a fund nobody chose is settled
+# to an account nobody expected.
+if not args.apply:
+    print("Nothing was written. Re-run with --apply to make the links that "
+          "have nothing to decide.")
+else:
+    from app.database import job_session                      # noqa: E402
+    wdb = job_session()
+    made = refused = 0
+    with unscoped():
+        for scheme_id, name, fund in decided:
+            scheme = wdb.query(m.MedicalAid).filter(m.MedicalAid.id == scheme_id).first()
+            if scheme is None:
+                continue
+            if wdb.query(m.Funder).filter(m.Funder.medical_aid_id == scheme_id).first():
+                print(f"  {name}: linked by somebody else since; left alone")
+                refused += 1
+                continue
+            row = (wdb.query(m.Funder)
+                      .filter(func.upper(m.Funder.switch_fund_code)
+                              == fund["fund_code"].upper()).first())
+            if row is None:
+                print(f"  {name}: no funder row carries {fund['fund_code']}")
+                refused += 1
+                continue
+            if row.medical_aid_id:
+                other = (wdb.query(m.MedicalAid)
+                            .filter(m.MedicalAid.id == row.medical_aid_id).first())
+                print(f"  {name}: REFUSED - {fund['fund_code']} already answers "
+                      f"for {other.name if other else 'another scheme'}")
+                refused += 1
+                continue
+            row.medical_aid_id = scheme.id
+            scheme.scheme_code = fund["submission_code"]
+            if not (scheme.currency_code or "").strip():
+                scheme.currency_code = fund["currency"]
+            made += 1
+            print(f"  {name}  <-  {fund['fund_code']} ({fund['name']})")
+        wdb.commit()
+    wdb.close()
+    print(f"\n{made} scheme(s) linked, {refused} left for a person.")
