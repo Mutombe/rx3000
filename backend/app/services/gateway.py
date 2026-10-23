@@ -913,6 +913,28 @@ class Health263Switch(SwitchAdapter):
                 "said": said["said"],
                 "funder_name": said["funder_name"] or funder.name,
                 "product_name": said["product_name"],
+                # WHICH FUND THEY ANSWERED ON, AND IN WHAT CURRENCY.
+                #
+                # `nexus_member.read` has always pulled both out of their
+                # reply, with a note explaining why they matter, and this
+                # method dropped them on the floor - so every lookup learned
+                # the fund from the funder themselves and discarded it before
+                # anything could read it.
+                #
+                # It is their answer about this member, not a guess from a
+                # name, and it decides which account a claim settles into. An
+                # enquiry that names a funder rather than a fund has one of
+                # that administrator's funds chosen by their platform, and
+                # where that is not the one this pharmacy asked under, the
+                # money goes somewhere other than where the screen implies.
+                "fund_code": said["fund_code"],
+                "currency": said["currency"],
+                #: Their fund against ours, said plainly, because nothing was
+                #: comparing them. Empty where they named no fund.
+                "answered_on_another_fund": bool(
+                    said["fund_code"]
+                    and said["fund_code"].upper() != fund.upper()),
+                "asked_under": fund,
                 "member": said["member"],
                 "beneficiaries_on_policy": said["beneficiaries_on_policy"],
                 "biometric": said["biometric"],

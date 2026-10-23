@@ -2244,6 +2244,24 @@ class MemberStanding(BaseModel):
     #: Whether a fingerprint can be asked for at all, which decides which of
     #: the funder's claim modes is available before anything is dispensed.
     biometric: dict = {}
+    #: THE FUND THE FUNDER ANSWERED ON, in their own words about this member.
+    #:
+    #: Their section 2.4 publishes funderCode, funderName and productName, and
+    #: their platform returns a fundCode as well. It is the only statement of
+    #: which of an administrator's funds a member is actually on that does not
+    #: come from reading a scheme's name and hoping - and it decides which
+    #: account a claim settles into.
+    #:
+    #: A pydantic model drops what it does not declare, so these were being
+    #: discarded twice over: once in `gateway.eligibility` and again here.
+    fund_code: str = ""
+    currency: str = ""
+    #: Set where they answered on a fund other than the one asked under. An
+    #: administrator with four funds has one picked by their platform, and a
+    #: claim then filed under the fund this pharmacy asked with would be a
+    #: claim against the wrong pocket.
+    answered_on_another_fund: bool = False
+    asked_under: str = ""
 
 
 class EligibilityResponse(BaseModel):
