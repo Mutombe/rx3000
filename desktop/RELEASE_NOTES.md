@@ -1,3 +1,31 @@
+**A scheme that cannot claim is found before a patient is standing there**
+
+"Nobody was ever asked" is a configuration fault, not an event. Every reason
+a claim stops in this pharmacy rather than going to a funder is a field in
+this pharmacy's own setup, and every one of them was true before anybody
+walked in: the scheme carries no NH263 fund code, the fund it points at is
+held in the other currency, the switch has no adapter, or a funder was left
+pointed at the claims simulator. All four were found the same way - a
+pharmacist told at a counter, with the medicine already bagged, that the
+claim had stayed here.
+
+The claims routing screen now shows the whole verdict on every scheme,
+decided by the same function the counter itself asks, and puts what would be
+refused today at the top. It had written one of those four tests out again by
+hand, so a funder pointed at the simulator read there as a scheme that
+claims and refused every claim at the counter.
+
+Finish says it while the script is being built, not afterwards. The estimate
+worked out what the scheme covers and never asked whether the claim could
+reach anybody, so it answered with a confident split for schemes that would
+reach nobody. It now says the claim will not be sent, and why, with the
+medicine still on the counter.
+
+And the number goes looking for a person: the sidebar carries a count on
+Claims routing, because a fault visible only on a screen nobody has a reason
+to open is a fault that waits for a counter to find it. Schemes nobody
+carries a card for are left out of it, so the badge means something.
+
 **What the funder was asked is on the dispensing it belongs to**
 
 The request and the answer to every call this software makes have always
