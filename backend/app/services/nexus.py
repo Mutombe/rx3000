@@ -853,6 +853,26 @@ MESSAGES = {
 #: purpose: each line is a condition somebody has actually seen, and anything
 #: unrecognised stays a validation failure carrying their own sentence.
 REFUSALS = (
+    # THEIR TEST ENVIRONMENT REFUSING A LIVE CLAIM, which reads at the counter
+    # as a dispensing failure and is nothing of the sort.
+    #
+    # `NEXUS_API_BASE` defaults to nexus.peek.health263.co.zw and `peek` is
+    # their preview estate. Turning NEXUS_LIVE_CLAIMS on sends testIndicator=N
+    # to it, and it answers "Production transactions are not allowed in
+    # test/development environments" - their words, passed straight to a
+    # pharmacist holding a bag, naming a setting they have never heard of and
+    # cannot reach. Observed on 23 October 2026, the same evening the flag was
+    # switched on.
+    #
+    # The sentence below says what is true without blaming anything at the
+    # counter: the connection is to a rehearsal estate, somebody with the
+    # server settings can change it, and the medicine is not affected.
+    ("production transactions are not allowed", "SWITCH_NOT_CONFIGURED",
+     "This pharmacy is connected to NH263's rehearsal service, which will not "
+     "accept live claims. The dispensing is unaffected and the claim was "
+     "worked out here. Live claiming needs NH263's production address and "
+     "credentials, which they issue; whoever holds the server settings can "
+     "put them in."),
     ("not launched", "SWITCH_NOT_CONFIGURED",
      "NH263 have not enabled this pharmacy for that fund yet, so nothing can "
      "be sent for it. They call it a soft launch, and only they can switch it "
