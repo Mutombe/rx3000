@@ -21,7 +21,8 @@ from ..database import get_db
 from ..services import paging
 from ..models import Funder, GatewayTransaction, Tariff, User
 from .. import integrations, nexus_funders, parity
-from ..services import claim_documents, claim_switch, fund_discovery, gateway
+from ..services import (claim_documents, claim_switch, fund_discovery, gateway,
+                       member_standing)
 
 router = APIRouter(prefix="", tags=["gateway"])
 
@@ -418,6 +419,27 @@ def load_the_register(db: Session = Depends(get_db)):
     """
     out = nexus_funders.load(db)
     return out | {"routing": "/api/gateway/routing"}
+
+
+@router.get("/api/gateway/member-standing/{patient_id}",
+            dependencies=[Depends(get_current_user)])
+def member_standing_for(patient_id: int, db: Session = Depends(get_db)):
+    """Who the funder says this member is, for the mark beside their name.
+
+    Asked when a patient is chosen and again when a card is added to one who
+    had none - which is NH263's own order of things, section 8.2, and is the
+    order this software was not following. See `services/member_standing`.
+
+    Never fails the request. Every outcome is a state and a sentence, because
+    the caller is an icon on a counter and a 500 there is a spinner that never
+    stops while somebody waits to be served.
+    """
+    from ..models import Patient
+
+    patient = db.get(Patient, patient_id)
+    if patient is None:
+        raise HTTPException(404, "No such patient.")
+    return member_standing.look_up(db, patient, claim_switch.provider_at(db))
 
 
 @router.post("/api/gateway/routing/scheme/{scheme_id}/ask-the-funder",

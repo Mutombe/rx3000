@@ -1,0 +1,169 @@
+/** What the funder says about the member, and the mark that shows it.
+ *
+ *  NH263 ASK TO BE ASKED FIRST. Their section 8.2 runs token, member lookup,
+ *  biometric, claim. This console went straight to the claim: choosing a
+ *  patient fired nothing at the switch, so a membership that had been
+ *  terminated looked exactly like one in force until the claim came back —
+ *  after the medicine had gone out.
+ *
+ *  The answer arrives while the dispenser is still reading the script, so by
+ *  the time anybody reaches Pay & dispense the mark has settled. It never
+ *  blocks: a funder that cannot be reached is not a reason to refuse somebody
+ *  their medicine.
+ *
+ *  WHY A FAILURE IS A RETRY AND NOT JUST A COLOUR. Their platform is not
+ *  consistent. The same lookup, same membership, five times in a few minutes
+ *  on 23 October 2026, answered twice and said "no beneficiary" three times.
+ *  A mark that only reported that would send a dispenser to check a card that
+ *  is perfectly correct, so the mark IS the retry: press it and ask again.
+ *
+ *  AND WHY THERE ARE FOUR COLOURS AND NOT THREE. "The funder says this
+ *  membership is terminated" and "the funder could not be reached" are
+ *  different facts about different people, and only the first is about the
+ *  patient. Painting the second red puts an accusation beside somebody's name
+ *  that their funder never made, so it is amber — the same retry, the same
+ *  sentence on the hover, a different claim about whose problem it is.
+ */
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowClockwise, CircleNotch, ShieldCheck } from "@phosphor-icons/react";
+import { api } from "../api";
+import { useToast } from "./Toast";
+
+export type Standing = {
+  /** "ok" in force · "bad" their verdict on this member · "warn" nothing known
+   *  · "none" no card on file. "looking" is this screen's own, while asking. */
+  state: "ok" | "bad" | "warn" | "none" | "looking";
+  standing: string;
+  said: string;
+  funder_name: string;
+  product_name: string;
+  fund_code: string;
+  currency: string;
+  benefits_said: string;
+  biometric: Record<string, unknown>;
+  beneficiaries_on_policy: number;
+  checked_at: string;
+  transaction_id: string;
+};
+
+const COULD_NOT_ASK: Standing = {
+  state: "warn", standing: "", funder_name: "", product_name: "",
+  fund_code: "", currency: "", benefits_said: "", biometric: {},
+  beneficiaries_on_policy: 0, checked_at: "", transaction_id: "",
+  said: "This pharmacy could not put the question just now, so nothing is "
+      + "known either way. Press to ask again. Dispensing is not affected.",
+};
+
+export type Asked = { standing: Standing | null; again: () => void };
+
+/** Ask the moment a patient is chosen, and again when a card is added.
+ *
+ *  Keyed on the patient AND the scheme, which is the second of NH263's two
+ *  moments: a private patient given a card at the counter is a membership
+ *  arriving without the patient changing, and keying on the id alone would
+ *  never ask about it.
+ */
+export function useMemberStanding(
+  patientId: number | null | undefined,
+  medicalAidId: number | null | undefined,
+  memberNumber?: string,
+): Asked {
+  const [standing, setStanding] = useState<Standing | null>(null);
+  const asked = useRef("");
+  const toast = useToast();
+
+  const ask = useCallback((announce: boolean) => {
+    if (!patientId || !medicalAidId) return;
+    setStanding((held) => ({
+      ...(held || ({} as Standing)),
+      state: "looking",
+      said: "Asking the funder about this membership…",
+    }) as Standing);
+    api.get<Standing>(`/api/gateway/member-standing/${patientId}`)
+      .then((d) => {
+        setStanding(d);
+        // ONLY WHEN SOMEBODY PRESSED. A toast on every patient chosen is a
+        // toast at every counter all day, and the mark already says it. A
+        // retry is different: somebody asked a question and is waiting.
+        if (!announce) return;
+        if (d.state === "ok") toast.ok(d.said);
+        else toast.error(d.said);
+      })
+      .catch(() => {
+        // The endpoint answers every case with a state of its own, so a throw
+        // here is the browser or the session rather than the funder. Saying
+        // "the funder refused" would be putting words in their mouth.
+        setStanding(COULD_NOT_ASK);
+        if (announce) toast.error(COULD_NOT_ASK.said);
+      });
+  }, [patientId, medicalAidId, toast]);
+
+  useEffect(() => {
+    if (!patientId || !medicalAidId) { setStanding(null); asked.current = ""; return; }
+    const key = `${patientId}|${medicalAidId}|${memberNumber || ""}`;
+    if (asked.current === key) return;
+    asked.current = key;
+    ask(false);
+  }, [patientId, medicalAidId, memberNumber, ask]);
+
+  return { standing, again: () => ask(true) };
+}
+
+const TONE: Record<string, string> = {
+  ok: "is-ok", bad: "is-bad", warn: "is-warn",
+  looking: "is-looking", none: "is-none",
+};
+
+/** Whether this state is one a press can do anything about. */
+function retryable(state: string) {
+  return state === "bad" || state === "warn";
+}
+
+function Glyph({ state, size }: { state: string; size: number }) {
+  if (state === "looking")
+    return <CircleNotch size={size} weight="bold" className="spin" />;
+  if (state === "ok")
+    return <ShieldCheck size={size} weight="fill" />;
+  return <ArrowClockwise size={size} weight="bold" />;
+}
+
+/** The mark itself, sized to sit beside the shield it accompanies. */
+export function StandingMark({ asked, size = 15 }: {
+  asked: Asked;
+  size?: number;
+}) {
+  const { standing, again } = asked;
+  if (!standing || standing.state === "none") return null;
+  const can = retryable(standing.state);
+  const said = can ? `${standing.said} Press to ask again.` : standing.said;
+  return (
+    <button type="button"
+            className={`ms-mark ${TONE[standing.state] || ""}`}
+            data-tip={said} aria-label={said}
+            disabled={!can}
+            onClick={(e) => { e.stopPropagation(); if (can) again(); }}>
+      <Glyph state={standing.state} size={size} />
+    </button>
+  );
+}
+
+/** The same verdict as a round mark, for a control with less room.
+ *
+ *  Still the retry, because the pharmacist who reaches Pay & dispense is the
+ *  one who most wants to ask again before committing to a claim — and this is
+ *  the last place before the medicine goes where asking still changes
+ *  anything.
+ */
+export function StandingDot({ asked }: { asked: Asked }) {
+  const { standing, again } = asked;
+  if (!standing || standing.state === "none") return null;
+  const can = retryable(standing.state);
+  const said = can ? `${standing.said} Press to ask again.` : standing.said;
+  return (
+    <span className={`ms-dot ${TONE[standing.state] || ""}`}
+          data-tip={said} aria-label={said} role="img"
+          onClick={(e) => { if (can) { e.stopPropagation(); again(); } }}>
+      <Glyph state={standing.state} size={9} />
+    </span>
+  );
+}

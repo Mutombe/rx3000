@@ -60,6 +60,8 @@ import LotPicker, { LotChoice, ROTATION } from "../components/LotPicker";
 import SchemeCodeField, { NoCodeMark, WhyMark, unclaimable, useSchemeCodes }
   from "../components/SchemeCode";
 import SetThePrice, { PriceAsked } from "../components/SetThePrice";
+import { StandingDot, StandingMark, useMemberStanding }
+  from "../components/MemberStanding";
 import Variants from "../components/Variants";
 import CounsellingPoints from "../components/CounsellingPoints";
 import RepeatValue from "../components/RepeatValue";
@@ -4163,6 +4165,17 @@ export default function Dispense() {
    *  figure out loud to the person in front of them. The estimate now says
    *  which of the two it is and this is where the screen acts on it. */
   const estimated = schemeCarries && split?.basis === "terms";
+  /** WHO THE FUNDER SAYS THIS MEMBER IS, asked the moment a patient is
+   *  chosen and again the moment a card is added to one who had none.
+   *
+   *  NH263's section 8.2 puts the member lookup before the biometric and the
+   *  claim, and this console asked nothing at all: `/api/claim-estimate` is a
+   *  reading of this pharmacy's own tables. So a membership that had been
+   *  terminated looked like one in force until the claim came back, which is
+   *  after the medicine has gone. */
+  const asked = useMemberStanding(
+    patient?.id, patient?.medical_aid_id, patient?.medical_aid_number);
+
   const splitKey = JSON.stringify(pricedItems) + `|${patient?.id ?? ""}|${JSON.stringify(aidCard)}`;
   useEffect(() => {
     if (!items.length) { setSplit(null); return; }
@@ -4900,6 +4913,12 @@ export default function Dispense() {
                       )}
                     </span>
                   </button>
+                  {/* WHAT THE FUNDER SAID, beside the shield that says a
+                      card is on file. The two are different facts: the shield
+                      is this pharmacy's record, and this is the funder's
+                      answer about it. Same size, so the pair reads as one
+                      thing, and the whole sentence is on the hover. */}
+                  <StandingMark asked={asked} size={15} />
                   <ShieldCheck className="lane-icon tone-money" size={15}
                                weight={patient.medical_aid ? "fill" : "regular"}
                                aria-hidden="true" />
@@ -6536,6 +6555,16 @@ ${d.action}`}
                                           setAgreedPay(key);
                                         }}>
                                   {label}
+                                  {/* ON THE ONE CHOICE IT BEARS ON. Choosing
+                                      Medical aid is choosing to claim, and
+                                      whether the funder has already said this
+                                      membership is in force is the single
+                                      fact that decides whether that choice
+                                      will hold. The colour is the message;
+                                      the sentence is on the hover. */}
+                                  {key === "medical_aid" && (
+                                    <StandingDot asked={asked} />
+                                  )}
                                 </button>
                               ))}
                             </div>

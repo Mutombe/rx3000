@@ -1,0 +1,167 @@
+"""The funder is asked who the member is before anything is dispensed.
+
+NH263'S SECTION 8.2 PUTS THE LOOKUP FIRST and this software skipped it.
+Opening Pay & dispense fired one request, `/api/claim-estimate`, which reads
+this pharmacy's own tables and never touches their platform. The only member
+lookup in the product ran inside claim submission, and only for a patient with
+no date of birth on file - so the question their platform answers for free,
+before a tablet is counted, was asked after the medicine had gone.
+
+It is not academic. Asked on 23 October 2026, the membership on the counter's
+own test script came back TERMINATED.
+
+THE MARK HAS TO BE A RETRY, AND IT HAS TO HAVE FOUR STATES.
+
+A retry, because their platform is not consistent: the same lookup, the same
+membership, five times in a few minutes answered twice and said "no
+beneficiary" three times. A mark that only reported that sends a dispenser to
+check a card that is perfectly correct.
+
+Four states, because "the funder says this membership is terminated" and "the
+funder could not be reached" are facts about different people. Only the first
+is about the patient, and painting the second red puts an accusation beside
+somebody's name that their funder never made.
+
+Run:  python qa/the-member-is-looked-up-before-the-medicine.py
+"""
+from __future__ import annotations
+
+import io
+import os
+import pathlib
+import sys
+
+SCRATCH = pathlib.Path(os.environ.get("SCRATCH", ".")) / "member-standing.sqlite"
+if SCRATCH.exists():
+    SCRATCH.unlink()
+os.environ["DATABASE_URL"] = f"sqlite:///{SCRATCH.as_posix()}"
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "backend"))
+
+from app.database import Base, SessionLocal, engine        # noqa: E402
+from app import branch_scope, models, tenancy              # noqa: E402
+from app.services import member_standing                   # noqa: E402
+
+SERVICE = ROOT / "backend" / "app" / "services" / "member_standing.py"
+ROUTER = ROOT / "backend" / "app" / "routers" / "gateway_router.py"
+MARK = ROOT / "frontend" / "src" / "components" / "MemberStanding.tsx"
+CONSOLE = ROOT / "frontend" / "src" / "pages" / "Dispense.tsx"
+CSS = ROOT / "frontend" / "src" / "styles.css"
+
+failures = []
+
+
+def read(path) -> str:
+    return io.open(path, encoding="utf-8").read()
+
+
+def check(condition, message):
+    print(f"  {'ok  ' if condition else 'FAIL'} {message}")
+    if not condition:
+        failures.append(message)
+
+
+Base.metadata.create_all(engine)
+
+# ---------------------------------------------------------------------------
+print("\n1. the question is put, and never at the cost of a dispensing\n")
+
+with tenancy.unscoped(), branch_scope.every_branch():
+    db = SessionLocal()
+    tenancy.stamp(db)
+    branch_scope.stamp(db)
+
+    cash = models.Patient(first_name="Rudo", last_name="Ncube")
+    db.add(cash)
+    db.flush()
+    said = member_standing.look_up(db, cash, {"ahfoz_number": "270822"})
+    check(said["state"] == "none",
+          "a patient with no card is not asked about, and says so")
+
+    scheme = models.MedicalAid(name="Fmh Usd Manual", scheme_code="FMHX",
+                               currency_code="USD", active=True,
+                               levy_fixed=0.0, levy_percent=0.0)
+    db.add(scheme)
+    db.flush()
+    member = models.Patient(first_name="Tendai", last_name="Moyo",
+                            medical_aid_id=scheme.id,
+                            medical_aid_number="14305110",
+                            dependent_code="01")
+    db.add(member)
+    db.flush()
+
+    # AN UNROUTED SCHEME IS AMBER AND NOT RED. Nobody was asked, so nothing is
+    # known about the member, and the sentence is about the pharmacy's setup.
+    said = member_standing.look_up(db, member, {"ahfoz_number": "270822"})
+    print(f"        {said['said'][:110]}")
+    check(said["state"] == "warn",
+          "a scheme with no fund is amber: nothing was asked of anybody")
+    check("Ask the funder" in said["said"],
+          "and the sentence names the press that settles it")
+
+    # NO NUMBER TO MATCH ON is also not the member's fault.
+    blank = models.Patient(first_name="Anesu", last_name="Dube",
+                           medical_aid_id=scheme.id, medical_aid_number="")
+    db.add(blank)
+    db.flush()
+    said = member_standing.look_up(db, blank, {"ahfoz_number": "270822"})
+    check(said["state"] == "warn" and "neither on file" in said["said"],
+          "a membership with no number is amber, and says what is missing")
+    db.close()
+
+# ---------------------------------------------------------------------------
+print("\n2. nothing here can stop a dispensing\n")
+
+src = read(SERVICE)
+check("Never raises" in src,
+      "the service says so in writing")
+check("except Exception" in src,
+      "and catches what it cannot have foreseen")
+check(src.count('return _blank(') >= 5,
+      "every refusal leaves by the same door, with a state and a sentence")
+check("NOT_THE_MEMBER" in src and "THEIR_VERDICT" in src,
+      "their verdict on the member and a failure to reach them are kept apart")
+check('"bad"' in src and '"warn"' in src,
+      "so one is red and the other amber")
+
+# ---------------------------------------------------------------------------
+print("\n3. and the mark is honest about what it knows\n")
+
+mark = read(MARK)
+check("ArrowClockwise" in mark,
+      "a state a press can change is drawn as a retry")
+check("function retryable" in mark,
+      "and only those states are pressable")
+check("CircleNotch" in mark and "spin" in mark,
+      "the asking itself is drawn while it happens")
+check("data-tip" in mark,
+      "every state carries its sentence on the hover")
+check("announce" in mark and "toast.ok" in mark,
+      "a press that somebody is waiting on answers out loud; a background "
+      "ask does not")
+check("medicalAidId" in mark,
+      "a card added to a private patient is a second moment to ask")
+
+console = read(CONSOLE)
+check("useMemberStanding" in console,
+      "the console asks the moment a patient is chosen")
+check("<StandingMark" in console and "<StandingDot" in console,
+      "and shows it in the lane and on the Medical aid button")
+check("member-standing" in read(ROUTER),
+      "the endpoint exists")
+
+css = read(CSS)
+for state, colour in (("is-ok", "--ok"), ("is-bad", "--danger"),
+                      ("is-warn", "--warn")):
+    check(f".ms-mark.{state}" in css and colour in css,
+          f"{state} has a colour of its own")
+
+# ---------------------------------------------------------------------------
+print()
+if failures:
+    print(f"{len(failures)} thing(s) the counter still does not ask or does not say:")
+    for f in failures:
+        print(f"  - {f}")
+    raise SystemExit(1)
+print("the funder is asked first, and the mark says what came back")

@@ -17937,6 +17937,56 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 .cr-theirs .small { color: var(--ink-soft); }
 .cr-row-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 
+/* WHAT THE FUNDER SAID ABOUT THE MEMBER.
+   Four states and not three. Green is in force; red is their verdict on this
+   member; amber is "nobody could be asked", which is a fact about the switch
+   and not about the patient — painting that red puts an accusation beside
+   somebody's name that their funder never made. Both of the last two carry a
+   retry glyph, because their platform answers the same lookup differently
+   minutes apart and a dispenser sent to check a correct card has been sent
+   for nothing. */
+.ms-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  line-height: 0;
+  cursor: pointer;
+}
+.ms-mark:disabled { cursor: default; }
+.ms-mark.is-ok { color: var(--ok); }
+.ms-mark.is-bad { color: var(--danger); }
+.ms-mark.is-warn { color: var(--warn); }
+.ms-mark.is-looking { color: var(--ink-soft); }
+.ms-mark:not(:disabled):hover { background: var(--surface-2); }
+.ms-mark:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* THE SAME VERDICT WHERE THERE IS NO ROOM FOR AN ICON: on the Medical aid
+   button, where the colour is the message and the glyph only confirms it. */
+.ms-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-inline-start: 6px;
+  border-radius: 999px;
+  color: #fff;
+  vertical-align: -3px;
+  line-height: 0;
+}
+.ms-dot.is-ok { background: var(--ok); }
+.ms-dot.is-bad { background: var(--danger); cursor: pointer; }
+.ms-dot.is-warn { background: var(--warn); cursor: pointer; }
+.ms-dot.is-looking { background: var(--ink-soft); }
+
+/* The lane keeps the pair on one baseline: the funder's answer, then this
+   pharmacy's own shield. */
+.disp-aid .ms-mark { margin-inline-end: 2px; }
+
 /* THE REASONING, ONE HOVER AWAY.
    Three lines of prose under a one-line field is furniture on every line
    except the one where somebody needs it, so the verdict stays in words and
