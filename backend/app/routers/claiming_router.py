@@ -369,16 +369,37 @@ def verify_print(biometric: schemas.BiometricCapture = Body(...),
         national_id=((held.id_number or "") if held else ""))
 
     unreachable = {"matched": False, "state": "unavailable",
-                   "match_score": None, "said": ""}
+                   "match_score": None, "said": "", "where": ""}
+
+    # NUMBERED AND TIMED BEFORE THE ROUTING, so that a refusal which never
+    # reaches a wire can still be recorded under a transaction number.
+    started = _time.monotonic()
+    txn = gateway.new_transaction_id()
 
     chosen = claim_switch.route_in(db, asking,
                                    currency or (scheme.currency_code or ""))
     if not chosen.usable:
-        return {**unreachable, "said": chosen.said}
+        # THE ONE FAILURE A DISPENSER ACTUALLY MEETS WAS THE ONE NOTHING KEPT.
+        #
+        # This returned silently. The counter said "not checked with them" and
+        # the switch log had no row at all - so the most likely outcome of a
+        # fingerprint, that the scheme carries no fund code or is held in
+        # another currency or is pointed at the simulator, left no trace in
+        # the one place anybody would go looking. A call refused before it was
+        # made is still a call that was asked for, and `said` names the exact
+        # field to fix. HTTP 0 is honest about there having been no HTTP.
+        gateway.record(db, transaction_id=txn, kind="biometric",
+                       funder_id=getattr(chosen.funder, "funder_id", "") or "",
+                       switch_id=(getattr(chosen.funder, "switch_id", "") or ""),
+                       status="NOT_SENT", error_code="NOT_ROUTED",
+                       http_status=0,
+                       request={"scheme": scheme.name,
+                                "policy_number": member,
+                                "dependent_code": suffix or "00"},
+                       response={"said": chosen.said}, started=started)
+        return {**unreachable, "said": chosen.said, "where": "routing"}
 
     funder = chosen.funder
-    started = _time.monotonic()
-    txn = gateway.new_transaction_id()
     payload = {
         "provider": claim_switch.provider_at(
             db, branch_id=branches.branch_of(db, user.id)),
@@ -406,7 +427,14 @@ def verify_print(biometric: schemas.BiometricCapture = Body(...),
         # Everything else is "nobody could be asked", whoever's fault it was.
         out = {**unreachable, "said": exc.detail,
                "state": ("not_matched" if exc.code == "BIOMETRIC_FAILED"
-                         else "unavailable")}
+                         else "unavailable"),
+               # WHOSE SIDE THE FAULT IS ON, which a dispenser cannot guess
+               # and this function already knows. `answered` means the funder
+               # replied and refused something - usually our own request, like
+               # the minutiae-format complaint above, which is ours to fix.
+               # Anything else never reached them.
+               "where": ("vault" if exc.code == "BIOMETRIC_FAILED"
+                         else "funder" if exc.answered else "network")}
         gateway.record(db, transaction_id=txn, kind="biometric",
                        funder_id=funder.funder_id,
                        switch_id=(funder.switch_id or ""),
@@ -416,7 +444,8 @@ def verify_print(biometric: schemas.BiometricCapture = Body(...),
                        started=started)
         return out
 
-    out = {**said, "state": "matched" if said.get("matched") else "not_matched"}
+    out = {**said, "state": "matched" if said.get("matched") else "not_matched",
+           "where": "vault"}
     gateway.record(db, transaction_id=txn, kind="biometric",
                    funder_id=funder.funder_id, switch_id=(funder.switch_id or ""),
                    status="MATCHED" if said.get("matched") else "NOT_MATCHED",

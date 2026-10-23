@@ -490,7 +490,16 @@ def test_a_scheme_with_no_funder_is_adjudicated_here_as_it_always_was():
         assert stub.calls == [], "a claim went out for a scheme with no switch"
         assert claim.status in ("approved", "partial"), claim.status
         assert claim.submitted_at is not None and claim.submit_attempts == 1
-        assert db.query(GatewayTransaction).count() == 0
+        # NOTHING WENT OUT, WHICH `stub.calls` PROVES - AND THE REFUSAL IS
+        # STILL WRITTEN DOWN. This used to demand an empty log, which reads as
+        # "no call was made" and means "no trace of why". The commonest reason
+        # a claim never reaches a funder was invisible on every screen at
+        # once: the counter said nobody was asked and the switch log was
+        # blank. HTTP 0 is how a row says there was no HTTP.
+        row = db.query(GatewayTransaction).one()
+        assert (row.status, row.error_code, row.http_status) \
+            == ("NOT_SENT", "NOT_ROUTED", 0), (row.status, row.error_code)
+        assert "fund" in (row.response_json or "").lower(), row.response_json
     finally:
         db.close()
 
@@ -502,7 +511,12 @@ def test_a_funder_routed_to_the_simulator_is_not_treated_as_a_switch():
         sale, patient = _dispensing(db, switch="SIMULATOR")
         claim = claims_engine.submit_claim(db, sale, patient)
         db.commit()
-        assert db.query(GatewayTransaction).count() == 0, \
+        # The simulator is not a switch a claim went through, and the
+        # row that records the refusal must not pretend otherwise:
+        # NOT_SENT with no HTTP status, never a PROCESSED call.
+        row = db.query(GatewayTransaction).one()
+        assert (row.status, row.error_code, row.http_status) \
+            == ("NOT_SENT", "NOT_ROUTED", 0), \
             "the simulator was recorded as a switch the claim went through"
         assert claim.status in ("approved", "partial"), claim.status
     finally:

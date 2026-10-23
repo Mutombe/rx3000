@@ -598,6 +598,29 @@ def send(db: Session, sale: Sale, patient: Patient, claim, *,
     """
     chosen = route(db, patient, sale)
     if not chosen.usable:
+        # A CLAIM NOBODY WAS ASKED ABOUT IS STILL A CLAIM THAT WAS TRIED.
+        #
+        # This returned None and wrote nothing, so the commonest reason a
+        # claim does not reach a funder - no fund code, the wrong currency,
+        # the simulator, no adapter - was invisible in the switch log, which
+        # held only the calls that got as far as a socket. The trail already
+        # carries `said` for the claim itself; this is for the person
+        # comparing a quiet counter against an empty log and finding nothing
+        # on either side. `commit=False` because a sale is being settled
+        # around this and its own commit covers the row.
+        gateway.record(db, transaction_id=gateway.new_transaction_id(),
+                       kind="claim",
+                       funder_id=getattr(chosen.funder, "funder_id", "") or "",
+                       switch_id=(getattr(chosen.funder, "switch_id", "") or ""),
+                       status="NOT_SENT", error_code="NOT_ROUTED",
+                       http_status=0,
+                       claimed=float(getattr(claim, "amount_claimed", 0.0) or 0.0),
+                       request={"claim_number": getattr(claim, "claim_number", ""),
+                                "scheme": getattr(
+                                    getattr(patient, "medical_aid", None),
+                                    "name", "") or ""},
+                       response={"said": chosen.said},
+                       started=time.monotonic(), commit=False)
         return None
 
     try:

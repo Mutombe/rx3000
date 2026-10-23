@@ -332,6 +332,28 @@ function claimTrouble(sale: Sale): { tone: string; lead: string; said: string } 
   return { tone, lead, said };
 }
 
+/** WHY A PRINT WAS NOT CHECKED, WHICH IS FOUR DIFFERENT FAULTS.
+ *
+ *  "Not checked with them. It goes on the claim." was one sentence covering
+ *  this pharmacy's own setup, the funder refusing our request, the switch
+ *  being unreachable and the vault declining - and the actual reason, which
+ *  the server has always sent, sat in a `title` tooltip. A tooltip on a touch
+ *  screen at a counter is nowhere, so the commonest answer in the whole
+ *  integration was also the least informative thing on the screen.
+ *
+ *  The lead says whose side it is on, because that is what decides who fixes
+ *  it, and the funder's own words follow underneath.
+ */
+function whyUnchecked(where: string, scheme: string): string {
+  if (where === "routing")
+    return `Not sent to ${scheme} - this pharmacy's own setup stopped it. `;
+  if (where === "funder")
+    return `${scheme} refused the request, not the print. `;
+  if (where === "network")
+    return `${scheme} could not be reached. `;
+  return `Not checked with ${scheme}. `;
+}
+
 function patientPortion(sale: Sale): number {
   return patientOwesOn(sale);
 }
@@ -699,6 +721,10 @@ export default function Dispense() {
   const [printCheck, setPrintCheck] = useState<{
     state: "asking" | "matched" | "not_matched" | "unavailable";
     said: string; match_score?: number | null;
+    /** Whose side the fault is on: "routing" is this pharmacy's own setup,
+     *  "funder" is them refusing our request, "network" is not reaching them
+     *  at all, "vault" is the match itself. Empty where it is not known. */
+    where?: string;
   } | null>(null);
   /** Somebody has decided to dispense without one and let the claim travel on
    *  the funder's documented bypass. Said out loud so the dialog stops
@@ -4003,7 +4029,7 @@ export default function Dispense() {
     try {
       const said = await api.post<{
         state: "matched" | "not_matched" | "unavailable";
-        said: string; match_score?: number | null;
+        said: string; match_score?: number | null; where?: string;
       }>("/api/claiming/biometric/verify", {
         medical_aid_id: scheme,
         member_number: aidMember.trim(),
@@ -4015,11 +4041,12 @@ export default function Dispense() {
         },
       });
       setPrintCheck({ state: said.state, said: said.said,
-                      match_score: said.match_score ?? null });
+                      match_score: said.match_score ?? null,
+                      where: said.where || "" });
     } catch (err) {
       // The check itself failing is the "unavailable" case by another route,
       // and it is said in the row rather than thrown at somebody mid-sale.
-      setPrintCheck({ state: "unavailable",
+      setPrintCheck({ state: "unavailable", where: "network",
                       said: errorText(err, "The funder could not be asked to "
                                            + "match this print.") });
     }
@@ -6679,8 +6706,16 @@ ${d.action}`}
                                                 + "."
                                               : printCheck.state === "not_matched"
                                                 ? printCheck.said
-                                                : `Not checked with ${schemeName}. `
-                                                  + "It goes on the claim."}
+                                                : <>
+                                                    {whyUnchecked(
+                                                      printCheck.where || "",
+                                                      schemeName)}
+                                                    <span className="fin-verify-why">
+                                                      {printCheck.said
+                                                        || "Nothing was said about why, which is itself worth reporting."}
+                                                      {" The print goes on the claim."}
+                                                    </span>
+                                                  </>}
                                         </span>
                                       </>
                                     ) : print ? (
