@@ -190,8 +190,15 @@ def build(capture: dict, *, pharmacy: str, pharmacy_address: str = "",
     for line in capture.get("lines") or []:
         name = line.get("description") or f"Line {line.get('line_number')}"
         said = (line.get("said") or "").strip()
-        cell = ([Paragraph(name, st["strong"]), Paragraph(said, st["said"])]
-                if said else Paragraph(name, st["strong"]))
+        # WHAT TOOK THE MONEY OFF THIS LINE, under the medicine it came off.
+        # A claim is argued from this page, and "short paid" without the levy,
+        # the discount or the amount above their price is the half of the
+        # sentence that cannot be argued with.
+        took = " · ".join(f"{v['name']} {money(v['amount'])}"
+                          for v in (line.get("values") or []) if v.get("amount"))
+        under = [Paragraph(t, st["said"]) for t in (said, took) if t]
+        cell = ([Paragraph(name, st["strong"])] + under if under
+                else Paragraph(name, st["strong"]))
         row = [
             Paragraph(str(line.get("code") or ""), st["small"]),
             cell,
@@ -216,13 +223,17 @@ def build(capture: dict, *, pharmacy: str, pharmacy_address: str = "",
                   Paragraph(money(totals.get("patient_pays")), st["total"])]
     rows.append(total)
 
-    widths = [18 * mm, 58 * mm, 14 * mm, 12 * mm, 22 * mm]
+    # THE MONEY COLUMNS HOLD THE MONEY. At 22mm "USD 12.00" wrapped to two
+    # lines while "USD 9.77" beside it did not, so the claim's own total was
+    # the one figure on the page broken in half - on the sheet a pharmacy
+    # argues the claim from. The text block is 178mm; this uses 174 of it.
+    widths = [18 * mm, 55 * mm, 14 * mm, 12 * mm, 25 * mm]
     if theirs:
-        widths += [22 * mm, 22 * mm]
+        widths += [25 * mm, 25 * mm]
     else:
         # The space the two columns held goes to the medicine, which is the
         # column that was being wrapped to make room for them.
-        widths[1] += 44 * mm
+        widths[1] += 50 * mm
     table = Table(rows, colWidths=widths, repeatRows=1, hAlign="LEFT")
     style = [
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
