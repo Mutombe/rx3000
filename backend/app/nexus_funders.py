@@ -189,7 +189,16 @@ def suggest(name: str, currency: str = "", limit: int = 3) -> list[dict]:
     """
     def words(text: str) -> set:
         out = set()
-        for part in (text or "").replace("(", " ").replace(")", " ").replace(",", " ").split():
+        # A COLON HID PSMAS. Their register names that fund "PSMAS: Premier
+        # Service Medical Aid Society", so the first word compared was
+        # "psmas:" against a scheme plainly called "PSMAS" - no word in
+        # common, no candidate, and one of the largest societies in the
+        # country read as absent from a register it is in. Punctuation is not
+        # part of a name, so it goes before anything is compared.
+        cleaned = text or ""
+        for mark in "():,;.-/&'\"":
+            cleaned = cleaned.replace(mark, " ")
+        for part in cleaned.split():
             part = part.strip().lower()
             # "Manual" is how this installation's imported schemes are named
             # and says nothing about which fund they are; the currency words

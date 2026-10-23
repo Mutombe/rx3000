@@ -84,6 +84,21 @@ def _administrator(scheme) -> tuple[str, str]:
     """
     likely = nexus_funders.suggest(scheme.name, scheme.currency_code or "",
                                    limit=99)
+
+    # NO FUND NAME MATCHES, AND THE ADMINISTRATOR STILL MIGHT.
+    #
+    # Every one of Maisha Health Fund's five funds is branded "Ecosure Health
+    # Fund", so a scheme called "Maisha Health Manual" shares no word with any
+    # fund in their register and scored nothing - while sharing the obvious
+    # word with the administrator that holds all five. This call needs only the
+    # administrator, so matching their name is enough to put the question, and
+    # their platform then picks which Ecosure fund the member is on. Which is
+    # the entire point of asking them.
+    if not likely:
+        theirs = _by_administrator_name(scheme.name)
+        if theirs:
+            return theirs
+
     if not likely:
         raise CannotAsk(
             f"Nothing in NH263's register ({nexus_funders.PUBLISHED}) resembles "
@@ -109,6 +124,37 @@ def _administrator(scheme) -> tuple[str, str]:
             f"by hand instead.")
     code, who = next(iter(codes.items()))
     return code, who
+
+
+def _by_administrator_name(name: str) -> tuple[str, str] | None:
+    """The administrator whose own name a scheme's name resembles.
+
+    Scored on words in common, the same test `nexus_funders.suggest` uses on
+    fund names, and refused on a tie: two administrators sharing a word with
+    one scheme is not evidence, and asking the wrong society produces a
+    confident answer about somebody else's member.
+    """
+    def words(text: str) -> set:
+        cleaned = text or ""
+        for mark in "():,;.-/&'\"":
+            cleaned = cleaned.replace(mark, " ")
+        return {part.lower() for part in cleaned.split()
+                if len(part) > 2 and part.lower() not in {
+                    "manual", "medical", "aid", "society", "health", "fund",
+                    "scheme", "the", "and", "usd", "zwl", "zwg", "administrator"}}
+
+    wanted = words(name)
+    if not wanted:
+        return None
+    best = []
+    for code, who in nexus_funders.ADMINISTRATORS.items():
+        shared = wanted & (words(who) | {code.lower()})
+        if shared:
+            best.append((len(shared), code, who))
+    best.sort(reverse=True)
+    if not best or (len(best) > 1 and best[0][0] == best[1][0]):
+        return None
+    return best[0][1], best[0][2]
 
 
 def ask_the_funder(db: Session, scheme, patient, provider: dict) -> dict:
