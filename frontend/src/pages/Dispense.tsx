@@ -57,7 +57,7 @@ import ClaimPaper from "../components/ClaimPaper";
 import { useJitAdd } from "../hooks/useJitAdd";
 import { useScanFeed } from "../components/ScannerHub";
 import LotPicker, { LotChoice, ROTATION } from "../components/LotPicker";
-import SchemeCodeField, { NoCodeMark, unclaimable, useSchemeCodes }
+import SchemeCodeField, { NoCodeMark, WhyMark, unclaimable, useSchemeCodes }
   from "../components/SchemeCode";
 import SetThePrice, { PriceAsked } from "../components/SetThePrice";
 import Variants from "../components/Variants";
@@ -344,14 +344,27 @@ function claimTrouble(sale: Sale): { tone: string; lead: string; said: string } 
  *  The lead says whose side it is on, because that is what decides who fixes
  *  it, and the funder's own words follow underneath.
  */
+/** Why no print was checked, in ONE LINE.
+ *
+ *  THIS ROW SITS IN A 300px COLUMN WITH A PATIENT WAITING. It had grown to two
+ *  lines - "Not sent to First Mutual Health - this pharmacy's own setup
+ *  stopped it." and then "The print goes on the claim." - and the first half
+ *  of that was filler: the bill's warning, on the same screen, already says
+ *  what stopped it and in how much detail anybody could want. A dispenser
+ *  reads this row to learn what became of the print, not to be told twice
+ *  that something is wrong.
+ *
+ *  So each case is one short sentence naming the funder, and the detail is
+ *  one glance to the right.
+ */
 function whyUnchecked(where: string, scheme: string): string {
   if (where === "routing")
-    return `Not sent to ${scheme} - this pharmacy's own setup stopped it. `;
+    return `Not sent to ${scheme}.`;
   if (where === "funder")
-    return `${scheme} refused the request, not the print. `;
+    return `${scheme} refused the request, not the print.`;
   if (where === "network")
-    return `${scheme} could not be reached. `;
-  return `Not checked with ${scheme}. `;
+    return `${scheme} could not be reached.`;
+  return `Not checked with ${scheme}.`;
 }
 
 function patientPortion(sale: Sale): number {
@@ -5085,9 +5098,19 @@ export default function Dispense() {
                                   ) : (
                                     /* Withheld is worth saying too: a box that
                                        stays empty for a reason is different
-                                       from one nothing was tried for. */
+                                       from one nothing was tried for.
+                                       BUT NOT IN THREE LINES ABOVE THE FIELD.
+                                       It named the medicine in full and then
+                                       explained, in a sentence as wide as the
+                                       dialog, that there was nothing to
+                                       suggest - which is the commonest case
+                                       in a shop that has just been set up, so
+                                       it was the loudest thing on most lines
+                                       and said the least. Four words, and the
+                                       whole sentence on the mark. */
                                     <span className="muted">
-                                      {suggested[it.product.id].withheld}
+                                      Nothing to suggest
+                                      <WhyMark said={suggested[it.product.id].withheld} />
                                     </span>
                                   )}
                                 </div>
@@ -6723,21 +6746,28 @@ ${d.action}`}
                                                     {whyUnchecked(
                                                       printCheck.where || "",
                                                       schemeName)}
-                                                    <span className="fin-verify-why">
-                                                      {/* THE SAME REASON, TWICE, ON ONE SCREEN.
-                                                          When the fingerprint and the claim stopped
-                                                          for the same reason - which is the usual
-                                                          case, because routing decides both - this
-                                                          row and the bill's warning printed the
-                                                          identical sixty words, with a patient
-                                                          waiting. The bill keeps the explanation;
-                                                          this row says what became of the print. */}
-                                                      {printCheck.said === split?.routing_said
-                                                        ? "The print goes on the claim."
-                                                        : (printCheck.said
-                                                            || "Nothing was said about why, which is itself worth reporting.")
-                                                          + " The print goes on the claim."}
-                                                    </span>
+                                                    {/* THE SAME REASON, TWICE, ON ONE SCREEN.
+                                                        When the fingerprint and the claim stopped
+                                                        for the same reason - which is the usual
+                                                        case, because routing decides both - this
+                                                        row and the bill's warning printed the
+                                                        identical sixty words, with a patient
+                                                        waiting. The bill keeps the explanation;
+                                                        this row says what became of the print, on
+                                                        the one line it has room for. Where the two
+                                                        reasons DIFFER the row still carries its
+                                                        own, because then it is the only place it
+                                                        appears - but it hangs off the question
+                                                        mark rather than wrapping the dialog. */}
+                                                    {" The print goes on the claim."}
+                                                    {printCheck.said
+                                                     && printCheck.said !== split?.routing_said && (
+                                                      <button type="button" className="fin-why-more"
+                                                              data-tip={printCheck.said}
+                                                              aria-label={printCheck.said}>
+                                                        <Info size={12} weight="fill" />
+                                                      </button>
+                                                    )}
                                                   </>}
                                         </span>
                                       </>

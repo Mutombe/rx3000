@@ -281,10 +281,28 @@ def _unrouted(db: Session, patient: Patient) -> str:
     name = scheme.name if scheme else "This scheme"
     likely = nexus_funders.suggest(name, scheme.currency_code if scheme else "")
     if not likely:
-        return (f"{name} has no NH263 fund code on it, so there is no fund to "
-                f"claim from and the claim was adjudicated here. Nothing in "
-                f"NH263's register resembles the name either, so the code has "
-                f"to come from them.")
+        # NO FUND NAME MATCHES, AND THE FUNDER CAN STILL BE ASKED.
+        #
+        # This branch used to end "so the code has to come from them", which
+        # read as an email to NH263 and a wait. It is no longer true. Their
+        # register's plain First Mutual fund is ZWG, so a USD scheme against
+        # it resembles nothing and landed here - while First Mutual Health
+        # themselves will say which fund the member is on, in one press, as
+        # soon as the administrator is known. And the administrator is what a
+        # scheme's name does identify. See `fund_discovery`.
+        from . import fund_discovery
+        try:
+            _, administrator = fund_discovery._administrator(scheme) if scheme \
+                else ("", "")
+        except Exception:                                      # noqa: BLE001
+            administrator = ""
+        if administrator:
+            return (f"{name} has no NH263 fund code, so this was worked out "
+                    f"here. Ask {administrator} which fund this member is on: "
+                    f"Claims routing, then Ask the funder.")
+        return (f"{name} has no NH263 fund code, so this was worked out here. "
+                f"Nothing in NH263's register resembles the name, so the code "
+                f"has to come from them.")
 
     # THE SAME FUND UNDER TWO SCHEME NAMES, WHICH IS THE COMMON CASE HERE.
     #
@@ -306,18 +324,18 @@ def _unrouted(db: Session, patient: Patient) -> str:
         other = db.get(MedicalAid, twin.medical_aid_id)
         if other is None or (scheme is not None and other.id == scheme.id):
             continue
-        return (f"{name} has no NH263 fund code on it, so there is no fund to "
-                f"claim from and the claim was adjudicated here. "
-                f"{other.name!r} is the same fund in this system and does "
-                f"claim to NH263, as {item['name']}. Record this patient's "
-                f"scheme as {other.name!r} and the claim will go.")
+        return (f"{name} has no NH263 fund code, so this was worked out here. "
+                f"{other.name} is the same fund and does claim, as "
+                f"{item['name']}. Move this patient onto it and claims go.")
 
-    offered = "; ".join(f"{item['submission_code']} for {item['name']}"
-                        for item in likely)
-    return (f"{name} has no NH263 fund code on it, so there is no fund to "
-            f"claim from and the claim was adjudicated here. On NH263's "
-            f"register the closest are {offered}. Put the right one in the "
-            f"scheme's code and claims for it will go to the switch.")
+    # WHICH OF THEM IS A QUESTION FOR THE FUNDER, NOT FOR THE COUNTER. The
+    # candidates are named because somebody checking a card can recognise one,
+    # but the sentence leads with the press that settles it rather than with a
+    # list to choose from under a patient's gaze.
+    offered = "; ".join(f"{item['name']} ({item['submission_code']})"
+                        for item in likely[:2])
+    return (f"{name} has no NH263 fund code, so this was worked out here. "
+            f"Claims routing, then Ask the funder. Likely {offered}.")
 
 
 def provider(db: Session, sale: Sale) -> dict:

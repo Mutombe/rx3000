@@ -17937,6 +17937,40 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 .cr-theirs .small { color: var(--ink-soft); }
 .cr-row-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 
+/* THE REASONING, ONE HOVER AWAY.
+   Three lines of prose under a one-line field is furniture on every line
+   except the one where somebody needs it, so the verdict stays in words and
+   the explanation moves onto this. Sized to the text beside it rather than to
+   a tap target: it sits inside a sentence, and a 44px button in a caption
+   would push the caption around. The hit area comes back from the padding. */
+.why-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-inline-start: 4px;
+  padding: 2px;
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  cursor: help;
+  vertical-align: -2px;
+  border-radius: 999px;
+}
+.why-mark:hover, .why-mark:focus-visible { color: var(--ink); }
+.why-mark:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.fin-why-more { composes: why-mark; }
+.fin-why-more {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: 4px;
+  padding: 2px;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: help;
+  vertical-align: -2px;
+}
+
 @media (max-width: 720px) {
   .cr-fund { grid-template-columns: 1fr auto; gap: var(--s2); }
   .cr-fund-code, .cr-fund-who { display: none; }

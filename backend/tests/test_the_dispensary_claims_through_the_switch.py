@@ -550,7 +550,7 @@ def test_the_reason_a_claim_stayed_here_is_said_in_words():
         # funds the scheme is, and that is one field on the scheme. The
         # sentence now names the field. Pinnacle Health is invented, so nothing
         # in their register resembles it and it says so instead of guessing.
-        assert "no NH263 fund code on it" in said, said
+        assert "no NH263 fund code" in said, said
         assert "has to come from them" in said, said
 
         sale.currency_code = "ZWG"
@@ -781,7 +781,10 @@ def test_a_scheme_with_no_code_is_told_which_codes_it_is_probably_one_of():
         said = claim_switch.route(db, patient, sale).said
         assert "CIMUZWA" in said, said
         assert "Cimas USD" in said, said
-        assert "scheme's code" in said, said
+        # The press that settles it leads now and the candidates follow:
+        # which fund a member is on is the funder's answer, not a choice to
+        # make over a counter with somebody waiting.
+        assert "Ask the funder" in said, said
     finally:
         db.close()
 
@@ -833,7 +836,7 @@ def test_the_same_fund_under_two_scheme_names_names_the_one_that_claims():
 
         said = claim_switch.route(db, patient, sale).said
         assert "Cimas Usd Biometric" in said, said
-        assert "Record this patient's scheme as" in said, said
+        assert "Move this patient onto it" in said, said
     finally:
         db.close()
 

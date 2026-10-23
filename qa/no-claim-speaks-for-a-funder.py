@@ -244,8 +244,14 @@ check("because no funder will see this claim" in DISPENSE,
       "the prints line says where the copy is really going")
 check("What this pharmacy worked out, line by line." in DISPENSE,
       "and the hover on the figure says whose working it is")
-check("printCheck.said === split?.routing_said" in DISPENSE,
+# STRONGER THAN IT WAS. The row no longer carries the reason inline at all:
+# it says what became of the print in one line, and where its reason differs
+# from the bill's - the only case where this row is the sole place it appears
+# - the words hang off a mark rather than wrapping the dialog.
+check("printCheck.said !== split?.routing_said" in DISPENSE,
       "the reason is said once on a screen, not twice")
+check("data-tip={printCheck.said}" in DISPENSE,
+      "and where the row must carry its own, it is one hover, not three lines")
 
 # ---------------------------------------------------------------------------
 print()

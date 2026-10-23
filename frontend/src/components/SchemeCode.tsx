@@ -19,7 +19,7 @@
  *     the next dispenser is answered — the way an unrecognised barcode is.
  */
 import { useCallback, useEffect, useState } from "react";
-import { Warning } from "@phosphor-icons/react";
+import { Info, Warning } from "@phosphor-icons/react";
 import { api, errorText } from "../api";
 import { useToast } from "./Toast";
 
@@ -108,6 +108,22 @@ export async function rememberCode(medicalAidId: number, productId: number, code
  *  NAPPI field. Those lines read as answered on every screen, and the funder
  *  answered them "Drug/Tariff code/ICD not found".
  */
+/** The reasoning, one hover away, so a field keeps its one line.
+ *
+ *  `data-tip` is all this needs: the application mounts one Tooltips listener
+ *  that adopts anything carrying it, so there is no popover to wire up and no
+ *  second tooltip fighting the browser's own.
+ */
+export function WhyMark({ said }: { said: string }) {
+  if (!said.trim()) return null;
+  return (
+    <button type="button" className="why-mark" data-tip={said}
+            aria-label={said} onClick={(e) => e.preventDefault()}>
+      <Info size={12} weight="fill" />
+    </button>
+  );
+}
+
 export function unclaimable(known?: SchemeCode) {
   return !known || known.origin === "none" || known.doubtful === true;
 }
@@ -338,14 +354,28 @@ export default function SchemeCodeField({
       <label htmlFor={`sc-${productId}`}>{scheme} code</label>
       {field}
       {fromTheBook}
+      {/* THE SENTENCE WAS THREE LINES UNDER A ONE-LINE FIELD.
+          "20299 is the pharmacy's catalogue number, not a NAPPI - a funder
+          cannot identify the medicine from it and will reject the line. The
+          NAPPI is on the box." All of that is true and all of it is needed
+          the first time somebody meets it; by the tenth line of a script it
+          is prose to read past, and it pushed Repeats and Duration off the
+          screen. The verdict stays visible in four words, and the reasoning
+          is on the mark beside it. */}
       <span className="hint">
         {doubtful
-          ? <><Warning size={12} weight="fill" /> {known?.said}</>
+          ? <><Warning size={12} weight="fill" /> Not a NAPPI
+              <WhyMark said={`${known?.said || ""} Type it from the box.`} /></>
           : blank
-          ? <><Warning size={12} weight="fill" /> {scheme} cannot identify this
-              medicine, so the claim line is rejected. The code is on the box.</>
+          ? <><Warning size={12} weight="fill" /> No {scheme} code
+              <WhyMark said={`${scheme} cannot identify this medicine from `
+                + `what is on this line, so the claim line is rejected. `
+                + `The code is on the box.`} /></>
           : borrowed
-            ? <>The pharmacy's own NAPPI, standing in. Type {scheme}'s own if it differs.</>
+            ? <>The pharmacy's own NAPPI, standing in
+                <WhyMark said={`This is the pharmacy's own NAPPI rather than `
+                  + `${scheme}'s. It will be sent as it is. Type ${scheme}'s `
+                  + `own code over it if theirs differs.`} /></>
             : <>Kept for every script{known?.set_by ? `, set by ${known.set_by}` : ""}
                 {known?.source ? ` · ${known.source}` : ""}</>}
       </span>
