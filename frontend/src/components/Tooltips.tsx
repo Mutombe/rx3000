@@ -63,6 +63,9 @@ export default function Tooltips() {
   const [shown, setShown] = useState<Shown | null>(null);
   const timer = useRef(0);
   const restore = useRef<{ el: HTMLElement; title: string } | null>(null);
+  //: Up because somebody pressed, rather than because a pointer passed
+  //: over. Hover neither raises nor lowers it while this is true.
+  const pinned = useRef(false);
 
   useEffect(() => {
     const putTitleBack = () => {
@@ -106,12 +109,43 @@ export default function Tooltips() {
       }, SHOW_AFTER);
     };
 
-    const onOver = (e: PointerEvent) => consider(e.target);
-    const onFocus = (e: FocusEvent) => consider(e.target);
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") hide(); };
+    const onOver = (e: PointerEvent) => { if (!pinned.current) consider(e.target); };
+    const onFocus = (e: FocusEvent) => { if (!pinned.current) consider(e.target); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { pinned.current = false; hide(); }
+    };
+
+    // PRESSED, IT STAYS UNTIL SOMETHING ELSE IS PRESSED.
+    //
+    // A hover tip is unreadable where the answer is a sentence and the pointer
+    // has to leave to scroll, and on the touch screens half these counters use
+    // there is no hover at all. So an element marked `data-tip-sticky` pins its
+    // tip on the press: it goes up at once, with no delay to wait through, and
+    // stays until a press lands somewhere else or Escape.
+    const onDown = (e: PointerEvent) => {
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      const sticky = target?.closest<HTMLElement>("[data-tip-sticky]");
+      if (sticky && tipFor(sticky)) {
+        if (pinned.current) { pinned.current = false; hide(); return; }
+        pinned.current = true;
+        window.clearTimeout(timer.current);
+        const found = tipFor(sticky)!;
+        const box = found.host.getBoundingClientRect();
+        const below = box.bottom + GAP + 44 < window.innerHeight;
+        setShown({
+          text: found.text,
+          x: Math.round(box.left + box.width / 2),
+          y: Math.round(below ? box.bottom + GAP : box.top - GAP),
+          below,
+        });
+        return;
+      }
+      pinned.current = false;
+      hide();
+    };
 
     document.addEventListener("pointerover", onOver);
-    document.addEventListener("pointerdown", hide);
+    document.addEventListener("pointerdown", onDown);
     document.addEventListener("focusin", onFocus);
     document.addEventListener("keydown", onKey);
     // Any movement of the page invalidates the position we measured.
@@ -121,7 +155,7 @@ export default function Tooltips() {
       window.clearTimeout(timer.current);
       putTitleBack();
       document.removeEventListener("pointerover", onOver);
-      document.removeEventListener("pointerdown", hide);
+      document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("focusin", onFocus);
       document.removeEventListener("keydown", onKey);
       window.removeEventListener("scroll", hide, true);

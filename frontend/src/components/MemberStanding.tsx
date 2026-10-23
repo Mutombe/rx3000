@@ -165,7 +165,7 @@ export function StandingMark({ asked, size = 15 }: {
   return (
     <button type="button"
             className={`ms-mark ${TONE[standing.state] || ""}`}
-            data-tip={said} aria-label={said}
+            data-tip={said} data-tip-sticky="" aria-label={said}
             disabled={!can}
             onClick={(e) => { e.stopPropagation(); if (can) again(); }}>
       <Glyph state={standing.state} size={size} can={can} />
@@ -187,7 +187,7 @@ export function StandingDot({ asked }: { asked: Asked }) {
   const said = can ? `${standing.said} Press to ask again.` : standing.said;
   return (
     <span className={`ms-dot ${TONE[standing.state] || ""}`}
-          data-tip={said} aria-label={said} role="img"
+          data-tip={said} data-tip-sticky="" aria-label={said} role="img"
           onClick={(e) => { if (can) { e.stopPropagation(); again(); } }}>
       <Glyph state={standing.state} size={9} can={can} />
     </span>

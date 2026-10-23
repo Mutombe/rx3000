@@ -231,6 +231,20 @@ with unscoped():
         n = int(heads.get(src.id) or 0)
         print(f"  {n:,} patient(s) move from {src.name} to {dst.name} "
               f"(which holds {(funder_on(dst.id) or type('x',(),{'switch_fund_code':'no'})).switch_fund_code})")
+        # THE FINGERPRINT REQUIREMENT TRAVELS WITH THEM, and the first run of
+        # this forgot it. `biometric_required` lives on the scheme, so moving
+        # patients off a scheme that demands a print onto one that does not
+        # silently stops asking for it - and the Pay & dispense panel simply
+        # loses its "Take the print" button, which is how it was noticed.
+        # Only two rows in the whole table carried the flag and this emptied
+        # both, so the loss was total rather than partial.
+        #
+        # It is a fact about the funder, not about the row, so it is carried
+        # the same way the swap branch above carries it.
+        if src.biometric_required and not dst.biometric_required:
+            print(f"      and the fingerprint requirement comes with them")
+            if args.apply:
+                dst.biometric_required = True
         if args.apply and n:
             (db.query(m.Patient)
                .filter(m.Patient.medical_aid_id == src.id)

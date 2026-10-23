@@ -4594,6 +4594,10 @@ img { -webkit-user-drag: none; user-select: none; }
 .wl-head {
   display: flex; align-items: center; justify-content: space-between;
   gap: var(--s2);
+  /* Flush with the tiles under it. The strip used to sit in its own pocket of
+     space while everything below ran edge to edge, which read as a control
+     that had been dropped in rather than one belonging to the panel. */
+  margin: 0 0 var(--s2);
   font-size: var(--t-sm); text-transform: uppercase; letter-spacing: .06em;
   color: var(--ink-soft); font-weight: 600;
 }
@@ -4615,21 +4619,32 @@ img { -webkit-user-drag: none; user-select: none; }
  * The inherited uppercase and letter-spacing from `.wl-head` are undone: they
  * were set for a one-word label, and a patient's surname typed in spaced-out
  * capitals is unreadable at 13px. */
+/* THE GLASS SITS IN THE FIELD, not beside it: the wrapper carries the border
+   and the ground, the input inside carries neither. A separate icon button
+   would be a second control in a strip that has one. */
+.wl-find-wrap {
+  flex: 1 1 auto; min-width: 0;
+  display: flex; align-items: center; gap: 6px;
+  height: 28px; padding: 0 var(--s2);
+  color: var(--ink-soft); background: var(--surface-sunk);
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+}
+.wl-find-wrap:hover { border-color: var(--line-strong); }
+.wl-find-wrap:focus-within {
+  background: var(--surface);
+  border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.wl-find-wrap > svg { flex: 0 0 auto; }
 .wl-find {
   flex: 1 1 auto; min-width: 0;
-  height: 28px; padding: 0 var(--s2);
+  height: 100%; padding: 0;
   font: inherit; font-size: var(--t-sm); font-weight: 400;
   text-transform: none; letter-spacing: normal;
-  color: var(--ink); background: var(--surface-sunk);
-  border: 1px solid var(--line); border-radius: var(--r-sm);
+  color: var(--ink); background: none;
+  border: 0; outline: none;
 }
 .wl-find::placeholder {
   color: var(--ink-soft); text-transform: none; letter-spacing: normal;
-}
-.wl-find:hover { border-color: var(--line-strong); }
-.wl-find:focus-visible {
-  outline: none; background: var(--surface);
-  border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft);
 }
 /* FIGURES IN ONE STRIP, NOT A ROW OF BOXES.
  *
@@ -12500,8 +12515,18 @@ button.fin-ack { cursor: pointer; }
    column, rather than one column of three things: the button belongs to both
    lines, so it sits beside the pair instead of above the date. */
 .disp-scriptid {
-  display: flex; align-items: center;
+  display: flex; align-items: flex-start;
   min-width: 0; line-height: 1.2; padding-left: 2px;
+}
+/* ON THE NUMBER'S LINE, NOT THE BLOCK'S MIDDLE.
+   The button sits beside a two-line stack - the number, then the date - and
+   centring it against the pair put it in the gap between them, reading as a
+   control belonging to neither. Given the height of the first line it centres
+   inside that instead, so the glyph and the number share a centre line while
+   the number and the date keep their common left edge. */
+.disp-scriptid > .copy-no {
+  height: calc(var(--t-md) * 1.2);
+  align-self: flex-start;
 }
 .disp-scriptid-what {
   display: flex; flex-direction: column; justify-content: center; min-width: 0;

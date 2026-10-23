@@ -72,8 +72,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, errorText } from "../api";
 import { useToast } from "./Toast";
-import { ArrowClockwise, ArrowsClockwise, Phone, ShieldCheck, XCircle }
-  from "@phosphor-icons/react";
+import { ArrowClockwise, ArrowsClockwise, MagnifyingGlass, Phone, ShieldCheck,
+         XCircle } from "@phosphor-icons/react";
 import BusyButton from "./BusyButton";
 import RepeatValue from "./RepeatValue";
 import { DRAFT_SCRIPT_PLURAL } from "../terms";
@@ -452,14 +452,21 @@ export default function DispensaryWorklist({
             tabs. What the word cost was the only strip of this panel wide
             enough to ask for a name in — so a patient ringing about a script
             forty rows down was found by scrolling, during the call. */}
-        <input
-          className="wl-find"
-          type="search"
-          value={find}
-          onChange={(e) => setFind(e.target.value)}
-          placeholder="Search this list"
-          aria-label="Search the worklist panel showing"
-        />
+        {/* A GLASS AND A PLACEHOLDER THAT SAYS WHAT GOES IN IT.
+            "Search this list" names the box rather than its contents, and a
+            bare bordered box beside three tiles read as an input nobody had
+            labelled. The top search sets the pattern this follows. */}
+        <span className="wl-find-wrap">
+          <MagnifyingGlass size={14} weight="bold" aria-hidden="true" />
+          <input
+            className="wl-find"
+            type="search"
+            value={find}
+            onChange={(e) => setFind(e.target.value)}
+            placeholder="Name, Rx number, medicine…"
+            aria-label="Search the worklist panel showing"
+          />
+        </span>
         {/* Turns while it is loading. A refresh that looks identical before and
             after the press is why people press it four times. */}
         <BusyButton
