@@ -251,8 +251,18 @@ def provider_at(db: Session, *, pharmacy_id=None, branch_id=None) -> dict:
         row = db.query(Setting).filter(Setting.key == key).first()
         number = (row.value or "").strip() if row else ""
 
+    # THE GROUP'S NUMBER IS THE BUSINESS'S, NOT THE BRANCH'S, which is the
+    # whole point of it: a group of shops bills under one number while each
+    # shop keeps its own practice number. So it is read from the company
+    # profile only, and a pharmacy that is not part of a group leaves it empty
+    # and sends nothing - their field is optional and an invented value would
+    # be a false statement about who the claim belongs to.
+    group = db.query(Setting).filter(
+        Setting.key == "company.group_practice_number").first()
+
     return {
         "ahfoz_number": number,
+        "group_practice_number": (group.value or "").strip() if group else "",
         "practice_type": "Pharmacy",
         "facility_name": ((branch.name if branch else "")
                           or (pharmacy.name if pharmacy else "")),

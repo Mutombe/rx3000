@@ -42,11 +42,20 @@ export type CaptureLine = {
   icd10: string;
   quantity: number | null;
   gross: number | null;
+  /** What the funder priced the line at, where that is not what was asked
+   *  for. A line cut to their tariff before adjudication used to look like a
+   *  line paid in full, because only our own figure was shown. */
+  their_gross: number | null;
   nett: number | null;
   patient_pays: number | null;
   status: string;
   said: string;
   funder_reference: string;
+  /** The rest of their Total Values for this line - levy, discount, generic
+   *  surcharge, the amount above their price, the fees. Twelve fields come
+   *  back per line and two of them were being kept, so a short paid line
+   *  could be shown as short paid and never as short paid BY WHAT. */
+  values: { name: string; amount: number }[];
 };
 
 export type CaptureMessage = {
@@ -74,6 +83,7 @@ export type Capture = {
   member_number: string;
   suffix: string;
   transaction_number: string;
+  group_practice_number: string;
   response_code: string;
   response_said: string;
   authorisation: string;
@@ -231,6 +241,7 @@ export default function ClaimCapture({ capture, onClear }: {
           + (capture.suffix ? ` · ${capture.suffix}` : "")} />
         <Fact label="Fund" value={capture.funder_code} />
         <Fact label="Practice" value={capture.provider_number} />
+        <Fact label="Group practice" value={capture.group_practice_number} />
         <Fact label="Authorisation" value={capture.authorisation} />
         <Fact label="Captured"
               value={capture.captured_at ? fmtDateTime(capture.captured_at) : ""} />
@@ -259,15 +270,21 @@ export default function ClaimCapture({ capture, onClear }: {
         </div>
       )}
 
+      {/* THE LAST TWO COLUMNS ARE THE FUNDER'S ANSWER, so they are drawn
+          only where there is one. They used to be ruled whatever had
+          happened, with "not said" on every row of a claim nobody had been
+          asked about - a table that reads as a fault rather than as a claim
+          settled here. What a locally answered claim knows is the claim's own
+          total, which is above, and the sentence under the table says so. */}
       {capture.lines.length > 0 && (
-        <table className="dt cap-lines">
+        <table className={`dt cap-lines${capture.from_the_funder ? "" : " is-ours"}`}>
           <thead>
             <tr>
               <th>Medicine</th>
               <th className="num">Qty</th>
               <th className="num">Claimed</th>
-              <th className="num">Scheme pays</th>
-              <th className="num">Patient pays</th>
+              {capture.from_the_funder && <th className="num">Scheme pays</th>}
+              {capture.from_the_funder && <th className="num">Patient pays</th>}
             </tr>
           </thead>
           <tbody>
@@ -285,23 +302,60 @@ export default function ClaimCapture({ capture, onClear }: {
                       <Warning size={11} weight="fill" /> {line.said}
                     </span>
                   )}
+                  {/* WHAT TOOK THE MONEY OFF THIS LINE. A levy, a discount,
+                      a surcharge for the brand, an amount above their own
+                      price: all of it comes back per line and none of it was
+                      kept. Only the figures they actually put something in,
+                      because a funder answering nought on a fee has told us
+                      nothing worth a row. */}
+                  {(line.values || []).some((v) => v.amount) && (
+                    <span className="cap-line-values">
+                      {line.values.filter((v) => v.amount).map((v) => (
+                        <span key={v.name}>
+                          {v.name} {money(v.amount, currency || undefined)}
+                        </span>
+                      ))}
+                    </span>
+                  )}
                 </td>
                 <td className="num">{line.quantity ?? ""}</td>
-                <td className="num">{line.gross === null ? "" : money(line.gross, currency || undefined)}</td>
                 <td className="num">
-                  {line.nett === null
-                    ? <span className="muted">not said</span>
-                    : money(line.nett, currency || undefined)}
+                  {line.gross === null ? "" : money(line.gross, currency || undefined)}
+                  {/* Their price for it, where they priced it differently. */}
+                  {line.their_gross != null && line.gross != null
+                    && Math.abs(line.their_gross - line.gross) >= 0.005 && (
+                    <span className="cap-line-theirs">
+                      they allowed {money(line.their_gross, currency || undefined)}
+                    </span>
+                  )}
                 </td>
-                <td className="num">
-                  {line.patient_pays === null
-                    ? <span className="muted">not said</span>
-                    : money(line.patient_pays, currency || undefined)}
-                </td>
+                {capture.from_the_funder && (
+                  <td className="num">
+                    {line.nett === null
+                      ? <span className="muted">not said</span>
+                      : money(line.nett, currency || undefined)}
+                  </td>
+                )}
+                {capture.from_the_funder && (
+                  <td className="num">
+                    {line.patient_pays === null
+                      ? <span className="muted">not said</span>
+                      : money(line.patient_pays, currency || undefined)}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
         </table>
+      )}
+
+      {capture.lines.length > 0 && !capture.from_the_funder && (
+        <p className="cap-line-note">
+          What the scheme carries and what the patient owes are the figures at
+          the top, for the claim as a whole. There is no split per medicine:
+          the levy is charged on the claim, not on each line, so a column of
+          per-medicine figures here would be made up.
+        </p>
       )}
 
       <p className="cap-clear">

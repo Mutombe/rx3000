@@ -38,6 +38,16 @@ COMPANY_FIELDS = {
     # other statutory identifiers, because that is the screen an administrator
     # already fills in; a branch with its own number overrides it on its row.
     "ahfoz_number": "AHFoZ provider number, which funders pay against",
+    # THE GROUP'S NUMBER, WHERE THE PHARMACY IS ONE SHOP OF SEVERAL.
+    #
+    # NH263's Record 02 field 3, optional, "group practice number of SP, if
+    # applicable". It is not the practice number under another name: the
+    # practice number identifies THIS dispensary and this one is the number the
+    # group bills under, so a single-shop pharmacy leaves it empty and a group
+    # fills it in once. Their normalised copy of every claim carries the field
+    # whether or not anything was sent in it, which is how it came to be
+    # noticed; nothing here was ever filling it.
+    "group_practice_number": "Group practice number, if this shop bills under a group",
     "vat_no": "VAT registration number",
     "tax_no": "Income tax number",
     "phone": "Telephone",

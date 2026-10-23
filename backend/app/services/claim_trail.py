@@ -55,6 +55,14 @@ EVENTS = {
     "rejected": "The funder refused it",
     "reversed": "The claim was reversed",
     "reconciled": "The payment was matched to this claim",
+    # NOT EVERY CLAIM GOES ANYWHERE. A scheme with no NH263 fund code on it,
+    # a sale in a currency the fund is not held in, a funder routed to the
+    # simulator: the claim is answered in this software and no funder has seen
+    # it. `claim_switch.route` has always known which of those it was and said
+    # so in a sentence naming the field to fix, and that sentence was computed
+    # and dropped - so the screen could only say "settled here" and the
+    # pharmacist could only guess at why.
+    "settled_here": "The claim was answered in this pharmacy, not by a funder",
 }
 
 #: Who says so. The weight of an event depends on it: "the funder received
@@ -148,6 +156,20 @@ def trail(db: Session, claim_id: int) -> list[dict]:
         "currency": r.currency_code or "",
         "said": r.said or "",
     } for r in rows]
+
+
+def said(db: Session, claim_id: int, what: str) -> str:
+    """What the latest event of one kind said, or nothing at all.
+
+    The trail is already the place a claim's story is kept, so a screen that
+    needs one sentence out of it should not be given a second column on the
+    claim to read instead - two records of one fact disagree eventually, and
+    the one that is written at the time is the one worth keeping.
+    """
+    row = (db.query(ClaimEvent)
+           .filter(ClaimEvent.claim_id == claim_id, ClaimEvent.what == what)
+           .order_by(ClaimEvent.at.desc(), ClaimEvent.id.desc()).first())
+    return (row.said or "").strip() if row is not None else ""
 
 
 def first_submitted(db: Session, claim_id: int) -> datetime | None:

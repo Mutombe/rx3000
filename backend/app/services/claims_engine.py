@@ -388,6 +388,13 @@ def submit_claim(db: Session, sale: Sale, patient: Patient, *, user=None,
         return claim
 
     _adjudicate(claim, sale, patient)
+    # WHY NOBODY WAS ASKED. `route` works this out before it declines to send
+    # and writes it as a sentence naming the one field that would change it -
+    # which scheme has no fund code, which currency the fund is not held in,
+    # which funder is pointed at the simulator. It was being thrown away, so
+    # every locally answered claim showed the same sentence and none of them
+    # said what to do about it.
+    stayed = claim_switch.route(db, patient, sale).said
     claim.submitted_at = datetime.utcnow()
     claim.submit_attempts = 1
     db.flush()
@@ -400,10 +407,18 @@ def submit_claim(db: Session, sale: Sale, patient: Patient, *, user=None,
     claim_trail.record(db, claim.id, "created", at=claim.created_at,
                        currency=claim.currency_code,
                        amount=claim.amount_claimed)
+    # KEPT, because `first_submitted` and `catch_up` both read it and a claim
+    # with a date in `submitted_at` and no event to match is a claim whose
+    # trail disagrees with its own columns. What it SAYS is the truth: the
+    # claim was raised and answered here, and no funder was asked.
     claim_trail.record(db, claim.id, "submitted", at=claim.submitted_at,
                        currency=claim.currency_code,
                        amount=claim.amount_claimed,
-                       said="Sent to the funder.")
+                       said="Filed. No funder was asked - see below.")
+    claim_trail.record(db, claim.id, "settled_here", at=claim.submitted_at,
+                       currency=claim.currency_code,
+                       amount=claim.amount_approved,
+                       said=stayed)
     return claim
 
 

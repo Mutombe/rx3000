@@ -11308,6 +11308,31 @@ table.dt.sub th { font-size: var(--t-xs); }
   display: flex; align-items: center; gap: 4px; margin-top: 2px;
   font-size: var(--t-xs); color: var(--warn);
 }
+/* Three columns rather than five, on a claim no funder answered: the two the
+   funder would have filled are not drawn at all, so the medicine takes the
+   room they were holding. */
+.cap-lines.is-ours th:first-child, .cap-lines.is-ours td:first-child {
+  width: 68%;
+}
+/* What the funder took off this line, and under which of their names: levy,
+   discount, generic surcharge, the amount above their own price. Small, in a
+   row, under the medicine it is about. */
+.cap-line-values {
+  display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 3px;
+  font-size: var(--t-xs); color: var(--ink-soft);
+}
+.cap-line-values > span { white-space: nowrap; }
+/* Their price for the line, where it is not the price it was billed at. */
+.cap-line-theirs {
+  display: block; margin-top: 2px;
+  font-size: var(--t-xs); font-weight: 500; color: var(--warn);
+}
+/* Why two columns are missing, said once under the table rather than as
+   "not said" on every row of it. */
+.cap-line-note {
+  margin: 8px 0 0; max-width: 72ch;
+  font-size: var(--t-sm); line-height: 1.5; color: var(--ink-soft);
+}
 
 /* The sentence on the console's own bar while a capture is up: it takes the
    room Out for delivery and Save for later had, so the three buttons beside
@@ -17904,13 +17929,23 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
    a customer. So the counter is rung, and this is the bar that says what
    arrived while the dialog is deliberately staying out of the way.
 
-   BOTTOM CENTRE, which is the only piece of furniture there. The action chip
-   (`.doing`) is bottom left, the toasts and the download stack are bottom
-   right; a fourth thing in either corner would land on one of them. */
+   BOTTOM CENTRE. The action chip (`.doing`) is bottom left, the toasts and
+   the download stack are bottom right; a fourth thing in either corner would
+   land on one of them.
+
+   IT IS NOT THE ONLY THING DOWN THERE, which this comment used to claim. The
+   till lock's "pushed aside" strip is bottom centre as well, and it is the
+   one screen this bar is certain to appear over: a cashier who pushed the
+   lock aside is a cashier still on the counter. This bar carries z-index 470
+   and the strip 120, so the bar did not jostle it - it covered it, and what
+   it covered was the reminder that the drawer is locked. The dense
+   dispensary's key strip is the other one. Both are cleared through
+   `--tc-clear`, so the list of exceptions is in one place and a third can be
+   added without hunting for the rule that moves this bar. */
 .tc-bar {
   position: fixed; z-index: 470;
   left: 50%; transform: translateX(-50%);
-  bottom: var(--s4);
+  bottom: var(--tc-clear, var(--s4));
   width: min(52rem, calc(100vw - 2 * var(--s4)));
   display: flex; align-items: center; gap: var(--s3);
   padding: var(--s3) var(--s3) var(--s3) var(--s4);
@@ -17951,7 +17986,7 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 .tc-later:hover, .tc-close:hover { color: var(--ink); border-color: var(--line-strong); }
 .tc-taking {
   position: fixed; z-index: 470; left: 50%; transform: translateX(-50%);
-  bottom: var(--s4); padding: 6px var(--s4);
+  bottom: var(--tc-clear, var(--s4)); padding: 6px var(--s4);
   border-radius: var(--r-pill); background: var(--surface);
   border: 1px solid var(--line-strong); box-shadow: var(--e3);
   font-size: var(--t-sm); color: var(--ink-soft);
@@ -18019,8 +18054,14 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
    place this bar could do actual harm. `.doing` learnt the same lesson and
    solved it the same way. Nothing else in the product sticks anything to the
    bottom centre, so this is the only exception. */
-body:has(.disp-dense) .tc-bar,
-body:has(.disp-dense) .tc-taking { bottom: 5.5rem; }
+body:has(.disp-dense) { --tc-clear: 5.5rem; }
+/* The lock strip is a pill about 40px tall sitting at `--s5`, so this clears
+   it with a little air rather than resting on it. */
+body:has(.lock-bar) { --tc-clear: 5rem; }
+/* And where a locked till is being read from the dispensary, both. Written
+   out rather than left to whichever rule happens to come last, because
+   "whichever comes last" is how one of them silently stops working. */
+body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
 
 /* ---------- what was said to the switch ----------
    The two bodies of one call, under the row they belong to. Side by side

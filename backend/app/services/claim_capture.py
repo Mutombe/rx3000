@@ -126,6 +126,9 @@ def result(db: Session, claim: Claim) -> dict:
         "simulated": bool(kept.get("simulated")),
         "claim_number": kept.get("claim_number") or claim.claim_number or "",
         "provider_number": kept.get("provider_number") or "",
+        # The group's number, where the pharmacy bills under one. Empty on
+        # almost every capture, and the screen draws no fact that is empty.
+        "group_practice_number": kept.get("group_practice_number") or "",
         "member_number": kept.get("member_number")
                          or (patient.medical_aid_number if patient else "") or "",
         "suffix": kept.get("suffix")
@@ -144,7 +147,7 @@ def result(db: Session, claim: Claim) -> dict:
         # Why there is nothing from the funder, where there is nothing. Said
         # here rather than worked out in the browser, because the reason is a
         # fact about the claim and the browser only has the shape of it.
-        "nothing_from_the_funder": "" if theirs else _why_nothing(claim),
+        "nothing_from_the_funder": "" if theirs else _why_nothing(db, claim),
         "may_reverse": claims_engine.may_reverse(claim) and not claim.reversed_at,
         # HOW MUCH PAPER IS ALREADY ON IT. Carried on the result because the
         # console's Attach script button has to say "done" or "not done yet",
@@ -174,7 +177,7 @@ def _kept(claim: Claim) -> dict:
     return kept if isinstance(kept, dict) else {}
 
 
-def _why_nothing(claim: Claim) -> str:
+def _why_nothing(db: Session, claim: Claim) -> str:
     """Why this claim has no funder's answer, in the dispensary's words."""
     status = (claim.status or "").lower()
     if status == "deferred":
@@ -188,9 +191,19 @@ def _why_nothing(claim: Claim) -> str:
                 f"{claim.response_message.strip()}")
     if status == "reversed":
         return "This claim has been taken back off the funder."
-    return ("This claim was settled here rather than at a funder, so there "
-            "is no capture result to show. The amounts below are this "
-            "pharmacy's own working.")
+    # THE ROUTING'S OWN SENTENCE, WHICH NAMES THE FIELD TO FIX.
+    #
+    # This used to end here, with "settled here rather than at a funder" and
+    # nothing else - true of every locally answered claim and useful about
+    # none of them. `claim_switch.route` worked out WHICH reason it was at the
+    # moment it declined to send, and `claims_engine` now keeps that sentence
+    # on the claim's trail. Read from the trail rather than recomputed,
+    # because a scheme coded since would have this screen explaining a claim
+    # from last week in terms of a configuration it was never filed under.
+    said = claim_trail.said(db, claim.id, "settled_here")
+    stayed = ("This claim was answered in this pharmacy and no funder has "
+              "seen it. The amounts below are this pharmacy's own working.")
+    return f"{stayed} {said}" if said else stayed
 
 
 def _lines_from_sale(db: Session, sale: Sale | None) -> list:
@@ -210,11 +223,19 @@ def _lines_from_sale(db: Session, sale: Sale | None) -> list:
             "icd10": "",
             "quantity": item.quantity,
             "gross": round(float(claims_engine.asked_for(item)), 2),
+            # NO FUNDER SAID ANYTHING ABOUT THIS LINE, and this pharmacy's own
+            # working does not split per medicine either: `_adjudicate` takes
+            # the scheme's levy off the claim as a whole, which is how the
+            # scheme charges it. So there is no per-line figure to show, and
+            # the screen drops the two columns and says so in a sentence
+            # rather than printing "not said" twice on every row.
             "nett": None,
+            "their_gross": None,
             "patient_pays": None,
             "status": "",
             "said": "",
             "funder_reference": "",
+            "values": [],
         })
     return out
 

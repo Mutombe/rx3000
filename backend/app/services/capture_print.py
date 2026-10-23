@@ -173,7 +173,16 @@ def build(capture: dict, *, pharmacy: str, pharmacy_address: str = "",
     flow.append(Spacer(1, 6 * mm))
 
     # ---- the lines, with the funder's word under each --------------------
-    head = ["Code", "Medicine", "Diag.", "Qty", "Claimed", "Scheme", "Patient"]
+    #
+    # THE LAST TWO COLUMNS BELONG TO A FUNDER. Where none answered, this page
+    # used to rule them and print "not said" on every row - a table two thirds
+    # empty, which reads as a claim that went wrong rather than as a claim
+    # nobody was asked about. They are dropped instead, and the sentence under
+    # the table says who answered and why it was not a funder.
+    theirs = bool(capture.get("from_the_funder"))
+    head = ["Code", "Medicine", "Diag.", "Qty", "Claimed"]
+    if theirs:
+        head += ["Scheme", "Patient"]
     rows = [[Paragraph(h.upper(), st["head"]) for h in head[:3]]
             + [Paragraph(h.upper(), ParagraphStyle(
                 "hr", parent=st["head"], alignment=2)) for h in head[3:]]]
@@ -183,28 +192,38 @@ def build(capture: dict, *, pharmacy: str, pharmacy_address: str = "",
         said = (line.get("said") or "").strip()
         cell = ([Paragraph(name, st["strong"]), Paragraph(said, st["said"])]
                 if said else Paragraph(name, st["strong"]))
-        rows.append([
+        row = [
             Paragraph(str(line.get("code") or ""), st["small"]),
             cell,
             Paragraph(str(line.get("icd10") or ""), st["small"]),
             Paragraph(_qty(line.get("quantity")), st["figure"]),
             Paragraph(money(line.get("gross")), st["figure"]),
-            Paragraph(money(line.get("nett")), st["figure"]),
-            Paragraph(money(line.get("patient_pays")), st["figure"]),
-        ])
+        ]
+        if theirs:
+            row += [Paragraph(money(line.get("nett")), st["figure"]),
+                    Paragraph(money(line.get("patient_pays")), st["figure"])]
+        rows.append(row)
         if (line.get("status") or "") == "REJECTED":
             marks.append(len(rows) - 1)
 
-    rows.append([
-        "", Paragraph("Total", st["strong"]), "", "",
-        Paragraph(money(totals.get("gross")), st["total"]),
-        Paragraph(money(totals.get("nett")), st["total"]),
-        Paragraph(money(totals.get("patient_pays")), st["total"]),
-    ])
+    # The claim's own totals, which exist whoever worked them out: the levy
+    # this pharmacy applied is a figure about the claim and not about any one
+    # medicine, so it is printed here and not spread across the lines.
+    total = ["", Paragraph("Total", st["strong"]), "", "",
+             Paragraph(money(totals.get("gross")), st["total"])]
+    if theirs:
+        total += [Paragraph(money(totals.get("nett")), st["total"]),
+                  Paragraph(money(totals.get("patient_pays")), st["total"])]
+    rows.append(total)
 
-    table = Table(rows, colWidths=[18 * mm, 58 * mm, 14 * mm, 12 * mm,
-                                   22 * mm, 22 * mm, 22 * mm],
-                  repeatRows=1, hAlign="LEFT")
+    widths = [18 * mm, 58 * mm, 14 * mm, 12 * mm, 22 * mm]
+    if theirs:
+        widths += [22 * mm, 22 * mm]
+    else:
+        # The space the two columns held goes to the medicine, which is the
+        # column that was being wrapped to make room for them.
+        widths[1] += 44 * mm
+    table = Table(rows, colWidths=widths, repeatRows=1, hAlign="LEFT")
     style = [
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("TOPPADDING", (0, 0), (-1, -1), 4),
@@ -238,11 +257,16 @@ def build(capture: dict, *, pharmacy: str, pharmacy_address: str = "",
                 else st["body"]))
         flow.append(KeepTogether(block))
 
-    if not capture.get("from_the_funder"):
+    if not theirs:
         flow.append(Spacer(1, 4 * mm))
         flow.append(Paragraph(
             capture.get("nothing_from_the_funder")
             or "No funder has answered this claim.", st["warn"]))
+        flow.append(Paragraph(
+            f"What the scheme carries and what the patient owes are the "
+            f"totals above, for the claim as a whole. They are not split per "
+            f"medicine, because the levy is not charged per medicine.",
+            st["body"]))
 
     if prescriber or prescriber_number:
         flow.append(Spacer(1, 6 * mm))

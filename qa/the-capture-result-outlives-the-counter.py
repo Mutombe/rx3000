@@ -36,6 +36,7 @@ sys.path.insert(0, os.path.join(ROOT, "backend"))
 CAPTURE = os.path.join(ROOT, "backend", "app", "services", "claim_capture.py")
 SWITCH = os.path.join(ROOT, "backend", "app", "services", "claim_switch.py")
 SCREEN = os.path.join(ROOT, "frontend", "src", "components", "ClaimCapture.tsx")
+ENGINE = os.path.join(ROOT, "backend", "app", "services", "claims_engine.py")
 
 
 def read(path: str) -> str:
@@ -72,7 +73,9 @@ REPLY = {"data": {"response": {
             "message": [{"type": "W", "code": "6",
                          "description": "AMOUNT CLAIMED EXCEEDS TARIFF AMOUNT"}],
             "totalValues": {"grossAmount": 63000, "nettAmount": 14529,
-                            "levyAmount": 0, "patientPayAmount": 48471,
+                            "levyAmount": 1500, "discountAmount": 630,
+                            "dispensingFeeAmount": 250,
+                            "patientPayAmount": 48471,
                             "currency": "USD"},
         }],
         "totalValues": {"grossAmount": 63000, "nettAmount": 14529,
@@ -83,7 +86,14 @@ REPLY = {"data": {"response": {
 }}}
 
 SENT = {
-    "provider_details": {"practice_number": "270822"},
+    # THE KEY THE REAL PAYLOAD USES, which is not the one this said. It read
+    # `practice_number`, a key `claim_switch.provider_at` has never produced,
+    # and the capture read the same invented key - so the two agreed with each
+    # other and neither agreed with a claim. On a real capture the Practice
+    # line was empty. The check below keeps this fixture tied to the shape the
+    # dispensary actually builds.
+    "provider_details": {"ahfoz_number": "270822",
+                         "group_practice_number": "", "practice_type": "Pharmacy"},
     "patient_details": {"policy_number": "13639574", "dependent_code": "01"},
     "claim_number": "30204 MUSANHU P",
     "biometric": {"template": "AAAA"},
@@ -97,7 +107,21 @@ SENT = {
 
 def faults() -> list[str]:
     said: list[str] = []
-    from app.services import nexus_claim
+    from app.services import claim_switch, nexus_claim
+
+    # THE FIXTURE MUST SPEAK THE SHAPE THE DISPENSARY REALLY BUILDS. This is
+    # the failure that hid the missing practice number: a fixture inventing a
+    # key, and the code under test reading the same invented key, so the pair
+    # agreed with each other and with no claim ever sent. Read off the one
+    # function that builds the block rather than written out again here.
+    import inspect
+
+    builds = inspect.getsource(claim_switch.provider_at)
+    for key in SENT["provider_details"]:
+        if f'"{key}"' not in builds:
+            said.append(f"this check sends the provider as {key!r} and "
+                        f"claim_switch.provider_at does not build that key, "
+                        f"so it is guarding a shape no claim has.")
 
     answer = nexus_claim.read(REPLY, SENT)
     got = answer.get("capture") or {}
@@ -167,6 +191,65 @@ def faults() -> list[str]:
         if abs(float(line.get("nett") or 0) - 145.29) > 0.005:
             said.append("The line's allowed amount is %r rather than 145.29."
                         % line.get("nett"))
+        # ---- EVERY FIGURE THEY PUT ON THE LINE, not two of twelve --------
+        #
+        # Their Total Values record is the same twelve fields on a header, a
+        # service and a consumable, and a short paid line says WHY in them: a
+        # levy, a discount, a fee, an amount above their own price. Two were
+        # being kept, so the screen could show that a line was cut and never
+        # what cut it - and the pharmacist's next move was the funder's own
+        # portal, which is the thing this capture exists to replace.
+        values = {v.get("name"): v.get("amount") for v in (line.get("values") or [])}
+        for name, want in (("Levy", 15.00), ("Discount", 6.30),
+                           ("Dispensing fee", 2.50)):
+            if abs(float(values.get(name) or 0) - want) > 0.005:
+                said.append(
+                    "The %s on the line is %r and the funder answered %.2f. "
+                    "It is what took the money off this line, and without it "
+                    "the screen can only say the line was short paid."
+                    % (name.lower(), values.get(name), want))
+        if abs(float(line.get("their_gross") or 0) - 630.00) > 0.005:
+            said.append("The funder's own gross for the line is %r rather "
+                        "than 630.00, so a line cut to their tariff before "
+                        "adjudication reads as one paid in full."
+                        % line.get("their_gross"))
+
+    # ---- 3b. AND A CLAIM NOBODY ANSWERED DRAWS NO FUNDER'S COLUMN ------
+    #
+    # A claim settled in this pharmacy has no per-medicine split and cannot
+    # have one: the levy is charged on the claim, not on each line. The screen
+    # used to rule the two columns anyway and print "not said" on every row of
+    # them, which reads as a fault rather than as a claim nobody was asked
+    # about - and the sentence above it could only say "settled here", naming
+    # no reason and no field to fix. Both halves are checked here: the columns
+    # are conditional on `from_the_funder`, and the reason comes off the trail
+    # where `claims_engine` writes `route`'s own sentence.
+    screen = read(SCREEN)
+    for want, why in (
+        ('{capture.from_the_funder && <th className="num">Scheme pays</th>}',
+         "the Scheme pays column is drawn whether or not a funder answered"),
+        ('{capture.from_the_funder && <th className="num">Patient pays</th>}',
+         "the Patient pays column is drawn whether or not a funder answered"),
+        ("cap-line-note",
+         "nothing says why the two columns are missing, so their absence is "
+         "as silent as 'not said' was"),
+        ("cap-line-values",
+         "the funder's per-line levy, discount and fees are kept and never "
+         "shown"),
+    ):
+        if want not in screen:
+            said.append(f"On the capture screen, {why}.")
+
+    engine = read(ENGINE)
+    if 'claim_trail.record(db, claim.id, "settled_here"' not in engine:
+        said.append("A claim answered in this pharmacy records no reason for "
+                    "not having gone to a funder, so the screen is back to "
+                    "'settled here' and the pharmacist is back to guessing "
+                    "which field is empty.")
+    if 'said="Sent to the funder."' in engine:
+        said.append("A locally answered claim still writes 'Sent to the "
+                    "funder' on its own trail, which is the one thing that "
+                    "did not happen to it.")
 
     # ---- 4. it is written onto the claim before it is summarised -------
     switch = read(SWITCH)

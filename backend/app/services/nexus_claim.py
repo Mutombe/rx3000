@@ -207,6 +207,14 @@ def build(payload: dict, funder, *, transaction_number: str,
         "provider": {
             "role": "SP",
             "practiceNumber": practice,
+            # Their field 3, optional, and null where the pharmacy is not part
+            # of a group. Sent as null rather than "" on purpose: their own
+            # sample writes null for a provider with no group, and an empty
+            # string in a field typed AN 13 has been read as a value by at
+            # least one of their validators before - see the idType note in
+            # `claim_switch.FROM_THE_FUNDER`.
+            "groupPracticeNumber": (str(provider.get("group_practice_number")
+                                        or "").strip() or None),
             "practiceName": provider.get("facility_name") or "",
             "contact": None,
             "country": None,
@@ -635,17 +643,36 @@ def capture(body: dict, payload: dict, head: dict, lines: list,
             "icd10": row.get("icd10_code") or "",
             "quantity": row.get("quantity"),
             "gross": row.get("total_price"),
+            # WHAT THEY PRICED IT AT, where that is not what was asked for.
+            # Their gross is the amount they adjudicated against; ours is the
+            # amount billed. Equal on almost every line and the whole story on
+            # the one that was cut.
+            "their_gross": line.get("gross"),
             "nett": line.get("approved_amount"),
             "patient_pays": line.get("patient_pays"),
             "status": line.get("status") or "",
             "said": line.get("msg") or "",
             "funder_reference": line.get("funder_reference") or "",
+            # The rest of their Total Values for this line, under our labels.
+            # Zeroes included: the screen decides what to draw, and a funder
+            # that answered zero levy has answered.
+            "values": [
+                {"name": label, "amount": (line.get("values") or {}).get(name, 0.0)}
+                for name, _, label in LINE_VALUES
+            ],
         })
 
     return {
         # Their General panel, in their own order, because a pharmacist
         # reading this beside the funder's portal is comparing two screens.
-        "provider_number": str(provider.get("practice_number") or "").strip(),
+        # THE KEY IS `ahfoz_number`. This read `practice_number`, which
+        # `claim_switch.provider_at` has never returned, so the Practice line
+        # on every capture result was empty - on the one screen whose job is
+        # to be read beside NH263's own, where the practice number is the
+        # first thing the two are matched on.
+        "provider_number": str(provider.get("ahfoz_number") or "").strip(),
+        "group_practice_number": str(provider.get("group_practice_number")
+                                     or "").strip(),
         "claim_number": str((head.get("claimNumber")
                              or payload.get("claim_number") or "")).strip(),
         "captured_at": str(transaction.get("dateTime")
@@ -861,6 +888,28 @@ def _lines(response: dict, payload: dict) -> list:
     return out
 
 
+#: Their Total Values record, which is the SAME twelve fields on a claim
+#: header, a service and a consumable. Read whole because a line that was cut
+#: says WHY in these figures - a levy, a discount, a surcharge for dispensing
+#: the brand, an overcharge above their SEP - and keeping two of the twelve
+#: meant the screen could show that a line was short paid and never what took
+#: the money off it. See their Record 14, section 6.4.
+#:
+#: Named here in their order and in our words, and the pair is what a screen
+#: draws, so a figure cannot be shown under a label nothing agrees with.
+LINE_VALUES = (
+    ("levy", "levyAmount", "Levy"),
+    ("discount", "discountAmount", "Discount"),
+    ("generic_surcharge", "genericSurchargeAmount", "Generic surcharge"),
+    ("overcharge", "overChargeAmount", "Over their price"),
+    ("container_fee", "containerFeeAmount", "Container fee"),
+    ("dispensing_fee", "dispensingFeeAmount", "Dispensing fee"),
+    ("professional_fee", "professionalFeeAmount", "Professional fee"),
+    ("variance", "varianceAmount", "Variance"),
+    ("receipt", "receiptAmount", "Already paid"),
+)
+
+
 def _line(entry: dict, sent: dict, position: int) -> dict:
     totals = entry.get("totalValues") or {}
     approved = _amount(totals.get("nettAmount"))
@@ -893,6 +942,13 @@ def _line(entry: dict, sent: dict, position: int) -> dict:
         "funder_reference": str(entry.get("referenceNumber") or "").strip(),
         "authorisation_number": str(entry.get("authorisationNumber") or "").strip(),
         "patient_pays": _amount(totals.get("patientPayAmount")),
+        # THEIR GROSS, BESIDE WHAT WE ASKED FOR. The two differ when a funder
+        # cuts a line to its tariff, and the claim screen was showing only the
+        # amount sent - so a line reduced before adjudication looked like one
+        # that had been paid in full.
+        "gross": claimed,
+        "values": {name: _amount(totals.get(field))
+                   for name, field, _ in LINE_VALUES},
     }
 
 

@@ -1,3 +1,55 @@
+**The claim result shows every figure the funder gave, and invents none**
+
+A claim answered by NH263 comes back with twelve amounts on each medicine —
+the levy, the discount, the surcharge for dispensing the brand, the amount
+above their own price, the fees. Two of the twelve were being kept, so a line
+could be shown as short paid and never as short paid BY WHAT, and the way to
+find out was NH263's own portal. All of them are kept now and the ones they
+put a figure in are printed under the medicine they belong to, with their
+price for the line beside ours where the two differ.
+
+The practice number on that screen was always blank. It was read from a key
+the claim has never carried; it is the first thing a pharmacist matches
+against NH263's own screen, and it reads 270822 now.
+
+**A claim this pharmacy answered says so, and says why nobody was asked**
+
+Where a scheme has no NH263 fund code, or the fund is held in another
+currency, the claim is worked out here and no funder sees it. The screen said
+"settled here rather than at a funder" and stopped — naming no reason, no
+screen and no field. The routing has always worked out which of those it was
+and written it as a sentence naming the one field that would change it; that
+sentence was being thrown away and is now kept on the claim's own trail.
+
+The two funder columns are no longer ruled on such a claim. They carried
+"not said" on every row, which reads as a fault rather than as a claim nobody
+was asked about; what this pharmacy worked out is the claim's total, which is
+at the top, and one line under the table says so. The levy is charged on the
+claim and not per medicine, so a per-medicine column would have been made up.
+
+**A group practice number, for a shop that bills under a group**
+
+NH263's claim carries one beside the practice number, optional, for a pharmacy
+that is one of several. Nothing was ever filling it. It sits on the company
+profile beside the AHFoZ number, and a pharmacy that is not part of a group
+leaves it empty and sends nothing.
+
+**The till's call keeps clear of the locked-till strip**
+
+"Take payment" is pinned to the bottom centre of the screen, and so is the
+reminder that a till is locked. The call sat on top of it. Both that strip and
+the dispensary's key bar are now cleared from one place.
+
+**Why a claim was refused, readable here instead of in the funder's portal**
+
+When NH263 turn a claim down they say which code, which line and why. All of
+that was thrown away the moment the one-line message was made, so the only way
+to find out more was to sign in to their own portal and look the transaction
+up. Their whole answer is now kept against the call, and **Admin → Switch log**
+opens any call on "What was said" — what was sent and what came back, side by
+side. Both have been in the database since the first claim; nothing showed
+them.
+
 **The till's queue no longer interrupts the dispensary**
 
 A pharmacist who had covered the till earlier in the day was being prompted to
