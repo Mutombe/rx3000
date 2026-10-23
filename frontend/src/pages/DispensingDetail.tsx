@@ -28,6 +28,7 @@ import { useScheduleCodes } from "../schedules";
 import Person from "../components/Person";
 import Th from "../components/Th";
 import LabelSheet from "../components/LabelSheet";
+import FunderCalls, { FunderCall } from "../components/FunderCalls";
 import { useLabelPrinter } from "../hooks/useLabelPrinter";
 
 interface Detail {
@@ -59,6 +60,9 @@ interface Detail {
             next_due: string | null; interval_days: number } | null;
   siblings: { id: number; product: string; quantity: number;
               dispensed_at: string; collected_at: string | null }[];
+  /** What a funder was asked about this handover and what they said.
+   *  Optional for an older server, which returned nothing here. */
+  funder_calls?: FunderCall[];
 }
 
 /** A yes/no that reads as a yes or a no, never as a blank. */
@@ -479,6 +483,30 @@ export default function DispensingDetail() {
           </p>
         </Panel>
       )}
+
+      {/* WHAT THE FUNDER WAS ASKED, where the question gets asked.
+          This record is what a funder query is answered from months later,
+          and the request and the reply behind it were readable only on the
+          Admin tab's switch log - a different screen, opened by a different
+          person. A dispensing that never reached a switch at all used to
+          leave no trace on either. */}
+      <Panel
+        title="What the funder was asked"
+        count={d?.funder_calls?.length}
+        empty={d
+          ? (d.sale
+             ? "No funder was asked anything about this handover."
+             : "This was not settled through a sale, so no funder was asked.")
+          : undefined}
+        aside={<span className="muted small">
+          The request and the reply, word for word, so a query months from now
+          is answered from the record
+        </span>}
+      >
+        {d?.funder_calls?.length
+          ? <FunderCalls calls={d.funder_calls} />
+          : null}
+      </Panel>
 
       <Panel
         title="The rest of this script"

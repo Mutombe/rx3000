@@ -86,6 +86,29 @@ interface Row {
 }
 
 /** A dispensing that was tried and refused. See `services/dispense_attempts`. */
+/** WHETHER A SWITCH WAS REACHED, which the claim's status does not say.
+ *
+ *  A claim adjudicated in this pharmacy and a claim a funder looked at and
+ *  refused both read as a status on this row. The difference is in the calls
+ *  behind it, and "nobody was ever asked" is the one somebody scanning this
+ *  list for trouble is looking for. Said in words on every row, including the
+ *  rows where there is nothing to say.
+ */
+function callWords(c: Capture): string {
+  const said = (c.calls_said || "").trim();
+  if (!c.calls) return "No call to a switch was recorded against it.";
+  if (c.calls_worst === "NOT_SENT")
+    return said ? `Never sent to a switch: ${said}` : "Never sent to a switch.";
+  if (c.calls_worst === "FAILED")
+    return said ? `A switch could not be reached: ${said}`
+                : "A switch could not be reached.";
+  if (c.calls_worst === "REJECTED")
+    return said ? `A call was refused: ${said}` : "A call was refused.";
+  return c.calls === 1
+    ? "One call to a switch, which went through."
+    : `${c.calls} calls to a switch, all of which went through.`;
+}
+
 type Capture = {
   claim_id: number;
   claim_number: string;
@@ -103,6 +126,13 @@ type Capture = {
   /** How many documents stand against it today. Removed links do not count:
    *  what this says is what the funder would actually be sent. */
   documents: number;
+  /** How many calls to a switch stand behind it, and the worst of them.
+   *  A claim's own status cannot say this: "they refused it" and "nobody was
+   *  ever asked" both arrive here as a status on the row, and only the calls
+   *  tell them apart. Optional for an older server. */
+  calls?: number;
+  calls_worst?: string;
+  calls_said?: string;
   has_capture: boolean;
   reversed_at: string | null;
   reversal_reason: string;
@@ -458,6 +488,13 @@ export default function DispensingHistory() {
                             : (c.said || (c.has_capture
                                 ? "The funder answered without a message"
                                 : "Nothing came back from a funder"))}
+                        </div>
+                        {/* AND WHETHER A SWITCH WAS REACHED AT ALL. The
+                            sentence above is the claim's; this one is the
+                            wire's, and they are not the same thing. The
+                            calls themselves open on the dispensing. */}
+                        <div className={c.calls_worst ? "neg small" : "muted small"}>
+                          {callWords(c)}
                         </div>
                       </td>
                       <td>

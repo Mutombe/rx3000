@@ -26,7 +26,7 @@ from ..models import (
     PrescriptionItem, Product, PurchaseOrder, PurchaseOrderItem, Sale, Shift,
     StockBatch, StockMovement, Supplier, SupplierInvoice, SupplierPayment, User,
 )
-from ..services import counselling, payables, supplier_record
+from ..services import counselling, funder_calls, payables, supplier_record
 
 router = APIRouter(prefix="/api", tags=["detail"],
                    dependencies=[Depends(get_current_user)])
@@ -818,6 +818,16 @@ def dispensing_detail(dispensing_id: int, db: Session = Depends(get_db)):
                  if sale else None),
         "repeat": repeat,
         "siblings": siblings,
+        # ---- what the funder was asked, and what they said ----------------
+        #
+        # THE EVIDENCE BELONGS WHERE THE QUESTION IS ASKED. A dispensing that
+        # did not claim properly is read here, and until now the request and
+        # the answer were on the Admin tab's switch log - a different screen,
+        # reached by a different person, if at all. Months later this row is
+        # what a funder query is answered from, so the call that produced it
+        # has to be beside it rather than looked up by hand.
+        "funder_calls": funder_calls.for_sale(
+            db, sale, rx.patient if rx else None),
     }
 
 

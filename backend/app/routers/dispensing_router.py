@@ -720,9 +720,21 @@ def claim_captures(days: int = 30, q: str = "", only: str = "",
 
     paper = script_documents.counts_for(db, [c.id for c in rows])
 
+    # AND WHETHER THE SWITCH WAS EVEN REACHED, which the claim's own status
+    # does not say. A claim adjudicated in this pharmacy and a claim a funder
+    # refused both read as a status on this row; only the calls behind it
+    # distinguish "they said no" from "nobody was asked", and that is the
+    # distinction somebody scanning this list for trouble is looking for.
+    from ..services import funder_calls
+
+    calls = funder_calls.counts_for_claims(db, [c.id for c in rows])
+
     return {"rows": [{
         "claim_id": c.id,
         "documents": paper.get(c.id, 0),
+        "calls": calls.get(c.id, {}).get("calls", 0),
+        "calls_worst": calls.get(c.id, {}).get("worst", ""),
+        "calls_said": calls.get(c.id, {}).get("said", ""),
         "claim_number": c.claim_number or "",
         "at": c.submitted_at or c.created_at,
         "patient": (f"{c.patient.first_name} {c.patient.last_name}".strip()
