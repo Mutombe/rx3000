@@ -456,6 +456,16 @@ export default function DispensaryWorklist({
             "Search this list" names the box rather than its contents, and a
             bare bordered box beside three tiles read as an input nobody had
             labelled. The top search sets the pattern this follows. */}
+        {/* ONE STRIP, THE WIDTH OF EVERYTHING BELOW IT.
+            The refresh used to sit outside the field, so the search ended
+            thirty pixels short of the tiles under it and the panel had a
+            ragged right edge nothing explained. It belongs to the list the
+            field searches, so it goes inside the same frame: magnifier,
+            field, refresh, with the frame's own edges lining up with the
+            figures strip and the tabs.
+
+            Turns while it is loading. A refresh that looks identical before
+            and after the press is why people press it four times. */}
         <span className="wl-find-wrap">
           <MagnifyingGlass size={14} weight="bold" aria-hidden="true" />
           <input
@@ -466,16 +476,14 @@ export default function DispensaryWorklist({
             placeholder="Name, Rx number, medicine…"
             aria-label="Search the worklist panel showing"
           />
+          <BusyButton
+            className="wl-find-go"
+            onClick={load}
+            icon={ArrowsClockwise}
+            title="Refresh"
+            aria-label="Refresh the worklist"
+          />
         </span>
-        {/* Turns while it is loading. A refresh that looks identical before and
-            after the press is why people press it four times. */}
-        <BusyButton
-          className="btn ghost small"
-          onClick={load}
-          icon={ArrowsClockwise}
-          title="Refresh"
-          aria-label="Refresh the worklist"
-        />
       </div>
 
       {/* The three numbers a dispenser acts on, before any list — and each one

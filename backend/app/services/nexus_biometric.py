@@ -111,6 +111,56 @@ FINGERS = {
 BY_MEMBER = "MEMBER_NUMBER"
 BY_NATIONAL_ID = "NATIONAL_ID"
 
+#: EVERY ANSWER THEIR VAULT HAS GIVEN THIS PRODUCT, and what each one means.
+#:
+#: Their 4.7 types `message` as free text and documents no values for it, so
+#: this is the observed list rather than a published one. It is written down
+#: because the alternative is a counter reading their phrasing verbatim, and
+#: their phrasing is written for an integrator reading a log, not for somebody
+#: standing in front of the person it is about.
+#:
+#: Matched on a lower-cased fragment, first hit wins, same shape as
+#: `nexus.REFUSALS`. Add to it rather than editing a sentence in place: the
+#: date beside each one is what makes this a record of their behaviour.
+REFUSALS: list[tuple[str, str, str]] = [
+    # 21 October 2026, the first BIOMETRIC_VERIFY RX5000 ever sent them.
+    ("invalid fingerprint minutiae format", "OUR_FORMAT",
+     "The reader's template is not in the format NH263 expect for this fund. "
+     "Nothing about the patient is in question; this till's reader is set to "
+     "a different template standard. Change it on This Till and scan again."),
+    # 21 October 2026, asked about a membership number that does not exist.
+    ("member not found", "NO_SUCH_MEMBER",
+     "NH263 have no beneficiary under this membership number and dependant "
+     "code, so there was no enrolled print to compare with. The number or the "
+     "dependant code is what to check, not the finger."),
+    ("time zone is a required field", "OUR_REQUEST",
+     "NH263 refused the request over a field this till left out, so no print "
+     "was compared. This is ours to fix and says nothing about the patient."),
+]
+
+#: What they say when they will not say anything.
+#:
+#: OBSERVED 23 OCTOBER 2026: all three verifies that reached the vault came
+#: back as exactly this, with status FAILED, matched false, and every one of
+#: their three scores null. Four words, and read literally they were being
+#: reported at a counter as "the funder did not match this print to this
+#: membership" - which is an accusation about the person holding the card,
+#: made on no evidence at all.
+#:
+#: THEIR SPECIFICATION DOCUMENTS NO VALUES FOR THIS FIELD. v1.4 types
+#: `message` as free text and publishes one error table in the whole
+#: document, for OAuth. The only phrasing it shows is the success sample's
+#: "Biometric verified successfully", and that sample returns all three
+#: scores null as well - so a null score is not itself the tell, and this
+#: matches on their words.
+#:
+#: The common causes of a bare refusal, in the order they are likely: the
+#: beneficiary has no print in NH263's vault - their 4.1 requires an ENROL of
+#: at least six records before any VERIFY, and nothing in this product enrols
+#: anybody; the finger sent is not one of the six they hold; or the image was
+#: too poor for their extractor. Somebody else's hand is last, not first.
+GENERIC = ("biometric verify failed", "verify failed", "failed")
+
 
 class NotChecked(Exception):
     """They answered, and no print was ever compared.
@@ -265,6 +315,11 @@ def read(reply: dict) -> dict:
 
     status = str(data.get("status") or "").strip().upper()
     matched = data.get("matched")
+    scores = {
+        "match_score": _score(first.get("matchScore")),
+        "quality_score": _score(first.get("qualityScore")),
+        "liveness": _score(first.get("livenessProb")),
+    }
     # THEIR TWO ANSWERS, AND WHAT TO DO WHEN THEY DISAGREE. `status` is the
     # call's outcome and `matched` is the question's. A SUCCESS with matched
     # false is a call that worked and a print that is not theirs; a FAILED
@@ -278,22 +333,61 @@ def read(reply: dict) -> dict:
     out = {
         "matched": ok,
         "status": status or "UNKNOWN",
-        "match_score": _score(first.get("matchScore")),
-        "quality_score": _score(first.get("qualityScore")),
-        "liveness": _score(first.get("livenessProb")),
+        **scores,
         "reference": str(data.get("reference") or "").strip(),
+        # THEIRS, WORD FOR WORD, KEPT SEPARATELY FROM OURS. What a counter
+        # reads is written here; what they actually sent is what anybody
+        # debugging this needs, and the two were one field - so improving the
+        # sentence destroyed the evidence it was written from.
+        "their_message": said,
+        "their_status": status,
         "said": said,
     }
     if ok:
         out["said"] = said or "The funder matched this print to this member."
         return out
+
     # NOTHING WAS COMPARED, SO NOTHING WAS DECIDED ABOUT THIS PERSON. See
     # NotChecked: their request validation refuses in the same shape as their
     # vault, and only the vault fills this list in.
-    if not isinstance(signatures, list) or not signatures:
+    unchecked = not isinstance(signatures, list) or not signatures
+
+    # THEIR PHRASE, WHERE IT IS ONE WE KNOW. See REFUSALS.
+    low = said.lower()
+    for fragment, code, sentence in REFUSALS:
+        if fragment in low:
+            out["code"] = code
+            out["said"] = sentence
+            if unchecked or code in ("OUR_FORMAT", "OUR_REQUEST"):
+                raise NotChecked(sentence, out)
+            raise NotVerified(sentence, out)
+
+    if unchecked:
         raise NotChecked(
             said or "The funder answered without checking the print.", out)
-    raise NotVerified(
-        said or ("The funder did not match this print to this membership. "
-                 "Check the card is this person's, and try another finger."),
-        out)
+
+    # A REFUSAL WITH NO NUMBER BEHIND IT IS NOT EVIDENCE ABOUT A PATIENT.
+    #
+    # See GENERIC. Their four words plus three null scores were being read out
+    # as "the funder did not match this print to this membership", which names
+    # the person holding the card as the problem on the strength of nothing.
+    # Where they give a score, they compared something and the sentence can
+    # say so; where they give none, this says what they said and what actually
+    # produces it, in the order those are likely.
+    nothing_said = (not said) or low.strip(" .") in GENERIC
+    if nothing_said and scores["match_score"] is None:
+        out["generic"] = True
+        out["said"] = (
+            "NH263 refused this print without saying why - their whole answer "
+            "was \"" + (said or "no message") + "\", with no match score. That "
+            "is usually a member with no fingerprint enrolled with them, or a "
+            "different finger from the one they hold. It is not a finding "
+            "about this patient, and the claim can still go with the funder's "
+            "own bypass.")
+        raise NotVerified(out["said"], out)
+
+    out["said"] = said or (
+        "The funder compared this print and did not match it to this "
+        "membership. Check the card is this person's, and try the finger "
+        "they enrolled.")
+    raise NotVerified(out["said"], out)

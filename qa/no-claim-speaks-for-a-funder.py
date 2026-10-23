@@ -254,6 +254,47 @@ check("data-tip={printCheck.said}" in DISPENSE,
       "and where the row must carry its own, it is one hover, not three lines")
 
 # ---------------------------------------------------------------------------
+print("\n7. a refused print is not a finding about a patient\n")
+
+# WHAT THEIR VAULT ACTUALLY SAYS, AND WHAT IT WAS BEING TURNED INTO.
+#
+# All three BIOMETRIC_VERIFY calls that have reached NH263's vault from this
+# pharmacy came back with the four words "Biometric VERIFY Failed", status
+# FAILED, and all three of their scores null. That was being read out at a
+# counter as "the funder did not match this print to this membership" - which
+# names the person holding the card as the problem on the strength of nothing
+# at all, and is the same fault as the rest of this file in a different place.
+#
+# So: their phrase is kept verbatim for whoever debugs it, the sentence a
+# counter reads is ours, and a refusal with no score behind it does not get to
+# say whose hand was on the sensor.
+BIO = read(ROOT / "backend" / "app" / "services" / "nexus_biometric.py")
+
+check("REFUSALS" in BIO and "GENERIC" in BIO,
+      "what their vault has answered is written down rather than remembered")
+check('"their_message"' in BIO and '"their_status"' in BIO,
+      "their words are kept apart from ours, so improving one keeps the other")
+check('out["generic"] = True' in BIO,
+      "a refusal that says nothing is marked as saying nothing")
+check("It is not a finding " in BIO,
+      "and the sentence says so, rather than naming the patient")
+check('scores["match_score"] is None' in BIO,
+      "a score is what separates a comparison from a refusal")
+
+VERIFY = read(ROOT / "backend" / "app" / "routers" / "claiming_router.py")
+check('theirs.get("generic")' in VERIFY,
+      "the counter asks the one question that usually explains it")
+check("bioEnrolmentStatus" in read(ROOT / "backend" / "app" / "services"
+                                   / "nexus_member.py"),
+      "which their own member lookup answers")
+check('"said": said, **theirs' in VERIFY,
+      "and the switch log keeps their answer, not a paraphrase of it")
+
+GATE = read(ROOT / "backend" / "app" / "services" / "gateway.py")
+check(GATE.count("body=exc.detail") >= 2,
+      "nothing of theirs is dropped on the way through the gateway")
+
+# ---------------------------------------------------------------------------
 print()
 if failures:
     print(f"{len(failures)} thing(s) a claim still says that is not true:")

@@ -1032,20 +1032,26 @@ class Health263Switch(SwitchAdapter):
 
         try:
             return nexus_biometric.read(reply)
+        # THEIR OWN ANSWER TRAVELS WITH THE REFUSAL, in `body`. It used to be
+        # thrown away here: their status, their reference, their three scores
+        # and their message verbatim all collapsed into one sentence, so the
+        # switch log kept four words of theirs and nothing to debug from. The
+        # sentence is for the counter; the body is for whoever is asked a
+        # fortnight later why a print was refused.
         except nexus_biometric.NotChecked as exc:
             # They answered and compared nothing, which is a refusal of the
             # REQUEST and says nothing about the patient. VALIDATION_FAILED
             # rather than BIOMETRIC_FAILED, so the counter reads it as "not
             # checked" rather than "not this member". See NotChecked.
             raise GatewayError("VALIDATION_FAILED", exc.said,
-                               answered=True) from None
+                               answered=True, body=exc.detail) from None
         except nexus_biometric.NotVerified as exc:
             # answered: the vault was reached and the print is not this
             # member's. A counter has to be able to tell that apart from the
             # switch being down, because only one of the two is a reason to
             # stop handing over medicine.
             raise GatewayError("BIOMETRIC_FAILED", exc.said,
-                               answered=True) from None
+                               answered=True, body=exc.detail) from None
 
     def claim(self, payload: dict, funder: Funder) -> SwitchResult:
         return self._send(payload, funder, kind=nexus_claim.CLAIM)

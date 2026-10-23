@@ -425,7 +425,53 @@ def verify_print(biometric: schemas.BiometricCapture = Body(...),
         # So only `BIOMETRIC_FAILED` - which is raised in one place, where the
         # vault itself declined the match - is evidence about the patient.
         # Everything else is "nobody could be asked", whoever's fault it was.
-        out = {**unreachable, "said": exc.detail,
+        theirs = exc.body if isinstance(exc.body, dict) else {}
+        said = exc.detail
+        # WHEN THEY REFUSE AND WILL NOT SAY WHY, ASK THE ONE QUESTION THAT
+        # USUALLY ANSWERS IT.
+        #
+        # Their vault's whole reply to the three verifies this pharmacy has
+        # sent was "Biometric VERIFY Failed" with every score null - see
+        # `nexus_biometric.GENERIC`. The most likely cause is a beneficiary
+        # with no print enrolled with them, and that is not a guess: their own
+        # member lookup carries `bioEnrolmentStatus`, which this already reads
+        # for every patient chosen at the counter. So on a refusal that says
+        # nothing, it is asked once, and the sentence stops being a list of
+        # possibilities and becomes a fact.
+        #
+        # Only on this path. It is one extra call, on a failure, while the
+        # person is still standing there - which is the one moment it is worth
+        # anything.
+        if theirs.get("generic"):
+            try:
+                answer = gateway.adapter_for(funder).eligibility(
+                    {"member": {"policy_number": member,
+                                "national_id": asking.national_id,
+                                "dependent_code": suffix or "00"},
+                     "provider": payload["provider"]},
+                    funder)
+                standing = (answer or {}).get("member_standing") or {}
+                enrolment = standing.get("biometric") or {}
+            except Exception:
+                enrolment = {}
+            state = str(enrolment.get("state") or "")
+            if state == "NOT_ENROLLED":
+                said = (f"{scheme.name} have no fingerprint on record for this "
+                        "member, so there was nothing for them to compare this "
+                        "print with. That is what their refusal means here. "
+                        "The claim goes on their own bypass; enrolment is "
+                        "theirs to do, not this pharmacy's.")
+            elif state == "NO_READABLE_PRINTS":
+                said = (f"{scheme.name} record that this member has no readable "
+                        "fingerprints, so a print will never match and should "
+                        "not be asked for. The claim goes on their bypass.")
+            elif state == "ENROLLED":
+                said = (f"{scheme.name} hold a fingerprint for this member and "
+                        "refused this one without giving a score or a reason. "
+                        "Try the other index finger, and wipe the sensor. The "
+                        "claim can still go on their bypass.")
+            theirs = {**theirs, "enrolment": state or "UNKNOWN"}
+        out = {**unreachable, "said": said,
                "state": ("not_matched" if exc.code == "BIOMETRIC_FAILED"
                          else "unavailable"),
                # WHOSE SIDE THE FAULT IS ON, which a dispenser cannot guess
@@ -440,7 +486,14 @@ def verify_print(biometric: schemas.BiometricCapture = Body(...),
                        switch_id=(funder.switch_id or ""),
                        status="REJECTED" if exc.answered else "FAILED",
                        http_status=exc.http_status, error_code=exc.code,
-                       request=payload, response={"error": exc.detail},
+                       # THEIR ANSWER, NOT OUR PARAPHRASE OF IT. The log used
+                       # to keep one sentence, which made every refusal from
+                       # their vault look identical and left nothing to debug
+                       # a fortnight later. `theirs` carries their status,
+                       # their reference, their three scores and their message
+                       # word for word; `said` is what the counter was told.
+                       request=payload,
+                       response={"error": exc.detail, "said": said, **theirs},
                        started=started)
         return out
 

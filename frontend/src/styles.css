@@ -4594,10 +4594,11 @@ img { -webkit-user-drag: none; user-select: none; }
 .wl-head {
   display: flex; align-items: center; justify-content: space-between;
   gap: var(--s2);
-  /* Flush with the tiles under it. The strip used to sit in its own pocket of
-     space while everything below ran edge to edge, which read as a control
-     that had been dropped in rather than one belonging to the panel. */
-  margin: 0 0 var(--s2);
+  /* NO MARGIN OF ITS OWN. The panel already spaces its children, and this
+     added eight pixels on top of that - so the gap under the search was
+     twenty where every other gap in the rail is twelve, which is the
+     "inconsistent" part of an inconsistent gap. */
+  margin: 0;
   font-size: var(--t-sm); text-transform: uppercase; letter-spacing: .06em;
   color: var(--ink-soft); font-weight: 600;
 }
@@ -4625,10 +4626,24 @@ img { -webkit-user-drag: none; user-select: none; }
 .wl-find-wrap {
   flex: 1 1 auto; min-width: 0;
   display: flex; align-items: center; gap: 6px;
-  height: 28px; padding: 0 var(--s2);
+  /* Thin, like the tabs below it, and padded only on the left: the refresh
+     carries its own right-hand inset so the glyph sits where a trailing
+     action sits rather than floating in a pocket of its own. */
+  height: 28px; padding: 0 2px 0 var(--s2);
   color: var(--ink-soft); background: var(--surface-sunk);
   border: 1px solid var(--line); border-radius: var(--r-sm);
 }
+/* The refresh, inside the frame. Borderless, because a second border inside
+   a bordered box is two boxes where there is one control. */
+.wl-find-go {
+  flex: 0 0 auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; padding: 0;
+  color: var(--ink-soft); background: none;
+  border: 0; border-radius: var(--r-sm); cursor: pointer;
+}
+.wl-find-go:hover { color: var(--ink); background: var(--hover); }
+.wl-find-go:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .wl-find-wrap:hover { border-color: var(--line-strong); }
 .wl-find-wrap:focus-within {
   background: var(--surface);
@@ -18062,11 +18077,24 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 .ms-mark.is-bad { color: var(--danger); }
 .ms-mark.is-warn { color: var(--warn); }
 .ms-mark.is-looking { color: var(--ink-soft); }
-/* NO PLATE BEHIND IT ON HOVER. The mark sits inside the medical aid field,
-   against that field's own tint, and a grey disc appearing under it read as a
-   second control arriving rather than as the one already there responding.
-   The glyph deepens instead, which is the whole feedback it needs. */
-.ms-mark:not(:disabled):hover { background: none; filter: brightness(0.82); }
+/* NO PLATE BEHIND IT, IN ANY STATE. The mark sits inside the medical aid
+   field, against that field's own tint, and a grey disc appearing under it
+   read as a second control arriving rather than as the one already there
+   responding. The glyph deepens instead, which is the whole feedback it needs.
+
+   AND THE GREY WAS NOT THIS RULE'S TO REMOVE. `.ms-mark:not(:disabled):hover`
+   excludes exactly the marks the grey appeared on: a verdict nobody can retry
+   is a disabled button, and `button:disabled:hover` near the top of this file
+   paints `var(--accent)` - black, at the 0.45 opacity `button:disabled` also
+   applies, which is grey. So the first attempt at this fixed the half that
+   was never affected. Every state is named now, disabled among them, at a
+   specificity that outranks the global pair. */
+.ms-mark,
+.ms-mark:hover,
+.ms-mark:active,
+.ms-mark:disabled:hover,
+.ms-mark:disabled:active { background: none; }
+.ms-mark:not(:disabled):hover { filter: brightness(0.82); }
 .ms-mark:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* THE SAME VERDICT WHERE THERE IS NO ROOM FOR AN ICON: on the Medical aid
