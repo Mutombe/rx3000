@@ -512,11 +512,10 @@ def bypass_reason(db: Session, sale: Sale, funder=None) -> str:
     A reason on a claim is read by the funder, so a reason that is not true is
     worse than the claim having no print.
 
-    The two link cases decidable without asking them again are checked here:
-    a verification this pharmacy took inside the window, and a child under
-    their age bar. The third - a beneficiary they record as having no readable
-    prints - is their answer to a member lookup and is not kept on this side,
-    so it still travels as a stated reason rather than as a link.
+    All three of their link cases are checked: a verification this pharmacy
+    took inside the window, a child under their age bar, and a beneficiary
+    they register as having no readable prints - the last read off the patient,
+    where `member_standing` wrote their answer when the patient was chosen.
     """
     from ..models import Setting
     from . import biometric_mode
@@ -532,6 +531,9 @@ def bypass_reason(db: Session, sale: Sale, funder=None) -> str:
 
     years = biometric_mode._age_on(getattr(patient, "date_of_birth", None))
     if years is not None and years < biometric_mode.CHILD_UNDER:
+        return ""
+
+    if str(getattr(patient, "biometric_enrolment", "") or "") == "NO_READABLE_PRINTS":
         return ""
 
     row = (db.query(Setting)

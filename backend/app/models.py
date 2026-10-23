@@ -1045,6 +1045,23 @@ class Patient(Base, TenantMixin):
     medical_aid_id = Column(Integer, ForeignKey("medical_aids.id"), nullable=True)
     medical_aid_number = Column(String(40), default="")
     dependent_code = Column(String(10), default="00")
+    #: WHAT THE FUNDER LAST SAID ABOUT THIS BENEFICIARY'S PRINTS, in the words
+    #: of `nexus_member.ENROLMENT`: ENROLLED, NOT_ENROLLED, NO_READABLE_PRINTS,
+    #: or blank where they have never been asked.
+    #:
+    #: Kept because the claim needs it and the claim cannot ask. Their 6.3
+    #: lets a claim go with no biometric object for a beneficiary registered as
+    #: having no readable fingerprints - and that registration is THEIR answer
+    #: to a member lookup, which happens at the counter when a patient is
+    #: chosen, not when the sale is settled. Without somewhere to put it, the
+    #: screen said "no print needed, they have no readable prints" and the
+    #: claim then went out with a bypass reason anyway, the two disagreeing
+    #: about the same dispensing.
+    #:
+    #: Written only from their answer, the same way `dependent_code` is
+    #: corrected from it. Never guessed, and no print is implied by it: this is
+    #: a word about a membership, not biometric data.
+    biometric_enrolment = Column(String(20), default="")
     loyalty_points = Column(Integer, default=0)
 
     # ---- the portal ---------------------------------------------------

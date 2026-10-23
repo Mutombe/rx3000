@@ -390,6 +390,24 @@ def look_up(db: Session, patient, provider: dict) -> dict:
                 f"{filed or 'blank one'} on file, so the record has been "
                 f"corrected to match their answer.").strip()
 
+    # THEIR WORD ON THE PRINTS, KEPT, BECAUSE THE CLAIM CANNOT ASK FOR IT.
+    #
+    # Their 6.3 lets a claim travel with no biometric object for a beneficiary
+    # they register as having no readable fingerprints - but that registration
+    # is their answer to THIS call, made when a patient is chosen, and the
+    # claim is built later when the sale is settled. Without this the counter
+    # said "no print is needed, they have no readable prints" and the claim
+    # then went out with a bypass reason anyway: two statements about one
+    # dispensing that did not agree.
+    #
+    # Written the same way the dependant code is corrected from their answer,
+    # and it is a word about a membership rather than anything biometric.
+    told = str((said_by_them.get("biometric") or {}).get("state") or "").strip()
+    if told and told != "UNKNOWN" and \
+            str(getattr(patient, "biometric_enrolment", "") or "") != told:
+        patient.biometric_enrolment = told
+        db.commit()
+
     return {
         "state": state,
         # Their platform answered the same lookup differently minutes apart on

@@ -301,6 +301,11 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         "profile_number": "VARCHAR(20)",
         # Registered despite a possible match; see services/patient_duplicates.py.
         "possible_duplicate_of_id": "INTEGER",
+        # The funder's own word on whether this beneficiary has prints with
+        # them, kept so the claim can use their section 6.3 linking rule - the
+        # claim is built long after the lookup that answers it. See the column
+        # note on `models.Patient.biometric_enrolment`.
+        "biometric_enrolment": "VARCHAR(20) DEFAULT ''",
         # The portal's own second factor, replacing date of birth, which a
         # forwarded message usually reaches somebody who already knows.
         "portal_code": "VARCHAR(8) DEFAULT ''",
