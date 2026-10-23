@@ -1,0 +1,200 @@
+"""Nothing says a funder decided something a funder was never asked.
+
+A claim raised for a scheme with no fund behind it is worked out in this
+software. That is a legitimate arrangement - most schemes in Zimbabwe are not
+on NH263 and are claimed on a batch - and it stops being legitimate the moment
+the record pretends somebody else made the decision.
+
+Three things were pretending.
+
+  THE SENTENCE. `_adjudicate` wrote "Approved in full by Cimas (CIM)" and
+  "Partially approved by Cimas" onto claims no funder had been shown. That
+  sentence is read back weeks later, printed, and quoted to a patient: it is a
+  statement about a third party that the third party never made.
+
+  THE STATUS. A scheme pointed at a fund that still would not carry the claim
+  was filed as approved - money a funder owed, on a claim no funder had heard
+  of, and nothing downstream collects it because the batch list leaves out
+  real-time schemes precisely because they are meant to have gone already.
+
+  THE BOOKS. `claim_receivables` counted every claim that was not reversed, so
+  the ledger carried claims nobody had been asked for as debt, and a pharmacy
+  chasing them is telephoning a funder about a claim they were never sent.
+
+And one rule about wording, which is not pedantry: no sentence a pharmacist or
+a patient reads may blame this software. It costs the pharmacy confidence in
+the product in front of its own customers and tells them nothing they can act
+on. What happened and what to do about it, every time; the diagnosis belongs
+in the error detail and in the switch log.
+
+Run:  python qa/no-claim-speaks-for-a-funder.py
+"""
+from __future__ import annotations
+
+import io
+import os
+import pathlib
+import sys
+
+SCRATCH = pathlib.Path(os.environ.get("SCRATCH", ".")) / "claim-truth.sqlite"
+if SCRATCH.exists():
+    SCRATCH.unlink()
+os.environ["DATABASE_URL"] = f"sqlite:///{SCRATCH.as_posix()}"
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "backend"))
+
+from app.database import Base, SessionLocal, engine        # noqa: E402
+from app import branch_scope, models, tenancy              # noqa: E402
+from app.services import claims_engine                     # noqa: E402
+
+ENGINE = ROOT / "backend" / "app" / "services" / "claims_engine.py"
+SWITCH = ROOT / "backend" / "app" / "services" / "claim_switch.py"
+BOOKS = ROOT / "backend" / "app" / "services" / "claim_receivables.py"
+
+#: Files whose strings a pharmacist or a patient reads.
+READ_AT_A_COUNTER = [ENGINE, SWITCH, BOOKS,
+                     ROOT / "backend" / "app" / "services" / "claim_capture.py",
+                     ROOT / "backend" / "app" / "services" / "claim_trail.py"]
+
+#: Wording that blames the product to the person using it.
+SELF_BLAME = ("fault in this software", "fault in our software",
+              "a bug in this software", "the system's own making",
+              "our software failed", "this software failed")
+
+
+def read(path) -> str:
+    return io.open(path, encoding="utf-8").read()
+
+
+def claim_message_body(src: str) -> str:
+    """Only the lines that build `response_message`, lowercased.
+
+    The notes in these files quote the wording they replaced, on purpose, so a
+    plain search over the file finds the history as well as the code. This
+    looks at the sentences actually assembled.
+    """
+    out = []
+    keep = False
+    for line in src.splitlines():
+        if "response_message" in line:
+            keep = True
+        if keep:
+            out.append(line)
+        if keep and line.rstrip().endswith(")") and "=" not in line:
+            keep = False
+    return "\n".join(out).lower()
+
+
+def session():
+    db = SessionLocal()
+    tenancy.stamp(db)
+    branch_scope.stamp(db)
+    return db
+
+
+Base.metadata.create_all(engine)
+failures = []
+
+
+def check(condition, message):
+    print(f"  {'ok  ' if condition else 'FAIL'} {message}")
+    if not condition:
+        failures.append(message)
+
+
+# ---------------------------------------------------------------------------
+print("\n1. the sentence on a claim nobody was asked about\n")
+
+with tenancy.unscoped(), branch_scope.every_branch():
+    db = session()
+    scheme = models.MedicalAid(name="Cimas Usd Manual", scheme_code="CIMAS",
+                               currency_code="USD", active=True,
+                               levy_fixed=0.0, levy_percent=0.0)
+    db.add(scheme)
+    db.flush()
+    patient = models.Patient(first_name="Tendai", last_name="Moyo",
+                             medical_aid_id=scheme.id,
+                             medical_aid_number="14305110")
+    db.add(patient)
+    db.flush()
+    sale = models.Sale(sale_number="CX-1", total=100.0, status="paid",
+                       currency_code="USD")
+    db.add(sale)
+    db.flush()
+    claim = models.Claim(claim_number="CLM-1", sale_id=sale.id,
+                         patient_id=patient.id, medical_aid_id=scheme.id,
+                         amount_claimed=100.0, currency_code="USD")
+    db.add(claim)
+    db.flush()
+
+    claims_engine._adjudicate(claim, sale, patient)
+    said = claim.response_message
+    print(f"        {said}")
+
+    check("approved by" not in said.lower() and "approved in full by" not in said.lower(),
+          "no claim says the scheme approved it")
+    check("this pharmacy" in said.lower(),
+          "it says who did work the figures out")
+    check("no funder was asked" in said.lower(),
+          "and that no funder was asked")
+    check(scheme.name in said,
+          "the scheme is still named, so the claim is still readable")
+
+    # A SCHEME WITH NO RECORDED TERMS IS WORKED OUT FROM A HOUSE RULE, and a
+    # figure from a house rule must not read like a figure from an agreement.
+    check("no terms are recorded" in said.lower(),
+          "a figure from the house rule says it is the house rule")
+    db.close()
+
+# ---------------------------------------------------------------------------
+print("\n2. and the old wording cannot come back\n")
+
+src = read(ENGINE)
+# THE CODE, NOT THE PROSE. The note above `_adjudicate` quotes the old
+# sentences so the next reader knows what was wrong with them, so this looks
+# for the interpolation that would put a scheme's name after "approved by" -
+# which only a format string does.
+check('f"Approved in full by {' not in src,
+      "the engine no longer writes 'Approved in full by <scheme>'")
+check('f"Partially approved by {' not in src,
+      "nor 'Partially approved by <scheme>'")
+check("approved by" not in claim_message_body(src),
+      "and no other sentence it builds says a scheme approved anything")
+check('claim.status = "deferred"' in src,
+      "a claim somebody meant to send is held rather than filed as settled")
+check("meant_to_go" in src and "meant_to_go" in read(SWITCH),
+      "and the two sides agree on what 'meant to send' means")
+
+# ---------------------------------------------------------------------------
+print("\n3. the books leave out what nobody has been asked for\n")
+
+books = read(BOOKS)
+check("claim_switch.readiness" in books,
+      "the ledger asks the counter's own code which schemes reach a funder")
+check('"never_sent"' in books,
+      "and carries what was never put to anybody as its own figure")
+check("capture_transaction_id" in books,
+      "a claim that did reach a switch is still counted as the debt it is")
+check("never_sent" in read(ROOT / "frontend" / "src" / "pages"
+                          / "ClaimReceivables.tsx"),
+      "the screen knows about it too")
+
+# ---------------------------------------------------------------------------
+print("\n4. nothing a pharmacist reads blames the product\n")
+
+for path in READ_AT_A_COUNTER:
+    body = read(path).lower()
+    found = [phrase for phrase in SELF_BLAME if phrase in body]
+    check(not found,
+          f"{path.name} says nothing like {found[0]!r}" if found
+          else f"{path.name} blames the product to nobody")
+
+# ---------------------------------------------------------------------------
+print()
+if failures:
+    print(f"{len(failures)} thing(s) a claim still says that is not true:")
+    for f in failures:
+        print(f"  - {f}")
+    raise SystemExit(1)
+print("a claim says who decided it, and no funder is quoted unasked")

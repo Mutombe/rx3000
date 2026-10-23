@@ -1,3 +1,53 @@
+**A claim says who decided it, and no funder is quoted unasked**
+
+A claim raised for a scheme with no fund behind it is worked out in this
+software. That is how most schemes in Zimbabwe are claimed and there is
+nothing wrong with it - but the claim then carried the sentence "Approved in
+full by Cimas (CIM)", or "Partially approved by Cimas", on a claim no funder
+had been shown. That sentence is read back weeks later, printed, and quoted
+to a patient. It now says the claim was settled in this pharmacy, on whose
+terms the figures came from, and that no funder was asked. Where no terms are
+recorded for the scheme and a house rule produced the figure, it says that
+too, because a figure from a house rule must not read like a figure from an
+agreement.
+
+**A claim somebody meant to send is held, not filed as settled**
+
+A scheme with no fund against it was never set up to claim through a switch.
+A scheme that is pointed at a fund and still would not carry the claim - the
+fund is held in the other currency, the switch has no adapter, the funder is
+pointed at the simulator - is a different thing: somebody meant that claim to
+go. It did not, and nothing downstream picks it up, because the batch list
+leaves out real-time schemes precisely because they are supposed to have gone
+already. It was filed as approved, counted as money a funder owed, and no
+funder had ever heard of it.
+
+Those are now held with the reason on them, and land on the held claims
+screen, where one press sends every one of them the moment the setting is
+corrected. The amounts are left exactly as they were worked out: the sale was
+settled around it and the patient paid what they paid, and moving the figures
+afterwards would misstate what was taken at the till.
+
+**What funders owe leaves out what nobody has been asked for**
+
+The ledger counted every claim that had not been reversed, which included the
+ones worked out in here and shown to nobody - so the book carried them as
+debt, and chasing them means telephoning a funder about a claim they were
+never sent. They are left out and stated as their own figure, so the ledger
+and the recovery screen still reconcile in one line.
+
+A claim that did reach a switch before a setting was changed still counts as
+the debt it is: both tests have to hold, the scheme reaching no funder today
+and the claim carrying no call behind it.
+
+**And the routing screen's own numbers agree with each other**
+
+The headline counted the schemes with no fund and not the ones pointed at a
+fund they cannot claim from, which are in exactly the same position. The
+second tab said "Reaching a funder" over a list that included them; it says
+"Linked to a fund" now, with the ones that still would not carry a claim at
+the top, and the reason on each.
+
 **A scheme that cannot claim is found before a patient is standing there**
 
 "Nobody was ever asked" is a configuration fault, not an event. Every reason

@@ -471,7 +471,17 @@ def test_a_fault_in_this_software_holds_the_claim_and_does_not_kill_the_sale():
             claim_switch.payload = real
 
         assert claim.status == "deferred", claim.status
-        assert "fault in this software" in claim.response_message
+        # WHAT TO DO, NOT WHOSE FAULT IT WAS. This asserted that the claim
+        # told the pharmacist the failure was our software's. That sentence is
+        # read at a counter and quoted to a client, and it costs them
+        # confidence in the product while telling them nothing they can act
+        # on. The claim says it is held and where to send it again; the
+        # underlying error is still carried, for whoever is diagnosing it.
+        said = claim.response_message
+        assert "held" in said.lower(), said
+        assert "sent again" in said.lower(), said
+        assert "a field somebody renamed" in said, said
+        assert "fault in this software" not in said.lower(), said
         assert claim.amount_approved == 0.0
     finally:
         db.close()
@@ -518,7 +528,13 @@ def test_a_funder_routed_to_the_simulator_is_not_treated_as_a_switch():
         assert (row.status, row.error_code, row.http_status) \
             == ("NOT_SENT", "NOT_ROUTED", 0), \
             "the simulator was recorded as a switch the claim went through"
-        assert claim.status in ("approved", "partial"), claim.status
+        # AND IT IS NOT FILED AS SETTLED. Somebody pointed this scheme at a
+        # fund, so somebody meant the claim to go. It did not, nothing
+        # downstream collects it, and it used to be recorded as approved -
+        # money a funder owed, on a claim no funder had heard of.
+        assert claim.status == "deferred", claim.status
+        assert "simulator" in claim.deferred_reason.lower(), claim.deferred_reason
+        assert claim.submitted_at is None, "a held claim was dated as sent"
     finally:
         db.close()
 
@@ -559,7 +575,10 @@ def test_a_claim_is_never_sent_to_a_fund_in_the_wrong_currency():
         chosen = claim_switch.route(db, patient, sale)
         assert not chosen.usable
         assert "wrong currency" in chosen.said, chosen.said
-        assert claim.status in ("approved", "partial"), claim.status
+        assert chosen.meant_to_go, "a linked scheme read as one never set up"
+        # Held for a person, not filed as approved: see the simulator case.
+        assert claim.status == "deferred", claim.status
+        assert "currency" in claim.deferred_reason.lower(), claim.deferred_reason
     finally:
         db.close()
 

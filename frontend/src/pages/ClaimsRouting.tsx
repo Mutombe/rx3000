@@ -91,8 +91,13 @@ const TABS = [
   { key: "stuck" as Tab, label: "Not reaching a funder",
     hint: "Every claim for these is worked out in this software and sent to "
         + "nobody" },
-  { key: "going" as Tab, label: "Reaching a funder",
-    hint: "These go to the switch and come back with the funder's own answer" },
+  // LINKED IS NOT THE SAME AS REACHING. This said "Reaching a funder" over a
+  // list that includes schemes pointed at a fund in the wrong currency, at a
+  // switch with no adapter, or at the claims simulator - none of which reach
+  // anybody. The rows say which; the label must not contradict them.
+  { key: "going" as Tab, label: "Linked to a fund",
+    hint: "These are pointed at one of NH263's funds. The ones that still "
+        + "would not carry a claim today are at the top, with the reason" },
 ];
 
 /** The scheme being pointed at a fund, and the search over their register. */
@@ -272,8 +277,15 @@ export default function ClaimsRouting() {
       <PageHead
         title="Claims routing"
         sub="Which schemes reach a funder, and which are worked out in here and sent to nobody"
-        count={<><Figure ready={!!data} w="4ch">{data && stuck.length}</Figure>
-          {" "}of {data ? stuck.length + going.length : "…"} schemes cannot claim</>}
+        /* EVERY SCHEME THAT CANNOT CLAIM, not only the unlinked ones. A
+           scheme linked to a fund it cannot claim from is in exactly the
+           same position as one with no fund at all, and counting only the
+           second understated the headline by the subtlest cases - the ones
+           nobody would otherwise find. */
+        count={<><Figure ready={!!data} w="4ch">
+            {data && stuck.length + blocked.length}</Figure>
+          {" "}of {data ? stuck.length + going.length : "…"} schemes cannot
+          claim</>}
         bring={
           <BusyButton className="btn secondary" onClick={loadRegister}
                       busyLabel="Loading their register…">

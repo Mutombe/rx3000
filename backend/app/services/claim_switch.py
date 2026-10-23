@@ -73,10 +73,27 @@ class Route:
     """Whether this claim has a switch to go to, and what to say if not."""
     funder: Funder | None = None
     said: str = ""
+    #: Whether this scheme is pointed at a fund at all, which is a different
+    #: question from whether the claim can go.
+    #:
+    #: A scheme with no fund against it was never set up to claim through a
+    #: switch, and answering it in this pharmacy is the arrangement rather
+    #: than a fault - most schemes in Zimbabwe are not on NH263 and are
+    #: claimed on a batch. A scheme that IS pointed at a fund and still will
+    #: not carry a claim is a different thing entirely: somebody meant it to
+    #: go, it did not, and nothing will pick it up later, because a real-time
+    #: scheme is excluded from batching. That is the claim that has to be
+    #: held for a person instead of filed as settled.
+    linked: bool = False
 
     @property
     def usable(self) -> bool:
         return self.funder is not None
+
+    @property
+    def meant_to_go(self) -> bool:
+        """It was pointed at a fund and still cannot be sent."""
+        return self.linked and not self.usable
 
 
 def route(db: Session, patient: Patient, sale: Sale) -> Route:
@@ -136,18 +153,19 @@ def decide(funders: list, currency: str) -> Route:
             return Route(said=(
                 f"This sale is in {currency} and the switch knows this scheme "
                 f"only in {held}. A claim in the wrong currency would be paid "
-                "in the wrong currency, so it was not sent."))
+                "in the wrong currency, so it was not sent."), linked=True)
         funders = matching
     elif len(funders) > 1:
         return Route(said=(
             "This sale does not say which currency it is in and the switch "
             "knows this scheme in more than one, so there is no way to tell "
-            "which fund to claim from."))
+            "which fund to claim from."), linked=True)
 
     funder = funders[0]
     adapter = gateway.ADAPTERS.get((funder.switch_id or "").upper())
     if adapter is None:
-        return Route(said=f"No adapter is registered for switch "
+        return Route(linked=True,
+                     said=f"No adapter is registered for switch "
                           f"{funder.switch_id!r}, so the claim stayed here.")
     # A SIMULATOR IS NOT A SWITCH. Routing to it would move a fabricated
     # adjudication from one place to another and make it look like it had been
@@ -155,8 +173,8 @@ def decide(funders: list, currency: str) -> Route:
     if adapter.switch_id == "SIMULATOR":
         return Route(said=(f"{funder.name} is routed to the claims simulator, "
                            "which adjudicates here and files nothing with "
-                           "anybody."))
-    return Route(funder=funder)
+                           "anybody."), linked=True)
+    return Route(funder=funder, linked=True)
 
 
 def readiness(db: Session, scheme, currency: str = "") -> Route:
@@ -728,8 +746,8 @@ def send(db: Session, sale: Sale, patient: Patient, claim, *,
                       claim.claim_number, chosen.funder.switch_id)
         _refused(db, claim, gateway.GatewayError(
             "SWITCH_UNAVAILABLE",
-            "This claim could not be sent because of a fault in this software, "
-            f"so it is being held rather than lost: {exc}"))
+            "This claim could not be sent, so it is being held rather than "
+            f"lost. It can be sent again from the held claims screen. ({exc})"))
         return {"sent": False, "switch_id": chosen.funder.switch_id,
                 "status": claim.status, "said": claim.response_message,
                 "error_code": "SWITCH_UNAVAILABLE"}

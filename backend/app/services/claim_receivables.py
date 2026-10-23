@@ -86,6 +86,31 @@ def receivables(db: Session, *, days: int = 365,
             .all())
     refused: dict[str, float] = {}
 
+    # AND A CLAIM NO FUNDER HAS SEEN IS NOT A RECEIVABLE EITHER.
+    #
+    # This counted every claim that had not been reversed, which includes the
+    # ones worked out in this software and shown to nobody. A scheme with no
+    # fund behind it produces a claim with an amount on it, a scheme name
+    # against it and an age - and a funder who has never heard of it. Those
+    # were sitting in the ledger as debt, and a pharmacy chasing them is
+    # telephoning somebody about a claim they were never sent.
+    #
+    # Two tests, and both have to hold. The scheme reaches no funder today,
+    # asked with `claim_switch.readiness` so this cannot disagree with the
+    # counter - and the claim carries no gateway transaction, so a claim that
+    # DID go somewhere before a setting was changed is still counted as the
+    # debt it is. Decided once per scheme, not once per claim.
+    #
+    # It is carried and stated rather than dropped, for the same reason as
+    # `refused` above: a figure that vanishes from one screen and not another
+    # is how a pharmacy ends up with two numbers and no answer.
+    from . import claim_switch
+
+    unreachable = {
+        scheme.id for scheme in db.query(MedicalAid).all()
+        if not claim_switch.readiness(db, scheme).usable}
+    unsent: dict[str, float] = {}
+
     # currency -> scheme_id -> the figures
     books: dict[str, dict[int, dict]] = {}
     for claim, sale, scheme in rows:
@@ -103,6 +128,12 @@ def receivables(db: Session, *, days: int = 365,
 
         if (claim.status or "").lower() == "rejected":
             refused[currency] = round(refused.get(currency, 0.0) + claimed, 2)
+            continue
+
+        if (scheme.id in unreachable
+                and not (claim.capture_transaction_id or "").strip()):
+            unsent[currency] = round(unsent.get(currency, 0.0)
+                                     + max(0.0, outstanding), 2)
             continue
 
         book = books.setdefault(currency, {})
@@ -152,8 +183,13 @@ def receivables(db: Session, *, days: int = 365,
             # What the recovery screen counts and this does not, so the two
             # can be reconciled in one line instead of hunted.
             "refused": refused.get(currency, 0.0),
+            # And what was never put to anybody, which is not owed by a funder
+            # and is not owed by the patient either - it is a claim waiting
+            # for a setting to be corrected. See the note above the query.
+            "never_sent": unsent.get(currency, 0.0),
             "says": _says(currency, owed, stale, len(ranked),
-                          refused.get(currency, 0.0)),
+                          refused.get(currency, 0.0),
+                          unsent.get(currency, 0.0)),
         })
 
     out.sort(key=lambda b: -b["outstanding"])
@@ -163,14 +199,17 @@ def receivables(db: Session, *, days: int = 365,
 
 
 def _says(currency: str, owed: float, stale: float, schemes: int,
-          refused: float = 0.0) -> str:
+          refused: float = 0.0, never_sent: float = 0.0) -> str:
     """The book in one sentence, for somebody who reads nothing else."""
+    held = (f" {currency} {never_sent:,.2f} more was worked out here for "
+            f"schemes that reach no funder, so it is not in this book: no "
+            f"funder has been asked for it yet." if never_sent else "")
     if not owed:
-        return f"Nothing is outstanding in {currency}."
+        return f"Nothing is outstanding in {currency}.{held}"
     share = (stale / owed) * 100 if owed else 0
     note = (f" A further {currency} {refused:,.2f} was refused outright and "
             f"is not owed by anybody here, which is why the recovery screen "
-            f"shows a larger figure." if refused else "")
+            f"shows a larger figure." if refused else "") + held
     if not stale:
         return (f"{schemes} funder{'' if schemes == 1 else 's'} owe "
                 f"{currency} {owed:,.2f}, and none of it is past ninety "

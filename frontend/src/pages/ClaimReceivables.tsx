@@ -58,6 +58,12 @@ interface Book {
   past_90_percent: number;
   /** What recovery counts and this does not: claims the funder refused. */
   refused: number;
+  /** AND WHAT NOBODY HAS BEEN ASKED FOR. Claims worked out in this software
+   *  for schemes that reach no funder: not owed by a funder, who has never
+   *  seen them, and not owed by the patient either. They sat in this book as
+   *  debt, which had a pharmacy chasing funders for claims they were never
+   *  sent. Carried so the two screens reconcile; `says` states it. */
+  never_sent: number;
   says: string;
 }
 

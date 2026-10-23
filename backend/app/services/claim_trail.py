@@ -63,6 +63,15 @@ EVENTS = {
     # and dropped - so the screen could only say "settled here" and the
     # pharmacist could only guess at why.
     "settled_here": "The claim was answered in this pharmacy, not by a funder",
+    # AND A CLAIM SOMEBODY MEANT TO SEND, WHICH IS NOT THE SAME THING.
+    #
+    # A scheme with no fund against it was never set up to go to a switch, and
+    # answering it here is the arrangement. A scheme that IS pointed at a fund
+    # and still would not carry the claim was meant to go: it is held with the
+    # reason on it rather than filed as settled, because nothing downstream
+    # collects it - the batch list leaves out real-time schemes exactly
+    # because they are supposed to have gone already.
+    "deferred": "The claim is being held, and has not been sent",
 }
 
 #: Who says so. The weight of an event depends on it: "the funder received
