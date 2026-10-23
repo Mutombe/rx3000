@@ -292,10 +292,36 @@ def _unrouted(db: Session, patient: Patient) -> str:
         # scheme's name does identify. See `fund_discovery`.
         from . import fund_discovery
         try:
-            _, administrator = fund_discovery._administrator(scheme) if scheme \
-                else ("", "")
+            admin_code, administrator = fund_discovery._administrator(scheme) \
+                if scheme else ("", "")
         except Exception:                                      # noqa: BLE001
-            administrator = ""
+            admin_code = administrator = ""
+
+        # AND FIRST, WHETHER ANOTHER ROW ALREADY REACHES THAT ADMINISTRATOR.
+        #
+        # This is the sentence that cost CareXpress an afternoon. A scheme in
+        # a currency the register has no fund for - a plain USD First Mutual,
+        # where their only First Mutual fund is ZWG - resembles nothing, so it
+        # landed here and was told to ask the funder. The funder then answered
+        # correctly, with a ZWG fund, and `point_a_scheme_at_a_fund` refused it
+        # because the currencies disagree. Ask, answer, refuse, repeat.
+        #
+        # Meanwhile the row that does reach them was sitting there empty. So
+        # look for it by the administrator's own code rather than by the name,
+        # which is the thing that failed to match in the first place.
+        if admin_code and scheme is not None:
+            kin = (db.query(MedicalAid, Funder)
+                     .join(Funder, Funder.medical_aid_id == MedicalAid.id)
+                     .filter(func.upper(Funder.switch_funder_code)
+                             == admin_code.upper(),
+                             MedicalAid.id != scheme.id)
+                     .first())
+            if kin is not None:
+                other, their_funder = kin
+                return (f"{name} has no NH263 fund code, so this was worked "
+                        f"out here. {other.name} does reach {administrator}, "
+                        f"as {their_funder.name}. Move this patient onto it "
+                        f"and claims go.")
         if administrator:
             return (f"{name} has no NH263 fund code, so this was worked out "
                     f"here. Ask {administrator} which fund this member is on: "

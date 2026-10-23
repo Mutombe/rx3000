@@ -841,6 +841,45 @@ def test_the_same_fund_under_two_scheme_names_names_the_one_that_claims():
         db.close()
 
 
+def test_a_scheme_in_a_currency_their_register_has_no_fund_for_names_the_row_that_does():
+    """The sentence that cost CareXpress an afternoon.
+
+    A plain USD First Mutual scheme resembles nothing in NH263's register,
+    because their only First Mutual fund is ZWG. So `suggest` returned nothing,
+    the counter was told to ask the funder, the funder answered correctly with
+    a ZWG fund, and `point_a_scheme_at_a_fund` refused it on the currency.
+    Ask, answer, refuse, repeat, with the row that DOES reach them sitting
+    there empty the whole time.
+
+    Matching on the administrator's own code rather than on the scheme's name
+    is what finds it, the name being the thing that failed to match.
+    """
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db, funds=0)
+        patient.medical_aid.name = "First Mutual Health"
+        patient.medical_aid.currency_code = "USD"
+
+        theirs = MedicalAid(name="First Mutual Health ZWG",
+                            scheme_code="FMHZWA", currency_code="ZWG")
+        db.add(theirs)
+        db.commit()
+        db.add(Funder(funder_id="NX_FMHZW", name="First Mutual Health",
+                      switch_id="HEALTH_263", medical_aid_id=theirs.id,
+                      currency_code="ZWG", switch_funder_code="FMH",
+                      switch_submission_code="FMHZWA",
+                      switch_fund_code="FMHZW", active=True))
+        db.commit()
+
+        said = claim_switch.route(db, patient, sale).said
+        assert "First Mutual Health ZWG" in said, said
+        assert "Move this patient onto it" in said, said
+        # And it must NOT send them back round the loop.
+        assert "Ask the funder" not in said, said
+    finally:
+        db.close()
+
+
 # --- what the pharmacist is told, at the counter, while it can be fixed ----
 #
 # The dispensary's done bar reads `claim.response_message` and nothing else, so
