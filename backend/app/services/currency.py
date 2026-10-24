@@ -71,6 +71,59 @@ def current_rate(db: Session, code: str, at: datetime | None = None) -> float:
     return rate.units_per_base
 
 
+def for_a_patient(db: Session, patient) -> str:
+    """The currency a dispensing for this patient is billed in.
+
+    THE SAME SCHEME IN TWO CURRENCIES IS TWO FUNDS AT NH263, and a claim only
+    reaches a fund if the sale it comes from is in that fund's currency. So a
+    patient whose scheme is held in ZiG needs a ZiG dispensing, or their claim
+    is correctly refused for ever: 275 insured patients at CareXpress on 24
+    October 2026, across Flimas, Maisha, Cellmed ZWL, Cimas ZWL, First Mutual
+    and three others. Not one sale in that shop's 45,777 had ever carried a
+    currency other than the base one.
+
+    This is worked out rather than asked. A dispenser standing at the counter
+    knows the patient's card and not which vault their administrator settles
+    from, and a control that can be set wrong bills the wrong fund - which is
+    paid into the wrong currency and found a month later on a remittance.
+
+    THE FUNDER'S CURRENCY, NOT THE SCHEME'S LABEL. `claim_switch.decide`
+    matches the sale against `Funder.currency_code`, so that is what has to
+    agree; a scheme row's own code is a label beside it. Where a scheme has
+    active funds in more than one currency there is no single answer and the
+    base currency is used, because sending a claim to a fund nobody chose is
+    the fault this exists to prevent.
+
+    AND ONLY A CURRENCY THIS SHOP CAN PRICE. A dispensing in a currency with
+    no rate on record cannot be totalled, VATed, tendered or banked, and an
+    unpriceable sale is far worse than a held claim - the held claim says what
+    to do about itself. So a missing rate falls back to the base currency and
+    the claim waits, which is exactly what it did before this function
+    existed.
+    """
+    from ..models import Funder
+
+    base = base_code()
+    aid_id = getattr(patient, "medical_aid_id", None) if patient else None
+    if not aid_id:
+        return base
+
+    codes = {(f.currency_code or "").upper()
+             for f in db.query(Funder).filter(Funder.medical_aid_id == aid_id,
+                                              Funder.active.is_(True)).all()
+             if (f.currency_code or "").strip()}
+    if len(codes) != 1:
+        return base
+    code = codes.pop()
+    if code == base or code not in supported():
+        return base
+    try:
+        current_rate(db, code)
+    except CurrencyError:
+        return base
+    return code
+
+
 def to_base(amount: float, code: str, rate: float) -> float:
     """Convert an amount in `code` into the base currency at `rate`."""
     if rate <= 0:

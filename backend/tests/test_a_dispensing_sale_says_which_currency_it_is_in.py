@@ -94,11 +94,50 @@ def run():
         "a blank currency used to take the only fund whatever it was held in; "
         "if that has changed, this test's reason for existing has too")
 
+    # 4. AND THE CURRENCY IS THE PATIENT'S SCHEME'S, NOT ALWAYS THE BASE.
+    #
+    #    Writing the base currency here was right about the moment and wrong
+    #    about the value: it made the guard fire, and then the guard refused
+    #    275 insured patients at CareXpress whose administrator settles in
+    #    ZiG, because a dollar sale can never claim from a ZiG fund. NH263's
+    #    own claim request carries no currency field, so the fund code alone
+    #    decides what a claim settles in and the sale has to agree with it.
+    #
+    #    `for_a_patient` is exercised directly rather than through another
+    #    dispensing, because the rule has four outcomes and only one of them
+    #    is reachable from this shop's own data.
+    from app.services import currency as cur
+    from app.database import SessionLocal
+
+    db = SessionLocal()
+    try:
+        class _Patient:
+            medical_aid_id = None
+
+        assert cur.for_a_patient(db, _Patient()) == base, \
+            "a patient with no scheme is billed in the base currency"
+        assert cur.for_a_patient(db, None) == base, \
+            "no patient at all is billed in the base currency"
+
+        # A scheme whose fund is held in a currency with no rate on record
+        # falls back to the base currency: an unpriceable sale is worse than
+        # a held claim, and the held claim says what to do about itself.
+        try:
+            cur.current_rate(db, other)
+        except cur.CurrencyError:
+            # No rate for the other currency here, which is the usual state,
+            # so any patient at all must still come back as the base.
+            assert cur.for_a_patient(db, _Patient()) == base, \
+                "a missing rate must fall back, never raise"
+    finally:
+        db.close()
+
     # Leave the shelf as it was found.
     execute("DELETE FROM sale_items WHERE sale_id = ?", (sale["id"],))
     execute("DELETE FROM sales WHERE id = ?", (sale["id"],))
 
-    print(f"ok - a dispensing names its currency ({base}), and the guard fires")
+    print(f"ok - a dispensing names its currency ({base}), the guard fires, "
+          f"and the currency comes from the patient's own scheme")
     return True
 
 

@@ -1,3 +1,31 @@
+**A dispensing is billed in the currency the patient's scheme settles in**
+
+The same scheme in two currencies is two funds at NH263, and a claim only
+reaches a fund if the sale behind it is in that fund's currency. Their claim
+request has no currency field at all - section 2.6 carries one, on the member
+lookup's benefit object, which is the funder telling us the currency of the
+member's balance - so the fund code alone decides what a claim settles in.
+
+A dispensing was always raised in the base currency. That made the
+wrong-currency guard fire, which was the point, and then it fired on 275
+insured patients whose administrator settles in ZiG: Flimas, Maisha, Cellmed
+ZWL, Cimas ZWL, First Mutual and three smaller funds. A dollar sale can never
+claim from a ZiG fund, so those patients were being correctly refused for ever
+rather than incorrectly paid. Better, and still nobody paid.
+
+The currency now comes from the fund the patient's own scheme is pointed at.
+Nothing is asked at the counter: a dispenser knows the patient's card, not
+which vault their administrator settles from, and a control that can be set
+wrong bills the wrong fund - which is paid into the wrong currency and found a
+month later on a remittance.
+
+Three things make it fall back to the base currency rather than guess: a
+patient with no scheme, a scheme with active funds in more than one currency,
+and a currency with no exchange rate on record. The last is the one that
+matters today - until a rate is entered, a ZiG scheme still bills in dollars
+and its claim is still held, exactly as before. Put the rate on record and
+they start claiming.
+
 **A held claim no longer says the scheme is paying it**
 
 The claim result panel headed a held claim correctly - "Nothing has been sent

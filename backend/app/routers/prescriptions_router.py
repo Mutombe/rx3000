@@ -912,9 +912,28 @@ def _dispense(
         # therefore could not fire on the one path that files claims: measured
         # on 24 October 2026, a dispensing for a patient whose scheme the
         # switch holds only in ZWG went to that ZWG fund from a dollar shop
-        # without a word. The figure is the same one the till would have
-        # written; it is simply written while it can still be used.
-        currency_code=currency.base_code(),
+        # without a word.
+        #
+        # AND IT IS THE PATIENT'S OWN SCHEME'S CURRENCY, NOT ALWAYS THE BASE.
+        #
+        # Writing the base currency here was right about the moment and wrong
+        # about the value. It made the guard fire, and then it fired on 275
+        # insured patients at CareXpress whose administrator settles in ZiG -
+        # Flimas, Maisha, Cellmed ZWL, Cimas ZWL, First Mutual and three more
+        # - because a dollar sale can never claim from a ZiG fund. They were
+        # being correctly refused for ever instead of incorrectly paid, which
+        # is better and is still nobody being paid.
+        #
+        # NH263's specification settles the question: their claim request has
+        # no currency field at all. Section 2.6 carries one, on the member
+        # lookup's benefit object, which is the funder telling us the currency
+        # of the member's balance - so the fund code alone decides what a
+        # claim settles in, and the sale has to be raised in that currency or
+        # the claim cannot go. `currency.for_a_patient` reads it off the
+        # funder and falls back to the base currency whenever the shop could
+        # not price the sale, because an unpriceable sale is worse than a
+        # held claim.
+        currency_code=currency.for_a_patient(db, rx.patient),
         # Carried on the sale, not on the moment: the billing often goes to the
         # till and is printed by somebody who never met the patient.
         receipt_private=bool(getattr(body, "receipt_private", False)),
