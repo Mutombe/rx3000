@@ -900,6 +900,33 @@ REFUSALS = (
      "The funder has no beneficiary on that membership, so there is nobody to "
      "dispense to against it. Check the membership number and the dependant "
      "code on the card. The fund this scheme claims from is not the problem."),
+    # AND GENERATION HEALTH'S OWN WORDING FOR THE SAME THING, which is four
+    # words long and names nothing: "Entity does not exist". Observed on all
+    # seven of their funds, 24 October 2026.
+    #
+    # It was reaching the counter as "Nexus refused this request: Entity does
+    # not exist", which reads as a rejection of the request rather than an
+    # answer about a membership, and leaves a dispenser with nothing to do.
+    #
+    # That it is the MEMBER and not the request was settled rather than
+    # assumed, three ways: a membership number of the right shape that cannot
+    # belong to anybody draws the same four words; a real Generation Health
+    # membership on the same fund through the same code answers ACTIVE; and a
+    # fund code that does not exist draws an entirely different sentence,
+    # "Fund with code NOTAFUND not found", which the entry below catches.
+    ("entity does not exist", "MEMBER_NOT_COVERED",
+     "The funder has no beneficiary on that membership, so there is nobody to "
+     "dispense to against it. Check the membership number and the dependant "
+     "code on the card. The fund this scheme claims from is not the problem."),
+    # Their third wording for it, which arrives on a 200 as an empty dependant
+    # list and is answered by `nexus_member.read`. It is caught here as well in
+    # case it ever comes back as a rejection instead, and the fragment is the
+    # part of the sentence their two spellings share - theirs reads
+    # "No beneficary(ies) found for lookup criteria".
+    ("found for lookup criteria", "MEMBER_NOT_COVERED",
+     "The funder has no beneficiary on that membership, so there is nobody to "
+     "dispense to against it. Check the membership number and the dependant "
+     "code on the card. The fund this scheme claims from is not the problem."),
     # THE ONE THAT REALLY IS THE FUND CODE, in their own words: "Fund with code
     # NOTAFUND not found", observed 17 October 2026.
     ("fund with code", "VALIDATION_FAILED",

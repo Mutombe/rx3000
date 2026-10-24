@@ -189,13 +189,24 @@ def decide(db: Session, *, funder, patient=None, member_number: str = "",
                        f"without another one."}
 
     # ---- their 6.3 mode 2 -------------------------------------------------
+    #
+    # THIS SENTENCE USED TO END "Enrolling the member is theirs to do", and
+    # that was not true. Their section 4 puts enrolment at a POST to
+    # /api/biometric/enroll, sent with the PROVIDER'S own ahfozNumber and
+    # `operation: BIOMETRIC_ENROLL` - so a counter may enrol a beneficiary,
+    # and their 4.1 says what it takes: six records minimum, nobody under six.
+    # Telling a pharmacy that enrolment belongs to the funder sends them to
+    # wait for something they could do themselves with the reader in front of
+    # them, and it contradicted the member lookup's own sentence, which says
+    # the prints can be enrolled at the counter.
     if state == "NOT_ENROLLED":
         return {**out, "mode": "bypass",
                 "bypass_reason": BYPASS_NOT_ENROLLED,
                 "why": f"{name} have no fingerprint enrolled for this member, "
                        f"so there is nothing for a print to be matched "
-                       f"against. The claim goes with the reason stated. "
-                       f"Enrolling the member is theirs to do."}
+                       f"against. The claim goes with the reason stated, and "
+                       f"the member can be enrolled with {name} so that later "
+                       f"claims carry a print."}
 
     # ---- their 6.3 mode 1, which is the default ---------------------------
     return {**out, "mode": "sign",

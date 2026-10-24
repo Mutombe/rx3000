@@ -234,10 +234,27 @@ def read(reply: dict, *, suffix: str = "") -> dict:
     said_by_them = "; ".join(m for m in _said(body.get("messages")) if m)
     dependants = [d for d in (body.get("dependants") or []) if isinstance(d, dict)]
     if not dependants:
+        # WHO IS ASKING IS PART OF THE ANSWER. Their rehearsal service stamps
+        # every reply "Transaction received in test environment", and it holds a
+        # sample of beneficiaries rather than the funder's roster: measured on
+        # 24 October 2026, it recognised 23 of 55 memberships asked of their own
+        # fund, and three large scheme rows none at all.
+        #
+        # Without the sentence below, the only thing a dispenser is told is to
+        # check a card that is correct, on a membership that is live, because
+        # the service answering has never heard of it. Saying which service
+        # answered costs one clause and is the difference between a card to
+        # re-read and a connection to change.
+        rehearsing = "test environment" in said_by_them.lower()
         raise NotFound(
             "The funder has no beneficiary on that membership, so there is "
             "nobody to dispense to against it. Check the membership number and "
             "the dependant code on the card."
+            + (" This pharmacy is connected to NH263's rehearsal service, "
+               "which holds a sample of members rather than the funder's own "
+               "roster, so a membership that is live can still come back "
+               "unknown here. Whoever holds the server settings can point it "
+               "at NH263's production service." if rehearsing else "")
             + (f" Nexus said: {said_by_them}" if said_by_them else ""))
 
     person = _who(dependants, suffix)

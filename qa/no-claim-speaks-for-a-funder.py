@@ -295,6 +295,54 @@ check(GATE.count("body=exc.detail") >= 2,
       "nothing of theirs is dropped on the way through the gateway")
 
 # ---------------------------------------------------------------------------
+# 8. AN UNKNOWN MEMBERSHIP SAYS SO, IN WHICHEVER WORDS THEY USED
+#
+# Their administrators phrase the same answer four ways, and three of them
+# used to miss the membership sentence and reach a generic refusal instead:
+# "Member with number ... not found", "Entity does not exist" (all seven
+# Generation Health funds), and "No beneficary(ies) found for lookup criteria"
+# - their spelling. A dispenser reading "Nexus refused this request" has no
+# field to go and look at, which is the whole purpose of the sentence.
+#
+# The wordings are exercised through the real table rather than matched in the
+# source, because what matters is the code a counter ends up with.
+print()
+print("8. an unknown membership says so, in whichever words they used")
+import importlib                                                   # noqa: E402
+nexus_mod = importlib.import_module("app.services.nexus")
+THEIR_WORDINGS = (
+    "Member with number 14305110 and suffix 00 not found",
+    "Entity does not exist",
+    "No beneficary(ies) found for lookup criteria",
+    "member not found",
+)
+for wording in THEIR_WORDINGS:
+    answered = nexus_mod._by_their_words(
+        {"description": wording, "code": "", "type": "R"})
+    check(answered.code == "MEMBER_NOT_COVERED"
+          and "no beneficiary on that membership" in answered.detail,
+          f"{wording[:38]!r} sends a dispenser to the card")
+# AND THE ONE THAT REALLY IS THE FUND CODE STILL DOES NOT, because a fragment
+# added carelessly above it would swallow this one and send every pharmacist to
+# re-read a card that is correct.
+fund_code = nexus_mod._by_their_words(
+    {"description": "Fund with code NOTAFUND not found", "code": "",
+     "type": "R"})
+check(fund_code.code == "VALIDATION_FAILED"
+      and "fund code" in fund_code.detail,
+      "while a fund code that does not exist still says so")
+
+# A LOOKUP THAT FOUND NOBODY SAYS WHICH SERVICE ANSWERED, where their reply
+# stamps itself as the rehearsal one. Measured 24 October 2026: it recognised
+# 23 of 55 memberships, so without this a dispenser is sent to re-read a card
+# that is correct, on a membership that is live.
+MEMBER = read(ROOT / "backend" / "app" / "services" / "nexus_member.py")
+check('"test environment" in said_by_them.lower()' in MEMBER,
+      "and a rehearsal answer is told apart from a real one")
+check("rehearsal service" in MEMBER,
+      "so the sentence names the service rather than the card alone")
+
+# ---------------------------------------------------------------------------
 print()
 if failures:
     print(f"{len(failures)} thing(s) a claim still says that is not true:")
