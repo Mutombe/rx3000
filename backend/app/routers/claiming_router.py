@@ -1646,6 +1646,37 @@ def reverse_capture(claim_id: int, reason: str = Body(..., embed=True),
         raise HTTPException(exc.status, str(exc)) from None
 
 
+@router.post("/capture/{claim_id}/correct")
+def correct_capture(claim_id: int,
+                    drop: list[int] = Body(default=[], embed=True),
+                    reason: str = Body(default="", embed=True),
+                    db: Session = Depends(get_db),
+                    user: User = Depends(get_current_user)):
+    """Send this claim again, with whatever was wrong about it put right.
+
+    One endpoint for the two cases, because the counter's question is one
+    question - "fix it and send it" - and which of their messages that is is
+    a fact about the claim rather than a decision for the person pressing the
+    button. See `claim_capture.correct`: a rejected claim goes as an ordinary
+    claim, one the funder is holding goes as their amendment.
+
+    `drop` is the line numbers to leave off, which is the partially-accepted
+    case: the funder paid four and refused the fifth, and the patient would
+    rather not take the fifth.
+    """
+    from ..services import claim_capture
+
+    claim = db.get(Claim, claim_id)
+    if claim is None:
+        raise HTTPException(404, "There is no claim with that number.")
+    try:
+        return claim_capture.correct(db, claim, drop=drop, reason=reason,
+                                     user=user)
+    except claim_capture.CaptureError as exc:
+        db.rollback()
+        raise HTTPException(exc.status, str(exc)) from None
+
+
 # ---------------------------------------------------------------------------
 # The paper behind the claim
 # ---------------------------------------------------------------------------

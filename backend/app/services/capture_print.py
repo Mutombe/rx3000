@@ -286,6 +286,11 @@ def build(capture: dict, *, pharmacy: str, pharmacy_address: str = "",
         flow.append(Paragraph(
             capture.get("nothing_from_the_funder")
             or "No funder has answered this claim.", st["warn"]))
+        # NUMBERED HERE TOO, for the same reason as on the screen: a sheet
+        # taken to a funder is argued one point at a time, and "the third
+        # one" has to mean something to both people holding a copy.
+        for at, point in enumerate(capture.get("nothing_points") or [], start=1):
+            flow.append(Paragraph(f"{at}. {point}", st["warn"]))
         flow.append(Paragraph(
             f"What the scheme carries and what the patient owes are the "
             f"totals above, for the claim as a whole. They are not split per "

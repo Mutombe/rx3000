@@ -31,9 +31,12 @@
  */
 import { useState } from "react";
 import {
-  ArrowUUpLeft, Check, Info, Warning, XCircle,
+  ArrowClockwise, ArrowUUpLeft, ArrowsClockwise, Check, Info, PencilSimple,
+  Trash, Warning, XCircle,
 } from "@phosphor-icons/react";
-import { fmtDateTime, money } from "../api";
+import { api, errorText, fmtDateTime, money } from "../api";
+import BusyButton from "./BusyButton";
+import PrescriberEdit from "./PrescriberEdit";
 
 export type CaptureLine = {
   line_number: number;
@@ -111,6 +114,21 @@ export type Capture = {
   messages: CaptureMessage[];
   lines: CaptureLine[];
   nothing_from_the_funder: string;
+  /** The same answer split back into the messages it was joined from. A
+   *  funder sends several at once and only one of them is the thing to act
+   *  on; joined with semicolons that one is impossible to find, so they are
+   *  numbered. Optional, for a server that predates them. */
+  nothing_points?: string[];
+  /** Which of their messages would correct this claim. "send" for one nobody
+   *  is holding, "amend" for one a funder has accepted in whole or in part,
+   *  "none" where neither applies. */
+  may_correct?: "send" | "amend" | "none";
+  /** The prescriber the funder adjudicates this against, as the record that
+   *  can be opened and corrected - which is the answer to their NX0309. */
+  prescriber?: {
+    id: number; name: string; ahfoz_number: string;
+    practice_number: string; phone: string;
+  };
   may_reverse: boolean;
   /** How much paper already stands against this claim. On the result so the
    *  console's Attach script button can say "done" rather than say nothing
@@ -168,14 +186,48 @@ const ICON = {
   information: <Info size={13} weight="fill" />,
 };
 
-export default function ClaimCapture({ capture, onClear }: {
+export default function ClaimCapture({ capture, onClear, onCorrected }: {
   capture: Capture;
   onClear: () => void;
+  /** Handed the new capture after a correction, so the console redraws the
+   *  funder's second answer rather than the first one. */
+  onCorrected?: (next: Capture) => void;
 }) {
   const [showTheirs, setShowTheirs] = useState(false);
   const how = standing(capture);
   const t = capture.totals;
   const currency = t.currency || "";
+  const points = capture.nothing_points || [];
+
+  // WHICH LINES ARE BEING LEFT OFF. Held here and not on the server until the
+  // moment it is sent, because a dispenser ticking a line is thinking, not
+  // deciding: the claim at the funder does not change until they say so.
+  const [dropped, setDropped] = useState<number[]>([]);
+  const [fixing, setFixing] = useState(false);
+  const [why, setWhy] = useState<number | null>(null);
+  const [sending, setSending] = useState(false);
+  const [failed, setFailed] = useState("");
+  const correcting = capture.may_correct || "none";
+  const canEdit = correcting !== "none" && !capture.reversed_at;
+
+  const drop = (n: number) =>
+    setDropped((on) => (on.includes(n) ? on.filter((x) => x !== n) : [...on, n]));
+
+  async function sendAgain() {
+    setSending(true);
+    setFailed("");
+    try {
+      const next = await api.post<{ capture: Capture }>(
+        `/claiming/capture/${capture.claim_id}/correct`,
+        { drop: dropped, reason: "" });
+      setDropped([]);
+      if (next?.capture && onCorrected) onCorrected(next.capture);
+    } catch (err) {
+      setFailed(errorText(err));
+    } finally {
+      setSending(false);
+    }
+  }
 
   return (
     <div className={`cap ${how.tone}`} aria-label="Claim capture result">
@@ -213,10 +265,28 @@ export default function ClaimCapture({ capture, onClear }: {
         </p>
       )}
       {!capture.from_the_funder && capture.nothing_from_the_funder && (
-        <p className="cap-note">
+        <div className="cap-note">
           <Info size={13} weight="fill" />
-          <span>{capture.nothing_from_the_funder}</span>
-        </p>
+          {/* ONE POINT READS AS A SENTENCE; SEVERAL READ AS A LIST.
+              A funder answering with four messages used to arrive as one
+              paragraph joined by semicolons, with the single refusal that
+              stopped the claim buried in the middle of three notes about the
+              test environment. Numbered, a dispenser can say "the second
+              one" to the funder and be understood. */}
+          {points.length > 1 ? (
+            <div>
+              <span>{capture.nothing_from_the_funder}</span>
+              <ol className="cap-points">
+                {points.map((point, at) => <li key={at}>{point}</li>)}
+              </ol>
+            </div>
+          ) : (
+            <span>
+              {capture.nothing_from_the_funder}
+              {points.length === 1 && ` ${points[0]}`}
+            </span>
+          )}
+        </div>
       )}
       {capture.reversed_at && (
         <p className="cap-note is-warn">
@@ -259,6 +329,26 @@ export default function ClaimCapture({ capture, onClear }: {
                   : "A test - the funder will not pay it"} />
         )}
         <Fact label="Practice" value={capture.provider_number} />
+        {/* THE PRESCRIBER, AND A WAY INTO THE RECORD. Drawn like the other
+            facts and not like a button, because most of the time it is just
+            another fact; the pencil only matters on the day their register
+            does not know the number. */}
+        {capture.prescriber?.id ? (
+          <div className="cap-fact">
+            <span className="cap-fact-label">Prescriber</span>
+            <span className="cap-fact-value">
+              {capture.prescriber.name || "Not named"}
+              {capture.prescriber.ahfoz_number
+                ? ` · AHFoZ ${capture.prescriber.ahfoz_number}`
+                : " · no AHFoZ number on file"}
+              <button type="button" className="cap-fix"
+                      title="Correct this prescriber's details"
+                      onClick={() => setFixing(true)}>
+                <PencilSimple size={12} weight="bold" />
+              </button>
+            </span>
+          </div>
+        ) : null}
         <Fact label="Group practice" value={capture.group_practice_number} />
         <Fact label="Authorisation" value={capture.authorisation} />
         <Fact label="Captured"
@@ -279,6 +369,13 @@ export default function ClaimCapture({ capture, onClear }: {
           <ul>
             {capture.messages.map((m, at) => (
               <li key={`${m.code}-${at}`} className={`cap-msg is-${m.kind}`}>
+                {/* NUMBERED ONLY WHERE THERE IS MORE THAN ONE. A single
+                    message numbered "1." reads as a list somebody forgot to
+                    finish; four of them unnumbered cannot be referred to at
+                    all, by the pharmacy or by the funder on the phone. */}
+                {capture.messages.length > 1 && (
+                  <span className="cap-msg-no">{at + 1}</span>
+                )}
                 {ICON[m.kind as keyof typeof ICON] ?? ICON.information}
                 {m.code && <span className="cap-msg-code">{m.code}</span>}
                 <span>{(showTheirs && m.theirs) || m.said || m.theirs}</span>
@@ -303,22 +400,37 @@ export default function ClaimCapture({ capture, onClear }: {
               <th className="num">Claimed</th>
               {capture.from_the_funder && <th className="num">Scheme pays</th>}
               {capture.from_the_funder && <th className="num">Patient pays</th>}
+              {canEdit && <th className="num" aria-label="Leave off" />}
             </tr>
           </thead>
           <tbody>
             {capture.lines.map((line) => (
               <tr key={line.line_number}
-                  className={line.status === "REJECTED" ? "is-refused" : ""}>
+                  className={`${line.status === "REJECTED" ? "is-refused" : ""}`
+                    + `${dropped.includes(line.line_number) ? " is-dropped" : ""}`}>
                 <td>
                   <b>{line.description || `Line ${line.line_number}`}</b>
                   {line.code && <span className="cap-nappi">{line.code}</span>}
                   {/* The funder's word about THIS line, under it. On their
                       screen it is a row of its own in a second table and the
                       medicine it belongs to is three columns away. */}
+                  {/* WHY THIS LINE WENT THE WAY IT DID, on the line itself.
+                      It was drawn as a sentence under the medicine, which is
+                      right when there is one line and unreadable when there
+                      are eight. As a marker it is the same information at a
+                      glance, and the sentence is a hover or a tap away. */}
                   {line.said && (
-                    <span className="cap-line-said">
-                      <Warning size={11} weight="fill" /> {line.said}
-                    </span>
+                    <button type="button" className="cap-line-why"
+                            title={line.said}
+                            aria-label={`Why: ${line.said}`}
+                            onClick={() => setWhy(
+                              why === line.line_number ? null : line.line_number)}>
+                      <Info size={12} weight="fill" />
+                      <span>Why</span>
+                    </button>
+                  )}
+                  {line.said && why === line.line_number && (
+                    <span className="cap-line-said">{line.said}</span>
                   )}
                   {/* WHAT TOOK THE MONEY OFF THIS LINE. A levy, a discount,
                       a surcharge for the brand, an amount above their own
@@ -361,6 +473,25 @@ export default function ClaimCapture({ capture, onClear }: {
                       : money(line.patient_pays, currency || undefined)}
                   </td>
                 )}
+                {/* LEAVING A LINE OFF IS NOT DELETING IT. The medicine has
+                    been handed over; what changes is who is being asked to
+                    pay for it. So the row stays, struck through, and comes
+                    back with the same button - a dispenser who drops the
+                    wrong one has not lost anything. */}
+                {canEdit && (
+                  <td className="num">
+                    <button type="button" className="cap-drop"
+                            aria-pressed={dropped.includes(line.line_number)}
+                            title={dropped.includes(line.line_number)
+                              ? "Put this medicine back on the claim"
+                              : "Leave this medicine off and let the patient pay it"}
+                            onClick={() => drop(line.line_number)}>
+                      {dropped.includes(line.line_number)
+                        ? <ArrowUUpLeft size={13} weight="bold" />
+                        : <Trash size={13} weight="bold" />}
+                    </button>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -374,6 +505,43 @@ export default function ClaimCapture({ capture, onClear }: {
           the levy is charged on the claim, not on each line, so a column of
           per-medicine figures here would be made up.
         </p>
+      )}
+
+      {/* SEND IT AGAIN, AND SAY WHICH OF THEIR MESSAGES THAT IS.
+          A rejected claim is held by nobody, so it goes as an ordinary claim.
+          One the funder has accepted, in whole or in part, is replaced by
+          their amendment - section 6.5, linked to the original - rather than
+          reversed and refiled, which would leave two documents at the funder
+          for one dispensing. The button says which, because a pharmacist is
+          entitled to know what is about to be sent in their name. */}
+      {canEdit && (
+        <div className="cap-correct">
+          <span className="cap-correct-says">
+            {correcting === "amend"
+              ? `${capture.funder || "The funder"} is holding this claim. `
+                + "Sending it again amends what they hold."
+              : "Nothing is at the funder. Correct what was wrong and send it."}
+            {dropped.length > 0 && ` ${dropped.length} medicine`
+              + `${dropped.length === 1 ? "" : "s"} left off, for the patient `
+              + "to pay."}
+          </span>
+          <BusyButton className="btn secondary" busyLabel="Sending…"
+                      disabled={sending}
+                      onClick={sendAgain}>
+            {correcting === "amend"
+              ? <><ArrowsClockwise size={13} weight="bold" /> Amend the claim</>
+              : <><ArrowClockwise size={13} weight="bold" /> Send it again</>}
+          </BusyButton>
+        </div>
+      )}
+      {failed && <p className="cap-note is-warn">
+        <Warning size={13} weight="fill" /><span>{failed}</span>
+      </p>}
+
+      {fixing && capture.prescriber?.id && (
+        <PrescriberEdit who={capture.prescriber}
+                        onClose={() => setFixing(false)}
+                        onSaved={() => setFixing(false)} />
       )}
 
       <p className="cap-clear">

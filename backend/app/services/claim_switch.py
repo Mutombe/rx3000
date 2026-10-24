@@ -777,7 +777,8 @@ def _print_block(biometric) -> dict:
 
 
 def send(db: Session, sale: Sale, patient: Patient, claim, *,
-         claimable: list | None = None, user=None, biometric=None) -> dict | None:
+         claimable: list | None = None, user=None, biometric=None,
+         correcting: str = "") -> dict | None:
     """Put one claim through the switch. None where there is no switch to use.
 
     The claim row is updated in place with what the funder decided, the call is
@@ -819,7 +820,8 @@ def send(db: Session, sale: Sale, patient: Patient, claim, *,
 
     try:
         return _attempt(db, sale, patient, claim, chosen.funder,
-                        claimable=claimable, user=user, biometric=biometric)
+                        claimable=claimable, user=user, biometric=biometric,
+                        correcting=correcting)
     except Exception as exc:                                   # noqa: BLE001
         log.exception("Claiming %s through %s failed unexpectedly",
                       claim.claim_number, chosen.funder.switch_id)
@@ -833,8 +835,15 @@ def send(db: Session, sale: Sale, patient: Patient, claim, *,
 
 
 def _attempt(db: Session, sale: Sale, patient: Patient, claim, funder: Funder,
-             *, claimable: list | None = None, user=None, biometric=None) -> dict:
-    """The call itself, once there is a funder to make it to."""
+             *, claimable: list | None = None, user=None, biometric=None,
+             correcting: str = "") -> dict:
+    """The call itself, once there is a funder to make it to.
+
+    `correcting` is the claim number this one REPLACES at the funder, which
+    makes it their type AM rather than a second claim for the same medicine.
+    Empty for every ordinary claim, including one sent again after a rejection
+    - a rejected claim is not held by anybody, so there is nothing to amend.
+    """
     from . import claims_engine, nexus
 
     # SET BEFORE THE CALL, not after it. A claim refused by the funder, or one
@@ -901,10 +910,12 @@ def _attempt(db: Session, sale: Sale, patient: Patient, claim, funder: Funder,
     transaction = gateway.new_transaction_id()
     started = time.monotonic()
 
+    kind = "amendment" if correcting else "claim"
     try:
-        result = adapter.claim(body, funder)
+        result = (adapter.amend(body, funder, claim_number=correcting)
+                  if correcting else adapter.claim(body, funder))
     except gateway.GatewayError as exc:
-        gateway.record(db, transaction_id=transaction, kind="claim",
+        gateway.record(db, transaction_id=transaction, kind=kind,
                        funder_id=funder.funder_id, switch_id=adapter.switch_id,
                        status="REJECTED", http_status=exc.http_status,
                        error_code=exc.code, claimed=claim.amount_claimed,
@@ -929,7 +940,7 @@ def _attempt(db: Session, sale: Sale, patient: Patient, claim, funder: Funder,
         "funder_reference": result.funder_reference,
         "approved": result.approved,
     }
-    gateway.record(db, transaction_id=transaction, kind="claim",
+    gateway.record(db, transaction_id=transaction, kind=kind,
                    funder_id=funder.funder_id, switch_id=adapter.switch_id,
                    status=result.status, http_status=200,
                    claimed=claim.amount_claimed, approved=result.approved,
@@ -1006,8 +1017,22 @@ def _refused(db: Session, claim, exc: gateway.GatewayError, *,
     # capture result in place of the sentence that actually says what
     # stopped the claim. So the whole refusal goes to the gateway row, which
     # is the audit trail, and the claim keeps the pointer to it.
+    #
+    # UNLESS THEY ADJUDICATED IT AND THEN REFUSED IT, which is a different
+    # thing again and was being thrown away. A claim their switch read, priced
+    # line by line and then declined comes back with a full capture result
+    # attached to the refusal - what each medicine was cut to, what took the
+    # money off it, what the patient is left owing. Keeping it is the
+    # difference between a screen that says "rejected" and one that says
+    # which line and by how much, and it is theirs either way.
     if transaction:
         claim.capture_transaction_id = transaction[:40]
+    adjudicated = exc.body if isinstance(exc.body, dict) else {}
+    if exc.answered and adjudicated.get("lines"):
+        adjudicated = dict(adjudicated)
+        adjudicated.setdefault("funder", getattr(claim, "funder_name", "") or "")
+        adjudicated["status"] = "REJECTED"
+        claim.capture_json = json.dumps(adjudicated)
     if exc.code in WORTH_ANOTHER_GO:
         # HELD, NOT LOST. The medicine has gone out; this is the state
         # `defer_claim` was written for, and the claim is sent again later.

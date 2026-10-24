@@ -154,7 +154,26 @@ def result(db: Session, claim: Claim) -> dict:
         # here rather than worked out in the browser, because the reason is a
         # fact about the claim and the browser only has the shape of it.
         "nothing_from_the_funder": "" if theirs else _why_nothing(db, claim),
+        # THEIR MESSAGES AS POINTS RATHER THAN AS ONE RUN-ON SENTENCE. A
+        # funder answers with several at once - a refusal, a warning, two
+        # notes about the test environment and a transaction id - and joined
+        # with semicolons they read as one long apology in which the single
+        # sentence that matters is impossible to find. Numbered, each one can
+        # be pointed at, argued with and quoted back to them on its own.
+        "nothing_points": [] if theirs else _points(claim),
         "may_reverse": claims_engine.may_reverse(claim) and not claim.reversed_at,
+        # WHICH OF THEIR MESSAGES WOULD CORRECT THIS ONE: "send" for a claim
+        # nobody is holding, "amend" for one a funder has accepted in whole or
+        # in part, "none" where neither applies. The screen draws a different
+        # button for each, because "Send again" on a claim that has been paid
+        # is an invitation to be paid twice.
+        "may_correct": how_to_correct(claim),
+        # WHO THE FUNDER WILL ADJUDICATE THIS AGAINST, and the record to go
+        # and fix when they do not recognise the number. Their NX0309 - "the
+        # prescriber's number is not one their register knows" - is answered
+        # by one field on one row, and until now the only way to reach it from
+        # this screen was to remember the doctor's name and go looking.
+        "prescriber": _prescriber_of(db, sale),
         # HOW MUCH PAPER IS ALREADY ON IT. Carried on the result because the
         # console's Attach script button has to say "done" or "not done yet",
         # and a dispenser with the script still in hand reading a button that
@@ -183,6 +202,23 @@ def _kept(claim: Claim) -> dict:
     return kept if isinstance(kept, dict) else {}
 
 
+def _points(claim: Claim) -> list:
+    """Their answer broken back into the messages it was joined from.
+
+    The gateway joins a funder's messages with "; " to make one sentence a
+    toast can carry. A screen has room for all of them and a dispenser has to
+    act on exactly one, so they are split apart again here rather than read as
+    a paragraph. A single message is still a single point: a list of one is
+    drawn as a sentence at the other end.
+    """
+    if (claim.status or "").lower() != "rejected":
+        return []
+    said = (claim.response_message or "").strip()
+    if not said:
+        return []
+    return [part.strip() for part in said.split("; ") if part.strip()]
+
+
 def _why_nothing(db: Session, claim: Claim) -> str:
     """Why this claim has no funder's answer, in the dispensary's words."""
     status = (claim.status or "").lower()
@@ -192,9 +228,18 @@ def _why_nothing(db: Session, claim: Claim) -> str:
                 else "Nothing has been sent to the funder yet; the claim is "
                      "being held here.")
     if status == "rejected" and (claim.response_message or "").strip():
-        return ("The claim did not reach a funder, so there is no capture "
-                "result from one. What stopped it: "
-                f"{claim.response_message.strip()}")
+        # WHETHER IT REACHED ANYBODY IS KNOWN, SO IT IS NOT GUESSED AT. This
+        # used to open "The claim did not reach a funder" on every rejection,
+        # including ones the funder had read, priced and declined in their own
+        # words - so the screen denied the funder had seen it and then quoted
+        # them, in one sentence. `capture_transaction_id` is the gateway row
+        # for the call, and a claim that has one was sent and answered.
+        reached = bool((claim.capture_transaction_id or "").strip())
+        lead = ("The funder answered this claim but sent no line-by-line "
+                "result with it."
+                if reached else
+                "Nothing reached a funder, so there is no result from one.")
+        return f"{lead} What stopped it:"
     if status == "reversed":
         return "This claim has been taken back off the funder."
     # THE ROUTING'S OWN SENTENCE, WHICH NAMES THE FIELD TO FIX.
@@ -244,6 +289,41 @@ def _lines_from_sale(db: Session, sale: Sale | None) -> list:
             "values": [],
         })
     return out
+
+
+def _prescriber_of(db: Session, sale: Sale | None) -> dict:
+    """The prescriber behind this claim, as the record that can be corrected.
+
+    `claim_switch.prescriber` answers the same question for the wire and
+    returns {} where there is no AHFoZ number - which is right there and wrong
+    here: a prescriber with no number is exactly the one somebody needs to
+    open and fix. So this finds the doctor the same way and reports them
+    whether or not the number is on file, with `id` so the screen can edit the
+    row rather than describe it.
+    """
+    from ..models import Doctor, Prescription
+
+    if sale is None:
+        return {}
+    for item in claims_engine.claimable_lines(sale):
+        script = getattr(item, "prescription_item", None)
+        script_id = getattr(script, "prescription_id", None)
+        if not script_id:
+            continue
+        head = db.get(Prescription, script_id)
+        if head is None or not head.doctor_id:
+            continue
+        doctor = db.get(Doctor, head.doctor_id)
+        if doctor is None:
+            continue
+        return {
+            "id": doctor.id,
+            "name": doctor.name or "",
+            "ahfoz_number": (doctor.ahfoz_number or "").strip(),
+            "practice_number": (doctor.practice_number or "").strip(),
+            "phone": (doctor.phone or "").strip(),
+        }
+    return {}
 
 
 def _script_of(db: Session, sale: Sale | None) -> int | None:
@@ -535,3 +615,124 @@ def _undo_dispensings(db: Session, sale: Sale, user) -> int | None:
             rx.status = "active"
     db.flush()
     return rx_id
+
+
+# ---------------------------------------------------------------------------
+# Sending it again, and correcting what the funder already holds
+#
+# THREE DIFFERENT THINGS THAT ALL LOOK LIKE "TRY AGAIN"
+#
+# A pharmacist looking at a claim that did not go the way they wanted wants
+# one button, and which button it should be depends entirely on what the
+# funder is holding:
+#
+#   rejected          the funder holds NOTHING. There is nothing to amend and
+#                     nothing to reverse. Correct whatever was wrong and send
+#                     it as an ordinary claim - their type CL, a new
+#                     transaction number, no link to anything.
+#
+#   accepted, or      the funder holds a claim. Replacing it is their type AM
+#   accepted in part  and is ONE message: the claim as it should have been,
+#                     linked to the original by their field 8. Reversing and
+#                     refiling would leave two documents at the funder for one
+#                     dispensing, and a gap in between where a pharmacy that
+#                     has handed over medicine is owed nothing for it.
+#
+#   more medicine     their type ADD, carrying ONLY the new lines. Sending the
+#                     whole claim as an ADD asks the funder to pay for every
+#                     line a second time.
+#
+# So the three are kept apart here rather than left to a screen to decide, and
+# the one that is offered is worked out from the claim's own status.
+# ---------------------------------------------------------------------------
+
+#: What the funder is holding, and therefore which message corrects it.
+#: Their 6.5 again: an amendment is for a claim that was accepted, in whole or
+#: in part. Everything else is either a fresh claim or nothing at all.
+THEY_HOLD_IT = ("approved", "partial", "submitted")
+NOTHING_TO_UNDO = ("rejected", "deferred")
+
+
+def how_to_correct(claim: Claim | None) -> str:
+    """Which of their messages would correct this claim: send, amend or none.
+
+    Returned as a word rather than a boolean because the screen says it: a
+    button labelled "Send again" on a claim the funder has already paid is an
+    invitation to be paid twice.
+    """
+    status = (getattr(claim, "status", "") or "").lower()
+    if not claim or getattr(claim, "reversed_at", None):
+        return "none"
+    if status in NOTHING_TO_UNDO:
+        return "send"
+    if status in THEY_HOLD_IT:
+        return "amend"
+    return "none"
+
+
+def correct(db: Session, claim: Claim, *, drop: list | None = None,
+            reason: str = "", user=None) -> dict:
+    """Send this claim again, as whichever of their messages fits.
+
+    `drop` is the line numbers to leave off - the case a counter actually
+    meets, where a funder pays four medicines and refuses the fifth and the
+    patient would rather not take the fifth at all.
+
+    WHAT IS NOT DONE HERE, DELIBERATELY. The stock is not put back and the
+    dispensing is not undone. A line dropped from a claim is a line the
+    PATIENT is paying for, not one that never left the shelf; undoing the
+    dispensing as well would take medicine out of a bag that has been handed
+    over. Taking the whole thing back is `reverse`, which exists and says so.
+    """
+    mode = how_to_correct(claim)
+    if mode == "none":
+        raise CaptureError(
+            f"A claim that is {claim.status or 'in this state'} cannot be sent "
+            "again. A claim already reversed has to be raised fresh.")
+
+    sale = claim.sale
+    if sale is None:
+        raise CaptureError("The sale behind this claim is missing, so there is "
+                           "nothing to send.", 409)
+    patient = db.get(Patient, claim.patient_id)
+    if patient is None:
+        raise CaptureError("The patient on this claim is missing, so the "
+                           "funder cannot be told who it is for.", 409)
+    _refuse_if_settled(db, sale)
+
+    keep = claims_engine.claimable_lines(sale)
+    leave_off = {int(n) for n in (drop or []) if str(n).strip().isdigit()}
+    if leave_off:
+        keep = [line for at, line in enumerate(keep, start=1)
+                if at not in leave_off]
+        if not keep:
+            raise CaptureError(
+                "Leaving every line off would send the funder an empty claim. "
+                "To take the whole thing back, reverse it instead.")
+
+    before = claim.status or ""
+    answer = claim_switch.send(
+        db, sale, patient, claim, claimable=keep, user=user,
+        # ONLY WHERE THE FUNDER IS HOLDING ONE. Sending AM for a claim they
+        # rejected links it to a claim they do not have; sending CL for one
+        # they accepted asks to be paid twice.
+        correcting=(claim.claim_number or "") if mode == "amend" else "")
+
+    claim_trail.record(
+        db, claim.id,
+        "amended" if mode == "amend" else "submitted",
+        source="us", currency=claim.currency_code, amount=claim.amount_claimed,
+        said=((f"Sent again as an amendment of {claim.claim_number}."
+               if mode == "amend" else "Sent again after a rejection.")
+              + (f" {len(leave_off)} line(s) left off." if leave_off else "")
+              + (f" {reason.strip()}" if (reason or "").strip() else "")))
+    db.commit()
+
+    if answer is None:
+        raise CaptureError(
+            f"{claim.scheme_name or 'This scheme'} is answered in this "
+            "pharmacy rather than at a funder, so there is nothing to send "
+            "again.", 409)
+    return {"was": before, "now": claim.status or "", "mode": mode,
+            "said": claim.response_message or "", "dropped": sorted(leave_off),
+            "capture": result(db, claim)}

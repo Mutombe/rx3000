@@ -5528,7 +5528,12 @@ export default function Dispense() {
                   capture={capture}
                   onClear={() => {
                     setCapture(null); setCapturePaper(false); setDoneSale(null);
-                  }} />
+                  }}
+                  /* The funder's SECOND answer replaces the first in place.
+                     Clearing the screen and asking the dispenser to find the
+                     claim again would lose the one thing they are looking at:
+                     whether the correction worked. */
+                  onCorrected={(next) => setCapture(next)} />
               ) : (
               <div className="disp-grid">
               {/* Column headings, always. A grid without them is a list of rows
@@ -6026,10 +6031,13 @@ ${d.action}`}
                     result itself rather than drawn here as a fourth button. */}
                 {capture && items.length === 0 ? (
                   <>
-                    <span className="disp-cap-bar">
-                      {capture.funder || "The scheme"} answered.
-                      {" "}New script, or Esc, starts the next one.
-                    </span>
+                    {/* THE SENTENCE THAT USED TO STAND HERE IS GONE. It read
+                        "<scheme> answered. New script, or Esc, starts the next
+                        one." - which the result itself already says, directly
+                        under the table, with a Clear now beside it. Two copies
+                        of one instruction is the smaller cost: it was eating
+                        the width four buttons needed, and Print claim was
+                        running off the end of the bar. */}
                     {doneSale && doneSale.status !== "paid" && (
                       <Link className="btn secondary" to={`/pos?settle=${doneSale.id}`}>
                         Take payment <ArrowRight size={12} weight="bold" />

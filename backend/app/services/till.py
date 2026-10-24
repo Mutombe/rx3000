@@ -39,7 +39,7 @@ that zero as cover offers the bag for nothing at all.
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
@@ -116,6 +116,46 @@ def owed_on(sale: Sale, collected: float = 0.0) -> float:
     return max(0.0, due)
 
 
+#: After this long, an open drawer has stopped being evidence that anybody is
+#: standing at a counter. It is longer than any shift and shorter than two of
+#: them, so a late cash-up is still "on duty" and last month's is not.
+#:
+#: WHY THIS EXISTS. A pharmacist at CareXpress had a drawer open from 21
+#: September and was still being called to collect cash in late October: by
+#: the only test there was she had been at a till for thirty-three days. A
+#: shift nobody closed is the normal end of a busy day, not a statement about
+#: where somebody is now, and reading it as one put the counter's whole queue
+#: in front of a pharmacist in the middle of a script.
+STANDING_FOR_HOURS = 18
+
+
+def _still_standing_there():
+    """A drawer open recently enough to mean somebody is at that counter."""
+    return Shift.opened_at >= datetime.utcnow() - timedelta(hours=STANDING_FOR_HOURS)
+
+
+def where_they_stand(db: Session, user: User) -> int | None:
+    """The branch this person is working in right now, or None if nothing says.
+
+    An open drawer is the better answer than the branch on their record: a
+    pharmacist who covers the second shop twice a week has one branch written
+    against them and stands in the other, and it is the till they opened that
+    says where they are. The record is the fallback for somebody who has
+    signed in and not opened a drawer yet.
+
+    None where neither says, which is every installation that has not put its
+    staff into branches. Everything below treats None as "do not filter",
+    so a pharmacy with one shop behaves exactly as it did.
+    """
+    open_shift = (db.query(Shift.branch_id)
+                    .filter(Shift.user_id == user.id, Shift.status == "open",
+                            _still_standing_there())
+                    .first())
+    if open_shift and open_shift[0]:
+        return int(open_shift[0])
+    return int(user.branch_id) if getattr(user, "branch_id", None) else None
+
+
 def _counter_is_covered(db: Session, user: User) -> bool:
     """Is somebody whose post IS the counter on duty right now?
 
@@ -124,12 +164,27 @@ def _counter_is_covered(db: Session, user: User) -> bool:
     morning nobody is. A one-person pharmacy, a cashier off sick, the hour
     before opening: in every one of those the money has nobody else to go to,
     and silence would mean it is never collected.
+
+    IN THIS BRANCH, AND NOT IN THE OTHER ONE. Reported from the counter: a
+    pharmacist was still being called to take cash that belonged to a till
+    operator in her own shop. This question was being asked of the whole
+    company - every open drawer under the pharmacy, wherever it stood - so a
+    cashier on duty in the second branch made the first branch look covered
+    and a cashier in the first made the second look covered. Both answers were
+    about somebody three suburbs away.
     """
+    here = where_they_stand(db, user)
+    # The same staleness rule as `at_a_till`, and it has to be the same one:
+    # a cashier whose drawer has stood open since last week is not covering a
+    # counter, and counting them would silence the prompt for everybody.
     rows = (db.query(User.role)
               .join(Shift, Shift.user_id == User.id)
-              .filter(Shift.status == "open", Shift.user_id != user.id)
-              .all())
-    return any((role or "").strip().lower() in TILL_ROLES for (role,) in rows)
+              .filter(Shift.status == "open", Shift.user_id != user.id,
+                      _still_standing_there()))
+    if here is not None:
+        rows = rows.filter(Shift.branch_id == here)
+    return any((role or "").strip().lower() in TILL_ROLES
+               for (role,) in rows.all())
 
 
 def at_a_till(db: Session, user: User) -> tuple[bool, str, bool]:
@@ -169,7 +224,8 @@ def at_a_till(db: Session, user: User) -> tuple[bool, str, bool]:
     if (getattr(user, "role", "") or "").strip().lower() in TILL_ROLES:
         return True, "the counter is your post", True
     open_drawer = (db.query(Shift.id)
-                     .filter(Shift.user_id == user.id, Shift.status == "open")
+                     .filter(Shift.user_id == user.id, Shift.status == "open",
+                             _still_standing_there())
                      .first())
     if open_drawer:
         if _counter_is_covered(db, user):
@@ -209,6 +265,13 @@ def call(db: Session, user: User, *, now: datetime | None = None) -> dict:
         return {"mine": False, "why": "", "post": False, "calls": [],
                 "owed": 0.0, "as_at": at.isoformat()}
 
+    # THE BAGS IN THIS SHOP, NOT IN THE COMPANY. A till operator was being
+    # called to collect money for a bag dispensed in another branch, which
+    # nobody can hand over and nobody can refuse - the patient is not in the
+    # building. Filtered only where the branch is known on both sides, so a
+    # single-shop pharmacy, and any installation that has not put its staff
+    # into branches yet, sees exactly what it saw before.
+    here = where_they_stand(db, user)
     sales = (db.query(Sale)
                # The claim's own scheme, eagerly: `scheme_name` reads it for
                # every row, and left lazy this list is one query a bag.
@@ -226,8 +289,10 @@ def call(db: Session, user: User, *, now: datetime | None = None) -> dict:
                # the complete one and has no horizon; this is the thing that
                # interrupts somebody, and it is deliberately about the last
                # day's work rather than the whole ledger.
-               .order_by(Sale.created_at.desc())
-               .limit(AT_MOST * 2).all())
+               .order_by(Sale.created_at.desc()))
+    if here is not None:
+        sales = sales.filter(Sale.branch_id == here)
+    sales = sales.limit(AT_MOST * 2).all()
     taken = collected_on(db, [s.id for s in sales])
 
     calls: list[dict] = []

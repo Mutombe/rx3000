@@ -51,9 +51,24 @@ from datetime import date, datetime
 #: 2.2, including the pharmacy one. The samples are what has been run.
 WIRE_VERSION = "2.2"
 
-#: Record 01 field 2.
+#: Record 01 field 2. Their section 6.5 and their Record 01 dictionary: a
+#: claim, a reversal, and the two ways a claim already filed can be changed
+#: rather than cancelled and refiled.
+#:
+#: WHY AM AND ADD ARE WORTH HAVING. Without them the only way to correct a
+#: filed claim is to reverse it and send a new one, which leaves two documents
+#: at the funder for one dispensing and a gap in between where a pharmacy that
+#: has handed over medicine is owed nothing. Their own format has one message
+#: for it, linked to the original by `transactionLink`.
 CLAIM = "CL"
 REVERSAL = "RV"
+AMENDED = "AM"
+ADDED_LINES = "ADD"
+
+#: The types that must name the claim they are about. A reversal with no
+#: original is a reversal of nothing; an amendment with no original is just a
+#: second claim wearing a different word.
+ABOUT_AN_EARLIER_CLAIM = (REVERSAL, AMENDED, ADDED_LINES)
 
 #: Their section 5.21. What the funder decided, and what it means for the money.
 #:
@@ -161,6 +176,16 @@ def build(payload: dict, funder, *, transaction_number: str,
                     "the date has to go on the patient")
     if not lines:
         raise Short("at least one line to claim for")
+    # A REVERSAL OR AN AMENDMENT WITHOUT ITS ORIGINAL IS A NEW CLAIM. Their
+    # field 8 is what ties one to the other, and a funder that receives an AM
+    # linked to nothing has been sent a second claim for the same medicine.
+    # Caught here rather than at their end, because their answer to it is a
+    # paid duplicate and not an error.
+    if kind in ABOUT_AN_EARLIER_CLAIM and not str(reverses or "").strip():
+        raise Short(f"the claim number this {kind} is about - their field 8 "
+                    f"links it to the claim already filed, and without it the "
+                    f"funder would read this as a second claim for the same "
+                    f"medicine")
 
     fund = (funder.switch_fund_code or "").strip()
     submission = (getattr(funder, "switch_submission_code", "") or "").strip()
@@ -565,8 +590,18 @@ def read(reply: dict, payload: dict) -> dict:
     # opens with that buries the one sentence a dispenser has to act on. So the
     # reason prefers their refusals and warnings, and `message` still carries
     # everything they said.
-    pointed = "; ".join(m for m in _messages(head.get("message"), kinds=("R", "W"))
-                        + _messages(response.get("message"), kinds=("R", "W")) if m)
+    #
+    # AND A WARNING IS NEVER WHAT STOPPED A CLAIM. Taken in arrival order, a
+    # reply whose first message was a W about the prescriber opened the
+    # rejection reason with a sentence that ends "The claim went on" - above a
+    # red Rejected badge, with the refusal itself four clauses later. Their R
+    # is the decision; their W is something they did anyway. So the refusals
+    # come first and the warnings follow them.
+    pointed = "; ".join(
+        m for m in _messages(head.get("message"), kinds=("R",))
+        + _messages(response.get("message"), kinds=("R",))
+        + _messages(head.get("message"), kinds=("W",))
+        + _messages(response.get("message"), kinds=("W",)) if m)
     # AN UNRECOGNISED CODE IS SAID OUT LOUD, even where the funder sent words of
     # its own. Their words describe the claim; the unknown code describes their
     # platform having moved, and that is the part somebody here has to act on.

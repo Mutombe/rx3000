@@ -11258,6 +11258,21 @@ table.dt.sub th { font-size: var(--t-xs); }
 .cap-note > svg { flex: 0 0 auto; margin-top: 2px; }
 .cap-note.is-warn { color: var(--warn); }
 
+/* A FUNDER'S SEVERAL MESSAGES, NUMBERED. They arrive joined with semicolons
+   and one of them is the thing to act on; as a paragraph that one cannot be
+   found and cannot be referred to on the telephone. The number sits in the
+   margin so the sentences still line up with each other. */
+.cap-points {
+  margin: 4px 0 0; padding: 0 0 0 var(--s4); display: grid; gap: 3px;
+}
+.cap-points > li { padding-left: 2px; }
+/* The same idea on their own message rows, where an icon already stands at
+   the left - so the number goes before it rather than in a list marker. */
+.cap-msg-no {
+  flex: 0 0 auto; min-width: 14px; font-variant-numeric: tabular-nums;
+  font-weight: 600; color: var(--ink-soft);
+}
+
 /* THE MONEY, AS THREE FIGURES AND A FOOTNOTE.
    Their screen puts six boxes in a row at one size and the two that matter
    are the third and the fourth. What the scheme pays and what the patient
@@ -11360,13 +11375,10 @@ table.dt.sub th { font-size: var(--t-xs); }
   font-size: var(--t-sm); line-height: 1.5; color: var(--ink-soft);
 }
 
-/* The sentence on the console's own bar while a capture is up: it takes the
-   room Out for delivery and Save for later had, so the three buttons beside
-   it sit where Finish was. */
-.disp-cap-bar {
-  flex: 1 1 auto; min-width: 0; font-size: var(--t-sm); color: var(--ink-soft);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
+/* A sentence used to stand on the console's own bar while a capture was up,
+   and it is gone: the result says the same thing under its own table, and the
+   width it was taking is what pushed Print claim off the end of the bar. The
+   buttons now start where it did. */
 .cap-clear {
   display: flex; align-items: center; gap: 6px; margin: 0;
   font-size: var(--t-sm); color: var(--ink-soft);
@@ -18262,17 +18274,23 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
   display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2);
   margin-top: var(--s4);
 }
+/* EQUAL ABOVE AND BELOW, WHICH IT WAS NOT. The padding was already the same
+   number top and bottom, and the card still sat high: the two text rows have
+   different line-heights, so the leading above the bold name was deeper than
+   the leading under the smaller hint and the whole block drifted up. Fixing
+   it is a matter of pinning both line-heights rather than of adding padding
+   to one side, which would only move the problem. */
 .settle-else-one {
   display: grid; grid-template-columns: auto 1fr; gap: 2px var(--s2);
   align-items: center; text-align: left;
-  padding: var(--s2) var(--s3); border-radius: var(--r-md);
+  padding: var(--s3); border-radius: var(--r-md);
   background: var(--surface-sunk); color: var(--ink);
   border: 1px solid var(--line-soft); cursor: pointer;
 }
 .settle-else-one:hover { border-color: var(--line-strong); background: var(--surface); }
 .settle-else-one > svg { grid-row: span 2; color: var(--ink-soft); }
-.settle-else-name { font-weight: 600; font-size: var(--t-sm); }
-.settle-else-hint { font-size: var(--t-xs); color: var(--ink-soft); }
+.settle-else-name { font-weight: 600; font-size: var(--t-sm); line-height: 1.35; }
+.settle-else-hint { font-size: var(--t-xs); color: var(--ink-soft); line-height: 1.35; }
 @media (max-width: 560px) {
   .settle-else { grid-template-columns: 1fr; }
 }
@@ -18340,4 +18358,67 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
 }
 @media (max-width: 900px) {
   .txn-bodies { grid-template-columns: 1fr; }
+}
+
+/* ---------------------------------------------------------------------------
+   CORRECTING A CLAIM WHERE IT WENT WRONG
+
+   A capture result was a thing to read. These are the parts that make it a
+   thing to act on: why a line went the way it did, leaving a line off,
+   opening the prescriber whose number the funder did not know, and sending
+   the whole thing again as whichever of NH263's messages fits.
+   --------------------------------------------------------------------------- */
+
+/* The pencil beside the prescriber. Sized like the text it sits in, because
+   it is a way into a record and not a primary action on this screen. */
+.cap-fix {
+  margin-left: 6px; padding: 2px; border: 0; background: none;
+  color: var(--ink-soft); cursor: pointer; vertical-align: middle;
+  border-radius: var(--r-sm); line-height: 0;
+}
+.cap-fix:hover { color: var(--ink); background: var(--hover); }
+
+/* "Why" on a line the funder said something about. A marker rather than the
+   sentence itself: eight lines each carrying a sentence is a wall, and the
+   one that matters cannot be found in it. */
+.cap-line-why {
+  display: inline-flex; align-items: center; gap: 3px;
+  margin-top: 3px; padding: 1px 6px 1px 4px; border: 0;
+  border-radius: var(--r-pill); cursor: pointer;
+  font-size: var(--t-xs); font-weight: 600;
+  background: var(--warn-soft); color: var(--warn);
+}
+.cap-line-why:hover { filter: brightness(0.94); }
+
+/* Leaving a medicine off the claim. Struck through rather than removed: the
+   medicine has been handed over, and what is changing is who pays for it. */
+.cap-drop {
+  padding: 3px; border: 0; background: none; border-radius: var(--r-sm);
+  color: var(--ink-soft); cursor: pointer; line-height: 0;
+}
+.cap-drop:hover { color: var(--bad); background: var(--hover); }
+.cap-drop[aria-pressed="true"] { color: var(--ok); }
+.cap-lines tr.is-dropped > td { opacity: 0.5; text-decoration: line-through; }
+.cap-lines tr.is-dropped > td:last-child { text-decoration: none; opacity: 1; }
+
+/* The sentence and the button that sends it again. The sentence is not
+   decoration: "amend" and "send again" put different things in front of a
+   funder, and a pharmacist is entitled to know which is about to go out in
+   their name. */
+.cap-correct {
+  display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap;
+  margin-top: var(--s3); padding: var(--s3);
+  border: 1px solid var(--line-soft); border-radius: var(--r-md);
+  background: var(--surface-sunk);
+}
+.cap-correct-says {
+  flex: 1 1 240px; min-width: 0;
+  font-size: var(--t-sm); color: var(--ink-soft); line-height: 1.45;
+}
+
+/* The prescriber dialog's own fields. */
+.presc-fields { display: grid; gap: var(--s3); margin-top: var(--s3); }
+.presc-hint { margin: -6px 0 0; font-size: var(--t-xs); }
+.presc-failed {
+  margin: 0; font-size: var(--t-sm); color: var(--bad);
 }

@@ -370,6 +370,31 @@ class SwitchAdapter:
             f"{self.switch_id} has no way to reverse a claim, so this one has "
             "to be taken back with the funder directly.")
 
+    def amend(self, payload: dict, funder: Funder, *,
+              claim_number: str) -> SwitchResult:
+        """Send a claim again with something about it corrected.
+
+        A SECOND CLAIM IS NOT A CORRECTION. The obvious way to fix a claim with
+        the wrong prescriber number on it, or with a line the funder would not
+        pay, is to reverse it and file a fresh one - and that is two documents
+        at the funder for one dispensing, a reversal that may fail on its own,
+        and a window in between where the pharmacy is owed nothing for medicine
+        that has gone out. An amendment is one message that replaces what was
+        there, which is why their 6.5 has one.
+        """
+        raise GatewayError(
+            "NOT_SUPPORTED",
+            f"{self.switch_id} cannot amend a claim that has been filed, so "
+            "this one has to be reversed and sent again.")
+
+    def add_lines(self, payload: dict, funder: Funder, *,
+                  claim_number: str) -> SwitchResult:
+        """Put further medicines onto a claim the funder already holds."""
+        raise GatewayError(
+            "NOT_SUPPORTED",
+            f"{self.switch_id} cannot add lines to a claim that has been "
+            "filed, so the extra medicines need a claim of their own.")
+
     def authorisation(self, payload: dict, funder: Funder) -> dict:
         """Ask the funder to commit before the medicine leaves the shelf.
 
@@ -557,6 +582,41 @@ class SimulatorSwitch(SwitchAdapter):
             capture=capture,
         )
 
+    def amend(self, payload: dict, funder: Funder, *,
+              claim_number: str) -> SwitchResult:
+        """A corrected claim, adjudicated again from scratch.
+
+        Which is what an amendment IS at a funder: the claim as it should have
+        been, priced on its own merits. The simulator exists so the whole
+        flow - correct the prescriber, drop the line they would not pay, send
+        it again - can be walked through without a switch, and a path that
+        cannot be rehearsed is a path nobody finds out about until a counter
+        does.
+        """
+        self._refuse_in_production()
+        if not claim_number:
+            raise GatewayError(
+                "VALIDATION_FAILED",
+                "An amendment has to name the claim it corrects.")
+        answer = self.claim(payload, funder)
+        answer.claim_number = claim_number
+        answer.message = ("Amended by the claims simulator. No funder has seen "
+                          "this and nothing here is owed by anybody.")
+        return answer
+
+    def add_lines(self, payload: dict, funder: Funder, *,
+                  claim_number: str) -> SwitchResult:
+        """The new medicines only, priced as their own small claim."""
+        self._refuse_in_production()
+        if not claim_number:
+            raise GatewayError(
+                "VALIDATION_FAILED",
+                "Added lines have to name the claim they belong to.")
+        answer = self.claim(payload, funder)
+        answer.claim_number = claim_number
+        answer.message = ("Added to the claim by the claims simulator. No "
+                          "funder has seen this and nothing here is owed.")
+        return answer
 
     def reverse(self, payload: dict, funder: Funder, *,
                 claim_number: str) -> SwitchResult:
@@ -1071,6 +1131,37 @@ class Health263Switch(SwitchAdapter):
         return self._send(payload, funder, kind=nexus_claim.REVERSAL,
                           reverses=claim_number)
 
+    def amend(self, payload: dict, funder: Funder, *,
+              claim_number: str) -> SwitchResult:
+        """Their 6.5 amendment: the same endpoint, type AM, linked to the
+        original. What is sent is the claim as it should have been - every
+        line that is staying and the corrected details - rather than a diff,
+        because their record format has no way to express a diff."""
+        if not claim_number:
+            raise GatewayError(
+                "VALIDATION_FAILED",
+                "An amendment has to name the claim it corrects, and none was "
+                "given.")
+        return self._send(payload, funder, kind=nexus_claim.AMENDED,
+                          reverses=claim_number)
+
+    def add_lines(self, payload: dict, funder: Funder, *,
+                  claim_number: str) -> SwitchResult:
+        """Their 6.5 added lines: type ADD, carrying ONLY the new medicines.
+
+        The distinction from an amendment is the one that decides whether a
+        pharmacy is paid twice: AM replaces what the funder holds, ADD is
+        added to it. Sending the whole claim as an ADD would ask the funder to
+        pay for every line a second time.
+        """
+        if not claim_number:
+            raise GatewayError(
+                "VALIDATION_FAILED",
+                "Added lines have to name the claim they belong to, and none "
+                "was given.")
+        return self._send(payload, funder, kind=nexus_claim.ADDED_LINES,
+                          reverses=claim_number)
+
     def _send(self, payload: dict, funder: Funder, *, kind: str,
               reverses: str = "") -> SwitchResult:
         creds = nexus.Credentials()
@@ -1155,19 +1246,50 @@ class Health263Switch(SwitchAdapter):
         which is the honest outcome.
 
         Their message code list is the one thing still worth asking them for.
+
+        ONE MESSAGE AT A TIME, AND ONLY THE REFUSALS. This used to read the
+        whole reply joined into one string, and on 24 October 2026 that cost a
+        real claim its answer. The funder sent two unrelated messages - a
+        WARNING about the prescriber, "Referral provider number (role RF) does
+        not match a valid provider in the system", and a refusal, "No match
+        found for biometric". Joined, the string held "biometric" from one and
+        "not match" from the other, so the failed-fingerprint rule matched
+        across two sentences that neither of them says. The claim became a
+        gateway error, its capture result was thrown away, and the screen told
+        a dispenser the claim never reached a funder while quoting the funder.
+
+        So each message is tested on its own, and a W or an I cannot contribute
+        a word to a refusal's meaning: their W is a thing they did anyway.
         """
         if answer["status"] not in ("REJECTED",):
             return
-        said = (answer.get("message") or "").lower()
-        if "arrear" in said or "suspend" in said or "lapsed" in said:
-            raise GatewayError("MEMBER_SUSPENDED", answer["message"])
-        if "biometric" in said and ("not match" in said or "mismatch" in said
-                                    or "failed" in said):
-            raise GatewayError("BIOMETRIC_FAILED", answer["message"])
-        if "biometric" in said and "requir" in said:
-            raise GatewayError("BIOMETRIC_REQUIRED", answer["message"])
-        if "authoris" in said and "requir" in said:
-            raise GatewayError("AUTH_REQUIRED", answer["message"])
+        rows = ((answer.get("capture") or {}).get("messages")
+                or [{"kind": "refused", "said": answer.get("message") or "",
+                     "theirs": ""}])
+        for row in rows:
+            if str(row.get("kind") or "") != "refused":
+                continue
+            # Theirs and ours for the same message are one message, so both are
+            # searched - their sentence is the specific one and ours is the
+            # one that survives a wording change at their end.
+            said = f"{row.get('theirs') or ''} {row.get('said') or ''}".lower()
+            # THE REFUSAL, NOT THE WHOLE TRANSCRIPT. `message` is every
+            # word they sent, and every test claim opens with
+            # "Transaction processed in test environment".
+            whole = answer.get("rejection_reason") or answer["message"]
+            if "arrear" in said or "suspend" in said or "lapsed" in said:
+                raise GatewayError("MEMBER_SUSPENDED", whole, answered=True,
+                                   body=answer.get("capture") or {})
+            if "biometric" in said and ("not match" in said or "mismatch" in said
+                                        or "no match" in said or "failed" in said):
+                raise GatewayError("BIOMETRIC_FAILED", whole, answered=True,
+                                   body=answer.get("capture") or {})
+            if "biometric" in said and "requir" in said:
+                raise GatewayError("BIOMETRIC_REQUIRED", whole, answered=True,
+                                   body=answer.get("capture") or {})
+            if "authoris" in said and "requir" in said:
+                raise GatewayError("AUTH_REQUIRED", whole, answered=True,
+                                   body=answer.get("capture") or {})
 
     def authorisation(self, payload: dict, funder: Funder) -> dict:
         # Health 263 does offer this - clause 1.1.4 of the HSP contract - so it
