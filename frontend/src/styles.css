@@ -18497,3 +18497,81 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
   outline: 2px solid var(--accent); outline-offset: 2px;
   border-radius: var(--r-sm);
 }
+
+/* ---------------------------------------------------------------------------
+   Codes to decide — the uncoded shelf, worked through in one sitting.
+
+   TWO COLUMNS, AND THE RIGHT ONE IS THE WORK. The left says what the medicine
+   is and what it carries today; the right holds every candidate as a button
+   with the funder's own description under it, because the whole point of
+   sitting down to this is reading "ACYCLOVIR 200MG TABS 30S" against "...100S"
+   and knowing which pack is on the shelf. At phone width they stack, the
+   buttons first, since that is what a thumb came for.
+   --------------------------------------------------------------------------- */
+.cd-progress {
+  margin: 0 0 var(--s-3, 12px);
+  padding: var(--s-3, 12px) var(--s-4, 16px);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md, 6px);
+  background: var(--surface-sunk);
+}
+.cd-progress p { margin: 0; color: var(--ink-soft); }
+.cd-progress strong { color: var(--ink); }
+.cd-tally { margin-top: 4px !important; color: var(--ok, var(--ink-soft)) !important; }
+
+.cd-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2, 8px); }
+.cd-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: var(--s-4, 16px);
+  padding: var(--s-3, 12px) var(--s-4, 16px);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md, 6px);
+  background: var(--surface);
+}
+.cd-what { min-width: 0; }
+.cd-what h3 { margin: 0 0 2px; font-size: var(--t-sm, .9rem); }
+.cd-has { margin: 0 0 4px; color: var(--warn, var(--ink-soft)); font-size: var(--t-xs); }
+.cd-moves { margin: 0 0 4px; color: var(--ink-soft); font-size: var(--t-xs); }
+.cd-moves strong { color: var(--ink); }
+.cd-rests { margin: 0; color: var(--ink-soft); font-size: var(--t-xs); }
+
+.cd-offers { min-width: 0; display: grid; gap: 6px; align-content: start; }
+.cd-take {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: "code desc" "code who";
+  gap: 0 var(--s-2, 8px);
+  align-items: center;
+  width: 100%;
+  padding: 6px var(--s-2, 8px);
+  border: 1px solid var(--ok-line, var(--line));
+  border-radius: var(--r-sm, 4px);
+  background: var(--ok-soft, var(--surface-sunk));
+  text-align: left;
+  cursor: pointer;
+}
+.cd-take:hover:not(:disabled) { background: var(--hover); }
+.cd-take:disabled { opacity: .5; cursor: default; }
+.cd-code {
+  grid-area: code;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--t-sm, .9rem);
+  color: var(--ok, inherit);
+}
+.cd-desc { grid-area: desc; min-width: 0; overflow-wrap: anywhere; font-size: var(--t-xs); }
+.cd-who { grid-area: who; min-width: 0; color: var(--ink-soft); font-size: var(--t-2xs, .68rem); }
+.cd-none { margin: 0; color: var(--ink-soft); font-size: var(--t-xs); }
+
+.cd-type { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
+.cd-type label { color: var(--ink-soft); font-size: var(--t-xs); }
+.cd-type input { width: 9ch; min-height: 32px; }
+
+@media (max-width: 720px) {
+  .cd-row { grid-template-columns: 1fr; }
+  /* The buttons first: on a phone the decision is the reason the page is open,
+     and the figures underneath are what it is checked against. */
+  .cd-offers { order: -1; }
+  .cd-take { min-height: 44px; }
+  .cd-type input { min-height: 44px; }
+}

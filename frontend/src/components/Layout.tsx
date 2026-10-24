@@ -51,6 +51,7 @@ import {
   SealCheck,
   ShareNetwork,
   ShieldCheck,
+  Barcode,
   Warning,
   TrendUp,
   Gauge,
@@ -332,6 +333,12 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
         page: "Claims receivable", icon: Coins, needs: "reports.money" },
       { to: "/claim-check", label: "Before sending", page: "Claim check",
         icon: ShieldCheck, needs: CLAIMS },
+      // Beside "Before sending" because it is the same job done once rather
+      // than per claim: a medicine no funder can identify refuses the whole
+      // script it is on, and the refusal names no product. The backlog is
+      // cleared sitting down, not mid-dispense.
+      { to: "/codes-to-decide", label: "Codes to decide",
+        page: "Codes to decide", icon: Barcode, needs: CLAIMS },
       // Batching and sending claims is the weekly round.
       { to: "/claiming", label: "Claiming", icon: PaperPlaneTilt, tier: 1,
         needs: CLAIMS },

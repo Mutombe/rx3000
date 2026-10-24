@@ -18,8 +18,9 @@ from .periods_router import require_step_up
 from ..config import settings
 from ..database import get_db
 from ..models import (
-    Driver, MedicalAid, Patient, PatientMessage, Pharmacy, Prescription,
-    PriceOverride, Product, Sale, Shift, StockMovement, Supplier, User, Waybill,
+    Claim, Driver, MedicalAid, Patient, PatientMessage, Pharmacy, Prescription,
+    PriceOverride, Product, Sale, SaleItem, Shift, StockMovement, Supplier,
+    User, Waybill,
 )
 from ..services import supply_facts
 from ..services import (code_proposals, pricing, branches, churn,
@@ -164,6 +165,146 @@ def _how_sure(out: dict) -> str:
                 "pack sizes. Which one this is cannot be read off the name, "
                 "so it has to come off the box.")
     return "This medicine is not in the national code book. The code is on the box."
+
+
+# ---------------------------------------------------------------------------
+# Coding the shelf in one pass
+# ---------------------------------------------------------------------------
+#
+# WHY A LIST AND NOT THE EXISTING ONE-AT-A-TIME PROPOSAL. The proposal above
+# answers "what is this one?" while a script is being built, which is the right
+# shape for a dispenser with a box in their hand. It is the wrong shape for the
+# backlog: at Care Xpress 1,605 medicines carry a code no funder can use or
+# none at all, and visiting them one at a time through the dispensary is a
+# fortnight of work nobody will do.
+#
+# WHY THE BUSIEST FIRST, AND THE CLAIMED ONES BEFORE THOSE. A code is only
+# worth anything on a medicine that leaves the shelf, and it is worth most on
+# one that has already been on a claim - those are the lines a funder has
+# already refused or will. Ten products have ever been on a claim here and
+# seven of them cannot be identified by a funder, so seven decisions fix every
+# claim failure the pharmacy currently has. A list in catalogue order would
+# bury them behind fourteen thousand items that never move.
+
+
+def _decidable(db: Session, *, offset: int, limit: int,
+               include_unknown: bool) -> tuple[list[dict], dict]:
+    """The shelf lines still to decide, the ones that matter most first."""
+    # Read whole and sorted here rather than in SQL. The shape test is
+    # `scheme_codes.nappi_shaped`, which is a rule about digits and length and
+    # not an expression both Postgres and SQLite agree on - and this project's
+    # migrations guard exists precisely because the two disagree. Sixteen
+    # thousand rows of three columns is a few hundred kilobytes.
+    rows = (db.query(Product.id, Product.name, Product.nappi_code,
+                     Product.category)
+            .filter(Product.active.is_(True)).all())
+
+    sold = dict(db.query(SaleItem.product_id, func.count(SaleItem.id))
+                .group_by(SaleItem.product_id).all())
+    claimed = dict(db.query(SaleItem.product_id, func.count(Claim.id.distinct()))
+                   .join(Claim, Claim.sale_id == SaleItem.sale_id)
+                   .group_by(SaleItem.product_id).all())
+
+    waiting = []
+    usable = 0
+    for row in rows:
+        had = (row.nappi_code or "").strip()
+        if scheme_codes_svc.nappi_shaped(had):
+            usable += 1
+            continue
+        waiting.append(row)
+
+    by_both, by_name = code_proposals._book(db)
+    ranked = []
+    for row in waiting:
+        guess = code_proposals.for_one(row.name or "", by_both, by_name,
+                                       (row.nappi_code or "").strip())
+        if not guess["codes"] and not include_unknown:
+            continue
+        ranked.append((claimed.get(row.id, 0), sold.get(row.id, 0), row, guess))
+    ranked.sort(key=lambda item: (-item[0], -item[1]))
+
+    page = ranked[offset:offset + limit]
+    told = code_proposals.describe(
+        db, [c for _, _, _, g in page for c in g["codes"]])
+    out = []
+    for claims, sales, row, guess in page:
+        had = (row.nappi_code or "").strip()
+        out.append({
+            "product_id": row.id,
+            "name": row.name,
+            # Said in words rather than left blank: a column of nothing reads
+            # as a loading failure, and the two cases are not the same thing.
+            "has": had,
+            "has_said": (f"carries {had}, which no funder can identify" if had
+                         else "carries no code at all"),
+            "category": (row.category or "").strip(),
+            "sales": sales,
+            "claims": claims,
+            "confidence": guess["confidence"],
+            "codes": guess["codes"],
+            "says": [told[c] for c in guess["codes"] if c in told],
+            "said": _how_sure(guess),
+            "matched_on": guess["on"],
+        })
+    return out, {
+        "products": len(rows),
+        "usable": usable,
+        "waiting": len(waiting),
+        "decidable": len(ranked),
+        "offset": offset,
+    }
+
+
+@router.get("/code-review/queue")
+def codes_to_decide(limit: int = Query(default=40, ge=1, le=200),
+                    offset: int = Query(default=0, ge=0),
+                    include_unknown: bool = Query(default=False),
+                    db: Session = Depends(get_db)):
+    """Everything on this pharmacy's shelf still waiting for a funder's code.
+
+    `include_unknown` adds the medicines the book has nothing for. They cannot
+    be decided from the screen alone - the code has to come off the box - so
+    they are left out until asked for, to keep the pass through the list short
+    enough to finish.
+    """
+    rows, progress = _decidable(db, offset=offset, limit=limit,
+                                include_unknown=include_unknown)
+    return {"rows": rows, "progress": progress}
+
+
+@router.put("/code-review/{product_id}")
+def take_this_code(product_id: int, code: str = Body(default="", embed=True),
+                   db: Session = Depends(get_db),
+                   user: User = Depends(get_current_user)):
+    """Put a code on the medicine itself, for every funder and every script.
+
+    The product's own code and not a scheme override, because this is the
+    national book's answer: one number the whole register uses. A funder that
+    genuinely differs is `set_scheme_code` above, which sits on top of this.
+    """
+    product = db.get(Product, product_id)
+    if product is None:
+        raise HTTPException(status_code=404, detail="Product not found")
+    code = (code or "").strip()
+    if not scheme_codes_svc.nappi_shaped(code):
+        # REFUSED HERE RATHER THAN STORED AND REGRETTED. A four-digit catalogue
+        # number in this field looks answered on every screen and comes back
+        # from the funder weeks later as "Drug/Tariff code/ICD not found".
+        raise HTTPException(
+            status_code=400,
+            detail=(f"{code} cannot be a drug code, so a funder would not "
+                    f"identify the medicine from it. Theirs are six digits, "
+                    f"leading zeros and all." if code else
+                    "No code was given, so there is nothing to put on the "
+                    "medicine."))
+    was = (product.nappi_code or "").strip()
+    product.nappi_code = code
+    audit.note(db, user, f"coded {product.name} as {code}"
+                         + (f", was {was}" if was else ""))
+    db.commit()
+    return {"product_id": product.id, "name": product.name, "code": code,
+             "was": was}
 
 
 @router.put("/scheme-codes/{medical_aid_id}/{product_id}")

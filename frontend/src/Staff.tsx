@@ -38,6 +38,7 @@ const ClaimReceivableDetail = lazy(
   () => import("./pages/ClaimReceivableDetail"));
 const PayOfficeDetail = lazy(() => import("./pages/PayOfficeDetail"));
 const MyCodes = lazy(() => import("./pages/MyCodes"));
+const CodesToDecide = lazy(() => import("./pages/CodesToDecide"));
 const BatchDetail = lazy(() => import("./pages/BatchDetail"));
 const MovementDetail = lazy(() => import("./pages/MovementDetail"));
 const GoodsReceiptDetail = lazy(() => import("./pages/GoodsReceiptDetail"));
@@ -312,6 +313,7 @@ export default function Staff() {
                 <Route path="/fiscal/days/:id" element={<FiscalDay />} />
                 <Route path="/claim-recovery" element={<ClaimRecovery />} />
                 <Route path="/claim-check" element={<ClaimCheck />} />
+                <Route path="/codes-to-decide" element={<CodesToDecide />} />
                 <Route path="/claim-matching" element={<ClaimMatching />} />
                 {/* The paper behind the claim, which is what a
                     funder asks for when it holds one back. */}
