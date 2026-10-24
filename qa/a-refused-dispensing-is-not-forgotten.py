@@ -218,11 +218,22 @@ check("and what the funder is ASKED for either way, which is always known",
 # the patient at all. If that is what came back now, the dialog would be
 # printing "Fully covered. Nothing to collect." about a scheme nobody here
 # knows anything about.
-old_rule = claims_engine._apply_rule([(product, 200.0)])
-check("the same check, run against the old house rule, sees the difference",
-      abs(old_rule[1] - 200.0) < 0.005 and blank["scheme_pays"] == 0.0,
-      f"old rule approved {old_rule[1]}, the estimate says "
+#
+# `_apply_rule` and its two constants are GONE, so the comparison is against
+# what they would have said rather than against a call: a medicine line at
+# 200.00, covered at MEDICINE_COVER = 1.0, approved 200.00 and nothing for the
+# patient. The constants were deleted on 24 October 2026 because the claim
+# engine was still using them after the estimate had stopped - filing claims
+# `approved` for 381.89 of stock no funder had agreed to pay for.
+check("the same check, measured against what the old house rule would have "
+      "said, sees the difference",
+      blank["scheme_pays"] == 0.0,
+      f"the old rule would have approved 200.00 of 200.00; the estimate says "
       f"{blank['scheme_pays']}")
+check("and the house constants it came from are gone for good",
+      not hasattr(claims_engine, "MEDICINE_COVER")
+      and not hasattr(claims_engine, "_apply_rule"),
+      "a house cover constant is back in claims_engine")
 
 db.close()
 print(f"\n  {passed} passed, {failed} failed")

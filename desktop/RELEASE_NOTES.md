@@ -1,3 +1,33 @@
+**A claim nobody was asked is held, and the patient owes the bill**
+
+This software was adjudicating claims. For a scheme with no fund code at
+NH263, it had no terms to work from, so it reached for a house constant that
+covered medicine in full: the claim came out **approved**, the patient owed
+**nothing**, and the sale completed with nothing taken at the till - against a
+claim that could not be sent to anybody, ever.
+
+Eight of those at CareXpress by 24 October 2026. 381.89 of stock handed over
+against a promise no funder had made, 320.00 of it on a single dispensing.
+
+The adjudication is gone. There is no house rule any more. Where the pharmacy
+has recorded a scheme's terms, the bill is split by those terms, because that
+is a real agreement somebody here wrote down. Where it has not, there is no
+figure at all: the patient owes the whole amount. Either way the claim is
+**held**, never marked settled and never dated as sent, and it lands on the
+deferred-claims screen where one press sends it the moment a fund code or a
+currency is corrected.
+
+The press on that screen now sends to the funder. It used to run the same
+local adjudication and stamp the claim as submitted, so a pharmacist clearing
+the deferred list was manufacturing approvals one at a time.
+
+The dispensary's estimate already said this - "The claim decides what the
+patient pays" - and the engine contradicted it three seconds later. They
+agree now.
+
+Claims raised before today keep the status they were written with. On the
+claim result screen they read "Nobody was asked" rather than "Accepted".
+
 **The routing note in pay and dispense is one line**
 
 A claim that cannot reach a funder has said so in that modal for a while, and

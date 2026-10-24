@@ -355,7 +355,7 @@ def _lines_from_sale(db: Session, sale: Sale | None) -> list:
             "quantity": item.quantity,
             "gross": round(float(claims_engine.asked_for(item)), 2),
             # NO FUNDER SAID ANYTHING ABOUT THIS LINE, and this pharmacy's own
-            # working does not split per medicine either: `_adjudicate` takes
+            # working does not split per medicine either: `_not_sent` takes
             # the scheme's levy off the claim as a whole, which is how the
             # scheme charges it. So there is no per-line figure to show, and
             # the screen drops the two columns and says so in a sentence

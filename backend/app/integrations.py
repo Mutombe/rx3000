@@ -127,21 +127,27 @@ register(Integration(
 ))
 
 register(Integration(
-    key="switch.dispensary_rule", name="The dispensary's own adjudication",
-    category="switch", state="simulated",
-    module="app/services/claims_engine.py:_adjudicate",
-    blocked_on=("Register a funder against the scheme, routed to a real "
-                "switch, and the claim goes there instead",),
+    key="switch.dispensary_rule", name="A claim nobody was asked",
+    category="switch", state="blocked",
+    module="app/services/claims_engine.py:_not_sent",
+    blocked_on=("Point the scheme at the fund NH263 names for the member, in "
+                "the currency the sale is in, and the claim goes to the "
+                "funder instead of waiting here",),
     unblocks="A dispensing at the counter claimed from the funder rather than "
-             "assessed in this software.",
-    notes="THE SECOND SIMULATOR, and the one a counter actually used all day. "
-          "A claim for a scheme with no switch is adjudicated against a rule "
-          "in this software and recorded as approved by the scheme, which has "
-          "never heard of it. It is registered here because it was not: the "
-          "guard in this module covered the gateway's simulator while the "
-          "dispensary had a second one nothing pointed at. `claim_switch` now "
-          "sends the claim to the switch wherever a funder is routed to one, "
-          "and this is what still happens where none is.",
+             "held in this software until somebody can send it.",
+    notes="THIS WAS THE SECOND SIMULATOR, and the one a counter used all day. "
+          "A claim for a scheme with no fund link was adjudicated against a "
+          "house constant - medicine covered in full - and recorded as "
+          "approved by a scheme that had never heard of it, so the sale took "
+          "nothing at the till. Eight of them at CareXpress by 24 October "
+          "2026, 381.89 of stock against a promise no funder had made. "
+          "The adjudication is gone. Nothing is worked out here now: where "
+          "the pharmacy has recorded a scheme's terms the bill is split by "
+          "them, where it has not the patient owes the whole amount, and "
+          "either way the claim is HELD, never settled and never dated as "
+          "sent. It remains registered because a held claim is still a claim "
+          "nobody has been asked, which is a gap in the integration and not "
+          "a finished arrangement.",
 ))
 
 register(Integration(

@@ -128,23 +128,36 @@ with tenancy.unscoped(), branch_scope.every_branch():
     db.add(claim)
     db.flush()
 
-    claims_engine._adjudicate(claim, sale, patient)
+    claims_engine._not_sent(claim, sale, patient)
     said = claim.response_message
     print(f"        {said}")
 
     check("approved by" not in said.lower() and "approved in full by" not in said.lower(),
           "no claim says the scheme approved it")
-    check("this pharmacy" in said.lower(),
-          "it says who did work the figures out")
-    check("no funder was asked" in said.lower(),
-          "and that no funder was asked")
+    check("not settled" in said.lower(),
+          "and it says plainly that nothing was settled")
+    check("no funder has answered" in said.lower(),
+          "and that no funder has answered")
     check(scheme.name in said,
           "the scheme is still named, so the claim is still readable")
 
-    # A SCHEME WITH NO RECORDED TERMS IS WORKED OUT FROM A HOUSE RULE, and a
-    # figure from a house rule must not read like a figure from an agreement.
+    # A SCHEME WITH NO RECORDED TERMS GETS NO FIGURE AT ALL.
     check("no terms are recorded" in said.lower(),
-          "a figure from the house rule says it is the house rule")
+          "a scheme with no terms on file says so")
+
+    # AND THE MONEY, WHICH IS THE PART THAT WAS NOT A WORDING PROBLEM.
+    #
+    # This scheme carries no levy, so the old house rule covered the medicine
+    # in full: `amount_approved` came out at the whole 100.00, `patient_liable`
+    # at nothing, the claim was filed `approved`, and the sale completed with
+    # nothing taken at the till - for a claim that could not be sent to
+    # anybody. Eight of them at CareXpress by 24 October 2026, 381.89 of stock
+    # against a promise no funder had made, 320.00 of it on one dispensing.
+    check(claim.amount_approved == 0.0,
+          f"a claim nobody was asked approved {claim.amount_approved:.2f}")
+    check(abs(claim.patient_liable - sale.total) < 0.005,
+          f"the patient was left owing {claim.patient_liable:.2f} of "
+          f"{sale.total:.2f} on a claim that cannot be sent")
     db.close()
 
 # ---------------------------------------------------------------------------
@@ -363,10 +376,14 @@ CAPTURE = read(ROOT / "frontend" / "src" / "components" / "ClaimCapture.tsx")
 
 check("if (!c.from_the_funder) {" in CAPTURE,
       "the badge asks whether a funder answered before it picks a word")
-check('word: "Settled here"' in CAPTURE,
+check('word: "Nobody was asked"' in CAPTURE,
       "an approval nobody was asked for is not headed Accepted")
-check('word: "Part settled here"' in CAPTURE,
-      "and neither is a part-payment this pharmacy worked out")
+# THE CODE, NOT THE PROSE, as in section 2: the note above `standing` quotes
+# the words it used to return so the next reader knows what was wrong with
+# them. Only `word:` puts one in the badge.
+check('word: "Settled here"' not in CAPTURE
+      and 'word: "Part settled here"' not in CAPTURE,
+      "and it does not claim the pharmacy settled it either, which it cannot")
 check('word: "Refused here"' in CAPTURE,
       "a refusal raised here is not dressed as the funder's refusal")
 check("is-ours" in CAPTURE and ".cap.is-ours" in read(

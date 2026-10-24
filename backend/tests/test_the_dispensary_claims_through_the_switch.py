@@ -489,7 +489,17 @@ def test_a_fault_in_this_software_holds_the_claim_and_does_not_kill_the_sale():
 
 # --- where there is no switch, nothing changes ----------------------------
 
-def test_a_scheme_with_no_funder_is_adjudicated_here_as_it_always_was():
+def test_a_scheme_with_no_funder_is_held_and_the_patient_owes_the_lot():
+    """The old name was "...is adjudicated here as it always was", and it was.
+
+    A scheme with no fund against it was filed `approved`, with the patient
+    owing nothing, on a figure from a house constant - so the sale took
+    nothing at the till for a claim that could not be sent to anybody. Eight
+    of them at CareXpress by 24 October 2026, 381.89 of stock handed over.
+
+    Nobody was asked, so nothing is settled and the patient owes the whole
+    amount until it is.
+    """
     db = job_session()
     try:
         sale, patient = _dispensing(db, funds=0)
@@ -498,8 +508,15 @@ def test_a_scheme_with_no_funder_is_adjudicated_here_as_it_always_was():
         db.commit()
 
         assert stub.calls == [], "a claim went out for a scheme with no switch"
-        assert claim.status in ("approved", "partial"), claim.status
-        assert claim.submitted_at is not None and claim.submit_attempts == 1
+        assert claim.status == "deferred", claim.status
+        assert claim.submitted_at is None, "a claim nobody saw was dated as sent"
+        assert claim.amount_approved == 0.0, \
+            f"{claim.amount_approved} was approved by nobody"
+        assert abs(claim.patient_liable - sale.total) < 0.005, \
+            (f"the patient was left owing {claim.patient_liable} of "
+             f"{sale.total} on a claim that cannot be sent")
+        assert "not settled" in (claim.response_message or "").lower(), \
+            claim.response_message
         # NOTHING WENT OUT, WHICH `stub.calls` PROVES - AND THE REFUSAL IS
         # STILL WRITTEN DOWN. This used to demand an empty log, which reads as
         # "no call was made" and means "no trace of why". The commonest reason

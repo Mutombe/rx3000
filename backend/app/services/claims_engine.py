@@ -90,21 +90,60 @@ def defer_claim(db: Session, sale: Sale, patient: Patient, reason: str) -> Claim
 
 
 def submit_deferred(db: Session, claim: Claim) -> Claim:
-    """Send a claim that was held. The adjudication is the ordinary one."""
+    """Send a claim that was held, to the funder, or leave it held.
+
+    THE PRESS ON THE DEFERRED SCREEN HAS TO ACTUALLY SEND SOMETHING.
+
+    This used to call the local adjudication and then stamp `submitted_at`, so
+    a held claim pressed on that screen came back `approved` without anything
+    leaving the building - the same fault as `submit_claim` had, in the one
+    place a user goes specifically to get a claim sent. A pharmacist clearing
+    the deferred list was manufacturing approvals one press at a time.
+
+    It asks the switch. If the switch carries it, the funder's own answer is
+    on the claim and the hold is over. If it still cannot go, the claim stays
+    held with the reason refreshed, because the reason is usually the thing
+    the pharmacist is about to fix.
+    """
+    from . import claim_switch
+
     if claim.status != "deferred":
         raise ValueError(f"{claim.claim_number} is {claim.status}, not deferred.")
     sale = claim.sale
     patient = claim.patient
     claim.submit_attempts = (claim.submit_attempts or 0) + 1
-    _adjudicate(claim, sale, patient)
-    claim.submitted_at = datetime.utcnow()
+
+    sent = claim_switch.send(db, sale, patient, claim)
+    if sent is not None:
+        # The funder answered, refused, or could not be reached, and
+        # `claim_switch` has written which on the claim and in its trail.
+        claim.deferred_reason = None
+        claim.deferred_at = None
+        claim.submitted_at = datetime.utcnow()
+        db.commit()
+        return claim
+
+    # STILL NOWHERE TO SEND IT, so it is still held. `submitted_at` is left
+    # alone: a date in that column with no funder behind it is what made a
+    # claim read as sent on a screen that was built to list the unsent.
+    stayed = claim_switch.route(db, patient, sale)
+    _not_sent(claim, sale, patient)
+    claim.status = "deferred"
+    claim.deferred_reason = stayed.said[:200]
+    claim.deferred_at = datetime.utcnow()
+    claim.response_message = (
+        f"Still held, and still not sent to {patient.medical_aid.name}. "
+        f"{stayed.said} {claim.response_message or ''}").strip()
+    claim_trail.record(db, claim.id, "deferred", at=claim.deferred_at,
+                       currency=claim.currency_code,
+                       amount=claim.amount_claimed, said=stayed.said)
     db.commit()
     return claim
 
 
 #: What a scheme covers, as one rule used in two places.
 #:
-#: It was written inline inside `_adjudicate`, which meant the only way to know
+#: It was written inline inside the claim answer, which meant the only way to know
 #: what a patient would owe was to dispense the medicine and find out. The
 #: dispensary needs the same answer *before* that — a dispenser handing over a
 #: bag says "that is four dollars at the till", and cannot say it from a figure
@@ -122,17 +161,32 @@ def submit_deferred(db: Session, claim: Claim) -> Claim:
 #: So the estimate calls this, and so does the adjudication. They cannot drift,
 #: because there is nothing to drift from.
 #:
-#: WHAT THESE TWO NUMBERS ARE NOT.
+#: THE TWO NUMBERS THAT USED TO BE HERE, AND WHAT THEY COST.
 #:
-#: They are a stand-in funder, from when this software was the only
-#: adjudication there was, and they know nothing about any particular scheme.
-#: A claim now goes to a real switch and comes back with a real answer, so they
-#: survive in exactly one place: `_adjudicate`, which is what answers a claim
-#: when there is no switch to answer it, for a scheme with no terms recorded
-#: either. They are no longer allowed anywhere near a figure a dispenser reads
-#: out to a patient - see `patient_share` and `estimate` below.
-MEDICINE_COVER = 1.0      # schemes pay medicine lines in full
-FRONT_SHOP_COVER = 0.8    # and four fifths of everything else
+#: `MEDICINE_COVER = 1.0` and `FRONT_SHOP_COVER = 0.8` were a stand-in funder,
+#: from when this software was the only adjudication there was. They knew
+#: nothing about any particular scheme, and by the end they survived in one
+#: place: the function that answered a claim when no switch had answered it.
+#:
+#: Which means that for a scheme with no fund link, a medicine line was
+#: "covered in full", `patient_liable` came out at 0.00, the claim was filed
+#: `approved`, and the sale completed with nothing taken at the till - against
+#: a claim that could not be sent to anybody, ever. Measured at CareXpress on
+#: 24 October 2026: eight claims, 381.89 of stock handed over against a
+#: promise no funder had made, 320.00 of it on one Alliance dispensing.
+#:
+#: The estimate the dispensary shows had already been fixed on exactly these
+#: grounds - a scheme with no recorded terms returns `basis: "unknown"`,
+#: `scheme_pays: 0.0` and "The claim decides what the patient pays" - so the
+#: engine was contradicting, three seconds after the fact, the one figure
+#: `estimate` exists to agree with.
+#:
+#: There is no house rule now. Where the pharmacy has recorded a scheme's
+#: terms, those terms are a real agreement and are worked out from. Where it
+#: has not, nothing is worked out: the patient is liable for the whole amount
+#: and the claim is held until somebody can actually send it. That is the rule
+#: `defer_claim` has stated all along, four hundred lines above - "promising
+#: them otherwise commits money the funder has not agreed to".
 
 
 def recorded_terms(scheme) -> tuple[float, float, float] | None:
@@ -198,17 +252,6 @@ def asked_for(item) -> float:
     return round(min(float(override), float(item.line_total or 0.0)), 2)
 
 
-def _apply_rule(lines: list[tuple]) -> tuple[float, float]:
-    """(what was claimed, what a scheme would approve) for (product, amount) rows."""
-    claimable_total = round(sum(amount for _, amount in lines), 2)
-    medicine_total = sum(amount for product, amount in lines
-                         if product and product.category == "medicine")
-    other_total = round(claimable_total - medicine_total, 2)
-    approved = round(medicine_total * MEDICINE_COVER
-                     + other_total * FRONT_SHOP_COVER, 2)
-    return claimable_total, approved
-
-
 def estimate(db, patient, lines: list[tuple]) -> dict:
     """What the scheme will carry and what the patient will owe, before dispensing.
 
@@ -227,7 +270,7 @@ def estimate(db, patient, lines: list[tuple]) -> dict:
     what the line comes to".
 
     They are here because they were NOT, and the sentence two paragraphs above
-    was therefore untrue. `_adjudicate` reads both off the sale through
+    was therefore untrue. `_not_sent` reads both off the sale through
     `asked_for`, so an authorised price reached the till and the claim, and
     this — the figure the dispenser reads while agreeing the money with the
     patient in front of them — went on quoting the catalogue. A script whose
@@ -256,7 +299,7 @@ def estimate(db, patient, lines: list[tuple]) -> dict:
     total = round(sum(amount for _, amount in priced), 2)
 
     # No membership is not a small shortfall, it is the whole bill. Said the
-    # same way `_adjudicate` says it, so the estimate does not promise cover
+    # same way `_not_sent` says it, so the estimate does not promise cover
     # that the claim will refuse three seconds later.
     if not patient or not patient.medical_aid_id or not patient.medical_aid_number:
         return {
@@ -315,16 +358,37 @@ def estimate(db, patient, lines: list[tuple]) -> dict:
     }
 
 
-def _adjudicate(claim: Claim, sale: Sale, patient: Patient) -> None:
-    """What this pharmacy works out when there is no funder to ask.
+def _not_sent(claim: Claim, sale: Sale, patient: Patient) -> None:
+    """The figures on a claim nobody has answered, which settle nothing.
 
-    NOTHING HERE MAY BE WORDED AS A FUNDER'S DECISION. These sentences said
-    "Approved in full by Cimas (CIM)" and "Partially approved by Cimas", on a
-    claim no funder had been shown. They are read back off the claim weeks
-    later, printed, and quoted to a patient, so a sentence naming a scheme as
-    having approved something is a statement about a third party that the
-    third party never made. What is true is that this pharmacy worked the
-    figures out from the scheme's recorded terms, and that is what they say.
+    THIS FUNCTION USED TO ADJUDICATE, AND IT HAD NO BUSINESS DOING SO.
+
+    It was called `_adjudicate`, and for a scheme with no recorded terms it
+    reached for a house constant that covered medicine in full. A claim no
+    funder could be shown therefore came out `approved`, with `patient_liable`
+    at 0.00, and the sale completed with nothing taken. Eight of them at
+    CareXpress by 24 October 2026, 381.89 of stock, one of them 320.00.
+
+    A pharmacy cannot settle a claim. Only the funder who owes the money can,
+    and where no funder has been asked the honest position is the one
+    `defer_claim` has always taken: the patient is liable for the whole
+    amount, and the claim waits until it can be sent.
+
+    So two cases, and no third:
+
+    - The pharmacy has RECORDED this scheme's terms. That is a real agreement,
+      written down by somebody here who knows it, and splitting the bill by it
+      is legitimate. The status is still held, because the terms say what the
+      scheme owes and not that the scheme has paid.
+    - It has NOT. Then there is no figure. `amount_approved` is zero and the
+      patient owes the lot - which is exactly what `estimate` already tells
+      the dispenser before the medicine is handed over, and the two now agree.
+
+    NOTHING HERE MAY BE WORDED AS A FUNDER'S DECISION. These sentences once
+    said "Approved in full by Cimas (CIM)" on a claim no funder had been
+    shown. They are read back weeks later, printed, and quoted to a patient,
+    so naming a scheme as having approved something is a statement about a
+    third party that the third party never made.
     """
     if not patient.medical_aid_id or not patient.medical_aid_number:
         claim.status = "rejected"
@@ -333,43 +397,41 @@ def _adjudicate(claim: Claim, sale: Sale, patient: Patient) -> None:
         claim.response_message = (
             "No claim was raised: there is no medical aid membership on file "
             "for this patient, so there is nobody to claim from.")
-    else:
-        # One rule, applied here and by the estimate the dispensary shows.
-        lines = claimable_lines(sale)
-        rows = [(i.product, asked_for(i)) for i in lines]
-        # The scheme's own terms where the pharmacy has recorded them. The two
-        # house constants answer only for a scheme nobody has recorded terms
-        # for, which is all a stand-in funder can honestly do.
-        claimable_total = round(sum(amount for _, amount in rows), 2)
-        share = patient_share(patient.medical_aid, claimable_total)
-        on_terms = share is not None
-        approved = (round(claimable_total - share, 2) if on_terms
-                    else _apply_rule(rows)[1])
-        # Never more than the scheme was asked for: lines flagged cash or
-        # not dispensed are the patient's, not the funder's.
-        claim.amount_approved = min(approved, claimable_total, sale.total)
-        claim.patient_liable = round(sale.total - claim.amount_approved, 2)
-        # WHERE THE FIGURE CAME FROM, said on the claim itself. A scheme whose
-        # terms this pharmacy has recorded is worked out from those terms; a
-        # scheme with none is worked out from a house rule, and a figure from a
-        # house rule must not read like a figure from an agreement.
-        basis = (f"on {patient.medical_aid.name}'s recorded terms"
-                 if on_terms else
-                 f"on this pharmacy's own working, because no terms are "
-                 f"recorded for {patient.medical_aid.name}")
-        if claim.patient_liable <= 0.005:
-            claim.status = "approved"
-            claim.patient_liable = 0.0
-            claim.response_message = (
-                f"Settled in this pharmacy {basis}. No funder was asked, so "
-                f"this is not {patient.medical_aid.name}'s answer.")
-        else:
-            claim.status = "partial"
-            claim.response_message = (
-                f"Settled in this pharmacy {basis}: "
-                f"{claim.patient_liable:.2f} left to the patient. No funder "
-                f"was asked, so this is not "
-                f"{patient.medical_aid.name}'s answer.")
+        return
+
+    lines = claimable_lines(sale)
+    rows = [(i.product, asked_for(i)) for i in lines]
+    claimable_total = round(sum(amount for _, amount in rows), 2)
+    share = patient_share(patient.medical_aid, claimable_total)
+
+    if share is None:
+        # NO TERMS, SO NO FIGURE. Not zero as a guess - zero because nobody
+        # has agreed to anything, and the patient is the only person in the
+        # transaction who has. The claim still carries what the scheme is
+        # ASKED for, which is known whoever they are and is what a batch or a
+        # later submission goes out with.
+        claim.amount_approved = 0.0
+        claim.patient_liable = sale.total
+        claim.response_message = (
+            f"Not sent, and not settled. No terms are recorded for "
+            f"{patient.medical_aid.name} and no funder has answered, so "
+            f"there is no figure to split this by: the patient owes the "
+            f"whole amount until the claim is sent and answered.")
+        return
+
+    # Never more than the scheme was asked for: lines flagged cash or not
+    # dispensed are the patient's, not the funder's.
+    claim.amount_approved = min(round(claimable_total - share, 2),
+                                claimable_total, sale.total)
+    claim.patient_liable = round(sale.total - claim.amount_approved, 2)
+    if claim.patient_liable < 0:
+        claim.patient_liable = 0.0
+    claim.response_message = (
+        f"Not sent, and not settled. Split on "
+        f"{patient.medical_aid.name}'s recorded terms, which is what this "
+        f"pharmacy has written down for them and not their answer: "
+        f"{claim.amount_approved:.2f} to claim and "
+        f"{claim.patient_liable:.2f} to the patient.")
 
 
 def submit_claim(db: Session, sale: Sale, patient: Patient, *, user=None,
@@ -411,7 +473,7 @@ def submit_claim(db: Session, sale: Sale, patient: Patient, *, user=None,
         # `claim_switch` has recorded which on the claim and in its trail.
         return claim
 
-    _adjudicate(claim, sale, patient)
+    _not_sent(claim, sale, patient)
     # WHY NOBODY WAS ASKED. `route` works this out before it declines to send
     # and writes it as a sentence naming the one field that would change it -
     # which scheme has no fund code, which currency the fund is not held in,
@@ -420,36 +482,32 @@ def submit_claim(db: Session, sale: Sale, patient: Patient, *, user=None,
     # said what to do about it.
     stayed = claim_switch.route(db, patient, sale)
 
-    # A CLAIM SOMEBODY MEANT TO SEND IS HELD, NOT FILED AS SETTLED.
+    # A CLAIM NOBODY WAS ASKED IS HELD. ALL OF THEM, NOT SOME OF THEM.
     #
-    # Two different situations arrive here and were treated as one. A scheme
-    # with no fund against it was never set up to claim through a switch:
-    # answering it here is the arrangement, it goes to the funder on a batch
-    # like every paper claim, and `approved` is the right word for it.
+    # This used to split two ways on `meant_to_go`. A scheme pointed at a fund
+    # whose claim would not carry was held, correctly. A scheme with no fund
+    # against it was filed as SUBMITTED and SETTLED, on the reasoning that
+    # answering it here is the arrangement and it goes out on a paper batch
+    # like any other - "and `approved` is the right word for it".
     #
-    # A scheme that IS pointed at a fund and still would not carry the claim
-    # is the other thing. Somebody meant that claim to go, it did not, and
-    # nothing downstream picks it up - the batch list excludes real-time
-    # schemes precisely because they are supposed to have gone already. So it
-    # was filed as approved, counted as money a funder owed, and no funder had
-    # ever heard of it. Held instead, with the reason on it, it lands on the
-    # deferred-claims screen where one press sends every one of them the
-    # moment the setting is corrected.
+    # It is not the right word. A batch claim has not been approved by anybody
+    # either; it has been posted. And the figure it was approved FOR came from
+    # a house constant, so the claim carried a number no funder had seen
+    # attached to a word that said one had. The sale then took nothing at the
+    # till, because `patient_liable` was zero.
     #
-    # The figures are left exactly as worked out. The sale has been settled
-    # around this and the patient has paid what they paid; moving the amounts
-    # afterwards would misstate what was taken at the till.
-    if stayed.meant_to_go:
-        claim.status = "deferred"
-        claim.deferred_reason = stayed.said[:200]
-        claim.deferred_at = datetime.utcnow()
-        claim.response_message = (
-            f"Held, and not yet sent to {patient.medical_aid.name}. "
-            f"{stayed.said} The figures below are this pharmacy's own "
-            f"working until it is sent.")
-    else:
-        claim.submitted_at = datetime.utcnow()
-        claim.submit_attempts = 1
+    # There is one situation here, not two: no funder has answered. So the
+    # claim is held, the reason is on it, and it lands on the deferred-claims
+    # screen where one press sends every one of them the moment a fund code or
+    # a currency is corrected. If the arrangement really is a paper batch,
+    # that batch takes held claims; what it must not take is claims already
+    # marked settled.
+    claim.status = "deferred"
+    claim.deferred_reason = stayed.said[:200]
+    claim.deferred_at = datetime.utcnow()
+    claim.response_message = (
+        f"Held, and not yet sent to {patient.medical_aid.name}. "
+        f"{stayed.said} {claim.response_message or ''}").strip()
     db.flush()
 
     # THE TRAIL, FROM THE FIRST EVENT. `submitted_at` holds the LAST
@@ -460,25 +518,13 @@ def submit_claim(db: Session, sale: Sale, patient: Patient, *, user=None,
     claim_trail.record(db, claim.id, "created", at=claim.created_at,
                        currency=claim.currency_code,
                        amount=claim.amount_claimed)
-    if stayed.meant_to_go:
-        # No `submitted` event, because it was not submitted. The trail of a
-        # held claim has to be readable as "raised, and waiting".
-        claim_trail.record(db, claim.id, "deferred", at=claim.deferred_at,
-                           currency=claim.currency_code,
-                           amount=claim.amount_claimed, said=stayed.said)
-        return claim
-    # KEPT, because `first_submitted` and `catch_up` both read it and a claim
-    # with a date in `submitted_at` and no event to match is a claim whose
-    # trail disagrees with its own columns. What it SAYS is the truth: the
-    # claim was raised and answered here, and no funder was asked.
-    claim_trail.record(db, claim.id, "submitted", at=claim.submitted_at,
+    # No `submitted` event, because it was not submitted, and no `settled_here`
+    # event, because nothing was settled. The trail of a claim nobody was asked
+    # has to be readable as "raised, and waiting" - which is the only thing
+    # that is true about it, and the thing a deadline argument turns on.
+    claim_trail.record(db, claim.id, "deferred", at=claim.deferred_at,
                        currency=claim.currency_code,
-                       amount=claim.amount_claimed,
-                       said="Filed. No funder was asked - see below.")
-    claim_trail.record(db, claim.id, "settled_here", at=claim.submitted_at,
-                       currency=claim.currency_code,
-                       amount=claim.amount_approved,
-                       said=stayed.said)
+                       amount=claim.amount_claimed, said=stayed.said)
     return claim
 
 

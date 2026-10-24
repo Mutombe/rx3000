@@ -155,13 +155,17 @@ function standing(c: Capture): { tone: string; word: string } {
   // and the explanation three lines down. The badge is what is read first,
   // and a green Accepted is a statement the scheme never made.
   //
-  // This is the same mistake `claims_engine._adjudicate` was fixed for, in
-  // the only place it was left: that function stopped writing "Approved in
-  // full by Cimas" into the message, and the word above the message went on
-  // saying it.
+  // AND "SETTLED HERE" WAS STILL THE WRONG WORD, which is the second half of
+  // the same fault. This read "Settled here" and "Part settled here" for a
+  // day. Nothing was settled: a pharmacy cannot settle a claim, only the
+  // funder who owes the money can, and no money had moved. The engine no
+  // longer produces these statuses at all - a claim nobody was asked is HELD
+  // now, so it arrives here as `deferred` - and these three lines answer for
+  // the rows raised before that, which keep the status they were written
+  // with. For those, "Nobody was asked" is the whole of what is true.
   if (!c.from_the_funder) {
-    if (status === "approved") return { tone: "is-ours", word: "Settled here" };
-    if (status === "partial") return { tone: "is-ours", word: "Part settled here" };
+    if (status === "approved" || status === "partial")
+      return { tone: "is-ours", word: "Nobody was asked" };
     if (status === "rejected") return { tone: "is-refused", word: "Refused here" };
   }
 
