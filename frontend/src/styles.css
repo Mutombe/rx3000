@@ -18550,6 +18550,12 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
   background: var(--ok-soft, var(--surface-sunk));
   text-align: left;
   cursor: pointer;
+  /* SAID EXPLICITLY, because a button does not inherit the page's ink. Left to
+     the browser the description came out in the same pale green as the code
+     against a pale green ground, and the funder's own words - which are the
+     whole reason the candidate is readable as a decision - were the least
+     legible thing on the row. */
+  color: var(--ink);
 }
 .cd-take:hover:not(:disabled) { background: var(--hover); }
 .cd-take:disabled { opacity: .5; cursor: default; }
@@ -18559,7 +18565,14 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
   font-size: var(--t-sm, .9rem);
   color: var(--ok, inherit);
 }
-.cd-desc { grid-area: desc; min-width: 0; overflow-wrap: anywhere; font-size: var(--t-xs); }
+.cd-desc {
+  grid-area: desc;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--t-xs);
+  color: var(--ink);
+  font-weight: 500;
+}
 .cd-who { grid-area: who; min-width: 0; color: var(--ink-soft); font-size: var(--t-2xs, .68rem); }
 .cd-none { margin: 0; color: var(--ink-soft); font-size: var(--t-xs); }
 
