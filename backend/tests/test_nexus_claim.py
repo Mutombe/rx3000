@@ -256,6 +256,31 @@ def test_a_tariff_line_is_a_service_of_its_own_beside_the_script():
     assert fee["totalValues"]["grossAmount"] == 500
 
 
+def test_an_empty_string_never_leaves_this_software():
+    """Their section 2.1: a blank must not appear in the JSON at all.
+
+    Every string field they document is "S n", which they define as 1 to n
+    characters - a minimum of one - so an empty string is outside the type
+    and their parser refuses the whole document rather than the field. Null
+    is different: their own samples send one for an absent object.
+    """
+    from app.services import nexus
+
+    body = nexus.no_blanks({
+        "practiceNumber": "270822",
+        "practiceName": "",
+        "groupPracticeNumber": None,
+        "patient": {"firstName": "Sonia", "middleName": "   "},
+        "service": [{"code": "", "number": 1, "message": []}],
+    })
+    assert "practiceName" not in body, "a blank string was sent"
+    assert "middleName" not in body["patient"], "whitespace is still blank"
+    assert "code" not in body["service"][0], "a blank inside a list survived"
+    assert body["groupPracticeNumber"] is None, "null is a value they accept"
+    assert body["service"][0]["message"] == [], "an empty list is not a blank"
+    assert body["practiceNumber"] == "270822"
+
+
 def test_a_medicine_with_no_code_at_all_is_refused_before_it_is_sent():
     """One uncoded line took every other medicine on the claim down with it.
 

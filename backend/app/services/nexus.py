@@ -530,6 +530,37 @@ def organisation(payload: dict) -> str:
 # The call
 # ---------------------------------------------------------------------------
 
+def no_blanks(value):
+    """Their JSON rule, applied once for every call this software makes.
+
+    Their field conventions, section 2.1: "Non-required fields must be left
+    blank in pipe-delimited messages but SHOULD NOT APPEAR AS EMPTY/BLANK IN
+    THE JSON OBJECT" - and every string field they document carries a length
+    like "S 64", which they define as "a string of 1-64 chars". A minimum of
+    one. An empty string is not a short value to them, it is a value outside
+    the type.
+
+    WHAT IT COSTS TO IGNORE, which is how this came to be written. A claim
+    carrying one empty string - a medicine with no NAPPI number, sent as a
+    tariff with an empty code - was answered NX5000 "Unable to parse the
+    request message ... cvc-minLength-valid: Value '' with length = '0' is
+    not facet-valid with respect to minLength '1' for type 'string15'". Not
+    that line refused: the whole document refused, every other medicine with
+    it, in words naming no field a dispenser could act on.
+
+    A key is dropped, not nulled. Their own samples send an explicit null for
+    an absent object - "groupPracticeNumber": null - so null is a value they
+    accept and "" is not. Lists keep their shape; an empty list is a list,
+    not a blank.
+    """
+    if isinstance(value, dict):
+        return {k: no_blanks(v) for k, v in value.items()
+                if not (isinstance(v, str) and not v.strip())}
+    if isinstance(value, list):
+        return [no_blanks(v) for v in value]
+    return value
+
+
 def call(path: str, body: dict, *, timeout: int = CALL_TIMEOUT,
          answers_for: str = "") -> dict:
     """POST a JSON payload to Nexus and return what it says.
@@ -537,9 +568,13 @@ def call(path: str, body: dict, *, timeout: int = CALL_TIMEOUT,
     `answers_for` names the operation being asked about, where their platform
     is known to put that operation's own answer behind a refusing HTTP status.
     See `_their_answer`.
+
+    Blanks are stripped here rather than in each builder: it is one rule of
+    theirs about their JSON, it holds for every operation, and the builders
+    are where the next empty string will be introduced. See `no_blanks`.
     """
-    return _post(path, json.dumps(body).encode(), "application/json", timeout,
-                 answers_for)
+    return _post(path, json.dumps(no_blanks(body)).encode(),
+                 "application/json", timeout, answers_for)
 
 
 def post_multipart(path: str, parts: list, *, timeout: int = CALL_TIMEOUT) -> dict:

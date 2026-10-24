@@ -333,7 +333,14 @@ function claimTrouble(sale: Sale): { tone: string; lead: string; said: string } 
     : "The scheme has not settled this claim yet";
   const tone = claim.status === "rejected" || claim.status === "reversed"
     ? "is-bad" : "is-watch";
-  return { tone, lead, said };
+  // THE POINT THAT DECIDED IT, NOT THE WHOLE ANSWER. A funder's messages are
+  // joined with "; " on the claim, and this bar put all of them - four
+  // sentences, a code and a correlation id - on a line that is up for about
+  // a second before the capture result replaces it. What a dispenser can
+  // read in that second is one point; the rest is on the result they are
+  // about to be looking at, numbered.
+  const first = said.split("; ").map((s) => s.trim()).filter(Boolean)[0] || said;
+  return { tone, lead, said: first };
 }
 
 /** WHY A PRINT WAS NOT CHECKED, WHICH IS FOUR DIFFERENT FAULTS.
