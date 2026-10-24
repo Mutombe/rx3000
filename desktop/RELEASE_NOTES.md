@@ -1,3 +1,22 @@
+**A claim now goes to the fund held in the currency the sale is in**
+
+The switch keeps one scheme's dollar fund and its ZWG fund apart, because
+NH263 do: they carry different codes, claim separately and settle separately.
+The rule that stops a ZWG fund being billed in dollars has been in the
+software for a while, and it could not run on the one path that files claims.
+
+A sale took its currency at the till, when the money was counted. The claim
+leaves earlier than that, at Finish, so it was asking which fund to use before
+anything had said which currency it was in - and with no answer, a scheme with
+a single fund got the claim whatever currency that fund was held in. A dollar
+shop was billing ZWG funds and nobody was told.
+
+The sale now names its currency when it is dispensed. It is the same figure
+the till would have written; it is simply written while the claim can still
+use it. Where a patient's scheme is held only in the other currency, the claim
+stops at the counter and says so, naming the currency it is held in, instead
+of going to the wrong fund.
+
 **The claim result reads in the colours the rest of the product uses**
 
 A pharmacy assistant learns five colours once: navy is who it is for, bottle
