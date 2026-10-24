@@ -1,3 +1,22 @@
+**A claim this pharmacy worked out no longer says a funder accepted it**
+
+Where a scheme has no fund code at NH263, the claim is worked out here and no
+funder ever sees it. The claim result screen said so plainly, in a sentence
+under the heading, and then headed the whole thing **Accepted** in green, with
+the transaction number showing "None recorded" right beside it.
+
+The badge was the one place on that screen that did not ask whether a funder
+had answered. Everything else did: the sentence, the table head, the test tag.
+So a dispenser read the green word, which is what a badge is for, and believed
+Generation Health had accepted a claim Generation Health has never been shown.
+
+It now reads "Settled here", in the same amber a held claim wears, because
+nobody has agreed to pay anything yet. A part-payment worked out here reads
+"Part settled here", and a claim refused here rather than by a funder reads
+"Refused here". The figures are unchanged - they are what the scheme's
+recorded terms carry - and the only thing that changes is whose decision the
+screen says they are.
+
 **A claim now goes to the fund held in the currency the sale is in**
 
 The switch keeps one scheme's dollar fund and its ZWG fund apart, because

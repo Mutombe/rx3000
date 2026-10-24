@@ -344,6 +344,37 @@ check("rehearsal service" in MEMBER,
 
 # ---------------------------------------------------------------------------
 print()
+print("9. the badge on the claim result reads the same fact as the sentence")
+print()
+
+# THE WORD ABOVE THE EXPLANATION WAS STILL THE FUNDER'S. Everything in section
+# 1 fixed what the claim SAYS; the capture console went on heading it with a
+# status word chosen from `claim.status` alone. So a claim for a scheme with
+# no fund code came up as "Accepted", in the ok green, with "Transaction: None
+# recorded" beside it and "This claim was answered in this pharmacy and no
+# funder has seen it" three lines below. Reported from the dispensary on 24
+# October 2026, by somebody who read the badge and believed the claim had been
+# accepted by Generation Health.
+#
+# The component already had `from_the_funder` and was already using it to draw
+# that very sentence, the table head and the test tag. The badge was the one
+# place that did not ask.
+CAPTURE = read(ROOT / "frontend" / "src" / "components" / "ClaimCapture.tsx")
+
+check("if (!c.from_the_funder) {" in CAPTURE,
+      "the badge asks whether a funder answered before it picks a word")
+check('word: "Settled here"' in CAPTURE,
+      "an approval nobody was asked for is not headed Accepted")
+check('word: "Part settled here"' in CAPTURE,
+      "and neither is a part-payment this pharmacy worked out")
+check('word: "Refused here"' in CAPTURE,
+      "a refusal raised here is not dressed as the funder's refusal")
+check("is-ours" in CAPTURE and ".cap.is-ours" in read(
+          ROOT / "frontend" / "src" / "styles.css"),
+      "and it does not wear the green that means somebody agreed to pay")
+
+# ---------------------------------------------------------------------------
+print()
 if failures:
     print(f"{len(failures)} thing(s) a claim still says that is not true:")
     for f in failures:

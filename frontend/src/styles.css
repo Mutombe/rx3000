@@ -11222,6 +11222,12 @@ table.dt.sub th { font-size: var(--t-xs); }
                  --cap-tone-line: var(--warn-line, var(--line)); }
 .cap.is-held   { --cap-tone: var(--warn); --cap-tone-soft: var(--warn-soft);
                  --cap-tone-line: var(--warn-line, var(--line)); }
+/* WORKED OUT HERE, AND NOT GREEN. The panel's default tone is the ok green,
+   which is right for a funder that has agreed to pay and wrong for a figure
+   this pharmacy arrived at on its own. Nobody has agreed to anything yet, so
+   it wears the same amber as a claim that is being held. */
+.cap.is-ours   { --cap-tone: var(--warn); --cap-tone-soft: var(--warn-soft);
+                 --cap-tone-line: var(--warn-line, var(--line)); }
 .cap.is-refused,
 .cap.is-reversed { --cap-tone: var(--danger); --cap-tone-soft: var(--danger-soft);
                    --cap-tone-line: var(--danger-line, var(--line)); }

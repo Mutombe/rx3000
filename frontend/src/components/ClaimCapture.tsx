@@ -144,6 +144,27 @@ function standing(c: Capture): { tone: string; word: string } {
   const status = (c.status || "").toLowerCase();
   if (c.reversed_at || status === "reversed")
     return { tone: "is-reversed", word: "Reversed" };
+
+  // NOBODY'S VERDICT BUT OURS, SAID IN THE BADGE AND NOT ONLY UNDERNEATH IT.
+  //
+  // `from_the_funder` is false when this claim was worked out in this
+  // pharmacy - the scheme has no fund code, no adapter is registered, the
+  // currency does not match - and the sentence that says so is already drawn
+  // below. The badge was not reading it, so a claim no funder had seen was
+  // headed "Accepted" in green, with "Transaction: None recorded" beside it
+  // and the explanation three lines down. The badge is what is read first,
+  // and a green Accepted is a statement the scheme never made.
+  //
+  // This is the same mistake `claims_engine._adjudicate` was fixed for, in
+  // the only place it was left: that function stopped writing "Approved in
+  // full by Cimas" into the message, and the word above the message went on
+  // saying it.
+  if (!c.from_the_funder) {
+    if (status === "approved") return { tone: "is-ours", word: "Settled here" };
+    if (status === "partial") return { tone: "is-ours", word: "Part settled here" };
+    if (status === "rejected") return { tone: "is-refused", word: "Refused here" };
+  }
+
   if (status === "rejected") return { tone: "is-refused", word: "Rejected" };
   if (status === "deferred") return { tone: "is-held", word: "Held here" };
   if (status === "partial") return { tone: "is-part", word: "Accepted in part" };
