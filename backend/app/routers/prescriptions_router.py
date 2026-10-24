@@ -37,8 +37,8 @@ from ..models import (
 # attempt to create a prescription raised NameError and returned 500. A local
 # import satisfies the function it sits in and quietly leaves the rest of the
 # module referring to a name that does not exist.
-from ..services import (branches, claims_engine, counselling, fefo, holds,
-                        messages, paging,
+from ..services import (branches, claims_engine, counselling, currency, fefo,
+                        holds, messages, paging,
                         permissions, proppharm,
                         sig, supply_facts, to_follows)
 
@@ -900,6 +900,21 @@ def _dispense(
         # the machine ready when the bag reaches them.
         agreed_payment=_agreed(getattr(body, "agreed_payment", "")),
         status="pending",
+        # THE CURRENCY, SET HERE AND NOT AT THE TILL, BECAUSE THE CLAIM LEAVES
+        # HERE. The till has always written `sale.currency_code or base_code()`
+        # when the money is taken, which is long after `claims_engine` has
+        # already asked the switch which fund to claim from. So every claim
+        # raised at a dispensing was asking that question with a blank
+        # currency, and `claim_switch.decide` reads a blank as "no opinion" and
+        # takes the scheme's only fund whatever currency it is held in.
+        #
+        # The guard that exists to stop a ZWG fund being billed in dollars
+        # therefore could not fire on the one path that files claims: measured
+        # on 24 October 2026, a dispensing for a patient whose scheme the
+        # switch holds only in ZWG went to that ZWG fund from a dollar shop
+        # without a word. The figure is the same one the till would have
+        # written; it is simply written while it can still be used.
+        currency_code=currency.base_code(),
         # Carried on the sale, not on the moment: the billing often goes to the
         # till and is printed by somebody who never met the patient.
         receipt_private=bool(getattr(body, "receipt_private", False)),
