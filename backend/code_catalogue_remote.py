@@ -53,66 +53,138 @@ def _target() -> str:
 
 
 os.environ["DATABASE_URL"] = _target()
+# A sleeping hosted database takes its time waking up, and the wait the
+# application uses is sized for somebody watching a screen. Nobody is
+# watching this one, so it may wait.
+os.environ.setdefault("DB_CONNECT_TIMEOUT", "45")
 APPLY = "--apply" in sys.argv
 ONLY = [int(a) for a in sys.argv[1:] if a.isdigit()]
+
+import time                                                  # noqa: E402
 
 from app.database import SessionLocal                        # noqa: E402
 from app import models as m                                  # noqa: E402
 from app.services import code_proposals, scheme_codes        # noqa: E402
 from app.tenancy import unscoped                             # noqa: E402
 
-db = SessionLocal()
-with unscoped():
-    book_rows = db.query(m.DrugCode).filter(m.DrugCode.active.is_(True)).count()
-    by_both, by_name = code_proposals._book(db)
-    print(f"the book: {book_rows:,} active rows, "
-          f"{len(by_name):,} distinct medicines by name\n")
+#: A PAGE AT A TIME, BECAUSE THE LINE IS NOT RELIABLE. Sixteen thousand
+#: products read in one query over a Zimbabwean connection to a database in
+#: Ohio is a single long-lived socket, and when it dies the run dies with it:
+#: observed twice on 24 October 2026, once as "server closed the connection
+#: unexpectedly" mid-read and once as nine minutes of silence. Paged, a dropped
+#: connection costs one page, and because a product that already carries a
+#: usable code is skipped, finishing a half-done run is just running it again.
+PAGE = 1500
+TRIES = 4
 
-    pharmacies = (db.query(m.Pharmacy.id, m.Pharmacy.name)
-                  .order_by(m.Pharmacy.id).all())
-    written = 0
-    for pid, name in pharmacies:
-        if ONLY and pid not in ONLY:
-            continue
-        products = db.query(m.Product).filter(m.Product.pharmacy_id == pid).all()
-        if not products:
-            continue
 
-        tally: dict[str, int] = {}
-        usable = 0
-        fixing = []
-        for product in products:
-            had = (product.nappi_code or "").strip()
-            if scheme_codes.nappi_shaped(had):
+def retrying(what: str, work):
+    """Run `work(db)` on a fresh session, giving the line a few chances."""
+    for attempt in range(1, TRIES + 1):
+        db = SessionLocal()
+        try:
+            with unscoped():
+                return work(db)
+        except Exception as exc:                             # noqa: BLE001
+            short = str(exc).strip().splitlines()[0][:90]
+            if attempt == TRIES:
+                sys.exit(f"\n{what} failed {TRIES} times. Last: {short}\n"
+                         f"The line dropped rather than the work being wrong; "
+                         f"run it again when the connection is steadier and it "
+                         f"will carry on from where it stopped.")
+            print(f"    {what}: attempt {attempt} dropped ({short}); "
+                  f"trying again")
+            time.sleep(3 * attempt)
+        finally:
+            db.close()
+
+
+def read_book(db):
+    rows = db.query(m.DrugCode).filter(m.DrugCode.active.is_(True)).count()
+    return rows, code_proposals._book(db)
+
+
+book_rows, (by_both, by_name) = retrying("reading the book", read_book)
+print(f"the book: {book_rows:,} active rows, "
+      f"{len(by_name):,} distinct medicines by name\n")
+
+pharmacies = retrying("listing the pharmacies", lambda db: (
+    db.query(m.Pharmacy.id, m.Pharmacy.name).order_by(m.Pharmacy.id).all()))
+
+written = 0
+for pid, name in pharmacies:
+    if ONLY and pid not in ONLY:
+        continue
+
+    tally: dict[str, int] = {}
+    usable = 0
+    seen = 0
+    examples: list[tuple[str, str, str]] = []
+    after = 0
+
+    while True:
+        def page(db, pid=pid, after=after):
+            rows = (db.query(m.Product.id, m.Product.name, m.Product.nappi_code)
+                    .filter(m.Product.pharmacy_id == pid, m.Product.id > after)
+                    .order_by(m.Product.id).limit(PAGE).all())
+            looked = []
+            fixing = []
+            for row in rows:
+                had = (row.nappi_code or "").strip()
+                if scheme_codes.nappi_shaped(had):
+                    looked.append(("usable", ""))
+                    continue
+                guess = code_proposals.for_one(row.name or "", by_both,
+                                               by_name, had)
+                looked.append((guess["confidence"], ""))
+                if guess["confidence"] == code_proposals.CONFIRMED:
+                    fixing.append((row.id, guess["codes"][0],
+                                   had or "no code", row.name or ""))
+            # THE WRITE GOES WITH THE READ THAT FOUND IT, on the same
+            # connection, so a page is either counted and written or neither.
+            if APPLY and fixing:
+                for product_id, code, _, _ in fixing:
+                    (db.query(m.Product)
+                     .filter(m.Product.id == product_id)
+                     .update({m.Product.nappi_code: code},
+                             synchronize_session=False))
+                db.commit()
+            return rows[-1].id if rows else 0, looked, fixing
+
+        last, looked, fixing = retrying(f"pharmacy {pid} products", page)
+        if not looked:
+            break
+        seen += len(looked)
+        for tier, _ in looked:
+            if tier == "usable":
                 usable += 1
-                continue
-            guess = code_proposals.for_one(product.name or "", by_both,
-                                           by_name, had)
-            tally[guess["confidence"]] = tally.get(guess["confidence"], 0) + 1
-            if guess["confidence"] == code_proposals.CONFIRMED:
-                fixing.append((product, guess["codes"][0]))
+            else:
+                tally[tier] = tally.get(tier, 0) + 1
+        for product_id, code, had, product_name in fixing:
+            if len(examples) < 5:
+                examples.append((had, code, product_name))
+        written += len(fixing) if APPLY else 0
+        after = last
+        if len(looked) < PAGE:
+            break
 
-        print(f"pharmacy {pid} · {name[:34]:<36} {len(products):>6,} products")
-        print(f"    {usable:>6,} already carry a code a funder can use")
-        for tier in (code_proposals.CONFIRMED, code_proposals.NAME_AND_STRENGTH,
-                     code_proposals.NAME_ONLY, code_proposals.SEVERAL,
-                     code_proposals.NOTHING):
-            if tally.get(tier):
-                mark = "  <- written" if tier == code_proposals.CONFIRMED else ""
-                print(f"    {tally[tier]:>6,} {tier}{mark}")
+    if not seen:
+        continue
 
-        for product, code in fixing[:5]:
-            print(f"        e.g. {(product.nappi_code or '-'):>7} -> {code}  "
-                  f"{product.name[:46]}")
-        if APPLY:
-            for product, code in fixing:
-                product.nappi_code = code
-            written += len(fixing)
-        print()
+    print(f"pharmacy {pid} · {name[:34]:<36} {seen:>6,} products")
+    print(f"    {usable:>6,} already carry a code a funder can use")
+    for tier in (code_proposals.CONFIRMED, code_proposals.NAME_AND_STRENGTH,
+                 code_proposals.NAME_ONLY, code_proposals.SEVERAL,
+                 code_proposals.NOTHING):
+        if tally.get(tier):
+            mark = ("  <- written" if APPLY else "  <- would be written") \
+                if tier == code_proposals.CONFIRMED else ""
+            print(f"    {tally[tier]:>6,} {tier}{mark}")
+    for had, code, product_name in examples:
+        print(f"        e.g. {had:>7} -> {code}  {product_name[:46]}")
+    print()
 
-    if APPLY:
-        db.commit()
-        print(f"written: {written:,} product(s) now carry a code from the book.")
-    else:
-        print("nothing written. Pass --apply to write the certain ones.")
-db.close()
+if APPLY:
+    print(f"written: {written:,} product(s) now carry a code from the book.")
+else:
+    print("nothing written. Pass --apply to write the certain ones.")

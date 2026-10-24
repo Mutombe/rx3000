@@ -36,6 +36,10 @@ def _target() -> str:
 
 
 os.environ["DATABASE_URL"] = _target()
+# A sleeping hosted database takes its time waking up, and the wait the
+# application uses is sized for somebody watching a screen. Nobody is
+# watching this one, so it may wait.
+os.environ.setdefault("DB_CONNECT_TIMEOUT", "45")
 TERM = sys.argv[1] if len(sys.argv) > 1 else ""
 PHARMACY = int(sys.argv[2]) if len(sys.argv) > 2 else 5
 

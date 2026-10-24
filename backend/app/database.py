@@ -1,3 +1,5 @@
+import os
+
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
@@ -34,8 +36,17 @@ def _normalise(url: str) -> str:
 #:
 #: These make the kernel probe an idle socket and give up after about a minute,
 #: which turns a silent hang into an ordinary error the retry loop can act on.
+#: FIFTEEN SECONDS IS THE RIGHT WAIT FOR A WEB REQUEST AND THE WRONG ONE FOR A
+#: SCRIPT. A hosted Postgres that has gone to sleep takes several seconds to
+#: wake, and on a slow line that first connection has been measured at over
+#: nine; fifteen leaves almost nothing spare, and what the caller sees is
+#: "connection timeout expired", which reads as the database being down. A
+#: person waiting on a screen cannot be made to wait three quarters of a
+#: minute, but a one-off run against the hosted database can and should, so the
+#: wait is the default for the application and raised by the scripts that are
+#: not serving anybody.
 _PG_CONNECT_ARGS = {
-    "connect_timeout": 15,
+    "connect_timeout": int(os.environ.get("DB_CONNECT_TIMEOUT") or 15),
     "keepalives": 1,
     "keepalives_idle": 30,
     "keepalives_interval": 10,

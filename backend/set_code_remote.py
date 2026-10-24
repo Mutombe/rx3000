@@ -48,6 +48,10 @@ if len(sys.argv) < 3:
     raise SystemExit(__doc__)
 
 os.environ["DATABASE_URL"] = _target()
+# A sleeping hosted database takes its time waking up, and the wait the
+# application uses is sized for somebody watching a screen. Nobody is
+# watching this one, so it may wait.
+os.environ.setdefault("DB_CONNECT_TIMEOUT", "45")
 WANTED = [int(n) for n in sys.argv[1].split(",")]
 CODE = sys.argv[2].strip()
 APPLY = "--apply" in sys.argv
