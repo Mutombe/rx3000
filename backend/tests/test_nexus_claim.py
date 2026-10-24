@@ -256,6 +256,32 @@ def test_a_tariff_line_is_a_service_of_its_own_beside_the_script():
     assert fee["totalValues"]["grossAmount"] == 500
 
 
+def test_a_medicine_with_no_code_at_all_is_refused_before_it_is_sent():
+    """One uncoded line took every other medicine on the claim down with it.
+
+    A medicine with no NAPPI number is built as a tariff, and their schema
+    types a tariff code string15 with a minimum length of one. Sent empty,
+    their platform does not refuse the line - it fails to parse the document,
+    answers NX5000 "minLength '1' for type 'string15'", and the whole claim is
+    refused in words that name no medicine. Observed 24 October 2026 on a live
+    rejection. It is refused here instead, naming the medicine.
+    """
+    claim = {**PHARMACY, "claim_lines": PHARMACY["claim_lines"] + [
+        {"line_number": 3, "service_date": date(2026, 8, 18),
+         "tariff_code": "", "nappi_code": "", "description": "MIRENA",
+         "quantity": 1, "unit_price": 375.00, "total_price": 375.00}]}
+    try:
+        nexus_claim.build(claim, FUND, transaction_number="T",
+                          system_identifier="S", software_identifier="S",
+                          test_indicator="Y")
+    except nexus_claim.Short as refused:
+        said = str(refused)
+        assert "MIRENA" in said, said
+        assert "NAPPI" in said, said
+    else:
+        raise AssertionError("an uncoded line was built into a claim")
+
+
 def test_a_line_with_its_own_diagnosis_keeps_it():
     claim = {**PHARMACY}
     claim["claim_lines"] = [{**PHARMACY["claim_lines"][0], "icd10_code": "I10"},

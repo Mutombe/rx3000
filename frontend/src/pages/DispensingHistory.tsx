@@ -123,6 +123,14 @@ type Capture = {
   patient_pays: number;
   status: string;
   said: string;
+  /** Their leading message and how many followed it, which is what a row has
+   *  room for. `said` is the whole joined answer and stays for an older
+   *  server. See `claim_capture.points_of`. */
+  point?: string;
+  point_kind?: string;
+  point_code?: string;
+  points_more?: number;
+  rehearsal?: boolean;
   /** How many documents stand against it today. Removed links do not count:
    *  what this says is what the funder would actually be sent. */
   documents: number;
@@ -214,6 +222,11 @@ const WINDOWS: [string, string][] = [
  *
  *  The column holds the switch's vocabulary - submitted, partial, deferred -
  *  and "partial" on its own does not say which way it went. */
+/** The claims a funder is actually holding, which is what decides whether a
+ *  document is due on one. The same three statuses `claim_capture` amends
+ *  rather than refiles, and for the same reason: the funder has it. */
+const THEY_HOLD_IT = ["approved", "partial", "submitted"];
+
 const CAPTURE_WORDS: Record<string, string> = {
   approved: "Accepted in full",
   partial: "Accepted in part",
@@ -482,12 +495,25 @@ export default function DispensingHistory() {
                           <b>{CAPTURE_WORDS[c.status] || c.status
                             || "Not recorded"}</b>
                         )}
-                        <div className="muted small">
+                        {/* THE POINT THAT DECIDED IT, and a count of the
+                            rest. The whole joined answer was printed here
+                            and ran past the edge of the cell inside its
+                            first message, which on this claim was a warning
+                            the funder had acted around anyway. */}
+                        <div className={`small ${c.point_kind === "refused"
+                          ? "neg" : "muted"}`}>
                           {c.reversed_at
                             ? (c.reversal_reason || "No reason was recorded")
-                            : (c.said || (c.has_capture
+                            : (c.point || c.said || (c.has_capture
                                 ? "The funder answered without a message"
                                 : "Nothing came back from a funder"))}
+                          {!c.reversed_at && !!c.points_more && (
+                            <span className="muted">
+                              {` and ${c.points_more} more `}
+                              {c.points_more === 1 ? "point" : "points"}
+                              {", on the claim"}
+                            </span>
+                          )}
                         </div>
                         {/* AND WHETHER A SWITCH WAS REACHED AT ALL. The
                             sentence above is the claim's; this one is the
@@ -510,24 +536,48 @@ export default function DispensingHistory() {
                           in words on every row rather than drawn only where
                           there is something: "nothing attached" is the
                           answer somebody came here for. */}
+                      {/* NOTHING IS DUE ON A CLAIM NOBODY IS HOLDING. The
+                          red "nothing attached" is about the hour the switch
+                          gives before an undocumented claim is reversed, and
+                          that clock only runs on a claim a funder has taken.
+                          On a refused, held or reversed one it was a warning
+                          about a deadline that does not exist, on the row
+                          where somebody is trying to find out why the claim
+                          failed. */}
                       <td>
                         {c.documents ? (
                           <span className="cp-have">
                             <Paperclip size={13} weight="bold" />
                             {" "}{paperWords(c.documents)}
                           </span>
-                        ) : (
+                        ) : THEY_HOLD_IT.includes(c.status) && !c.reversed_at ? (
                           <span className="neg">
                             <Warning size={13} weight="bold" />
                             {" "}{paperWords(0)}
                           </span>
+                        ) : (
+                          <span className="muted small">
+                            No document is due on this one
+                          </span>
                         )}
                       </td>
                       <td className="right">
-                        <button className="btn small"
-                                onClick={() => setPaperOn(c)}>
-                          View and link
-                        </button>
+                        {/* AND THE BUTTON SAYS WHICH OF THE TWO IT IS. On a
+                            claim the funder holds, linking the script to it
+                            is the thing to do from this row. On a refused
+                            one there is nothing to link it to, and what the
+                            row is being read for is the reason - which is on
+                            the claim, point by point. */}
+                        {THEY_HOLD_IT.includes(c.status) && !c.reversed_at ? (
+                          <button className="btn small"
+                                  onClick={() => setPaperOn(c)}>
+                            View and link
+                          </button>
+                        ) : (
+                          <EntityLink kind="claim" id={c.claim_id}>
+                            Why it failed
+                          </EntityLink>
+                        )}
                       </td>
                     </tr>
                   ))}

@@ -168,6 +168,10 @@ def claim(claim_id: int, db: Session = Depends(get_db)):
                    .filter(Sale.id == row.sale_id).first())
         items = items.items if items else []
 
+    from ..services import claim_capture
+
+    points = claim_capture.points_of(row)
+
     return {
         "id": row.id, "claim_number": row.claim_number,
         "status": row.status,
@@ -191,6 +195,13 @@ def claim(claim_id: int, db: Session = Depends(get_db)):
         "authorisation": row.authorisation or "",
         "response_message": row.response_message or "",
         "deferred_reason": row.deferred_reason or "",
+        # THE SAME ANSWER AS POINTS, which is how it is read everywhere else.
+        # This page printed `response_message` whole, so a funder's four
+        # messages arrived as one paragraph beginning with a warning and
+        # ending in a correlation id. See `claim_capture.points_of`.
+        **{"funder_points": points["points"],
+           "funder_rehearsal": points["rehearsal"],
+           "funder_reference": points["reference"]},
         "submitted_at": row.submitted_at, "settled_at": row.settled_at,
         "submit_attempts": row.submit_attempts or 0,
         "created_at": row.created_at,

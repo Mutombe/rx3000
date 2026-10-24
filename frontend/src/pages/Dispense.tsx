@@ -49,6 +49,8 @@ import type { Fingerprint as Print } from "../deviceAgent";
 import { CANCELLED, useStepUp } from "../components/StepUp";
 import { useAsk, useConfirm } from "../components/Confirm";
 import ClaimCapture, { Capture } from "../components/ClaimCapture";
+import PrescriberEdit from "../components/PrescriberEdit";
+import { ArrowClockwise, ArrowsClockwise } from "@phosphor-icons/react";
 /* THE PAPER, WHILE IT IS STILL IN THE DISPENSER'S HAND. NH263 reverse an
    undocumented claim an hour after it is captured, and the funder's own
    message on the result often says so in as many words. Walking to another
@@ -597,6 +599,25 @@ export default function Dispense() {
 
   // script capture
   const [doctorId, setDoctorId] = useState<number | "">("");
+  /** Which medicines on the capture result are being left off the claim, and
+   *  whether a correction is going out now. Here rather than inside the
+   *  result because the button that sends it stands on the console's bar
+   *  with Reverse claim and Print claim. */
+  const [capDropped, setCapDropped] = useState<number[]>([]);
+  const [correctingClaim, setCorrectingClaim] = useState(false);
+  /** Whether the print notice in Finish is showing its whole reason. Clipped
+   *  to one line by default: it is three sentences about something the
+   *  counter cannot change, above the controls somebody opened the dialog
+   *  for. */
+  const [whyWhole, setWhyWhole] = useState(false);
+  /** And the same for the funder's own refusal of a print, which runs to
+   *  three sentences and is read over a counter with somebody waiting. */
+  const [printWhole, setPrintWhole] = useState(false);
+  /** The prescriber whose own record is open for correction, from the lane.
+   *  The same dialog the capture result opens: a number their register does
+   *  not know is one field on one row, and the row is reachable from both
+   *  the claim that was refused and the script being built. */
+  const [editingDoctor, setEditingDoctor] = useState<Doctor | null>(null);
   const [productQ, setProductQ] = useState("");
   const [productResults, setProductResults] = useState<Product[]>([]);
   const [items, setItems] = useState<DraftItem[]>([]);
@@ -633,6 +654,11 @@ export default function Dispense() {
    *  Null until a dispensing raises a claim, and cleared by New script,
    *  by Escape, and by anybody starting the next patient. */
   const [capture, setCapture] = useState<Capture | null>(null);
+  /* A TICK BELONGS TO THE CLAIM IT WAS MADE ON. The console holds these
+     now, so without this a line left off one claim would still be ticked
+     when the next capture filled the screen - and the button beside Print
+     claim would offer to drop a medicine off somebody else's dispensing. */
+  useEffect(() => { setCapDropped([]); }, [capture?.claim_id]);
   /** Whether the paper dialog is up over the capture result. Its own state
    *  rather than part of the capture, because closing it must leave the
    *  result standing — the dispenser is still reading what the funder said. */
@@ -2469,6 +2495,32 @@ export default function Dispense() {
    *  claiming screens: the pharmacist who got the capture wrong is standing
    *  in front of the patient and wants to fix it and send it again.
    */
+  /** Send the claim again, as whichever of their transaction types fits.
+   *
+   *  The server decides between an ordinary claim and their amendment - see
+   *  `claim_capture.correct` - because that decision follows from what the
+   *  funder is holding and not from which button was pressed. The medicine
+   *  stays dispensed either way: a correction to a claim does not take a bag
+   *  back off a counter.
+   */
+  async function sendClaimAgain() {
+    if (!capture) return;
+    setCorrectingClaim(true);
+    try {
+      const next = await api.post<{ capture: Capture; mode: string;
+                                    said: string }>(
+        `/api/claiming/capture/${capture.claim_id}/correct`,
+        { drop: capDropped, reason: "" });
+      setCapDropped([]);
+      if (next?.capture) setCapture(next.capture);
+      toast.ok(next?.said || "Sent again.");
+    } catch (err) {
+      toast.error(errorText(err));
+    } finally {
+      setCorrectingClaim(false);
+    }
+  }
+
   async function reverseCapture() {
     if (!capture) return;
     const answer = await askFor({
@@ -4778,6 +4830,30 @@ export default function Dispense() {
                           </span>
                         </span>
                       </span>
+                      {/* THE PRESCRIBER'S OWN RECORD, REACHED FROM THE LANE.
+                          The patient beside them carries four tools and the
+                          prescriber carried one X. The number that matters
+                          here is the AHFoZ one: a claim naming a prescriber
+                          their register cannot place is adjudicated against
+                          nobody, and the fix is one field on this row. The
+                          button marks itself where that field is empty, so
+                          the refusal is seen before the claim is sent rather
+                          than on the answer that comes back. */}
+                      <span className="lane-tools" role="toolbar"
+                            aria-label="About this prescriber">
+                        <button type="button"
+                                className={`lane-tool${doctor.ahfoz_number
+                                  ? "" : " is-alert"}`}
+                                title={doctor.ahfoz_number
+                                  ? `Prescriber details · AHFoZ ${doctor.ahfoz_number}`
+                                  : "No AHFoZ number on this prescriber, which "
+                                    + "a funder adjudicates the claim against"}
+                                aria-label="Prescriber details"
+                                onClick={() => setEditingDoctor(doctor)}>
+                          <Stethoscope size={17}
+                                       weight={doctor.ahfoz_number ? "regular" : "fill"} />
+                        </button>
+                      </span>
                       <button type="button" className="lane-icon-btn" onClick={() => setDoctorId("")}
                               title="Change prescriber" aria-label="Change prescriber">
                         <X size={14} weight="bold" />
@@ -5529,11 +5605,12 @@ export default function Dispense() {
                   onClear={() => {
                     setCapture(null); setCapturePaper(false); setDoneSale(null);
                   }}
-                  /* The funder's SECOND answer replaces the first in place.
-                     Clearing the screen and asking the dispenser to find the
-                     claim again would lose the one thing they are looking at:
-                     whether the correction worked. */
-                  onCorrected={(next) => setCapture(next)} />
+                  /* The ticks are drawn on the table and acted on from the
+                     console's bar, so the list of what is being left off
+                     lives up here with the button that sends it. */
+                  dropped={capDropped}
+                  onDrop={(n) => setCapDropped((on) => (on.includes(n)
+                    ? on.filter((x) => x !== n) : [...on, n]))} />
               ) : (
               <div className="disp-grid">
               {/* Column headings, always. A grid without them is a list of rows
@@ -6061,6 +6138,42 @@ ${d.action}`}
                             : `${capturePaperCount} attached`)
                         : "Attach script"}
                     </button>
+                    {/* SEND IT AGAIN, WITH THE OTHER THREE. Asked for from
+                        the counter: the claim's actions belong together, so
+                        this joined Take payment, Attach script and Print
+                        claim rather than standing on a bar of its own inside
+                        the result. The word says which of their transaction
+                        types is about to go - an amendment against a claim
+                        the funder holds, or a fresh claim where nobody holds
+                        one - because a pharmacist is entitled to know what
+                        is being sent in their name. */}
+                    {capture.may_correct && capture.may_correct !== "none"
+                     && !capture.reversed_at && (
+                      <BusyButton className="btn secondary"
+                                  busyLabel="Sending…"
+                                  disabled={correctingClaim}
+                                  title={capture.may_correct === "amend"
+                                    ? `${capture.funder || "The funder"} is `
+                                      + "holding this claim; this amends what "
+                                      + "they hold, against the same claim "
+                                      + "number"
+                                    : "Nothing is at the funder; this goes as "
+                                      + "an ordinary claim"}
+                                  onClick={sendClaimAgain}>
+                        {/* RECAPTURE, NOT "SEND IT AGAIN". The counter's own
+                            word for building a refused claim afresh and
+                            putting it back in - and the one the funder's
+                            transaction type matches, since nothing is
+                            amended where nobody is holding anything. Amend
+                            keeps its own name because it is a different
+                            transaction with a different consequence. */}
+                        {capture.may_correct === "amend"
+                          ? <><ArrowsClockwise size={14} weight="bold" /> Amend</>
+                          : <><ArrowClockwise size={14} weight="bold" /> Recapture</>}
+                        {capDropped.length > 0
+                          && ` · ${capDropped.length} off`}
+                      </BusyButton>
+                    )}
                     {capture.may_reverse && (
                       <BusyButton className="btn secondary is-danger"
                                   busyLabel="Reversing…"
@@ -6792,15 +6905,32 @@ ${d.action}`}
                                   the sentence: this is what will happen, and
                                   this is why. The print row below appears only
                                   where a print is actually wanted. */}
+                              {/* ONE LINE UNTIL IT IS ASKED FOR. Three
+                                  sentences about a print nobody can do
+                                  anything about were taking four lines at
+                                  the top of the dialog, above the controls
+                                  the dispenser came here to use. Clipped to
+                                  the line, pressed to open: the first clause
+                                  says which of their cases this is, and the
+                                  rest is there for whoever is chasing it.
+                                  The icon stays on the first line either
+                                  way, so the row's left edge does not move
+                                  when it opens. */}
                               {claiming && signing
                                && (signing.mode === "link"
                                    || signing.mode === "bypass") && (
                                 <div className="fin-verify is-unchecked">
-                                  <span className="fin-verify-said"
-                                        title={signing.why}>
+                                  <button type="button"
+                                          className={`fin-verify-said fin-verify-more${
+                                            whyWhole ? " is-open" : ""}`}
+                                          aria-expanded={whyWhole}
+                                          title={whyWhole
+                                            ? "Show less"
+                                            : signing.why}
+                                          onClick={() => setWhyWhole((on) => !on)}>
                                     <ShieldCheck size={13} weight="fill" />
                                     <span>{signing.why}</span>
-                                  </span>
+                                  </button>
                                 </div>
                               )}
                               {needsPrint && (
@@ -6858,7 +6988,28 @@ ${d.action}`}
                                                   : "")
                                                 + "."
                                               : printCheck.state === "not_matched"
-                                                ? printCheck.said
+                                                /* THEIR REFUSAL IS THREE
+                                                   SENTENCES AND IT STAYS -
+                                                   it is the one answer worth
+                                                   stopping for - but it
+                                                   stands on its line and
+                                                   opens when it is pressed,
+                                                   rather than wrapping the
+                                                   dialog in front of a
+                                                   patient. */
+                                                ? (
+                                                  <button type="button"
+                                                          className={`fin-said-more${
+                                                            printWhole ? " is-open" : ""}`}
+                                                          aria-expanded={printWhole}
+                                                          title={printWhole
+                                                            ? "Show less"
+                                                            : printCheck.said}
+                                                          onClick={() =>
+                                                            setPrintWhole((on) => !on)}>
+                                                    {printCheck.said}
+                                                  </button>
+                                                )
                                                 : <>
                                                     {whyUnchecked(
                                                       printCheck.where || "",
@@ -7653,6 +7804,32 @@ ${d.action}`}
                              + "own bypass, which they may check.");
                 }}
                 onClose={() => setTakingPrint(false)}
+              />
+            )}
+
+            {/* The prescriber's own record, opened from the lane. Saved
+                straight onto the list the lane reads, so the AHFoZ number
+                shows against them without the page being reloaded. */}
+            {editingDoctor && (
+              <PrescriberEdit
+                who={{
+                  id: editingDoctor.id,
+                  name: editingDoctor.name,
+                  ahfoz_number: editingDoctor.ahfoz_number || "",
+                  practice_number: editingDoctor.practice_number || "",
+                  phone: editingDoctor.phone || "",
+                }}
+                onClose={() => setEditingDoctor(null)}
+                onSaved={(next) => {
+                  setDoctors((was) => was.map((d) => (d.id === next.id
+                    ? { ...d, name: next.name,
+                        ahfoz_number: next.ahfoz_number,
+                        practice_number: next.practice_number,
+                        phone: next.phone }
+                    : d)));
+                  setEditingDoctor(null);
+                  toast.ok(`${next.name} saved.`);
+                }}
               />
             )}
 

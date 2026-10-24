@@ -31,10 +31,18 @@ from sqlalchemy.orm import Session
 #: slack for a counter queue, and not so wide that yesterday's visit is caught.
 WINDOW = timedelta(minutes=20)
 
-#: What the row's answer is called, in the order worth trying. `said` is this
-#: software's own word for a sentence a human reads; the rest are the shapes a
-#: switch's error body comes back in.
-SAID_KEYS = ("said", "message", "error", "detail", "statusMessage", "reason")
+#: What the row's answer is called, in the order worth trying - all of them
+#: shapes a switch's error body comes back in.
+#:
+#: `said` USED TO LEAD THIS LIST AND IS NOT ON IT. That key is this software's
+#: own sentence about the call, which the successful-answer path stores
+#: alongside the switch's reply, so a claim the funder refused printed "A call
+#: was refused: " followed by the very sentence already shown on the line
+#: above it - the claim's message quoted back as though it were the wire's.
+#: What this row is for is the switch's own words, and where the body holds
+#: nothing but ours, the row says a call was refused and leaves the words to
+#: the claim.
+SAID_KEYS = ("message", "error", "detail", "statusMessage", "reason")
 
 
 def _said(raw: str) -> str:
@@ -49,6 +57,17 @@ def _said(raw: str) -> str:
         # JSON. The characters are better than silence.
         return text[:200]
     if isinstance(body, dict):
+        # THEIR MESSAGES, WHERE THE BODY IS A CAPTURE RESULT. A refused claim
+        # stores the funder's whole answer, whose messages carry their type -
+        # and the one that decided it is the refusal, not whichever arrived
+        # first. The rest are on the claim.
+        rows = body.get("messages")
+        if isinstance(rows, list):
+            said = [str(r.get("said") or r.get("theirs") or "").strip()
+                    for r in rows if isinstance(r, dict)
+                    and str(r.get("kind") or "") == "refused"]
+            if any(said):
+                return next(s for s in said if s)[:400]
         for key in SAID_KEYS:
             value = body.get(key)
             if isinstance(value, str) and value.strip():

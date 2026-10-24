@@ -473,6 +473,31 @@ def _services(lines: list, clinical: dict, currency: str,
     for line in tariffs:
         number += 1
         amount = float(line.get("total_price") or 0)
+        # A LINE WITH NO CODE AT ALL TAKES THE WHOLE CLAIM DOWN.
+        #
+        # A medicine with no NAPPI number is sent here as a tariff, and their
+        # schema types a tariff's code as string15 with a minimum length of
+        # one. An empty string is not a short code to them, it is a document
+        # that does not parse - so their platform answers NX5000 "Unable to
+        # parse the request message ... minLength '1' for type 'string15'",
+        # and every other medicine on that claim is refused along with it,
+        # for a reason that names no medicine and reads as a fault at their
+        # end. Observed 24 October 2026 on a claim whose second line was a
+        # product with no NAPPI number on its record.
+        #
+        # So it is refused here, before anything is sent, naming the medicine
+        # and the field to put right. The catalogue is where that is fixed,
+        # and the dispensary can take the line off and claim for the rest.
+        if not str(line.get("tariff_code") or "").strip():
+            # Written without a nested quote inside the braces: that is a
+            # 3.12 grammar and this runs wherever the server is deployed.
+            named = str(line.get("description") or "").strip()
+            named = named or "one of the medicines"
+            raise Short(f"a NAPPI number on {named}, or a tariff code in its "
+                        f"place. Their claim gives every line a code and "
+                        f"refuses the whole claim where one has none, so the "
+                        f"other medicines on this script cannot go either "
+                        f"until it is put right on the product's record.")
         services.append({
             "type": "T",                     # a tariff in its own right
             "number": number,

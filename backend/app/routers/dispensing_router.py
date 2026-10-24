@@ -678,6 +678,24 @@ def dispensing_attempts(days: int = dispense_attempts.DEFAULT_DAYS,
         patient_id=patient_id, limit=limit)}
 
 
+def _capture_point(claim) -> dict:
+    """The funder's leading message for a row, and how many followed it.
+
+    One rule for every screen: see `claim_capture.points_of`, which also
+    lifts out their rehearsal stamp and their correlation id so neither is
+    read as a reason a claim failed.
+    """
+    from ..services import claim_capture
+
+    found = claim_capture.points_of(claim)
+    first = (found["points"] or [{}])[0]
+    return {"point": first.get("said", ""),
+            "point_kind": first.get("kind", ""),
+            "point_code": first.get("code", ""),
+            "points_more": max(len(found["points"]) - 1, 0),
+            "rehearsal": found["rehearsal"]}
+
+
 @router.get("/captures")
 def claim_captures(days: int = 30, q: str = "", only: str = "",
                    limit: int = 200, db: Session = Depends(get_db)):
@@ -748,6 +766,11 @@ def claim_captures(days: int = 30, q: str = "", only: str = "",
         "patient_pays": c.patient_liable,
         "status": c.status or "",
         "said": c.response_message or "",
+        # THE FIRST POINT, NOT THE WHOLE PARAGRAPH. A row has one line, and
+        # the funder's four messages joined into it reached the edge of the
+        # cell inside the first of them. The one that decided the claim leads
+        # and the rest are counted, with all of them on the claim itself.
+        **_capture_point(c),
         # Whether there is a capture result to open, which is not the same
         # question as whether the claim went through: a claim refused BY a
         # funder has one and a claim that never reached one has not.

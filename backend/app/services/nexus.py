@@ -796,9 +796,18 @@ MESSAGES = {
     # rather than a rejection, so a claim still adjudicates around it. Their
     # register is the authority on prescribers and this is how it says a number
     # is not in it - which is the check `Doctor.ahfoz_number` exists for.
+    # AND THE SENTENCE SAYS NOTHING ABOUT THE CLAIM'S FATE, which is not this
+    # message's to tell. It read "The claim went on, but the number on the
+    # doctor's record should be checked" - true of the claims this code was
+    # first seen on, and flatly wrong on a claim the same answer refused for
+    # something else, where the page then said the claim went on under a red
+    # Rejected. Whether it went on is the status, which is on the screen
+    # already; what this message knows is that the number is not in their
+    # register.
     "NX0309": ("W", "The prescriber's number on the claim is not one their "
-                    "register knows. The claim went on, but the number on the "
-                    "doctor's record should be checked."),
+                    "register knows. Their register is the authority on "
+                    "prescribers, so the number on the doctor's record is "
+                    "what to check."),
     # Observed 18 October 2026, once the referring provider was accepted.
     #
     # Their sentence names three ways out and only two of them work: a

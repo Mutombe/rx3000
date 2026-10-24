@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 from datetime import datetime
 
@@ -213,10 +214,78 @@ def _points(claim: Claim) -> list:
     """
     if (claim.status or "").lower() != "rejected":
         return []
-    said = (claim.response_message or "").strip()
-    if not said:
-        return []
-    return [part.strip() for part in said.split("; ") if part.strip()]
+    return [point["said"] for point in points_of(claim)["points"]]
+
+
+#: Their stamp saying which estate answered. It arrives on every single call
+#: against the rehearsal service, says nothing about this claim, and read as a
+#: point among the funder's reasons it is three quarters of the list.
+REHEARSAL_SAID = ("test environment", "test enviroment")
+
+#: Their correlation id, which arrives as a message and is not a sentence.
+#: Quoted back to NH263 when a claim is queried, so it is kept - as a
+#: reference, beside the claim number, rather than as a reason the claim
+#: failed.
+A_REFERENCE = re.compile(
+    r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-"
+    r"[0-9A-Fa-f]{12}$|^[0-9A-Fa-f]{16,}$")
+
+
+def points_of(claim: Claim | None) -> dict:
+    """A funder's answer as numbered points, however it was stored.
+
+    WHY EVERY SCREEN ASKS FOR THIS RATHER THAN SPLITTING THE SENTENCE ITSELF.
+    A funder answers with several messages at once - one refusal, a warning
+    about the prescriber, two stamps saying the rehearsal estate answered, and
+    a correlation id - and they are joined with "; " to make the one line a
+    toast and a claim row can carry. Three screens then showed that line
+    whole, so the sentence a pharmacist has to act on sat fourth in a
+    paragraph that opened with something the funder did anyway, and ended in a
+    hexadecimal id.
+
+    THE KIND IS KNOWN AND WAS BEING THROWN AWAY. `capture_json` keeps their
+    messages as rows with their type on each - R refused, W warned, I noted -
+    so a claim that reached a funder can be told apart point by point and
+    coloured by whose decision each one was. Only a claim with no capture at
+    all falls back to splitting the joined sentence, where the kind is gone
+    and every point is drawn the same.
+
+    The refusals lead, because a warning is never what stopped a claim.
+    """
+    out: dict = {"points": [], "rehearsal": False, "reference": ""}
+    if claim is None:
+        return out
+
+    rows = []
+    kept = _kept(claim)
+    for row in (kept.get("messages") or []):
+        if not isinstance(row, dict):
+            continue
+        said = str(row.get("said") or row.get("theirs") or "").strip()
+        if said:
+            rows.append({"kind": str(row.get("kind") or "information"),
+                         "code": str(row.get("code") or ""),
+                         "said": said,
+                         "theirs": str(row.get("theirs") or "")})
+    if not rows:
+        joined = (claim.response_message or claim.deferred_reason or "").strip()
+        rows = [{"kind": "", "code": "", "said": part.strip(), "theirs": ""}
+                for part in joined.split("; ") if part.strip()]
+
+    kinds = {"refused": 0, "warning": 1, "information": 2}
+    keep = []
+    for row in rows:
+        said = row["said"]
+        if A_REFERENCE.match(said):
+            out["reference"] = out["reference"] or said
+            continue
+        if any(word in said.lower() for word in REHEARSAL_SAID):
+            out["rehearsal"] = True
+            continue
+        keep.append(row)
+    keep.sort(key=lambda row: kinds.get(row["kind"], 1))
+    out["points"] = [dict(row, n=at) for at, row in enumerate(keep, start=1)]
+    return out
 
 
 def _why_nothing(db: Session, claim: Claim) -> str:
@@ -234,11 +303,22 @@ def _why_nothing(db: Session, claim: Claim) -> str:
         # words - so the screen denied the funder had seen it and then quoted
         # them, in one sentence. `capture_transaction_id` is the gateway row
         # for the call, and a claim that has one was sent and answered.
+        #
+        # AND "NOTHING REACHED A FUNDER" WAS STILL TOO STRONG. A claim stopped
+        # because the funder's own member lookup said the membership was
+        # terminated has no claim call behind it - so it took that branch, and
+        # the screen read "Nothing reached a funder, so there is no result
+        # from one. What stopped it: The funder reports this membership was
+        # terminated", which denies the funder was reached and then quotes
+        # them. What is true of every claim in this branch is narrower: this
+        # CLAIM was not sent. Whether somebody spoke to the funder about the
+        # member is a different question, and the answer to it is often the
+        # reason printed underneath.
         reached = bool((claim.capture_transaction_id or "").strip())
         lead = ("The funder answered this claim but sent no line-by-line "
                 "result with it."
                 if reached else
-                "Nothing reached a funder, so there is no result from one.")
+                "This claim was not sent, so no funder has answered it.")
         return f"{lead} What stopped it:"
     if status == "reversed":
         return "This claim has been taken back off the funder."

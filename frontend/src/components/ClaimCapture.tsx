@@ -31,12 +31,9 @@
  */
 import { useState } from "react";
 import {
-  ArrowClockwise, ArrowUUpLeft, ArrowsClockwise, Check, Info, PencilSimple,
-  Trash, Warning, XCircle,
+  ArrowUUpLeft, CaretRight, Check, Info, Trash, Warning, XCircle,
 } from "@phosphor-icons/react";
-import { api, errorText, fmtDateTime, money } from "../api";
-import BusyButton from "./BusyButton";
-import PrescriberEdit from "./PrescriberEdit";
+import { fmtDateTime, money } from "../api";
 
 export type CaptureLine = {
   line_number: number;
@@ -155,18 +152,10 @@ function standing(c: Capture): { tone: string; word: string } {
   return { tone: "is-part", word: c.response_said || "Sent" };
 }
 
-function Fact({ label, value }: { label: string; value: string }) {
-  // A fact with nothing in it is not drawn at all. The alternative is a label
-  // over an empty box, which reads as a field somebody failed to fill in
-  // rather than as one this funder does not use.
-  if (!value.trim()) return null;
-  return (
-    <div className="cap-fact">
-      <span className="cap-fact-label">{label}</span>
-      <span className="cap-fact-value">{value}</span>
-    </div>
-  );
-}
+/* `Fact` stood here and is gone with the strip of eight it drew. The three
+   numbers that survived are stacked beside the money as a <dl>, which is
+   what they are: three labels and three values, read down rather than
+   across. */
 
 function Money({ label, amount, currency, big }: {
   label: string; amount: number | null; currency: string; big?: boolean;
@@ -186,48 +175,34 @@ const ICON = {
   information: <Info size={13} weight="fill" />,
 };
 
-export default function ClaimCapture({ capture, onClear, onCorrected }: {
+export default function ClaimCapture({ capture, onClear, dropped = [],
+                                       onDrop }: {
   capture: Capture;
   onClear: () => void;
-  /** Handed the new capture after a correction, so the console redraws the
-   *  funder's second answer rather than the first one. */
-  onCorrected?: (next: Capture) => void;
+  /** Which medicines are being left off, and the tick that changes it. Held
+   *  by the console rather than here, because the button that acts on them
+   *  now stands on the console's own bar beside Print claim: one action, one
+   *  owner. The table still draws the ticks, which is where a dispenser is
+   *  looking when they decide. */
+  dropped?: number[];
+  onDrop?: (lineNumber: number) => void;
 }) {
   const [showTheirs, setShowTheirs] = useState(false);
+  /* WHAT THE FUNDER SAID IS SHUT UNTIL IT IS ASKED FOR. The medicines and
+     their figures are what this screen is for and the funder's notes were
+     pushing the table down the page. Closed, the one message that decided
+     the claim still shows on the header's own line - a refusal nobody opened
+     is a refusal nobody acted on - and the rest is a press away. */
+  const [sayMore, setSayMore] = useState(false);
   const how = standing(capture);
   const t = capture.totals;
   const currency = t.currency || "";
   const points = capture.nothing_points || [];
 
-  // WHICH LINES ARE BEING LEFT OFF. Held here and not on the server until the
-  // moment it is sent, because a dispenser ticking a line is thinking, not
-  // deciding: the claim at the funder does not change until they say so.
-  const [dropped, setDropped] = useState<number[]>([]);
-  const [fixing, setFixing] = useState(false);
   const [why, setWhy] = useState<number | null>(null);
-  const [sending, setSending] = useState(false);
-  const [failed, setFailed] = useState("");
   const correcting = capture.may_correct || "none";
   const canEdit = correcting !== "none" && !capture.reversed_at;
-
-  const drop = (n: number) =>
-    setDropped((on) => (on.includes(n) ? on.filter((x) => x !== n) : [...on, n]));
-
-  async function sendAgain() {
-    setSending(true);
-    setFailed("");
-    try {
-      const next = await api.post<{ capture: Capture }>(
-        `/claiming/capture/${capture.claim_id}/correct`,
-        { drop: dropped, reason: "" });
-      setDropped([]);
-      if (next?.capture && onCorrected) onCorrected(next.capture);
-    } catch (err) {
-      setFailed(errorText(err));
-    } finally {
-      setSending(false);
-    }
-  }
+  const drop = (n: number) => onDrop?.(n);
 
   return (
     <div className={`cap ${how.tone}`} aria-label="Claim capture result">
@@ -245,7 +220,22 @@ export default function ClaimCapture({ capture, onClear, onCorrected }: {
           <span className="cap-who">
             {capture.patient}
             {capture.sale_number && ` · ${capture.sale_number}`}
+            {capture.captured_at && ` · ${fmtDateTime(capture.captured_at)}`}
           </span>
+          {/* THE ONE FACT FROM THAT STRIP THAT COULD NOT JUST GO.
+              "Filed as: a test" was a labelled line among eight others and
+              is the difference between a claim and a rehearsal: the funder
+              accepts it, answers it with a transaction number and approved
+              amounts, and pays none of it. As a word beside the status it
+              takes no room and cannot be read as part of the funder's
+              answer. Drawn only where a funder actually answered, because a
+              claim settled in this pharmacy was filed with nobody. */}
+          {capture.from_the_funder && capture.filed_as_test !== false && (
+            <span className="cap-test"
+                  title="Filed as a test. The funder answers it and pays nobody.">
+              Test
+            </span>
+          )}
         </div>
         {/* NO BUTTONS HERE. What to do about a capture - reverse it, print
             it, file the copy - is on the bar at the foot of the console,
@@ -298,74 +288,98 @@ export default function ClaimCapture({ capture, onClear, onCorrected }: {
         </p>
       )}
 
-      {/* THE MONEY FIRST, because it is the only part everybody reads. The
-          funder's own screen puts six boxes in a row at the same size; what
-          a pharmacist is looking for is what the scheme pays and what the
-          patient owes, and the rest is detail behind them. */}
-      <div className="cap-monies">
-        <Money label="Claimed" amount={t.gross} currency={currency} />
-        <Money label={`${capture.funder || "Scheme"} pays`} amount={t.nett}
-               currency={currency} big />
-        <Money label="Patient pays" amount={t.patient_pays} currency={currency} big />
-        <Money label="Levy" amount={t.levy || null} currency={currency} />
-        <Money label="Dispensing fee" amount={t.dispensing_fee || null} currency={currency} />
-        <Money label="Professional fee" amount={t.professional_fee || null} currency={currency} />
-      </div>
+      {/* THE MONEY, AND THE THREE NUMBERS SOMEBODY QUOTES.
+          The funder's own screen puts six boxes in a row at the same size;
+          what a pharmacist is looking for is what the scheme pays and what
+          the patient owes. On the right, stacked, the three things that get
+          read down a telephone when this claim is queried.
 
-      <div className="cap-facts">
-        <Fact label="Claim number" value={capture.claim_number} />
-        <Fact label="Transaction" value={capture.transaction_number} />
-        <Fact label="Member" value={capture.member_number
-          + (capture.suffix ? ` · ${capture.suffix}` : "")} />
-        <Fact label="Fund" value={capture.funder_code} />
-        {/* ONLY WHERE A FUNDER ACTUALLY ANSWERED. A claim settled in this
-            pharmacy was not filed with anybody, as a test or otherwise, and
-            the sentence above the table already says so - tagging it here as
-            well would be two different facts wearing one label. */}
-        {capture.from_the_funder && (
-          <Fact label="Filed as"
-                value={capture.filed_as_test === false
-                  ? "A real claim"
-                  : "A test - the funder will not pay it"} />
-        )}
-        <Fact label="Practice" value={capture.provider_number} />
-        {/* THE PRESCRIBER, AND A WAY INTO THE RECORD. Drawn like the other
-            facts and not like a button, because most of the time it is just
-            another fact; the pencil only matters on the day their register
-            does not know the number. */}
-        {capture.prescriber?.id ? (
-          <div className="cap-fact">
-            <span className="cap-fact-label">Prescriber</span>
-            <span className="cap-fact-value">
-              {capture.prescriber.name || "Not named"}
-              {capture.prescriber.ahfoz_number
-                ? ` · AHFoZ ${capture.prescriber.ahfoz_number}`
-                : " · no AHFoZ number on file"}
-              <button type="button" className="cap-fix"
-                      title="Correct this prescriber's details"
-                      onClick={() => setFixing(true)}>
-                <PencilSimple size={12} weight="bold" />
-              </button>
-            </span>
+          EIGHT MORE FACTS STOOD HERE AND ARE GONE: the fund code, the
+          practice number, the group practice number, the authorisation, the
+          prescriber, and "filed as". None of them answers the question this
+          screen is open for - did the claim go through, and if not why - and
+          between them they wrapped over three lines, pushing the medicines
+          and the funder's refusal below the fold. Each is still where it
+          belongs: the prescriber in the lane at the top of the console, the
+          practice and fund on the pharmacy's and the scheme's own screens,
+          the authorisation on the claim. The one that could not simply go,
+          "filed as a test", is a word beside the status instead. */}
+      <div className="cap-top">
+        <div className="cap-monies">
+          <Money label="Claimed" amount={t.gross} currency={currency} />
+          <Money label={`${capture.funder || "Scheme"} pays`} amount={t.nett}
+                 currency={currency} big />
+          <Money label="Patient pays" amount={t.patient_pays} currency={currency} big />
+          <Money label="Levy" amount={t.levy || null} currency={currency} />
+          <Money label="Dispensing fee" amount={t.dispensing_fee || null} currency={currency} />
+          <Money label="Professional fee" amount={t.professional_fee || null} currency={currency} />
+        </div>
+        <dl className="cap-ids">
+          <div>
+            <dt>Claim number</dt>
+            <dd>{capture.claim_number || "Not given"}</dd>
           </div>
-        ) : null}
-        <Fact label="Group practice" value={capture.group_practice_number} />
-        <Fact label="Authorisation" value={capture.authorisation} />
-        <Fact label="Captured"
-              value={capture.captured_at ? fmtDateTime(capture.captured_at) : ""} />
+          <div>
+            <dt>Transaction</dt>
+            <dd>{capture.transaction_number || "None recorded"}</dd>
+          </div>
+          <div>
+            <dt>Member</dt>
+            <dd>
+              {capture.member_number || "Not on the claim"}
+              {capture.suffix && ` · ${capture.suffix}`}
+            </dd>
+          </div>
+        </dl>
       </div>
 
-      {capture.messages.length > 0 && (
-        <div className="cap-said">
+      {capture.messages.length > 0 && (() => {
+        /* The one that decided it leads when the panel is shut. Their type
+           says which: R is the funder's decision, W something they did
+           anyway. */
+        const decided = capture.messages.find((m) => m.kind === "refused");
+        const rest = capture.messages.length - (decided ? 1 : 0);
+        return (
+        <div className={`cap-said${sayMore ? " is-open" : ""}`}>
           <h4>
-            What {capture.funder || "the funder"} said
-            {capture.messages.some((m) => m.theirs && m.theirs !== m.said) && (
+            <button type="button" className="cap-said-toggle"
+                    aria-expanded={sayMore}
+                    onClick={() => setSayMore((on) => !on)}>
+              <CaretRight size={12} weight="bold" className="cap-said-caret" />
+              What {capture.funder || "the funder"} said
+              <span className="cap-said-count">
+                {capture.messages.length === 1
+                  ? "1 point"
+                  : `${capture.messages.length} points`}
+              </span>
+            </button>
+            {sayMore
+             && capture.messages.some((m) => m.theirs && m.theirs !== m.said) && (
               <button type="button" className="linkish"
                       onClick={() => setShowTheirs((on) => !on)}>
                 {showTheirs ? "Our words" : "Their words"}
               </button>
             )}
           </h4>
+          {/* SHUT IS NOT SILENT. A refusal hidden behind a caret is a refusal
+              nobody acts on, so the decisive one is on the line under the
+              heading whether the panel is open or not; the notes and the
+              stamps are what opening it adds. */}
+          {!sayMore && decided && (
+            <p className="cap-msg is-refused cap-said-lead">
+              {ICON.refused}
+              {decided.code
+                && <span className="cap-msg-code">{decided.code}</span>}
+              <span>{decided.said || decided.theirs}</span>
+              {rest > 0 && (
+                <button type="button" className="linkish"
+                        onClick={() => setSayMore(true)}>
+                  {rest === 1 ? "and 1 more" : `and ${rest} more`}
+                </button>
+              )}
+            </p>
+          )}
+          {sayMore && (
           <ul>
             {capture.messages.map((m, at) => (
               <li key={`${m.code}-${at}`} className={`cap-msg is-${m.kind}`}>
@@ -382,8 +396,10 @@ export default function ClaimCapture({ capture, onClear, onCorrected }: {
               </li>
             ))}
           </ul>
+          )}
         </div>
-      )}
+        );
+      })()}
 
       {/* THE LAST TWO COLUMNS ARE THE FUNDER'S ANSWER, so they are drawn
           only where there is one. They used to be ruled whatever had
@@ -498,50 +514,37 @@ export default function ClaimCapture({ capture, onClear, onCorrected }: {
         </table>
       )}
 
-      {capture.lines.length > 0 && !capture.from_the_funder && (
-        <p className="cap-line-note">
-          What the scheme carries and what the patient owes are the figures at
-          the top, for the claim as a whole. There is no split per medicine:
-          the levy is charged on the claim, not on each line, so a column of
-          per-medicine figures here would be made up.
-        </p>
-      )}
+      {/* THE PARAGRAPH THAT STOOD HERE IS GONE. It explained, in four
+          lines, why the table has no scheme-pays and patient-pays columns
+          on a claim this pharmacy answered - which is a note about the
+          software's reasoning, not a fact about the claim. The table simply
+          does not rule columns it has no figures for, and the figures it
+          does have are at the top under their own labels. Nothing is
+          hidden by the removal: there was never a number here to show. */}
 
-      {/* SEND IT AGAIN, AND SAY WHICH OF THEIR MESSAGES THAT IS.
-          A rejected claim is held by nobody, so it goes as an ordinary claim.
-          One the funder has accepted, in whole or in part, is replaced by
+      {/* SENDING IT AGAIN IS ON THE CONSOLE'S BAR, NOT HERE.
+          A rejected claim is held by nobody, so it goes as an ordinary claim;
+          one the funder has accepted, in whole or in part, is replaced by
           their amendment - section 6.5, linked to the original - rather than
           reversed and refiled, which would leave two documents at the funder
-          for one dispensing. The button says which, because a pharmacist is
-          entitled to know what is about to be sent in their name. */}
-      {canEdit && (
-        <div className="cap-correct">
-          <span className="cap-correct-says">
+          for one dispensing. Which of the two is about to happen is said on
+          the button, and the button stands with Reverse claim and Print
+          claim, because those are the three things to do about a capture and
+          a dispenser should not have to look in two places for them. What
+          belongs here is the ticks on the table, which is what this screen
+          is: the result, and which of it to keep. */}
+      {canEdit && dropped.length > 0 && (
+        <p className="cap-note">
+          <Info size={13} weight="fill" />
+          <span>
+            {dropped.length} medicine{dropped.length === 1 ? "" : "s"} left
+            off, for the patient to pay.{" "}
             {correcting === "amend"
-              ? `${capture.funder || "The funder"} is holding this claim. `
-                + "Sending it again amends what they hold."
-              : "Nothing is at the funder. Correct what was wrong and send it."}
-            {dropped.length > 0 && ` ${dropped.length} medicine`
-              + `${dropped.length === 1 ? "" : "s"} left off, for the patient `
-              + "to pay."}
+              ? `${capture.funder || "The funder"} is holding this claim, so `
+                + "sending it again amends what they hold."
+              : "Nothing is at the funder, so this goes as an ordinary claim."}
           </span>
-          <BusyButton className="btn secondary" busyLabel="Sending…"
-                      disabled={sending}
-                      onClick={sendAgain}>
-            {correcting === "amend"
-              ? <><ArrowsClockwise size={13} weight="bold" /> Amend the claim</>
-              : <><ArrowClockwise size={13} weight="bold" /> Send it again</>}
-          </BusyButton>
-        </div>
-      )}
-      {failed && <p className="cap-note is-warn">
-        <Warning size={13} weight="fill" /><span>{failed}</span>
-      </p>}
-
-      {fixing && capture.prescriber?.id && (
-        <PrescriberEdit who={capture.prescriber}
-                        onClose={() => setFixing(false)}
-                        onSaved={() => setFixing(false)} />
+        </p>
       )}
 
       <p className="cap-clear">

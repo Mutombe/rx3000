@@ -53,7 +53,12 @@ export default function PrescriberEdit({ who, onClose, onSaved }: {
       return;
     }
     try {
-      await api.put(`/doctors/${who.id}`, {
+      // THE PREFIX IS NOT OPTIONAL. `api` fetches BASE + path verbatim, so a
+      // path without /api reaches the site rather than the server and comes
+      // back 404 - which this dialog would have reported as "that record no
+      // longer exists", sending somebody to look for a deleted doctor. The
+      // same slip took out Send it again on the capture result.
+      await api.put(`/api/doctors/${who.id}`, {
         name: name.trim(),
         ahfoz_number: ahfoz.trim(),
         practice_number: practice.trim(),

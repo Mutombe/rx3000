@@ -56,6 +56,12 @@ interface Data {
   patient_liable: number; shortfall: number;
   icd10_code: string; authorisation: string;
   response_message: string; deferred_reason: string;
+  /** Their answer as points, refusals first, with their type on each. The
+   *  joined `response_message` is still here for a claim captured before the
+   *  messages were kept as rows. See `claim_capture.points_of`. */
+  funder_points: { n: number; kind: string; code: string; said: string }[];
+  funder_rehearsal: boolean;
+  funder_reference: string;
   submitted_at: string | null; settled_at: string | null;
   submit_attempts: number; created_at: string;
   lines: Line[];
@@ -64,6 +70,15 @@ interface Data {
 const TONE: Record<string, string> = {
   approved: "ok", partial: "warn", rejected: "bad",
   deferred: "warn", submitted: "muted",
+};
+
+/** The same words the captured-claims list uses. This alert led with the
+ *  stored status verbatim, so the page said "rejected" in lower case above a
+ *  "Rejected" badge, and "deferred" was the one status given a word. */
+const STATUS_WORDS: Record<string, string> = {
+  approved: "Accepted in full", partial: "Accepted in part",
+  rejected: "Rejected", deferred: "Held here, not sent",
+  submitted: "With the funder", reversed: "Reversed", settled: "Settled",
 };
 
 export default function ClaimDetail() {
@@ -139,10 +154,42 @@ export default function ClaimDetail() {
 
       {/* The scheme's own words, first. A clerk chasing a rejection needs
           the reason before any of the arithmetic. */}
-      {d && (d.response_message || d.deferred_reason) && (
+      {/* NUMBERED, AND COLOURED BY WHOSE DECISION EACH ONE WAS. A funder
+          answers with several messages at once and they were printed as one
+          paragraph: a warning about the prescriber ending "the claim went
+          on", then two stamps naming the estate that answered, then the
+          refusal that actually stopped it, then a correlation id. Their type
+          is on every message and the server sorts and splits them, so the
+          refusal leads, each point can be quoted on the telephone by number,
+          and the stamp and the id are no longer read as reasons. */}
+      {d && (d.funder_points.length > 0 || d.response_message
+             || d.deferred_reason) && (
         <div className={`alert ${d.status === "rejected" ? "error" : "warn"}`}>
-          <b>{d.status === "deferred" ? "Held" : d.status}</b>
-          {": "}{d.deferred_reason || d.response_message}
+          <b>{STATUS_WORDS[d.status] ?? d.status}</b>
+          {d.funder_points.length === 0 ? (
+            <>{": "}{d.deferred_reason || d.response_message}</>
+          ) : d.funder_points.length === 1 ? (
+            <>{": "}{d.funder_points[0].said}</>
+          ) : (
+            <ol className="claim-points">
+              {d.funder_points.map((p) => (
+                <li key={`${p.code}-${p.n}`} className={`cap-msg is-${p.kind}`}>
+                  {p.code && <span className="cap-msg-code">{p.code}</span>}
+                  <span>{p.said}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+          {/* Facts about the call, not reasons the claim failed, so they sit
+              under the points rather than among them. */}
+          {(d.funder_rehearsal || d.funder_reference) && (
+            <p className="muted small claim-points-foot">
+              {d.funder_rehearsal
+                && "They answered from their rehearsal service, which pays nobody. "}
+              {d.funder_reference
+                && `Their reference for this answer is ${d.funder_reference}.`}
+            </p>
+          )}
         </div>
       )}
 
