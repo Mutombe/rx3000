@@ -1,3 +1,33 @@
+**A medicine no funder can identify now costs one decision, not a refused claim**
+
+A line carrying no drug code does not fail on its own. NH263 refuse the whole
+document, so every other medicine on the script is refused with it, in words
+that name no product. There was no way to fix one except to wait for it to be
+dispensed and stop whoever was dispensing it.
+
+Claiming now has **Codes to decide**: every medicine on the shelf still
+waiting for a code, the ones a funder has already answered first and the
+busiest after them. Each one shows what it carries today, every code the
+national book offers, the funders' own description of each — so "ACYCLOVIR
+200MG TABS 30S" against "...100S" is the pack size, read side by side — and
+which funders publish it. One press takes it, for every funder and every
+script from then on. The code off the box can be typed instead, and a code
+that could not be a drug code is refused with the reason rather than stored.
+
+**Six hundred medicines were coded from the funders' own lists**
+
+Where the national book names a medicine and lands on the code the pharmacy
+already held, or names it at the strength on the label with one code for it,
+the code is now on the record without anybody being asked.
+
+**A code is no longer offered as certain when nothing was certain about it**
+
+The strongest thing the book can say is that the name and every dose figure
+agree. It was being said of labels carrying no dose at all, matched against
+entries equally silent — a bag of cough drops was offered a cough syrup's
+code under the system's highest confidence. Those are name matches now, and
+say so.
+
 **Two things a funder said in one answer are no longer read as one sentence**
 
 NH263 answer a claim with a list of messages, not a message. A rejection and
