@@ -404,10 +404,30 @@ def provider_at(db: Session, *, pharmacy_id=None, branch_id=None) -> dict:
     branch = db.get(Branch, branch_id) if branch_id else None
 
     number = (branch.ahfoz_number or "").strip() if branch else ""
+
+    # SAID WHICH PHARMACY, BECAUSE THIS ONE DECIDES WHOSE CLAIM IT IS.
+    #
+    # The two settings were read with no filter but the key. Inside a request
+    # the tenant filter is on and the right row comes back, so nothing in the
+    # product was wrong - but `Setting` holds one row per pharmacy under the
+    # same key, and anything running with the filter off takes whichever row
+    # the database hands over first. On 24 October 2026 that was pharmacy 1's
+    # 124578 instead of CareXpress's 270822, and every lookup came back
+    # "NH263 have not enabled this pharmacy for that fund yet" - twelve funds
+    # and 3,385 patients apparently unlaunched, none of them actually so.
+    #
+    # The number on this payload is the provider NH263 adjudicate and settle
+    # against. A background job quoting the wrong one would file a real claim
+    # under another pharmacy's provider number, so it is asked for by
+    # pharmacy, and the scoped read stays as the fallback for a caller that
+    # did not say which.
     for key in ("company.ahfoz_number", "claimform.pharmacy_no"):
         if number:
             break
-        row = db.query(Setting).filter(Setting.key == key).first()
+        rows = db.query(Setting).filter(Setting.key == key)
+        if pharmacy_id:
+            rows = rows.filter(Setting.pharmacy_id == pharmacy_id)
+        row = rows.first()
         number = (row.value or "").strip() if row else ""
 
     # A PHARMACY'S GROUP PRACTICE NUMBER IS ALWAYS EMPTY, so this is a

@@ -1,3 +1,20 @@
+**The provider number on a claim belongs to the pharmacy it is for**
+
+NH263 adjudicate and settle a claim against the AHFoZ number on it. That
+number is read from the company profile, and it was read by its settings key
+alone - one row per pharmacy, all under the same key.
+
+Inside a request the tenant filter supplies the rest, so no claim ever left
+this building with the wrong number. But anything running with the filter off,
+which is how a background job runs, took whichever row the database offered
+first. It is asked for by pharmacy now.
+
+What it cost: a day's investigation into NH263's soft launch. Every member
+lookup from a maintenance script came back "NH263 have not enabled this
+pharmacy for that fund yet" - twelve funds and 3,385 patients apparently
+unclaimable, and a list drawn up to send to the switch. Asked under the right
+number, eighteen of nineteen funds are launched and one is not.
+
 **A claim nobody was asked is held, and the patient owes the bill**
 
 This software was adjudicating claims. For a scheme with no fund code at

@@ -487,6 +487,52 @@ def test_a_fault_in_this_software_holds_the_claim_and_does_not_kill_the_sale():
         db.close()
 
 
+def test_the_provider_number_belongs_to_the_pharmacy_that_was_asked_about():
+    """Two pharmacies, one settings key, and a claim settles against one of them.
+
+    `Setting` holds a row per pharmacy under the same key, and the provider
+    number was read with a filter on the key alone. Inside a request the
+    tenant filter supplies the rest, so nothing shipped wrong - but with the
+    filter off, whichever row the database offered first was taken.
+
+    On 24 October 2026 that was another pharmacy's 124578 in place of
+    CareXpress's 270822, and every member lookup came back "NH263 have not
+    enabled this pharmacy for that fund yet": twelve funds and 3,385 patients
+    apparently not launched, not one of them actually so. The number on this
+    payload is who NH263 adjudicate and settle against, so a background job
+    reading it unscoped would file a real claim under somebody else's
+    provider number.
+    """
+    db = job_session()
+    try:
+        with tenancy.unscoped():
+            other = Pharmacy(name="Another Pharmacy Entirely")
+            db.add(other)
+            db.commit()
+            db.add(Setting(key="company.ahfoz_number", value="124578",
+                           pharmacy_id=other.id))
+            db.commit()
+
+        sale, patient = _dispensing(db, ahfoz="270822")
+        ours = sale.pharmacy_id
+
+        # The fault is only reachable with the tenant filter off, which is
+        # how a job runs, so that is where it is tested.
+        with tenancy.unscoped():
+            mine = claim_switch.provider_at(db, pharmacy_id=ours)
+            theirs = claim_switch.provider_at(db, pharmacy_id=other.id)
+
+        assert mine["ahfoz_number"] == "270822", (
+            f"asked about pharmacy {ours} and got {mine['ahfoz_number']!r}, "
+            f"which is another pharmacy's provider number")
+        assert theirs["ahfoz_number"] == "124578", theirs["ahfoz_number"]
+
+        # And the claim carries the one belonging to the sale's pharmacy.
+        assert claim_switch.provider(db, sale)["ahfoz_number"] == "270822"
+    finally:
+        db.close()
+
+
 # --- where there is no switch, nothing changes ----------------------------
 
 def test_a_scheme_with_no_funder_is_held_and_the_patient_owes_the_lot():
