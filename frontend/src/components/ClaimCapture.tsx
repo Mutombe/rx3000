@@ -210,32 +210,56 @@ export default function ClaimCapture({ capture, onClear, dropped = [],
         <div className="cap-head-what">
           <span className={`cap-badge ${how.tone}`}>{how.word}</span>
           <h3>
-            {capture.funder || "The scheme"}
+            {/* A funder is money in the colour language: it is who the money
+                comes from. Where there is no funder the words are not a name,
+                so they stay in ink. */}
+            <span className={`cap-funder${capture.funder ? " tone-money" : ""}`}>
+              {capture.funder || "The scheme"}
+            </span>
             {capture.response_code && (
               <span className="cap-code" title="The funder's own response code">
                 {capture.response_code}
               </span>
             )}
           </h3>
+          {/* THE COLOUR LANGUAGE, ON THE CONSOLE THAT NAMES THE MOST THINGS.
+              `entityTone` gives every record type one of five families and the
+              rest of the product wears them; this screen names a patient, a
+              sale, a claim, a membership and a list of medicines and wore none
+              of them, so the one screen with the most to tell apart was the
+              one telling a dispenser least. The families are the same ones the
+              links use: who it is for is navy, money is bronze, the medicine
+              is raspberry. */}
           <span className="cap-who">
-            {capture.patient}
-            {capture.sale_number && ` · ${capture.sale_number}`}
-            {capture.captured_at && ` · ${fmtDateTime(capture.captured_at)}`}
+            <span className="tone-person">{capture.patient}</span>
+            {capture.sale_number && (
+              <> · <span className="tone-money">{capture.sale_number}</span></>
+            )}
           </span>
-          {/* THE ONE FACT FROM THAT STRIP THAT COULD NOT JUST GO.
-              "Filed as: a test" was a labelled line among eight others and
-              is the difference between a claim and a rehearsal: the funder
-              accepts it, answers it with a transaction number and approved
-              amounts, and pays none of it. As a word beside the status it
-              takes no room and cannot be read as part of the funder's
-              answer. Drawn only where a funder actually answered, because a
-              claim settled in this pharmacy was filed with nobody. */}
-          {capture.from_the_funder && capture.filed_as_test !== false && (
-            <span className="cap-test"
-                  title="Filed as a test. The funder answers it and pays nobody.">
-              Test
-            </span>
-          )}
+          {/* WHEN IT WAS CAPTURED BELONGS AT THE FAR END, not in the middle
+              of a run of dots. Joined onto the patient and the sale number it
+              read as a third thing about the patient, and it is not about the
+              patient at all - it is when this answer arrived. At the end, with
+              space before it, it is where a date is looked for and it stops
+              competing with the name.
+
+              THE ONE FACT FROM THE OLD STRIP THAT COULD NOT JUST GO travels
+              with it. "Filed as: a test" is the difference between a claim and
+              a rehearsal: the funder accepts it, answers it with a transaction
+              number and approved amounts, and pays none of it. Drawn only
+              where a funder actually answered, because a claim settled in this
+              pharmacy was filed with nobody. */}
+          <span className="cap-aside">
+            {capture.captured_at && (
+              <span className="cap-when">{fmtDateTime(capture.captured_at)}</span>
+            )}
+            {capture.from_the_funder && capture.filed_as_test !== false && (
+              <span className="cap-test"
+                    title="Filed as a test. The funder answers it and pays nobody.">
+                Test
+              </span>
+            )}
+          </span>
         </div>
         {/* NO BUTTONS HERE. What to do about a capture - reverse it, print
             it, file the copy - is on the bar at the foot of the console,
@@ -315,17 +339,27 @@ export default function ClaimCapture({ capture, onClear, dropped = [],
           <Money label="Professional fee" amount={t.professional_fee || null} currency={currency} />
         </div>
         <dl className="cap-ids">
+          {/* THE COLOUR GOES ON THE NUMBER, NEVER ON ITS ABSENCE. "Not given"
+              in bronze would dress a missing claim number as a claim number,
+              which is the same mistake as printing a dash for it: the words
+              saying a thing is missing have to read as words. */}
           <div>
             <dt>Claim number</dt>
-            <dd>{capture.claim_number || "Not given"}</dd>
+            <dd className={capture.claim_number ? "tone-money" : "is-absent"}>
+              {capture.claim_number || "Not given"}
+            </dd>
           </div>
           <div>
             <dt>Transaction</dt>
-            <dd>{capture.transaction_number || "None recorded"}</dd>
+            <dd className={capture.transaction_number ? "tone-money" : "is-absent"}>
+              {capture.transaction_number || "None recorded"}
+            </dd>
           </div>
           <div>
             <dt>Member</dt>
-            <dd>
+            {/* The membership is how the funder names the PERSON, so it takes
+                the person's navy rather than the claim's bronze. */}
+            <dd className={capture.member_number ? "tone-person" : "is-absent"}>
               {capture.member_number || "Not on the claim"}
               {capture.suffix && ` · ${capture.suffix}`}
             </dd>
@@ -425,7 +459,11 @@ export default function ClaimCapture({ capture, onClear, dropped = [],
                   className={`${line.status === "REJECTED" ? "is-refused" : ""}`
                     + `${dropped.includes(line.line_number) ? " is-dropped" : ""}`}>
                 <td>
-                  <b>{line.description || `Line ${line.line_number}`}</b>
+                  {/* The medicine's own raspberry. A line the funder could not
+                      name is not a medicine name, so it stays in ink. */}
+                  <b className={line.description ? "tone-medicine" : ""}>
+                    {line.description || `Line ${line.line_number}`}
+                  </b>
                   {line.code && <span className="cap-nappi">{line.code}</span>}
                   {/* The funder's word about THIS line, under it. On their
                       screen it is a row of its own in a second table and the

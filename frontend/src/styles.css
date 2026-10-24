@@ -11231,10 +11231,29 @@ table.dt.sub th { font-size: var(--t-xs); }
   gap: var(--s3); flex-wrap: wrap;
   padding-bottom: var(--s3); border-bottom: 2px solid var(--cap-tone-line);
 }
-.cap-head-what { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; min-width: 0; }
-.cap-head-what h3 {
-  margin: 0; font-size: var(--t-lg); display: flex; align-items: center; gap: 6px;
+/* ONE LINE, ALWAYS. This row carries the status, the funder, the patient, the
+   sale and when the answer came back, and it wrapped to two and three lines on
+   a console that is already competing for the fold with the medicines and the
+   refusal underneath it. Nothing here is worth a second line: a name too long
+   for the space is truncated, which says "there is more of this" in the place
+   the eye already is, rather than reflowing everything below it. */
+.cap-head-what {
+  display: flex; align-items: center; gap: var(--s2); flex-wrap: nowrap;
+  min-width: 0; width: 100%;
 }
+.cap-head-what h3 {
+  margin: 0; font-size: var(--t-lg); display: flex; align-items: center;
+  gap: 6px; min-width: 0;
+}
+.cap-funder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The date and the rehearsal mark, held at the far end away from the name.
+   `auto` rather than a fixed gap so the space grows with the console instead
+   of pinning the date a fixed distance from a name of unknown length. */
+.cap-aside {
+  display: flex; align-items: center; gap: var(--s2);
+  margin-left: auto; padding-left: var(--s4); flex: 0 0 auto;
+}
+.cap-when { color: var(--ink-soft); font-size: var(--t-sm); white-space: nowrap; }
 .cap-badge {
   display: inline-flex; align-items: center; height: 22px; padding: 0 10px;
   border-radius: 999px; background: var(--cap-tone); color: #fff;
@@ -11249,7 +11268,10 @@ table.dt.sub th { font-size: var(--t-xs); }
   padding: 3px 5px; border-radius: var(--r-sm);
   background: var(--surface-sunk); color: var(--ink-soft);
 }
-.cap-who { color: var(--ink-soft); font-size: var(--t-sm); }
+.cap-who {
+  color: var(--ink-soft); font-size: var(--t-sm);
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 
 .cap-note {
   display: flex; align-items: flex-start; gap: 6px; margin: 0;
@@ -11292,22 +11314,40 @@ table.dt.sub th { font-size: var(--t-xs); }
   align-items: flex-start; flex: 1 1 auto; min-width: 0;
 }
 
-/* The three numbers that are read down a telephone, stacked at the right
-   edge: the claim number, the switch's transaction and the membership. They
-   are quoted one under the other, so they are drawn one under the other. */
+/* The three numbers that are read down a telephone, at the right edge: the
+   claim number, the switch's transaction and the membership.
+
+   A DICTIONARY, NOT A STACK OF LABELLED FIGURES. Drawn with the label above
+   the value these three took six lines and read as six facts; they are three,
+   and each is a name and a number that get spoken together - "claim number
+   four four two one". So each is one line, `name: number`, one under the
+   next, which is also how they are read out. A value too long for the space
+   is truncated rather than wrapped, because a number broken across two lines
+   is a number somebody reads out wrong. */
 .cap-ids {
-  margin: 0; display: grid; gap: 4px; justify-items: end;
-  text-align: right; flex: 0 0 auto;
+  margin: 0; display: grid; gap: 2px; justify-items: end;
+  text-align: right; flex: 0 0 auto; max-width: 100%;
 }
-.cap-ids > div { display: grid; gap: 1px; }
+.cap-ids > div {
+  display: flex; align-items: baseline; gap: 6px;
+  justify-content: flex-end; min-width: 0; max-width: 100%;
+}
 .cap-ids dt {
   font-size: var(--t-xs); letter-spacing: .06em; text-transform: uppercase;
-  color: var(--ink-soft);
+  color: var(--ink-soft); white-space: nowrap; flex: 0 0 auto;
 }
+.cap-ids dt::after { content: ":"; }
 .cap-ids dd {
   margin: 0;
   font: 500 var(--t-sm)/1.3 var(--mono, ui-monospace, monospace);
-  overflow-wrap: anywhere;
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* "Not given" is a sentence, not an identifier: out of the monospace face it
+   stops lining up under the numbers as though it were one, and in soft ink it
+   does not wear the colour that means "this is a claim number". */
+.cap-ids dd.is-absent {
+  font: 400 var(--t-sm)/1.3 inherit;
+  color: var(--ink-soft);
 }
 .cap-money { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .cap-money-label {

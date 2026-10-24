@@ -175,6 +175,15 @@ export const LABEL_FAMILY: Record<string, Family> = {
   "Claim batch": "money", "Remittance advice": "money",
   Opportunity: "money", Waybill: "money", "Owed to a patient": "money",
   "Fiscal day": "money",
+  // FIVE MORE THE LANGUAGE HAD NOT REACHED. Four are money by the same
+  // reasoning the map already uses: a funder is who the money comes from, a
+  // pay office is where it is claimed from, and claiming is the act of asking
+  // for it. The fifth is the dosage shorthand book, which is not a medicine
+  // and not money — it is what gets written ON the script, so it takes the
+  // document's violet like the sig it expands into.
+  Claiming: "money", "Medical aid": "money", "Pay office": "money",
+  "What this funder owes": "money",
+  "Dispensing shorthand": "script",
 };
 
 /** The sidebar. Every destination, and the thing it is mostly about.
@@ -236,6 +245,11 @@ export const ROUTE_FAMILY: Record<string, Family> = {
   "/authorisations": "money", "/claims-held": "money",
   "/claim-recovery": "money", "/claim-check": "money", "/claim-matching": "money", "/claim-queries": "money", "/claim-assessment": "money",
   "/claiming-calendar": "money",
+  // Deciding a medicine's drug code and routing a claim are both the money
+  // axis: each exists because a claim is refused without them. The paper a
+  // claim is argued from is the same. The shorthand book is the document.
+  "/codes-to-decide": "money", "/claims-routing": "money",
+  "/claim-prescriptions": "money", "/my-codes": "script",
 
   // The person axis. `person` means "who it is for, or who did it", and an
   // audit entry is the second of those exactly: the question it answers is
