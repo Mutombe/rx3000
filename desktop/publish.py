@@ -203,18 +203,27 @@ def _built_from() -> str:
     return _HEAD_AT_START or now
 
 
-def _previous_pair() -> list[Path]:
+def _previous_pair(being_published: str = "") -> list[Path]:
     """The installers of the newest version already on the site.
 
     Sorted by version rather than by name or date: `1.7.9` is after `1.7.18`
     alphabetically and a copy restored from a backup carries the wrong date,
     and either would keep the wrong pair.
+
+    The version being published is left out of the reckoning, because it may
+    already be sitting in the folder from an earlier build of the same number.
+    Counting it would make it its own predecessor and the real previous
+    version would be deleted as too old — which is precisely the deletion the
+    caller's comment exists to prevent. It happened on 1.7.41.
     """
     def ordering(path: Path) -> tuple:
         found = re.search(r"RX5000_([0-9]+(?:\.[0-9]+)*)_", path.name)
         return tuple(int(n) for n in found.group(1).split(".")) if found else ()
 
-    have = [p for p in DOWNLOADS.glob("RX5000_*") if ordering(p)]
+    mine = tuple(int(n) for n in being_published.split(".")
+                 if n.isdigit()) if being_published else ()
+    have = [p for p in DOWNLOADS.glob("RX5000_*")
+            if ordering(p) and ordering(p) != mine]
     if not have:
         return []
     newest = max(ordering(p) for p in have)
@@ -249,7 +258,7 @@ def publish(version: str) -> list[Path]:
     # So only versions older than the one being replaced are cleared. One
     # spare installer on the site costs five megabytes and spares every till
     # that checks a minute late.
-    keep = set(wanted.values()) | {p.name for p in _previous_pair()}
+    keep = set(wanted.values()) | {p.name for p in _previous_pair(version)}
     for old in DOWNLOADS.glob("RX*"):
         if old.name not in keep:
             print(f"  removing {old.name}")

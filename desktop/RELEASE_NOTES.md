@@ -1,3 +1,55 @@
+**Two things a funder said in one answer are no longer read as one sentence**
+
+NH263 answer a claim with a list of messages, not a message. A rejection and
+a warning arrive side by side, and the words of all of them were being run
+together before anything looked at them — so a claim refused over the
+prescriber's number, with a separate note that the referral provider "does
+not match a valid provider", was read as a fingerprint that had failed to
+match. The screen then denied the funder had seen the claim at all, while
+quoting the amounts the funder had just sent back for it.
+
+Each message is now read on its own, and only a refusal decides what the
+claim was refused for. A funder's answer that was refused keeps every figure
+it came with, so the medicines, the amounts and the reason stay on the screen
+together instead of the reason arriving without them.
+
+**Every reason is numbered, on the screen and on the printed copy**
+
+More than one thing stops a claim at once, and they were being joined into a
+paragraph by semicolons. They are listed 1, 2, 3 — in the same order, with
+the funder's own refusals before the warnings, and the same numbers on the
+printed claim sheet, so a telephone call about a claim can name point 2.
+
+**A claim can be corrected where it was refused, without starting again**
+
+A claim the funder holds can be amended and a claim they refused can be sent
+again, from the result itself. Medicines the funder would not pay for can be
+dropped from the table first, each with the funder's own reason for that line
+one press away, and what is left goes as an amendment against the claim
+number already filed rather than as a second claim for the same medicine.
+Their specification links the two through the field reserved for it; without
+it a funder reads a correction as a duplicate.
+
+The dispensing is deliberately left alone. The medicine was handed over and a
+correction to a claim does not un-hand it; what the patient takes home is
+changed at the counter, not on this screen.
+
+**The prescriber is corrected on the claim they were refused on**
+
+When the number on the claim is not one their register knows, the doctor's
+record opens from the claim itself, the number is corrected, and the claim
+goes again — instead of leaving the console, finding the prescriber in a
+list, and coming back to a screen that had been cleared in the meantime.
+
+**A membership a funder has never heard of says which roster was asked**
+
+Their rehearsal service holds a sample of members rather than a funder's own
+roster, so a card that is perfectly valid can still come back unknown. The
+screen said to check the number on the card, which sent a dispenser to
+re-read a card that was right. It now names the rehearsal service and says
+who can point the pharmacy at the live one, in each of the wordings the
+funders use for it.
+
 **Every claim and every call says whether it was real or a rehearsal**
 
 NH263 carry one character on each call: Y if the request is a test, N if it
