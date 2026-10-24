@@ -7468,7 +7468,8 @@ ${d.action}`}
                                 below, because that one carries something the
                                 dispenser cannot work out for themselves. */}
                             {split && !split.covered && split.why && (
-                              <p className="fin-note is-warn">
+                              <p className="fin-note is-warn is-oneline"
+                                 title={split.why}>
                                 <Warning size={13} weight="fill" /><span>{split.why}</span>
                               </p>
                             )}
@@ -7482,16 +7483,31 @@ ${d.action}`}
                                 to be discovered from a claim that had already
                                 stayed here, which is the wrong moment and the
                                 wrong person. The sentence names the field. */}
+                            {/* AND IT IS ONE LINE, BECAUSE EVERYTHING HERE IS.
+                                This note is four sentences long and was drawn
+                                in full: it wrapped to five lines in a modal
+                                where every other row is one, pushed the prints
+                                section under the fold and moved the dispense
+                                button down the screen while somebody was still
+                                reading the line above it. The lead sentence and
+                                the reason are what decide anything, so they are
+                                what is drawn, and the whole of it is on the
+                                hover, so the ellipsis costs nothing. */}
                             {split?.will_reach_funder === false && (
-                              <p className="fin-note is-warn">
+                              <p className="fin-note is-warn is-oneline"
+                                 title={"This claim will not reach a funder. "
+                                   + (split.routing_said
+                                      || "The reason was not recorded, which is "
+                                         + "itself worth reporting.")
+                                   + " The medicine can still go; the claim will"
+                                   + " be settled here and no funder will see"
+                                   + " it."}>
                                 <Warning size={13} weight="fill" />
                                 <span>
                                   <b>This claim will not reach a funder.</b>{" "}
                                   {split.routing_said
                                     || "The reason was not recorded, which is "
-                                       + "itself worth reporting."}{" "}
-                                  The medicine can still go; the claim will be
-                                  settled here and no funder will see it.
+                                       + "itself worth reporting."}
                                 </span>
                               </p>
                             )}

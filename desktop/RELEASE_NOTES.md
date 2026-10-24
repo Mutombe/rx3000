@@ -1,3 +1,18 @@
+**The routing note in pay and dispense is one line**
+
+A claim that cannot reach a funder has said so in that modal for a while, and
+it said it in four sentences. In a panel where every other row is a single
+line, it wrapped to five: the prints section went under the fold and the
+dispense button moved down the screen while somebody was reading the line
+above it, at the counter, with a patient waiting.
+
+It now takes one line - the fact and the reason, which are what decide
+anything - and ends in an ellipsis if even that is too long for the panel.
+The whole of the sentence, including what to do about it, is on the hover.
+Nothing was shortened and nothing was dropped.
+
+The cover note beside it, which runs just as long, is drawn the same way.
+
 **A claim this pharmacy worked out no longer says a funder accepted it**
 
 Where a scheme has no fund code at NH263, the claim is worked out here and no

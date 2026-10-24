@@ -375,6 +375,30 @@ check("is-ours" in CAPTURE and ".cap.is-ours" in read(
 
 # ---------------------------------------------------------------------------
 print()
+print("10. and it says it on one line, because the modal has room for one")
+print()
+
+# A TRUE SENTENCE STILL HAS TO FIT. The routing note is four sentences, and it
+# was drawn in full inside the pay-and-dispense modal, where every other row is
+# a single line. It wrapped to five, pushed the prints section under the fold
+# and moved the dispense button down the screen while it was being read. The
+# rule for this panel, given twice from the dispensary, is that nothing in it
+# takes two lines and anything that tries is truncated.
+#
+# Nothing is shortened and nothing is withheld: the whole of the sentence is
+# the hover. Only the first line is given room.
+check("is-warn is-oneline" in DISPENSE,
+      "the routing note is drawn on one line")
+check(DISPENSE.count("is-warn is-oneline") >= 2,
+      "and so is the cover note beside it, which is just as long")
+check('title={"This claim will not reach a funder. "' in DISPENSE,
+      "the whole sentence is still there, on the hover")
+check("text-overflow: ellipsis" in read(ROOT / "frontend" / "src" / "styles.css")
+      .split(".fin-note.is-oneline > span")[-1][:200],
+      "and a line too long for the panel ends in an ellipsis, not a wrap")
+
+# ---------------------------------------------------------------------------
+print()
 if failures:
     print(f"{len(failures)} thing(s) a claim still says that is not true:")
     for f in failures:

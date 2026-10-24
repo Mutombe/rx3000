@@ -11882,6 +11882,20 @@ button.fin-ack { cursor: pointer; }
 .fin-note > svg { flex: 0 0 auto; margin-top: 2px; }
 .fin-note.is-warn { color: var(--warn); }
 .fin-note.is-bad { color: var(--danger); }
+
+/* ONE LINE IN THE FINISH PANEL, AND TRUNCATED IF IT TRIES FOR TWO.
+   The rule for this modal is that nothing in it wraps: it is read standing up,
+   at the counter, with a patient waiting, and a note that grows to five lines
+   moves the dispense button down the screen under the hand that is reaching
+   for it. The sentence is not shortened and nothing is withheld - the whole of
+   it is the hover - but only the first line is given room. `min-width: 0` is
+   what makes the ellipsis appear at all: without it a flex child refuses to
+   shrink below its content and the text overflows the panel instead. */
+.fin-note.is-oneline { align-items: center; }
+.fin-note.is-oneline > svg { margin-top: 0; }
+.fin-note.is-oneline > span {
+  min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
 .fin-facts { font-size: var(--t-md); }
 
 /* A TOTAL THAT OPENS ON THE LINES IT IS MADE OF.
