@@ -109,7 +109,15 @@ def for_one(name: str, by_both: dict, by_name: dict, has: str = "") -> dict:
     strengths = strengths_in(name)
     mine = padded(has)
 
-    exact = by_both.get((key, strengths), set())
+    # A STRENGTH THAT IS NOT THERE AGREES WITH NOTHING. The pair key holds ""
+    # for a book row whose description carries no dose figure, so asking for
+    # (key, "") finds the rows that are equally silent and answers in the voice
+    # of the strongest tier - "name and strength" - on the strength of neither
+    # side having one. That is what "COUGH DROPS" and "NEEDLES" matched on.
+    # Where the label says no dose, the name is all there is, and the tier
+    # below is the honest one; this is what the tier list in this module's own
+    # docstring has always said `name` means.
+    exact = by_both.get((key, strengths), set()) if strengths else set()
     loose = by_name.get(key, set())
 
     # THE TWO ROUTES AGREE. Checked against every candidate set, including the

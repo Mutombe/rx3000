@@ -5,13 +5,24 @@ backend/.env, read before `app.config` is imported.
 
 WHAT THIS WRITES, AND WHAT IT REFUSES TO
 
-Only `code_proposals.CONFIRMED` - the tier where the book, reached from the
-medicine's NAME, lands on exactly the code the pharmacy already holds once it
-is padded to six digits. Two independent routes from two different things, the
-label's words and the label's number, arriving at the same code. See the note
-on CONFIRMED for why that tier and no other: padding alone put "DOVE COTTON
-BUDS" against "essentiale capsules" 1,817 times, and matching the name alone
-put a 1ml syringe against a box of needles.
+Two tiers, and the point of writing them is that nobody should have to look a
+code up at the counter when the funders have already published it.
+
+`code_proposals.CONFIRMED` - the book, reached from the medicine's NAME, lands
+on exactly the code the pharmacy already holds once it is padded to six
+digits. Two independent routes from two different things, the label's words
+and the label's number, arriving at the same code.
+
+`code_proposals.NAME_AND_STRENGTH` - the molecule words agree, EVERY dose
+figure on the label agrees, and the book holds exactly one code for that pair.
+Safe only since the tier was made to mean what it said: it used to be reached
+by a label carrying no strength at all, matching book rows equally silent, so
+"COUGH DROPS" wore the top tier on the strength of neither side having a dose.
+Those are `name` now and are left alone.
+
+Nothing weaker is written. Padding alone put "DOVE COTTON BUDS" against
+"essentiale capsules" 1,817 times, and the name alone put a 1ml syringe
+against a box of 21G needles.
 
 Everything weaker is counted and left for a person, because a wrong code is
 worse than a missing one and does not look worse: a blank is marked on the
@@ -77,6 +88,10 @@ from app.tenancy import unscoped                             # noqa: E402
 PAGE = 1500
 TRIES = 4
 
+#: The tiers a machine may write. Everything below these is counted and left
+#: for a person, because a wrong code reads as answered.
+WRITABLE = (code_proposals.CONFIRMED, code_proposals.NAME_AND_STRENGTH)
+
 
 def retrying(what: str, work):
     """Run `work(db)` on a fresh session, giving the line a few chances."""
@@ -137,7 +152,7 @@ for pid, name in pharmacies:
                 guess = code_proposals.for_one(row.name or "", by_both,
                                                by_name, had)
                 looked.append((guess["confidence"], ""))
-                if guess["confidence"] == code_proposals.CONFIRMED:
+                if guess["confidence"] in WRITABLE:
                     fixing.append((row.id, guess["codes"][0],
                                    had or "no code", row.name or ""))
             # THE WRITE GOES WITH THE READ THAT FOUND IT, on the same
@@ -178,7 +193,7 @@ for pid, name in pharmacies:
                  code_proposals.NOTHING):
         if tally.get(tier):
             mark = ("  <- written" if APPLY else "  <- would be written") \
-                if tier == code_proposals.CONFIRMED else ""
+                if tier in WRITABLE else ""
             print(f"    {tally[tier]:>6,} {tier}{mark}")
     for had, code, product_name in examples:
         print(f"        e.g. {had:>7} -> {code}  {product_name[:46]}")
