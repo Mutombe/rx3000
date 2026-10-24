@@ -1,3 +1,32 @@
+**The claim result reads in the colours the rest of the product uses**
+
+A pharmacy assistant learns five colours once: navy is who it is for, bottle
+green is who wrote it, violet is the document, raspberry is the medicine and
+bronze is money. Every link in the product has worn them for a while. The
+claim capture console — which names a patient, a sale, a funder, a claim, a
+membership and a list of medicines, and is the screen with the most to tell
+apart — wore none of them. It does now. The membership takes the patient's
+navy rather than the claim's bronze, because it is how the funder names the
+person.
+
+Where a number is missing, the words saying so stay words. "Not given" in
+bronze would dress a missing claim number as a claim number.
+
+**The claim number, the transaction and the membership read as a dictionary**
+
+They are three facts and were drawn as six lines, the label above each value.
+Each is now one line, the name then the number, one under the next — which is
+how they are spoken when one is read down a telephone to a funder.
+
+**And the top of that console stays on one line**
+
+The funder, the patient, the sale and the time the answer came back wrapped
+onto two and three lines, pushing the medicines and the funder's refusal below
+the fold on the one screen a dispenser opens to find out whether the claim
+went through. Nothing there takes a second line any more: a name too long for
+the space is shortened where it sits. The time the answer arrived has moved to
+the far end, away from the patient's name, where a date is looked for.
+
 **A medicine no funder can identify now costs one decision, not a refused claim**
 
 A line carrying no drug code does not fail on its own. NH263 refuse the whole
