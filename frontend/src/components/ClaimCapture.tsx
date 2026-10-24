@@ -356,8 +356,21 @@ export default function ClaimCapture({ capture, onClear, dropped = [],
       <div className="cap-top">
         <div className="cap-monies">
           <Money label="Claimed" amount={t.gross} currency={currency} />
-          <Money label={`${capture.funder || "Scheme"} pays`} amount={t.nett}
-                 currency={currency} big />
+          {/* AND THE SCHEME IS NOT SAID TO PAY A CLAIM IT HAS NOT SEEN.
+              Reported from the dispensary on 24 October 2026: a held claim
+              headed "Nothing has been sent yet. This sale is in USD and the
+              switch knows this scheme only in ZWG", with "Generation Health
+              pays USD1.28" printed underneath it. Both sentences were on the
+              same panel, about the same claim, and only one of them was
+              true. The figure is real - it is what the scheme's own recorded
+              terms carry, and it is what decides the patient's share - but
+              naming the scheme as the payer of a claim no funder will see is
+              the one thing this screen must not do. Same correction as
+              `Dispense.tsx` made for the line above its own figure. */}
+          <Money label={capture.from_the_funder
+                          ? `${capture.funder || "Scheme"} pays`
+                          : "To claim"}
+                 amount={t.nett} currency={currency} big />
           <Money label="Patient pays" amount={t.patient_pays} currency={currency} big />
           <Money label="Levy" amount={t.levy || null} currency={currency} />
           <Money label="Dispensing fee" amount={t.dispensing_fee || null} currency={currency} />

@@ -390,6 +390,16 @@ check("is-ours" in CAPTURE and ".cap.is-ours" in read(
           ROOT / "frontend" / "src" / "styles.css"),
       "and it does not wear the green that means somebody agreed to pay")
 
+# AND THE FIGURE UNDER IT IS NOT HEADED WITH THE SCHEME'S NAME EITHER.
+#
+# The badge and the sentence both told the truth and the money row went on
+# saying "Generation Health pays USD1.28" on a claim the same panel had just
+# said was never sent. Reported from the dispensary, 24 October 2026.
+check('label={capture.from_the_funder' in CAPTURE,
+      "the money row asks whether a funder answered before naming a payer")
+check(': "To claim"' in CAPTURE,
+      "and an unsent claim says what will be claimed, not who is paying")
+
 # ---------------------------------------------------------------------------
 print()
 print("10. and it says it on one line, because the modal has room for one")

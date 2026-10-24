@@ -1,3 +1,18 @@
+**A held claim no longer says the scheme is paying it**
+
+The claim result panel headed a held claim correctly - "Nothing has been sent
+yet. This sale is in USD and the switch knows this scheme only in ZWG" - and
+then printed "Generation Health pays USD1.28" underneath it. Both sentences
+were on the same panel, about the same claim, and only one of them was true.
+
+The figure is real. It is what the scheme's own recorded terms carry and it is
+what decides the patient's share. But naming the scheme as the payer of a
+claim no funder has seen is the one thing that screen must not do, so where no
+funder has answered the figure is headed "To claim" instead.
+
+The row beside it already read "Patient pays", and still does: the patient is
+the only person in the transaction who has agreed to anything.
+
 **The provider number on a claim belongs to the pharmacy it is for**
 
 NH263 adjudicate and settle a claim against the AHFoZ number on it. That
