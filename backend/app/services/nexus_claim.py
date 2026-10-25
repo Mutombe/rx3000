@@ -334,13 +334,30 @@ def _biometric(payload: dict) -> dict | None:
             "overrideIndicator": "N",
             "overrideReason": "",
         }
-    if reason:
+    if reason and not payload.get("no_override"):
         # WRKFW is a literal, not an abbreviation to fill in: it is the token
         # their switch recognises as "retrospective billing, allowed for this
         # provider". The pharmacy's own reason travels beside it so the bypass
         # can be accounted for at this end too.
         return {"type": "BR", "data": "WRKFW",
                 "overrideIndicator": "Y", "overrideReason": reason[:40]}
+
+    # A FUNDER THAT REFUSES OVERRIDES IS NOT SENT ONE.
+    #
+    # The bypass is not universally accepted and this was sending it
+    # universally. Generation Health answer NX1222, "allowed without
+    # biometrics, but may be checked by the funder"; First Mutual Health
+    # answer code 143, "Biometric overrides not allowed, please resubmit
+    # without selecting an override", and refuse the claim. On 25 October 2026
+    # claim CLM261000038 was refused for exactly that and for nothing else -
+    # the medicine, the member, the money and the provider were all accepted.
+    #
+    # Their message is an instruction and it says RESUBMIT WITHOUT IT, not
+    # "take a print". So the claim goes with no biometric object, which is
+    # their 6.3 linking mode. This is deliberately NOT the same thing as a
+    # funder that verifies by fingerprint: that one refuses the dispensing at
+    # the counter until a print is taken, which for a member their own funder
+    # has never enrolled is a dead end rather than a fix.
     return None
 
 
@@ -760,8 +777,12 @@ def capture(body: dict, payload: dict, head: dict, lines: list,
         # when they dispute one. It is ours to say rather than theirs: it is
         # decided by what the counter supplied - see `_biometric` - so it is
         # read off what was sent rather than inferred from what came back.
+        # Blank is their linking mode, and a funder that refuses overrides is
+        # sent on it however good a bypass reason this dispensary has - so the
+        # reason alone no longer says the claim was bypassed.
         "biometric": ("signed" if (payload.get("biometric") or {}).get("template")
-                      else "bypass" if (payload.get("bypass_reason") or "").strip()
+                      else "bypass" if ((payload.get("bypass_reason") or "").strip()
+                                        and not payload.get("no_override"))
                       else ""),
         "messages": (_message_rows(head.get("message"))
                      + _message_rows(response.get("message"))),

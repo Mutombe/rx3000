@@ -346,6 +346,13 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
     },
     "funders": {
         "biometric_required": "BOOLEAN DEFAULT 0",
+        # Whether this funder takes NH263's documented override. Defaults to
+        # yes, which is what every claim assumed, and is set to no from the
+        # funder's own refusal. See the note on `models.Funder`.
+        "accepts_override": "BOOLEAN DEFAULT 1",
+        # The 12/24/36 hour linking window this funder has approved, or 0 for
+        # none. See the note on `models.Funder`.
+        "linking_hours": "INTEGER DEFAULT 24",
         # What the switch calls this fund: the administrator, the submission
         # route and the fund itself. See the note on `models.Funder`.
         "switch_funder_code": "VARCHAR(20) DEFAULT ''",

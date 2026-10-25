@@ -177,15 +177,29 @@ def decide(db: Session, *, funder, patient=None, member_number: str = "",
                        f"a print would be asking for something they cannot "
                        f"give."}
 
-    recent = last_verification(
-        db, member_number=member_number,
-        suffix=dependent_code, funder_id=getattr(funder, "funder_id", "") or "")
+    # THE LINKING RULE IS THE FUNDER'S TO APPROVE, AND IT IS NOT ALWAYS 24.
+    #
+    # Their 6.3.3 is conditional: "IF the funder has approved the 12/24/36
+    # Hour Linking Rule, then the claim can be submitted as-is ... linked to a
+    # biometric verification received within the last 12/24/36 hours." Three
+    # windows, per funder, and the approval is paperwork this product cannot
+    # see - so it is a column rather than a constant, and a funder recorded as
+    # having no approved rule does not link at all. Taking the print again is
+    # the safe side of that: a claim sent as-is to a funder without the rule
+    # arrives with no biometric object and no permission to omit one.
+    hours = getattr(funder, "linking_hours", None)
+    hours = LINK_WINDOW_HOURS if hours is None else int(hours)
+    out["window_hours"] = hours
+    recent = (last_verification(
+        db, member_number=member_number, suffix=dependent_code,
+        funder_id=getattr(funder, "funder_id", "") or "",
+        within_hours=hours) if hours > 0 else None)
     if recent is not None:
         return {**out, "mode": "link",
                 "linked_at": recent.verified_at.isoformat(),
                 "why": f"This member's print was matched by {name} "
                        f"{_said_hours_ago(recent.verified_at)}. Within their "
-                       f"{LINK_WINDOW_HOURS}-hour linking rule the claim goes "
+                       f"{hours}-hour linking rule the claim goes "
                        f"without another one."}
 
     # ---- their 6.3 mode 2 -------------------------------------------------
@@ -200,6 +214,31 @@ def decide(db: Session, *, funder, patient=None, member_number: str = "",
     # them, and it contradicted the member lookup's own sentence, which says
     # the prints can be enrolled at the counter.
     if state == "NOT_ENROLLED":
+        # AND MODE 2 IS NOT A DEFAULT, BY THEIR OWN INSTRUCTION.
+        #
+        # Their 6.3 names it BioBypass and says of its token: "WRKFW -
+        # Workflow due to retrospective billing. Must not be allowed by
+        # default and should only be enabled for specific providers." This
+        # product sent it on every print-less claim, which is precisely the
+        # default the sentence forbids, and the funders differ on it: on 25
+        # October 2026 Generation Health answered NX1222 and allowed it while
+        # First Mutual Health answered code 143, "Biometric overrides not
+        # allowed, please resubmit without selecting an override", and refused
+        # a claim whose medicine, member, money and provider they had all
+        # accepted.
+        #
+        # So where this provider is not enabled for it, the bypass is not the
+        # answer and neither is a dead end: their section 4 order of
+        # operations is "ENROL once per beneficiary, then for every claim
+        # event call VERIFY", enrolment is a POST the provider itself makes
+        # with its own ahfozNumber, and the reader is on the counter. The
+        # member is enrolled, and then the claim is signed.
+        if not getattr(funder, "accepts_override", True):
+            return {**out, "mode": "enrol",
+                    "why": f"{name} have no fingerprint enrolled for this "
+                           f"member and do not accept a claim that bypasses "
+                           f"one. Enrol the member on the reader, then take "
+                           f"their print: the claim goes once it is signed."}
         return {**out, "mode": "bypass",
                 "bypass_reason": BYPASS_NOT_ENROLLED,
                 "why": f"{name} have no fingerprint enrolled for this member, "

@@ -50,9 +50,16 @@ export type Standing = {
   /** WHICH OF NH263'S THREE CLAIM MODES THIS DISPENSING WILL USE, decided by
    *  the server from their own answer about this beneficiary rather than from
    *  a tick on a scheme row. "sign" asks for a print, "link" and "bypass" do
-   *  not and say why, "none" is a claim no funder will see. Their §6.3. */
+   *  not and say why, "none" is a claim no funder will see. Their §6.3.
+   *
+   *  "enrol" is the fifth and the only one with something to do before the
+   *  claim can go: the funder has no print on record for this member AND
+   *  will not take a claim that bypasses one, which their §6.3.2 says is the
+   *  correct default - "must not be allowed by default and should only be
+   *  enabled for specific providers". Their §4 order of operations answers
+   *  it: enrol the beneficiary once, then verify on every claim. */
   biometric_mode?: {
-    mode: "sign" | "link" | "bypass" | "none";
+    mode: "sign" | "link" | "bypass" | "none" | "enrol";
     why: string;
     enrolment: string;
     bypass_reason: string;

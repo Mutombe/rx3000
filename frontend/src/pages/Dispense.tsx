@@ -6923,9 +6923,19 @@ ${d.action}`}
                                   The icon stays on the first line either
                                   way, so the row's left edge does not move
                                   when it opens. */}
+                              {/* AND `enrol`, WHICH IS THE ONE WITH SOMETHING
+                                  TO DO. The other two are told so the
+                                  dispenser knows why no print was asked for;
+                                  this one says the funder will not take a
+                                  claim without one and the member has none
+                                  enrolled, so the reader is used to enrol
+                                  them. Left out of this list it rendered
+                                  nothing at all, which is the one outcome
+                                  that strands somebody at the counter. */}
                               {claiming && signing
                                && (signing.mode === "link"
-                                   || signing.mode === "bypass") && (
+                                   || signing.mode === "bypass"
+                                   || signing.mode === "enrol") && (
                                 <div className="fin-verify is-unchecked">
                                   <button type="button"
                                           className={`fin-verify-said fin-verify-more${

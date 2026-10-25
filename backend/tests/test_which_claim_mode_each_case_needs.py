@@ -1,0 +1,235 @@
+"""Every fingerprint case NH263 describe, and what each one needs. ONE TABLE.
+
+WHY THIS FILE IS A TABLE AND NOT A LIST OF TESTS
+
+The fingerprint question has two halves and they were decided in different
+places. The beneficiary's half - enrolled, not enrolled, no readable prints, a
+child, a print taken an hour ago - comes from the member lookup. The funder's
+half - whether this provider may send their bypass at all, and whether the
+linking rule is approved - comes from the funder row. A claim is refused when
+the two halves disagree, and the disagreement is invisible on every screen:
+claim CLM261000038 on 25 October 2026 was refused by First Mutual Health for
+carrying an override, and their reply had accepted the medicine, the member,
+the money and the provider.
+
+So every combination is written out and asserted, because the cases nobody
+thought about are exactly the ones that reach a counter with a patient at it.
+
+WHAT THE SPEC SAYS, SECTION BY SECTION
+
+  6.3.1  Biometric signed claim - "the default claim submission process that
+         requires a biometric signature on each claim submitted".
+  6.3.2  BioBypass - "WRKFW - Workflow due to retrospective billing. Must not
+         be allowed by default and should only be enabled for specific
+         providers." This product sent it on every print-less claim.
+  6.3.3  BioLink, three cases, each "submitted as-is without needing to send a
+         biometric object": the funder has approved the 12/24/36 hour linking
+         rule and a verification arrived inside it; the beneficiary is
+         registered as having no readable fingerprints; the beneficiary is a
+         child less than 7 years old.
+  4      Order of operations: "ENROL once per beneficiary, then for every
+         claim event call VERIFY" - so an unenrolled member at a funder that
+         refuses the bypass is enrolled, not bypassed and not turned away.
+  4.1    Six records minimum; children under 6 are not enrolled and the
+         guardian overrides THAT transaction, which is the enrolment call and
+         not the claim; adults over 55 may be excluded for worn prints.
+  t.14   bioEnrolmentStatus is Y / N / A - enrolled, not enrolled, amputee.
+"""
+from __future__ import annotations
+
+import os
+import pathlib
+import sys
+import tempfile
+from datetime import date, datetime, timedelta
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+
+_SCRATCH = pathlib.Path(tempfile.mkdtemp(prefix="rx5000-modes-"))
+os.environ["DATABASE_URL"] = f"sqlite:///{(_SCRATCH / 'modes.db').as_posix()}"
+
+from app.database import Base, engine, job_session          # noqa: E402
+from app.models import BiometricVerification, Funder        # noqa: E402
+from app.services import biometric_mode                     # noqa: E402
+
+Base.metadata.create_all(bind=engine)
+
+
+class Fund:
+    """A funder row's two relevant facts, without a database round trip."""
+
+    def __init__(self, *, accepts_override=True, linking_hours=24,
+                 name="Testwell Health", funder_id="TESTWELL"):
+        self.name = name
+        self.funder_id = funder_id
+        self.accepts_override = accepts_override
+        self.linking_hours = linking_hours
+
+
+def ask(db, *, fund, state="UNKNOWN", born=None, member="MEM1", suffix="01"):
+    return biometric_mode.decide(
+        db, funder=fund, member_number=member, dependent_code=suffix,
+        enrolment={"state": state}, date_of_birth=born)
+
+
+#: (what the case is, the beneficiary's state, the funder's facts, the mode,
+#:  and the words that must be in the sentence a counter reads)
+#:
+#: `born` is a date of birth where the case is about age.
+TABLE = [
+    # ---- no funder at all -------------------------------------------------
+    ("a sale with no funder behind it", None, None, "none", "no print"),
+
+    # ---- 6.3.3, the three as-is cases -------------------------------------
+    ("their register says no readable prints", "NO_READABLE_PRINTS",
+     {}, "link", "no readable"),
+    ("no readable prints, and the funder refuses bypasses too",
+     "NO_READABLE_PRINTS", {"accepts_override": False}, "link", "no readable"),
+    ("a child under seven", "UNKNOWN", {"born": "child"}, "link", "child"),
+    ("a child under seven at a funder that refuses bypasses", "NOT_ENROLLED",
+     {"born": "child", "accepts_override": False}, "link", "child"),
+
+    # ---- 6.3.1, the default ----------------------------------------------
+    ("the member is enrolled", "ENROLLED", {}, "sign", "fingerprint"),
+    ("the member is enrolled and the funder refuses bypasses", "ENROLLED",
+     {"accepts_override": False}, "sign", "fingerprint"),
+    ("the funder said nothing about enrolment", "UNKNOWN", {}, "sign",
+     "did not say"),
+    ("nothing said, and the funder refuses bypasses", "UNKNOWN",
+     {"accepts_override": False}, "sign", "did not say"),
+
+    # ---- 6.3.2, which is not a default -----------------------------------
+    ("not enrolled, and this provider may bypass", "NOT_ENROLLED", {},
+     "bypass", "no fingerprint enrolled"),
+    ("not enrolled, and the funder refuses bypasses", "NOT_ENROLLED",
+     {"accepts_override": False}, "enrol", "Enrol the member"),
+]
+
+
+def _born(kind):
+    if kind == "child":
+        return date.today() - timedelta(days=365 * 4)
+    return None
+
+
+def test_every_case_resolves_to_one_mode_and_says_why():
+    db = job_session()
+    failures = []
+    try:
+        for case, state, facts, mode, words in TABLE:
+            if facts is None:
+                fund = None
+            else:
+                facts = dict(facts)
+                born = _born(facts.pop("born", None))
+                fund = Fund(**facts)
+            got = ask(db, fund=fund, state=state or "UNKNOWN",
+                      born=born if facts is not None else None)
+            if got["mode"] != mode:
+                failures.append(f"{case}: wanted {mode}, got {got['mode']}")
+            elif words.lower() not in (got["why"] or "").lower():
+                failures.append(
+                    f"{case}: the sentence does not say {words!r}: "
+                    f"{got['why']}")
+            else:
+                print(f"  ok   {case}  ->  {got['mode']}")
+        assert not failures, "\n     " + "\n     ".join(failures)
+    finally:
+        db.close()
+
+
+def test_a_bypass_mode_always_carries_a_reason_and_the_others_never_do():
+    """Their 4.2 field 4 makes the reason required when bypassing.
+
+    And the converse matters as much: a reason on a claim that is not being
+    bypassed is a sentence a funder reads about a verification that was not
+    waived.
+    """
+    db = job_session()
+    try:
+        for _case, state, facts, mode, _words in TABLE:
+            if facts is None:
+                continue
+            facts = dict(facts)
+            born = _born(facts.pop("born", None))
+            got = ask(db, fund=Fund(**facts), state=state or "UNKNOWN",
+                      born=born)
+            if mode == "bypass":
+                assert got["bypass_reason"], f"{mode} carried no reason"
+                assert len(got["bypass_reason"]) <= 40, got["bypass_reason"]
+            else:
+                assert not got["bypass_reason"], (
+                    f"{mode} carried a bypass reason: {got['bypass_reason']}")
+    finally:
+        db.close()
+
+
+def test_the_linking_rule_is_the_funders_and_zero_means_it_does_not_apply():
+    """6.3.3: "if the funder has approved the 12/24/36 Hour Linking Rule".
+
+    A verification two hours old links at a funder with a 24-hour rule, does
+    not link at one with no approved rule, and does not link at one whose
+    window has passed.
+    """
+    db = job_session()
+    try:
+        db.add(BiometricVerification(
+            member_number="MEM9", dependant_suffix="01",
+            funder_id="TESTWELL", verified_at=datetime.utcnow()
+            - timedelta(hours=2)))
+        db.commit()
+
+        def mode(hours):
+            return ask(db, fund=Fund(linking_hours=hours), state="ENROLLED",
+                       member="MEM9")["mode"]
+
+        assert mode(24) == "link", "a two-hour-old print did not link at 24"
+        assert mode(36) == "link", "nor at 36"
+        assert mode(12) == "link", "nor at 12"
+        assert mode(1) == "sign", (
+            "a print older than the funder's window linked anyway")
+        assert mode(0) == "sign", (
+            "a funder with no approved linking rule linked anyway")
+    finally:
+        db.query(BiometricVerification).delete()
+        db.commit()
+        db.close()
+
+
+def test_the_default_for_a_funder_row_that_predates_these_columns():
+    """An old row has neither column, and must behave as it always did.
+
+    `getattr` defaults carry it: bypasses allowed, a 24-hour window. The
+    migration writes the same two values, so this is the belt to its braces.
+    """
+    class Old:
+        name = "Legacy Health"
+        funder_id = "LEGACY"
+
+    db = job_session()
+    try:
+        got = ask(db, fund=Old(), state="NOT_ENROLLED")
+        assert got["mode"] == "bypass", got
+        assert got["bypass_reason"], got
+    finally:
+        db.close()
+
+
+if __name__ == "__main__":
+    failures = 0
+    for name, fn in sorted(globals().items()):
+        if not name.startswith("test_") or not callable(fn):
+            continue
+        try:
+            fn()
+            print(f"PASS  {name}")
+        except AssertionError as e:
+            failures += 1
+            print(f"FAIL  {name}  {e or 'assertion failed'}")
+        except Exception as e:                             # noqa: BLE001
+            failures += 1
+            print(f"ERROR {name}  {type(e).__name__}: {e}")
+    print(f"\n{failures} failed" if failures else
+          "\nall passed - every documented case resolves to one mode")
+    sys.exit(1 if failures else 0)

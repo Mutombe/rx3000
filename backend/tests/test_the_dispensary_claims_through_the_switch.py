@@ -1260,6 +1260,100 @@ def test_their_figure_is_brought_into_the_shops_money_first():
         db.close()
 
 
+# --- a funder that will not take a bypass ----------------------------------
+
+#: First Mutual Health's answer to CLM261000038 on 25 October 2026, field for
+#: field. Everything about the claim was accepted: the medicine, the member,
+#: the money and the provider. It was refused for the override alone.
+THEY_REFUSE_THE_OVERRIDE = {
+    "status": 200,
+    "body": {"data": {"response": {
+        "transactionResponse": {"type": "CR", "number": "TXN-FMH-143"},
+        "claimHeaderResponse": {
+            "responseCode": "R",
+            "message": [
+                {"type": "I", "code": "NX0950",
+                 "description": "Transaction processed in test environment"},
+                {"type": "I", "code": "NX1222",
+                 "description": "Claim has been allowed without biometrics, "
+                                "but may be checked by the funder (workflow)"},
+                {"type": "I", "code": "98",
+                 "description": "Transaction received in test environment"},
+                {"type": "R", "code": "143",
+                 "description": "Biometric overrides not allowed, please "
+                                "resubmit without selecting an override"}],
+            "totalValues": {"grossAmount": 6900, "nettAmount": 0,
+                            "patientPayAmount": 6900, "currency": "USD"},
+        },
+        "serviceResponse": [],
+    }}},
+}
+
+
+def test_a_funder_that_refuses_overrides_is_marked_and_the_counter_is_told():
+    """Their refusal is an instruction, so it is obeyed on the next claim.
+
+    Their 6.3.2 says of the bypass token: "WRKFW - Workflow due to
+    retrospective billing. Must not be allowed by default and should only be
+    enabled for specific providers." This product sent it on every print-less
+    claim, so the funders that enforce that sentence refused every claim it
+    filed - for the override alone, on a claim whose medicine, member, money
+    and provider they had accepted.
+
+    Nobody can keep that straight by hand across sixty-one funds, and the
+    funder states it themselves. The first refusal sets it.
+    """
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db)
+        _switch([THEY_REFUSE_THE_OVERRIDE])
+        funder = db.query(Funder).filter(Funder.medical_aid_id ==
+                                         patient.medical_aid_id).one()
+        assert funder.accepts_override, "the premise of this test"
+
+        claim = claims_engine.submit_claim(db, sale, patient)
+        db.commit()
+        db.refresh(funder)
+
+        assert funder.accepts_override is False, (
+            "the funder said overrides are not allowed and was not marked")
+        # AND NOT the flag that refuses the dispensing at the counter: that
+        # one demands a print, and a member their funder never enrolled has
+        # none to give, so it would stop the bag instead of sending the claim
+        # their own refusal asked for.
+        assert not funder.biometric_required, (
+            "a funder refusing overrides was marked as demanding a print")
+        assert "do not accept a biometric override" in claim.response_message, (
+            claim.response_message)
+        # A refused claim leaves the patient the whole bill, in the shop's money.
+        assert claim.patient_liable == 69.00, claim.patient_liable
+    finally:
+        db.close()
+
+
+def test_a_funder_that_verifies_by_print_is_never_sent_an_override():
+    """`_biometric` sends their 6.3 linking mode instead of a bypass.
+
+    The claim either carries a print from the counter or it does not go: a
+    claim asserting a waived verification to a funder that does not waive it
+    is worse than one that stops while the patient is still standing there.
+    """
+    from app.services import nexus_claim
+
+    plain = {"bypass_reason": "No fingerprint reader at this dispensary"}
+    assert nexus_claim._biometric(plain)["overrideIndicator"] == "Y"
+
+    refuses = dict(plain, no_override=True)
+    assert nexus_claim._biometric(refuses) is None, (
+        "a funder that refuses overrides was sent one anyway")
+
+    # AND A PRINT STILL WINS. Their 6.3 reads the print first, so a captured
+    # template goes on the claim whatever the funder's rule is.
+    with_print = dict(refuses, biometric={"template": "AAAA"})
+    block = nexus_claim._biometric(with_print)
+    assert block["type"] == "FPI" and block["overrideIndicator"] == "N", block
+
+
 if __name__ == "__main__":
     failures = 0
     for name, fn in sorted(globals().items()):

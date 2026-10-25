@@ -311,6 +311,39 @@ class Funder(Base):
     # Funders on a biometric switch will not adjudicate for an unverified member,
     # so the gateway refuses the claim here rather than after a round trip.
     biometric_required = Column(Boolean, default=False)
+
+    #: Whether this funder accepts NH263's documented biometric override.
+    #:
+    #: A DIFFERENT FACT FROM `biometric_required` ABOVE, AND CONFLATING THE
+    #: TWO BLOCKS THE COUNTER. That one means "will not adjudicate without a
+    #: print", and `gateway.validate_biometric` refuses the dispensing until
+    #: one is taken. This one means "will not adjudicate WITH an override",
+    #: and the answer to it is to send the claim with no biometric object at
+    #: all - their 6.3 linking mode. For a member the funder has never
+    #: enrolled there is no print to take, so treating the second as the first
+    #: would refuse the dispensing instead of sending the claim their own
+    #: refusal asked for.
+    #:
+    #: First Mutual Health, code 143, 25 October 2026: "Biometric overrides
+    #: not allowed, please resubmit without selecting an override" - a claim
+    #: whose medicine, member, money and provider they had all accepted.
+    #: Generation Health answer NX1222 to the same override and allow it.
+    #:
+    #: True by default because that is what the documented bypass is for, and
+    #: set false from the funder's own refusal rather than by hand: nobody can
+    #: keep this right across sixty-one funds. See
+    #: `claim_switch.learn_their_override_rule`.
+    accepts_override = Column(Boolean, default=True)
+
+    #: The linking window this funder has approved, in hours.
+    #:
+    #: Their 6.3.3 is conditional: the claim may be sent with no biometric
+    #: object "if the funder has approved the 12/24/36 Hour Linking Rule", and
+    #: it links to a verification received inside that window. Three windows,
+    #: per funder, and the approval is paperwork this product cannot see - so
+    #: it is recorded rather than assumed. Zero means no approved rule, and
+    #: then a verification does not stand in for a print.
+    linking_hours = Column(Integer, default=24)
     active = Column(Boolean, default=True)
 
     # WHAT THE SWITCH CALLS THIS FUND. THREE CODES, AND THEY ARE NOT THE SAME.
