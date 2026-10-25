@@ -698,7 +698,10 @@ def read(reply: dict, payload: dict) -> dict:
     # is not a rejection: see the note on RESPONSE above.
     approved = _amount(totals.get("nettAmount"))
 
-    messages = _messages(head.get("message")) + _messages(response.get("message"))
+    # BOTH PLACES THEY PUT MESSAGES, AND EACH SENTENCE ONCE. See `_once`:
+    # BonVie sends its refusal in the header and in the transaction both.
+    messages = _once(_messages(head.get("message"))
+                     + _messages(response.get("message")), _one_sentence)
     said = "; ".join(m for m in messages if m)
     # WHY A REJECTION IS NOT TOLD IN EVERY WORD THEY SENT.
     #
@@ -715,11 +718,11 @@ def read(reply: dict, payload: dict) -> dict:
     # red Rejected badge, with the refusal itself four clauses later. Their R
     # is the decision; their W is something they did anyway. So the refusals
     # come first and the warnings follow them.
-    pointed = "; ".join(
-        m for m in _messages(head.get("message"), kinds=("R",))
+    pointed = "; ".join(_once(
+        _messages(head.get("message"), kinds=("R",))
         + _messages(response.get("message"), kinds=("R",))
         + _messages(head.get("message"), kinds=("W",))
-        + _messages(response.get("message"), kinds=("W",)) if m)
+        + _messages(response.get("message"), kinds=("W",)), _one_sentence))
     # AN UNRECOGNISED CODE IS SAID OUT LOUD, even where the funder sent words of
     # its own. Their words describe the claim; the unknown code describes their
     # platform having moved, and that is the part somebody here has to act on.
@@ -870,8 +873,9 @@ def capture(body: dict, payload: dict, head: dict, lines: list,
                       else "bypass" if ((payload.get("bypass_reason") or "").strip()
                                         and not payload.get("no_override"))
                       else ""),
-        "messages": (_message_rows(head.get("message"))
-                     + _message_rows(response.get("message"))),
+        "messages": _once(_message_rows(head.get("message"))
+                          + _message_rows(response.get("message")),
+                          _one_message),
         "lines": out,
     }
 
@@ -956,6 +960,47 @@ def _amount(value) -> float:
         return round(float(value) / 100.0, 2)
     except (TypeError, ValueError):
         return 0.0
+
+
+def _once(items: list, key) -> list:
+    """The same list with anything already said dropped.
+
+    A FUNDER SAYS THE SAME THING IN TWO PLACES AND MEANS IT ONCE.
+
+    BonVie's refusal of CLM261000045 on 25 October 2026 carried code 100,
+    "Claim has been rejected, suspected for duplicate request", in
+    `claimHeaderResponse.message` AND again in the transaction's own `message`.
+    Both are read, because either one alone would miss a funder that uses the
+    other, and the two were then joined: the claim panel said "suspected for
+    duplicate request.; ...suspected for duplicate request." and the refusal
+    appeared twice in the list beneath it. A pharmacist reading that counts two
+    problems and goes looking for the second one.
+
+    Judged on the code and on their own words rather than on ours, so the same
+    refusal written out by our own table is still only said once.
+    """
+    seen = set()
+    out = []
+    for item in items:
+        mark = key(item)
+        if not mark or mark in seen:
+            continue
+        seen.add(mark)
+        out.append(item)
+    return out
+
+
+def _one_sentence(said: str) -> str:
+    """A message's own text, as the thing to compare two messages on."""
+    return " ".join((said or "").split()).strip().lower()
+
+
+def _one_message(row: dict) -> tuple:
+    """A message row's identity: their code and their own words."""
+    if not isinstance(row, dict):
+        return ("", _one_sentence(str(row)))
+    return ((row.get("code") or "").strip().upper(),
+            _one_sentence(row.get("theirs") or row.get("said")))
 
 
 def _messages(block, *, kinds=()) -> list:

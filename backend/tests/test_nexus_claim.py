@@ -675,6 +675,71 @@ def _reply_with(code, *, nett, said=""):
     return reply
 
 
+#: BonVie's refusal of CLM261000045, 25 October 2026, verbatim in the two
+#: places they put it: in the claim header and in the transaction's own
+#: message. Trimmed to the messages, which is what this is about.
+SAID_TWICE = {"data": {"response": {
+    "transactionResponse": {"type": "CR", "number": "TXN-20261025-A8309728F3"},
+    "claimHeaderResponse": {
+        "responseCode": "R",
+        "message": [
+            {"type": "I", "code": "NX0950",
+             "description": "Transaction processed in test environment"},
+            {"type": "I", "code": "NX1222",
+             "description": "Claim has been allowed without biometrics, but "
+                            "may be checked by the funder (workflow)"},
+            {"type": "R", "code": "100",
+             "description": "Claim has been rejected, suspected for duplicate "
+                            "request."}],
+        "totalValues": {"grossAmount": 996975, "nettAmount": 0},
+    },
+    "message": [
+        {"type": "R", "code": "100",
+         "description": "Claim has been rejected, suspected for duplicate "
+                        "request."}],
+    "serviceResponse": [],
+}}}
+
+
+def test_a_refusal_sent_in_two_places_is_said_once():
+    """A pharmacist reading it twice goes looking for a second problem."""
+    read = nexus_claim.read(SAID_TWICE, {"claim_lines": []})
+
+    assert read["status"] == "REJECTED", read["status"]
+    refusals = [m for m in read["capture"]["messages"]
+                if m.get("code") == "100"]
+    assert len(refusals) == 1, read["capture"]["messages"]
+    # And the sentence on the claim says it once as well.
+    assert read["message"].lower().count("suspected for duplicate") == 1, \
+        read["message"]
+    # And the reason kept against the claim row, which is what the panel reads.
+    assert read["rejection_reason"].lower().count("duplicate") == 1, \
+        read["rejection_reason"]
+
+
+def test_the_other_messages_survive_the_repeat_being_dropped():
+    """Dropping a repeat must not drop what was only said once."""
+    read = nexus_claim.read(SAID_TWICE, {"claim_lines": []})
+    codes = [m.get("code") for m in read["capture"]["messages"]]
+
+    assert codes == ["NX0950", "NX1222", "100"], codes
+
+
+def test_a_funder_that_only_uses_the_transaction_message_is_still_read():
+    """The header is empty here, and the refusal is still found.
+
+    Both places are read for a reason: a funder that puts its refusal only in
+    the transaction's own message would otherwise be refused silently.
+    """
+    import copy
+    only_outside = copy.deepcopy(SAID_TWICE)
+    only_outside["data"]["response"]["claimHeaderResponse"]["message"] = []
+    read = nexus_claim.read(only_outside, {"claim_lines": []})
+
+    assert "duplicate" in read["message"].lower(), read["message"]
+    assert [m.get("code") for m in read["capture"]["messages"]] == ["100"]
+
+
 if __name__ == "__main__":
     failures = 0
     for name, fn in sorted(globals().items()):
