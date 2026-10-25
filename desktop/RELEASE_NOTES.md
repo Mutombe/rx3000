@@ -1,3 +1,57 @@
+**A membership is checked against the person at the counter**
+
+A dependant code identifies one beneficiary on a policy, and NH263 do not
+refuse a code that belongs to somebody else on that same policy. They answer
+it, truthfully, about whoever holds it - so a card read as 00 when the patient
+is 01 comes back as a live membership belonging to a relative, and the claim
+that follows carries that relative's date of birth, gender and ID number.
+
+Every lookup reply already lists the whole policy. The name at the code asked
+for is now compared against the name on the patient's record, and where the
+two disagree the funder is asked again under the code that does match. The
+patient's record is not written from a reply about another person, and the
+corrected code is kept so the next dispensing goes out right.
+
+Two different cards fail in two different ways and the counter is now told
+which. Where the membership number is right and the dependant code is not, the
+screen names the codes the policy actually has and the right one is settled
+without reading anything. Where no beneficiary on the policy is this patient,
+the number itself is somebody else's: nothing is written, nothing is guessed,
+and the screen says so instead of reporting a stranger's cancelled cover as
+this patient's.
+
+**A claim is converted into the currency its fund settles in**
+
+The same scheme in two currencies is two funds at NH263, and their claim
+request carries no currency field: the fund code alone decides what a claim
+settles in. A dispensing is a dollar document - the price list is in dollars,
+the lines are totalled from it, and the till takes dollars - so where the fund
+behind the patient's scheme settles in another currency, the claim is now
+converted into it at the rate on record and the sale itself is left alone.
+
+That matters to more than the claim. The till book is opened per currency and
+the fiscal receipt publishes the currency beside the total, so what a sale is
+in has to stay what was actually charged.
+
+The rate is the one thing that has to be on record first. Admin, Currency and
+rates is where it goes, and a currency with no rate reads "schemes in this
+currency cannot claim" rather than a conversion. That covers 275 insured
+patients at CareXpress whose administrator settles in ZiG: Flimas, Maisha,
+Cellmed ZWL, Cimas ZWL, First Mutual and three smaller funds. Put the rate on
+record and they claim.
+
+**The patient's share is always in the shop's own money**
+
+When a funder allows part of a claim, the figure they allow is in their
+currency and the money the till collects is in the shop's. The allowance is
+brought across first and taken off the real bill, so the two halves add up to
+exactly what was charged with nothing left over - two dollars of medicine part
+paid at forty ZiG leaves 49 cents at the till, not a rounded cent more.
+
+A remittance that later pays less than was allowed stays where it belongs, as
+money the funder still owes in the funder's currency. It does not reach the
+till, because the sale was closed and receipted on the day.
+
 **The currency screen says what a missing rate costs**
 
 Admin, Currency and rates, already listed each currency and said "No rate
@@ -17,34 +71,6 @@ above adds the one line that explains why the screen is worth visiting.
 Nothing else changed. The screen already had the form, the history of the last
 twenty-five rates, and the rule that a rate is never edited - a correction is
 a new entry, so what a past sale was settled at stays true.
-
-**A dispensing is billed in the currency the patient's scheme settles in**
-
-The same scheme in two currencies is two funds at NH263, and a claim only
-reaches a fund if the sale behind it is in that fund's currency. Their claim
-request has no currency field at all - section 2.6 carries one, on the member
-lookup's benefit object, which is the funder telling us the currency of the
-member's balance - so the fund code alone decides what a claim settles in.
-
-A dispensing was always raised in the base currency. That made the
-wrong-currency guard fire, which was the point, and then it fired on 275
-insured patients whose administrator settles in ZiG: Flimas, Maisha, Cellmed
-ZWL, Cimas ZWL, First Mutual and three smaller funds. A dollar sale can never
-claim from a ZiG fund, so those patients were being correctly refused for ever
-rather than incorrectly paid. Better, and still nobody paid.
-
-The currency now comes from the fund the patient's own scheme is pointed at.
-Nothing is asked at the counter: a dispenser knows the patient's card, not
-which vault their administrator settles from, and a control that can be set
-wrong bills the wrong fund - which is paid into the wrong currency and found a
-month later on a remittance.
-
-Three things make it fall back to the base currency rather than guess: a
-patient with no scheme, a scheme with active funds in more than one currency,
-and a currency with no exchange rate on record. The last is the one that
-matters today - until a rate is entered, a ZiG scheme still bills in dollars
-and its claim is still held, exactly as before. Put the rate on record and
-they start claiming.
 
 **A held claim no longer says the scheme is paying it**
 
