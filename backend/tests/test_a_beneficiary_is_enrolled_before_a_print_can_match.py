@@ -38,7 +38,8 @@ TAKEN = [{"finger": finger, "template": f"Rk1SACAyMA{finger.upper()}",
          for finger in ("right_thumb", "right_index", "right_middle",
                         "left_thumb", "left_index", "left_middle")]
 
-SENT = dict(reference="UAT1", practice_number="270822", funder_code="BONVMA",
+SENT = dict(reference="UAT1", practice_number="270822",
+            fund_code="BONVZW", funder_code="BONVMA",
             system_identifier="RX5000", auth_key="key", test_indicator="Y")
 
 
@@ -93,15 +94,25 @@ def test_a_capture_with_no_template_does_not_count_towards_the_six():
         raise AssertionError("an empty capture was counted as a record")
 
 
-def test_an_enrolment_carries_one_fund_identifier_and_it_is_the_funders():
-    """Their 9.5 sample sends `funderCode` and no `fundCode`.
+def test_an_enrolment_carries_one_fund_identifier_and_it_is_the_fund():
+    """Their platform asked for the one their own sample leaves out.
 
-    Enrolment is a fact about a person rather than about a benefit: the same
-    prints answer on every fund that administrator runs.
+    9.5 shows `funderCode` alone. Sent that way on 25 October 2026 the
+    enrolment came back FAILED, "Fund with code null not found", so the fund
+    code is what goes - and never both, which is the fault
+    `qa/the-print-is-matched-before-the-medicine-goes` plants and catches.
     """
     member = _body()["member"]
-    assert member.get("funderCode") == "BONVMA", member.get("funderCode")
-    assert "fundCode" not in member, "an enrolment sent a fund code too"
+    assert member.get("fundCode") == "BONVZW", member.get("fundCode")
+    assert "funderCode" not in member, "an enrolment sent both identifiers"
+
+
+def test_an_enrolment_falls_back_to_the_administrator_with_no_fund_code():
+    """A funder row with no fund code recorded still has somewhere to go."""
+    body = nexus_biometric.enrol_request(
+        MEMBER, TAKEN, **{**SENT, "fund_code": ""})
+    assert body["member"].get("funderCode") == "BONVMA"
+    assert "fundCode" not in body["member"]
 
 
 def test_the_envelope_is_the_one_their_platform_has_already_accepted():

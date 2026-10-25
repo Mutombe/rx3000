@@ -286,7 +286,7 @@ def request(member: dict, biometric: dict, *, reference: str,
 
 
 def enrol_request(member: dict, prints: list, *, reference: str,
-                  practice_number: str, funder_code: str,
+                  practice_number: str, fund_code: str, funder_code: str,
                   system_identifier: str, auth_key: str,
                   test_indicator: str) -> dict:
     """Their section 9.5: the verify envelope, with one record per finger.
@@ -296,11 +296,17 @@ def enrol_request(member: dict, prints: list, *, reference: str,
     a verification leaves out because the vault is being asked to find the
     finger rather than told which one it is.
 
-    AND THE FUND CODE IS NOT SENT. Their 9.5 sample carries `funderCode`
-    alone where 9.6 carries both, and enrolment is a fact about a person
-    rather than about a benefit: the same prints answer on every fund that
-    administrator runs. See the module note for how much this distinction has
-    already cost.
+    AND THE FUND CODE IS SENT, THOUGH THEIR OWN SAMPLE LEAVES IT OUT. Their
+    9.5 carries `funderCode` alone where 9.6 carries both. Sent that way, on
+    25 October 2026, their platform answered status FAILED, "Fund with code
+    null not found" - so the enrolment reads the same identifier a
+    verification does, and it goes through the same line that decides it.
+
+    Enrolment still looks like a fact about a person rather than about a
+    benefit, and their vault evidently files it under the fund anyway. Worth
+    asking them whether a beneficiary enrolled on one fund is enrolled on the
+    others that administrator runs, because the answer decides whether a
+    pharmacy has to enrol somebody twice.
     """
     kept = [item for item in (prints or [])
             if str((item or {}).get("template") or "").strip()]
@@ -317,7 +323,7 @@ def enrol_request(member: dict, prints: list, *, reference: str,
     # The envelope is the verification's, built by the one function that
     # knows every spelling their platform has refused a request over.
     body = request(member, kept[0], reference=reference,
-                   practice_number=practice_number, fund_code="",
+                   practice_number=practice_number, fund_code=fund_code,
                    funder_code=funder_code,
                    system_identifier=system_identifier, auth_key=auth_key,
                    test_indicator=test_indicator)
