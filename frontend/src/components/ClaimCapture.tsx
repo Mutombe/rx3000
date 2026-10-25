@@ -50,6 +50,17 @@ export type CaptureLine = {
   patient_pays: number | null;
   status: string;
   said: string;
+  /** Whether the funder answered THIS line, which is a different question
+   *  from what it allowed on it. A line that came back with no figures at
+   *  all used to be stored as paid, because nought is not less than nought.
+   *  BonVie refused a claim of ZWG 10,008.02 whole and all three medicines
+   *  on it read as paid, MIRENA included. */
+  answered: boolean;
+  /** Whether the sentence against this line is the claim's rather than the
+   *  line's own. A funder that refuses the claim and says why once leaves
+   *  every line wordless, and borrowing that sentence without saying whose
+   *  it is reads as a finding about this medicine. */
+  said_is_about_the_claim: boolean;
   funder_reference: string;
   /** The rest of their Total Values for this line - levy, discount, generic
    *  surcharge, the amount above their price, the fees. Twelve fields come
@@ -131,6 +142,34 @@ export type Capture = {
    *  console's Attach script button can say "done" rather than say nothing
    *  to a dispenser who still has the page in their hand. */
   documents: number;
+};
+
+/** What happened to one medicine, in a word a dispenser already uses.
+ *
+ *  THE LINE IS THE UNIT A CLAIM IS ARGUED ABOUT. NH263's 6.2 says the funder
+ *  "may accept, partially accept, or reject", and the row was showing none of
+ *  that: it tinted red on a refusal and otherwise looked settled, so a pended
+ *  line and a line the funder never mentioned both read as money received.
+ *
+ *  `NOT_SAID` is deliberately not called refused. A funder that answers
+ *  nothing about a medicine has not refused it, and a pharmacy that writes it
+ *  off has given away a line it could still have been paid for.
+ */
+const LINE_VERDICT: Record<string, string> = {
+  PAID: "Paid",
+  PART_PAID: "Paid in part",
+  REJECTED: "Refused",
+  PENDED: "With the funder",
+  NOT_SAID: "Not answered",
+};
+
+/** The row's tone for each of those, so the colour and the word agree. */
+const LINE_TONE: Record<string, string> = {
+  PAID: "",
+  PART_PAID: "is-short",
+  REJECTED: "is-refused",
+  PENDED: "is-pended",
+  NOT_SAID: "is-unanswered",
 };
 
 /** What the claim's state means for the money, as a word and a colour.
@@ -494,7 +533,7 @@ export default function ClaimCapture({ capture, onClear, dropped = [],
           <tbody>
             {capture.lines.map((line) => (
               <tr key={line.line_number}
-                  className={`${line.status === "REJECTED" ? "is-refused" : ""}`
+                  className={`${LINE_TONE[line.status] || ""}`
                     + `${dropped.includes(line.line_number) ? " is-dropped" : ""}`}>
                 <td>
                   {/* The medicine's own raspberry. A line the funder could not
@@ -503,6 +542,19 @@ export default function ClaimCapture({ capture, onClear, dropped = [],
                     {line.description || `Line ${line.line_number}`}
                   </b>
                   {line.code && <span className="cap-nappi">{line.code}</span>}
+                  {/* WHAT HAPPENED TO THIS MEDICINE, IN A WORD.
+                      The row carried no verdict at all: it turned red on a
+                      refusal and otherwise looked like a line that had been
+                      paid, so a pended line and an unanswered one read as
+                      money received. Their 6.2 says a funder may accept,
+                      partially accept or reject, so the line is the unit
+                      this is argued about and it has to say which it was. */}
+                  {capture.from_the_funder && LINE_VERDICT[line.status] && (
+                    <span className={`cap-line-verdict ${
+                      LINE_TONE[line.status] || ""}`}>
+                      {LINE_VERDICT[line.status]}
+                    </span>
+                  )}
                   {/* The funder's word about THIS line, under it. On their
                       screen it is a row of its own in a second table and the
                       medicine it belongs to is three columns away. */}
@@ -513,16 +565,31 @@ export default function ClaimCapture({ capture, onClear, dropped = [],
                       glance, and the sentence is a hover or a tap away. */}
                   {line.said && (
                     <button type="button" className="cap-line-why"
-                            title={line.said}
-                            aria-label={`Why: ${line.said}`}
+                            title={line.said_is_about_the_claim
+                              ? `About the whole claim, not this medicine: `
+                                + line.said
+                              : line.said}
+                            aria-label={line.said_is_about_the_claim
+                              ? `Why the claim went this way: ${line.said}`
+                              : `Why: ${line.said}`}
                             onClick={() => setWhy(
                               why === line.line_number ? null : line.line_number)}>
                       <Info size={12} weight="fill" />
-                      <span>Why</span>
+                      {/* WHOSE SENTENCE IT IS, ON THE MARKER ITSELF. The
+                          funder said it once about the claim; four medicines
+                          each showing "Why" implies four findings. */}
+                      <span>{line.said_is_about_the_claim
+                        ? "Why the claim" : "Why"}</span>
                     </button>
                   )}
                   {line.said && why === line.line_number && (
-                    <span className="cap-line-said">{line.said}</span>
+                    <span className="cap-line-said">
+                      {line.said_is_about_the_claim && (
+                        <b>{capture.funder || "The funder"} said this about the
+                          whole claim rather than about this medicine. </b>
+                      )}
+                      {line.said}
+                    </span>
                   )}
                   {/* WHAT TOOK THE MONEY OFF THIS LINE. A levy, a discount,
                       a surcharge for the brand, an amount above their own

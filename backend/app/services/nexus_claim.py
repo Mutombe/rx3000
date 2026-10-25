@@ -652,7 +652,11 @@ def read(reply: dict, payload: dict) -> dict:
         said = f"{meaning} It also said: {said}" if said else meaning
 
     transaction = response.get("transactionResponse") or {}
-    lines = _lines(response, payload)
+    # THE CLAIM'S VERDICT GOES DOWN TO THE LINES. `pointed` is their
+    # refusals first and warnings after, which is the sentence a line
+    # with nothing of its own should carry.
+    lines = _lines(response, payload, outcome=status,
+                   claim_said=pointed or said or meaning)
 
     return {
         "capture": capture(body, payload, head, lines, meaning),
@@ -729,6 +733,12 @@ def capture(body: dict, payload: dict, head: dict, lines: list,
             "patient_pays": line.get("patient_pays"),
             "status": line.get("status") or "",
             "said": line.get("msg") or "",
+            # WHETHER THE FUNDER ANSWERED THIS LINE, and whether the sentence
+            # against it is its own or the claim's. A screen that cannot tell
+            # those apart has to choose between saying nothing and saying
+            # something it cannot stand behind, and it said PAID.
+            "answered": bool(line.get("answered")),
+            "said_is_about_the_claim": bool(line.get("msg_is_about_the_claim")),
             "funder_reference": line.get("funder_reference") or "",
             # The rest of their Total Values for this line, under our labels.
             # Zeroes included: the screen decides what to draw, and a funder
@@ -943,13 +953,20 @@ def _messages(block, *, kinds=()) -> list:
     return []
 
 
-def _lines(response: dict, payload: dict) -> list:
+def _lines(response: dict, payload: dict, *, outcome: str = "",
+           claim_said: str = "") -> list:
     """Their nested answer, flattened back onto the lines we sent.
 
-    Matched on `identifier`, which is the line number we put in the request, and
-    falling back to position where a funder did not echo it. Without that the
-    money comes back correct in total and attached to the wrong medicines, which
-    is worse than not attaching it at all.
+    Matched on their own line number, then on `identifier`, then on position
+    where a funder echoed neither. Without that the money comes back correct
+    in total and attached to the wrong medicines, which is worse than not
+    attaching it at all.
+
+    `outcome` and `claim_said` are the CLAIM's verdict and the claim's own
+    refusal, carried down so a line the funder did not answer separately can
+    say what happened to it instead of claiming to have been paid. Their 6.2
+    says the funder "may accept, partially accept, or reject", so a line is
+    the unit a pharmacy argues about and it has to be able to speak.
     """
     sent = {int(ln["line_number"]): ln for ln in (payload.get("claim_lines") or [])
             if str(ln.get("line_number") or "").strip().isdigit()
@@ -962,10 +979,12 @@ def _lines(response: dict, payload: dict) -> list:
         if consumables:
             for entry in consumables:
                 position += 1
-                out.append(_line(entry, sent, position))
+                out.append(_line(entry, sent, position,
+                                 outcome=outcome, claim_said=claim_said))
         else:
             position += 1
-            out.append(_line(service, sent, position))
+            out.append(_line(service, sent, position,
+                             outcome=outcome, claim_said=claim_said))
     return out
 
 
@@ -991,32 +1010,90 @@ LINE_VALUES = (
 )
 
 
-def _line(entry: dict, sent: dict, position: int) -> dict:
+def _line(entry: dict, sent: dict, position: int, *,
+          outcome: str = "", claim_said: str = "") -> dict:
     totals = entry.get("totalValues") or {}
     approved = _amount(totals.get("nettAmount"))
     claimed = _amount(totals.get("grossAmount"))
     said = "; ".join(m for m in _messages(entry.get("message")) if m)
 
-    identifier = entry.get("identifier")
-    try:
-        number = int(identifier)
-    except (TypeError, ValueError):
-        number = position
-    if number not in sent and position in sent:
+    # THEIR LINE NUMBER IS `number`. `identifier` IS SOMETHING ELSE.
+    #
+    # In NH263's own sample reply, section 9.9, one service line carries
+    # `"number": 1` beside `"identifier": 1048576`. Reading the identifier as
+    # the line number matches nothing that was sent and falls through to
+    # position - which is right for as long as every line comes back in
+    # order, and silently wrong the first time one does not. The money then
+    # lands on another medicine, which is worse than not placing it at all.
+    #
+    # So the candidate that matches a line we actually sent wins, `number` is
+    # preferred over `identifier`, and position is the last resort.
+    number = None
+    for candidate in (entry.get("number"), entry.get("identifier")):
+        try:
+            value = int(candidate)
+        except (TypeError, ValueError):
+            continue
+        if value in sent:
+            number = value
+            break
+        if number is None:
+            number = value
+    if number is None or (number not in sent and position in sent):
         number = position
 
-    if approved <= 0 and claimed > 0:
-        status = "REJECTED"
-    elif approved < claimed:
-        status = "PART_PAID"
-    else:
+    # WHETHER THEY SAID ANYTHING ABOUT THIS LINE AT ALL, which is a different
+    # question from what they allowed on it.
+    #
+    # Both figures absent means no answer came back for this medicine. The
+    # test below read `approved <= 0 and claimed > 0`, which a line with no
+    # figures fails; it then fails `approved < claimed` too, because nought
+    # is not less than nought, and fell through to PAID. BonVie rejected
+    # CLM261000043 whole on 25 October 2026 and all three of its lines were
+    # stored as PAID with nothing allowed on any of them - including MIRENA
+    # at ZWG 9,966.56. A line is never called paid without money again.
+    answered = (totals.get("nettAmount") is not None
+                or totals.get("grossAmount") is not None)
+
+    if not answered:
+        # Nothing of this line's own to go on, so it takes the claim's
+        # outcome and `msg_is_about_the_claim` says that is what happened.
+        status = "REJECTED" if outcome in ("REJECTED",
+                                           "REVERSAL_FAILED") else "NOT_SAID"
+    elif approved > 0 and approved >= claimed:
         status = "PAID"
+    elif approved > 0:
+        status = "PART_PAID"
+    elif claimed > 0:
+        # NOUGHT ALLOWED IS NOT THE SAME AS REFUSED. Their D is pended with
+        # "NetAmount = 0" by definition, section 5.21 - a person at the
+        # funder has to look at it and the figure may not be nought tomorrow.
+        # Calling that rejected writes off money that is still coming.
+        status = "PENDED" if outcome == "PENDED" else "REJECTED"
+    else:
+        status = "NOT_SAID"
 
     return {
         "line_number": number,
         "status": status,
         "approved_amount": approved,
-        "msg": said,
+        # WHY THIS LINE, AND WHOSE SENTENCE IT IS.
+        #
+        # A funder that attaches its refusal to the claim rather than to the
+        # line leaves every line with nothing against it, which is how three
+        # medicines were refused without a word on any of them. The claim's
+        # reason stands in, and the flag beneath says it is the claim's, so
+        # no screen can show it as a finding about this medicine.
+        #
+        # ONLY WHERE THE LINE WAS NOT ANSWERED, though. A line that came back
+        # with its own figures has been dealt with, and lending it the
+        # claim's sentence put "Accepted in part" against a medicine paid in
+        # full. Where the funder answered and said nothing, the figures are
+        # the answer and there is nothing to add.
+        "msg": said or (claim_said if not answered else ""),
+        "msg_is_about_the_claim": bool(not said and not answered
+                                       and claim_said),
+        "answered": answered,
         # Kept because the funder's own reference for a line is what a query
         # about that line is answered with, and it is per line rather than per
         # claim. Nothing else in the gateway carries it yet.

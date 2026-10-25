@@ -11396,6 +11396,27 @@ table.dt.sub th { font-size: var(--t-xs); }
 .cap-lines th:nth-child(n+3), .cap-lines td:nth-child(n+3) { width: 16%; }
 .cap-lines .num { text-align: right; font-variant-numeric: tabular-nums; }
 .cap-lines tr.is-refused > td:first-child { box-shadow: inset 2px 0 0 var(--danger); }
+/* A LINE CUT, A LINE WITH THE FUNDER, AND A LINE THEY NEVER MENTIONED.
+   The table had one mark for one outcome, so the other three looked settled.
+   The edge carries the same meaning as the word beside the medicine: amber
+   for money that has not arrived yet and may still, ink-soft for a medicine
+   the funder said nothing at all about. */
+.cap-lines tr.is-short > td:first-child { box-shadow: inset 2px 0 0 var(--warn); }
+.cap-lines tr.is-pended > td:first-child { box-shadow: inset 2px 0 0 var(--warn); }
+.cap-lines tr.is-unanswered > td:first-child {
+  box-shadow: inset 2px 0 0 var(--line);
+}
+/* The verdict, beside the medicine it belongs to. Small, because the figures
+   in the columns are the evidence and this is the summary of them. */
+.cap-line-verdict {
+  margin-left: 6px; padding: 1px 5px; border-radius: var(--r-sm);
+  font: 600 var(--t-xs)/1.5 inherit; background: var(--surface-2, var(--surface));
+  color: var(--ink-soft); white-space: nowrap;
+}
+.cap-line-verdict.is-refused { color: var(--danger); }
+.cap-line-verdict.is-short,
+.cap-line-verdict.is-pended { color: var(--warn); }
+.cap-line-verdict.is-unanswered { color: var(--ink-soft); }
 .cap-nappi {
   margin-left: 6px; font: 500 var(--t-xs)/1 var(--mono, ui-monospace, monospace);
   color: var(--ink-soft);
