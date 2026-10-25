@@ -178,6 +178,16 @@ def result(db: Session, claim: Claim) -> dict:
         # sentence that matters is impossible to find. Numbered, each one can
         # be pointed at, argued with and quoted back to them on its own.
         "nothing_points": [] if theirs else _points(claim),
+        # WHAT THIS FUNDER HAS ALREADY BEEN SENT TODAY, where the claim was
+        # not held by them. It is said and not acted on - see
+        # `claim_switch.seen_before` - because a refused claim is corrected
+        # and sent again as a matter of course, and BonVie refused the same
+        # dispensing six times on 25 October 2026 through a new claim number
+        # and a successful reversal both. A pharmacist about to spend the
+        # afternoon on the seventh is owed the sentence.
+        "seen_before": (claim_switch.seen_before(db, sale, patient,
+                                                 not_claim=claim.id)
+                        if sale is not None and patient is not None else ""),
         "may_reverse": claims_engine.may_reverse(claim) and not claim.reversed_at,
         # WHICH OF THEIR MESSAGES WOULD CORRECT THIS ONE: "send" for a claim
         # nobody is holding, "amend" for one a funder has accepted in whole or

@@ -127,6 +127,13 @@ export type Capture = {
    *  on; joined with semicolons that one is impossible to find, so they are
    *  numbered. Optional, for a server that predates them. */
   nothing_points?: string[];
+  /** What this funder has already been sent today that is on this claim too,
+   *  where they are not holding that claim now. Said and not acted on: a
+   *  refused claim is corrected and sent again as a matter of course, and
+   *  BonVie refused the same dispensing six times on 25 October 2026 through
+   *  a new claim number and a successful reversal both. Optional, for a
+   *  server that predates it. */
+  seen_before?: string;
   /** Which of their messages would correct this claim. "send" for one nobody
    *  is holding, "amend" for one a funder has accepted in whole or in part,
    *  "none" where neither applies. */
@@ -373,6 +380,19 @@ export default function ClaimCapture({ capture, onClear, dropped = [],
             Reversed {fmtDateTime(capture.reversed_at)}
             {capture.reversal_reason && `: ${capture.reversal_reason}`}
           </span>
+        </p>
+      )}
+      {/* THE SAME MEDICINE HAVING GONE TO THIS FUNDER ALREADY TODAY.
+          A warning and not a refusal: the claim was sent, and this is the
+          thing to read before sending it again. BonVie refused Shingairai's
+          three medicines six times over on 25 October 2026 - through a line
+          left off, a claim number they had never seen and a reversal they
+          confirmed - because what they remember is the dispensing. Nobody at
+          the counter could have known that, and now the panel says it. */}
+      {capture.seen_before && (
+        <p className="cap-note is-warn">
+          <Warning size={13} weight="fill" />
+          <span>{capture.seen_before}</span>
         </p>
       )}
 

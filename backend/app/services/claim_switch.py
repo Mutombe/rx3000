@@ -299,6 +299,131 @@ def _as_much_of(name: str) -> str:
     return shorter or name[:NAME_ENOUGH]
 
 
+#: Claim states where the claim went to the funder and is not theirs now.
+#:
+#: A REVERSED CLAIM IS STILL ONE THEY HAVE SEEN. BonVie took CLM261000040 back
+#: on request - "Successfully reversed" - and then refused the same medicine,
+#: quantity and date again as a duplicate. So a reversal gives the money back
+#: and does not give the dispensing back, which is why `reversed` is here and
+#: why `already_paid_for` stops caring about a claim once it is reversed.
+SEEN_AND_NOT_THEIRS = ("rejected", "reversed")
+
+
+def _same_lines_today(db: Session, sale: Sale, patient: Patient, *,
+                      statuses: tuple, lines: list | None = None,
+                      reversed_too: bool = True,
+                      same_sale: bool = False,
+                      not_claim: int | None = None) -> dict:
+    """This patient's medicines on another claim today, by medicine and count.
+
+    Keyed on the product and the quantity together, because that is what a
+    funder matches on: BonVie paid 020079 x32 at 10:12 and 020079 x30 at
+    10:23 on the same day for the same member without a murmur, and refused
+    the second 020079 x30 as a duplicate. The quantity is part of the identity
+    of a dispensing, not a detail of it.
+
+    Each value is the claim number, the medicine's name and when it went.
+    """
+    from ..models import Claim
+    from . import claims_engine
+
+    asked = claims_engine.claimable_lines(sale) if lines is None else lines
+    mine = {(item.product_id, int(item.quantity or 0)) for item in asked}
+    if not mine:
+        return {}
+
+    # THE SAME CALENDAR DAY, AS A RANGE AND NOT A DATE FUNCTION. `date(x)` and
+    # `x::date` are not the same SQL, and this query runs on SQLite here and
+    # on Postgres live.
+    when = sale.created_at or datetime.utcnow()
+    opened = datetime(when.year, when.month, when.day)
+    query = (db.query(Claim)
+             .join(Sale, Sale.id == Claim.sale_id)
+             .filter(Claim.patient_id == patient.id,
+                     Claim.status.in_(statuses),
+                     Sale.created_at >= opened,
+                     Sale.created_at < opened + timedelta(days=1)))
+    if not same_sale:
+        query = query.filter(Claim.sale_id != sale.id)
+    if not_claim is not None:
+        query = query.filter(Claim.id != not_claim)
+    if not reversed_too:
+        query = query.filter(Claim.reversed_at.is_(None))
+
+    # WHAT THE OTHER CLAIM ASKED FOR, not what its sale held: a line the
+    # patient paid for themselves was never put to the funder, so it cannot be
+    # the thing the funder has twice.
+    found: dict[tuple, tuple] = {}
+    for other in query.order_by(Claim.id).all():
+        if other.sale is None:
+            continue
+        for item in claims_engine.claimable_lines(other.sale):
+            key = (item.product_id, int(item.quantity or 0))
+            if key in mine and key not in found:
+                found[key] = (other.claim_number or "an earlier claim",
+                              (item.description or "this medicine").strip(),
+                              other.submitted_at or other.created_at)
+    return found
+
+
+def seen_before(db: Session, sale: Sale, patient: Patient, *,
+                lines: list | None = None, not_claim: int | None = None) -> str:
+    """Where this funder has already seen one of these lines and let it go.
+
+    SAID, AND NOT ACTED ON. This is the other half of `already_paid_for`: a
+    line on a claim the funder REFUSED or took back is one the claim may still
+    be sent with, because correcting a refused claim and sending it again is
+    the ordinary way a pharmacy gets paid. So nothing is held here. It is
+    written on the claim's own panel instead, because of what BonVie did on 25
+    October 2026:
+
+      11:46  CLM261000043, three medicines          refused, duplicate
+      12:58  CLM261000044, the same three           refused, duplicate
+      14:06  CLM261000044 again, the repeat left off  refused, duplicate
+      14:11  CLM261000045, a claim number new to them refused, duplicate
+      14:19  CLM261000040 reversed at our request     "Successfully reversed"
+      14:20  CLM261000046, all three again            refused, duplicate
+
+    Their memory is of the dispensing - member, medicine, quantity, service
+    date - and it survives a refusal, a new claim number and a reversal. A
+    pharmacist resending one of these is owed the sentence that says so
+    before they spend the afternoon on it.
+
+    Whether every funder behaves this way is not known: this pharmacy is
+    connected to NH263's rehearsal service. So it is a note and not a rule.
+    """
+    if not patient or not sale:
+        return ""
+    chosen = route(db, patient, sale)
+    if not chosen.usable:
+        return ""
+
+    seen = _same_lines_today(db, sale, patient, statuses=SEEN_AND_NOT_THEIRS,
+                             lines=lines, same_sale=True, not_claim=not_claim)
+    if not seen:
+        return ""
+
+    number, description, when = next(iter(seen.values()))
+    # THE NAME THE PANEL ITSELF SHOWS, which is the scheme row's and not the
+    # fund's. This pharmacy's row reads "Bonvie Zwl Manual" where the funder
+    # answers as "BonVie Medical Aid Scheme", and a note naming one under a
+    # header naming the other reads as two different funders. The panel heads
+    # itself with `claim.scheme_name`, so this follows it; which of the two
+    # names is the better one to show is a question about that row, not about
+    # this sentence.
+    scheme = ((patient.medical_aid.name if patient.medical_aid else "")
+              or getattr(chosen.funder, "name", "") or "The funder")
+    clock = f" at {when:%H:%M}" if when else ""
+    also = ("" if len(seen) == 1 else
+            " One other medicine on it has been sent today too."
+            if len(seen) == 2 else
+            f" {len(seen) - 1} other medicines on it have been sent today too.")
+    return (f"{scheme} has already been sent {_as_much_of(description)} for "
+            f"this patient today, on {number}{clock}, and is not holding that "
+            f"claim now. A funder may read the same medicine, quantity and day "
+            f"as a duplicate however it answered the first time.{also}")
+
+
 def already_paid_for(db: Session, sale: Sale, patient: Patient, *,
                      lines: list | None = None) -> str:
     """Where this dispensing repeats one the funder is already holding.
@@ -330,50 +455,27 @@ def already_paid_for(db: Session, sale: Sale, patient: Patient, *,
     where this claim is not going to a switch, because a dispensary
     adjudicating its own claims has not asked anybody twice.
     """
-    from ..models import Claim
-    from . import claims_engine
-
-    if not patient or not sale or not route(db, patient, sale).usable:
+    if not patient or not sale:
+        return ""
+    chosen = route(db, patient, sale)
+    if not chosen.usable:
         return ""
 
-    asked = claims_engine.claimable_lines(sale) if lines is None else lines
-    mine = {(item.product_id, int(item.quantity or 0)) for item in asked}
-    if not mine:
-        return ""
-
-    # THE SAME CALENDAR DAY, AS A RANGE AND NOT A DATE FUNCTION. `date(x)` and
-    # `x::date` are not the same SQL, and this query runs on SQLite here and
-    # on Postgres live.
-    when = sale.created_at or datetime.utcnow()
-    opened = datetime(when.year, when.month, when.day)
-    earlier = (db.query(Claim)
-               .join(Sale, Sale.id == Claim.sale_id)
-               .filter(Claim.patient_id == patient.id,
-                       Claim.sale_id != sale.id,
-                       Claim.status.in_(STILL_THEIRS),
-                       Claim.reversed_at.is_(None),
-                       Sale.created_at >= opened,
-                       Sale.created_at < opened + timedelta(days=1))
-               .order_by(Claim.id)
-               .all())
-
-    # WHAT THE EARLIER CLAIM ASKED FOR, not what its sale held: a line the
-    # patient paid for themselves was never put to the funder, so it cannot be
-    # the thing the funder is holding twice.
-    held: dict[tuple, tuple] = {}
-    for other in earlier:
-        if other.sale is None:
-            continue
-        for item in claims_engine.claimable_lines(other.sale):
-            key = (item.product_id, int(item.quantity or 0))
-            if key in mine and key not in held:
-                held[key] = (other.claim_number or "an earlier claim",
-                             (item.description or "this medicine").strip())
+    held = _same_lines_today(db, sale, patient, statuses=STILL_THEIRS,
+                             lines=lines, reversed_too=False)
     if not held:
         return ""
 
-    number, description = next(iter(held.values()))
-    scheme = patient.medical_aid.name if patient.medical_aid else "The funder"
+    number, description, _when = next(iter(held.values()))
+    # THE NAME THE PANEL ITSELF SHOWS, which is the scheme row's and not the
+    # fund's. This pharmacy's row reads "Bonvie Zwl Manual" where the funder
+    # answers as "BonVie Medical Aid Scheme", and a note naming one under a
+    # header naming the other reads as two different funders. The panel heads
+    # itself with `claim.scheme_name`, so this follows it; which of the two
+    # names is the better one to show is a question about that row, not about
+    # this sentence.
+    scheme = ((patient.medical_aid.name if patient.medical_aid else "")
+              or getattr(chosen.funder, "name", "") or "The funder")
     # The count goes LAST, because the reason column keeps the first 200
     # characters and the medicine and the claim number are what is acted on.
     also = ("" if len(held) == 1 else

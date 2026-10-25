@@ -442,6 +442,113 @@ def test_the_repeat_counts_the_other_medicines_without_losing_the_first():
         db.close()
 
 
+# --- what a funder has merely SEEN, which is said and not acted on --------
+
+def test_a_line_the_funder_refused_today_is_said_and_not_held():
+    """The other half: BonVie remembers a dispensing it refused.
+
+    Six refusals on 25 October 2026 - a line left off, a claim number they had
+    never seen, and a reversal they confirmed - because what they remember is
+    the dispensing. It must not hold the claim, because correcting a refused
+    claim is how a pharmacy gets paid, and it must be said.
+    """
+    db = job_session()
+    try:
+        shop = _shop(db)
+        first = _sale(db, shop, [(shop.amoxil, 30, 38.27)],
+                      number="INV261000043")
+        _claimed(db, shop, first, number="CLM261000043", status="rejected")
+        sale = _again(db, shop)
+
+        # Not held.
+        assert claim_switch.already_paid_for(db, sale, shop.patient) == ""
+        # And said.
+        said = claim_switch.seen_before(db, sale, shop.patient)
+        assert "CLM261000043" in said, said
+        assert "AMOXYCILLIN" in said, said
+        assert "duplicate" in said, said
+    finally:
+        db.close()
+
+
+def test_a_reversal_gives_the_money_back_and_not_the_dispensing():
+    """BonVie confirmed "Successfully reversed" and refused it anyway.
+
+    So a reversed claim stops blocking a claim - the funder is not holding it
+    and may pay it - and still counts as one they have seen.
+    """
+    db = job_session()
+    try:
+        shop = _shop(db)
+        first = _sale(db, shop, [(shop.amoxil, 30, 38.27)],
+                      number="INV261000040")
+        _claimed(db, shop, first, number="CLM261000040", status="reversed",
+                 reversed_at=TODAY + timedelta(minutes=5))
+        sale = _again(db, shop)
+
+        assert claim_switch.already_paid_for(db, sale, shop.patient) == ""
+        assert "CLM261000040" in claim_switch.seen_before(db, sale,
+                                                          shop.patient)
+    finally:
+        db.close()
+
+
+def test_the_same_sale_sent_twice_is_the_case_it_is_for():
+    """`already_paid_for` ignores this sale's own claims; this must not.
+
+    The commonest resend of all is this very dispensing going again, and a
+    note that stayed quiet about it would miss the only case that cost
+    anything.
+    """
+    db = job_session()
+    try:
+        shop = _shop(db)
+        sale = _again(db, shop)
+        mine = _claimed(db, shop, sale, number="CLM261000044",
+                        status="rejected")
+
+        # Its own claim is not read as somebody else's, which would have the
+        # panel tell a pharmacist about the claim they are looking at.
+        assert claim_switch.seen_before(db, sale, shop.patient,
+                                        not_claim=mine.id) == ""
+        # And read from the claim about to be raised, it is said.
+        said = claim_switch.seen_before(db, sale, shop.patient)
+        assert "CLM261000044" in said, said
+    finally:
+        db.close()
+
+
+def test_a_funder_holding_the_claim_is_not_described_as_having_let_it_go():
+    """One fact at a time: `already_paid_for` owns the held case."""
+    db = job_session()
+    try:
+        shop = _shop(db)
+        first = _sale(db, shop, [(shop.amoxil, 30, 38.27)],
+                      number="INV261000040")
+        _claimed(db, shop, first, number="CLM261000040", status="approved")
+        sale = _again(db, shop)
+
+        assert claim_switch.seen_before(db, sale, shop.patient) == ""
+        assert "CLM261000040" in claim_switch.already_paid_for(
+            db, sale, shop.patient)
+    finally:
+        db.close()
+
+
+def test_nothing_is_said_where_the_scheme_has_no_switch():
+    db = job_session()
+    try:
+        shop = _shop(db, switch="SIMULATED")
+        first = _sale(db, shop, [(shop.amoxil, 30, 38.27)],
+                      number="INV261000043")
+        _claimed(db, shop, first, number="CLM261000043", status="rejected")
+
+        assert claim_switch.seen_before(
+            db, _again(db, shop), shop.patient) == ""
+    finally:
+        db.close()
+
+
 if __name__ == "__main__":
     failures = 0
     for name, fn in sorted(globals().items()):
