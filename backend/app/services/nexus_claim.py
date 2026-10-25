@@ -1131,11 +1131,21 @@ def _line(entry: dict, sent: dict, position: int, *,
     answered = (totals.get("nettAmount") is not None
                 or totals.get("grossAmount") is not None)
 
+    # WHAT THE CLAIM'S OWN OUTCOME MAKES OF A LINE THAT SETTLES NOTHING.
+    #
+    # Reached two ways, and the first resubmission proved both are real:
+    # BonVie answered each of Shingairai's three lines with grossAmount and
+    # nettAmount both nought on a claim it rejected, which is neither silence
+    # nor a figure. `NOT_SAID` beside `answered: True` is a contradiction,
+    # and on a rejected claim the line is refused.
+    refused = outcome in ("REJECTED", "REVERSAL_FAILED")
+    settled_nothing = ("REJECTED" if refused
+                       else "PENDED" if outcome == "PENDED" else "NOT_SAID")
+
     if not answered:
         # Nothing of this line's own to go on, so it takes the claim's
         # outcome and `msg_is_about_the_claim` says that is what happened.
-        status = "REJECTED" if outcome in ("REJECTED",
-                                           "REVERSAL_FAILED") else "NOT_SAID"
+        status = settled_nothing
     elif approved > 0 and approved >= claimed:
         status = "PAID"
     elif approved > 0:
@@ -1147,7 +1157,18 @@ def _line(entry: dict, sent: dict, position: int, *,
         # Calling that rejected writes off money that is still coming.
         status = "PENDED" if outcome == "PENDED" else "REJECTED"
     else:
-        status = "NOT_SAID"
+        status = settled_nothing
+
+    # WHOSE SENTENCE A LINE WITH NOTHING ON IT GETS TO USE.
+    #
+    # Only a REFUSED claim's. On a partly accepted claim the claim-level
+    # sentence is "Accepted in part", and putting that against the one line
+    # that was thrown out says the opposite of what happened to it. So the
+    # claim speaks for a line only where the claim itself was refused, the
+    # line got nothing, and the funder said nothing about the line - which
+    # is exactly CLM261000043, refused twice over for a duplicate with not a
+    # word against any of its three medicines.
+    borrowed = bool(not said and approved <= 0 and refused and claim_said)
 
     return {
         "line_number": number,
@@ -1161,14 +1182,12 @@ def _line(entry: dict, sent: dict, position: int, *,
         # reason stands in, and the flag beneath says it is the claim's, so
         # no screen can show it as a finding about this medicine.
         #
-        # ONLY WHERE THE LINE WAS NOT ANSWERED, though. A line that came back
-        # with its own figures has been dealt with, and lending it the
-        # claim's sentence put "Accepted in part" against a medicine paid in
-        # full. Where the funder answered and said nothing, the figures are
-        # the answer and there is nothing to add.
-        "msg": said or (claim_said if not answered else ""),
-        "msg_is_about_the_claim": bool(not said and not answered
-                                       and claim_said),
+        # ONLY WHERE THE LINE SETTLED NOTHING ON A REFUSED CLAIM, though, as
+        # `borrowed` works out above. A line paid in full needs no sentence,
+        # and a line cut on a partly accepted claim must not be handed one
+        # that reads "Accepted in part".
+        "msg": said or (claim_said if borrowed else ""),
+        "msg_is_about_the_claim": borrowed,
         "answered": answered,
         # Kept because the funder's own reference for a line is what a query
         # about that line is answered with, and it is per line rather than per

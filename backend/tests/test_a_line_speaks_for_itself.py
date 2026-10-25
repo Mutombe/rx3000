@@ -92,6 +92,51 @@ def test_a_line_with_no_figures_on_a_rejected_claim_is_not_paid():
         assert line["msg_is_about_the_claim"] is True, line
 
 
+def test_a_line_answered_with_nought_and_nought_on_a_refusal_is_refused():
+    """What BonVie actually sent, read back from CLM261000044.
+
+    Resending Shingairai's three medicines on 25 October 2026 drew a reply
+    that answered every line with `grossAmount` and `nettAmount` both nought,
+    on a claim it rejected twice over for a duplicate. That is neither
+    silence nor a figure: `answered` is true and nothing was settled. It read
+    `NOT_SAID` beside `answered: True`, which is a contradiction, and the
+    line was refused.
+    """
+    reply = _reply("R", [
+        _answered(1, 0.0, 0.0), _answered(2, 0.0, 0.0), _answered(3, 0.0, 0.0),
+    ], message=[
+        {"type": "R", "code": "100",
+         "description": "Claim has been rejected, suspected for duplicate "
+                        "request."}])
+    read = nexus_claim.read({"data": {"response": reply}}, SENT)
+
+    assert read["status"] == "REJECTED", read["status"]
+    for line in read["lines"]:
+        assert line["status"] == "REJECTED", line
+        # They did answer it, and what they answered was nothing.
+        assert line["answered"] is True, line
+        # So the claim's reason stands in, and says that it is the claim's.
+        assert "duplicate" in line["msg"].lower(), line
+        assert line["msg_is_about_the_claim"] is True, line
+
+
+def test_a_refused_line_on_a_partly_accepted_claim_is_not_given_the_wrong_words():
+    """"Accepted in part" must never appear against the line thrown out.
+
+    The claim's sentence stands in only where the CLAIM was refused. On a P,
+    the claim was partly accepted and that is not the reason the one refused
+    line was refused.
+    """
+    reply = _reply("P", [_answered(1, 38.27, 38.27), _answered(2, 9966.56, 0.0)])
+    read = nexus_claim.read({"data": {"response": reply}}, SENT)
+
+    by_number = {line["line_number"]: line for line in read["lines"]}
+    assert by_number[2]["status"] == "REJECTED", by_number[2]
+    assert by_number[2]["msg"] == "", by_number[2]
+    assert by_number[2]["msg_is_about_the_claim"] is False, by_number[2]
+    assert by_number[1]["msg"] == "", by_number[1]
+
+
 def test_a_funder_may_accept_one_medicine_and_refuse_another():
     """Their 6.2: accept, partially accept, or reject. Per line."""
     reply = _reply("P", [
