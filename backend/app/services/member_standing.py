@@ -344,6 +344,23 @@ def look_up(db: Session, patient, provider: dict) -> dict:
                         + whose
                         + " The membership number needs re-reading from the "
                           "card; the dependant code is not what is wrong.")
+                    # EXCEPT THAT ON THE REHEARSAL ESTATE THE NAMES ARE MADE
+                    # UP, so the comparison above cannot fail any other way.
+                    # Said as it stands, it sends a pharmacist to re-read a
+                    # card that is correct, about a patient whose record is
+                    # correct, and it is said about nearly every patient
+                    # because peek generates a person per enquiry. See
+                    # `nexus.on_rehearsal`.
+                    if nexus.on_rehearsal():
+                        detail = (
+                            f"{scheme.name} answered with a name that is not "
+                            f"{mine}, but this pharmacy is connected to "
+                            f"NH263's rehearsal service, which makes up the "
+                            f"people it describes. Nothing here says anything "
+                            f"about this patient's membership number, and the "
+                            f"card does not need re-reading on account of it. "
+                            f"Live answers need NH263's production address, "
+                            f"which they issue.")
                 else:
                     detail = (
                         f"{scheme.name} answered about somebody else: "
@@ -497,16 +514,29 @@ def look_up(db: Session, patient, provider: dict) -> dict:
             # THE NUMBER BELONGS TO ANOTHER FAMILY, which no dependant code
             # fixes. Said as the whole sentence: "check the dependant code"
             # would send a pharmacist to the one field that is not wrong.
+            whose = (f"{getattr(patient, 'first_name', '')} "
+                     f"{getattr(patient, 'last_name', '')}").strip()
             says = (
                 f"This membership number is not this patient's. {name} place "
                 f"{len(roster)} "
                 + ("person" if len(roster) == 1 else "people")
-                + f" on {policy} and none of them is "
-                f"{getattr(patient, 'first_name', '')} "
-                f"{getattr(patient, 'last_name', '')}".rstrip()
+                + f" on {policy} and none of them is {whose}"
                 + (f" - dependant code {at} is {other}." if other else ".")
                 + " The number on this patient's record needs re-reading from"
                   " their card; the dependant code is not what is wrong.")
+            # AND THE SAME ON THE REHEARSAL ESTATE, where no roster can ever
+            # match because the people on it are generated per enquiry. The
+            # standing mark is where a pharmacist looks FIRST, so this is the
+            # copy that does the damage. See `nexus.on_rehearsal`.
+            if nexus.on_rehearsal():
+                says = (
+                    f"{name} answered with a name that is not {whose}, but "
+                    f"this pharmacy is connected to NH263's rehearsal "
+                    f"service, which makes up the people it describes. That "
+                    f"says nothing about this membership number and the card "
+                    f"does not need re-reading on account of it. Live "
+                    f"answers need NH263's production address, which they "
+                    f"issue.")
         else:
             says = (
                 f"{name} answered about somebody else. Dependant code {at} on "

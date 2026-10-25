@@ -826,6 +826,56 @@ def test_a_refusal_about_the_right_person_still_says_what_it_always_said():
     raise AssertionError("a suspended beneficiary was reported as eligible")
 
 
+def test_the_rehearsal_estate_is_recognised_from_its_own_address():
+    """WHICH ESTATE ANSWERED DECIDES WHETHER ITS NAMES MEAN ANYTHING.
+
+    peek is NH263's preview estate and it generates a member per enquiry, so
+    a name that disagrees with the patient is worth nothing there. The
+    product used to compare them anyway and tell the counter the card was
+    wrong. Read `nexus.on_rehearsal`.
+    """
+    from app.services import nexus as nx
+
+    was = nx.API_BASE
+    try:
+        nx.API_BASE = "https://nexus.peek.health263.co.zw"
+        assert nx.on_rehearsal() is True, "peek is the rehearsal estate"
+        nx.API_BASE = "https://nexus.propharm.health263.co.zw"
+        assert nx.on_rehearsal() is False, "propharm is production"
+        # Case is theirs to choose, not ours to depend on.
+        nx.API_BASE = "https://NEXUS.PEEK.health263.co.zw"
+        assert nx.on_rehearsal() is True, "the test is on letters, not case"
+    finally:
+        nx.API_BASE = was
+
+
+def test_a_made_up_name_does_not_accuse_the_patients_own_card():
+    """THE SENTENCE THAT SENDS A PHARMACIST TO RE-READ A CORRECT CARD.
+
+    `member_standing` says "this membership number is not this patient's" in
+    two places, one for the claim path and one for the standing mark, and
+    both reach it only when no name on the funder's roster matches. On the
+    rehearsal estate no name ever matches, so both were saying it about
+    almost every patient on a correct record.
+
+    Structural on purpose: the sentence is chosen inside a function that
+    needs a session, a scheme and a funder refusal, and what must not
+    regress is that NEITHER site is left ungated.
+    """
+    import pathlib
+
+    source = (pathlib.Path(__file__).resolve().parent.parent
+              / "app" / "services" / "member_standing.py"
+              ).read_text(encoding="utf-8")
+    accusations = source.count(
+        "This membership number is not this patient's")
+    gates = source.count("nexus.on_rehearsal()")
+    assert accusations == 2, f"{accusations} places say it now, not 2"
+    assert gates >= accusations, (
+        f"{accusations} places say the card is wrong and only {gates} ask "
+        f"which estate said so")
+
+
 if __name__ == "__main__":
     failures = 0
     for name, fn in sorted(globals().items()):

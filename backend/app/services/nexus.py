@@ -293,6 +293,29 @@ def test_indicator() -> str:
     return "N" if live_claims() else "Y"
 
 
+def on_rehearsal() -> bool:
+    """Whether the estate answering us invents the people it describes.
+
+    `peek` IS NH263'S PREVIEW ESTATE AND IT GENERATES ITS MEMBERS. Asked
+    about a real membership number it answers with a real-looking record
+    built out of a word list: 13532331 · 00 came back as CHERRIES VOLLEYBALL
+    KIWI on 25 October 2026, and the same number answered SUSPENDED, then
+    ELIGIBLE, then SUSPENDED again inside 38 minutes.
+
+    This matters far beyond a curiosity, because the product compares those
+    names against the patient in front of the counter and tells a pharmacist
+    what it concludes. On this estate every comparison fails, so the sentence
+    "this membership number is not this patient's" is said about a correct
+    card, in a product whose whole claim is that its data is sound. Read
+    `member_standing._which_of_them` with this.
+
+    Separate from `live_claims`, which is about what we SEND. A pharmacy can
+    be pointed at the rehearsal estate with the live flag off, which is the
+    ordinary case and the one this is for.
+    """
+    return "peek" in API_BASE.lower()
+
+
 # ---------------------------------------------------------------------------
 # The token
 # ---------------------------------------------------------------------------
