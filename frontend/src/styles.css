@@ -12852,7 +12852,15 @@ button.fin-ack { cursor: pointer; }
   overflow: hidden;
   scrollbar-gutter: auto;
 }
-.disp-with-worklist .wl-head { color: var(--ink-soft); padding: 4px 8px 2px; }
+/* THE SEARCH SITS AS CLOSE TO THE RAIL'S EDGES AS IT DOES TO THE TILES.
+   The strip carried its own 4px 8px 2px inside a rail that already pads
+   itself by four, so measured against the rail's outer edge the search sat 9
+   from the top and 13 from each side - and 4 from the tiles directly beneath
+   it. Three loose sides and one tight one, on the one strip of this panel
+   wide enough to ask for a name in, which is what reads as slipped.
+   The two pixels underneath stay: they are the gap to the tiles, and the
+   rail's own two-pixel gap makes up the four. */
+.disp-with-worklist .wl-head { color: var(--ink-soft); padding: 0 0 2px; }
 
 /* Its counters keep their shape in the well; the chosen one rises out of it.
  *
@@ -18516,6 +18524,21 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
   align-items: flex-start; width: 100%; text-align: left;
   padding: 0; border: 0; background: none; cursor: pointer;
   font: inherit; color: inherit;
+  /* AND THE BOX HAS TO BE AS TALL AS THE SENTENCE IT IS HOLDING.
+     Opened on a reason that ran to three lines, the span inside measured 57px
+     and this button measured 38: the text ended 11px BELOW the grey line that
+     follows it and painted straight over it. Two sentences on top of each
+     other, one of them explaining why a claim is going without a
+     fingerprint.
+     The button is a flex item of `.fin-verify`, and a flex item's automatic
+     minimum size is about the MAIN axis - the width here, since that row is
+     `flex-direction: row`. Nothing was asking the cross axis to respect the
+     wrapped content, so the height stayed at what the unwrapped line needed.
+     `fit-content` is that missing promise, and it costs nothing when the
+     reason is closed: one `nowrap` line is what it then resolves to.
+     Measured against `overflow: hidden`, which would have HIDDEN the third
+     line instead - quieter, and it would have taken the reason away. */
+  min-height: fit-content;
 }
 .fin-verify-more > span {
   min-width: 0; overflow: hidden; text-overflow: ellipsis;
