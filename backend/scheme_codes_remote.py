@@ -127,6 +127,46 @@ def write_them(db, *, pharmacy_id: int, medical_aid_id: int,
     return len(codes)
 
 
+def the_book_once(db) -> dict[str, tuple[dict, dict, dict]]:
+    """Every funder's three lookups, built from ONE read of the book.
+
+    WHY NOT `code_proposals.for_products` PER FUNDER, which is the obvious
+    thing and what this did first. That call reads the book itself, twice -
+    once for the equality keys and once for the subset index - so nine funders
+    is eighteen passes over 15,039 rows across the wire. Two runs of this
+    script were killed partway, both of them after Cimas and before the other
+    eight, which is the worst state the table can be in: it looks populated
+    and every other funder still reads a code it does not publish.
+
+    So the rows come over once and the per-funder split is done here. The
+    tiers themselves are still `code_proposals.for_one`, untouched - this
+    moves the loading and not the deciding.
+    """
+    out: dict[str, tuple[dict, dict, dict]] = {
+        funder: ({}, {}, {}) for funder, _ in WHOSE}
+    rows = db.execute(text(
+        "SELECT code, match_key, strengths, listed_by FROM drug_codes "
+        " WHERE country = 'ZW' AND active IS NOT FALSE")).all()
+    for code, key, strengths, lists in rows:
+        if not key:
+            continue
+        dose = strengths or ""
+        words = frozenset(key.split())
+        for name in str(lists or "").split(","):
+            name = name.strip().upper()
+            if name not in out:
+                continue
+            by_both, by_name, index = out[name]
+            by_both.setdefault((key, dose), set()).add(code)
+            by_name.setdefault(key, set()).add(code)
+            for word in words:
+                index.setdefault(word, []).append((words, dose, code))
+    print(f"the book read once: {len(rows):,} rows")
+    for funder, _ in WHOSE:
+        print(f"   {funder:<14} {len(out[funder][1]):>6,} distinct names")
+    return out
+
+
 def whose_list(name: str) -> str:
     """The funder whose published list this medical aid reads, or ""."""
     low = (name or "").lower()
@@ -169,6 +209,7 @@ def main() -> int:
 
         shops = db.execute(text(
             "SELECT id, name FROM pharmacies ORDER BY id")).mappings().all()
+        book = the_book_once(db)
 
         written = counted = 0
         for shop in shops:
@@ -183,7 +224,16 @@ def main() -> int:
                   f"{len(products):,} dispensed")
 
             for funder, rows in mine.items():
-                said = cp.for_products(db, products, listed_by=funder)
+                by_both, by_name, index = book[funder]
+                said = []
+                for product in products:
+                    guess = cp.for_one(product.name or "", by_both, by_name,
+                                       (product.nappi_code or "").strip(),
+                                       index)
+                    said.append({"product_id": product.id,
+                                 "name": product.name,
+                                 "confidence": guess["confidence"],
+                                 "codes": guess["codes"]})
                 sure = [r for r in said if r["confidence"] == cp.CONFIRMED]
                 near = [r for r in said
                         if r["confidence"] in (cp.NAME_AND_STRENGTH,
