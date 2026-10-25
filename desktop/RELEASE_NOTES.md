@@ -1,3 +1,23 @@
+**The currency screen says what a missing rate costs**
+
+Admin, Currency and rates, already listed each currency and said "No rate
+set" where there was none. It described what a rate governs - display and the
+till - which was the whole of it until a dispensing began taking its currency
+from the fund behind the patient's scheme.
+
+Now a scheme that settles in a currency with no rate on record is billed in
+the base currency instead, and its claims are refused for a currency mismatch
+every time. That was 275 insured patients at CareXpress until the ZiG rate
+went on, and nobody reading the old sentence would have guessed it.
+
+So the card says it where it matters: a currency with no rate reads "schemes
+in this currency cannot claim" rather than "per 1 USD", and the paragraph
+above adds the one line that explains why the screen is worth visiting.
+
+Nothing else changed. The screen already had the form, the history of the last
+twenty-five rates, and the rule that a rate is never edited - a correction is
+a new entry, so what a past sale was settled at stays true.
+
 **A dispensing is billed in the currency the patient's scheme settles in**
 
 The same scheme in two currencies is two funds at NH263, and a claim only

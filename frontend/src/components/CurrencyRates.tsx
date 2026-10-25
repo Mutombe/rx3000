@@ -86,10 +86,23 @@ export default function CurrencyRates() {
             the right shape nor the right height, and it hid a sentence that is
             true of this pharmacy whatever the rate happens to be. Only the codes
             and the figures are fetched now. */}
+        {/* AND WHAT A MISSING RATE NOW COSTS, said to the one person who can
+            fix it. This paragraph described display and the till, which was
+            the whole of it until a dispensing started taking its currency
+            from the fund behind the patient's scheme. A scheme settling in a
+            currency with no rate on record is billed in the base currency
+            instead, and its claims are then refused for a currency mismatch
+            for ever - 275 insured patients at CareXpress, until the ZiG rate
+            went on. Nobody reading the old sentence would have guessed that,
+            and this is the screen they are already standing on. */}
         <p className="muted" style={{ marginTop: 0 }}>
           Prices are held in <Figure ready={!!state} w="4ch">{base?.code}</Figure>.
           Everything else is converted for display
-          and at the till, at the rate in force when the sale is settled.
+          and at the till, at the rate in force when the sale is settled. A
+          scheme that settles in another currency needs that currency's rate
+          here too, or its dispensings are billed in{" "}
+          <Figure ready={!!state} w="4ch">{base?.code}</Figure> and their
+          claims cannot be sent.
         </p>
         <div className="rate-grid">
           {!state && [0, 1].map((i) => (
@@ -110,8 +123,12 @@ export default function CurrencyRates() {
                 {c.is_base ? "base" : c.rate ? c.rate.toFixed(4) : "No rate set"}
               </div>
               {!c.is_base && (
+                // The card already said "No rate set". What it did not say is
+                // that a scheme settling in this currency cannot claim until
+                // one is, which is the only reason the line matters.
                 <div className="muted" style={{ fontSize: ".78rem" }}>
-                  per 1 {state?.base}
+                  {c.rate ? `per 1 ${state?.base}`
+                          : "schemes in this currency cannot claim"}
                 </div>
               )}
             </div>
