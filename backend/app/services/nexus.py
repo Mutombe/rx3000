@@ -873,9 +873,26 @@ MESSAGES = {
     # and lets the claim through. An authorisation number on the claim does NOT
     # satisfy it, though their own wording says it should - asked with
     # authorisationNumber set and nothing else, this code came back unchanged.
-    "NX1233": ("R", "The patient's fingerprint was not taken and no reason was "
-                    "recorded for going without one. Their funder requires one "
-                    "or the other on every claim."),
+    #
+    # AND AT SOME FUNDERS THE TWO MESSAGES POINT AT EACH OTHER.
+    #
+    # This read "no reason was recorded for going without one", which tells the
+    # counter to record a reason. At First Mutual that produces code 143,
+    # "Biometric overrides not allowed, please resubmit without selecting an
+    # override" - and sending it again without one produces this code. Clarah
+    # Muzvidziwa's claim CLM261000047 went round that loop twice on 25 October
+    # 2026, and the sentence was what sent it round.
+    #
+    # So it names what actually satisfies them and instructs nothing that
+    # cannot work. The third is a business arrangement rather than something
+    # at the counter: their own 6.3 says the bypass "must not be allowed by
+    # default and should only be enabled for specific providers", so where a
+    # dispensary has no reader that is the conversation to have with them.
+    "NX1233": ("R", "The claim carried no fingerprint and nothing their funder "
+                    "takes in place of one. What they take: a print at the "
+                    "counter, a verification for this member inside their "
+                    "linking window, or the bypass enabled for this pharmacy "
+                    "by their funder."),
     # Observed 18 October 2026, with the biometric rule satisfied: the last
     # thing between this software and a claim their switch adjudicates. Their
     # field 4 had been carrying the fund code, which is what their own pharmacy
