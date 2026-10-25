@@ -9,7 +9,7 @@ from datetime import datetime
 from sqlalchemy.orm import Session
 
 from ..models import Claim, Patient, Sale
-from . import claim_trail
+from . import claim_trail, currency
 
 
 def _next_claim_number(db: Session) -> str:
@@ -67,19 +67,27 @@ def defer_claim(db: Session, sale: Sale, patient: Patient, reason: str) -> Claim
     patient is liable for the whole amount until it is, because promising them
     otherwise commits money the funder has not agreed to.
     """
+    # Resolved once rather than per field: it reads the funder row and the
+    # rate, and three fields below want the same answer.
+    code, rate = currency.for_a_claim(db, patient)
     claim = Claim(
         claim_number=_next_claim_number(db),
         sale_id=sale.id,
         patient_id=patient.id,
         medical_aid_id=patient.medical_aid_id,
-        amount_claimed=sale.total,
+        amount_claimed=currency.from_base(sale.total, code, rate),
         amount_approved=0.0,
-        patient_liable=sale.total,
-        # THE CURRENCY TRAVELS WITH THE AMOUNT. Taken from the sale here, at
-        # the one moment it is certainly known, so no screen that adds claims
-        # up has to remember the join — and the short-payments screen did
-        # forget, reporting USD 15 and ZWG 2,000 as 2,015.
-        currency_code=(sale.currency_code or "").upper(),
+        patient_liable=currency.from_base(sale.total, code, rate),
+        # THE CURRENCY TRAVELS WITH THE AMOUNT. Carried on the claim so that
+        # no screen which adds claims up has to remember the join — and the
+        # short-payments screen did forget, reporting USD 15 and ZWG 2,000 as
+        # 2,015.
+        #
+        # It is the FUND's currency and the amounts beside it have been
+        # converted into it. Reading it off the sale instead put a dollar
+        # figure under a ZiG code, which is the same mistake in the other
+        # direction and a worse one: a claim is what the funder pays against.
+        currency_code=code,
         status="deferred",
         deferred_reason=reason[:200],
         deferred_at=datetime.utcnow(),
@@ -127,7 +135,8 @@ def submit_deferred(db: Session, claim: Claim) -> Claim:
     # alone: a date in that column with no funder behind it is what made a
     # claim read as sent on a screen that was built to list the unsent.
     stayed = claim_switch.route(db, patient, sale)
-    _not_sent(claim, sale, patient)
+    held_in, held_at = currency.as_claimed(db, claim)
+    _not_sent(claim, sale, patient, code=held_in, rate=held_at)
     claim.status = "deferred"
     claim.deferred_reason = stayed.said[:200]
     claim.deferred_at = datetime.utcnow()
@@ -358,7 +367,8 @@ def estimate(db, patient, lines: list[tuple]) -> dict:
     }
 
 
-def _not_sent(claim: Claim, sale: Sale, patient: Patient) -> None:
+def _not_sent(claim: Claim, sale: Sale, patient: Patient, *,
+              code: str = "", rate: float = 1.0) -> None:
     """The figures on a claim nobody has answered, which settle nothing.
 
     THIS FUNCTION USED TO ADJUDICATE, AND IT HAD NO BUSINESS DOING SO.
@@ -390,10 +400,24 @@ def _not_sent(claim: Claim, sale: Sale, patient: Patient) -> None:
     so naming a scheme as having approved something is a statement about a
     third party that the third party never made.
     """
+    # EVERY FIGURE BELOW IS WORKED OUT FROM THE SALE AND WRITTEN ONTO A CLAIM.
+    #
+    # The sale is held in the base currency and the claim is addressed to a
+    # fund that may settle in another, so this is the one step between them.
+    # At a rate of 1.0 it is the identity, which is the ordinary case and all
+    # of them before 25 October 2026; the caller passes the fund's code and
+    # rate where there is a conversion to do.
+    def _billed(amount: float) -> float:
+        if rate == 1.0 or not code:
+            return round(amount, 2)
+        return currency.from_base(amount, code, rate)
+
+    money = f"{code} " if code and rate != 1.0 else ""
+
     if not patient.medical_aid_id or not patient.medical_aid_number:
         claim.status = "rejected"
         claim.amount_approved = 0.0
-        claim.patient_liable = sale.total
+        claim.patient_liable = _billed(sale.total)
         claim.response_message = (
             "No claim was raised: there is no medical aid membership on file "
             "for this patient, so there is nobody to claim from.")
@@ -411,7 +435,7 @@ def _not_sent(claim: Claim, sale: Sale, patient: Patient) -> None:
         # ASKED for, which is known whoever they are and is what a batch or a
         # later submission goes out with.
         claim.amount_approved = 0.0
-        claim.patient_liable = sale.total
+        claim.patient_liable = _billed(sale.total)
         claim.response_message = (
             f"Not sent, and not settled. No terms are recorded for "
             f"{patient.medical_aid.name} and no funder has answered, so "
@@ -421,17 +445,21 @@ def _not_sent(claim: Claim, sale: Sale, patient: Patient) -> None:
 
     # Never more than the scheme was asked for: lines flagged cash or not
     # dispensed are the patient's, not the funder's.
-    claim.amount_approved = min(round(claimable_total - share, 2),
-                                claimable_total, sale.total)
-    claim.patient_liable = round(sale.total - claim.amount_approved, 2)
-    if claim.patient_liable < 0:
-        claim.patient_liable = 0.0
+    # Worked out in the sale's own money and converted once at the end, so the
+    # subtraction never has two currencies in it.
+    approved = min(round(claimable_total - share, 2),
+                   claimable_total, sale.total)
+    liable = round(sale.total - approved, 2)
+    if liable < 0:
+        liable = 0.0
+    claim.amount_approved = _billed(approved)
+    claim.patient_liable = _billed(liable)
     claim.response_message = (
         f"Not sent, and not settled. Split on "
         f"{patient.medical_aid.name}'s recorded terms, which is what this "
         f"pharmacy has written down for them and not their answer: "
-        f"{claim.amount_approved:.2f} to claim and "
-        f"{claim.patient_liable:.2f} to the patient.")
+        f"{money}{claim.amount_approved:.2f} to claim and "
+        f"{money}{claim.patient_liable:.2f} to the patient.")
 
 
 def submit_claim(db: Session, sale: Sale, patient: Patient, *, user=None,
@@ -449,13 +477,22 @@ def submit_claim(db: Session, sale: Sale, patient: Patient, *, user=None,
     """
     from . import claim_switch
 
+    # THE FUND'S CURRENCY, AND CONVERTED INTO IT, BEFORE ANYTHING IS SENT.
+    #
+    # It has to be settled here rather than after the send, because
+    # `claim_switch` works out what the patient owes by subtracting the
+    # funder's approved amount - which arrives in the fund's currency - from
+    # `amount_claimed`. A base-currency figure on that line of arithmetic
+    # subtracts ZiG from dollars and the difference is handed to a patient.
+    code, rate = currency.for_a_claim(db, patient)
+
     claim = Claim(
         claim_number=_next_claim_number(db),
         sale_id=sale.id,
         patient_id=patient.id,
         medical_aid_id=patient.medical_aid_id,
-        amount_claimed=sale.total,
-        currency_code=(sale.currency_code or "").upper(),
+        amount_claimed=currency.from_base(sale.total, code, rate),
+        currency_code=code,
     )
     # ADDED BEFORE THE SWITCH IS ASKED, because the claim has to exist for its
     # own trail and for the supporting document queued against it to point at
@@ -473,7 +510,7 @@ def submit_claim(db: Session, sale: Sale, patient: Patient, *, user=None,
         # `claim_switch` has recorded which on the claim and in its trail.
         return claim
 
-    _not_sent(claim, sale, patient)
+    _not_sent(claim, sale, patient, code=code, rate=rate)
     # WHY NOBODY WAS ASKED. `route` works this out before it declines to send
     # and writes it as a sentence naming the one field that would change it -
     # which scheme has no fund code, which currency the fund is not held in,

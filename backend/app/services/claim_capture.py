@@ -109,6 +109,22 @@ def result(db: Session, claim: Claim) -> dict:
             "discount": round(float(claim.discount or 0.0), 2),
         }
 
+    # AND WHOSE MONEY IT IS, WHERE THEY ANSWERED WITHOUT SAYING.
+    #
+    # A funder who refuses a claim often returns the totals block with the
+    # currency empty - there was no adjudication, so there is nothing to put a
+    # currency on. The screen then had a figure and no code, and `money()`
+    # falls back to the base symbol: Generation Health's refusal of Emmah
+    # Muzvidziwa's ZiG claim read "$0.00" on 25 October 2026, in a shop where
+    # a dollar is twenty-six ZiG.
+    #
+    # The claim's own code is the right answer and not a guess: a claim is
+    # raised in the currency of the fund it is addressed to, so a figure that
+    # came back from that fund is in that currency whether they restated it or
+    # not.
+    if not (totals.get("currency") or "").strip():
+        totals["currency"] = claim.currency_code or ""
+
     lines = kept.get("lines") or _lines_from_sale(db, sale)
 
     return {

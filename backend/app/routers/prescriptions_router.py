@@ -323,9 +323,15 @@ def claim_estimate(patient_id: int | None = Body(default=None),
     if patient is not None and getattr(patient, "medical_aid_id", None):
         from ..services import claim_switch
 
-        scheme_now = getattr(patient, "medical_aid", None)
+        # THE SAME SOURCE AS THE CLAIM ITSELF, which is the whole point of the
+        # paragraph above. This read the scheme row's own `currency_code`,
+        # which is a label on the pharmacy's record of the scheme; `route`
+        # matches against the FUNDER's currency, which is NH263's. The two
+        # disagree wherever a scheme was entered by hand - and when they do,
+        # this note tells a dispenser the claim will not reach a funder while
+        # the claim quietly goes, or the reverse.
         going = claim_switch.route_in(
-            db, patient, (getattr(scheme_now, "currency_code", "") or ""))
+            db, patient, currency.for_a_patient(db, patient))
 
     return out | {
         "will_reach_funder": bool(going.usable) if going is not None else None,
@@ -914,26 +920,30 @@ def _dispense(
         # switch holds only in ZWG went to that ZWG fund from a dollar shop
         # without a word.
         #
-        # AND IT IS THE PATIENT'S OWN SCHEME'S CURRENCY, NOT ALWAYS THE BASE.
+        # AND IT IS THE BASE CURRENCY, BECAUSE THAT IS WHAT THESE FIGURES ARE.
         #
-        # Writing the base currency here was right about the moment and wrong
-        # about the value. It made the guard fire, and then it fired on 275
-        # insured patients at CareXpress whose administrator settles in ZiG -
-        # Flimas, Maisha, Cellmed ZWL, Cimas ZWL, First Mutual and three more
-        # - because a dollar sale can never claim from a ZiG fund. They were
-        # being correctly refused for ever instead of incorrectly paid, which
-        # is better and is still nobody being paid.
+        # This line briefly read `currency.for_a_patient(db, rx.patient)`, so
+        # that a patient whose scheme settles in ZiG got a sale marked ZWG and
+        # the guard above would route their claim to the ZiG fund. It did
+        # route it - and it marked a document whose every figure is a base
+        # currency figure as being in another currency.
         #
-        # NH263's specification settles the question: their claim request has
-        # no currency field at all. Section 2.6 carries one, on the member
-        # lookup's benefit object, which is the funder telling us the currency
-        # of the member's balance - so the fund code alone decides what a
-        # claim settles in, and the sale has to be raised in that currency or
-        # the claim cannot go. `currency.for_a_patient` reads it off the
-        # funder and falls back to the base currency whenever the shop could
-        # not price the sale, because an unpriceable sale is worse than a
-        # held claim.
-        currency_code=currency.for_a_patient(db, rx.patient),
+        # The price list is held in the base currency, the lines below are
+        # totalled from it, and the till settles the result against tenders
+        # that each carry their own currency and their own rate. So the code
+        # on the sale is read by everything that reports the sale's own money:
+        # `till_report` opens a book per sale currency and files the takings
+        # under it, and the fiscal receipt publishes the code beside the
+        # total. A ZiG label on a dollar sale puts dollar takings in a ZiG
+        # column and declares a ZiG total to the revenue authority that the
+        # shop never took - on all 275 of those patients, not just the ones
+        # who claim.
+        #
+        # The claim is the document that has to speak the fund's currency, and
+        # it is the claim that converts: `currency.for_a_claim` is read where
+        # the claim is built, which is also the only place that can record
+        # what the conversion was. See `claims_engine.submit_claim`.
+        currency_code=currency.base_code(),
         # Carried on the sale, not on the moment: the billing often goes to the
         # till and is printed by somebody who never met the patient.
         receipt_private=bool(getattr(body, "receipt_private", False)),

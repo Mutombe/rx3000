@@ -42,8 +42,8 @@ from app.database import Base, engine, job_session                   # noqa: E40
 # claim trail and the document queue are written belonging to nobody and are
 # invisible to the shop they are about - which is the fault the stock sweep
 # shipped with, and the reason job_session exists.
-from app.models import (Branch, Claim, ClaimEvent, Doctor, Funder,   # noqa: E402
-                        GatewayTransaction, MedicalAid, Patient,
+from app.models import (Branch, Claim, ClaimEvent, Doctor, ExchangeRate,  # noqa: E402
+                        Funder, GatewayTransaction, MedicalAid, Patient,
                         Pharmacy, Prescription, PrescriptionItem,
                         Product, Sale, SaleItem, Setting, SwitchDocument)
 from app import tenancy                                              # noqa: E402
@@ -625,34 +625,90 @@ def test_the_reason_a_claim_stayed_here_is_said_in_words():
 
 # --- the currency trap ----------------------------------------------------
 
-def test_a_claim_is_never_sent_to_a_fund_in_the_wrong_currency():
-    """Their own arrangement: Cimas USD and Cimas ZWG are two funds."""
+def test_a_claim_to_a_fund_in_another_currency_is_converted_into_it():
+    """Their own arrangement: Cimas USD and Cimas ZWG are two funds.
+
+    AND THE MONEY HAS TO CROSS BETWEEN THEM, which is what this product got
+    wrong on the first claim it ever landed.
+
+    This test used to assert the opposite: that a sale marked ZWG was refused
+    a USD fund, with the currency read off the sale. The premise was false in
+    two ways. A sale here is a base-currency document - the price list is in
+    base, the lines are totalled from it, and the till settles it against
+    tenders that each carry their own rate - so `sale.currency_code` is
+    structurally always the base code, and in 45,777 real sales at CareXpress
+    it had never once been anything else. Steering on it meant a ZiG-only
+    scheme could never be claimed from at all: 275 insured patients, refused
+    for ever.
+
+    Marking their sales ZiG instead made the routing work by making the sale
+    lie about its own figures, and on 25 October 2026 claim CLM261000032 went
+    to Generation Health asking for 2.00 against 2.00 USD of amoxycillin. At
+    the rate on record that is eight US cents, and the only reason it cost
+    this pharmacy nothing is that their service was down and refused it.
+
+    So the fund decides the currency and the claim converts into it. That is
+    the invariant worth holding, because it is the one that protects the
+    money, and it is stronger than the old one: a claim cannot be in the
+    wrong currency now, since its currency is taken from the fund it is
+    addressed to.
+    """
     db = job_session()
     try:
-        sale, patient = _dispensing(db, currency="ZWG", funder_currency="USD")
+        # A dollar shop, 69.00 on the sale, and a scheme NH263 hold in ZiG.
+        sale, patient = _dispensing(db)
+        funder = db.query(Funder).filter(Funder.medical_aid_id ==
+                                         patient.medical_aid_id).one()
+        funder.currency_code = "ZWG"
+        db.add(ExchangeRate(currency_code="ZWG", units_per_base=26.5775,
+                            effective_from=datetime(2026, 10, 1),
+                            source="test", pharmacy_id=sale.pharmacy_id))
+        db.commit()
+
         stub = _switch([THEIR_ANSWER])
         claim = claims_engine.submit_claim(db, sale, patient)
         db.commit()
 
-        assert stub.calls == [], "a ZWG sale was claimed from a USD fund"
-        chosen = claim_switch.route(db, patient, sale)
-        assert not chosen.usable
-        assert "wrong currency" in chosen.said, chosen.said
-        assert chosen.meant_to_go, "a linked scheme read as one never set up"
-        # Held for a person, not filed as approved: see the simulator case.
-        assert claim.status == "deferred", claim.status
-        assert "currency" in claim.deferred_reason.lower(), claim.deferred_reason
+        assert stub.calls, "a scheme held only in ZiG was not claimed from"
+        assert claim.currency_code == "ZWG", claim.currency_code
+
+        # 69.00 at 26.5775 is 1,833.85 - and the claim says so, rather than
+        # putting 69 under a ZiG heading.
+        assert claim.amount_claimed == 1833.85, claim.amount_claimed
+
+        # And so does the wire, in cents, line by line: 24.00 and 45.00 of
+        # medicine become 637.86 and 1,195.99.
+        sent = stub.calls[-1]["body"]["request"]
+        service = sent["service"][0]
+        assert [c["totalValues"]["grossAmount"] for c in service["consumable"]] \
+            == [63786, 119599], service["consumable"]
+        assert sent["claimHeader"]["totalValues"]["grossAmount"] == 183385, \
+            sent["claimHeader"]["totalValues"]
     finally:
+        # The rate points at the pharmacy, and the suite's teardown empties
+        # that table; left behind, it holds the row down and every later test
+        # fails on a foreign key rather than on anything it was testing.
+        db.query(ExchangeRate).delete()
+        db.commit()
         db.close()
 
 
-def test_the_right_fund_is_chosen_where_the_scheme_has_two():
+def test_a_scheme_held_in_two_currencies_claims_in_the_shops_own():
+    """Where the register has both funds, neither currency is implied.
+
+    `currency.for_a_patient` collapses an ambiguous scheme to the base code
+    deliberately: with a USD fund and a ZiG fund both active under one
+    scheme, nothing on the patient's record says which vault their card
+    belongs to, and guessing picks a funder who will not recognise them. The
+    shop's own currency needs no conversion and is the answer a pharmacist
+    would expect, so that is what is claimed.
+    """
     db = job_session()
     try:
-        sale, patient = _dispensing(db, currency="ZWG", funds=2)
+        sale, patient = _dispensing(db, funds=2)
         chosen = claim_switch.route(db, patient, sale)
         assert chosen.usable, chosen.said
-        assert chosen.funder.currency_code == "ZWG", chosen.funder.currency_code
+        assert chosen.funder.currency_code == "USD", chosen.funder.currency_code
     finally:
         db.close()
 

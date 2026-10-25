@@ -23,6 +23,7 @@ This one goes through the endpoint.
     python tests/test_a_dispensing_sale_says_which_currency_it_is_in.py
 """
 import sys
+from pathlib import Path
 
 from snapshot_app import client, execute, sql
 
@@ -94,18 +95,25 @@ def run():
         "a blank currency used to take the only fund whatever it was held in; "
         "if that has changed, this test's reason for existing has too")
 
-    # 4. AND THE CURRENCY IS THE PATIENT'S SCHEME'S, NOT ALWAYS THE BASE.
+    # 4. AND THE SALE IS IN THE BASE CURRENCY, WHATEVER THE PATIENT'S SCHEME
+    #    SETTLES IN, BECAUSE THAT IS WHAT ITS FIGURES ARE.
     #
-    #    Writing the base currency here was right about the moment and wrong
-    #    about the value: it made the guard fire, and then the guard refused
-    #    275 insured patients at CareXpress whose administrator settles in
-    #    ZiG, because a dollar sale can never claim from a ZiG fund. NH263's
-    #    own claim request carries no currency field, so the fund code alone
-    #    decides what a claim settles in and the sale has to agree with it.
+    #    This briefly wrote `currency.for_a_patient` onto the sale, so that a
+    #    patient on a ZiG scheme got a sale marked ZWG and their claim could
+    #    be routed to the ZiG fund. It routed - and it marked a document whose
+    #    every figure comes off a base-currency price list as being in another
+    #    currency. `till_report` opens a book per sale currency and files the
+    #    takings under it; the fiscal receipt publishes the code beside the
+    #    total. So the label put dollar takings in a ZiG column and declared a
+    #    ZiG total nobody took, for all 275 of those patients.
     #
-    #    `for_a_patient` is exercised directly rather than through another
-    #    dispensing, because the rule has four outcomes and only one of them
-    #    is reachable from this shop's own data.
+    #    The claim is the document that must speak the fund's currency, and it
+    #    converts rather than relabels: see `currency.for_a_claim` and
+    #    `test_a_claim_to_a_fund_in_another_currency_is_converted_into_it`.
+    #
+    #    `for_a_patient` is still what names the fund's currency, and is
+    #    exercised directly rather than through another dispensing, because
+    #    the rule has four outcomes and only one is reachable from this shop.
     from app.services import currency as cur
     from app.database import SessionLocal
 
@@ -120,7 +128,7 @@ def run():
             "no patient at all is billed in the base currency"
 
         # A scheme whose fund is held in a currency with no rate on record
-        # falls back to the base currency: an unpriceable sale is worse than
+        # falls back to the base currency: an unpriceable claim is worse than
         # a held claim, and the held claim says what to do about itself.
         try:
             cur.current_rate(db, other)
@@ -129,15 +137,47 @@ def run():
             # so any patient at all must still come back as the base.
             assert cur.for_a_patient(db, _Patient()) == base, \
                 "a missing rate must fall back, never raise"
+
+        # AND THE CLAIM'S OWN PAIR: the currency it settles in and the rate it
+        # converts at. Nothing to convert here, so the rate is exactly 1.0 -
+        # which is what makes every single-currency pharmacy in the product
+        # take the identity path and keep its figures untouched.
+        code, rate = cur.for_a_claim(db, _Patient())
+        assert code == base, code
+        assert rate == 1.0, rate
+        assert cur.from_base(69.00, base, rate) == 69.00, \
+            "a claim in the base currency had its figures moved"
     finally:
         db.close()
+
+    # 5. AND THE LINE ITSELF, BECAUSE THIS ONE SHIPPED WRONG.
+    #
+    #    1.7.52 wrote the patient's scheme currency onto the sale and reached
+    #    a funder with it. No behavioural test can catch that line coming
+    #    back: on a database with no second currency on record - which is
+    #    every test database here - `for_a_patient` falls back to the base
+    #    code and the two versions are indistinguishable. The shop where it
+    #    matters is the one with a rate on file, and by then it is a claim.
+    #
+    #    So the line is read rather than exercised. "THE CODE, NOT THE PROSE"
+    #    is the same reason the claim guards read source in places.
+    source = (Path(__file__).resolve().parents[1]
+              / "app" / "routers" / "prescriptions_router.py"
+              ).read_text(encoding="utf-8")
+    assert "currency_code=currency.base_code()," in source, \
+        "a dispensing no longer writes its sale in the base currency"
+    assert "currency_code=currency.for_a_patient(" not in source, \
+        ("a dispensing is marking the sale with the patient's scheme currency "
+         "again, which labels base-currency figures as somebody else's money: "
+         "the till book files them under it and the fiscal receipt declares it")
 
     # Leave the shelf as it was found.
     execute("DELETE FROM sale_items WHERE sale_id = ?", (sale["id"],))
     execute("DELETE FROM sales WHERE id = ?", (sale["id"],))
 
     print(f"ok - a dispensing names its currency ({base}), the guard fires, "
-          f"and the currency comes from the patient's own scheme")
+          f"and a claim converts into its fund's currency rather than "
+          f"relabelling the sale")
     return True
 
 

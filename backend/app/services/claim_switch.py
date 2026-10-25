@@ -43,7 +43,7 @@ from sqlalchemy.orm import Session
 
 from .. import nexus_funders
 from ..models import Branch, Funder, Patient, Pharmacy, Sale
-from . import claim_documents, claim_trail, gateway, scheme_codes
+from . import claim_documents, claim_trail, currency, gateway, scheme_codes
 
 log = logging.getLogger("rx5000.claims")
 
@@ -97,7 +97,7 @@ class Route:
 
 
 def route(db: Session, patient: Patient, sale: Sale) -> Route:
-    """The funder behind this patient's scheme, in the currency of this sale.
+    """The funder behind this patient's scheme, in the currency it settles in.
 
     THE SAME SCHEME IN TWO CURRENCIES IS TWO FUNDS, which is NH263's own
     arrangement and not a modelling choice: Cimas USD and Cimas ZWG carry
@@ -105,8 +105,20 @@ def route(db: Session, patient: Patient, sale: Sale) -> Route:
     dollars must go to the US dollar fund, and where only the other one is
     registered the claim does not go at all - billing a ZWG fund in dollars is
     worse than not billing it.
+
+    THE CURRENCY IS THE FUND'S, NOT THE SALE'S. This read `sale.currency_code`
+    and so asked the question in whatever the shop priced in, which for a
+    dollar shop meant a ZiG scheme could never be claimed from: 275 insured
+    patients at CareXpress, correctly refused for ever. Marking their sales
+    ZiG instead made the routing work by making the sale lie about its own
+    figures, which is how a claim went out asking a ZiG fund for 2.00 against
+    medicine priced at 2.00 USD.
+
+    So the fund decides, the sale keeps its own money, and the claim converts
+    between them. `sale` is still taken because every caller has one and a
+    later rule may need it, but the currency no longer comes off it.
     """
-    return route_in(db, patient, (sale.currency_code or ""))
+    return route_in(db, patient, currency.for_a_patient(db, patient))
 
 
 def route_in(db: Session, patient: Patient, currency: str) -> Route:
@@ -699,6 +711,26 @@ def payload(db: Session, sale: Sale, patient: Patient, claim, funder: Funder,
     from . import claims_engine
 
     rows = lines(db, sale, patient, claimable)
+
+    # INTO THE FUND'S MONEY, BECAUSE THAT IS WHAT THEY WILL READ IT AS.
+    #
+    # `lines` prices from the sale, and the sale is held in the base currency.
+    # NH263's claim request carries no currency field, so a fund registered in
+    # ZiG reads every figure on the claim as ZiG - there is no way to send a
+    # dollar amount to it and no way to say that is what you meant. The
+    # funder's own currency therefore converts the whole claim or none of it.
+    #
+    # Measured on the first claim this product ever landed: CLM261000032 asked
+    # Generation Health for 2.00 against 2.00 USD of amoxycillin, which at
+    # 26.5775 is eight US cents, and the only reason it cost nothing is that
+    # their service was down and refused it.
+    code, rate = currency.for_a_claim(db, patient)
+    if rate != 1.0:
+        for row in rows:
+            row["unit_price"] = round(row["unit_price"] * rate, 4)
+            row["total_price"] = currency.from_base(row["total_price"],
+                                                    code, rate)
+
     primary = next((row["icd10_code"] for row in rows if row["icd10_code"]), "")
     provider_details = provider(db, sale)
     # The funder's own record of its member, for the fields this pharmacy's
@@ -756,8 +788,10 @@ def payload(db: Session, sale: Sale, patient: Patient, claim, funder: Funder,
         },
         "claim_lines": rows,
         "totals": {
-            "currency": (sale.currency_code or funder.currency_code
-                         or "USD").upper(),
+            # The currency the lines above were just converted into, which is
+            # the fund's. Reading it off the sale was how a base-currency
+            # figure came to be labelled as somebody else's money.
+            "currency": code,
             "gross_amount": round(sum(row["total_price"] for row in rows), 2),
         },
         # Our own number for it, which is what a reversal names and what their

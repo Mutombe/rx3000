@@ -124,6 +124,73 @@ def for_a_patient(db: Session, patient) -> str:
     return code
 
 
+def for_a_claim(db: Session, patient) -> tuple[str, float]:
+    """The currency a claim for this patient settles in, and the rate to it.
+
+    A SALE AND A CLAIM ARE DOCUMENTS IN DIFFERENT CURRENCIES, and conflating
+    them cost real money on 25 October 2026.
+
+    The price list here is held in the base currency - a tin of amoxycillin is
+    48.00 USD on the shelf - and a sale is totalled from it, settled against
+    tenders that each carry their own currency and rate, and filed in the till
+    book under the sale's own code. So a sale's figures are base-currency
+    figures, and writing another code on the sale says those figures are
+    something they are not: the till book files USD takings in a ZiG column
+    and the fiscal receipt declares a ZiG total it never took.
+
+    A claim is the other way round. NH263 register the same scheme twice, once
+    per currency, and their claim request carries no currency field at all -
+    the fund code alone decides what the claim settles in. So the figures sent
+    to a ZiG fund are read as ZiG whatever we meant by them. Emmah
+    Muzvidziwa's claim CLM261000032 went out asking Generation Health for 2.00
+    against medicine priced at 2.00 USD, which at the rate on record is eight
+    US cents: had their service been up and allowed it, this pharmacy would
+    have been paid a twenty-sixth of the bill.
+
+    So the conversion happens here, once, at the boundary where the claim is
+    built. The rate is not stored alongside it because it does not need to be:
+    rates are append-only and never edited, so `current_rate(db, code, at=...)`
+    at the claim's own timestamp returns the same number for ever.
+
+    Returns the base currency and a rate of 1.0 whenever there is nothing to
+    convert - no scheme, one unsupported currency, several currencies among
+    the active funds, or no rate on record - because `for_a_patient` already
+    collapses all four of those to the base code.
+    """
+    base = base_code()
+    code = for_a_patient(db, patient)
+    if code == base:
+        return base, 1.0
+    return code, current_rate(db, code)
+
+
+def as_claimed(db: Session, claim) -> tuple[str, float]:
+    """The currency a claim already carries, and the rate it was valued at.
+
+    FOR A CLAIM THAT ALREADY EXISTS, which is not the same question as
+    `for_a_claim`. A held claim's `amount_claimed` was converted when the
+    claim was raised, and the deferred screen may send it a week later. Using
+    today's rate on the patient's half of the same claim would split one
+    document across two rates, so the rate is read at the claim's own
+    timestamp.
+
+    That lookup is exact rather than approximate because rates are
+    append-only: a correction is a new entry and the past is never rewritten,
+    so the rate in force at a given instant is the same answer for ever.
+    """
+    base = base_code()
+    code = (getattr(claim, "currency_code", "") or "").upper()
+    if not code or code == base:
+        return base, 1.0
+    try:
+        return code, current_rate(db, code, at=getattr(claim, "created_at", None))
+    except CurrencyError:
+        # The rate has gone from under a claim that was raised with one. The
+        # figures on the claim stay as they were - they are what was asked
+        # for - and nothing further is converted.
+        return code, 1.0
+
+
 def to_base(amount: float, code: str, rate: float) -> float:
     """Convert an amount in `code` into the base currency at `rate`."""
     if rate <= 0:
