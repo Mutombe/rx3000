@@ -210,8 +210,29 @@ def test_the_upload_carries_the_token_and_not_a_json_content_type():
 
 def test_the_claim_number_is_in_the_address():
     stub, _ = _upload()
-    assert stub.calls[-1]["url"].endswith("/api/v1/claim/7696/documents"), \
+    assert stub.calls[-1]["url"].endswith("/api/claim/7696/documents"), \
         stub.calls[-1]["url"]
+
+
+def test_the_address_is_the_one_their_platform_answers_on():
+    """Their sections 7.1 and 8.1 give an address that does not exist.
+
+    `/api/v1/claim/{claimNumber}/documents` answers NX0002, "Resource not
+    found", and every supporting document this pharmacy attached stayed in the
+    queue because of it. Their platform takes the upload without the `v1` - the
+    shape every other call already has - and says so itself, refusing an empty
+    body there with "Supported types are: [multipart/form-data]".
+
+    So this guards the shape rather than the string: no `v1`, and the same
+    prefix as the claim it belongs to.
+    """
+    from app.services.gateway import Health263Switch
+
+    path = nexus_documents.DOCUMENT_PATH.format(claim="7696")
+    assert "/v1/" not in path, path
+    assert path.startswith("/api/claim/"), path
+    assert path.startswith(Health263Switch.CLAIM_PATH.rsplit("/", 1)[0]), (
+        path, Health263Switch.CLAIM_PATH)
 
 
 def test_a_filename_cannot_rewrite_the_envelope():
@@ -445,7 +466,7 @@ def test_the_window_is_the_hour_their_section_seven_gives():
 
 def test_a_refused_upload_comes_back_as_a_nexus_error():
     stub = _setup([urllib.error.HTTPError(
-        "https://nexus.peek.health263.co.zw/api/v1/claim/7696/documents", 400,
+        "https://nexus.peek.health263.co.zw/api/claim/7696/documents", 400,
         "no", {}, io.BytesIO(json.dumps(
             {"messages": [{"description": "CLAIM not found"}]}).encode()))])
     try:

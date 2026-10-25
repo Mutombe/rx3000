@@ -556,6 +556,11 @@ export default function ClaimCapture({ capture, onClear, dropped = [],
                   className={`${LINE_TONE[line.status] || ""}`
                     + `${dropped.includes(line.line_number) ? " is-dropped" : ""}`}>
                 <td>
+                  {/* THE CELL IS THE ANCHOR, NOT THE CONTAINER.
+                      The sentence a "Why" opens is laid over the table from
+                      here, so the row keeps its height whether it is open or
+                      shut. See `.cap-line-cell` in the stylesheet. */}
+                  <span className="cap-line-cell">
                   {/* The medicine's own raspberry. A line the funder could not
                       name is not a medicine name, so it stays in ink. */}
                   <b className={line.description ? "tone-medicine" : ""}>
@@ -603,12 +608,16 @@ export default function ClaimCapture({ capture, onClear, dropped = [],
                     </button>
                   )}
                   {line.said && why === line.line_number && (
-                    <span className="cap-line-said">
+                    <span className="cap-line-said" role="note">
                       {line.said_is_about_the_claim && (
                         <b>{capture.funder || "The funder"} said this about the
-                          whole claim rather than about this medicine. </b>
+                          whole claim, not about this medicine.</b>
                       )}
                       {line.said}
+                      <button type="button" className="cap-said-shut"
+                              onClick={() => setWhy(null)}>
+                        Close
+                      </button>
                     </span>
                   )}
                   {/* WHAT TOOK THE MONEY OFF THIS LINE. A levy, a discount,
@@ -626,6 +635,7 @@ export default function ClaimCapture({ capture, onClear, dropped = [],
                       ))}
                     </span>
                   )}
+                  </span>
                 </td>
                 <td className="num">{line.quantity ?? ""}</td>
                 <td className="num">

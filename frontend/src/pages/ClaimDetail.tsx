@@ -15,6 +15,7 @@ import { api, errorText, fmtDateTime, money } from "../api";
 import ClaimPaper, { PaperDocument, UPLOAD_WORDS }
   from "../components/ClaimPaper";
 import { EntityLink } from "../components/Filters";
+import { PaperFileRow } from "../components/PaperFile";
 import RecordPage, { Panel } from "../components/RecordPage";
 
 /** One thing that happened to a claim. */
@@ -343,8 +344,7 @@ export default function ClaimDetail() {
               {here.map((x) => (
                 <tr key={x.id}>
                   <td>
-                    <a href={`/api/claiming/documents/${x.id}/file`}
-                       target="_blank" rel="noreferrer">{x.file_name}</a>
+                    <PaperFileRow file={x} />
                     {x.note && <div className="muted small">{x.note}</div>}
                   </td>
                   <td>{x.kind_said || "What it is was not recorded"}</td>

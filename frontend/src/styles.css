@@ -11388,13 +11388,26 @@ table.dt.sub th { font-size: var(--t-xs); }
    known width. Every table in the product is `table-layout: fixed` and clips,
    so without this "Amoxicillin 500mg caps 500mg" became an ellipsis beside
    four columns of white space. */
-.cap-lines { width: 100%; table-layout: fixed; }
+/* THE MONEY COLUMNS ARE AS WIDE AS THE MONEY IN THEM.
+   This was `table-layout: fixed` with 16% a column, which is a guess about
+   how long a figure is: ZWG 10,008.02 fits and a six-figure one in a
+   currency code does not, so it was clipped to an ellipsis and the pharmacy
+   could not read its own claim. A share of the width cannot know what it will
+   be holding. So the figures size themselves, nothing wraps inside them, and
+   the medicine column absorbs whatever is left - which is the one column that
+   can wrap without hiding anything. */
+.cap-lines { width: 100%; table-layout: auto; }
 .cap-lines th:first-child, .cap-lines td:first-child {
-  width: 44%; white-space: normal;
+  width: 100%; min-width: 11rem; white-space: normal;
 }
-.cap-lines th:nth-child(2), .cap-lines td:nth-child(2) { width: 8%; }
-.cap-lines th:nth-child(n+3), .cap-lines td:nth-child(n+3) { width: 16%; }
-.cap-lines .num { text-align: right; font-variant-numeric: tabular-nums; }
+.cap-lines th:nth-child(n+2), .cap-lines td:nth-child(n+2) {
+  width: 1%; white-space: nowrap;
+}
+.cap-lines .num {
+  text-align: right; font-variant-numeric: tabular-nums;
+  /* A figure is never cut: the column grows instead. */
+  overflow: visible; text-overflow: clip;
+}
 .cap-lines tr.is-refused > td:first-child { box-shadow: inset 2px 0 0 var(--danger); }
 /* A LINE CUT, A LINE WITH THE FUNDER, AND A LINE THEY NEVER MENTIONED.
    The table had one mark for one outcome, so the other three looked settled.
@@ -11424,9 +11437,35 @@ table.dt.sub th { font-size: var(--t-xs); }
 /* The funder's word about one line, under the medicine it is about rather
    than three columns away in a table of its own, which is where their screen
    puts it. */
+/* IT FLOATS OVER THE TABLE RATHER THAN GROWING THE ROW.
+   Opened in the cell, the funder's sentence wrapped to four lines inside the
+   medicine column, took the row from one line to five, and pushed the figures
+   it is about halfway down the screen - reported as "why do you want to make
+   the UI look messy", with an arrow drawn at it. The marker is the control
+   and the sentence is what the marker produces, so it is laid over the table
+   and the row underneath never moves. */
+.cap-line-cell { position: relative; display: block; min-width: 0; }
 .cap-line-said {
-  display: flex; align-items: center; gap: 4px; margin-top: 2px;
-  font-size: var(--t-xs); color: var(--warn);
+  position: absolute; z-index: 40; top: 100%; left: 0; margin-top: 4px;
+  /* Wide enough for a funder's sentence, never wider than the panel. */
+  width: max-content; max-width: min(380px, 80vw);
+  padding: var(--s2) var(--s3);
+  background: var(--surface-float, var(--surface)); color: var(--ink);
+  border-radius: var(--r-md, var(--radius-sm)); box-shadow: var(--e3);
+  font-size: var(--t-sm); font-weight: 400; line-height: 1.45;
+  white-space: normal; text-align: left;
+}
+.cap-line-said b { display: block; margin-bottom: 3px; color: var(--ink-soft);
+  font-weight: 600; }
+.cap-line-said .cap-said-shut {
+  display: block; margin-top: 6px; border: 0; padding: 0; background: none;
+  color: var(--ink-soft); font: inherit; font-size: var(--t-xs);
+  cursor: pointer; text-decoration: underline;
+}
+/* The last rows have no table under them to float onto, so their sentence
+   opens upwards instead of off the bottom of the panel. */
+.cap-lines tr:nth-last-child(-n+2) .cap-line-said {
+  top: auto; bottom: 100%; margin: 0 0 4px;
 }
 /* Three columns rather than five, on a claim no funder answered: the two the
    funder would have filled are not drawn at all, so the medicine takes the
@@ -18042,12 +18081,30 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 .cp-have { color: var(--ok); display: inline-flex; align-items: center; gap: 4px; }
 
 .cp-modal { max-width: 1040px; width: calc(100vw - var(--s6)); }
+/* A HEADER THAT SAYS WHAT THE DIALOG IS BEFORE IT SAYS WHICH CLAIM.
+   It opened on a bare claim number in heading type with the patient under it
+   in grey and a close button floating level with the number. Nothing on it
+   named the dialog, so the first thing read was a reference code. An eyebrow
+   names it, the number is the title, and the facts sit on one quiet line
+   under both - with a rule under the lot, because a dialog this wide needs
+   its head separated from its body. */
 .cp-head {
   display: flex; align-items: flex-start; justify-content: space-between;
-  gap: var(--s3); margin-bottom: var(--s3);
+  gap: var(--s3); margin-bottom: var(--s4);
+  padding-bottom: var(--s3); border-bottom: 1px solid var(--line);
 }
-.cp-head h3 { margin: 0 0 2px; }
+.cp-head-what { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cp-eyebrow {
+  display: inline-flex; align-items: center; gap: 5px;
+  font: 600 var(--t-xs)/1.4 inherit; letter-spacing: .04em;
+  text-transform: uppercase; color: var(--ink-soft);
+}
+.cp-head h3 { margin: 0; }
 .cp-head p { margin: 0; }
+.cp-head-who {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px;
+  font-size: var(--t-sm); min-width: 0;
+}
 
 .cp-grid {
   display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
@@ -18074,11 +18131,16 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
    found in an argument, not to be read first. */
 .cp-gone > li { border-style: dashed; opacity: .85; }
 
+/* THE PAGE BESIDE WHAT IS SAID ABOUT IT. A filed prescription was a filename
+   and four grey lines; the question actually being asked about it - "is that
+   the right page" - needs the page. */
 .cp-doc {
-  display: flex; flex-direction: column; gap: 4px;
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s3);
+  align-items: start;
   padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius-sm);
   background: var(--surface-sunk);
 }
+.cp-doc-body { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .cp-doc-head {
   display: flex; align-items: center; justify-content: space-between;
   gap: var(--s2);
@@ -18087,6 +18149,37 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
   font-weight: 600; display: inline-flex; align-items: center; gap: 6px;
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+
+/* ---- a filed file: the page, its name, and the two things done to it ----
+ *
+ * Four screens drew `<a href="/api/claiming/documents/3/file">` and none of
+ * them could work: the address is relative to whatever serves the page, and
+ * an anchor carries no bearer token. `components/PaperFile.tsx` fetches the
+ * bytes with the session attached; these are its clothes.
+ */
+.pf-thumb {
+  width: 92px; height: 92px; flex: 0 0 auto; padding: 0;
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--surface); cursor: pointer; overflow: hidden;
+  display: grid; place-items: center;
+}
+.pf-thumb:hover { border-color: var(--line-strong); }
+.pf-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pf-thumb-kind {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 4px; text-align: center;
+  font-size: var(--t-xs); color: var(--ink-soft); line-height: 1.3;
+}
+.pf-row {
+  display: inline-flex; align-items: center; gap: 2px; min-width: 0;
+}
+.pf-name {
+  border: 0; padding: 0; background: none; cursor: pointer; font: inherit;
+  font-weight: 600; color: var(--link, var(--ink)); text-align: left;
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.pf-name:hover { text-decoration: underline; }
+.pf-acts { display: inline-flex; align-items: center; gap: 0; flex: 0 0 auto; }
 .cp-doc-note { margin: 0; }
 .cp-doc p { margin: 0; }
 .cp-doc .ok, .cp-doc .warn {

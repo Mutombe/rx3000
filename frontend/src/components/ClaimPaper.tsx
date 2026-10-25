@@ -21,12 +21,13 @@
  *  header that says so rather than an empty line.
  */
 import { useCallback, useEffect, useState } from "react";
-import { ArrowSquareOut, Check, FileArrowUp, LinkSimple, Warning, X }
+import { Check, FileArrowUp, LinkSimple, Paperclip, Warning, X }
   from "@phosphor-icons/react";
 
 import { api, errorText, fmtDateTime } from "../api";
 import BusyButton from "./BusyButton";
 import FileDrop from "./FileDrop";
+import { PaperFileRow, PaperThumb, usePaperFile } from "./PaperFile";
 import Person from "./Person";
 import Select from "./Select";
 import { useToast } from "./Toast";
@@ -125,6 +126,7 @@ export default function ClaimPaper({ claim, onClose, onChanged }: {
   onChanged?: () => void;
 }) {
   const toast = useToast();
+  const { open: openFile } = usePaperFile();
   const [documents, setDocuments] = useState<PaperDocument[] | null>(null);
   const [onFile, setOnFile] = useState<PaperDocument[]>([]);
   const [failed, setFailed] = useState("");
@@ -222,13 +224,25 @@ export default function ClaimPaper({ claim, onClose, onChanged }: {
            role="dialog" aria-modal="true"
            aria-label={`Paper on claim ${claim.claimNumber || claim.claimId}`}
            onClick={(e) => e.stopPropagation()}>
+        {/* THE HEADER SAYS WHAT THIS DIALOG IS, AND THEN WHOSE CLAIM.
+            It opened on a bare claim number in heading type with the patient
+            under it in grey, which reads as a page that has lost its title:
+            nothing on it said "the paper behind a claim", the mark beside the
+            patient's name was the only colour, and the close button floated
+            level with the number rather than with the dialog. An eyebrow
+            naming the dialog, the number as the title, and the facts on one
+            quiet line under it - the same shape every other panel in this
+            product uses. */}
         <div className="cp-head">
-          <div>
+          <div className="cp-head-what">
+            <span className="cp-eyebrow">
+              <Paperclip size={13} weight="bold" /> The paper behind this claim
+            </span>
             <h3>{claim.claimNumber || `Claim ${claim.claimId}`}</h3>
-            <p className="muted small">
+            <p className="cp-head-who">
               <Person name={claim.patient || ""}
                       absent="No patient on the claim" />
-              {said && ` · ${said}`}
+              {said && <span className="muted"> · {said}</span>}
             </p>
           </div>
           <button className="icon-btn" onClick={onClose} aria-label="Close">
@@ -278,10 +292,7 @@ export default function ClaimPaper({ claim, onClose, onChanged }: {
                 <ul className="cp-list">
                   {spare.map((d) => (
                     <li key={d.id}>
-                      <a href={`/api/claiming/documents/${d.id}/file`}
-                         target="_blank" rel="noreferrer">
-                        {d.file_name} <ArrowSquareOut size={12} />
-                      </a>
+                      <PaperFileRow file={d} />
                       <div className="muted small">
                         {d.kind_said} · {fmtDateTime(d.at)}
                       </div>
@@ -310,44 +321,47 @@ export default function ClaimPaper({ claim, onClose, onChanged }: {
             )}
             {here.map((d) => (
               <article key={d.id} className="cp-doc">
-                <div className="cp-doc-head">
-                  <a href={`/api/claiming/documents/${d.id}/file`}
-                     target="_blank" rel="noreferrer" className="cp-doc-name">
-                    {d.file_name} <ArrowSquareOut size={12} />
-                  </a>
-                  <button className="btn small ghost"
-                          onClick={() => d.link && remove(d.link)}>
-                    Take it off
-                  </button>
-                </div>
-                <p className="muted small">
-                  {d.kind_said} · {sizeOf(d.bytes)} · {fmtDateTime(d.at)}
-                  {d.by ? ` · ${d.by}` : ""}
-                </p>
-                {d.note && <p className="cp-doc-note">{d.note}</p>}
-                {d.link?.upload_state === "uploaded" ? (
-                  <p className="ok small">
-                    <Check size={13} weight="bold" /> The funder has it
-                    {d.link.uploaded_at
-                      ? `, sent ${fmtDateTime(d.link.uploaded_at)}` : ""}
-                  </p>
-                ) : d.link?.upload_state ? (
-                  <p className="warn small">
-                    <Warning size={13} weight="bold" />{" "}
-                    {UPLOAD_WORDS[d.link.upload_state] || d.link.upload_state}
-                    {d.link.upload_said ? `: ${d.link.upload_said}` : ""}
-                  </p>
-                ) : (
+                {/* THE PAGE ITSELF, BESIDE WHAT IS SAID ABOUT IT. The question
+                    asked while a funder is on the telephone is "is that the
+                    right page", and a filename has never once answered it. */}
+                <PaperThumb file={d} onOpen={() => openFile(d)} />
+                <div className="cp-doc-body">
+                  <div className="cp-doc-head">
+                    <PaperFileRow file={d} />
+                    <button className="btn small ghost"
+                            onClick={() => d.link && remove(d.link)}>
+                      Take it off
+                    </button>
+                  </div>
                   <p className="muted small">
-                    Filed here. This claim was not sent to a switch that takes
-                    documents, so there was nowhere to upload it to.
+                    {d.kind_said} · {sizeOf(d.bytes)} · {fmtDateTime(d.at)}
+                    {d.by ? ` · ${d.by}` : ""}
                   </p>
-                )}
-                {d.cannot_send && (
-                  <p className="warn small">
-                    The switch would not take this file: {d.cannot_send}.
-                  </p>
-                )}
+                  {d.note && <p className="cp-doc-note">{d.note}</p>}
+                  {d.link?.upload_state === "uploaded" ? (
+                    <p className="ok small">
+                      <Check size={13} weight="bold" /> The funder has it
+                      {d.link.uploaded_at
+                        ? `, sent ${fmtDateTime(d.link.uploaded_at)}` : ""}
+                    </p>
+                  ) : d.link?.upload_state ? (
+                    <p className="warn small">
+                      <Warning size={13} weight="bold" />{" "}
+                      {UPLOAD_WORDS[d.link.upload_state] || d.link.upload_state}
+                      {d.link.upload_said ? `: ${d.link.upload_said}` : ""}
+                    </p>
+                  ) : (
+                    <p className="muted small">
+                      Filed here. This claim was not sent to a switch that
+                      takes documents, so there was nowhere to upload it to.
+                    </p>
+                  )}
+                  {d.cannot_send && (
+                    <p className="warn small">
+                      The switch would not take this file: {d.cannot_send}.
+                    </p>
+                  )}
+                </div>
               </article>
             ))}
 

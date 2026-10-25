@@ -56,8 +56,30 @@ from datetime import datetime, timedelta, timezone
 
 from . import nexus
 
-#: Their section 7.1 and 8.1.
-DOCUMENT_PATH = "/api/v1/claim/{claim}/documents"
+#: Where their platform actually takes a document.
+#:
+#: THEIR SECTION 7.1 AND 8.1 BOTH SAY `/api/v1/claim/{claimNumber}/documents`
+#: AND THAT ADDRESS DOES NOT EXIST. Posted to on 25 October 2026 it answers
+#: NX0002, "Resource not found", which reached a dispenser as "Nexus has no
+#: /api/v1/claim/CLM261000039/documents to call" under a prescription they had
+#: just scanned. No supporting document this pharmacy has ever attached has
+#: left the building.
+#:
+#: Their platform takes it WITHOUT the `v1`, which is the shape every other
+#: call already has - /api/claim/process, /api/member/lookup,
+#: /api/biometric/verify. Asked the same question with an empty body, the two
+#: answer differently and say so themselves:
+#:
+#:   /api/v1/claim/{c}/documents   404  NX0002  Resource not found.
+#:   /api/claim/{c}/documents      415  NX0001  Unsupported Media Type:
+#:                                              application/octet-stream.
+#:                                              Supported types are:
+#:                                              [multipart/form-data]
+#:
+#: The second is their endpoint naming the very content type this module
+#: sends. The document is right about their intent and wrong about their
+#: platform, so this follows the platform and records why.
+DOCUMENT_PATH = "/api/claim/{claim}/documents"
 
 #: Their section 7. One hour from the claim being submitted.
 WINDOW = timedelta(hours=1)

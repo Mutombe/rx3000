@@ -28,6 +28,7 @@ import ClaimPaper, { paperWords, PaperLink, UPLOAD_WORDS }
   from "../components/ClaimPaper";
 import { EntityLink } from "../components/Filters";
 import PageHead from "../components/PageHead";
+import { PaperFileRow } from "../components/PaperFile";
 import PageTabs, { usePageTabs } from "../components/PageTabs";
 import Person from "../components/Person";
 import Select from "../components/Select";
@@ -184,10 +185,11 @@ export default function ClaimPrescriptions() {
                         </div>
                       </td>
                       <td>
-                        <a href={`/api/claiming/documents/${l.document_id}/file`}
-                           target="_blank" rel="noreferrer">
-                          {l.file_name || `Document ${l.document_id}`}
-                        </a>
+                        <PaperFileRow file={{
+                          id: l.document_id,
+                          file_name: l.file_name
+                            || `Document ${l.document_id}`,
+                        }} />
                         <div className="muted small">
                           {l.kind_said || "What it is was not recorded"}
                         </div>

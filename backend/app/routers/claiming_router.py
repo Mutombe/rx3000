@@ -1833,6 +1833,18 @@ def document_file(document_id: int, download: int = 0,
 
     Inline by default: the whole point is to look at the doctor's writing, and
     a download that lands in a folder is a document nobody opens.
+
+    NOTHING REACHES HERE WITHOUT A TOKEN, WHICH IS WHY IT LOOKED BROKEN.
+
+    The router requires `get_current_user` for everything under it, and
+    `TenancyMiddleware` reads the pharmacy off that same bearer token. Four
+    screens linked here with a plain `<a href>`, which carries no Authorization
+    header and resolves against whatever is serving the page rather than the
+    API - so a dispenser clicking the prescription they had just scanned got a
+    401 from a host that was never asked, or nothing at all.
+
+    `components/PaperFile.tsx` is the fix and it belongs on that side: an
+    authenticated fetch that returns the bytes, which are then shown or saved.
     """
     from ..services import script_documents
 
