@@ -102,6 +102,9 @@ PRINT_HOLDER = "biometricData"
 #: refuse claims over exactly that, so removing it would delete the record of
 #: the thing being argued about.
 NOT_A_PRINT = ("BR",)
+#: The literal their switch reads as "retrospective billing, allowed for this
+#: provider". Not an abbreviation to fill in, and five characters long.
+BYPASS_TOKEN = "WRKFW"
 #: Longer than any token they use and far shorter than any template.
 LONGEST_TOKEN = 40
 
@@ -388,6 +391,29 @@ def _authorisation(clinical: dict) -> list:
              "authorisationDate": None}]
 
 
+def carried_the_bypass(body: dict) -> bool:
+    """Whether the request that was sent actually carried their override.
+
+    READ BEFORE AN ANSWER IS TAKEN AS BEING ABOUT THE OVERRIDE. Their NX1222,
+    "the claim was allowed without biometrics", is also what a linking claim
+    carrying no override at all is answered with. So a funder cannot be
+    recorded as having enabled a bypass for this pharmacy on the strength of
+    that code alone - the claim it answered has to have had one on it.
+
+    Takes the whole body `request_body` builds, print and all; reads one field
+    and keeps nothing.
+    """
+    request = (body or {}).get("request")
+    if not isinstance(request, dict):
+        return False
+    patient = request.get("patient")
+    block = patient.get(PRINT_HOLDER) if isinstance(patient, dict) else None
+    if not isinstance(block, dict):
+        return False
+    return (str(block.get("type") or "").strip().upper() in NOT_A_PRINT
+            and str(block.get("data") or "").strip().upper() == BYPASS_TOKEN)
+
+
 def _biometric(payload: dict) -> dict | None:
     """Which of their three claim modes this claim is, per section 6.3.
 
@@ -415,7 +441,7 @@ def _biometric(payload: dict) -> dict | None:
         # their switch recognises as "retrospective billing, allowed for this
         # provider". The pharmacy's own reason travels beside it so the bypass
         # can be accounted for at this end too.
-        return {"type": "BR", "data": "WRKFW",
+        return {"type": "BR", "data": BYPASS_TOKEN,
                 "overrideIndicator": "Y", "overrideReason": reason[:40]}
 
     # A FUNDER THAT REFUSES OVERRIDES IS NOT SENT ONE.

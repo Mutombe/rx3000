@@ -59,11 +59,17 @@ Base.metadata.create_all(bind=engine)
 class Fund:
     """A funder row's two relevant facts, without a database round trip."""
 
-    def __init__(self, *, accepts_override=True, linking_hours=24,
-                 name="Testwell Health", funder_id="TESTWELL"):
+    def __init__(self, *, accepts_override=True, override_enabled=False,
+                 linking_hours=24, name="Testwell Health",
+                 funder_id="TESTWELL"):
         self.name = name
         self.funder_id = funder_id
         self.accepts_override = accepts_override
+        # NOT ENABLED IS THE DEFAULT HERE TOO, which is the point: their
+        # 6.3.2 says the bypass "should only be enabled for specific
+        # providers", so a stub funder nobody has said anything about must
+        # behave like a fund nobody has said anything about.
+        self.override_enabled = override_enabled
         self.linking_hours = linking_hours
 
 
@@ -100,10 +106,19 @@ TABLE = [
      {"accepts_override": False}, "sign", "did not say"),
 
     # ---- 6.3.2, which is not a default -----------------------------------
-    ("not enrolled, and this provider may bypass", "NOT_ENROLLED", {},
-     "bypass", "no fingerprint enrolled"),
+    ("not enrolled, and this provider may bypass", "NOT_ENROLLED",
+     {"override_enabled": True}, "bypass", "no fingerprint enrolled"),
     ("not enrolled, and the funder refuses bypasses", "NOT_ENROLLED",
      {"accepts_override": False}, "enrol", "Enrol the member"),
+    # THE CASE THIS PRODUCT USED TO GET WRONG, AND THE COMMONEST ONE: a fund
+    # that has never refused a bypass and has never allowed one either.
+    # Silence was read as permission and every print-less claim went out with
+    # an override, which is the default their 6.3.2 forbids.
+    ("not enrolled, and nobody has enabled a bypass here", "NOT_ENROLLED",
+     {}, "enrol", "have not enabled claims without one"),
+    ("not enrolled, enabled here, but the funder later refused one",
+     "NOT_ENROLLED", {"override_enabled": True, "accepts_override": False},
+     "enrol", "do not accept a claim that bypasses one"),
 ]
 
 
@@ -198,10 +213,18 @@ def test_the_linking_rule_is_the_funders_and_zero_means_it_does_not_apply():
 
 
 def test_the_default_for_a_funder_row_that_predates_these_columns():
-    """An old row has neither column, and must behave as it always did.
+    """An old row has neither column, and the safe reading of that is no.
 
-    `getattr` defaults carry it: bypasses allowed, a 24-hour window. The
-    migration writes the same two values, so this is the belt to its braces.
+    IT USED TO BE YES. The `getattr` default was True and this test asserted
+    the bypass, which made a row that predates the column behave like a fund
+    that had granted something it was never asked. Their 6.3.2 says the
+    opposite - "must not be allowed by default and should only be enabled for
+    specific providers" - so an absent column now reads as not enabled, and a
+    fund whose own answer allowed a bypass has that written down.
+
+    The window default is unchanged: 24 hours is a linking rule that only ever
+    applies where a verification actually exists, so defaulting it costs
+    nothing.
     """
     class Old:
         name = "Legacy Health"
@@ -210,8 +233,11 @@ def test_the_default_for_a_funder_row_that_predates_these_columns():
     db = job_session()
     try:
         got = ask(db, fund=Old(), state="NOT_ENROLLED")
-        assert got["mode"] == "bypass", got
-        assert got["bypass_reason"], got
+        assert got["mode"] == "enrol", got
+        assert not got["bypass_reason"], (
+            "a row nobody has enabled the bypass for was given a reason to "
+            "bypass with")
+        assert got["window_hours"] == biometric_mode.LINK_WINDOW_HOURS, got
     finally:
         db.close()
 

@@ -948,7 +948,7 @@ def lines(db: Session, sale: Sale, patient: Patient, claimable: list) -> list:
 def payload(db: Session, sale: Sale, patient: Patient, claim, funder: Funder,
             *, claimable: list, document: bool = True, biometric=None) -> dict:
     """One gateway claim, built from the rows the dispensing actually wrote."""
-    from . import claims_engine
+    from . import biometric_mode, claims_engine
 
     rows = lines(db, sale, patient, claimable)
 
@@ -994,16 +994,19 @@ def payload(db: Session, sale: Sale, patient: Patient, claim, funder: Funder,
         # first mode, the bypass their second, and which one is used is
         # decided by what was supplied rather than guessed.
         #
-        # The reason is still sent beside it. It costs nothing, it is what
-        # carries the claim at the dispensaries that have no reader, and a
-        # claim that arrives with both is not ambiguous: their section 6.3
-        # reads the print first.
+        # The reason is still worked out beside it. It costs nothing, it is
+        # what carries the claim at a dispensary with no reader whose funder
+        # has enabled the bypass there, and a claim that arrives with both is
+        # not ambiguous: their section 6.3 reads the print first.
         "bypass_reason": bypass_reason(db, sale, funder),
-        # AND WHETHER THIS FUNDER WILL ACCEPT ONE. See `nexus_claim._biometric`:
-        # First Mutual Health refuse a claim that carries an override, in their
-        # own words, so a funder that has said so is sent no override object
-        # rather than one it will reject.
-        "no_override": not bool(getattr(funder, "accepts_override", True)),
+        # AND WHETHER THAT FUNDER HAS ENABLED ONE HERE, WHICH IS NOT A
+        # DEFAULT. Their 6.3.2: the bypass "must not be allowed by default and
+        # should only be enabled for specific providers". So an override goes
+        # only to a funder whose own answer allowed one at this pharmacy - see
+        # `biometric_mode.the_bypass_is_enabled_here` for why nothing-refused
+        # is not the same fact as something-allowed - and every other claim
+        # goes with no biometric object, which is their 6.3.3 linking mode.
+        "no_override": not biometric_mode.the_bypass_is_enabled_here(funder),
         "biometric": _print_block(biometric),
         "patient_details": {
             "policy_number": (patient.medical_aid_number or "").strip(),
@@ -1231,7 +1234,14 @@ def _attempt(db: Session, sale: Sale, patient: Patient, claim, funder: Funder,
                 "status": claim.status, "said": claim.response_message,
                 "error_code": exc.code, "transaction_id": transaction}
 
-    _answered(db, claim, result, funder, transaction=transaction)
+    # WHETHER THE CLAIM THAT WAS ANSWERED ACTUALLY CARRIED AN OVERRIDE.
+    #
+    # Read here because this is where the request exists, and the funder's
+    # answer alone cannot tell you: their NX1222 is also what a claim carrying
+    # no biometric object at all is answered with. See
+    # `learn_their_override_rule`.
+    _answered(db, claim, result, funder, transaction=transaction,
+              carried=nexus_claim.carried_the_bypass(body))
     out = {
         "sent": True, "switch_id": adapter.switch_id, "status": claim.status,
         "said": claim.response_message, "transaction_id": transaction,
@@ -1272,19 +1282,23 @@ NO_OVERRIDES = ("143",)
 NO_OVERRIDES_SAID = ("overrides not allowed", "override not allowed",
                      "without selecting an override")
 
+#: And their word for "your bypass was allowed", which is the only thing read
+#: as this funder having enabled one for this pharmacy - and only on a claim
+#: that carried one, since the same code answers a claim that carried none.
+OVERRIDE_ALLOWED = ("NX1222",)
 
-def learn_their_override_rule(db: Session, funder: Funder,
-                              capture: dict) -> bool:
-    """Mark a funder that has just told us it will not take an override.
+
+def learn_their_override_rule(db: Session, funder: Funder, capture: dict,
+                              *, carried: bool = False) -> bool:
+    """Write down what this funder has just said about overrides, either way.
 
     WHY THIS IS LEARNED AND NOT LISTED
 
-    Every claim this product files carries NH263's documented override,
-    because `bypass_reason` returns a reason for any patient whose three
-    linking cases do not apply - which is nearly all of them. Generation
-    Health allow it and say so, NX1222. First Mutual Health refuse the claim
-    for it, code 143, on a claim whose medicine, member, money and provider
-    they had all accepted.
+    A claim carries NH263's documented override only where the funder has
+    enabled one for this pharmacy, and the funders differ: Generation Health
+    allow it and say so, NX1222; First Mutual Health refuse the claim for it,
+    code 143, on a claim whose medicine, member, money and provider they had
+    all accepted.
 
     Nobody can keep that straight by hand across sixty-one funds, and the
     funder states it themselves on the first refusal. So the first refusal
@@ -1297,21 +1311,49 @@ def learn_their_override_rule(db: Session, funder: Funder,
     would stop the dispensing instead of sending the claim their refusal
     actually asked for.
 
-    Returns True where the flag was turned off by this answer.
+    Returns True ONLY where the override was turned off by this answer,
+    because that is the one a dispenser is told about: it is the refusal worth
+    another go. A funder being turned ON changes nothing about this claim and
+    is not announced.
+
+    `carried` says whether the claim this answer is about actually had an
+    override on it, from `nexus_claim.carried_the_bypass`. Their NX1222 also
+    answers a linking claim that carried none, so without that gate a funder
+    this pharmacy may not bypass would be recorded as having allowed one.
     """
-    if not getattr(funder, "accepts_override", True):
-        return False
-    for row in (capture.get("messages") or []):
-        code = str(row.get("code") or "").strip()
-        said = str(row.get("said") or row.get("theirs") or "").lower()
-        if code in NO_OVERRIDES or any(w in said for w in NO_OVERRIDES_SAID):
-            funder.accepts_override = False
+    rows = capture.get("messages") or []
+    refusal = any(
+        str(row.get("code") or "").strip() in NO_OVERRIDES
+        or any(word in str(row.get("said") or row.get("theirs") or "").lower()
+               for word in NO_OVERRIDES_SAID)
+        for row in rows)
+
+    # THE REFUSAL IS READ FIRST AND IT WINS. First Mutual's own reply carries
+    # NX1222 and code 143 together - "allowed without biometrics" beside
+    # "overrides not allowed, resubmit without selecting an override" - and
+    # reading the permission out of that reply would re-enable the thing the
+    # same reply refused.
+    if refusal:
+        if not getattr(funder, "accepts_override", True):
+            return False
+        funder.accepts_override = False
+        funder.override_enabled = False
+        db.add(funder)
+        log.warning(
+            "%s refused a claim for carrying a biometric override, so "
+            "claims to this funder will now be sent without one",
+            funder.name)
+        return True
+
+    if carried and any(str(row.get("code") or "").strip() in OVERRIDE_ALLOWED
+                       for row in rows):
+        if not getattr(funder, "override_enabled", False):
+            funder.override_enabled = True
             db.add(funder)
-            log.warning(
-                "%s refused a claim for carrying a biometric override, so "
-                "claims to this funder will now be sent without one",
+            log.info(
+                "%s allowed a claim that carried a biometric override, so "
+                "the bypass is enabled for this pharmacy at that funder",
                 funder.name)
-            return True
     return False
 
 
@@ -1371,7 +1413,7 @@ def what_they_say_the_patient_owes(db: Session, claim,
 
 
 def _answered(db: Session, claim, result, funder: Funder, *,
-              transaction: str = "") -> None:
+              transaction: str = "", carried: bool = False) -> None:
     """What the funder decided, onto the claim row and into its trail."""
     # THE WHOLE ANSWER, BEFORE ANYTHING IS SUMMARISED OUT OF IT.
     #
@@ -1394,7 +1436,8 @@ def _answered(db: Session, claim, result, funder: Funder, *,
     #
     # Read before the figures, because it changes what the next claim sends
     # rather than anything about this one. See `learn_their_biometric_rule`.
-    learned = learn_their_override_rule(db, funder, capture)
+    learned = learn_their_override_rule(
+        db, funder, capture, carried=carried)
 
     claim.status = STATUS.get(result.status, "submitted")
     claim.amount_approved = round(float(result.approved or 0.0), 2)

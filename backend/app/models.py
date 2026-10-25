@@ -329,11 +329,36 @@ class Funder(Base):
     #: whose medicine, member, money and provider they had all accepted.
     #: Generation Health answer NX1222 to the same override and allow it.
     #:
-    #: True by default because that is what the documented bypass is for, and
-    #: set false from the funder's own refusal rather than by hand: nobody can
-    #: keep this right across sixty-one funds. See
+    #: True until the funder's own refusal sets it false, rather than by
+    #: hand: nobody can keep this right across sixty-one funds. See
     #: `claim_switch.learn_their_override_rule`.
+    #:
+    #: AND IT IS NOT PERMISSION. "Nothing was refused" is not the same fact as
+    #: "something was allowed", so this column alone no longer puts an
+    #: override on a claim; `override_enabled` below has to say yes too.
     accepts_override = Column(Boolean, default=True)
+
+    #: Whether this funder has enabled that override FOR THIS PHARMACY.
+    #:
+    #: FALSE UNTIL A FUNDER HAS ALLOWED ONE, which is their own instruction
+    #: about the token. 6.3.2: "WRKFW - Workflow due to retrospective
+    #: billing. Must not be allowed by default and should only be enabled for
+    #: specific providers." Every print-less claim this product filed carried
+    #: it, which is precisely the default that sentence forbids, and the
+    #: funders that enforce it refused claims they had otherwise accepted.
+    #:
+    #: Learned from their own words, like the flag above: a funder that
+    #: answers NX1222 to a claim which actually carried the override has
+    #: allowed one here. Nothing else is read as permission - NX1222 on a
+    #: claim that carried none is about their linking rule, not about us, so
+    #: `nexus_claim.carried_the_bypass` gates it.
+    #:
+    #: THE ROW IS SHARED, SO THIS IS PER DEPLOYMENT AND NOT PER BRANCH.
+    #: `Funder` carries no pharmacy, so "enabled here" means enabled for the
+    #: provider number this deployment files claims under. A second claiming
+    #: provider on the same database would need this fact held against the
+    #: pharmacy rather than against the fund.
+    override_enabled = Column(Boolean, default=False)
 
     #: The linking window this funder has approved, in hours.
     #:

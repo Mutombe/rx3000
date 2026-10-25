@@ -350,6 +350,12 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         # yes, which is what every claim assumed, and is set to no from the
         # funder's own refusal. See the note on `models.Funder`.
         "accepts_override": "BOOLEAN DEFAULT 1",
+        # Whether the funder has enabled that override for THIS pharmacy,
+        # which their 6.3.2 says is not a default. No for every fund until
+        # one of them allows a bypass in its own words; the funds that
+        # already allowed one are turned back on from their own stored
+        # answers by the advisory pass below, rather than by hand.
+        "override_enabled": "BOOLEAN DEFAULT 0",
         # The 12/24/36 hour linking window this funder has approved, or 0 for
         # none. See the note on `models.Funder`.
         "linking_hours": "INTEGER DEFAULT 24",
@@ -2226,6 +2232,51 @@ def _codes_say_what_they_lent(conn) -> int:
     return 1 if marked else 0
 
 
+def _the_bypass_stays_on_where_a_funder_allowed_it(conn, existing_tables) -> int:
+    """Turn the override back on for the funds that already allowed one.
+
+    The column it fills starts at no for every fund, which is their 6.3.2
+    ("must not be allowed by default and should only be enabled for specific
+    providers"). Taken literally on a live database that would withdraw the
+    bypass from the funds whose claims it is currently carrying - Generation
+    Health among them - and those claims would come back NX1233, no biometric
+    data and nothing accepted in place of it.
+
+    The permission is already in the database, in the funder's own words: a
+    claim this provider sent with WRKFW on it that they answered NX1222.
+    Nothing else counts, and a reply that said NX1222 and refused the override
+    in the same breath - which is what First Mutual's looks like - counts for
+    nothing.
+
+    Advisory, and the live rule is the same one: a funder that allows the next
+    one is recorded by `claim_switch.learn_their_override_rule` whether this
+    ever runs or not. Until it does, those funds send no override, which is
+    the safe way round - a claim refused for missing biometrics can be sent
+    again, and a provider that bypasses where it may not is the thing their
+    sentence forbids.
+    """
+    if "gateway_transactions" not in existing_tables:
+        return 0
+    result = conn.execute(text("""
+        UPDATE funders
+           SET override_enabled = :yes
+         WHERE override_enabled <> :yes
+           AND accepts_override <> :no
+           AND funder_id <> ''
+           AND EXISTS (SELECT 1 FROM gateway_transactions g
+                        WHERE g.funder_id = funders.funder_id
+                          AND g.kind = 'claim'
+                          AND g.request_json LIKE '%WRKFW%'
+                          AND g.response_json LIKE '%NX1222%'
+                          AND g.response_json NOT LIKE '%overrides not allowed%')
+    """), {"yes": _true(conn, True), "no": _true(conn, False)})
+    turned = result.rowcount or 0
+    if turned:
+        log.info("The biometric bypass stays enabled at %s fund(s) that "
+                 "allowed one in their own answer", turned)
+    return 1 if turned else 0
+
+
 def run_migrations(engine: Engine) -> int:
     inspector = inspect(engine)
     applied = 0
@@ -2305,6 +2356,9 @@ def run_migrations(engine: Engine) -> int:
         ("marking the demonstration tenants", "pharmacies", _demos_say_so),
         ("marking which taught codes were adopted", "product_barcodes",
          _codes_say_what_they_lent),
+        ("keeping the bypass on where a funder allowed one", "funders",
+         lambda conn, _f=_the_bypass_stays_on_where_a_funder_allowed_it:
+             _f(conn, existing_tables)),
     ]:
         if needs not in existing_tables:
             continue

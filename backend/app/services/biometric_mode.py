@@ -138,6 +138,31 @@ def _said_hours_ago(when: datetime) -> str:
     return f"{hours} hour{'' if hours == 1 else 's'} ago"
 
 
+def the_bypass_is_enabled_here(funder) -> bool:
+    """Whether their BioBypass may be put on a claim to this funder at all.
+
+    NO, UNTIL THAT FUNDER HAS ALLOWED ONE. Their 6.3.2 says the token "must
+    not be allowed by default and should only be enabled for specific
+    providers", and this product sent it on every print-less claim, which is
+    that default exactly. First Mutual Health refused 948 patients' claims
+    over it, code 143, on claims whose medicine, member, money and provider
+    they had all accepted.
+
+    TWO COLUMNS, AND BOTH HAVE TO AGREE, because they hold different facts. A
+    fund that refused an override has said no. A fund nobody has ever sent
+    one to has said nothing, and silence is not permission - so only a fund
+    whose own answer allowed a bypass here is sent another.
+
+    This is the one place that reads them, so the mode a counter is shown and
+    the object on the claim cannot disagree about whether a bypass exists.
+    """
+    if funder is None:
+        return False
+    if not bool(getattr(funder, "accepts_override", True)):
+        return False
+    return bool(getattr(funder, "override_enabled", False))
+
+
 def decide(db: Session, *, funder, patient=None, member_number: str = "",
            dependent_code: str = "", enrolment: dict | None = None,
            date_of_birth=None, scheme_name: str = "") -> dict:
@@ -233,12 +258,21 @@ def decide(db: Session, *, funder, patient=None, member_number: str = "",
         # event call VERIFY", enrolment is a POST the provider itself makes
         # with its own ahfozNumber, and the reader is on the counter. The
         # member is enrolled, and then the claim is signed.
-        if not getattr(funder, "accepts_override", True):
+        if not the_bypass_is_enabled_here(funder):
+            # TWO REASONS, AND A DISPENSER IS OWED THE RIGHT ONE. A funder
+            # that refused an override has said no; a funder nobody has sent
+            # one to has said nothing at all. The counter does the same thing
+            # in both cases and would ask a different question about them.
+            refused = not bool(getattr(funder, "accepts_override", True))
+            stands = ("do not accept a claim that bypasses one."
+                      if refused else
+                      "have not enabled claims without one for this "
+                      "pharmacy.")
             return {**out, "mode": "enrol",
                     "why": f"{name} have no fingerprint enrolled for this "
-                           f"member and do not accept a claim that bypasses "
-                           f"one. Enrol the member on the reader, then take "
-                           f"their print: the claim goes once it is signed."}
+                           f"member and {stands} Enrol the member on the "
+                           f"reader, then take their print: the claim goes "
+                           f"once it is signed."}
         return {**out, "mode": "bypass",
                 "bypass_reason": BYPASS_NOT_ENROLLED,
                 "why": f"{name} have no fingerprint enrolled for this member, "

@@ -18,6 +18,7 @@ trail, and the prescription queued for upload inside their hour.
 
     python tests/test_the_dispensary_claims_through_the_switch.py
 """
+import copy
 import json
 import os
 import sys
@@ -1317,6 +1318,8 @@ def test_a_funder_that_refuses_overrides_is_marked_and_the_counter_is_told():
 
         assert funder.accepts_override is False, (
             "the funder said overrides are not allowed and was not marked")
+        assert not funder.override_enabled, (
+            "a funder that refuses overrides was left enabled for one")
         # AND NOT the flag that refuses the dispensing at the counter: that
         # one demands a print, and a member their funder never enrolled has
         # none to give, so it would stop the bag instead of sending the claim
@@ -1352,6 +1355,134 @@ def test_a_funder_that_verifies_by_print_is_never_sent_an_override():
     with_print = dict(refuses, biometric={"template": "AAAA"})
     block = nexus_claim._biometric(with_print)
     assert block["type"] == "FPI" and block["overrideIndicator"] == "N", block
+
+
+def _their_answer_allowing_an_override():
+    """Their accepted answer with NX1222, "allowed without biometrics", on it."""
+    answer = copy.deepcopy(THEIR_ANSWER)
+    answer["body"]["data"]["response"]["claimHeaderResponse"]["message"].append(
+        {"type": "I", "code": "NX1222",
+         "description": "Claim has been allowed without biometrics, but may "
+                        "be checked by the funder (workflow)"})
+    return answer
+
+
+def test_a_fund_that_has_not_enabled_the_bypass_is_sent_no_override():
+    """Their 6.3.2 is an instruction and this product was breaking it.
+
+    "WRKFW - Workflow due to retrospective billing. Must not be allowed by
+    default and should only be enabled for specific providers." Every
+    print-less claim carried it, which is that default exactly, and First
+    Mutual Health refused 948 patients' claims over it.
+
+    A fund that has never refused a bypass has not thereby allowed one, so
+    the claim goes with no biometric object at all - their 6.3.3 linking
+    mode - and their NX1222 on a claim that carried no override is not read
+    as permission either, because that code is also what a linking claim is
+    answered with.
+    """
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db)
+        stub = _switch([_their_answer_allowing_an_override()])
+        funder = db.query(Funder).filter(Funder.medical_aid_id ==
+                                         patient.medical_aid_id).one()
+        assert funder.accepts_override, "nothing has refused one"
+        assert not funder.override_enabled, "and nothing has allowed one"
+
+        claims_engine.submit_claim(db, sale, patient)
+        db.commit()
+
+        sent = stub.calls[-1]["body"]["request"]
+        assert "biometricData" not in sent["patient"], (
+            "a fund nobody has enabled the bypass for was sent an override: "
+            f"{sent['patient'].get('biometricData')}")
+
+        db.refresh(funder)
+        assert not funder.override_enabled, (
+            "NX1222 on a claim that carried no override was read as the "
+            "funder enabling one")
+    finally:
+        db.close()
+
+
+def test_a_fund_that_allowed_one_keeps_it_and_the_claim_carries_the_token():
+    """And where it IS enabled, nothing about the bypass changed.
+
+    Generation Health answer NX1222 to an override and allow the claim. A
+    fund recorded as having allowed one is sent the token on the next claim,
+    with the pharmacy's reason beside it, and their answer keeps it on.
+    """
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db)
+        stub = _switch([_their_answer_allowing_an_override()])
+        funder = db.query(Funder).filter(Funder.medical_aid_id ==
+                                         patient.medical_aid_id).one()
+        funder.override_enabled = True
+        db.commit()
+
+        claims_engine.submit_claim(db, sale, patient)
+        db.commit()
+
+        block = stub.calls[-1]["body"]["request"]["patient"].get("biometricData")
+        assert block, "a fund that allows the bypass was not sent one"
+        assert block["data"] == "WRKFW" and block["overrideIndicator"] == "Y", (
+            block)
+        assert block["overrideReason"], (
+            "the bypass went without the reason that accounts for it")
+
+        db.refresh(funder)
+        assert funder.override_enabled, (
+            "the funder allowed the override and it was turned off anyway")
+        assert funder.accepts_override, "nothing refused anything"
+    finally:
+        db.close()
+
+
+def test_a_refusal_turns_the_bypass_off_even_when_it_was_enabled():
+    """Their reply says both things at once, and the refusal is the one obeyed.
+
+    First Mutual Health's own answer carries NX1222 - "allowed without
+    biometrics" - in the same message list as code 143, "Biometric overrides
+    not allowed, please resubmit without selecting an override". Reading the
+    permission out of that reply would re-enable the thing the same reply
+    refused, on every claim, forever.
+    """
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db)
+        _switch([THEY_REFUSE_THE_OVERRIDE])
+        funder = db.query(Funder).filter(Funder.medical_aid_id ==
+                                         patient.medical_aid_id).one()
+        funder.override_enabled = True
+        db.commit()
+
+        claims_engine.submit_claim(db, sale, patient)
+        db.commit()
+        db.refresh(funder)
+
+        assert funder.override_enabled is False, (
+            "their refusal carried NX1222 too and the bypass stayed enabled")
+        assert funder.accepts_override is False
+    finally:
+        db.close()
+
+
+def test_only_a_claim_that_carried_the_token_counts_as_permission():
+    """`carried_the_bypass` reads the request, not the funder's answer."""
+    from app.services import nexus_claim
+
+    assert nexus_claim.carried_the_bypass(
+        {"request": {"patient": {"biometricData": {
+            "type": "BR", "data": "WRKFW", "overrideIndicator": "Y"}}}})
+    # A print is not an override, and neither is an absent object.
+    assert not nexus_claim.carried_the_bypass(
+        {"request": {"patient": {"biometricData": {
+            "type": "FPI", "data": "AAAA", "overrideIndicator": "N"}}}})
+    assert not nexus_claim.carried_the_bypass({"request": {"patient": {}}})
+    assert not nexus_claim.carried_the_bypass({})
+    assert not nexus_claim.carried_the_bypass(None)
 
 
 if __name__ == "__main__":
