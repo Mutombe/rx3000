@@ -1,3 +1,35 @@
+**A claim asks for a fingerprint when the funder wants one, and not otherwise**
+
+NH263 describe three ways a claim can carry a biometric signature, and this
+dispensary's claims were all going out the same way: with the funder's
+documented bypass on them, stating that no print was taken. Their own
+specification says that bypass must not be a default and is enabled per
+provider, and the funders differ. Generation Health accept it and say so on
+the claim. First Mutual Health refuse the claim for carrying it, and their
+refusal is otherwise an acceptance: the medicine, the member, the money and
+the practice were all in order.
+
+So the bypass is no longer sent to a funder who has said they will not take
+it, and no list has to be kept up to date: the first refusal is enough, and
+the claim after it goes without one.
+
+Where a funder will not accept the bypass and has no fingerprint on record for
+the member, there is now something to do rather than nothing. The dispensing
+screen says to enrol the member on the reader and then take their print, which
+is the order their specification sets out, and the claim goes once it is
+signed. That case used to be sent as a bypass and refused every time.
+
+Two further rules are now the funder's own rather than one setting for
+everybody. A fingerprint matched earlier the same day stands in for a fresh
+one only for the hours that funder has agreed to, and where a funder has
+agreed to none, the print is taken again. A beneficiary under seven, and one
+the funder records as having no readable fingerprints, are unchanged: no print
+is asked for and the screen says which of their rules is carrying the claim.
+
+Nothing here asks the counter a question it cannot answer. Which case applies
+is worked out from the funder's own answer about that member, taken when the
+patient was chosen.
+
 **The patient pays what the funder says they pay**
 
 A funder's answer carries their own figure for the patient's share, and it is
