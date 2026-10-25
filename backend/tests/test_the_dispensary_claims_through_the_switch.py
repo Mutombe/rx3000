@@ -48,7 +48,8 @@ from app.models import (Branch, Claim, ClaimEvent, Doctor, ExchangeRate,  # noqa
                         Pharmacy, Prescription, PrescriptionItem,
                         Product, Sale, SaleItem, Setting, SwitchDocument)
 from app import tenancy                                              # noqa: E402
-from app.services import claim_switch, claims_engine, nexus          # noqa: E402
+from app.services import (biometric_mode, claim_switch,              # noqa: E402
+                          claims_engine, nexus)
 
 # THE SCRATCH DATABASE HAS TO HAVE WON, AND ON 17 OCTOBER 2026 IT DID NOT.
 #
@@ -1675,6 +1676,69 @@ def test_a_funder_that_has_never_asked_for_one_is_not_assumed_to_want_it():
         claim = claims_engine.submit_claim(db, sale, patient)
         db.commit()
         assert claim.status == "partial", (claim.status, claim.deferred_reason)
+    finally:
+        db.close()
+
+
+def test_a_child_under_their_age_bar_is_claimed_with_no_biometric_object():
+    """Their 6.3.3 third mode, and the one this product used to get wrong.
+
+    NOT A BYPASS, NOT AN EMPTY BLOCK, NOTHING AT ALL. Their section 6.3 has
+    three ways a claim can be signed and the absence of the object is one of
+    them: a linking claim says nothing about biometrics and the funder
+    adjudicates it. Sending a bypass instead would state that a print was
+    deliberately skipped for a four-year-old, and sending an empty block
+    states something their validator has no reading for.
+
+    This is the evidence behind Test 10 of the NH263 sign-off, and it is
+    asserted on the wire rather than on the mode, because the mode is this
+    software's word for it and the wire is what the funder sees.
+    """
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db)
+        # Four years old on the day of the dispensing.
+        patient.date_of_birth = datetime(2022, 10, 17).date()
+        db.commit()
+
+        stub = _switch([THEIR_ANSWER])
+        claim = claims_engine.submit_claim(db, sale, patient)
+        db.commit()
+        assert claim.status == "partial", (claim.status, claim.deferred_reason)
+
+        sent = stub.calls[-1]["body"]["request"]
+        assert "biometricData" not in sent["patient"], (
+            "a child's claim carried a biometric object: "
+            f"{sent['patient'].get('biometricData')}")
+        assert sent["patient"].get("overrideIndicator") in (None, "", "N"), \
+            sent["patient"].get("overrideIndicator")
+        # And no reader was asked for anything on the way.
+        assert all("biometric" not in call["url"] for call in stub.calls), \
+            [call["url"] for call in stub.calls]
+    finally:
+        db.close()
+
+
+def test_the_counter_is_told_why_no_print_was_asked_for():
+    """A dark reader with no explanation reads as a broken reader.
+
+    The sentence is the deliverable here, not the decision: a dispenser who
+    is not told why nothing was asked for will go looking for the fault.
+    """
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db)
+        patient.date_of_birth = datetime(2022, 10, 17).date()
+        db.commit()
+        funder = db.query(Funder).filter(
+            Funder.switch_id == "HEALTH_263").first()
+        said = biometric_mode.decide(
+            db, patient=patient, funder=funder,
+            date_of_birth=patient.date_of_birth)
+        assert said["mode"] == "link", said
+        why = said["why"]
+        assert str(biometric_mode.CHILD_UNDER) in why, why
+        assert "No print is asked for" in why, why
     finally:
         db.close()
 

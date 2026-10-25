@@ -242,6 +242,34 @@ def test_the_default_for_a_funder_row_that_predates_these_columns():
         db.close()
 
 
+def test_the_bar_itself_is_where_the_decision_turns():
+    """A child of four proves the branch; it does not prove the boundary.
+
+    `CHILD_UNDER` is 7 and the comparison is strict, so a beneficiary one day
+    short of their seventh birthday is a child and one day past it is not.
+    Asserted a day either side because an off-by-one here is either a print
+    demanded of a six-year-old or a seven-year-old's claim sent unsigned, and
+    neither is visible from the mode name alone.
+    """
+    db = job_session()
+    try:
+        bar = biometric_mode.CHILD_UNDER
+        fund = Fund()
+        a_day_short = date.today() - timedelta(days=round(365.25 * bar) - 1)
+        a_day_past = date.today() - timedelta(days=round(365.25 * bar) + 1)
+
+        young = ask(db, fund=fund, state="UNKNOWN", born=a_day_short)
+        assert young["mode"] == "link", (young["mode"], young["why"])
+        assert f"under {bar}" in young["why"], young["why"]
+
+        older = ask(db, fund=fund, state="UNKNOWN", born=a_day_past)
+        assert older["mode"] != "link" or "under" not in older["why"], (
+            f"a beneficiary past {bar} was still treated as a child: "
+            f"{older['mode']}, {older['why']}")
+    finally:
+        db.close()
+
+
 if __name__ == "__main__":
     failures = 0
     for name, fn in sorted(globals().items()):
