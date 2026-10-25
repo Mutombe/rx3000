@@ -1935,10 +1935,28 @@ class Claim(Base, TenantMixin):
     sale_id = Column(Integer, ForeignKey("sales.id"), nullable=False)
     patient_id = Column(Integer, ForeignKey("patients.id"), nullable=False)
     medical_aid_id = Column(Integer, ForeignKey("medical_aids.id"), nullable=False)
+    #: What the fund was asked for and what it allowed, in the FUND's currency
+    #: — `currency_code` below. NH263 register the same scheme once per
+    #: currency and their claim request carries no currency field, so a fund
+    #: held in ZiG reads these figures as ZiG whatever was meant by them. These
+    #: two are also what their remittance will quote and what
+    #: `claim_matching` reconciles against, so they stay in that money.
     amount_claimed = Column(Float, default=0.0)
     amount_approved = Column(Float, default=0.0)
+    #: WHAT THIS PERSON OWES ON THIS SALE, IN THE BASE CURRENCY, which is a
+    #: different kind of number from the two above and deliberately not in the
+    #: same money.
+    #:
+    #: The price list, the sale, the till, the receipt and the fiscal filing
+    #: are all in the base currency; `pos_router` collects this column at the
+    #: counter and re-derives it when a basket is added to a dispensary bag.
+    #: The funder's share is converted back across before it comes off the
+    #: total — see `claim_switch._answered`. Holding this in the fund's money
+    #: instead would have asked a patient for 53.16 for two dollars of
+    #: amoxycillin, at the one rate where the mistake is 26 times the bill.
     patient_liable = Column(Float, default=0.0)
-    #: The currency those amounts are in.
+    #: The currency `amount_claimed` and `amount_approved` are in, which is the
+    #: fund's. `patient_liable` above is in the base currency.
     #:
     #: Carried on the claim rather than read off the sale behind it. That join
     #: works for one claim and is a step somebody forgets the moment claims are

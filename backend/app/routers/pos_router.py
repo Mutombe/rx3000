@@ -727,7 +727,18 @@ def add_to_sale(sale_id: int, body: schemas.SaleAddItems,
         # The funder's figure stands; the rest is the patient's. Clamped, so a
         # claim approved for more than the sale now comes to cannot make the
         # till hand money back.
-        approved = min(float(claim.amount_approved or 0.0), float(sale.total))
+        #
+        # BROUGHT ACROSS FIRST, because the two are not always the same money.
+        # A claim to a fund NH263 register in ZiG is asked for and answered in
+        # ZiG, while this sale and this till are in the base currency, so the
+        # approved figure is converted at the rate the claim went out on before
+        # anything is taken off the total. Subtracting it raw charged a patient
+        # the difference between a dollar and twenty-six of them.
+        code, rate = currency.as_claimed(db, claim)
+        theirs = (float(claim.amount_approved or 0.0) if rate == 1.0
+                  else currency.to_base(float(claim.amount_approved or 0.0),
+                                        code, rate))
+        approved = min(theirs, float(sale.total))
         claim.patient_liable = round(max(0.0, float(sale.total) - approved), 2)
 
     db.commit()

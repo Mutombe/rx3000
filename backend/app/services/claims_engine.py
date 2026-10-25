@@ -77,7 +77,11 @@ def defer_claim(db: Session, sale: Sale, patient: Patient, reason: str) -> Claim
         medical_aid_id=patient.medical_aid_id,
         amount_claimed=currency.from_base(sale.total, code, rate),
         amount_approved=0.0,
-        patient_liable=currency.from_base(sale.total, code, rate),
+        # NOT CONVERTED, AND NOT AN OVERSIGHT. The two above are what a fund
+        # is being asked for, in its own money. This one is what the person at
+        # the counter owes, its column says so, and `pos_router` collects it
+        # at a till that works in the base currency.
+        patient_liable=sale.total,
         # THE CURRENCY TRAVELS WITH THE AMOUNT. Carried on the claim so that
         # no screen which adds claims up has to remember the join — and the
         # short-payments screen did forget, reporting USD 15 and ZWG 2,000 as
@@ -414,10 +418,18 @@ def _not_sent(claim: Claim, sale: Sale, patient: Patient, *,
 
     money = f"{code} " if code and rate != 1.0 else ""
 
+    # AND WHAT THE PATIENT OWES IS NOT CONVERTED AT ALL.
+    #
+    # `_billed` is for the funder's side of the claim, which is in the fund's
+    # money. `patient_liable` is the other kind of number: its column means
+    # what this person owes on this sale, the till collects it in the base
+    # currency, and every screen in the product reads it that way. So it is
+    # the sale's own figure, untouched, and the two sides of this row are
+    # deliberately in two currencies because the transaction is.
     if not patient.medical_aid_id or not patient.medical_aid_number:
         claim.status = "rejected"
         claim.amount_approved = 0.0
-        claim.patient_liable = _billed(sale.total)
+        claim.patient_liable = sale.total
         claim.response_message = (
             "No claim was raised: there is no medical aid membership on file "
             "for this patient, so there is nobody to claim from.")
@@ -435,7 +447,7 @@ def _not_sent(claim: Claim, sale: Sale, patient: Patient, *,
         # ASKED for, which is known whoever they are and is what a batch or a
         # later submission goes out with.
         claim.amount_approved = 0.0
-        claim.patient_liable = _billed(sale.total)
+        claim.patient_liable = sale.total
         claim.response_message = (
             f"Not sent, and not settled. No terms are recorded for "
             f"{patient.medical_aid.name} and no funder has answered, so "
@@ -453,13 +465,19 @@ def _not_sent(claim: Claim, sale: Sale, patient: Patient, *,
     if liable < 0:
         liable = 0.0
     claim.amount_approved = _billed(approved)
-    claim.patient_liable = _billed(liable)
+    claim.patient_liable = liable
     claim.response_message = (
         f"Not sent, and not settled. Split on "
         f"{patient.medical_aid.name}'s recorded terms, which is what this "
         f"pharmacy has written down for them and not their answer: "
         f"{money}{claim.amount_approved:.2f} to claim and "
-        f"{money}{claim.patient_liable:.2f} to the patient.")
+        f"{currency.base_code()} {claim.patient_liable:.2f} to the patient."
+        if money else
+        f"Not sent, and not settled. Split on "
+        f"{patient.medical_aid.name}'s recorded terms, which is what this "
+        f"pharmacy has written down for them and not their answer: "
+        f"{claim.amount_approved:.2f} to claim and "
+        f"{claim.patient_liable:.2f} to the patient.")
 
 
 def submit_claim(db: Session, sale: Sale, patient: Patient, *, user=None,

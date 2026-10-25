@@ -22,12 +22,18 @@ what matched by which rule is recorded either way.
 """
 import csv
 import io
+import logging
 from datetime import date, datetime, timedelta
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
 from ..models import Claim, GatewayTransaction, Patient, Remittance, RemittanceLine
+
+#: A payment arriving in a currency the claim is not held in is withheld from
+#: that claim's settled figure rather than folded in. It is rare, it is never
+#: harmless, and the only place it can be noticed is a log.
+log = logging.getLogger("rx5000.era")
 
 # The standard adjustment vocabulary. Funders each phrase these differently;
 # normalising them here is what makes "why are we short this month" answerable.
@@ -400,9 +406,31 @@ def import_advice(db: Session, *, funder_id: str, remittance_number: str,
         ))
 
         # Settle the claim itself so the two records cannot drift apart.
-        if claim is not None and paid > 0:
+        #
+        # ONLY WHERE THE TWO ARE THE SAME MONEY, which is not a theoretical
+        # worry. NH263 register the same scheme once per currency, a claim is
+        # raised in the currency of the fund it was addressed to, and a funder
+        # settling a ZiG fund pays in ZiG. Adding a dollar payment to a ZiG
+        # claim's settled figure would understate what is still owed by the
+        # rate - about twenty-six times on today's - and `claim_receivables`
+        # would then report the shortfall as collected.
+        #
+        # The line is still recorded above either way: it is evidence, and a
+        # payment arriving in an unexpected currency is exactly the thing
+        # somebody needs to see rather than have quietly folded in. What is
+        # withheld is the settlement, and `variance` on the line above still
+        # shows the gap.
+        theirs = (advice.currency_code or "").strip().upper()
+        ours = (claim.currency_code or "").strip().upper() if claim else ""
+        same_money = (not theirs) or (not ours) or theirs == ours
+        if claim is not None and paid > 0 and same_money:
             claim.settled_amount = round((claim.settled_amount or 0.0) + paid, 2)
             claim.settled_at = datetime.utcnow()
+        elif claim is not None and paid > 0:
+            log.warning(
+                "remittance %s pays %.2f %s against claim %s held in %s; the "
+                "line is recorded and the claim is not settled from it",
+                remittance_number, paid, theirs, claim.claim_number, ours)
 
         total_claimed += claimed
         total_paid += paid

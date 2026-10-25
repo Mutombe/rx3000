@@ -1028,8 +1028,33 @@ def _answered(db: Session, claim, result, funder: Funder, *,
 
     claim.status = STATUS.get(result.status, "submitted")
     claim.amount_approved = round(float(result.approved or 0.0), 2)
-    claim.patient_liable = round(max(
-        float(claim.amount_claimed or 0.0) - claim.amount_approved, 0.0), 2)
+
+    # THE FUNDER'S FIGURES ARE IN THE FUND'S MONEY; THE PATIENT'S IS IN OURS.
+    #
+    # `amount_claimed` and `amount_approved` are what a ZiG fund was asked for
+    # and allowed, in ZiG, because that is what their remittance will say and
+    # what `claim_matching` reconciles against. `patient_liable` is not that
+    # kind of number: its column means "what this person owes on this sale",
+    # every screen in the product reads it that way, and `pos_router` collects
+    # it at a till that works in the base currency.
+    #
+    # So it is derived from the SALE, with the funder's share brought back
+    # across at the same rate the claim went out on. Subtracting the approved
+    # figure from `amount_claimed` gave the right answer for as long as both
+    # were the same currency, and the moment a ZiG fund answered it would have
+    # charged a patient 53.16 for two dollars of amoxycillin.
+    code, rate = currency.as_claimed(db, claim)
+    theirs = (claim.amount_approved if rate == 1.0
+              else currency.to_base(claim.amount_approved, code, rate))
+    whole = getattr(getattr(claim, "sale", None), "total", None)
+    if whole is None:
+        # No sale on the row, which should not happen on this path. The claim's
+        # own asked-for figure brought back across is the honest second best,
+        # and it is never the fund's currency by accident.
+        whole = (float(claim.amount_claimed or 0.0) if rate == 1.0
+                 else currency.to_base(float(claim.amount_claimed or 0.0),
+                                       code, rate))
+    claim.patient_liable = round(max(float(whole) - theirs, 0.0), 2)
     claim.submitted_at = datetime.utcnow()
     claim.submit_attempts = (claim.submit_attempts or 0) + 1
     claim.authorisation = (result.funder_reference or claim.authorisation or "")[:40]

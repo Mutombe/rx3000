@@ -684,6 +684,28 @@ def test_a_claim_to_a_fund_in_another_currency_is_converted_into_it():
             == [63786, 119599], service["consumable"]
         assert sent["claimHeader"]["totalValues"]["grossAmount"] == 183385, \
             sent["claimHeader"]["totalValues"]
+
+        # BUT WHAT THE PATIENT OWES IS STILL IN THE SHOP'S OWN MONEY.
+        #
+        # `patient_liable` is the one figure on this row that is not the
+        # fund's: its column means what this person owes on this sale, and
+        # `pos_router` collects it at a till that works in the base currency.
+        # THEIR_ANSWER allows part of it, so this is also the arithmetic that
+        # brings their ZiG approval back across - and it must never be
+        # `amount_claimed - amount_approved`, which is 1,833.85 less their
+        # figure and would be charged to a patient as dollars.
+        assert claim.patient_liable <= sale.total, (
+            f"a patient owes {claim.patient_liable} on a sale of "
+            f"{sale.total}, which is the fund's currency leaking into "
+            f"what the till collects")
+        if claim.amount_approved:
+            from app.services import currency as cur
+            theirs = cur.to_base(claim.amount_approved, "ZWG", 26.5775)
+            assert abs(claim.patient_liable
+                       - round(sale.total - theirs, 2)) < 0.02, (
+                f"patient owes {claim.patient_liable}; the sale is "
+                f"{sale.total} and their {claim.amount_approved} ZWG is "
+                f"{theirs} in base")
     finally:
         # The rate points at the pharmacy, and the suite's teardown empties
         # that table; left behind, it holds the row down and every later test
