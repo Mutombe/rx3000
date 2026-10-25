@@ -35,7 +35,7 @@ import json
 import logging
 import time
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 from sqlalchemy import func
@@ -266,6 +266,123 @@ def count_that_cannot_claim(db: Session) -> int:
         elif not decide(held, scheme.currency_code or "").usable:
             total += 1          # linked, and the counter would refuse it
     return total
+
+
+# ---------------------------------------------------------------------------
+# A dispensing the funder is already holding
+# ---------------------------------------------------------------------------
+
+#: Claim states in which the funder has this dispensing and may still pay it.
+#:
+#: `rejected` is deliberately absent. Being refused once is the ordinary reason
+#: a claim is corrected and sent again, and a guard that read a refusal as a
+#: payment would make a corrected claim unsendable - which is worse than the
+#: fault it is guarding against. `deferred` is absent too: nobody was asked.
+STILL_THEIRS = ("approved", "partial", "submitted")
+
+#: How much of a medicine's name fits before the reason column's 200 runs out.
+NAME_ENOUGH = 28
+
+
+def _as_much_of(name: str) -> str:
+    """The medicine's name, cut at a word and not through a bracket.
+
+    A dispensary's own label is written for a dispenser and carries the brand
+    in brackets - "AMOXYCILLIN 250MG 1000S (CAPS) CAPSULES" - so a straight cut
+    at 28 ends "1000S (CAP", which reads like a fault in the name rather than
+    a name that was shortened.
+    """
+    name = (name or "").strip()
+    if len(name) <= NAME_ENOUGH:
+        return name
+    shorter = name[:NAME_ENOUGH].rsplit(" ", 1)[0].rstrip(" (,-")
+    return shorter or name[:NAME_ENOUGH]
+
+
+def already_paid_for(db: Session, sale: Sale, patient: Patient, *,
+                     lines: list | None = None) -> str:
+    """Where this dispensing repeats one the funder is already holding.
+
+    ONE REPEATED MEDICINE TAKES THE WHOLE CLAIM DOWN WITH IT.
+
+    CLM261000044 asked BonVie for three medicines worth ZWG 10,008.02 on 25
+    October 2026 and came back "Claim has been rejected, suspected for
+    duplicate request", twice over, with every penny handed to the patient.
+    Nothing in it duplicated anything else in it: three distinct NAPPI codes,
+    020079, 021001 and 020296. What it repeated was AMOXYCILLIN 250MG x30
+    dispensed that same day, which BonVie had already APPROVED under
+    CLM261000040 twenty-three minutes earlier. They match on the dispensing -
+    member, medicine, quantity, service date - and not on our claim number,
+    which was new both times and did not save it.
+
+    So MIRENA at ZWG 9,966.56 was lost with it, having duplicated nothing. That
+    is what this is for: the claim is held before it leaves, the repeated
+    medicine is named along with the claim already carrying it, and the
+    pharmacist can leave that one line off and send the rest.
+
+    `lines` is what is actually being asked for, where that is narrower than
+    the dispensing - which is how a pharmacist gets past this. Leaving the
+    repeated line off, on the capture screen or by marking it the patient's
+    own, makes the rest of the claim sendable, and it has to, or the advice in
+    the sentence below would be advice into a dead end.
+
+    Returns the sentence, or "" where nothing is repeated - and "" as well
+    where this claim is not going to a switch, because a dispensary
+    adjudicating its own claims has not asked anybody twice.
+    """
+    from ..models import Claim
+    from . import claims_engine
+
+    if not patient or not sale or not route(db, patient, sale).usable:
+        return ""
+
+    asked = claims_engine.claimable_lines(sale) if lines is None else lines
+    mine = {(item.product_id, int(item.quantity or 0)) for item in asked}
+    if not mine:
+        return ""
+
+    # THE SAME CALENDAR DAY, AS A RANGE AND NOT A DATE FUNCTION. `date(x)` and
+    # `x::date` are not the same SQL, and this query runs on SQLite here and
+    # on Postgres live.
+    when = sale.created_at or datetime.utcnow()
+    opened = datetime(when.year, when.month, when.day)
+    earlier = (db.query(Claim)
+               .join(Sale, Sale.id == Claim.sale_id)
+               .filter(Claim.patient_id == patient.id,
+                       Claim.sale_id != sale.id,
+                       Claim.status.in_(STILL_THEIRS),
+                       Claim.reversed_at.is_(None),
+                       Sale.created_at >= opened,
+                       Sale.created_at < opened + timedelta(days=1))
+               .order_by(Claim.id)
+               .all())
+
+    # WHAT THE EARLIER CLAIM ASKED FOR, not what its sale held: a line the
+    # patient paid for themselves was never put to the funder, so it cannot be
+    # the thing the funder is holding twice.
+    held: dict[tuple, tuple] = {}
+    for other in earlier:
+        if other.sale is None:
+            continue
+        for item in claims_engine.claimable_lines(other.sale):
+            key = (item.product_id, int(item.quantity or 0))
+            if key in mine and key not in held:
+                held[key] = (other.claim_number or "an earlier claim",
+                             (item.description or "this medicine").strip())
+    if not held:
+        return ""
+
+    number, description = next(iter(held.values()))
+    scheme = patient.medical_aid.name if patient.medical_aid else "The funder"
+    # The count goes LAST, because the reason column keeps the first 200
+    # characters and the medicine and the claim number are what is acted on.
+    also = ("" if len(held) == 1 else
+            " One more medicine on this dispensing is on it too."
+            if len(held) == 2 else
+            f" {len(held) - 1} more medicines on this dispensing are on it too.")
+    return (f"{scheme} already has {_as_much_of(description)} for this "
+            f"patient today, on {number}. A funder refuses the whole claim "
+            f"over one repeat, so leave it off and send the rest.{also}")
 
 
 # ---------------------------------------------------------------------------

@@ -125,7 +125,11 @@ def submit_deferred(db: Session, claim: Claim) -> Claim:
     patient = claim.patient
     claim.submit_attempts = (claim.submit_attempts or 0) + 1
 
-    sent = claim_switch.send(db, sale, patient, claim)
+    # THE PRESS THAT SENDS THEM ALL IS WHERE A REPEAT GOES OUT TWICE.
+    # A held claim is sent from a screen built for clearing the list, so the
+    # same check that held it has to run here too, or one press undoes it.
+    repeat = claim_switch.already_paid_for(db, sale, patient)
+    sent = None if repeat else claim_switch.send(db, sale, patient, claim)
     if sent is not None:
         # The funder answered, refused, or could not be reached, and
         # `claim_switch` has written which on the claim and in its trail.
@@ -139,17 +143,18 @@ def submit_deferred(db: Session, claim: Claim) -> Claim:
     # alone: a date in that column with no funder behind it is what made a
     # claim read as sent on a screen that was built to list the unsent.
     stayed = claim_switch.route(db, patient, sale)
+    said = repeat or stayed.said
     held_in, held_at = currency.as_claimed(db, claim)
     _not_sent(claim, sale, patient, code=held_in, rate=held_at)
     claim.status = "deferred"
-    claim.deferred_reason = stayed.said[:200]
+    claim.deferred_reason = said[:200]
     claim.deferred_at = datetime.utcnow()
     claim.response_message = (
         f"Still held, and still not sent to {patient.medical_aid.name}. "
-        f"{stayed.said} {claim.response_message or ''}").strip()
+        f"{said} {claim.response_message or ''}").strip()
     claim_trail.record(db, claim.id, "deferred", at=claim.deferred_at,
                        currency=claim.currency_code,
-                       amount=claim.amount_claimed, said=stayed.said)
+                       amount=claim.amount_claimed, said=said)
     db.commit()
     return claim
 
@@ -518,11 +523,22 @@ def submit_claim(db: Session, sale: Sale, patient: Patient, *, user=None,
     db.add(claim)
     db.flush()
 
+    # A MEDICINE THE FUNDER IS ALREADY HOLDING IS NOT SENT A SECOND TIME.
+    #
+    # BonVie refuses a claim whole for one repeated dispensing, so the other
+    # medicines on it are refused along with the repeat - ZWG 9,966.56 of
+    # MIRENA on CLM261000044, which duplicated nothing. Held here instead,
+    # naming the medicine and the claim already carrying it, so the line can
+    # come off and the rest can go. `claim_switch.already_paid_for` has the
+    # whole account of it.
+    repeat = claim_switch.already_paid_for(db, sale, patient)
+
     # The print, where one was taken. Carried rather than fetched: it exists
     # for the length of this request and is never written down, so there is
     # nowhere to fetch it from, which is the point.
-    sent = claim_switch.send(db, sale, patient, claim, user=user,
-                             biometric=biometric)
+    sent = None if repeat else claim_switch.send(db, sale, patient, claim,
+                                                 user=user,
+                                                 biometric=biometric)
     if sent is not None:
         # The funder answered, or refused, or could not be reached, and
         # `claim_switch` has recorded which on the claim and in its trail.
@@ -536,6 +552,10 @@ def submit_claim(db: Session, sale: Sale, patient: Patient, *, user=None,
     # every locally answered claim showed the same sentence and none of them
     # said what to do about it.
     stayed = claim_switch.route(db, patient, sale)
+    # WHICHEVER OF THE TWO REASONS ACTUALLY APPLIES. A repeated dispensing is
+    # held on a route that works, so `stayed.said` would name a fund code that
+    # is not missing and say nothing about the duplicate.
+    said = repeat or stayed.said
 
     # A CLAIM NOBODY WAS ASKED IS HELD. ALL OF THEM, NOT SOME OF THEM.
     #
@@ -558,11 +578,11 @@ def submit_claim(db: Session, sale: Sale, patient: Patient, *, user=None,
     # that batch takes held claims; what it must not take is claims already
     # marked settled.
     claim.status = "deferred"
-    claim.deferred_reason = stayed.said[:200]
+    claim.deferred_reason = said[:200]
     claim.deferred_at = datetime.utcnow()
     claim.response_message = (
         f"Held, and not yet sent to {patient.medical_aid.name}. "
-        f"{stayed.said} {claim.response_message or ''}").strip()
+        f"{said} {claim.response_message or ''}").strip()
     db.flush()
 
     # THE TRAIL, FROM THE FIRST EVENT. `submitted_at` holds the LAST
@@ -579,7 +599,7 @@ def submit_claim(db: Session, sale: Sale, patient: Patient, *, user=None,
     # that is true about it, and the thing a deadline argument turns on.
     claim_trail.record(db, claim.id, "deferred", at=claim.deferred_at,
                        currency=claim.currency_code,
-                       amount=claim.amount_claimed, said=stayed.said)
+                       amount=claim.amount_claimed, said=said)
     return claim
 
 

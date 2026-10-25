@@ -806,6 +806,17 @@ def correct(db: Session, claim: Claim, *, drop: list | None = None,
                 "Leaving every line off would send the funder an empty claim. "
                 "To take the whole thing back, reverse it instead.")
 
+    # A MEDICINE THE FUNDER IS ALREADY HOLDING, CHECKED AGAINST WHAT IS LEFT.
+    #
+    # `keep` is what this press would actually send, so dropping the repeated
+    # line here is what gets the rest of the claim through - and the refusal
+    # names the line and the claim carrying it so the pharmacist knows which
+    # one to drop. BonVie refused CLM261000044 whole over a single repeat and
+    # took ZWG 9,966.56 of MIRENA down with it.
+    repeat = claim_switch.already_paid_for(db, sale, patient, lines=keep)
+    if repeat:
+        raise CaptureError(repeat, 409)
+
     before = claim.status or ""
     answer = claim_switch.send(
         db, sale, patient, claim, claimable=keep, user=user,
