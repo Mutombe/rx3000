@@ -1,3 +1,21 @@
+**The patient pays what the funder says they pay**
+
+A funder's answer carries their own figure for the patient's share, and it is
+not always the bill less what they allowed. A levy is a charge they expect the
+counter to collect rather than a reduction in what they pay; a generic
+surcharge and a limit reached work the same way. Their dictionary defines the
+field as the total due by the patient, levy and surcharge and short payment
+included, and that is now the figure the till is asked for.
+
+It can only raise the patient's share, never lower it. The field is optional
+in their own specification, so a funder that leaves it out looks exactly like
+one saying the patient owes nothing, and nothing the pharmacy is owed is given
+away on a field that might simply be absent. What the funder allows sets the
+floor and the bill sets the ceiling.
+
+Adding something off the shelf to a dispensed bag used to work the levy back
+off the bill. It no longer does: the funder's figure stands and the rest moves.
+
 **A membership is checked against the person at the counter**
 
 A dependant code identifies one beneficiary on a policy, and NH263 do not
