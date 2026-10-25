@@ -38,6 +38,12 @@ HOW SURE IT IS, IN THE ORDER A PHARMACIST SHOULD TRUST IT
   `name and strength`  the molecule words and every dose figure agree, and the
                        book has exactly one code for that pair. The strongest
                        thing text can say.
+  `molecule and strength`
+                       the book names the molecule and the dose, and our label
+                       says the same plus a brand, a maker or a pack. Every
+                       dose figure still has to agree and the funder has to
+                       publish one code. Only offered when a funder is named,
+                       because the code is theirs and not the book's.
   `name`               the molecule words agree and the strength does not
                        appear, or is not in the book's description. One code.
   `several`            the above matched more than one code. Shown, never
@@ -67,28 +73,112 @@ from . import scheme_codes
 #: and a coincidence would have to be a coincidence twice over.
 CONFIRMED = "confirmed"
 NAME_AND_STRENGTH = "name and strength"
+
+#: The book names the molecule and the dose; our label says more.
+#:
+#: A SHELF LABEL IS WRITTEN FOR A DISPENSER AND THE BOOK IS NOT. Ours
+#: carries the brand in brackets, the manufacturer, the pack: "AMLODIPINE
+#: 10MG 100S (AMLOVAR)" where the book says "AMLODIPINE 10MG". `match_key`
+#: compares two sets of words for EQUALITY, which is right for the book
+#: against itself and wrong against a label, so one word in brackets was
+#: enough to miss the code entirely. Measured on the medicines Care Xpress
+#: has dispensed, letting the book's words be a subset of ours doubles to
+#: triples what every funder can code, and ambiguity nearly vanishes with
+#: it: BonVie goes from 30 matched to 63 with ONE still-ambiguous case.
+#:
+#: THE DOSE IS WHAT MAKES IT SAFE AND IS REQUIRED HERE, with no exception
+#: for a label that carries none. A subset match on words alone is the
+#: "COUGH DROPS" trap with fewer words to go wrong: "syringe" is a subset
+#: of "1ML SYRINGE PROCEDURE" and of a box of needles. Every dose figure
+#: on the label must appear on the book row, and the funder must publish
+#: exactly one code for that pair.
+MOLECULE_AND_STRENGTH = "molecule and strength"
 NAME_ONLY = "name"
 SEVERAL = "several"
 NOTHING = "nothing"
 
 
-def _book(db: Session, country: str = "ZW") -> tuple[dict, dict]:
+def _book(db: Session, country: str = "ZW",
+          listed_by: str = "") -> tuple[dict, dict]:
     """The code book keyed two ways: by name and strength, and by name alone.
 
     Read whole, once, because this is asked for a list of medicines at a time
     and fifteen thousand rows is a few megabytes against a query per line.
+
+    `listed_by` NARROWS IT TO ONE FUNDER AND THAT IS A CORRECTNESS MATTER, not
+    a saving. The book holds 020079 for amoxycillin 250mg capsules under seven
+    funders and 020734 under two. Read whole, a pharmacy holding 020734 has
+    `CONFIRMED` returned for BonVie - two routes agreeing on a code BonVie
+    does not publish and will refuse. Each funder has to be asked about their
+    own list or the strongest tier in this module is the one that lies.
     """
     by_both: dict[tuple[str, str], set[str]] = {}
     by_name: dict[str, set[str]] = {}
-    rows = (db.query(DrugCode.code, DrugCode.match_key, DrugCode.strengths)
-            .filter(DrugCode.country == country, DrugCode.active.is_(True))
-            .all())
-    for code, key, strengths in rows:
+    query = (db.query(DrugCode.code, DrugCode.match_key, DrugCode.strengths,
+                      DrugCode.listed_by)
+             .filter(DrugCode.country == country, DrugCode.active.is_(True)))
+    if listed_by:
+        query = query.filter(DrugCode.listed_by.ilike(f"%{listed_by}%"))
+    for code, key, strengths, lists in query.all():
         if not key:
+            continue
+        # ilike matches a substring of a comma list, so the name is confirmed
+        # against the list itself - otherwise "FBC" would take rows listed by
+        # nobody of that name.
+        if listed_by and listed_by.strip().upper() not in [
+                part.strip().upper() for part in str(lists or "").split(",")]:
             continue
         by_both.setdefault((key, strengths or ""), set()).add(code)
         by_name.setdefault(key, set()).add(code)
     return by_both, by_name
+
+
+def subsets(db: Session, country: str = "ZW",
+            listed_by: str = "") -> dict[str, list[tuple]]:
+    """The book indexed for the subset test, optionally one funder's only.
+
+    Keyed on each word of the book's name, so a label is tested against
+    the rows that share a word with it rather than against all fifteen
+    thousand. `listed_by` narrows it to one funder because A CODE IS PER
+    FUNDER: amoxycillin 250mg capsules is 020079 at seven of them and
+    020734 at First Mutual and Flimas, so a book read whole would offer
+    two codes for one medicine and call it ambiguous when neither funder
+    is in any doubt.
+    """
+    out: dict[str, list[tuple]] = {}
+    query = (db.query(DrugCode.code, DrugCode.match_key,
+                      DrugCode.strengths, DrugCode.listed_by)
+             .filter(DrugCode.country == country,
+                     DrugCode.active.is_(True)))
+    if listed_by:
+        query = query.filter(DrugCode.listed_by.ilike(f"%{listed_by}%"))
+    for code, key, strengths, lists in query.all():
+        if not key:
+            continue
+        # ilike matches a substring, and the column holds a comma list, so
+        # the name is confirmed against the list itself. Without this
+        # "FBC" would also take every row listed by nobody of that name.
+        if listed_by and listed_by.strip().upper() not in [
+                part.strip().upper() for part in str(lists or "").split(",")]:
+            continue
+        words = frozenset(key.split())
+        for word in words:
+            out.setdefault(word, []).append((words, strengths or "", code))
+    return out
+
+
+def _subset_codes(name: str, index: dict[str, list[tuple]]) -> set[str]:
+    """Codes whose whole name is contained in this label, at its dose."""
+    mine = frozenset(match_key(name).split())
+    strengths = strengths_in(name)
+    if not mine or not strengths:
+        return set()
+    found = set()
+    for word in mine:
+        for words, theirs, code in index.get(word, ()):
+            if words <= mine and theirs == strengths:
+                found.add(code)
+    return found
 
 
 def padded(code: str) -> str:
@@ -101,8 +191,15 @@ def padded(code: str) -> str:
     return text.zfill(6) if text.isdigit() and len(text) <= 6 else ""
 
 
-def for_one(name: str, by_both: dict, by_name: dict, has: str = "") -> dict:
-    """What the book offers for one shelf label."""
+def for_one(name: str, by_both: dict, by_name: dict, has: str = "",
+            index: dict | None = None) -> dict:
+    """What the book offers for one shelf label.
+
+    `index` is `subsets()`, and passing it adds the
+    `MOLECULE_AND_STRENGTH` tier. Left out, this answers exactly as it
+    always did - the callers that do not have a funder in hand have no
+    business proposing a per-funder code.
+    """
     key = match_key(name)
     if not key:
         return {"confidence": NOTHING, "codes": [], "on": ""}
@@ -119,12 +216,18 @@ def for_one(name: str, by_both: dict, by_name: dict, has: str = "") -> dict:
     # docstring has always said `name` means.
     exact = by_both.get((key, strengths), set()) if strengths else set()
     loose = by_name.get(key, set())
+    # Worked out before the tiers rather than inside one, because the
+    # pharmacy's own code has to be checked against these too: a label the
+    # equality keys miss is exactly the label whose brand is in brackets, and
+    # refusing it the `CONFIRMED` tier would leave the strongest evidence in
+    # the whole module unreachable for the labels it most applies to.
+    wider = _subset_codes(name, index) if index is not None else set()
 
     # THE TWO ROUTES AGREE. Checked against every candidate set, including the
     # ambiguous ones: where the book offers five codes for a molecule and one
     # of them is the code the pharmacy already holds, that is the pack this
     # shelf line is - which is exactly the question the name could not answer.
-    if mine and (mine in exact or mine in loose):
+    if mine and (mine in exact or mine in loose or mine in wider):
         return {"confidence": CONFIRMED, "codes": [mine],
                 "on": f"{key} names it, and {has} is {mine} once padded"}
 
@@ -134,6 +237,18 @@ def for_one(name: str, by_both: dict, by_name: dict, has: str = "") -> dict:
     if len(exact) > 1:
         return {"confidence": SEVERAL, "codes": sorted(exact),
                 "on": f"{key} at {strengths}"}
+
+    # OUR LABEL SAYS MORE THAN THE BOOK DOES, which is not a disagreement.
+    # Asked only once the equality tiers have found nothing, so no match
+    # that used to be made is made differently now.
+    if index is not None:
+        if len(wider) == 1:
+            return {"confidence": MOLECULE_AND_STRENGTH,
+                    "codes": sorted(wider),
+                    "on": f"{key} at {strengths}, the book saying less"}
+        if len(wider) > 1:
+            return {"confidence": SEVERAL, "codes": sorted(wider),
+                    "on": f"{key} at {strengths}, the book saying less"}
     if len(loose) == 1:
         return {"confidence": NAME_ONLY, "codes": sorted(loose), "on": key}
     if len(loose) > 1:
@@ -161,18 +276,25 @@ def describe(db: Session, codes: list[str],
 
 
 def for_products(db: Session, products: list[Product],
-                 country: str = "ZW") -> list[dict]:
+                 country: str = "ZW", listed_by: str = "") -> list[dict]:
     """A proposal for each of these medicines, with what it stands on.
 
     Every row says what the medicine carries TODAY as well as what the book
     offers, because the decision is between the two and a screen showing only
     the proposal invites somebody to accept one over a code that was right.
+
+    `listed_by` names the funder whose code is wanted - "BONVIE", "FIRST
+    MUTUAL" - and is how this is asked for one medical aid at a time. THAT IS
+    THE SHAPE THE ANSWER ACTUALLY HAS: amoxycillin 250mg capsules is 020079 at
+    seven funders and 020734 at two, so one code per medicine is right for
+    seven and refused by two. Named, the subset tier is offered as well.
     """
-    by_both, by_name = _book(db, country)
+    by_both, by_name = _book(db, country, listed_by)
+    index = subsets(db, country, listed_by) if listed_by else None
     out = []
     for product in products:
         had = (product.nappi_code or "").strip()
-        guess = for_one(product.name or "", by_both, by_name, had)
+        guess = for_one(product.name or "", by_both, by_name, had, index)
         out.append({
             "product_id": product.id,
             "name": product.name,
@@ -181,6 +303,7 @@ def for_products(db: Session, products: list[Product],
             # catalogue number is not a code the funder can find, and the
             # screen has to say that rather than show a filled-in field.
             "has_is_usable": scheme_codes.nappi_shaped(had),
+            "listed_by": listed_by,
             "confidence": guess["confidence"],
             "codes": guess["codes"],
             "matched_on": guess["on"],
