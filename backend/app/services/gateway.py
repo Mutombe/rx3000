@@ -935,7 +935,20 @@ class Health263Switch(SwitchAdapter):
 
         try:
             said = nexus_member.read(
-                reply, suffix=str(member.get("dependent_code") or "").strip())
+                reply, suffix=str(member.get("dependent_code") or "").strip(),
+                # WHO WE BELIEVE THAT CODE TO BE. Passed so the reply can be
+                # checked against the record it was asked on behalf of: a
+                # wrong dependant code is answered, not refused, and without
+                # this the answer is about whoever that code belongs to.
+                #
+                # Carried BESIDE the member rather than in it. `request` sends
+                # `member.first_name` and `member.last_name` to NH263 as
+                # `firstName` and `lastName`, and nothing populates them
+                # today; filling them to satisfy a comparison made here would
+                # change what a working lookup puts on the wire and let their
+                # own name matching decide the answer. This is our question
+                # about their reply, so it never leaves the building.
+                expect=payload.get("expect") or {})
         except nexus_member.NotFound as exc:
             # answered: the funder replied and placed no such beneficiary. Not
             # an outage, and the sentence names the card and the dependant
@@ -960,13 +973,26 @@ class Health263Switch(SwitchAdapter):
         # Both carry `found: True`: the funder located this beneficiary and
         # then refused them, which is a different fact from not finding them
         # at all and is the one that settles the dependant code.
+        # AND WHO IT WAS ABOUT TRAVELS WITH THE REFUSAL.
+        #
+        # These two raise before the answer below is built, so without this a
+        # terminated relative is reported as the patient being terminated -
+        # which is the commonest shape of the fault at CareXpress, where
+        # almost every membership a funder recognises comes back TERMINATED.
+        # Vanessa Tokonyai's membership number has one person on it, a man
+        # called Arnold Kunaka, terminated; the counter was told her card was
+        # dead. `member_standing` reads these keys and asks again under the
+        # code her own name points at before believing any of it.
+        refused = {"found": True, "standing": said["standing"],
+                   "name_agrees": said["name_agrees"],
+                   "policy": said["policy"],
+                   "member": said["member"]}
         if said["standing"] in ("SUSPENDED", "LAPSED"):
             raise GatewayError("MEMBER_SUSPENDED", said["said"], answered=True,
-                               body={"found": True, "standing": said["standing"]})
+                               body=refused)
         if said["standing"] == "TERMINATED":
             raise GatewayError("MEMBER_NOT_COVERED", said["said"],
-                               answered=True,
-                               body={"found": True, "standing": said["standing"]})
+                               answered=True, body=refused)
 
         benefits = said["benefits"]
         return {
@@ -1012,6 +1038,16 @@ class Health263Switch(SwitchAdapter):
                     and said["fund_code"].upper() != fund.upper()),
                 "asked_under": fund,
                 "member": said["member"],
+                #: WHETHER THEY ANSWERED ABOUT THE PERSON WE ASKED ABOUT.
+                #
+                #: A wrong dependant code is answered, not refused, so this is
+                #: the only thing between a true reply about a relative and a
+                #: screen reporting it as this patient's cover. `policy` is
+                #: the roster to settle it with, and is empty unless there is
+                #: something to settle. See `nexus_member.is_the_same_person`.
+                "name_agrees": said["name_agrees"],
+                "suffix_asked": said["suffix_asked"],
+                "policy": said["policy"],
                 "beneficiaries_on_policy": said["beneficiaries_on_policy"],
                 "biometric": said["biometric"],
             },

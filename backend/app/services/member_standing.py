@@ -220,7 +220,13 @@ def look_up(db: Session, patient, provider: dict) -> dict:
         return {"member": {"policy_number": policy,
                            "dependent_code": suffix,
                            "national_id": national},
-                "provider": provider}
+                "provider": provider,
+                # WHO THIS PHARMACY BELIEVES THAT CODE TO BE, so the reply can
+                # be checked against it. Outside the member object on purpose:
+                # that one is what goes to NH263, and this is a question about
+                # what comes back. See `gateway.eligibility`.
+                "expect": {"first_name": getattr(patient, "first_name", ""),
+                           "last_name": getattr(patient, "last_name", "")}}
 
     enquiry = enquire(filed)
     txn = gateway.new_transaction_id()
@@ -242,7 +248,15 @@ def look_up(db: Session, patient, provider: dict) -> dict:
                 # things: one says this is the right code and the person is off
                 # the scheme, the other says the code is wrong. `gateway` marks
                 # them apart with `found`.
-                if (exc.body or {}).get("found"):
+                # UNLESS THEY FOUND SOMEBODY ELSE. "Found" settles the suffix
+                # only when the beneficiary at it is the patient; where their
+                # own roster says it is not, the code is not settled at all
+                # and the refusal is about a relative. Falling through leaves
+                # it to the name-matching below, which already asks again
+                # under the right code - the machinery was here and this case
+                # walked past it.
+                if ((exc.body or {}).get("found")
+                        and (exc.body or {}).get("name_agrees") is not False):
                     answered_under = suffix
                     raise
                 # THE POLICY CAME BACK WITH THE REFUSAL, SO STOP GUESSING.
@@ -294,7 +308,51 @@ def look_up(db: Session, patient, provider: dict) -> dict:
         if exc.code in THEIR_VERDICT:
             detail = exc.detail
             fixed = ""
-            if (exc.body or {}).get("found"):
+            wrong_person = (exc.body or {}).get("name_agrees") is False
+            if wrong_person:
+                # THEY REFUSED SOMEBODY ELSE.
+                #
+                # This is the shape the fault takes at CareXpress, where
+                # almost every membership a funder recognises comes back
+                # TERMINATED: a true refusal about a relative, read as a
+                # refusal about the patient. Vanessa Tokonyai's number has one
+                # person on it, Arnold Kunaka, terminated - and the counter
+                # was told her card was dead for weeks.
+                #
+                # Nothing is written to the record here. The code on file is
+                # not this patient's, but neither is the refusal evidence of
+                # what is, and `_which_of_them` above has already tried the
+                # one their own roster points at.
+                roster = (exc.body or {}).get("policy") or []
+                theirs = (exc.body or {}).get("member") or {}
+                other = " ".join(
+                    part for part in (theirs.get("first_name"),
+                                      theirs.get("last_name")) if part).strip()
+                mine = (f"{getattr(patient, 'first_name', '')} "
+                        f"{getattr(patient, 'last_name', '')}").strip()
+                at = answered_under or "the blank one"
+                if roster and not _which_of_them(patient, roster):
+                    whose = (f" - dependant code {at} is {other}, and what "
+                             f"the funder said is about them." if other
+                             else ".")
+                    detail = (
+                        f"This membership number is not this patient's. "
+                        f"{scheme.name} place "
+                        + ("one person" if len(roster) == 1
+                           else f"{len(roster)} people")
+                        + f" on {policy} and none of them is {mine}"
+                        + whose
+                        + " The membership number needs re-reading from the "
+                          "card; the dependant code is not what is wrong.")
+                else:
+                    detail = (
+                        f"{scheme.name} answered about somebody else: "
+                        f"dependant code {at} on {policy} is "
+                        + (other if other else "a different beneficiary")
+                        + f", not {mine}. Nothing the funder said is about "
+                          f"this patient's cover, so none of it has been "
+                          f"recorded as theirs. Asking again may settle it.")
+            elif (exc.body or {}).get("found"):
                 # THEY FOUND HER, AND UNDER A CODE THE RECORD DID NOT HOLD.
                 # A refusal is still an answer about this beneficiary, so the
                 # suffix is settled and worth keeping - otherwise the claim
@@ -359,6 +417,50 @@ def look_up(db: Session, patient, provider: dict) -> dict:
     db.commit()
 
     said_by_them = answer.get("member_standing") or {}
+
+    # THEY ANSWERED. BUT ABOUT WHOM?
+    #
+    # This is the hole every other branch in this function covers and this one
+    # did not. A dependant code that is wrong is not refused: the funder
+    # answers truthfully about whoever that code belongs to, and the reply is
+    # a perfectly good answer about a different human being. Emmah Muzvidziwa
+    # was held as dependant 00 and 00 is her husband, off benefit. Her
+    # standing read UNKNOWN for weeks, nothing anywhere said it was not hers,
+    # and her claim went to Generation Health carrying his title, initials,
+    # gender, date of birth and identity number under her name.
+    #
+    # The roster to settle it arrived in this same reply and was discarded.
+    #
+    # SO THE FUNDER IS ASKED AGAIN, rather than the record being quietly
+    # rewritten from a name match. `_which_of_them` says which beneficiary
+    # this patient is and will only say it when exactly one agrees; the
+    # funder's answer under that code is what makes it true. That is the same
+    # order the refusal branch above already works in, and it is the
+    # difference between a lookup that is right and one that is merely
+    # plausible. It costs one extra call, in the one case that needs it.
+    if said_by_them.get("name_agrees") is False:
+        instead = _which_of_them(patient, said_by_them.get("policy") or [])
+        if instead and instead != answered_under:
+            try:
+                second = adapter.eligibility(enquire(instead), way.funder)
+            except gateway.GatewayError:
+                # Their refusal of the better code is not worth losing the
+                # answer we already have over. The mismatch is still reported
+                # below, which is the part that matters.
+                second = None
+            if second is not None:
+                txn = gateway.new_transaction_id()
+                gateway.record(db, transaction_id=txn, kind="eligibility",
+                               funder_id=way.funder.funder_id,
+                               switch_id=adapter.switch_id,
+                               status=second.get("status", ""),
+                               http_status=200, request=enquire(instead),
+                               response=second, started=time.monotonic())
+                db.commit()
+                answer = second
+                answered_under = instead
+                said_by_them = answer.get("member_standing") or {}
+
     benefits = answer.get("benefit_details") or {}
     standing = said_by_them.get("standing") or ""
     state = "ok" if standing == "ACTIVE" else "warn"
@@ -369,6 +471,52 @@ def look_up(db: Session, patient, provider: dict) -> dict:
     if state == "ok":
         says = (f"{name} confirms this membership is in force"
                 + (f", on {product}" if product else "") + ".")
+
+    # STILL NOT THIS PATIENT? THEN NO STANDING IS REPORTED AS THEIRS.
+    #
+    # Either the funder refused the code this patient's name points at, or no
+    # single beneficiary on the policy is them. Both end the same way: the
+    # only answer in hand is about somebody else, and passing it off as this
+    # patient's is worse than having asked nothing. `standing` is emptied
+    # rather than left at the other person's ACTIVE or TERMINATED, because
+    # every screen downstream reads that word as a fact about the patient on
+    # the record.
+    #
+    # Red rather than amber. A dispensing against a card the funder places
+    # under another person's name is not a thing to go ahead with and look at
+    # afterwards, and the biometric decision below is about them too.
+    if said_by_them.get("name_agrees") is False:
+        roster = said_by_them.get("policy") or []
+        who = said_by_them.get("member") or {}
+        other = " ".join(part for part in (who.get("first_name"),
+                                           who.get("last_name")) if part).strip()
+        state = "bad"
+        standing = ""
+        at = answered_under or "the blank one"
+        if roster and not _which_of_them(patient, roster):
+            # THE NUMBER BELONGS TO ANOTHER FAMILY, which no dependant code
+            # fixes. Said as the whole sentence: "check the dependant code"
+            # would send a pharmacist to the one field that is not wrong.
+            says = (
+                f"This membership number is not this patient's. {name} place "
+                f"{len(roster)} "
+                + ("person" if len(roster) == 1 else "people")
+                + f" on {policy} and none of them is "
+                f"{getattr(patient, 'first_name', '')} "
+                f"{getattr(patient, 'last_name', '')}".rstrip()
+                + (f" - dependant code {at} is {other}." if other else ".")
+                + " The number on this patient's record needs re-reading from"
+                  " their card; the dependant code is not what is wrong.")
+        else:
+            says = (
+                f"{name} answered about somebody else. Dependant code {at} on "
+                f"{policy} is "
+                + (f"{other}" if other else "a different beneficiary")
+                + f", not {getattr(patient, 'first_name', '')} "
+                f"{getattr(patient, 'last_name', '')}".rstrip()
+                + ". Their own code on this policy could not be confirmed just"
+                  " now, so nothing about this patient's cover has been"
+                  " established. Asking again may settle it.")
 
     # AND IF ANOTHER CODE IS WHAT ANSWERED, THE RECORD IS CORRECTED HERE.
     #

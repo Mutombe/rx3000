@@ -217,11 +217,17 @@ def ask(body: dict, *, timeout: int = nexus.CALL_TIMEOUT) -> dict:
 # The answer
 # ---------------------------------------------------------------------------
 
-def read(reply: dict, *, suffix: str = "") -> dict:
+def read(reply: dict, *, suffix: str = "", expect: dict | None = None) -> dict:
     """Their membership record, in this product's own vocabulary.
 
     `suffix` is the beneficiary the enquiry was about. Where it is given, that
     is the one reported; where it is not, the principal is.
+
+    `expect` is the patient this pharmacy believes that beneficiary to be, as
+    `{"first_name": ..., "last_name": ...}`. Where it is given, the name at
+    that suffix is compared against it and the answer carries the verdict -
+    because a wrong dependant code does not fail, it answers about somebody
+    else. See `is_the_same_person`.
 
     A LOOKUP THAT FINDS NOBODY IS AN HTTP 200. Observed on 17 October 2026:
     `{"data": {"dependants": [], "status": "F", "messages": [{"code": "411",
@@ -290,6 +296,21 @@ def read(reply: dict, *, suffix: str = "") -> dict:
         ("UNKNOWN", "The funder did not say whether this membership is in "
                     "force, which is not the same as saying it is."))
 
+    # IS THE PERSON AT THAT CODE THE PERSON ON THIS RECORD?
+    #
+    # The roster came back in the same reply and was thrown away, so the
+    # counter was told "2 people on this policy" and never that neither of
+    # them was the patient. It costs no extra call to look.
+    # DETECTION ONLY, AND THE ROSTER. Which code the patient actually is, is
+    # `member_standing._which_of_them`, and it stays the only thing that
+    # answers that: one matcher proposing a code is how a proposal stays
+    # consistent wherever it is offered. The asymmetry is deliberate rather
+    # than duplication - saying "this is certainly not them" and saying "this
+    # is certainly them" need different weights of evidence, and the second is
+    # the stricter of the two because it ends in a written correction.
+    mine = _person(person)
+    agrees = is_the_same_person(mine, expect)
+
     return {
         "funder_code": str(body.get("funderCode") or "").strip(),
         "funder_name": str(body.get("funderName") or "").strip(),
@@ -304,11 +325,30 @@ def read(reply: dict, *, suffix: str = "") -> dict:
         "currency": str(body.get("currency") or "").strip().upper(),
         "standing": standing,
         "said": says,
-        "member": _person(person),
+        "member": mine,
+        #: True, False or None - whether the beneficiary at the code asked
+        #: about is the patient on this record. None means their reply did not
+        #: carry enough name to say, which is not a no.
+        "name_agrees": agrees,
+        #: The code that was asked about, so a caller comparing it against
+        #: `member["dependent_code"]` does not have to carry it separately.
+        "suffix_asked": str(suffix or "").strip(),
         # HOW MANY, NOT WHO. A pharmacy asking about one beneficiary is
         # answered about that beneficiary; the rest of a family's names, birth
         # dates and identity numbers are not what was asked for and not the
         # pharmacy's to hold.
+        #
+        # THE EXCEPTION IS A MISMATCH, and `NotFound` already makes it: when
+        # the code is wrong, the roster is the only thing that fixes it, and
+        # withholding it leaves a pharmacist re-reading a card that is right.
+        # So the names go out only when they are the answer to something, and
+        # only the three fields needed to choose - never dates of birth or
+        # identity numbers.
+        "policy": ([{"suffix": str(d.get("suffix") or "").strip(),
+                     "first_name": str(d.get("firstName") or "").strip(),
+                     "last_name": str(d.get("surname") or "").strip(),
+                     "status": str(d.get("status") or "").strip()}
+                    for d in dependants] if agrees is False else []),
         "beneficiaries_on_policy": len(dependants),
         "biometric": _enrolment(person),
         "benefits": _benefits(body.get("benefits")),
@@ -364,10 +404,31 @@ def _who(dependants: list, suffix: str) -> dict | None:
     return dependants[0]
 
 
+#: Every word their platform has used for "this is the member themselves".
+#:
+#: Their dictionary, table 8 field 4, documents exactly two values: "P -
+#: Principal, D - Dependant". Their deployed service does not use either. Asked
+#: about Generation Health membership 142649 on 25 October 2026 it answered
+#: HOLDER for the member and ADULT for her husband, and neither word is in the
+#: specification.
+#:
+#: That matters because `_who` falls back to the principal when no suffix is
+#: given, so on a policy described in their live vocabulary nobody was the
+#: principal and the first row in the list was used instead - right by luck on
+#: that membership and a coin toss on the next. Their sample's PRINCIPAL is
+#: here too, which is where the P-prefix test came from.
+#: PRIMARY is here because the test it replaces was `startswith("P")`, and
+#: narrowing a rule is how a value that used to work stops working quietly.
+PRINCIPAL = ("P", "PRINCIPAL", "PRIMARY", "HOLDER", "MAIN", "MEMBER",
+             "MAIN MEMBER", "POLICYHOLDER", "POLICY HOLDER")
+
+
 def _principal(person: dict) -> bool:
-    """Their dependantType, both spellings. P in the dictionary, PRINCIPAL in the sample."""
+    """Whether this beneficiary is the member themselves. See `PRINCIPAL`."""
     kind = str(person.get("dependantType") or "").strip().upper()
-    return kind.startswith("P")
+    if not kind:
+        return False
+    return kind in PRINCIPAL or kind.startswith("PRINCIPAL")
 
 
 def _person(person: dict) -> dict:
@@ -392,6 +453,80 @@ def _person(person: dict) -> dict:
         "email": str(person.get("email") or "").strip(),
         "managed_care": _flag(person.get("managedCare")),
     }
+
+
+def _tokens(value) -> list[str]:
+    """A name as the words in it, for comparing two spellings of one person.
+
+    Single letters go, because an initial matches everybody: their records
+    carry "GWATIRINGA  C" and "EMMAH G" on the same policy, and a comparison
+    that accepted the C and the G would find a match on either.
+    """
+    letters = "".join(c if (c.isalpha() or c.isspace()) else " "
+                      for c in str(value or "").upper())
+    return [t for t in letters.split() if len(t) > 1]
+
+
+def is_the_same_person(theirs: dict, ours: dict | None) -> bool | None:
+    """Whether the funder's beneficiary is the patient on this pharmacy's record.
+
+    WHY THIS HAS TO EXIST. A dependant code that is wrong does not fail. The
+    funder answers truthfully about whoever that code belongs to, in that
+    person's name, with that person's standing, and nothing in the reply says
+    you asked about somebody else. Emmah Muzvidziwa's record carried dependant
+    00; 00 on her policy is her husband, off benefit. Every enquiry this
+    pharmacy ever made about her was answered about him - her standing read
+    UNKNOWN for weeks - and her claim went to Generation Health carrying his
+    title, initials, gender, date of birth and identity number under her name.
+
+    `True`, `False`, or `None` where neither side gives enough to say. None is
+    not a soft no: it means do not draw a conclusion, which matters because
+    some funders return initials and no given name.
+
+    DELIBERATELY NOT CLEVER. No phonetics, no edit distance, no nicknames. A
+    surname or a given name agrees when the two share a word, allowing one to
+    be a prefix of the other from four letters up so that EMMA and EMMAH are
+    one person. Anything less certain than that is `None` and goes to a human,
+    because the cost of a false match here is a claim filed in somebody else's
+    name.
+    """
+    if not ours:
+        return None
+
+    def words(mapping, *keys):
+        for key in keys:
+            found = _tokens(mapping.get(key))
+            if found:
+                return found
+        return []
+
+    our_last = words(ours, "last_name", "surname")
+    our_first = words(ours, "first_name", "firstName")
+    their_last = words(theirs, "last_name", "surname")
+    their_first = words(theirs, "first_name", "firstName")
+    if not (our_last or our_first) or not (their_last or their_first):
+        return None
+
+    def shares(mine, yours):
+        if not mine or not yours:
+            return None
+        for a in mine:
+            for b in yours:
+                if a == b or (len(a) >= 4 and len(b) >= 4
+                              and (a.startswith(b) or b.startswith(a))):
+                    return True
+        return False
+
+    last = shares(our_last, their_last)
+    first = shares(our_first, their_first)
+    # EITHER ONE DISAGREEING IS ENOUGH. A shared surname on a family policy is
+    # the normal case and says nothing on its own: Emmah and Gwatiringa are
+    # both MUZVIDZIWA. It is the given name that tells them apart.
+    if last is False or first is False:
+        return False
+    if last or first:
+        return True
+    return None
 
 
 def _gender(value) -> str:

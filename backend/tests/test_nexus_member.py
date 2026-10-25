@@ -466,6 +466,101 @@ def test_the_rest_of_the_family_is_counted_and_not_sent_back():
         "another beneficiary's details came back from an enquiry about one"
 
 
+#: Generation Health membership 142649, exactly as their service described it
+#: on 25 October 2026 - the reply that let a claim go out in the wrong name.
+#:
+#: The husband is FIRST in the list on purpose. His is the code the patient
+#: record carried, and he is not the member: if the principal cannot be
+#: recognised, the no-suffix fallback takes the first row and answers about
+#: him. Their dictionary documents dependantType as "P - Principal, D -
+#: Dependant" and their service sent HOLDER and ADULT, so that fallback was
+#: picking by position.
+A_RELATIVES_CODE = {
+    "data": {
+        "funderCode": "GHMA",
+        "funderName": "Generation Health Medical Aid",
+        "productName": "IVORY VALUE PLAN ZWG",
+        "fundCode": "GNHLZW",
+        "dependants": [
+            {"memberNo": "142649", "suffix": "00", "dependantType": "ADULT",
+             "firstName": "GWATIRINGA  C", "surname": "MUZVIDZIWA",
+             "gender": "M", "dob": "19440521", "status": "OFF BENEFIT",
+             "bioEnrolmentStatus": "N", "idNumber": "63-374448T12"},
+            {"memberNo": "142649", "suffix": "01", "dependantType": "HOLDER",
+             "firstName": "EMMAH G", "surname": "MUZVIDZIWA", "gender": "F",
+             "dob": "19500912", "status": "ACTIVE",
+             "bioEnrolmentStatus": "N", "idNumber": "63-317021Y12"},
+        ],
+    }
+}
+
+
+def test_a_code_that_belongs_to_a_relative_is_not_read_as_the_patient():
+    """The fault that sent a claim out wearing another man's identity.
+
+    A wrong dependant code is not refused. The funder answers truthfully about
+    whoever that code belongs to, in that person's name, with that person's
+    standing, and nothing in the reply says the question was about somebody
+    else. Emmah Muzvidziwa's record carried 00; 00 on her policy is her
+    husband, off benefit. Her standing read UNKNOWN for weeks and her claim
+    reached Generation Health carrying his title, initials, gender, date of
+    birth and identity number under her name.
+
+    Their own section 1.3 makes the roster that settles it a REQUIRED field on
+    every response - "dependants | O | Y | List of dependants on the member's
+    policy" - so this was never a missing piece of information. It arrived
+    with every lookup and was thrown away.
+    """
+    enquiry = {**ENQUIRY,
+               "member": {"policy_number": "142649", "dependent_code": "00"},
+               "expect": {"first_name": "Emmah", "last_name": "Muzvidziwa"}}
+    _, answer = _ask(A_RELATIVES_CODE, enquiry)
+    standing = answer["member_standing"]
+
+    # Their answer is about him, and it is a correct answer about him.
+    assert standing["member"]["first_name"].startswith("GWATIRINGA"), \
+        standing["member"]
+    # And the lookup now knows that is not who it was asked about.
+    assert standing["name_agrees"] is False, standing
+    # With the roster, so the code can be settled without reading a card. The
+    # names are released only because they are the answer to something.
+    codes = {p["suffix"]: p["first_name"] for p in standing["policy"]}
+    assert codes.get("01", "").startswith("EMMAH"), standing["policy"]
+    assert "date_of_birth" not in (standing["policy"][0] or {}), \
+        "a relative's date of birth left the funder for a code correction"
+
+
+def test_the_patients_own_code_agrees_and_releases_nobody_elses_name():
+    enquiry = {**ENQUIRY,
+               "member": {"policy_number": "142649", "dependent_code": "01"},
+               "expect": {"first_name": "Emmah", "last_name": "Muzvidziwa"}}
+    _, answer = _ask(A_RELATIVES_CODE, enquiry)
+    standing = answer["member_standing"]
+    assert standing["name_agrees"] is True, standing
+    assert standing["standing"] == "ACTIVE", standing
+    # HOW MANY, NOT WHO, wherever there is nothing to correct.
+    assert standing["policy"] == [], standing["policy"]
+    assert "GWATIRINGA" not in json.dumps(answer), \
+        "a relative's name came back from an enquiry that was answered"
+
+
+def test_the_member_themselves_is_found_by_their_word_for_it_not_by_position():
+    """HOLDER is their live word for the principal and is not in their spec.
+
+    With no suffix given the lookup reports the principal. Their dictionary
+    offers only P and D, so a policy described as HOLDER and ADULT had no
+    principal at all and the first row in the list was used - which on this
+    membership is the husband who is off benefit.
+    """
+    enquiry = {**ENQUIRY,
+               "member": {"policy_number": "142649", "dependent_code": ""},
+               "expect": {"first_name": "Emmah", "last_name": "Muzvidziwa"}}
+    _, answer = _ask(A_RELATIVES_CODE, enquiry)
+    standing = answer["member_standing"]
+    assert standing["member"]["dependent_code"] == "01", standing["member"]
+    assert standing["member"]["is_principal"] is True, standing["member"]
+
+
 def test_a_dependant_code_that_is_not_on_the_policy_says_how_many_are():
     enquiry = {**ENQUIRY, "member": {"policy_number": "2015548568",
                                      "dependent_code": "09"}}
