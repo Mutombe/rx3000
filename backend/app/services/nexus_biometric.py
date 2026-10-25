@@ -64,8 +64,22 @@ from . import nexus
 #: Their section 4.6.
 VERIFY_PATH = "/api/biometric/verify"
 
+#: The other half of their section 4, from the same table in 4.6 and the
+#: sample in 9.5. Spelled with two Ls, which is theirs and not a typo here.
+ENROL_PATH = "/api/biometric/enroll"
+
 #: Their section 4.2 field 1.
 OPERATION = "BIOMETRIC_VERIFY"
+OPERATION_ENROL = "BIOMETRIC_ENROLL"
+
+#: Their 4.1: "A minimum of 6 biometric records is required when enrolling a
+#: person", and 5.4 caps the payload at ten. Checked here rather than at the
+#: platform because a part-enrolled beneficiary is worse than one nobody
+#: tried to enrol: their vault would hold prints that cannot satisfy their
+#: own rule, and every later verification would fail for a reason nobody
+#: could see from this end.
+ENROL_LEAST = 6
+ENROL_MOST = 10
 
 #: Their section 4.5 `type`. FIM is minutiae - a template, which is what a
 #: reader returns and what is sent. Note that this is NOT the code the CLAIM
@@ -269,6 +283,66 @@ def request(member: dict, biometric: dict, *, reference: str,
         "timezone": "Africa/Harare",
         "testIndicator": test_indicator,
     }
+
+
+def enrol_request(member: dict, prints: list, *, reference: str,
+                  practice_number: str, funder_code: str,
+                  system_identifier: str, auth_key: str,
+                  test_indicator: str) -> dict:
+    """Their section 9.5: the verify envelope, with one record per finger.
+
+    WHAT IS DIFFERENT FROM A VERIFICATION, AND IT IS ONLY THREE THINGS. The
+    operation, the number of records, and `indicator` on every record - which
+    a verification leaves out because the vault is being asked to find the
+    finger rather than told which one it is.
+
+    AND THE FUND CODE IS NOT SENT. Their 9.5 sample carries `funderCode`
+    alone where 9.6 carries both, and enrolment is a fact about a person
+    rather than about a benefit: the same prints answer on every fund that
+    administrator runs. See the module note for how much this distinction has
+    already cost.
+    """
+    kept = [item for item in (prints or [])
+            if str((item or {}).get("template") or "").strip()]
+    if len(kept) < ENROL_LEAST:
+        raise ValueError(
+            f"NH263 require at least {ENROL_LEAST} fingerprints to enrol "
+            f"somebody, and {len(kept)} were taken. Take the rest on the "
+            f"reader before enrolling.")
+    if len(kept) > ENROL_MOST:
+        raise ValueError(
+            f"NH263 take at most {ENROL_MOST} records in one enrolment, and "
+            f"{len(kept)} were offered.")
+
+    # The envelope is the verification's, built by the one function that
+    # knows every spelling their platform has refused a request over.
+    body = request(member, kept[0], reference=reference,
+                   practice_number=practice_number, fund_code="",
+                   funder_code=funder_code,
+                   system_identifier=system_identifier, auth_key=auth_key,
+                   test_indicator=test_indicator)
+    body["operation"] = OPERATION_ENROL
+    body["member"]["numberOfBioRecords"] = len(kept)
+    body["member"]["biometricPayload"] = [{
+        "type": MINUTIAE,
+        "indicator": finger_for(item.get("finger")),
+        "biometricStandard": standard_for(item.get("format")),
+        "biometricSignature": str(item.get("template") or "").strip(),
+    } for item in kept]
+    return body
+
+
+def enrol(body: dict, *, timeout: int = nexus.CALL_TIMEOUT) -> dict:
+    """Put a beneficiary's prints in their vault. Nothing is kept here.
+
+    A template exists for the length of this request, the same as a
+    verification's: `gateway.redact` strips it from the audit row and this
+    module writes nothing down. What the pharmacy keeps is that the
+    beneficiary was enrolled, and on what day, which is the fact a later
+    verification is read against.
+    """
+    return nexus.call(ENROL_PATH, body, timeout=timeout,
+                      answers_for=OPERATION_ENROL)
 
 
 def ask(body: dict, *, timeout: int = nexus.CALL_TIMEOUT) -> dict:
