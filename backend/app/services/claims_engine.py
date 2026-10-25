@@ -533,6 +533,15 @@ def submit_claim(db: Session, sale: Sale, patient: Patient, *, user=None,
     # whole account of it.
     repeat = claim_switch.already_paid_for(db, sale, patient)
 
+    # AND A CLAIM THIS FUNDER HAS ALREADY SAID IT WILL NOT READ.
+    #
+    # BonVie refused CLM261000048 and CLM261000049 whole - "Diagnosis is
+    # required for each service item" - after accepting the member, the
+    # provider, the print and every NAPPI code on them. Sending the next one
+    # anyway spends an hour of the documenting window and tells the dispenser
+    # nothing they could not have been told at the counter.
+    repeat = repeat or claim_switch.a_line_has_no_diagnosis(db, sale, patient)
+
     # The print, where one was taken. Carried rather than fetched: it exists
     # for the length of this request and is never written down, so there is
     # nowhere to fetch it from, which is the point.

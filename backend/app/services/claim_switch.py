@@ -1282,6 +1282,16 @@ NO_OVERRIDES = ("143",)
 NO_OVERRIDES_SAID = ("overrides not allowed", "override not allowed",
                      "without selecting an override")
 
+#: Their words for "this claim needed a diagnosis and had none".
+#:
+#: The phrase and not a code, because BonVie answer it with no code of their
+#: own attached - the message arrives as plain text beside NX0950 - and a
+#: different administrator may well number it while saying the same thing.
+NEEDS_A_DIAGNOSIS_SAID = ("diagnosis is required",
+                          "diagnosis is mandatory",
+                          "no diagnosis",
+                          "icd-10 is required")
+
 #: And their word for "your bypass was allowed", which is the only thing read
 #: as this funder having enabled one for this pharmacy - and only on a claim
 #: that carried one, since the same code answers a claim that carried none.
@@ -1355,6 +1365,77 @@ def learn_their_override_rule(db: Session, funder: Funder, capture: dict,
                 "the bypass is enabled for this pharmacy at that funder",
                 funder.name)
     return False
+
+
+def learn_their_diagnosis_rule(db: Session, funder: Funder,
+                              capture: dict) -> bool:
+    """Write down that this funder will not adjudicate without a diagnosis.
+
+    One-way, like `accepts_override`'s refusal half: a funder that has
+    refused a claim for want of a diagnosis is not later recorded as not
+    minding, because the claims that go from here all carry one and so none
+    of them can prove it. Turning it back off is a question about that
+    funder's rules rather than about any one claim.
+
+    Returns True only where this answer is what turned it on, which is the
+    one a dispenser is told about.
+    """
+    rows = capture.get("messages") or []
+    said = any(
+        any(word in str(row.get("said") or row.get("theirs") or "").lower()
+            for word in NEEDS_A_DIAGNOSIS_SAID)
+        for row in rows)
+    if not said or getattr(funder, "requires_diagnosis", False):
+        return False
+    funder.requires_diagnosis = True
+    db.add(funder)
+    log.warning(
+        "%s refused a claim for carrying no diagnosis, so a dispensing with "
+        "no ICD-10 on it will be held at the counter for this funder rather "
+        "than sent", funder.name)
+    return True
+
+
+def a_line_has_no_diagnosis(db: Session, sale: Sale, patient: Patient, *,
+                            lines: list | None = None) -> str:
+    """Where this funder wants a diagnosis and the dispensing carries none.
+
+    WHY THE TEST IS "NONE" AND NOT "EVERY LINE".
+
+    `payload` takes the first ICD-10 it finds across the dispensed lines as
+    the claim's primary diagnosis and every line falls back to it, which is
+    the shape NH263's own Record 19 has and which their platform accepts. So
+    one code anywhere on the script makes the whole claim sendable, and the
+    only unsendable case is a script with none at all.
+
+    Returns the sentence a dispenser reads, or "" where there is nothing
+    wrong - and "" as well where this claim is not going to a switch, or
+    where the funder has never said they need one.
+    """
+    if not patient or not sale:
+        return ""
+    chosen = route(db, patient, sale)
+    if not chosen.usable:
+        return ""
+    if not bool(getattr(chosen.funder, "requires_diagnosis", False)):
+        return ""
+
+    from . import claims_engine
+
+    asked = lines if lines is not None else claims_engine.claimable_lines(sale)
+    for item in asked:
+        script = getattr(item, "prescription_item", None)
+        if (getattr(script, "icd10_code", "") or "").strip():
+            return ""
+    if not asked:
+        return ""
+
+    scheme = ((patient.medical_aid.name if patient.medical_aid else "")
+              or getattr(chosen.funder, "name", "") or "The funder")
+    return (f"{scheme} will not adjudicate a claim unless it carries a "
+            f"diagnosis, and nothing on this dispensing has one. Put the "
+            f"ICD-10 code on the script - one line is enough, the rest take "
+            f"it from there - and the claim goes.")
 
 
 def the_whole_bill(db: Session, claim) -> float:
@@ -1438,6 +1519,10 @@ def _answered(db: Session, claim, result, funder: Funder, *,
     # rather than anything about this one. See `learn_their_biometric_rule`.
     learned = learn_their_override_rule(
         db, funder, capture, carried=carried)
+    # READ FROM THE SAME ANSWER, and separately, because a funder can refuse
+    # a claim for both reasons at once and each one changes a different
+    # thing about the next claim.
+    learn_their_diagnosis_rule(db, funder, capture)
 
     claim.status = STATUS.get(result.status, "submitted")
     claim.amount_approved = round(float(result.approved or 0.0), 2)

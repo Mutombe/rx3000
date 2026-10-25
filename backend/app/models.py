@@ -360,6 +360,18 @@ class Funder(Base):
     #: pharmacy rather than against the fund.
     override_enabled = Column(Boolean, default=False)
 
+    #: Whether this funder refuses a claim that carries no diagnosis.
+    #:
+    #: FALSE UNTIL A FUNDER HAS SAID SO, because silence is not a
+    #: requirement and no funder speaks for another. BonVie Medical Aid
+    #: Scheme refused two claims whole on 25 October 2026 - "Diagnosis is
+    #: required for each service item" - having accepted the member, the
+    #: provider, the print and every NAPPI code on them. Once that is
+    #: written down here, `claim_switch.a_line_has_no_diagnosis` holds the
+    #: next such claim at the counter instead of sending it to the same
+    #: refusal. Set from their own answer by `learn_their_diagnosis_rule`.
+    requires_diagnosis = Column(Boolean, default=False)
+
     #: The linking window this funder has approved, in hours.
     #:
     #: Their 6.3.3 is conditional: the claim may be sent with no biometric

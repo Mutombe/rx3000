@@ -356,6 +356,7 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         # already allowed one are turned back on from their own stored
         # answers by the advisory pass below, rather than by hand.
         "override_enabled": "BOOLEAN DEFAULT 0",
+        "requires_diagnosis": "BOOLEAN DEFAULT 0",
         # The 12/24/36 hour linking window this funder has approved, or 0 for
         # none. See the note on `models.Funder`.
         "linking_hours": "INTEGER DEFAULT 24",
@@ -2277,6 +2278,45 @@ def _the_bypass_stays_on_where_a_funder_allowed_it(conn, existing_tables) -> int
     return 1 if turned else 0
 
 
+def _a_funder_that_asked_for_a_diagnosis_is_recorded_as_wanting_one(
+        conn, existing_tables) -> int:
+    """Read the requirement out of the refusals already in the trail.
+
+    BonVie Medical Aid Scheme refused CLM261000048 and CLM261000049 whole on
+    25 October 2026 - "Diagnosis is required for each service item" - having
+    accepted the member, the provider, the print and every NAPPI code on
+    them. Nothing said so before either claim went, and the medicine had
+    already gone out.
+
+    The answer is in the database, in the funder's own words, so the flag is
+    set from it rather than from a list somebody has to keep. One-way: a
+    funder is never recorded as not minding, because every claim that goes
+    from here carries a diagnosis and so none of them could prove it.
+
+    Advisory, and the live rule is the same one:
+    `claim_switch.learn_their_diagnosis_rule` records the next funder to say
+    it whether this ever runs or not.
+    """
+    if "gateway_transactions" not in existing_tables:
+        return 0
+    result = conn.execute(text("""
+        UPDATE funders
+           SET requires_diagnosis = :yes
+         WHERE requires_diagnosis <> :yes
+           AND funder_id <> ''
+           AND EXISTS (SELECT 1 FROM gateway_transactions g
+                        WHERE g.funder_id = funders.funder_id
+                          AND g.kind = 'claim'
+                          AND LOWER(g.response_json) LIKE '%diagnosis is required%')
+    """), {"yes": _true(conn, True)})
+    asked = result.rowcount or 0
+    if asked:
+        log.info("%s fund(s) have refused a claim for want of a diagnosis, so "
+                 "a dispensing with no ICD-10 is held at the counter for them",
+                 asked)
+    return 1 if asked else 0
+
+
 def run_migrations(engine: Engine) -> int:
     inspector = inspect(engine)
     applied = 0
@@ -2358,6 +2398,10 @@ def run_migrations(engine: Engine) -> int:
          _codes_say_what_they_lent),
         ("keeping the bypass on where a funder allowed one", "funders",
          lambda conn, _f=_the_bypass_stays_on_where_a_funder_allowed_it:
+             _f(conn, existing_tables)),
+        ("recording which funders ask for a diagnosis", "funders",
+         lambda conn,
+         _f=_a_funder_that_asked_for_a_diagnosis_is_recorded_as_wanting_one:
              _f(conn, existing_tables)),
     ]:
         if needs not in existing_tables:

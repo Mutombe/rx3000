@@ -1542,6 +1542,143 @@ def test_with_no_reference_of_theirs_ours_is_better_than_nothing():
         db.close()
 
 
+# --- a funder that wants a diagnosis, and says so --------------------------
+
+#: BonVie's own refusal, on a claim whose member, provider, print and every
+#: NAPPI code they had already accepted. Their message carries no code of its
+#: own, which is why the rule is read off the words.
+WANTED_A_DIAGNOSIS = {
+    "body": {"data": {"response": {
+        "transactionResponse": {"type": "CR", "number": "DIAGPROBE1"},
+        "claimHeaderResponse": {
+            "responseCode": "R",
+            "authorisationNumber": None,
+            "message": [
+                {"type": "I", "code": "NX0950",
+                 "description": "Transaction processed in test environment"},
+                {"type": "R", "code": "",
+                 "description": "Diagnosis is required for each service item."},
+            ],
+            "totalValues": {"grossAmount": 6900, "nettAmount": 0},
+        },
+        "serviceResponse": [],
+    }}},
+    "status": 200,
+}
+
+
+def _funder(db):
+    return db.query(Funder).filter(Funder.switch_id == "HEALTH_263").first()
+
+
+def test_a_funders_own_refusal_is_what_records_that_it_wants_a_diagnosis():
+    """Nobody keeps this straight by hand across sixty-one funds.
+
+    The funder states it on the first refusal, so the first refusal sets it
+    and the next claim is held at the counter instead of being sent to the
+    same answer.
+    """
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db)
+        assert not _funder(db).requires_diagnosis, \
+            "a funder wants a diagnosis before ever having said so"
+        _switch([WANTED_A_DIAGNOSIS])
+        claim = claims_engine.submit_claim(db, sale, patient)
+        db.commit()
+
+        assert claim.status == "rejected", claim.status
+        assert "Diagnosis is required" in (claim.response_message or ""), \
+            claim.response_message
+        assert _funder(db).requires_diagnosis, \
+            "their refusal was read and not written down"
+    finally:
+        db.close()
+
+
+def test_a_dispensing_with_no_diagnosis_is_held_at_the_counter_after_that():
+    """Held, not sent. The medicine has gone out; the claim has not.
+
+    Sending it anyway spends an hour of the documenting window and tells the
+    dispenser nothing they could not have been told at the till.
+    """
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db)
+        funder = _funder(db)
+        funder.requires_diagnosis = True
+        db.commit()
+        stub = _switch([THEIR_ANSWER])
+        claim = claims_engine.submit_claim(db, sale, patient)
+        db.commit()
+
+        assert claim.status == "deferred", claim.status
+        said = claim.deferred_reason or ""
+        assert "diagnosis" in said.lower(), said
+        assert "ICD-10" in said, "the sentence does not say what to put on it"
+        # One call went out, the member check that routes the claim. The claim
+        # itself was never sent.
+        assert all("claim" not in call["url"] for call in stub.calls), \
+            [call["url"] for call in stub.calls]
+        assert abs((claim.patient_liable or 0) - 69.00) < 0.01, (
+            "the patient is not liable for the whole bill on a held claim: "
+            f"{claim.patient_liable}")
+    finally:
+        db.close()
+
+
+def test_one_diagnosis_anywhere_on_the_script_is_enough():
+    """Because that is the shape of their Record 19, and ours follows it.
+
+    `payload` takes the first ICD-10 it finds across the dispensed lines as
+    the claim's primary diagnosis and every line falls back to it. One code
+    on the script therefore makes the whole claim sendable, and holding a
+    dispensing that has one would be refusing a claim their platform accepts.
+    """
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db)
+        _script(db, sale)
+        line = db.query(PrescriptionItem).one()
+        line.icd10_code = "I10"
+        funder = _funder(db)
+        funder.requires_diagnosis = True
+        db.commit()
+        db.refresh(sale)
+
+        stub = _switch([THEIR_ANSWER])
+        claim = claims_engine.submit_claim(db, sale, patient)
+        db.commit()
+
+        assert claim.status == "partial", (claim.status, claim.deferred_reason)
+        body = stub.calls[-1]["body"]["request"]
+        codes = [row.get("diagnosis") for service in
+                 (body.get("service") or []) for row in
+                 (service.get("consumable") or [])]
+        assert codes and all(codes), \
+            f"a line went with no diagnosis on it: {codes}"
+    finally:
+        db.close()
+
+
+def test_a_funder_that_has_never_asked_for_one_is_not_assumed_to_want_it():
+    """Silence is not a requirement, and no funder speaks for another.
+
+    The off-the-shelf dispensing in the fixture carries no script and so no
+    diagnosis, and it is a legitimate claim at a funder that has not said
+    otherwise.
+    """
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db)
+        _switch([THEIR_ANSWER])
+        claim = claims_engine.submit_claim(db, sale, patient)
+        db.commit()
+        assert claim.status == "partial", (claim.status, claim.deferred_reason)
+    finally:
+        db.close()
+
+
 if __name__ == "__main__":
     failures = 0
     for name, fn in sorted(globals().items()):
