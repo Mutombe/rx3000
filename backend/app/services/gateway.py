@@ -987,11 +987,40 @@ class Health263Switch(SwitchAdapter):
                    "name_agrees": said["name_agrees"],
                    "policy": said["policy"],
                    "member": said["member"]}
+
+        # AND THE SENTENCE SAYS WHO IT WAS ABOUT, NOT ONLY THE BODY.
+        #
+        # `name_agrees` has travelled with this refusal since Vanessa
+        # Tokonyai, and `member_standing` reads it - so the standing mark says
+        # "this membership number is not this patient's" while the claim built
+        # from the same refusal said "the funder reports this membership is
+        # suspended". Seen side by side on Jairos Hlatywayo, 25 October 2026:
+        # the mark named CHERRIES VOLLEYBALL KIWI as the person the answer was
+        # about, and the claim told the counter his membership was suspended.
+        #
+        # The second sentence is a statement about the patient that the funder
+        # did not make about the patient, which is the one thing a claim may
+        # never do. The code is unchanged and so is everything that reads it;
+        # only the words a person sees are put right.
+        whole = said["said"]
+        if said["name_agrees"] is False:
+            who = said["member"] or {}
+            other = " ".join(part for part in (who.get("first_name"),
+                                               who.get("last_name"))
+                             if part).strip()
+            named = said.get("funder_name") or "The funder"
+            whole = (
+                f"{named} answered about somebody else"
+                + (f", {other}" if other else "")
+                + ", so this is not a finding about this patient. The "
+                  "membership number needs re-reading from their card before "
+                  "anybody is told their cover is not in force.")
+
         if said["standing"] in ("SUSPENDED", "LAPSED"):
-            raise GatewayError("MEMBER_SUSPENDED", said["said"], answered=True,
+            raise GatewayError("MEMBER_SUSPENDED", whole, answered=True,
                                body=refused)
         if said["standing"] == "TERMINATED":
-            raise GatewayError("MEMBER_NOT_COVERED", said["said"],
+            raise GatewayError("MEMBER_NOT_COVERED", whole,
                                answered=True, body=refused)
 
         benefits = said["benefits"]

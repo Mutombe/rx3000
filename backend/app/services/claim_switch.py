@@ -646,6 +646,19 @@ def beneficiary(db: Session, patient: Patient, funder: Funder,
             "national_id": (patient.id_number or "").strip(),
         },
         "provider": provider_details,
+        # WHO THIS PHARMACY BELIEVES THAT BENEFICIARY TO BE.
+        #
+        # Without it the gateway compares no names, so a refusal about
+        # somebody else arrives here as a plain verdict and is re-raised as
+        # the claim's own sentence: the counter is told THIS patient's cover
+        # is not in force. `member_standing` has always sent this and says
+        # "this membership number is not this patient's" from the same reply -
+        # so the mark beside the patient and the claim under them disagreed,
+        # which is how Jairos Hlatywayo was told his membership was suspended
+        # on 25 October 2026 by a funder who had answered about CHERRIES
+        # VOLLEYBALL KIWI.
+        "expect": {"first_name": getattr(patient, "first_name", "") or "",
+                   "last_name": getattr(patient, "last_name", "") or ""},
     }
     try:
         answer = adapter.eligibility(enquiry, funder)

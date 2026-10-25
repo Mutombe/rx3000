@@ -776,6 +776,56 @@ def test_a_claim_still_will_not_go_without_the_key_their_record_carries():
     raise AssertionError("a claim went without the authKey record 01 carries")
 
 
+def test_a_refusal_about_somebody_else_does_not_speak_about_this_patient():
+    """THE CLAIM AND THE MARK MUST NOT SAY DIFFERENT THINGS.
+
+    `name_agrees` has travelled with a refusal since Vanessa Tokonyai, and
+    `member_standing` reads it - so the standing mark said "this membership
+    number is not this patient's" while the claim built from the same refusal
+    said "the funder reports this membership is suspended". Seen side by side
+    on Jairos Hlatywayo, 25 October 2026: the mark named the person the answer
+    was actually about, and the claim told the counter his cover was not in
+    force. The funder never said that about him.
+    """
+    answer = json.loads(json.dumps(AS_THE_DICTIONARY_HAS_IT))
+    answer["data"]["dependants"][0]["status"] = "S"
+    enquiry = {**ENQUIRY,
+               "member": {"policy_number": "2015548568",
+                          "dependent_code": "00"},
+               # The key the gateway actually compares on, and the one
+               # `claim_switch.beneficiary` now sends with every claim lookup.
+               "expect": {"first_name": "Jairos", "last_name": "Hlatywayo"}}
+    _setup([answer])
+    try:
+        gateway.ADAPTERS["HEALTH_263"].eligibility(enquiry, _Funder())
+    except gateway.GatewayError as exc:
+        assert exc.code == "MEMBER_SUSPENDED", exc.code
+        # The code is unchanged, so nothing that reads it behaves differently.
+        assert "somebody else" in exc.detail, exc.detail
+        assert "TENDAI" in exc.detail.upper(), exc.detail
+        # And it does not assert a thing about the patient that was never said.
+        assert "this membership is suspended" not in exc.detail, exc.detail
+        # Who it was about still travels with it, for `member_standing`.
+        assert exc.body.get("name_agrees") is False, exc.body
+        return
+    raise AssertionError("a suspended beneficiary was reported as eligible")
+
+
+def test_a_refusal_about_the_right_person_still_says_what_it_always_said():
+    """The sentence only changes where the funder answered about someone else."""
+    answer = json.loads(json.dumps(AS_THE_DICTIONARY_HAS_IT))
+    answer["data"]["dependants"][0]["status"] = "S"
+    _setup([answer])
+    try:
+        gateway.ADAPTERS["HEALTH_263"].eligibility(ENQUIRY, _Funder())
+    except gateway.GatewayError as exc:
+        assert exc.code == "MEMBER_SUSPENDED", exc.code
+        assert "suspended" in exc.detail, exc.detail
+        assert "somebody else" not in exc.detail, exc.detail
+        return
+    raise AssertionError("a suspended beneficiary was reported as eligible")
+
+
 if __name__ == "__main__":
     failures = 0
     for name, fn in sorted(globals().items()):

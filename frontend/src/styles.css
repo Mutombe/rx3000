@@ -18551,6 +18551,13 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
   background: none; font: inherit; color: inherit; text-align: left;
   cursor: pointer; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap;
+  /* AND IT HAS TO BE ALLOWED TO SHRINK, or none of the line above happens.
+     Its parent `.fin-verify-said` is a flex container, so this button starts
+     at `min-width: auto` and refuses to go narrower than its own text: the
+     sentence ran off the right edge of the panel with no ellipsis at all,
+     which is the opposite of what the rule above asks for. The same trap is
+     written up on `.fin-note.is-oneline > span`. */
+  min-width: 0;
 }
 .fin-said-more.is-open { white-space: normal; }
 .fin-said-more:focus-visible {
