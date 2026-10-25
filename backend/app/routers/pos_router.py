@@ -14,8 +14,8 @@ from ..models import (AuditLog, BatchAllocation, Patient, Prescription,
                       PrescriptionItem, Product, Sale, SaleItem,
                       SaleTender, User, PriceOverride,
 )
-from ..services import (claims_engine, currency, fefo, fiscal, pack_dates,
-                        posting, reconciliation, stepup, till)
+from ..services import (claim_switch, claims_engine, currency, fefo, fiscal,
+                        pack_dates, posting, reconciliation, stepup, till)
 from . import shifts_router
 
 
@@ -739,7 +739,17 @@ def add_to_sale(sale_id: int, body: schemas.SaleAddItems,
                   else currency.to_base(float(claim.amount_approved or 0.0),
                                         code, rate))
         approved = min(theirs, float(sale.total))
-        claim.patient_liable = round(max(0.0, float(sale.total) - approved), 2)
+        # AND WHAT THE FUNDER SAID THE PATIENT OWES STAYS OWED.
+        #
+        # Their Patient Pay Amount can be more than the bill less what they
+        # allowed, because a levy or a generic surcharge is a charge they
+        # expect the counter to take rather than a reduction in what they pay.
+        # Re-deriving from the total alone would have written that charge off
+        # the moment somebody added a toothbrush to the bag.
+        claim.patient_liable = round(
+            min(max(round(max(0.0, float(sale.total) - approved), 2),
+                    claim_switch.what_they_say_the_patient_owes(db, claim)),
+                float(sale.total)), 2)
 
     db.commit()
     db.refresh(sale)

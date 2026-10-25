@@ -1006,6 +1006,61 @@ def _attempt(db: Session, sale: Sale, patient: Patient, claim, funder: Funder,
     return out
 
 
+def the_whole_bill(db: Session, claim) -> float:
+    """What the sale behind this claim came to, in the shop's own money.
+
+    The claim's own `amount_claimed` is NOT this figure. Since a claim is
+    converted into the currency its fund settles in, that column holds ZiG for
+    a ZiG fund while the sale, the till and every screen that says "the
+    patient owes" are in the base currency. Reading one as the other asked a
+    patient for 53.16 against two dollars of amoxycillin.
+
+    The sale is the authority because it is what was actually charged. The
+    claim's asked-for figure brought back across is the fallback for a row
+    whose sale has gone, and it is never the fund's currency by accident.
+    """
+    whole = getattr(getattr(claim, "sale", None), "total", None)
+    if whole is not None:
+        return round(float(whole), 2)
+    code, rate = currency.as_claimed(db, claim)
+    asked = float(claim.amount_claimed or 0.0)
+    return round(asked if rate == 1.0
+                 else currency.to_base(asked, code, rate), 2)
+
+
+def what_they_say_the_patient_owes(db: Session, claim,
+                                  capture: dict | None = None) -> float:
+    """The funder's own Patient Pay Amount, in the shop's money, or 0.00.
+
+    Section 5.20, record 19 field 7: "Patient Pay Amount - total amount due by
+    patient to SP (may consist of levy + surcharge + limits-exceeded value +
+    any other short payment made by the funder)". It is the funder stating
+    what they expect the counter to collect, and it is not the same arithmetic
+    as the bill less what they allowed: a levy is a charge they expect us to
+    take rather than a reduction in what they pay, and the two arrive in
+    different fields of the same reply.
+
+    `capture` is the answer already in hand where there is one; otherwise it
+    is read from the claim's own stored copy, which is what the till has half
+    an hour later.
+
+    Zero means they named nothing. The field is optional in their dictionary,
+    so an absent one and a stated nothing look identical here - which is why
+    every caller takes this figure only upwards.
+    """
+    if capture is None:
+        try:
+            capture = json.loads(claim.capture_json or "{}") or {}
+        except (TypeError, ValueError):
+            return 0.0
+    named = float((capture.get("totals") or {}).get("patient_pays") or 0.0)
+    if named <= 0.0:
+        return 0.0
+    code, rate = currency.as_claimed(db, claim)
+    return round(named if rate == 1.0
+                 else currency.to_base(named, code, rate), 2)
+
+
 def _answered(db: Session, claim, result, funder: Funder, *,
               transaction: str = "") -> None:
     """What the funder decided, onto the claim row and into its trail."""
@@ -1046,15 +1101,34 @@ def _answered(db: Session, claim, result, funder: Funder, *,
     code, rate = currency.as_claimed(db, claim)
     theirs = (claim.amount_approved if rate == 1.0
               else currency.to_base(claim.amount_approved, code, rate))
-    whole = getattr(getattr(claim, "sale", None), "total", None)
-    if whole is None:
-        # No sale on the row, which should not happen on this path. The claim's
-        # own asked-for figure brought back across is the honest second best,
-        # and it is never the fund's currency by accident.
-        whole = (float(claim.amount_claimed or 0.0) if rate == 1.0
-                 else currency.to_base(float(claim.amount_claimed or 0.0),
-                                       code, rate))
-    claim.patient_liable = round(max(float(whole) - theirs, 0.0), 2)
+    whole = the_whole_bill(db, claim)
+    derived = round(max(float(whole) - theirs, 0.0), 2)
+
+    # AND THEIR OWN FIGURE FOR IT, WHERE THEY NAMED ONE AND IT IS HIGHER.
+    #
+    # Section 5.20, record 19 field 7: "Patient Pay Amount - total amount due
+    # by patient to SP (may consist of levy + surcharge + limits-exceeded
+    # value + any other short payment made by the funder)". It is the funder
+    # saying what they expect the counter to collect, and the subtraction
+    # above cannot see most of what it is made of: a levy is not a reduction
+    # in what they allow, it is a charge they expect us to take, and the two
+    # arrive in different fields.
+    #
+    # Where they simply allow part of a claim the two agree, and the figure
+    # changes nothing. Where they disagree it is because of a levy, a generic
+    # surcharge or a limit reached, and theirs is the one the remittance will
+    # be reconciled against.
+    #
+    # TAKEN ONLY UPWARDS, and that is deliberate. The field is optional in
+    # their own dictionary, so a funder that omits it sends nothing and
+    # `_amount` reads nothing as 0.00 - indistinguishable from a funder
+    # stating that the patient owes nothing at all. Letting an absent field
+    # reduce the patient's share would hand the shortfall to the pharmacy
+    # every time a funder left it out, so what they allow stays the floor and
+    # their figure can only add to it. Capped at the sale, because nobody is
+    # charged more than the medicine they were given.
+    named = what_they_say_the_patient_owes(db, claim, capture)
+    claim.patient_liable = round(min(max(derived, named), float(whole)), 2)
     claim.submitted_at = datetime.utcnow()
     claim.submit_attempts = (claim.submit_attempts or 0) + 1
     claim.authorisation = (result.funder_reference or claim.authorisation or "")[:40]
@@ -1127,7 +1201,13 @@ def _refused(db: Session, claim, exc: gateway.GatewayError, *,
         claim.status = "rejected"
         claim.submitted_at = datetime.utcnow()
         claim.amount_approved = 0.0
-        claim.patient_liable = round(float(claim.amount_claimed or 0.0), 2)
+        # THE WHOLE BILL, IN THE SHOP'S MONEY, and not `amount_claimed`.
+        #
+        # A refused claim leaves the patient the lot, which is the sale - and
+        # a claim to a ZiG fund was asked for in ZiG, so reading its asked-for
+        # figure here would have stood a patient at the till with 53.16 to pay
+        # for two dollars of medicine.
+        claim.patient_liable = the_whole_bill(db, claim)
         claim.response_message = exc.detail[:2000]
         claim_trail.record(db, claim.id, "submitted", at=claim.submitted_at,
                            currency=claim.currency_code,

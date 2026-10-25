@@ -1161,6 +1161,105 @@ def test_saying_nothing_is_a_real_answer():
         db.close()
 
 
+# --- the funder's own figure for the patient's share ------------------------
+
+def _with_a_levy(reply: dict, patient_pays: int) -> dict:
+    """Their answer, with a levy on it they expect the counter to collect."""
+    out = json.loads(json.dumps(reply))
+    head = out["body"]["data"]["response"]["claimHeaderResponse"]
+    head["totalValues"]["patientPayAmount"] = patient_pays
+    return out
+
+
+def test_the_funders_own_patient_figure_is_collected_where_it_is_higher():
+    """A levy is not a reduction in what they pay, so subtraction misses it.
+
+    Their section 5.20 record 19 field 7 is "total amount due by patient to SP
+    (may consist of levy + surcharge + limits-exceeded value + any other short
+    payment made by the funder)". Here they allow 66.00 of a 69.00 bill AND
+    name 8.00 as the patient's - a 5.00 levy on top of the 3.00 they did not
+    allow. Deriving the patient's share from the two totals gives 3.00 and the
+    pharmacy carries the levy.
+    """
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db)
+        _switch([_with_a_levy(THEIR_ANSWER, 800)])
+        claim = claims_engine.submit_claim(db, sale, patient)
+        db.commit()
+
+        assert claim.amount_approved == 66.00, claim.amount_approved
+        assert claim.patient_liable == 8.00, (
+            f"the funder said 8.00 and the till was asked for "
+            f"{claim.patient_liable}")
+        assert claim_switch.what_they_say_the_patient_owes(db, claim) == 8.00
+    finally:
+        db.close()
+
+
+def test_a_figure_they_did_not_give_cannot_reduce_the_patients_share():
+    """Their field is optional, so an absent one reads as nothing at all.
+
+    A funder that allows 66.00 of 69.00 and names no patient figure leaves
+    3.00 owing. Letting a missing field speak would hand that 3.00 to the
+    pharmacy on every claim from every funder that omits it.
+    """
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db)
+        _switch([_with_a_levy(THEIR_ANSWER, 0)])
+        claim = claims_engine.submit_claim(db, sale, patient)
+        db.commit()
+
+        assert claim.patient_liable == 3.00, claim.patient_liable
+        assert claim_switch.what_they_say_the_patient_owes(db, claim) == 0.0
+    finally:
+        db.close()
+
+
+def test_their_figure_is_brought_into_the_shops_money_first():
+    """A ZiG fund names the patient's share in ZiG, and the till is in USD.
+
+    The sale is 69.00 USD and the fund settles in ZWG at 26.5775, so the claim
+    goes out as 1,833.85 and every figure in their answer comes back in the
+    same money. They allow 1,621.23 - 61.00 USD - and name 345.51 as the
+    patient's, which is 13.00 USD: the 8.00 they did not allow plus a 5.00
+    levy.
+
+    So 13.00 is what the counter collects. Not 345.51, which is five times the
+    whole bill, and not 8.00, which leaves the pharmacy carrying the levy.
+    """
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db)
+        funder = db.query(Funder).filter(Funder.medical_aid_id ==
+                                         patient.medical_aid_id).one()
+        funder.currency_code = "ZWG"
+        db.add(ExchangeRate(currency_code="ZWG", units_per_base=26.5775,
+                            effective_from=datetime(2026, 10, 1),
+                            source="test", pharmacy_id=sale.pharmacy_id))
+        db.commit()
+
+        reply = _with_a_levy(THEIR_ANSWER, 34551)
+        head = reply["body"]["data"]["response"]["claimHeaderResponse"]
+        head["totalValues"].update({"grossAmount": 183385,
+                                    "nettAmount": 162123, "currency": "ZWG"})
+        _switch([reply])
+        claim = claims_engine.submit_claim(db, sale, patient)
+        db.commit()
+
+        assert claim.currency_code == "ZWG", claim.currency_code
+        assert claim.amount_approved == 1621.23, claim.amount_approved
+        assert claim.patient_liable == 13.00, (
+            f"the patient owes {claim.patient_liable} on a sale of "
+            f"{sale.total} USD")
+        assert claim.patient_liable < sale.total
+    finally:
+        db.query(ExchangeRate).delete()
+        db.commit()
+        db.close()
+
+
 if __name__ == "__main__":
     failures = 0
     for name, fn in sorted(globals().items()):
