@@ -51,10 +51,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 from datetime import datetime, timedelta, timezone
 
 from . import nexus
+
+log = logging.getLogger(__name__)
 
 #: Where their platform actually takes a document.
 #:
@@ -97,15 +100,38 @@ ACCEPTED = {
     "image/jpeg": b"\xff\xd8\xff",
 }
 
-#: Their Document Details enumeration, by what the document actually is.
-SUPPORTING = "SUPPORTING"                 # anything this software renders
-PAPER_CLAIM = "ORIGPAPCLM"                # a digitised paper claim form
-AUTHORISATION = "AUTHLETTER"              # a funder's authorisation letter
-#: A digitised original prescription. The one value their two tables disagree
-#: on, so the one value a deployment can correct without a release.
-PRESCRIPTION = os.getenv("NEXUS_DOCUMENT_TYPE_PRESCRIPTION", "ORIGPAPPRS")
+#: WHAT THE PLATFORM ACCEPTS, WHICH IS NOT WHAT THE SPECIFICATION LISTS.
+#:
+#: Version 1.4 enumerates SUPPORTING, ORIGPAPCLM, AUTHLETTER, ORIGPAPPRS, ERA,
+#: ORIGPTHREQ and ORIGRADREQ. Sent the first of those on 25 October 2026, the
+#: rehearsal platform answered:
+#:
+#:     Invalid documentType: SUPPORTING (expected PRESCRIPTION or LAB_REPORT)
+#:
+#: So there are two values, not seven, and neither of them appears anywhere in
+#: their document. This is the same shape of gap as the upload address itself -
+#: section 7.1 publishes /api/v1/claim/{claimNumber}/documents, which answers
+#: NX0002, while the platform serves /api/claim/{claimNumber}/documents - and
+#: it is worth raising with them in the same breath.
+PRESCRIPTION = os.getenv("NEXUS_DOCUMENT_TYPE_PRESCRIPTION", "PRESCRIPTION")
+LAB_REPORT = os.getenv("NEXUS_DOCUMENT_TYPE_LAB", "LAB_REPORT")
 
-TYPES = (SUPPORTING, PAPER_CLAIM, AUTHORISATION, "ERA", "ORIGPTHREQ", "ORIGRADREQ")
+#: Kept because the words are theirs and a deployment talking to a platform
+#: that has caught up with its own specification needs them back. Nothing
+#: sends these today; `TYPES` is what is allowed out.
+SPECIFIED = ("SUPPORTING", "ORIGPAPCLM", "AUTHLETTER", "ORIGPAPPRS", "ERA",
+             "ORIGPTHREQ", "ORIGRADREQ")
+
+#: A pharmacy files a prescription behind a dispensing. Anything this software
+#: renders about the dispensing - the claim copy, the script copy - is filed
+#: under their prescription type, because that and a laboratory report are the
+#: only two doors open. A funder's authorisation letter and a digitised paper
+#: claim have nowhere to go at all, which is a question for them rather than a
+#: thing to work around here.
+SUPPORTING = PRESCRIPTION
+AUTHORISATION = PRESCRIPTION
+
+TYPES = (PRESCRIPTION, LAB_REPORT)
 
 #: Their A60 on `originalFileName`, enforced here rather than at the boundary
 #: so a long scan name is shortened once and the same name is recorded.
@@ -173,6 +199,25 @@ def iso(when: datetime | None = None) -> str:
         + f"{moment.microsecond // 1000:03d}Z"
 
 
+def type_for(document_type: str) -> str:
+    """One of the two values their platform will take.
+
+    A document queued before this was known carries a word out of their
+    specification - SUPPORTING, ORIGPAPPRS - and their platform refuses the
+    upload over it, inside the hour, after the claim has gone. Rather than
+    leave that row to expire, the nearest open door is used and the swap is
+    logged: a pharmacy's document is a prescription unless somebody said it
+    was a laboratory report.
+    """
+    kind = (document_type or "").strip().upper()
+    if kind in TYPES:
+        return kind
+    if kind:
+        log.warning("Document type %r is not one NH263 accept (%s), so it is "
+                    "being filed as %s", kind, " or ".join(TYPES), PRESCRIPTION)
+    return PRESCRIPTION
+
+
 def descriptor(file_name: str, mime: str, document_type: str, *,
                transaction_id: str, correlation_id: str = "",
                document_id: str = "", when: datetime | None = None) -> dict:
@@ -196,7 +241,12 @@ def descriptor(file_name: str, mime: str, document_type: str, *,
     return {
         "originalFileName": file_name,
         "mimeType": mime,
-        "documentType": document_type,
+        # NORMALISED HERE AND NOT REFUSED HERE. A value outside their
+        # enumeration is a mistake in this software, not in the file, and the
+        # file is facing their one-hour window either way: raising would turn
+        # a wrong label into an unfiled document. `type_for` logs the
+        # substitution so it is visible in the row rather than silent.
+        "documentType": type_for(document_type),
         # Their Document Details table, where section 7.3 is silent. Falls
         # back to the transaction id rather than going empty: a required
         # string that is present and reused beats one that is absent.

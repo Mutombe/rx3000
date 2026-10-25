@@ -1485,6 +1485,63 @@ def test_only_a_claim_that_carried_the_token_counts_as_permission():
     assert not nexus_claim.carried_the_bypass(None)
 
 
+def test_a_document_is_filed_against_the_switchs_own_transaction_number():
+    """The fault that stopped every supporting document this product queued.
+
+    NH263's upload finds the claim by `transactionNumber`, and the number it
+    wants is the one THEIR reply came back with - `transactionResponse.number`.
+    What was being sent was `gateway.new_transaction_id()`, this software's own
+    id for the call, and the platform answered "No claim found for
+    transactionNumber=TXN-20261025-B14993B253" on the claim copy for
+    CLM261000051.
+
+    BOTH NUMBERS ARE TXN-YYYYMMDD- AND TEN HEX CHARACTERS when the switch
+    issues one, which is why the wrong one was indistinguishable from the right
+    one in the row, in the log and on the screen. The fixture's reply carries a
+    number of a different shape on purpose, so a regression cannot pass by
+    looking plausible.
+    """
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db)
+        _switch([THEIR_ANSWER])
+        claim = claims_engine.submit_claim(db, sale, patient)
+        db.commit()
+
+        row = db.query(SwitchDocument).one()
+        assert row.transaction_id == "UL610NEQMT3IKWIXATBXQQ6UM", (
+            f"the document is filed against {row.transaction_id!r}, which is "
+            f"not the transaction number the switch answered with")
+        assert not row.transaction_id.startswith("TXN-"), (
+            "our own transaction id reached the document row again")
+        assert row.claim_id == claim.id
+    finally:
+        db.close()
+
+
+def test_with_no_reference_of_theirs_ours_is_better_than_nothing():
+    """A switch that answers without a transaction number still gets the file.
+
+    The fallback is last and not first: ours identifies the call in our own
+    trail, which is worth more than an empty field on a document facing their
+    hour, and it is never preferred where theirs exists.
+    """
+    db = job_session()
+    try:
+        sale, patient = _dispensing(db)
+        silent = copy.deepcopy(THEIR_ANSWER)
+        silent["body"]["data"]["response"]["transactionResponse"]["number"] = ""
+        _switch([silent])
+        claims_engine.submit_claim(db, sale, patient)
+        db.commit()
+
+        row = db.query(SwitchDocument).one()
+        assert row.transaction_id.startswith("TXN-"), row.transaction_id
+        assert row.state == "waiting", (row.state, row.last_error)
+    finally:
+        db.close()
+
+
 if __name__ == "__main__":
     failures = 0
     for name, fn in sorted(globals().items()):

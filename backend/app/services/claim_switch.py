@@ -1613,7 +1613,24 @@ def _documents(db: Session, sale: Sale, claim, funder: Funder, adapter,
         member_number=(claim.patient.medical_aid_number or "")
                       if claim.patient else "",
         suffix=(claim.patient.dependent_code or "00") if claim.patient else "00",
-        transaction_number=transaction,
+        # THEIR TRANSACTION NUMBER, NOT OURS, AND THE TWO LOOK IDENTICAL.
+        #
+        # This is why no supporting document this product ever queued has
+        # been filed. NH263's upload finds the claim by `transactionNumber`,
+        # and the number it wants is the one their own reply came back with -
+        # `transactionResponse.number`, which arrives as `result.reference`.
+        # What was being sent was `gateway.new_transaction_id()`, this
+        # software's own id for the call, and the platform answered "No claim
+        # found for transactionNumber=TXN-20261025-B14993B253" on the claim
+        # copy for CLM261000051 at 18:43 on 25 October 2026.
+        #
+        # Both numbers are TXN-YYYYMMDD- followed by ten hex characters, so
+        # the wrong one is indistinguishable from the right one in a log, in
+        # the row, and on the screen. That is the whole reason this took three
+        # sessions to find, and it is why the fallback below is last rather
+        # than first: ours is better than nothing on a switch that returns no
+        # reference, but it is never the preferred answer.
+        transaction_number=(result.reference or transaction),
         claim_id=claim.id,
         commit=False)
     if row is None:

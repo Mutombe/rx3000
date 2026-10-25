@@ -328,20 +328,42 @@ def test_an_upload_with_no_documents_is_refused():
     raise AssertionError("an empty upload was accepted")
 
 
-def test_what_this_software_renders_is_called_a_supporting_document():
-    """A claim copy is not a digitisation of a prescription. See the module note."""
-    assert nexus_documents.SUPPORTING == "SUPPORTING"
+def test_what_this_software_renders_has_no_door_of_its_own():
+    """It used to be called a supporting document. Their platform will not take one.
+
+    A claim copy is not a digitisation of a prescription and this suite said
+    so, because their specification has a value for each. Sent the one for
+    the first, the platform answered "Invalid documentType: SUPPORTING
+    (expected PRESCRIPTION or LAB_REPORT)", so the distinction their document
+    draws does not exist at the far end and there are two doors, not seven.
+
+    The claim copy goes through the prescription door, which is the honest
+    reading of their enumeration for a pharmacy: the document behind a
+    dispensing is the prescription. Worth asking them whether a rendered
+    prescription copy satisfies that type or whether they want a scan of the
+    original.
+    """
+    assert nexus_documents.SUPPORTING in nexus_documents.TYPES,         nexus_documents.SUPPORTING
+    assert "SUPPORTING" in nexus_documents.SPECIFIED,         "their own word for it has been forgotten rather than recorded"
+    assert "SUPPORTING" not in nexus_documents.TYPES
 
 
-def test_the_one_type_their_two_tables_disagree_on_can_be_corrected():
-    os.environ["NEXUS_DOCUMENT_TYPE_PRESCRIPTION"] = "PRESCRIPTION"
+def test_the_type_can_still_be_corrected_without_a_release():
+    """The platform disagrees with the specification, so either may move.
+
+    The value is what the platform answered to, not what the document says,
+    and a deployment talking to a platform that has caught up with its own
+    specification can set it back without waiting for a release.
+    """
+    os.environ["NEXUS_DOCUMENT_TYPE_PRESCRIPTION"] = "ORIGPAPPRS"
     reloaded = importlib.reload(nexus_documents)
     try:
-        assert reloaded.PRESCRIPTION == "PRESCRIPTION", reloaded.PRESCRIPTION
+        assert reloaded.PRESCRIPTION == "ORIGPAPPRS", reloaded.PRESCRIPTION
+        assert reloaded.TYPES[0] == "ORIGPAPPRS", reloaded.TYPES
     finally:
         os.environ.pop("NEXUS_DOCUMENT_TYPE_PRESCRIPTION", None)
         importlib.reload(nexus_documents)
-    assert nexus_documents.PRESCRIPTION == "ORIGPAPPRS", nexus_documents.PRESCRIPTION
+    assert nexus_documents.PRESCRIPTION == "PRESCRIPTION",         nexus_documents.PRESCRIPTION
 
 
 def test_a_descriptor_says_a_machine_sent_it():
@@ -477,6 +499,47 @@ def test_a_refused_upload_comes_back_as_a_nexus_error():
         assert len(stub.calls) == 2, "the upload was retried on a rejection"
         return
     raise AssertionError("a refused upload looked like a stored document")
+
+
+def test_the_document_type_is_one_of_the_two_their_platform_takes():
+    """Their specification lists seven values and their platform takes two.
+
+    Sent SUPPORTING, which is the first value in v1.4's own enumeration, the
+    rehearsal platform answered on 25 October 2026:
+
+        Invalid documentType: SUPPORTING (expected PRESCRIPTION or LAB_REPORT)
+
+    Neither accepted value appears anywhere in their document. This is the
+    same shape of gap as the upload address - section 7.1 publishes
+    /api/v1/claim/{claimNumber}/documents, which answers NX0002, while the
+    platform serves /api/claim/{claimNumber}/documents.
+    """
+    assert nexus_documents.TYPES == ("PRESCRIPTION", "LAB_REPORT"), \
+        nexus_documents.TYPES
+    for word in nexus_documents.SPECIFIED:
+        if word in nexus_documents.TYPES:
+            continue
+        assert nexus_documents.type_for(word) in nexus_documents.TYPES, (
+            f"{word}, out of their own specification, is still sent as "
+            f"itself and their platform refuses the upload over it")
+
+
+def test_a_pharmacys_own_rendering_is_filed_as_the_prescription():
+    """There is no door for a claim copy, so it goes through the one there is.
+
+    A pharmacy files a prescription behind a dispensing. With only
+    PRESCRIPTION and LAB_REPORT open, anything this software renders about the
+    dispensing is filed as a prescription rather than left to expire
+    unfiled - and a laboratory report, where somebody says that is what it is,
+    is still a laboratory report.
+    """
+    assert nexus_documents.type_for("") == "PRESCRIPTION"
+    assert nexus_documents.type_for("LAB_REPORT") == "LAB_REPORT"
+    assert nexus_documents.type_for("lab_report") == "LAB_REPORT", \
+        "their value is not recognised in the case a caller happened to use"
+    body = _body(document_type=nexus_documents.SUPPORTING)
+    sent = body["documents"][0]["documentType"]
+    assert sent in nexus_documents.TYPES, sent
 
 
 if __name__ == "__main__":
