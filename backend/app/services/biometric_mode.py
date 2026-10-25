@@ -19,7 +19,9 @@ satisfy their biometric requirement, and the first of them is the default:
   3. **BioLink** - no biometric object at all, where the funder has approved
      the 12/24/36-hour linking rule and a verification exists inside that
      window; OR the beneficiary is registered as having no readable
-     fingerprints; OR the beneficiary is a child under seven.
+     fingerprints; OR the beneficiary is a child under their age bar - which
+     their document puts at seven, their platform puts at six, and their own
+     section 4.1 agrees with the platform. See `CHILD_UNDER`.
 
 So the question is per claim and per beneficiary, and the facts that settle it
 are facts NH263 themselves publish: `bioEnrolmentStatus` from the member
@@ -39,6 +41,7 @@ mode 2 is for.
 """
 from __future__ import annotations
 
+import os
 from datetime import date, datetime, timedelta
 
 from sqlalchemy.orm import Session
@@ -59,9 +62,42 @@ from ..models import BiometricVerification
 #: to a mystery.
 LINK_WINDOW_HOURS = 24
 
-#: Their 6.3: "if the beneficiary is a child less than 7 years old, then the
-#: claim can be submitted as-is and claim will be allowed automatically."
-CHILD_UNDER = 7
+#: THEIR DOCUMENT SAYS SEVEN, THEIR PLATFORM SAYS SIX, AND THE PLATFORM IS
+#: THE ONE THAT ADJUDICATES.
+#:
+#: Their 6.3 reads: "if the beneficiary is a child less than 7 years old, then
+#: the claim can be submitted as-is and claim will be allowed automatically."
+#: That sentence is what this constant used to be, and it is wrong by a year.
+#:
+#: On 25 October 2026 a claim for a seven-month-old beneficiary went to
+#: Alliance Health Options with no biometric object on it - their third mode -
+#: and their platform answered NX1230: "Claim has been allowed without
+#: biometrics because the beneficiary is under 6 years old." Claim
+#: CLM261000053, their transaction TXN-20261025-0437B02E86.
+#:
+#: Their own specification corroborates the six rather than the seven. Their
+#: 4.1 says an enrolment takes six records minimum and nobody under six, so a
+#: six-year-old is a beneficiary their platform will enrol and will therefore
+#: expect a print from. Seven is the one age at which their two rules
+#: contradict each other, and reading it as seven resolves that contradiction
+#: the expensive way: it never asks a six-year-old to enrol, although they
+#: may, and then sends their claim with no biometric object to a platform that
+#: has just said it allows that under six. That is NX1233 - a refusal - for a
+#: child who could have given the print.
+#:
+#: So six, and the strict comparison stands: a beneficiary is under the bar
+#: until their sixth birthday. A six-year-old falls through to the rest of
+#: this ladder, which is where they belong - enrolled and signed, linked
+#: inside their funder's window, or bypassed where that funder allows it.
+#:
+#: Overridable without a release, because the number is theirs to set and this
+#: software has now been wrong about it once on their own written authority. A
+#: value that is not a number falls back to what their platform said rather
+#: than stopping the application at import.
+try:
+    CHILD_UNDER = int((os.getenv("NEXUS_BIOMETRIC_CHILD_UNDER") or "6").strip())
+except ValueError:
+    CHILD_UNDER = 6
 
 #: What travels as `bypassReason`, 40 characters in their 4.2 field 4.
 #: Deliberately not WRKFW: their own note says retrospective billing must not

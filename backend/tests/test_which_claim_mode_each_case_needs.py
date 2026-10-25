@@ -26,7 +26,9 @@ WHAT THE SPEC SAYS, SECTION BY SECTION
          biometric object": the funder has approved the 12/24/36 hour linking
          rule and a verification arrived inside it; the beneficiary is
          registered as having no readable fingerprints; the beneficiary is a
-         child less than 7 years old.
+         child less than 7 years old - which their own platform contradicts,
+         answering NX1230 "under 6 years old" and agreeing with their 4.1
+         below rather than with this sentence.
   4      Order of operations: "ENROL once per beneficiary, then for every
          claim event call VERIFY" - so an unenrolled member at a funder that
          refuses the bypass is enrolled, not bypassed and not turned away.
@@ -92,8 +94,9 @@ TABLE = [
      {}, "link", "no readable"),
     ("no readable prints, and the funder refuses bypasses too",
      "NO_READABLE_PRINTS", {"accepts_override": False}, "link", "no readable"),
-    ("a child under seven", "UNKNOWN", {"born": "child"}, "link", "child"),
-    ("a child under seven at a funder that refuses bypasses", "NOT_ENROLLED",
+    ("a child under their age bar", "UNKNOWN", {"born": "child"}, "link",
+     "child"),
+    ("a child under the bar at a funder that refuses bypasses", "NOT_ENROLLED",
      {"born": "child", "accepts_override": False}, "link", "child"),
 
     # ---- 6.3.1, the default ----------------------------------------------
@@ -126,6 +129,26 @@ def _born(kind):
     if kind == "child":
         return date.today() - timedelta(days=365 * 4)
     return None
+
+
+def _birthday(bar):
+    """The date a beneficiary born today turns `bar`, by the calendar.
+
+    NOT `round(365.25 * bar)` DAYS AGO, which is what the boundary test used
+    to do. That expression lands a day short of the seventh birthday and
+    exactly ON the sixth, so when the bar moved from seven to six the test
+    quietly started asserting the wrong side of its own boundary - it read a
+    beneficiary who is exactly six as the one who should still be a child.
+    Leap days are not evenly spread and a bar is a birthday, so this counts
+    in years and lets the calendar place the day.
+    """
+    today = date.today()
+    try:
+        return today.replace(year=today.year - bar)
+    except ValueError:
+        # 29 February, in a year that has no 29th. Their platform reads a
+        # date of birth, so the 28th is the day that beneficiary has.
+        return today.replace(year=today.year - bar, day=28)
 
 
 def test_every_case_resolves_to_one_mode_and_says_why():
@@ -245,18 +268,27 @@ def test_the_default_for_a_funder_row_that_predates_these_columns():
 def test_the_bar_itself_is_where_the_decision_turns():
     """A child of four proves the branch; it does not prove the boundary.
 
-    `CHILD_UNDER` is 7 and the comparison is strict, so a beneficiary one day
-    short of their seventh birthday is a child and one day past it is not.
+    The bar is `CHILD_UNDER` and the comparison is strict, so a beneficiary
+    one day short of that birthday is a child and one day past it is not.
     Asserted a day either side because an off-by-one here is either a print
-    demanded of a six-year-old or a seven-year-old's claim sent unsigned, and
-    neither is visible from the mode name alone.
+    demanded of a child too young to have been enrolled or an older
+    beneficiary's claim sent with no biometric object, and neither is visible
+    from the mode name alone.
+
+    Read off the constant on purpose. The bar moved from seven to six once
+    their platform said what it was, and a test that wrote the number down
+    would have had to be edited to let that correction through - which is how
+    a test stops being evidence and starts being a second place to keep the
+    same mistake.
     """
     db = job_session()
     try:
         bar = biometric_mode.CHILD_UNDER
         fund = Fund()
-        a_day_short = date.today() - timedelta(days=round(365.25 * bar) - 1)
-        a_day_past = date.today() - timedelta(days=round(365.25 * bar) + 1)
+        # Born a day after the birthday is a day short of it; born a day
+        # before it is a day past.
+        a_day_short = _birthday(bar) + timedelta(days=1)
+        a_day_past = _birthday(bar) - timedelta(days=1)
 
         young = ask(db, fund=fund, state="UNKNOWN", born=a_day_short)
         assert young["mode"] == "link", (young["mode"], young["why"])
@@ -266,6 +298,35 @@ def test_the_bar_itself_is_where_the_decision_turns():
         assert older["mode"] != "link" or "under" not in older["why"], (
             f"a beneficiary past {bar} was still treated as a child: "
             f"{older['mode']}, {older['why']}")
+    finally:
+        db.close()
+
+
+def test_a_six_year_old_is_asked_for_a_print_not_claimed_unsigned():
+    """The one age their document and their platform disagree about.
+
+    Their 6.3 says a child "less than 7 years old" may be claimed as-is.
+    Their platform, answering a claim for a seven-month-old on 25 October
+    2026, said "Claim has been allowed without biometrics because the
+    beneficiary is under 6 years old" - NX1230, claim CLM261000053. Their own
+    4.1 takes the platform's side: an enrolment accepts nobody under six, so a
+    six-year-old is a beneficiary they will enrol and will expect a print
+    from.
+
+    So a six-year-old must not reach their switch with no biometric object on
+    the claim, because that is NX1233 for a child who could have signed it.
+    What they get instead is this funder's own answer to an unenrolled member,
+    and at a fund nobody has enabled a bypass for that is: enrol them on the
+    reader, then take the print.
+    """
+    db = job_session()
+    try:
+        born = _birthday(6) - timedelta(days=30)
+        got = ask(db, fund=Fund(), state="NOT_ENROLLED", born=born)
+        assert got["mode"] == "enrol", (got["mode"], got["why"])
+        assert "under" not in got["why"], (
+            f"a six-year-old was still read as under their age bar: "
+            f"{got['why']}")
     finally:
         db.close()
 

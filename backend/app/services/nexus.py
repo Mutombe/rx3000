@@ -931,6 +931,31 @@ MESSAGES = {
     "3565": ("I", "The uploaded document passed their virus scan."),
     "3110": ("I", "The document was uploaded, stored and linked."),
     "APID": ("I", "Their own reference for the request, for a query later."),
+    # Observed 25 October 2026, from a claim for a seven-month-old at Alliance
+    # Health Options - the first funder on this estate to put money and a
+    # reason on each consumable instead of nulls, which is the only reason
+    # these were readable at all. Their adjudicator's short vocabulary again,
+    # and one of them arrived as " A15", with a leading space in the code.
+    "A1": ("R", "This plan does not cover the medicine on this line. There is "
+                "no code or quantity to correct: the funder excludes it, so "
+                "either the patient pays for it or the prescriber changes it "
+                "for something the plan covers."),
+    "A15": ("R", "The funder does not pay for a medicine sold over the counter "
+                 "on this plan. It goes through the till as a cash sale, not "
+                 "as a claim."),
+    # Their age bar, stated by their platform and a year off their own 6.3.
+    # See `biometric_mode.CHILD_UNDER`, which this answer corrected.
+    "NX1230": ("I", "The claim was allowed without a fingerprint because the "
+                    "beneficiary is under their age bar for one."),
+    # AND WHY THEIR CODE "R" IS DELIBERATELY NOT IN THIS TABLE.
+    #
+    # "R" is not a code. It is the verdict letter repeated in the code field,
+    # and it carries a different sentence at each level of the same reply: on
+    # the claim header of CLM261000053 it read "Rejected", and on the service
+    # beneath it "One of the Service Not Found". An entry here would rewrite
+    # both of them as whichever one got written down, so the only honest thing
+    # to show is their own text - which is what an unrecognised code already
+    # does. The reasons a pharmacy can act on are on the consumables.
 }
 
 #: Their words, and what the gateway should call that refusal. Narrow on

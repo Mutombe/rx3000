@@ -49,7 +49,7 @@ from app.models import (Branch, Claim, ClaimEvent, Doctor, ExchangeRate,  # noqa
                         Product, Sale, SaleItem, Setting, SwitchDocument)
 from app import tenancy                                              # noqa: E402
 from app.services import (biometric_mode, claim_switch,              # noqa: E402
-                          claims_engine, nexus)
+                          claims_engine, nexus, nexus_claim)
 
 # THE SCRATCH DATABASE HAS TO HAVE WON, AND ON 17 OCTOBER 2026 IT DID NOT.
 #
@@ -1741,6 +1741,55 @@ def test_the_counter_is_told_why_no_print_was_asked_for():
         assert "No print is asked for" in why, why
     finally:
         db.close()
+
+
+def test_their_line_level_refusals_arrive_as_something_to_go_and_do():
+    """Alliance put a reason on each medicine, and a counter can act on it.
+
+    BonVie answer every consumable with nulls - no money, no message, no
+    adjudication - so until 25 October 2026 nothing on this estate had ever
+    exercised the line-level reading. Alliance Health Options rejected
+    CLM261000053 and said why twice, on the lines rather than in the header,
+    whose only word was "Rejected".
+
+    Their text is a classification and not an instruction: "Treatment Excluded
+    from Schemes Benefits" names nothing for a pharmacist to do. The table is
+    where their codes become the thing to go and do, and their own words stay
+    in brackets so both sides of a support call can say the same sentence.
+
+    One of these arrived as " A15", with a leading space in their code field.
+    """
+    said = nexus_claim._messages([
+        {"type": "R", "code": "A1",
+         "description": "Treatment Excluded from Schemes Benefits "},
+        {"type": "R", "code": " A15",
+         "description": "Over the counter drug (OTC)"},
+    ])
+    assert len(said) == 2, said
+    assert "does not cover the medicine" in said[0], said[0]
+    assert "Treatment Excluded from Schemes Benefits" in said[0], said[0]
+    # The leading space is theirs, and it must not cost the lookup.
+    assert "cash sale" in said[1], said[1]
+
+
+def test_their_verdict_letter_is_not_read_as_one_of_their_codes():
+    """Their code "R" says two different things in one reply.
+
+    On the header of CLM261000053 it carried "Rejected"; on the service
+    beneath it, "One of the Service Not Found". It is the verdict letter
+    repeated into the code field rather than a code, so neither sentence may
+    be replaced by a table entry - an unrecognised code keeps their own words,
+    which is the only honest thing to show for it.
+    """
+    assert "R" not in nexus.MESSAGES, (
+        "their verdict letter has been given a fixed sentence, which will be "
+        "shown in place of whichever one they actually sent")
+    said = nexus_claim._messages([
+        {"type": "R", "code": "R", "description": "Rejected"},
+        {"type": "W", "code": "R",
+         "description": "One of the Service Not Found"},
+    ])
+    assert said == ["Rejected", "One of the Service Not Found"], said
 
 
 if __name__ == "__main__":
