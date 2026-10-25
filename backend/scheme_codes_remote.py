@@ -25,19 +25,34 @@ So the code is written per (medical aid, medicine), which is what
 - the same call the dispensary's own correction field makes, so a code written
 here and a code typed at the counter are the same kind of thing and say so.
 
-ONLY `confirmed`, AND WHAT THAT COSTS
+WHAT IT WRITES, AND WHY NOT `confirmed`
 
-`code_proposals.CONFIRMED` means two independent routes agreed: the funder's
-own list, reached from the medicine's NAME, landed on exactly the code this
-pharmacy already holds once padded to six digits. The label's words and the
-label's number arriving at the same place.
+`code_proposals.CONFIRMED` is the strongest tier and writing it here would do
+NOTHING, which took a run of 204 rows to notice. Confirmed means the funder's
+published code IS the code the medicine already carries - that is what the two
+agreeing routes agree on - so an override repeats a number the claim already
+sends through the general fallback. It is worse than useless: a repeated value
+pinned per scheme outlives a correction to the medicine's own code, so fixing
+the catalogue would silently not reach the scheme that had been "confirmed".
 
-Nothing weaker is written here. The pairs that rest on name and dose alone are
-counted and left, because a wrong code is worse than a missing one and does
-not look worse: a blank is marked on the screen and fixed at the counter,
-while a plausible wrong code reads as answered and comes back weeks later as
-"drug codes were not found", by which time the medicine and the patient have
-gone.
+What changes a claim is a single code that does NOT agree with the record.
+Measured over the medicines Care Xpress has dispensed, 348 pairs:
+
+  299  the medicine carries nothing a funder can read. CANNULA 16G holds
+       2873, Alliance publish 607365. The override is the only code it will
+       ever have.
+   49  the medicine carries a readable code this funder does not publish.
+       #650 holds 020488; Bonvie publish 020079, which is the refusal on
+       CLM261000037 word for word, and Alliance publish 050030.
+
+Those rest on name and dose - every dose figure agreeing and the funder
+publishing exactly one code for it - and they are written, because the
+alternative is not a cautious blank but a code the funder has already said it
+cannot read. `several` is still never written: where the book offers two, the
+pack is the question and the name cannot answer it.
+
+A CODE TYPED AT THE COUNTER IS NEVER OVERWRITTEN. A person stood in front of
+the medicine and read the box, which beats a text match on any tier.
 
 AND WHY THE FUNDER HAS TO BE NAMED WHEN ASKING
 
@@ -63,11 +78,11 @@ os.environ.setdefault("DB_CONNECT_TIMEOUT", "45")
 
 from sqlalchemy import text                                      # noqa: E402
 
-from datetime import datetime                                    # noqa: E402
+
 
 from app import models as m                                      # noqa: E402
 from app.database import job_session                             # noqa: E402
-from app.models import SchemeProductCode                         # noqa: E402
+
 from app.services import code_proposals as cp                    # noqa: E402
 from app.tenancy import set_current_pharmacy                     # noqa: E402
 
@@ -106,23 +121,22 @@ def write_them(db, *, pharmacy_id: int, medical_aid_id: int,
     nobody else. The fields set below are `remember`'s own, so a row written
     here and a row typed at the counter are the same row.
     """
-    held = {row.product_id: row for row in
-            db.query(SchemeProductCode)
-            .filter(SchemeProductCode.medical_aid_id == medical_aid_id,
-                    SchemeProductCode.product_id.in_(list(codes)))
-            .all()} if codes else {}
-    now = datetime.utcnow()
-    for product_id, code in codes.items():
-        row = held.get(product_id)
-        if row is None:
-            row = SchemeProductCode(medical_aid_id=medical_aid_id,
-                                    product_id=product_id,
-                                    pharmacy_id=pharmacy_id)
-            db.add(row)
-        row.code = (code or "").strip()[:24]
-        row.source = source
-        row.set_by_id = None
-        row.updated_at = now
+    if not codes:
+        return 0
+    db.execute(text("""
+        INSERT INTO scheme_product_codes
+               (medical_aid_id, product_id, code, source, pharmacy_id,
+                updated_at)
+        VALUES (:aid, :product, :code, :source, :shop, now())
+        ON CONFLICT (medical_aid_id, product_id) DO UPDATE
+           SET code = EXCLUDED.code,
+               source = EXCLUDED.source,
+               updated_at = now()
+         WHERE scheme_product_codes.source NOT ILIKE '%counter%'
+        """), [{"aid": medical_aid_id, "product": product_id,
+                "code": (code or "").strip()[:24], "source": source,
+                "shop": pharmacy_id}
+               for product_id, code in codes.items()])
     db.commit()
     return len(codes)
 
@@ -234,15 +248,18 @@ def main() -> int:
                                  "name": product.name,
                                  "confidence": guess["confidence"],
                                  "codes": guess["codes"]})
-                sure = [r for r in said if r["confidence"] == cp.CONFIRMED]
-                near = [r for r in said
+                # A single code that does not agree with the record. The ones
+                # that DO agree are `confirmed` and are deliberately skipped;
+                # see this module's docstring.
+                sure = [r for r in said
                         if r["confidence"] in (cp.NAME_AND_STRENGTH,
                                                cp.MOLECULE_AND_STRENGTH)]
+                near = [r for r in said if r["confidence"] == cp.SEVERAL]
                 if not sure and not near:
                     continue
                 counted += len(near)
-                print(f"   {funder:<14} {len(sure):>4} certain, "
-                      f"{len(near):>4} for a person, on "
+                print(f"   {funder:<14} {len(sure):>4} to write, "
+                      f"{len(near):>4} ambiguous and left, on "
                       f"{len(rows)} scheme(s)")
                 if not apply:
                     continue
@@ -263,9 +280,10 @@ def main() -> int:
         if apply:
             print(f"{written:,} scheme code(s) written.")
         else:
-            print(f"nothing written. {counted:,} pair(s) rest on name and dose "
-                  f"alone and are\nleft for a person either way. Pass --apply "
-                  f"to write the certain ones.")
+            print(f"nothing written. {counted:,} pair(s) are ambiguous - the "
+                  f"funder publishes more\nthan one code at that dose, which "
+                  f"is the pack, and the name cannot say\nwhich. Those are "
+                  f"left for a person whatever happens. Pass --apply.")
     return 0
 
 
