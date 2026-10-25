@@ -924,7 +924,7 @@ def _attempt(db: Session, sale: Sale, patient: Patient, claim, funder: Funder,
     Empty for every ordinary claim, including one sent again after a rejection
     - a rejected claim is not held by anybody, so there is nothing to amend.
     """
-    from . import claims_engine, nexus
+    from . import claims_engine, nexus, nexus_claim
 
     # SET BEFORE THE CALL, not after it. A claim refused by the funder, or one
     # that never gets an answer, was still filed under whichever indicator was
@@ -999,7 +999,7 @@ def _attempt(db: Session, sale: Sale, patient: Patient, claim, funder: Funder,
                        funder_id=funder.funder_id, switch_id=adapter.switch_id,
                        status="REJECTED", http_status=exc.http_status,
                        error_code=exc.code, claimed=claim.amount_claimed,
-                       request=body,
+                       request=nexus_claim.without_prints(body),
                        # THEIR WORDS, NOT OURS. The sentence goes on the claim
                        # for the counter to read; this row is the evidence,
                        # and their codes and per-line messages are what
@@ -1025,7 +1025,19 @@ def _attempt(db: Session, sale: Sale, patient: Patient, claim, funder: Funder,
                    status=result.status, http_status=200,
                    claimed=claim.amount_claimed, approved=result.approved,
                    switch_ref=result.reference, funder_ref=result.funder_reference,
-                   request=body, response=out, started=started, commit=False)
+                   # BOTH HALVES, AND A PRINT IN NEITHER.
+                   #
+                   # `out` is our reading of the answer and `their_reply` is
+                   # the answer. Only the first was kept, so when the per-line
+                   # verdict turned out to be wrong the claims already
+                   # answered could not be read again - the evidence was a
+                   # summary of the thing in dispute. The request goes through
+                   # the same scrub because a claim carrying a real print puts
+                   # the template in `patient.biometricData.data`, and that
+                   # was being written to this row.
+                   request=nexus_claim.without_prints(body),
+                   response={**out, "their_reply": result.raw},
+                   started=started, commit=False)
 
     out["documents"] = _documents(db, sale, claim, funder, adapter, result,
                                   transaction, user=user)

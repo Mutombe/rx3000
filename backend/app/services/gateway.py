@@ -120,6 +120,16 @@ class SwitchResult:
     #: funder's shape rather than ours and it is never acted on here - see
     #: `nexus_claim.capture`. Empty from a switch that cannot produce one.
     capture: dict = field(default_factory=dict)
+    #: THEIR REPLY AS IT ARRIVED, less any biometric template.
+    #:
+    #: `capture` is this read into our shape, and `message` is it summarised
+    #: into a sentence; both are interpretations, and when one of them turned
+    #: out to be wrong the claims already answered could not be re-read. This
+    #: is the evidence underneath, so a parser corrected tomorrow can be
+    #: applied to what a funder said today, and a dispute is argued from their
+    #: words. Put through `nexus_claim.without_prints` first: a print is never
+    #: written down. Empty from a switch that returns nothing readable.
+    raw: dict = field(default_factory=dict)
     #: The number the claim is known by AT THE SWITCH, where that is not the
     #: same thing as the reference it answered with.
     #:
@@ -1293,6 +1303,9 @@ class Health263Switch(SwitchAdapter):
             message=answer["message"],
             rejection_reason=answer["rejection_reason"],
             capture=answer.get("capture") or {},
+            # Their reply itself, so a reading of it can be corrected later.
+            raw=nexus_claim.without_prints(reply if isinstance(reply, dict)
+                                           else {}),
             # What `nexus_claim.build` put in claimHeader.claimNumber, which is
             # what their document upload has to be addressed to.
             claim_number=(str(payload.get("claim_number") or "").strip() or number),

@@ -86,6 +86,82 @@ RESPONSE = {
     "Y": ("REVERSAL_FAILED", "The funder could not reverse it"),
 }
 
+#: What we put in place of a biometric template, so the record says that
+#: something was taken out rather than that there was nothing there.
+TAKEN_OUT = "(a print was here and is not kept)"
+
+#: Their 4.5: "biometricSignature | B64 600 | Base64-encoded biometric data".
+PRINT_FIELD = "biometricSignature"
+#: Their 9.9 echoes the one we sent back inside `patient.biometricData`, and
+#: `_biometric` above is what puts it there in the first place.
+PRINT_HOLDER = "biometricData"
+#: `biometricData.type` values that are NOT a print.
+#:
+#: BR is the bypass, and its `data` carries the literal "WRKFW" - five
+#: characters, and the evidence that an override was sent. First Mutual
+#: refuse claims over exactly that, so removing it would delete the record of
+#: the thing being argued about.
+NOT_A_PRINT = ("BR",)
+#: Longer than any token they use and far shorter than any template.
+LONGEST_TOKEN = 40
+
+
+def without_prints(value):
+    """The same structure with every biometric template taken out of it.
+
+    WHY THE REPLY IS KEPT AT ALL, AND WHY NOT ALL OF IT
+
+    A funder's answer used to be summarised into a status, a figure and a
+    sentence, and the reply itself dropped. So when the per-line verdict
+    turned out to be wrong - three medicines stored as PAID on a claim that
+    was rejected whole - the claims already answered could not be read again,
+    because what survived was our reading of them and not their words. A
+    dispute with a funder is argued from what the funder said.
+
+    A PRINT IS THE ONE PART THAT IS NOT KEPT. It exists for the length of one
+    request and is never written down, which is why there is nowhere to fetch
+    one from. Their reply echoes the print we sent, and our own request
+    carries it, so both directions are put through this before anything is
+    stored. The row then says a print was there, which is itself worth
+    knowing, without holding the print.
+
+    Returns a new structure; the original is not touched.
+    """
+    if isinstance(value, dict):
+        out = {}
+        for key, item in value.items():
+            if key == PRINT_FIELD and _looks_like_a_print(item):
+                out[key] = TAKEN_OUT
+            elif key == PRINT_HOLDER and isinstance(item, dict):
+                out[key] = _without_the_print(item)
+            else:
+                out[key] = without_prints(item)
+        return out
+    if isinstance(value, list):
+        return [without_prints(item) for item in value]
+    return value
+
+
+def _looks_like_a_print(value) -> bool:
+    """Whether this is a template rather than one of their short tokens."""
+    return isinstance(value, str) and len(value) > LONGEST_TOKEN
+
+
+def _without_the_print(block: dict) -> dict:
+    """One `biometricData` object, with the template out and the rest kept.
+
+    The type, the override indicator and the override reason all stay: they
+    are how anybody later tells a bypassed claim from a signed one, and that
+    is the distinction funders refuse claims over.
+    """
+    if str(block.get("type") or "").strip().upper() in NOT_A_PRINT:
+        return dict(block)
+    data = block.get("data")
+    if _looks_like_a_print(data):
+        return {**block, "data": TAKEN_OUT}
+    return dict(block)
+
+
 #: Record 09 field 9. A dispensary line.
 DISPENSARY = "D"
 #: Record 06 field 6 and Record 09: units rather than days or kilometres.
