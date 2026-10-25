@@ -63,10 +63,12 @@ os.environ.setdefault("DB_CONNECT_TIMEOUT", "45")
 
 from sqlalchemy import text                                      # noqa: E402
 
+from datetime import datetime                                    # noqa: E402
+
 from app import models as m                                      # noqa: E402
 from app.database import job_session                             # noqa: E402
+from app.models import SchemeProductCode                         # noqa: E402
 from app.services import code_proposals as cp                    # noqa: E402
-from app.services import scheme_codes                            # noqa: E402
 from app.tenancy import set_current_pharmacy                     # noqa: E402
 
 #: Which word in a medical aid's name says whose code list it adjudicates on.
@@ -89,6 +91,40 @@ WHOSE = (
 
 #: The source recorded against a code written from a published list.
 SAID = "published list"
+
+
+def write_them(db, *, pharmacy_id: int, medical_aid_id: int,
+               codes: dict[int, str], source: str) -> int:
+    """Keep a whole funder's codes in one transaction.
+
+    DELIBERATELY NOT `scheme_codes.remember` IN A LOOP, and it writes exactly
+    what that would. `remember` commits and refreshes per row because it is
+    called from the counter, where one row is the whole of what happened. Here
+    it is 1,319 rows across 34 schemes: against a hosted database that is
+    2,600 round trips, and the first run of this script got through one funder
+    of nine before it ran out of time, leaving the shelf coded for Cimas and
+    nobody else. The fields set below are `remember`'s own, so a row written
+    here and a row typed at the counter are the same row.
+    """
+    held = {row.product_id: row for row in
+            db.query(SchemeProductCode)
+            .filter(SchemeProductCode.medical_aid_id == medical_aid_id,
+                    SchemeProductCode.product_id.in_(list(codes)))
+            .all()} if codes else {}
+    now = datetime.utcnow()
+    for product_id, code in codes.items():
+        row = held.get(product_id)
+        if row is None:
+            row = SchemeProductCode(medical_aid_id=medical_aid_id,
+                                    product_id=product_id,
+                                    pharmacy_id=pharmacy_id)
+            db.add(row)
+        row.code = (code or "").strip()[:24]
+        row.source = source
+        row.set_by_id = None
+        row.updated_at = now
+    db.commit()
+    return len(codes)
 
 
 def whose_list(name: str) -> str:
@@ -160,15 +196,15 @@ def main() -> int:
                       f"{len(rows)} scheme(s)")
                 if not apply:
                     continue
+                codes = {r["product_id"]: r["codes"][0] for r in sure}
                 for aid in rows:
-                    for r in sure:
-                        scheme_codes.remember(
-                            db, medical_aid_id=aid["id"],
-                            product_id=r["product_id"],
-                            code=r["codes"][0],
-                            source=f"{funder} {SAID}",
-                            pharmacy_id=shop["id"])
-                        written += 1
+                    written += write_them(
+                        db, pharmacy_id=shop["id"],
+                        medical_aid_id=aid["id"], codes=codes,
+                        source=f"{funder} {SAID}")
+                    print(f"      #{aid['id']:<4} "
+                          f"{(aid['name'] or '')[:30]:<30} "
+                          f"{len(codes):>4} written", flush=True)
 
         print("")
         print("medical aids with no published list at all: "
