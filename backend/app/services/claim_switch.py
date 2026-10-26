@@ -782,7 +782,7 @@ def bypass_reason(db: Session, sale: Sale, funder=None) -> str:
     # reads the same column, so the sentence at the counter and the object on
     # the claim cannot disagree about why no print was sent.
     hours = getattr(funder, "linking_hours", None)
-    hours = biometric_mode.LINK_WINDOW_HOURS if hours is None else int(hours)
+    hours = 0 if hours is None else int(hours)
     if funder_id and member and hours > 0 and biometric_mode.last_verification(
             db, member_number=member, suffix=suffix, funder_id=funder_id,
             within_hours=hours):

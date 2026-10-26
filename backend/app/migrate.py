@@ -358,8 +358,18 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         "override_enabled": "BOOLEAN DEFAULT 0",
         "requires_diagnosis": "BOOLEAN DEFAULT 0",
         # The 12/24/36 hour linking window this funder has approved, or 0 for
-        # none. See the note on `models.Funder`.
-        "linking_hours": "INTEGER DEFAULT 24",
+        # none, which is where every funder starts. It defaulted to 24 and
+        # nothing ever wrote to it, so the column recorded sixty-nine
+        # approvals that nobody had given. See the note on `models.Funder`.
+        #
+        # THE ROWS ALREADY IN THE FIELD ARE NOT CORRECTED HERE, deliberately.
+        # An UPDATE in this file runs on every boot, and "24 because nobody
+        # set it" and "24 because a funder approved the middle window" are
+        # the same integer - so a repeating statement would wipe the first
+        # approval anybody ever records. The rows that exist were corrected
+        # once by `tools/no_funder_approved_a_linking_rule.py`, which says
+        # what it changed and leaves a deliberate figure alone.
+        "linking_hours": "INTEGER DEFAULT 0",
         # What the switch calls this fund: the administrator, the submission
         # route and the fund itself. See the note on `models.Funder`.
         "switch_funder_code": "VARCHAR(20) DEFAULT ''",

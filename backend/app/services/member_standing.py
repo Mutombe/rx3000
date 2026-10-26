@@ -117,7 +117,7 @@ def _blank(state: str, said: str, **extra) -> dict:
         # only one of them is true here. See `biometric_mode`.
         "biometric_mode": {"mode": "none", "why": "", "enrolment": "UNKNOWN",
                            "bypass_reason": "", "linked_at": "",
-                           "window_hours": biometric_mode.LINK_WINDOW_HOURS},
+                           "window_hours": 0},
         "beneficiaries_on_policy": 0,
         "dependant_code_corrected": "",
         "checked_at": datetime.utcnow().isoformat(),

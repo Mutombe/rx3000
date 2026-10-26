@@ -229,6 +229,12 @@ def test_the_linking_rule_is_the_funders_and_zero_means_it_does_not_apply():
             "a print older than the funder's window linked anyway")
         assert mode(0) == "sign", (
             "a funder with no approved linking rule linked anyway")
+        # AND NOTHING RECORDED IS NOT THE MIDDLE WINDOW. A funder whose
+        # column was never written is a funder nobody has asked, and this
+        # read `LINK_WINDOW_HOURS` for it, which is how sixty-nine routes
+        # came to link on nobody's authority.
+        assert mode(None) == "sign", (
+            "a funder with nothing recorded was given a 24-hour window")
     finally:
         db.query(BiometricVerification).delete()
         db.commit()
@@ -245,9 +251,14 @@ def test_the_default_for_a_funder_row_that_predates_these_columns():
     specific providers" - so an absent column now reads as not enabled, and a
     fund whose own answer allowed a bypass has that written down.
 
-    The window default is unchanged: 24 hours is a linking rule that only ever
-    applies where a verification actually exists, so defaulting it costs
-    nothing.
+    THE WINDOW GOES THE SAME WAY, HAVING NOT. This read "24 hours is a
+    linking rule that only ever applies where a verification actually exists,
+    so defaulting it costs nothing", and that was the mistake stated as the
+    reason for it. A verification exists after every signed claim, so the
+    default applied constantly: the next dispensing inside a day went up with
+    no biometric object, to a funder that had approved no such thing. First
+    Mutual answered one NX1233 - "no matching biometric verification on
+    record" - forty-six seconds after matching the print themselves.
     """
     class Old:
         name = "Legacy Health"
@@ -260,7 +271,8 @@ def test_the_default_for_a_funder_row_that_predates_these_columns():
         assert not got["bypass_reason"], (
             "a row nobody has enabled the bypass for was given a reason to "
             "bypass with")
-        assert got["window_hours"] == biometric_mode.LINK_WINDOW_HOURS, got
+        assert got["window_hours"] == 0, (
+            "a funder row with no window recorded was given one", got)
     finally:
         db.close()
 

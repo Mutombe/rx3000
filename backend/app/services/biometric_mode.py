@@ -60,6 +60,13 @@ from ..models import BiometricVerification
 #: link is used the sentence says so, so a claim refused for a missing
 #: biometric object is traceable to the assumption that caused it rather than
 #: to a mystery.
+#:
+#: AND IT IS NOT A FALLBACK. This was what a funder with nothing recorded got,
+#: which made it the assumption the paragraph above says it is not: a funder
+#: nobody has asked was treated as having approved twenty-four hours. It is
+#: now the middle of their three windows and nothing more - the figure to
+#: write into the column for a funder that approves that one. A funder with
+#: nothing recorded links for nought hours, which is to say not at all.
 LINK_WINDOW_HOURS = 24
 
 #: THEIR DOCUMENT SAYS SEVEN, THEIR PLATFORM SAYS SIX, AND THE PLATFORM IS
@@ -211,8 +218,12 @@ def decide(db: Session, *, funder, patient=None, member_number: str = "",
     """
     name = scheme_name or getattr(funder, "name", "") or "this funder"
     state = str((enrolment or {}).get("state") or "UNKNOWN").upper()
+    # `window_hours` starts at nought rather than at the constant: the
+    # branches below that reach a funder overwrite it with that funder's own
+    # figure, and the ones that return before then - a child, no readable
+    # prints, no funder at all - are not linking under anybody's rule.
     out = {"mode": "sign", "why": "", "bypass_reason": "",
-           "enrolment": state, "linked_at": "", "window_hours": LINK_WINDOW_HOURS}
+           "enrolment": state, "linked_at": "", "window_hours": 0}
 
     if funder is None:
         # No funder, no biometric question: nothing is going to NH263 and the
@@ -249,7 +260,10 @@ def decide(db: Session, *, funder, patient=None, member_number: str = "",
     # the safe side of that: a claim sent as-is to a funder without the rule
     # arrives with no biometric object and no permission to omit one.
     hours = getattr(funder, "linking_hours", None)
-    hours = LINK_WINDOW_HOURS if hours is None else int(hours)
+    # NOTHING RECORDED IS NOT TWENTY-FOUR HOURS. It read `LINK_WINDOW_HOURS`
+    # here, so a funder whose column was never written - which is every one
+    # of them - linked for a day on nobody's authority.
+    hours = 0 if hours is None else int(hours)
     out["window_hours"] = hours
     recent = (last_verification(
         db, member_number=member_number, suffix=dependent_code,

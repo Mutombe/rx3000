@@ -380,7 +380,20 @@ class Funder(Base):
     #: per funder, and the approval is paperwork this product cannot see - so
     #: it is recorded rather than assumed. Zero means no approved rule, and
     #: then a verification does not stand in for a print.
-    linking_hours = Column(Integer, default=24)
+    #:
+    #: ZERO IS THE DEFAULT, HAVING BEEN 24. The column defaulted to 24 and
+    #: nothing ever wrote to it, so all sixty-nine active routes recorded an
+    #: approval no funder has given - the assumption the sentence above says
+    #: this column exists to avoid. First Mutual then proved it wrong in their
+    #: own words: CLM261000058 went up forty-six seconds after a verification
+    #: they had answered "Biometric matched to beneficiary", and came back
+    #: NX1233, "no matching biometric verification on record". Their platform
+    #: does not link, whatever their 6.3.3 allows a funder to approve.
+    #:
+    #: So a funder links only where somebody records that it may. Asking for
+    #: the print again is the cost of being wrong this way round; a claim
+    #: refused for the want of one is the cost of the other.
+    linking_hours = Column(Integer, default=0)
     active = Column(Boolean, default=True)
 
     # WHAT THE SWITCH CALLS THIS FUND. THREE CODES, AND THEY ARE NOT THE SAME.
