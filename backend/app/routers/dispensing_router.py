@@ -15,7 +15,7 @@ from .. import helpers, schedule_policy, schemas
 from ..auth import get_current_user
 from .. import audit
 from ..database import get_db
-from ..services import (adjustments, directions, dispense_attempts, doses, fefo, interactions, pack_dates, paging, permissions, supply_facts, willcall)
+from ..services import (adjustments, directions, dispense_attempts, doses, fefo, interactions, pack_dates, paging, permissions, searching, supply_facts, willcall)
 from ..models import (
     Claim, Dispensing, OTCSale, Patient, Prescription, PrescriptionItem,
     Product, ProductDirection, Sale,
@@ -54,8 +54,29 @@ def expiry_needed(lines: list[dict] = Body(..., embed=True),
     return pack_dates.needed(db, _branch_of(db, user), wanted)
 
 
+#: Everything a box of medicine is known by, which is what a dispenser types.
+#:
+#: Only the name was searched, and the phrase was compared against it whole.
+#: So "amox 500" found nothing - the strength is in the name, but not beside
+#: the stem - and a barcode, a NAPPI code off a claim, the shop's own stock
+#: code and the shelf label all found nothing at all, though each of them is
+#: printed on something the dispenser is holding.
+MEDICINE_FIELDS = (
+    Product.name,
+    Product.active_ingredient,
+    Product.barcode,
+    Product.nappi_code,
+    Product.stock_code,
+    Product.manufacturer,
+    Product.strength,
+    Product.dosage_form,
+    Product.bin_location,
+)
+
+
 @router.get("/products", response_model=list[schemas.ProductOut])
 def products_by_route(route: str = "", q: str = "", limit: int = 40,
+                      near: bool = False,
                       db: Session = Depends(get_db),
                       user: User = Depends(get_current_user)):
     """Medicines this person may dispense, or those on one named route.
@@ -74,6 +95,11 @@ def products_by_route(route: str = "", q: str = "", limit: int = 40,
     for.
 
     Naming a route still works, for callers that genuinely want one lane.
+
+    `near` is the second pass, asked for by the lane when the first found
+    nothing: see `services/searching.py`. It answers with the medicines whose
+    names are near enough to what was typed to be worth offering back, and
+    with nothing at all when the first pass did find something.
     """
     from ..models import StockCategory
 
@@ -154,8 +180,46 @@ def products_by_route(route: str = "", q: str = "", limit: int = 40,
                  # Filed nowhere: the older, coarser field decides.
                  and_(Product.category_id.is_(None), Product.category == "medicine"))))
 
+    # WHAT A DISPENSER ACTUALLY TYPES INTO A MEDICINE BOX.
+    #
+    # The phrase was compared against the name whole, so "amox 500" found
+    # nothing - the strength is in the name but not next to the stem, and
+    # "amoxil 250 caps" found nothing for the same reason. Each word now has
+    # to match somewhere on the row, so more typing narrows the list instead
+    # of emptying it.
+    #
+    # And across the rest of what a box is known by: the generic, the barcode
+    # under the scanner, the NAPPI code off a claim, the shop's own stock code
+    # and the shelf it lives on. A dispenser holding a box has at least one of
+    # those in their hand, and until now only the name on the front worked.
+    # Kept before the search is applied, because the forgiving pass below has
+    # to look at everything this person may dispense and not at the nothing
+    # the spelling found.
+    may_dispense = query
     if q:
-        query = query.filter(Product.name.ilike(f"%{q}%"))
+        query = searching.narrowed(query, q, MEDICINE_FIELDS)
+
+    # NOBODY FOUND, AND A SPELLING THAT IS NEARLY RIGHT.
+    #
+    # Asked for by the screen under an empty result, so the ordinary keystroke
+    # pays nothing for it. The rows come back in the same shape as a match,
+    # because a suggestion somebody accepts IS the medicine and the lane
+    # should not have to hold two kinds of row.
+    #
+    # Searched over the same range as the search itself: a suggestion a
+    # cashier may not dispense is a suggestion that ends in a refusal.
+    if near:
+        if not q.strip() or query.limit(1).count():
+            return []
+        rough = searching.roughly(
+            may_dispense, q,
+            (Product.name, Product.active_ingredient)).all()
+        found = searching.close_to(
+            q, rough,
+            lambda p: f"{p.name or ''} {p.active_ingredient or ''}",
+            most=min(limit, 5))
+        return [schemas.ProductOut.model_validate(p, from_attributes=True)
+                for p in found]
 
     # What this branch can hand over comes first.
     #

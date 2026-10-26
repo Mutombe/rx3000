@@ -125,7 +125,31 @@ def result(db: Session, claim: Claim) -> dict:
     if not (totals.get("currency") or "").strip():
         totals["currency"] = claim.currency_code or ""
 
+    # AND WHAT THE PATIENT PAYS WHERE THE WHOLE CLAIM WAS REFUSED.
+    #
+    # The same reading `nexus_claim` now makes as the reply arrives, applied
+    # to captures taken before it did. A funder who refuses pays nothing, so
+    # the patient pays what was billed - and their nought under "Patient
+    # pays" said the opposite of that to the one person who has to collect
+    # it. `asked_for` is what was claimed, which is also the figure their
+    # echoed gross is nought for on a refusal.
+    billed = round(float(claim.amount_claimed or 0.0), 2)
+    if "patient_pays_is_ours" not in totals:
+        ours = bool(str(claim.status or "").lower() == "rejected"
+                    and not totals.get("patient_pays") and billed)
+        totals = {**totals, "patient_pays_is_ours": ours,
+                  "patient_pays": billed if ours else totals.get("patient_pays")}
+    if not totals.get("asked_for"):
+        totals = {**totals, "asked_for": billed}
+
     lines = kept.get("lines") or _lines_from_sale(db, sale)
+    # WHAT THE PATIENT PAYS ON A CAPTURE TAKEN BEFORE THIS WAS ASKED.
+    #
+    # Worked out when the screen asks rather than written back over a stored
+    # answer, for the same reason the per-medicine question is: what a funder
+    # said is what they said, and a refusal they returned noughts against is
+    # still their reply. Only the reading of it changes.
+    lines = [_who_pays_a_refused_line(line) for line in lines]
     per_line = kept.get("money_per_line")
     if per_line is None and theirs:
         per_line = _did_they_price_the_medicines(lines, claim)
@@ -394,6 +418,28 @@ def _did_they_price_the_medicines(lines: list, claim: Claim) -> bool:
         return True
     return any(line.get("nett") or line.get("their_gross")
                or line.get("patient_pays") for line in lines)
+
+
+def _who_pays_a_refused_line(line: dict) -> dict:
+    """The patient's share on a line the funder refused, where they named none.
+
+    From 26 October 2026 `nexus_claim` settles this as the reply is read and
+    marks it `patient_pays_is_ours`; a capture taken before that carries a
+    bare `patient_pays` of null on every refused line, and the screen said
+    "not said" about money the till was collecting. The figure is the line's
+    own billed price, which is on the row already.
+
+    Leaves a line alone where the funder DID name a share, and where this has
+    already been settled once.
+    """
+    if "patient_pays_is_ours" in line:
+        return line
+    refused = (str(line.get("status") or "").upper() == "REJECTED"
+               and not line.get("nett"))
+    ours = line.get("gross") if refused else None
+    if ours is None or line.get("patient_pays"):
+        return {**line, "patient_pays_is_ours": False}
+    return {**line, "patient_pays": ours, "patient_pays_is_ours": True}
 
 
 def _with_no_money_of_its_own(line: dict) -> dict:
@@ -820,7 +866,7 @@ def how_to_correct(claim: Claim | None) -> str:
 
 
 def correct(db: Session, claim: Claim, *, drop: list | None = None,
-            reason: str = "", user=None) -> dict:
+            reason: str = "", user=None, biometric=None) -> dict:
     """Send this claim again, as whichever of their messages fits.
 
     `drop` is the line numbers to leave off - the case a counter actually
@@ -873,6 +919,25 @@ def correct(db: Session, claim: Claim, *, drop: list | None = None,
     before = claim.status or ""
     answer = claim_switch.send(
         db, sale, patient, claim, claimable=keep, user=user,
+        # THE PRINT GOES WITH IT, OR THE SEND IS A WASTED ONE.
+        #
+        # This sent nothing, and a funder that verifies by fingerprint
+        # refuses a claim that carries none. Observed on CLM261000058, 26
+        # October 2026: the dispensing itself was signed - First Mutual
+        # answered "Biometric matched to beneficiary" - and the very next
+        # press of Send it again, forty-six seconds later, went with no
+        # biometric object and came back NX1233, "no biometric data, no
+        # authorisation, and no matching biometric verification on record".
+        # The pharmacist had done everything right and the correction threw
+        # the print away.
+        #
+        # CARRIED, NOT FETCHED. There is nowhere to fetch one from: a
+        # template is never written down. The counter either still has the
+        # one it took a moment ago or takes another, and a resubmission from
+        # a screen with no reader sends none - which is what happened before
+        # and is now a thing the counter decides rather than a thing that
+        # silently happens.
+        biometric=biometric,
         # ONLY WHERE THE FUNDER IS HOLDING ONE. Sending AM for a claim they
         # rejected links it to a claim they do not have; sending CL for one
         # they accepted asks to be paid twice.

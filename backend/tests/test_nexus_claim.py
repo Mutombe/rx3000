@@ -740,6 +740,25 @@ def test_a_funder_that_only_uses_the_transaction_message_is_still_read():
     assert [m.get("code") for m in read["capture"]["messages"]] == ["100"]
 
 
+def test_a_proxy_s_error_page_is_not_quoted_at_a_counter():
+    """Observed 26 October 2026: nginx answered a verification with its own
+    504 page and the whole of it was put in a tooltip over the till.
+
+    It is not NH263's answer and it says nothing about the member, the claim
+    or the print. The sentence beside it already said what had happened.
+    """
+    page = ("<html>\r\n<head><title>504 Gateway Time-out</title></head>\r\n"
+            "<body>\r\n<center><h1>504 Gateway Time-out</h1></center>\r\n"
+            "<hr><center>nginx</center>\r\n</body>\r\n</html>")
+
+    assert nexus._only_their_words(page) == "", (
+        "a web server's page is being quoted as though the funder had said it")
+    assert nexus._only_their_words("") == ""
+    assert nexus._only_their_words(
+        "Biometric VERIFY Failed") == "Biometric VERIFY Failed", (
+        "their own words still have to come through")
+
+
 if __name__ == "__main__":
     failures = 0
     for name, fn in sorted(globals().items()):

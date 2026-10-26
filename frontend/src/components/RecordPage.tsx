@@ -195,13 +195,22 @@ export default function RecordPage({
 }
 
 /** A card with a heading and, when there is nothing in it, a reason. */
-export function Panel({ title, count, empty, children, aside }: {
+export function Panel({ title, count, empty, children, aside, slim }: {
   title: string;
   count?: number;
   /** Said when the panel has nothing — never left blank. */
   empty?: ReactNode;
   children?: ReactNode;
   aside?: ReactNode;
+  /** AN EMPTY SECTION IS A SENTENCE, NOT A ROOM.
+   *
+   *  The standing empty state is fourteen rems tall, which is right for a
+   *  screen whose whole job is that one list and wrong for a section further
+   *  down a record. On a dispensing with no claim and nothing else on the
+   *  script, two of those stood one above the other: five hundred pixels of
+   *  white holding two sentences, and the page read as broken rather than as
+   *  quiet. With this the sentence takes the height of a sentence. */
+  slim?: boolean;
 }) {
   const bare = count === 0;
   return (
@@ -211,7 +220,11 @@ export function Panel({ title, count, empty, children, aside }: {
           <span className="badge muted">{count}</span>)}</h3>
         {aside}
       </div>
-      {bare ? <div className="empty"><p>{empty ?? "Nothing here yet."}</p></div> : children}
+      {bare
+        ? <div className={`empty${slim ? " is-slim" : ""}`}>
+            <p>{empty ?? "Nothing here yet."}</p>
+          </div>
+        : children}
     </div>
   );
 }

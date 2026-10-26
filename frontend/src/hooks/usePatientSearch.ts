@@ -30,6 +30,13 @@ export interface PatientSearch {
   setQ: (value: string) => void;
   /** Who matched. Empty while the box holds fewer than two characters. */
   hits: Patient[];
+  /** Who was nearly typed, asked for only where nobody matched.
+   *
+   *  A surname with one letter out used to end at "Nobody on file matches",
+   *  beside a button that registers them again — and a second record is
+   *  where a clinical history goes to die, which is the whole reason this
+   *  hook exists. Offered as a question, never substituted. */
+  near: Patient[];
   /** The lookup could not be run, so `hits` is not an answer about anybody. */
   failed: boolean;
   /** Box emptied and hits dropped, for when one has been picked. */
@@ -39,23 +46,44 @@ export interface PatientSearch {
 export function usePatientSearch(limit = 6): PatientSearch {
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<Patient[]>([]);
+  /** Who was nearly typed, where nobody was found. Empty otherwise, always:
+   *  a suggestion beside a list of matches is noise. */
+  const [near, setNear] = useState<Patient[]>([]);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    if (q.trim().length < 2) { setHits([]); setFailed(false); return; }
+    if (q.trim().length < 2) {
+      setHits([]); setNear([]); setFailed(false); return;
+    }
     // `stale` closes over this run of the effect. The cleanup sets it before
     // the next run starts, so an answer to a question nobody is asking any
     // more is dropped instead of rendered.
     let stale = false;
     api.get<Patient[]>(`/api/patients?q=${encodeURIComponent(q)}&limit=${limit}`)
-      .then((found) => { if (!stale) { setHits(found); setFailed(false); } })
-      .catch(() => { if (!stale) { setHits([]); setFailed(true); } });
+      .then((found) => {
+        if (stale) return;
+        setHits(found); setFailed(false);
+        if (found.length) { setNear([]); return; }
+        // NOBODY FOUND IS WHERE THIS STARTS, NOT WHERE IT STOPS.
+        //
+        // "Nobody on file matches" with an Add them button beside it is how a
+        // patient gets a second record: one letter out in a surname and the
+        // dispenser, with somebody waiting, takes the button. So the server
+        // is asked once more, forgivingly, and what comes back is offered as
+        // a question rather than acted on. It costs one request, and only on
+        // the search that was about to fail.
+        api.get<Patient[]>(
+          `/api/patients?q=${encodeURIComponent(q)}&limit=3&near=1`)
+          .then((maybe) => { if (!stale) setNear(maybe); })
+          .catch(() => { if (!stale) setNear([]); });
+      })
+      .catch(() => { if (!stale) { setHits([]); setFailed(true); setNear([]); } });
     return () => { stale = true; };
   }, [q, limit]);
 
   const clear = useCallback(() => {
-    setQ(""); setHits([]); setFailed(false);
+    setQ(""); setHits([]); setNear([]); setFailed(false);
   }, []);
 
-  return { q, setQ, hits, failed, clear };
+  return { q, setQ, hits, near, failed, clear };
 }

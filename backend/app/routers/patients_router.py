@@ -12,6 +12,7 @@ from ..auth import get_current_user
 from ..config import settings
 from ..database import get_db
 from ..services import insurance_standing
+from ..services import searching
 from ..services import patient_duplicates
 from ..services import paging
 from ..models import (BatchAllocation, Dispensing, Doctor, MedicalAid, Patient,
@@ -46,19 +47,35 @@ RECENT_DAYS = 30
 LAPSED_DAYS = 180
 
 
+#: Everything about a patient that somebody might type to find them.
+#:
+#: WIDER THAN IT WAS, AND WORD BY WORD. Six columns were searched and the
+#: phrase was compared against each of them whole, so "Sonia Dumba" matched
+#: nothing: there is no column holding both halves of a name. A dispenser
+#: typing the name off the bag got "Nobody on file matches", and the next
+#: thing on that screen is a button that registers them again.
+#:
+#: The caregiver is here because a child's medicine is collected by a parent
+#: and the parent's name is what the counter is told; the email and the
+#: address because a patient on the telephone gives whichever of those they
+#: have to hand. See `services/searching.py`.
+PATIENT_FIELDS = (
+    Patient.first_name,
+    Patient.last_name,
+    Patient.id_number,
+    Patient.phone,
+    Patient.email,
+    Patient.address,
+    Patient.medical_aid_number,
+    # A number read off a label or a card finds the patient.
+    Patient.profile_number,
+    Patient.caregiver_name,
+    Patient.caregiver_phone,
+)
+
+
 def _patient_search(db: Session, q: str, view: str = ""):
-    query = db.query(Patient)
-    if q:
-        like = f"%{q}%"
-        query = query.filter(or_(
-            Patient.first_name.ilike(like),
-            Patient.last_name.ilike(like),
-            Patient.id_number.ilike(like),
-            Patient.phone.ilike(like),
-            Patient.medical_aid_number.ilike(like),
-            # A number read off a label or a card finds the patient.
-            Patient.profile_number.ilike(like),
-        ))
+    query = searching.narrowed(db.query(Patient), q, PATIENT_FIELDS)
 
     view = (view or "").strip().lower()
     if view == "aid":
@@ -112,7 +129,8 @@ def _patient_search(db: Session, q: str, view: str = ""):
 
 
 @router.get("/patients", response_model=list[schemas.PatientOut])
-def list_patients(q: str = "", limit: int = 100, db: Session = Depends(get_db)):
+def list_patients(q: str = "", limit: int = 100, near: bool = False,
+                  db: Session = Depends(get_db)):
     """The unpaged list, kept for the pickers that need a short shortlist.
 
     Deliberately left alone rather than "fixed": a search box that offers ten
@@ -120,6 +138,24 @@ def list_patients(q: str = "", limit: int = 100, db: Session = Depends(get_db)):
     using this shape for the *browse* screen, where the cap silently hid rows.
     That screen now calls /patients/paged below.
     """
+    if near:
+        # THE SECOND PASS, AND ONLY WHERE THE FIRST FOUND NOBODY.
+        #
+        # Asked for by the screen, not decided here: the lane shows "Do you
+        # mean ...?" under an empty result, so this costs nothing on the
+        # ordinary keystroke and runs once, at the moment somebody is about to
+        # conclude a patient is not on file. The rows come back in the same
+        # shape as a match, because a suggestion the dispenser accepts is the
+        # patient and the screen should not have to hold two kinds of row.
+        if not q.strip() or _patient_search(db, q).limit(1).count():
+            return []
+        candidates = searching.roughly(
+            db.query(Patient).order_by(Patient.id.desc()),
+            q, (Patient.first_name, Patient.last_name)).all()
+        return searching.close_to(
+            q, candidates,
+            lambda p: f"{p.first_name or ''} {p.last_name or ''}",
+            most=min(limit, 3))
     return _patient_search(db, q).limit(limit).all()
 
 

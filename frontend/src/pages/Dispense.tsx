@@ -4,6 +4,7 @@ import DispensaryWorklist, { WorklistPanel } from "../components/DispensaryWorkl
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Said, api, errorText, fmtDate, fmtDateTime, fmtWhen, money } from "../api";
 import { usePatientSearch } from "../hooks/usePatientSearch";
+import { closeTo, matches } from "../searching";
 import { useSession } from "../session";
 import { clearScriptDraft, readScriptDraft, writeScriptDraft } from "../hooks/scriptDraft";
 import { printDocument } from "../document";
@@ -601,7 +602,7 @@ export default function Dispense() {
    */
   const [finFocus, setFinFocus] = useState<string | null>(null);
   // The patient lane, shared with the six other screens that look one up.
-  const { q: patientQ, setQ: setPatientQ, hits: patients,
+  const { q: patientQ, setQ: setPatientQ, hits: patients, near: patientsNear,
           failed: patientsFailed, clear: clearPatients } = usePatientSearch(8);
   const [patient, setPatient] = useState<Patient | null>(null);
 
@@ -627,6 +628,9 @@ export default function Dispense() {
    *  the claim that was refused and the script being built. */
   const [editingDoctor, setEditingDoctor] = useState<Doctor | null>(null);
   const [productQ, setProductQ] = useState("");
+  /** Which medicines were nearly typed, where none was found. Empty
+   *  otherwise, always: a suggestion beside a list of matches is noise. */
+  const [productsNear, setProductsNear] = useState<Product[]>([]);
   const [productResults, setProductResults] = useState<Product[]>([]);
   const [items, setItems] = useState<DraftItem[]>([]);
   /** What was suggested for each product, kept so the line can say where
@@ -806,6 +810,20 @@ export default function Dispense() {
    *  every claim for them travels on a bypass their own 6.3.2 says must not
    *  be a default. See components/FingerprintEnrol.tsx. */
   const [enrolling, setEnrolling] = useState(false);
+  /** A recapture is waiting on the reader.
+   *
+   *  A CORRECTION TO A CLAIM IS STILL A CLAIM EVENT. NH263's section 4 asks
+   *  for a verification on every one of them, and the funders that verify
+   *  refuse a claim carrying no print - First Mutual answered NX1233 to a
+   *  recapture sent forty-six seconds after a dispensing they had answered
+   *  "Biometric matched to beneficiary" to. Nothing was wrong with the
+   *  claim; the correction simply went without the print, because there was
+   *  nothing to carry it in.
+   *
+   *  So Recapture asks for one where the print in hand has gone. This says
+   *  the reader was opened for that rather than for a dispensing, so the
+   *  claim goes the moment the print is taken. */
+  const [recaptureWants, setRecaptureWants] = useState(false);
   /** WHETHER THE FUNDER SAYS THIS PRINT IS THIS MEMBER'S.
    *
    *  A print on a claim is read after the patient has gone, so a wrong card
@@ -1021,10 +1039,14 @@ export default function Dispense() {
       setRegistered([]); setRegisterSaid("");
       return;
     }
-    const q = typed.toLowerCase();
-    const onFile = doctors.some((d) =>
-      `${d.name} ${d.practice_number ?? ""} ${d.ahfoz_number ?? ""}`
-        .toLowerCase().includes(q));
+    // The same reading the list below it makes, so the register is not asked
+    // about a prescriber the shop's own list would have found. These two
+    // disagreed: one matched the phrase whole and the other is about to be
+    // word by word, and the gap between them is a request per keystroke
+    // against a national register for somebody already on file.
+    const onFile = doctors.some((d) => matches(typed,
+      [d.name, d.practice_number, d.ahfoz_number, d.speciality, d.phone]
+        .filter(Boolean).join(" ")));
     if (onFile) { setRegistered([]); setRegisterSaid(""); return; }
 
     let live = true;
@@ -1098,7 +1120,9 @@ export default function Dispense() {
 
 
   useEffect(() => {
-    if (productQ.length < 2) { setProductResults([]); return; }
+    if (productQ.length < 2) {
+      setProductResults([]); setProductsNear([]); return;
+    }
     let stale = false;
     // The counter lane asks for the counter range by name, because a
     // pharmacist standing at it should be offered what may be sold there and
@@ -1107,8 +1131,20 @@ export default function Dispense() {
     // capabilities, which is the question the tab was standing in for.
     api.get<Product[]>(
       `/api/dispensing/products?q=${encodeURIComponent(productQ)}`)
-      .then((found) => { if (!stale) setProductResults(found); })
-      .catch(() => { if (!stale) setProductResults([]); });
+      .then((found) => {
+        if (stale) return;
+        setProductResults(found);
+        if (found.length) { setProductsNear([]); return; }
+        // NOTHING FOUND IS WHERE THIS STARTS. A catalogue of sixteen thousand
+        // lines spells things in ways nobody guesses first time, and the next
+        // thing on this screen is a button that adds a seventeen thousandth.
+        // Asked once, only on the search that was about to fail.
+        api.get<Product[]>(
+          `/api/dispensing/products?q=${encodeURIComponent(productQ)}&near=1`)
+          .then((maybe) => { if (!stale) setProductsNear(maybe); })
+          .catch(() => { if (!stale) setProductsNear([]); });
+      })
+      .catch(() => { if (!stale) { setProductResults([]); setProductsNear([]); } });
     return () => { stale = true; };
   }, [productQ]);
 
@@ -2520,14 +2556,41 @@ export default function Dispense() {
    *  stays dispensed either way: a correction to a claim does not take a bag
    *  back off a counter.
    */
-  async function sendClaimAgain() {
+  async function sendClaimAgain(taken?: Print | null) {
     if (!capture) return;
+    // THE PRINT GOES WITH THE CORRECTION, OR THE SEND IS A WASTED ONE.
+    //
+    // The one just taken wins over the one in hand: this is called straight
+    // from the reader when a recapture asked for a print, and React has not
+    // re-rendered yet.
+    const signed = taken ?? print;
+    if (!signed?.template && signing?.mode === "sign") {
+      // Nothing in hand and this funder signs every claim. Ask the reader
+      // first rather than spend a send on a refusal somebody then has to
+      // read, and come back here the moment the print is taken.
+      setRecaptureWants(true);
+      setTakingPrint(true);
+      return;
+    }
     setCorrectingClaim(true);
     try {
       const next = await api.post<{ capture: Capture; mode: string;
                                     said: string }>(
         `/api/claiming/capture/${capture.claim_id}/correct`,
-        { drop: capDropped, reason: "" });
+        { drop: capDropped, reason: "",
+          // Sent and then forgotten by both ends, exactly as the dispensing
+          // sends it: there is no column for a template anywhere in this
+          // product, which is why a correction cannot fetch one and has to
+          // be handed it.
+          ...(signed?.template ? {
+            biometric: {
+              template: signed.template,
+              format: signed.format ?? "",
+              quality: signed.quality ?? null,
+              finger: signed.finger ?? "right_index",
+              device_id: signed.device_id ?? "",
+            },
+          } : {}) });
       setCapDropped([]);
       if (next?.capture) setCapture(next.capture);
       toast.ok(next?.said || "Sent again.");
@@ -4788,11 +4851,32 @@ export default function Dispense() {
                       </span>
                     </div>
                   )}
+                  {/* DO YOU MEAN, BEFORE ADD THEM.
+                      One letter out in a surname ended at "Nobody on file
+                      matches" with a button beside it that registers the
+                      patient again, and the history the next dispenser reads
+                      is then the half of it sitting under the other one. The
+                      rows are the ordinary picker rows, so accepting one is
+                      the same press as accepting a match. */}
+                  {patients.length === 0 && patientsNear.length > 0 && (
+                    <div className="pick-mean">Do you mean</div>
+                  )}
+                  {patients.length === 0 && patientsNear.map((p) => (
+                    <div key={`near-${p.id}`} className="product-pick is-near"
+                      onClick={() => { setPatient(p); clearPatients(); setIdNumber(p.id_number); laneAdvance("patient"); }}>
+                      <span>
+                        <b>{p.last_name}, {p.first_name}</b>
+                        {p.profile_number && <span className="muted mono"> {p.profile_number}</span>}
+                        <span className="muted"> {p.id_number}</span>
+                      </span>
+                      <span className="muted">{p.medical_aid?.name ?? "Private"}</span>
+                    </div>
+                  ))}
                   {!patientsFailed && patientQ.trim().length >= 2 && patients.length === 0 && (
                     <div className="pick-none">
                       <span>Nobody on file matches &ldquo;{patientQ.trim()}&rdquo;.</span>
                       <button type="button" className="btn secondary small"
-                              onClick={() => setNewPatient(true)}><Plus size={14} weight="bold" /> 
+                              onClick={() => setNewPatient(true)}><Plus size={14} weight="bold" />
                         Add them
                       </button>
                     </div>
@@ -4893,11 +4977,22 @@ export default function Dispense() {
                 );
               })()}
               {doctorId === "" && doctorQ.trim().length >= 2 && (() => {
-                const q = doctorQ.trim().toLowerCase();
+                /* WORD BY WORD, AND OVER EVERYTHING A PRESCRIBER IS KNOWN BY.
+                   The phrase was compared whole against a joined string, so
+                   "Machingura A" found nobody while "A Machingura" found her:
+                   the order somebody happens to type a name in decided
+                   whether their prescriber existed. The speciality and the
+                   telephone number are here because "the paediatrician at
+                   Avenues" is how a counter actually describes one. */
+                const hay = (d: Doctor) => [d.name, d.practice_number,
+                  d.ahfoz_number, d.speciality, d.phone]
+                  .filter(Boolean).join(" ");
                 const hits = doctors
-                  .filter((d) => `${d.name} ${d.practice_number ?? ""} ${d.ahfoz_number ?? ""}`
-                    .toLowerCase().includes(q))
+                  .filter((d) => matches(doctorQ, hay(d)))
                   .slice(0, 8);
+                /* And the near miss, from the list already in hand. */
+                const near = hits.length ? []
+                  : closeTo(doctorQ, doctors, (d) => d.name || "", 3);
                 if (hits.length === 0 && doctorsUnknown) {
                   /* "No prescriber matches" plus an Add them button, on a list
                      that was never read, is how a duplicate prescriber gets
@@ -4920,6 +5015,29 @@ export default function Dispense() {
                      already on file and a practice number that was guessed. */
                   return (
                     <>
+                      {/* BEFORE THE NATIONAL REGISTER AND BEFORE Add them:
+                          whoever on this pharmacy's own list was nearly
+                          typed. A second spelling of a prescriber already on
+                          file carries no practice number, and a claim
+                          against one is refused weeks later. */}
+                      {near.length > 0 && (
+                        <div className="pick-mean">Do you mean</div>
+                      )}
+                      {near.map((d) => (
+                        <div key={`near-${d.id}`}
+                             className="product-pick doc-pick is-near"
+                             onClick={() => { setDoctorId(d.id); setDoctorQ(""); laneAdvance("doctor"); }}>
+                          <span>
+                            <b>{d.name}</b>
+                            {d.phone && <span className="muted"> · {d.phone}</span>}
+                          </span>
+                          <span className="doc-nums">
+                            {d.practice_number
+                              ? <span className="doc-num"><span>Prac</span><b>{d.practice_number}</b></span>
+                              : <span className="doc-num is-missing"><span>Prac</span><b>none</b></span>}
+                          </span>
+                        </div>
+                      ))}
                       <div className="pick-none">
                         <span>No prescriber on file matches &ldquo;{doctorQ.trim()}&rdquo;.</span>
                         <button type="button" className="linkish"
@@ -5085,6 +5203,23 @@ export default function Dispense() {
                   the stock screens, create the line, book in what arrived and
                   start the script again. What happens instead is that the
                   medicine goes out on a handwritten note. */}
+              {/* The same offer the patient lane makes, for the same reason:
+                  the press under this one adds a medicine to a catalogue of
+                  sixteen thousand, and a second spelling of a medicine is a
+                  second set of scheme codes somebody has to maintain. */}
+              {productQ.trim().length >= 2 && productResults.length === 0
+               && productsNear.length > 0 && (
+                <div className="pick-mean">Do you mean</div>
+              )}
+              {productResults.length === 0 && productsNear.map((p) => (
+                <div key={`near-${p.id}`} className="product-pick is-near"
+                     onClick={() => addItem(p)}>
+                  <span>
+                    <b>{p.name}</b> {p.strength} <span className="muted">{p.dosage_form}</span>
+                  </span>
+                  <span className="muted">{money(p.unit_price)}</span>
+                </div>
+              ))}
               {productQ.trim().length >= 2 && productResults.length === 0 && (
                 <div className="pick-none">
                   <span>No medicine on file matches &ldquo;{productQ.trim()}&rdquo;.</span>
@@ -6177,7 +6312,7 @@ ${d.action}`}
                                       + "number"
                                     : "Nothing is at the funder; this goes as "
                                       + "an ordinary claim"}
-                                  onClick={sendClaimAgain}>
+                                  onClick={() => sendClaimAgain()}>
                         {/* RECAPTURE, NOT "SEND IT AGAIN". The counter's own
                             word for building a refused claim afresh and
                             putting it back in - and the one the funder's
@@ -7868,16 +8003,25 @@ ${d.action}`}
                     ? ` at ${taken.quality}% quality` : ""}. `
                     + "It goes with the claim and is kept nowhere.");
                   void matchPrint(taken);
+                  // Opened by Recapture rather than by the bill, so the claim
+                  // goes now, with this print on it. Handed the print rather
+                  // than left to read it off state that has not settled.
+                  if (recaptureWants) {
+                    setRecaptureWants(false);
+                    void sendClaimAgain(taken);
+                  }
                 }}
                 onSkip={() => {
                   setPrint(null);
                   setPrintCheck(null);
                   setNoPrint(true);
                   setTakingPrint(false);
+                  setRecaptureWants(false);
                   toast.warn(`No print. This claim goes on ${schemeName}'s `
                              + "own bypass, which they may check.");
                 }}
-                onClose={() => setTakingPrint(false)}
+                onClose={() => { setTakingPrint(false);
+                                 setRecaptureWants(false); }}
               />
             )}
 

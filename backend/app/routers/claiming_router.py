@@ -1799,6 +1799,7 @@ def reverse_capture(claim_id: int, reason: str = Body(..., embed=True),
 def correct_capture(claim_id: int,
                     drop: list[int] = Body(default=[], embed=True),
                     reason: str = Body(default="", embed=True),
+                    biometric: dict | None = Body(default=None, embed=True),
                     db: Session = Depends(get_db),
                     user: User = Depends(get_current_user)):
     """Send this claim again, with whatever was wrong about it put right.
@@ -1818,9 +1819,20 @@ def correct_capture(claim_id: int,
     claim = db.get(Claim, claim_id)
     if claim is None:
         raise HTTPException(404, "There is no claim with that number.")
+    # THE PRINT, VALIDATED HERE AND KEPT NOWHERE, exactly as the dispensing
+    # path does it. A capture that cannot be read is dropped rather than
+    # passed on: the claim then goes as it went before this field existed,
+    # which a funder that verifies by fingerprint will refuse, and the
+    # counter is the place that is told so.
+    taken = None
+    if biometric:
+        try:
+            taken = schemas.BiometricCapture(**biometric)
+        except Exception:                              # noqa: BLE001
+            taken = None
     try:
         return claim_capture.correct(db, claim, drop=drop, reason=reason,
-                                     user=user)
+                                     user=user, biometric=taken)
     except claim_capture.CaptureError as exc:
         db.rollback()
         raise HTTPException(exc.status, str(exc)) from None

@@ -712,6 +712,29 @@ def _post(path: str, data: bytes, content_type: str, timeout: int,
     raise NexusError("SWITCH_UNAVAILABLE", "Nexus refused the token twice.")
 
 
+def _only_their_words(raw: str) -> str:
+    """Their answer, or nothing where what came back is a web server's page.
+
+    A PROXY IN FRONT OF THEIR PLATFORM IS NOT THEIR PLATFORM. Observed at the
+    counter on 26 October 2026: a verification ran for sixty seconds and came
+    back with nginx's own 504 page, which this quoted whole - eight lines of
+    HTML markup, title tag and horizontal rule, in a tooltip over the till.
+    The sentence beside it already said what had happened and what to do; the
+    markup said nothing about the member, the claim or the print, and it was
+    the only thing on the screen a dispenser could not make sense of.
+
+    So a body that is a web page is not quoted at all. Their own refusals are
+    JSON and come back through `_said`; this is only ever the fallback for a
+    body nobody parsed, and a page from a proxy is not an answer.
+    """
+    text = (raw or "").strip()
+    if not text:
+        return ""
+    if text.lstrip()[:1] == "<":
+        return ""
+    return text[:300]
+
+
 def _call_refusal(exc: urllib.error.HTTPError, path: str,
                   raw: str = "") -> NexusError:
     """What to tell a counter when Nexus answers with a status rather than a claim.
@@ -723,7 +746,7 @@ def _call_refusal(exc: urllib.error.HTTPError, path: str,
         body = json.loads(raw)
     except json.JSONDecodeError:
         body = {}
-    said = _said(body) or raw.strip()[:300]
+    said = _said(body) or _only_their_words(raw)
     # Attached to every refusal made below, so whoever catches it can keep it.
     keep = body if isinstance(body, dict) else {}
 

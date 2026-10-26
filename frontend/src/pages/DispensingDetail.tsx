@@ -16,7 +16,7 @@
 import { useCallback, useEffect, useState } from "react";
 import RepeatValue from "../components/RepeatValue";
 import { Link, useParams } from "react-router-dom";
-import { ArrowRight, ArrowSquareOut, CheckCircle, HandArrowDown, Printer, Warning, XCircle } from "@phosphor-icons/react";
+import { ArrowRight, ArrowSquareOut, Check, CheckCircle, Circle, HandArrowDown, Printer, Warning, XCircle } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, fmtDateTime, money } from "../api";
 import { EntityLink } from "../components/Filters";
 import RecordPage, { Panel } from "../components/RecordPage";
@@ -65,13 +65,32 @@ interface Detail {
   funder_calls?: FunderCall[];
 }
 
-/** A yes/no that reads as a yes or a no, never as a blank. */
-function Checked({ ok, children }: { ok: boolean; children: React.ReactNode }) {
+/** A check on a handover, in the three states a handover actually has.
+ *
+ *  A SECOND CROSS IS NOT THE SAME AS THE FIRST. This drew a red cross for
+ *  every check nobody had ticked, so an ordinary pharmacist-prescribed
+ *  amoxicillin — no identity check required, no script to sight, no
+ *  counselling written down — came out as ten failures in a column, in the
+ *  colour this product uses for a refused claim. Nothing had failed. The
+ *  page was reporting silence as fault.
+ *
+ *  Where the omission IS a fault the cross stays, and that is what `matters`
+ *  decides: on a scheduled item the record is the legal record and a gap in
+ *  it is exactly what an inspection is looking for. Everywhere else an
+ *  unticked check is said quietly, in words, as not recorded — which is what
+ *  it is, and is never a dash.
+ */
+function Mark({ ok, matters, children }: {
+  ok: boolean; matters?: boolean; children: React.ReactNode;
+}) {
+  const state = ok ? "done" : matters ? "missing" : "unrecorded";
   return (
-    <li className={ok ? "tone-ok" : "tone-danger"}>
+    <li className={`dd-mark is-${state}`}>
       {ok ? <CheckCircle size={15} weight="fill" />
-          : <XCircle size={15} weight="fill" />}{" "}
-      <span className={ok ? undefined : "muted"}>{children}</span>
+        : matters ? <XCircle size={15} weight="fill" />
+        : <Circle size={14} weight="bold" />}
+      <span>{children}</span>
+      {!ok && <em>{matters ? "missing" : "not recorded"}</em>}
     </li>
   );
 }
@@ -405,54 +424,80 @@ export default function DispensingDetail() {
               </Figure>
             </dd>
           </dl>
-          <ul className="plain-list">
-            {d ? (
-              <>
-                {d.scan_verified !== undefined && (
-                  <Checked ok={!!d.scan_verified}>
-                    Pack scanned against the script{d.scan_code && `: ${d.scan_code}`}
-                  </Checked>
-                )}
-                <Checked ok={d.script_sighted}>Original script sighted</Checked>
-                <Checked ok={d.prescriber_verified}>Prescriber verified</Checked>
-                <Checked ok={d.id_verified}>
-                  Identity checked{d.id_number_seen && `: ${d.id_number_seen}`}
-                </Checked>
-              </>
-            ) : (
-              /* The points themselves are written here, so they are read
-                 while the answers come. The mark is not: a red cross drawn
-                 before the server has said anything would report a failed
-                 check on a record nobody has looked at. */
-              ["Original script sighted", "Prescriber verified",
-               "Identity checked"].map((point) => (
-                <li key={point}>
-                  <Figure ready={false} w="2ch">{null}</Figure>{" "}
-                  <span>{point}</span>
-                </li>
-              ))
+          {/* THE CHECKS, UNDER A HEADING OF THEIR OWN.
+              They ran straight on from "Collected · Still on the shelf" with
+              nothing between, so the first of them read as another row of
+              the list above it. They are a different kind of fact: those
+              are what happened, these are what was checked. */}
+          <div className="dd-checks">
+            <h4>
+              Checked at the counter
+              {d && <span className="muted">{controlled
+                ? ` · required on a schedule ${d.schedule} item`
+                : " · kept on every dispensing"}</span>}
+            </h4>
+            <ul className="dd-marks">
+              {d ? (
+                <>
+                  {d.scan_verified !== undefined && (
+                    <Mark ok={!!d.scan_verified} matters={controlled}>
+                      Pack scanned{d.scan_code && `: ${d.scan_code}`}
+                    </Mark>
+                  )}
+                  <Mark ok={d.script_sighted} matters={controlled}>
+                    Original script sighted
+                  </Mark>
+                  <Mark ok={d.prescriber_verified} matters={controlled}>
+                    Prescriber verified
+                  </Mark>
+                  <Mark ok={d.id_verified} matters={controlled}>
+                    Identity checked{d.id_number_seen && `: ${d.id_number_seen}`}
+                  </Mark>
+                </>
+              ) : (
+                /* The points themselves are written here, so they are read
+                   while the answers come. The mark is not: a cross drawn
+                   before the server has said anything would report a failed
+                   check on a record nobody has looked at. */
+                ["Original script sighted", "Prescriber verified",
+                 "Identity checked"].map((point) => (
+                  <li key={point} className="dd-mark">
+                    <Figure ready={false} w="2ch">{null}</Figure>
+                    <span>{point}</span>
+                  </li>
+                ))
+              )}
+            </ul>
+            {d?.compliance_notes && (
+              <p className="prose">{d.compliance_notes}</p>
             )}
-          </ul>
-          {d?.compliance_notes && (
-            <p className="prose">{d.compliance_notes}</p>
-          )}
+          </div>
 
-              {/* What the patient was told. Every point is listed, covered or
-                  not, so a record with nothing ticked reads as nothing covered
-                  rather than as a section somebody has to notice is absent. */}
+          {/* WHAT THE PATIENT WAS TOLD. Every point stays listed, covered
+              or not, so a record with nothing ticked reads as nothing
+              covered rather than as a section somebody has to notice is
+              absent — but as a line of chips rather than six red crosses.
+              Counselling is good practice and not the legal record, so a
+              point nobody wrote down has not failed an inspection; it has
+              simply not been written down, and the heading says so once. */}
           {d?.counselling && (
             <div className="dd-counsel">
               <h4>
                 Counselling
                 <span className="muted">
                   {d.counselling.some((p) => p.covered)
-                    ? (d.counselled_by ? ` · recorded by ${d.counselled_by}` : "")
+                    ? ` · ${d.counselling.filter((p) => p.covered).length} of `
+                      + `${d.counselling.length}`
+                      + (d.counselled_by ? `, by ${d.counselled_by}` : "")
                     : " · none recorded"}
                 </span>
               </h4>
-              <ul className="plain-list">
+              <ul className="dd-chips">
                 {d.counselling.map((p) => (
-                  <Checked key={p.key} ok={p.covered}>{p.label}</Checked>
+                  <li key={p.key} className={p.covered ? "is-done" : ""}>
+                    {p.covered && <Check size={11} weight="bold" />}
+                    {p.label}
+                  </li>
                 ))}
               </ul>
               {d.counselling_notes && <p className="prose">{d.counselling_notes}</p>}
@@ -491,6 +536,7 @@ export default function DispensingDetail() {
           person. A dispensing that never reached a switch at all used to
           leave no trace on either. */}
       <Panel
+        slim
         title="What the funder was asked"
         count={d?.funder_calls?.length}
         empty={d
@@ -509,6 +555,7 @@ export default function DispensingDetail() {
       </Panel>
 
       <Panel
+        slim
         title="The rest of this script"
         count={d?.siblings.length}
         /* The one thing this card exists to say is whether the rest of the

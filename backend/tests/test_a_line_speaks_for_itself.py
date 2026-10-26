@@ -350,6 +350,109 @@ def test_the_header_carries_all_twelve_of_their_values():
         "invented one")
 
 
+# ---------------------------------------------------------------------------
+# WHAT THE PATIENT PAYS WHEN THE FUNDER PAYS NOTHING
+#
+# First Mutual refused CLM261000058 whole on 26 October 2026 and returned
+# noughts everywhere: grossAmount, nettAmount and patientPayAmount all zero at
+# the header, and every consumable beneath carrying nought and null. The screen
+# read that literally and printed "Claimed USD0.00", "Patient pays USD0.00" and
+# "not said" against each medicine - on a dispensing the till was collecting
+# USD 1.56 for, in full, from the patient standing there.
+#
+# Their nought is an answer about THEIR share. What the patient pays follows
+# from the refusal and from this pharmacy's own price, and neither of those is
+# theirs to supply. So it is said, and said as ours.
+# ---------------------------------------------------------------------------
+
+def _refused_outright() -> dict:
+    """Their reply to a claim they refuse whole: noughts, top to bottom."""
+    reply = _reply("R", [_service_level([1, 2, 3], 0, 0, 0)],
+                   message=[{"type": "R", "code": "NX1233",
+                             "description": "Claim has no biometric data, no "
+                                            "authorisation, and no matching "
+                                            "biometric verification on "
+                                            "record"}])
+    reply["claimHeaderResponse"]["totalValues"] = {
+        "grossAmount": 0, "nettAmount": 0, "receiptAmount": 0,
+        "levyAmount": 0, "discountAmount": 0, "genericSurchargeAmount": 0,
+        "patientPayAmount": 0, "overChargeAmount": 0, "containerFeeAmount": 0,
+        "dispensingFeeAmount": 0, "professionalFeeAmount": 0,
+        "varianceAmount": 0, "currency": "USD",
+    }
+    return reply
+
+
+#: What the three lines of SENT come to, which is what was billed.
+BILLED = 10008.02
+
+
+def test_a_refused_medicine_says_what_the_patient_pays():
+    capture = nexus_claim.read(
+        {"data": {"response": _refused_outright()}}, SENT)["capture"]
+
+    by_number = {line["line_number"]: line for line in capture["lines"]}
+    for row in SENT["claim_lines"]:
+        line = by_number[row["line_number"]]
+        assert line["status"] == "REJECTED", line
+        assert line["patient_pays"] == row["total_price"], (
+            f"line {row['line_number']} says the patient pays "
+            f"{line['patient_pays']!r} for a medicine refused outright")
+        assert line["patient_pays_is_ours"] is True, (
+            "the figure is this pharmacy's and has to be marked as such")
+
+
+def test_the_header_says_the_patient_pays_the_whole_refused_claim():
+    capture = nexus_claim.read(
+        {"data": {"response": _refused_outright()}}, SENT)["capture"]
+    totals = capture["totals"]
+
+    assert totals["patient_pays"] == BILLED, totals
+    assert totals["patient_pays_is_ours"] is True, totals
+    assert totals["nett"] == 0, (
+        "what THEY pay is nought and that is their own answer")
+
+
+def test_what_was_claimed_survives_their_nought():
+    """Their echo of the gross is nought on a refusal. Ours is not."""
+    capture = nexus_claim.read(
+        {"data": {"response": _refused_outright()}}, SENT)["capture"]
+
+    assert capture["totals"]["asked_for"] == BILLED, capture["totals"]
+
+
+def test_a_funder_that_names_the_patient_s_share_keeps_it():
+    """The over-correction guard, at the header and on every line.
+
+    BonVie priced the claim and said the patient owed ZWG 18.92 of it. That
+    is their figure and it stays theirs; nothing above may overwrite it, and
+    a claim nobody refused gets no figure of ours at all.
+    """
+    capture = nexus_claim.read(
+        {"data": {"response": _partly_accepted()}}, SENT)["capture"]
+
+    assert capture["totals"]["patient_pays"] == 18.92, capture["totals"]
+    assert capture["totals"]["patient_pays_is_ours"] is False
+    for line in capture["lines"]:
+        assert line["patient_pays"] is None, line
+        assert line["patient_pays_is_ours"] is False, line
+
+
+def test_their_own_figure_for_a_refused_line_is_not_replaced():
+    """A funder that refuses the claim and still prices one line keeps it."""
+    reply = _refused_outright()
+    priced = reply["serviceResponse"][0]["consumableResponse"][1]
+    priced["totalValues"]["grossAmount"] = 500
+    priced["totalValues"]["patientPayAmount"] = 500
+
+    capture = nexus_claim.read({"data": {"response": reply}}, SENT)["capture"]
+    line = {row["line_number"]: row for row in capture["lines"]}[2]
+
+    assert line["patient_pays"] == 5.00, line
+    assert line["patient_pays_is_ours"] is False, (
+        "a figure they sent must not be reported as this pharmacy's")
+
+
 if __name__ == "__main__":
     failures = 0
     for name, fn in sorted(globals().items()):

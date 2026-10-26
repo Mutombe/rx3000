@@ -48,6 +48,11 @@ export type CaptureLine = {
   their_gross: number | null;
   nett: number | null;
   patient_pays: number | null;
+  /** Whether the share above is this pharmacy's own price for the line rather
+   *  than a figure the funder sent. A refused medicine is the patient's to
+   *  pay in full, and the funder never says so: they answer about their own
+   *  share. Optional, for a server that predates it. */
+  patient_pays_is_ours?: boolean;
   status: string;
   said: string;
   /** Whether the funder answered THIS line, which is a different question
@@ -114,6 +119,16 @@ export type Capture = {
     gross: number | null;
     nett: number | null;
     patient_pays: number | null;
+    /** Whether the patient's share above is this pharmacy's figure rather
+     *  than the funder's. True where the funder refused the claim and named
+     *  no share of their own: they pay nothing, so the patient pays it all,
+     *  and that follows from the refusal rather than from anything they
+     *  said. Optional, for a server that predates it. */
+    patient_pays_is_ours?: boolean;
+    /** What was billed. Their echo of it comes back nought on a refusal, and
+     *  "Claimed 0.00" on a claim for 1.56 is wrong about the one figure this
+     *  screen is certain of. Optional, for an older server. */
+    asked_for?: number | null;
     levy: number | null;
     dispensing_fee: number | null;
     professional_fee: number | null;
@@ -245,14 +260,20 @@ function standing(c: Capture): { tone: string; word: string } {
    what they are: three labels and three values, read down rather than
    across. */
 
-function Money({ label, amount, currency, big }: {
+function Money({ label, amount, currency, big, ours }: {
   label: string; amount: number | null; currency: string; big?: boolean;
+  /** Said under the figure where it is this pharmacy's and not the funder's.
+   *  Every other figure on this panel came back from the medical aid, so one
+   *  that did not has to say so where it stands rather than in a legend
+   *  somebody has to go and find. */
+  ours?: string;
 }) {
   if (amount === null || amount === undefined) return null;
   return (
     <div className={`cap-money${big ? " is-big" : ""}`}>
       <span className="cap-money-label">{label}</span>
       <span className="cap-money-value">{money(amount, currency || undefined)}</span>
+      {ours && <span className="cap-money-ours">{ours}</span>}
     </div>
   );
 }
@@ -441,7 +462,14 @@ export default function ClaimCapture({ capture, onClear, dropped = [],
           "filed as a test", is a word beside the status instead. */}
       <div className="cap-top">
         <div className="cap-monies">
-          <Money label="Claimed" amount={t.gross} currency={currency} />
+          {/* WHAT WAS CLAIMED IS OURS TO KNOW. Their echo of it comes back
+              nought on a refusal - First Mutual on CLM261000058, 26 October
+              2026 - and "Claimed USD0.00" over a script billed at USD1.56
+              is this screen being wrong about the only figure on it that
+              never depended on them. Theirs where they restated it, ours
+              where they did not. */}
+          <Money label="Claimed" amount={t.gross || t.asked_for || null}
+                 currency={currency} />
           {/* AND THE SCHEME IS NOT SAID TO PAY A CLAIM IT HAS NOT SEEN.
               Reported from the dispensary on 24 October 2026: a held claim
               headed "Nothing has been sent yet. This sale is in USD and the
@@ -457,7 +485,16 @@ export default function ClaimCapture({ capture, onClear, dropped = [],
                           ? `${capture.funder || "Scheme"} pays`
                           : "To claim"}
                  amount={t.nett} currency={currency} big />
-          <Money label="Patient pays" amount={t.patient_pays} currency={currency} big />
+          {/* AND WHAT THE PATIENT PAYS, WHICH A REFUSAL SETTLES WITHOUT
+              THEM. A funder who refuses pays nothing, so the patient pays
+              the whole thing; their nought under this label said the
+              opposite to the one person who has to collect it. Marked as
+              the till's, because it is. */}
+          <Money label="Patient pays" amount={t.patient_pays} currency={currency}
+                 big ours={t.patient_pays_is_ours
+                   ? `at the till · ${capture.funder || "the scheme"} `
+                     + "refused it and named no share"
+                   : undefined} />
           <Money label="Levy" amount={t.levy || null} currency={currency} />
           <Money label="Dispensing fee" amount={t.dispensing_fee || null} currency={currency} />
           <Money label="Professional fee" amount={t.professional_fee || null} currency={currency} />
@@ -702,6 +739,16 @@ export default function ClaimCapture({ capture, onClear, dropped = [],
                     {line.patient_pays === null
                       ? <span className="muted">not said</span>
                       : money(line.patient_pays, currency || undefined)}
+                    {/* WHOSE FIGURE IT IS, ON THE ROW. A refused medicine is
+                        the patient's to pay in full and the funder never
+                        says so - they answer about their own share - so the
+                        amount here is this pharmacy's price for the line and
+                        is marked as such. Without the mark it reads as a
+                        figure the medical aid sent, which is the mistake
+                        their nought already made once. */}
+                    {line.patient_pays_is_ours && (
+                      <span className="cap-line-ours">at the till</span>
+                    )}
                   </td>
                 )}
                 {/* LEAVING A LINE OFF IS NOT DELETING IT. The medicine has

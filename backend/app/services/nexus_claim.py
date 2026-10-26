@@ -822,6 +822,13 @@ def capture(body: dict, payload: dict, head: dict, lines: list,
     out = []
     for line in lines:
         row = sent.get(line.get("line_number")) or {}
+        # Their figure for the patient's share, and ours where the refusal
+        # settles it without them. See the note on `patient_pays` below.
+        theirs_to_pay = line.get("patient_pays")
+        ours_to_pay = (row.get("total_price")
+                       if (line.get("status") == "REJECTED"
+                           and not line.get("approved_amount"))
+                       else None)
         out.append({
             "line_number": line.get("line_number"),
             "code": row.get("nappi_code") or "",
@@ -835,7 +842,24 @@ def capture(body: dict, payload: dict, head: dict, lines: list,
             # the one that was cut.
             "their_gross": line.get("gross"),
             "nett": line.get("approved_amount"),
-            "patient_pays": line.get("patient_pays"),
+            # WHO PAYS FOR A MEDICINE THE FUNDER REFUSED, WHICH IS NOT A
+            # QUESTION THEY ANSWER.
+            #
+            # Observed on CLM261000058, 26 October 2026. First Mutual refused
+            # the claim whole and sent no patientPayAmount against either
+            # line, so this column read "not said" on both of them while the
+            # till in front of the patient was collecting USD 1.56. Their
+            # silence is about what THEY will pay. What the patient pays
+            # follows from the refusal and from this pharmacy's own price,
+            # and both of those are known here.
+            #
+            # SAID AS OURS, NOT SMUGGLED INTO THEIRS. `patient_pays_is_ours`
+            # is what marks it, so the screen can show a figure without
+            # attributing it to a funder who never gave one - which is the
+            # same mistake in the other direction as quoting their nought.
+            "patient_pays": theirs_to_pay if theirs_to_pay else ours_to_pay,
+            "patient_pays_is_ours": bool(ours_to_pay is not None
+                                         and not theirs_to_pay),
             "status": line.get("status") or "",
             "said": line.get("msg") or "",
             # WHETHER THE FUNDER ANSWERED THIS LINE, and whether the sentence
@@ -853,6 +877,21 @@ def capture(body: dict, payload: dict, head: dict, lines: list,
                 for name, _, label in LINE_VALUES
             ],
         })
+
+    # AND THE SAME AT THE HEADER, where the figure is the whole claim.
+    #
+    # Their nought was being printed as "Patient pays 0.00" under a refusal,
+    # which reads as nobody owing anything on a dispensing the patient is
+    # paying for in full. `asked_for` is what this pharmacy billed - the sum
+    # of the lines as they were sent - and it is the patient's share exactly
+    # when the funder has refused and named no share of their own.
+    outcome = RESPONSE.get(str(head.get("responseCode") or "").strip().upper(),
+                           ("REJECTED", ""))[0]
+    refused = outcome in ("REJECTED", "REVERSAL_FAILED")
+    asked_for = round(sum(float(row.get("total_price") or 0)
+                          for row in (payload.get("claim_lines") or [])), 2)
+    their_share = _amount(totals.get("patientPayAmount"))
+    ours_at_the_till = bool(refused and not their_share and asked_for)
 
     return {
         # Their General panel, in their own order, because a pharmacist
@@ -879,7 +918,16 @@ def capture(body: dict, payload: dict, head: dict, lines: list,
             "currency": str(totals.get("currency") or "").strip(),
             "gross": _amount(totals.get("grossAmount")),
             "nett": _amount(totals.get("nettAmount")),
-            "patient_pays": _amount(totals.get("patientPayAmount")),
+            "patient_pays": (asked_for if ours_at_the_till
+                             else their_share),
+            #: Whether the line above is this pharmacy's figure rather than
+            #: the funder's. See `ours_at_the_till`.
+            "patient_pays_is_ours": ours_at_the_till,
+            #: What was billed, which is what "Claimed" means. Their echo of
+            #: it is nought on a refusal, and a claim screen that says
+            #: nothing was claimed is wrong about the one figure it is
+            #: certain of.
+            "asked_for": asked_for,
             "levy": _amount(totals.get("levyAmount")),
             "dispensing_fee": _amount(totals.get("dispensingFeeAmount")),
             "professional_fee": _amount(totals.get("professionalFeeAmount")),

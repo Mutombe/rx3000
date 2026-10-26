@@ -33,8 +33,12 @@ sys.path.insert(0, str(ROOT / "backend"))
 
 from types import SimpleNamespace                            # noqa: E402
 
+import inspect                                             # noqa: E402
+
 from app import models, schemas                              # noqa: E402
-from app.services import claim_switch, gateway, nexus_claim   # noqa: E402
+from app.routers import claiming_router                      # noqa: E402
+from app.services import (claim_capture, claim_switch,       # noqa: E402
+                          gateway, nexus_claim)
 
 passed = failed = 0
 
@@ -130,6 +134,31 @@ neither = nexus_claim._biometric({})
 check("and with neither it is their linking rule, which is no block at all",
       neither is None, str(neither))
 
+# --- and the correction carries it too -------------------------------------
+#
+# A CORRECTION IS A CLAIM EVENT AND THEY VERIFY EVERY ONE OF THEM. Recapture
+# sent no print at all, so a claim corrected for a funder that verifies by
+# fingerprint was refused for want of one however carefully the counter had
+# taken it. CLM261000058, 26 October 2026: First Mutual answered the
+# dispensing "Biometric matched to beneficiary" and the recapture forty-six
+# seconds later NX1233, "no biometric data ... and no matching biometric
+# verification on record".
+print("\nAnd the correction carries it")
+
+check("sending a claim again takes a print",
+      "biometric" in inspect.signature(claim_capture.correct).parameters,
+      "claim_capture.correct has no way to be handed one")
+
+source = inspect.getsource(claim_capture.correct)
+check("and hands it to the switch rather than dropping it",
+      "biometric=biometric" in source,
+      "the parameter exists and nothing passes it on")
+
+check("and the endpoint behind Recapture accepts one from the counter",
+      "biometric" in inspect.signature(
+          claiming_router.correct_capture).parameters,
+      "the screen has nowhere to put the print it holds")
+
 # --- in transit only -------------------------------------------------------
 print("\nAnd kept nowhere")
 
@@ -139,11 +168,24 @@ check("the template is stripped before anything is written down",
       and recorded["biometric"]["quality"] == 91,
       str(recorded["biometric"]))
 
+# WHAT THE PATIENT IS ALLOWED TO CARRY, AND WHAT IT IS NOT.
+#
+# `biometric_enrolment` holds one of the funder's own state words - ENROLLED,
+# NOT_ENROLLED, NO_READABLE_PRINTS - written from their member lookup and read
+# by `claim_switch` to decide which of their three claim modes applies. It is a
+# fact about what the FUNDER holds, in a column eighteen characters wide, and
+# this guard used to fail on the name alone. A template is what must never be
+# here, so a template is what is looked for.
 columns = {c.name for c in models.Patient.__table__.columns}
-check("and there is no column on the patient for one",
-      not {c for c in columns if "biometric" in c or "fingerprint" in c
-           or "template" in c},
+check("and there is no column on the patient for a template",
+      not {c for c in columns
+           if "fingerprint" in c or "template" in c or "print_data" in c},
       f"found {sorted(c for c in columns if 'bio' in c or 'print' in c)}")
+check("the one biometric column on the patient holds a state word, not a "
+      "print",
+      getattr(models.Patient.biometric_enrolment.type, "length", 0) <= 20,
+      "a column wide enough for a template is a column somebody will put one "
+      "in")
 
 attempts = {c.name for c in models.DispenseAttempt.__table__.columns}
 check("nor on the trail of refused dispensings, which keeps the words only",
