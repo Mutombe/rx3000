@@ -18033,6 +18033,48 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 }
 .fp-other:hover { color: var(--ink); text-decoration: underline; }
 
+/* THE SIX SLOTS AN ENROLMENT FILLS, which is the one thing a patient being
+   asked for six fingers actually wants to know: how many more times.
+
+   Their 4.1 takes a minimum of six records per person, so this is a count
+   with names on it rather than a progress bar - the finger being asked for
+   now is read out above the glass, and the row underneath says which ones
+   are already in. See components/FingerprintEnrol.tsx. */
+.fp-slots {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s1);
+  margin: var(--s3) 0 0; padding: 0; list-style: none;
+}
+.fp-slots li {
+  display: flex; align-items: center; gap: var(--s1);
+  min-width: 0;
+  padding: var(--s1) var(--s2);
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--surface-sunk);
+  font-size: var(--t-xs); color: var(--ink-faint);
+}
+.fp-slot-mark {
+  display: inline-flex; align-items: center; justify-content: center;
+  flex: 0 0 auto; width: 16px; height: 16px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  font-family: var(--font-mono); font-size: 0.62rem; line-height: 1;
+  color: var(--ink-soft);
+}
+.fp-slot-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The one being asked for, which is the only slot the room is looking at. */
+.fp-slots li.is-now {
+  border-color: var(--accent); background: var(--accent-soft);
+  color: var(--ink);
+}
+.fp-slots li.is-now .fp-slot-mark {
+  background: var(--accent); color: var(--accent-ink);
+}
+.fp-slots li.is-done { color: var(--ink-soft); }
+.fp-slots li.is-done .fp-slot-mark {
+  background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok);
+}
+
 /* The verification line inside the claim panel: what was taken, or what the
    claim will travel on instead. */
 .fin-verify {

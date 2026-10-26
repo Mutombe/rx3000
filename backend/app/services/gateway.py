@@ -69,6 +69,13 @@ ERRORS = {
     "BIOMETRIC_REQUIRED": (428, "The funder requires the member's fingerprint before this transaction."),
     "BIOMETRIC_FAILED":   (401, "The fingerprint did not match the member's enrolled print."),
     "BIOMETRIC_QUALITY":  (422, "The fingerprint image is too poor to submit, scan it again."),
+    # AN ENROLMENT THAT DID NOT TAKE IS NOT A PRINT THAT DID NOT MATCH.
+    # BIOMETRIC_FAILED is a 401, which the browser treats as a dead session -
+    # it drops the token and navigates to /login - and it carries an
+    # accusation about the person at the counter besides. An enrolment refused
+    # over a fund code accuses nobody of anything, so it has its own code and
+    # a status that reads as "the far end would not file this".
+    "ENROLMENT_FAILED":   (422, "The funder did not file the member's fingerprints."),
     "AUTH_DECLINED":      (402, "The funder declined the authorisation request."),
     "AUTH_REQUIRED":      (428, "This item needs a pre-authorisation before it can be claimed."),
     "AUTH_INVALID":       (422, "The authorisation held is expired, exhausted or not valid for this claim."),
@@ -266,6 +273,12 @@ def validate_biometric(biometric, funder: Funder) -> None:
         )
 
 
+def _without_the_print(block: dict) -> dict:
+    """One capture with its template taken out and the fact of it left in."""
+    return {**{k: v for k, v in block.items() if k != "template"},
+            "template": "[redacted]" if block.get("template") else ""}
+
+
 def redact(payload: dict) -> dict:
     """Strip biometric templates before anything is written down.
 
@@ -274,14 +287,25 @@ def redact(payload: dict) -> dict:
     the switch, discarded. An audit table that quietly accumulated templates
     would turn a useful record into a liability, so the record keeps the fact
     of the verification and never the print itself.
+
+    TWO SHAPES, BECAUSE AN ENROLMENT IS NOT ONE PRINT. A verification carries
+    a single `biometric`; their 4.1 takes six to ten records to enrol somebody,
+    and they arrive as a list. Handling only the first shape would have written
+    six templates per enrolment into the switch log - the one row that is kept
+    for years and read by whoever is asked later why a claim was paid - which
+    is six times the liability this function exists to prevent.
     """
-    if not isinstance(payload, dict) or "biometric" not in payload:
+    if not isinstance(payload, dict):
         return payload
-    block = payload.get("biometric")
-    if not isinstance(block, dict):
-        return payload
-    return {**payload, "biometric": {**{k: v for k, v in block.items() if k != "template"},
-                                     "template": "[redacted]" if block.get("template") else ""}}
+    out = payload
+    block = out.get("biometric")
+    if isinstance(block, dict):
+        out = {**out, "biometric": _without_the_print(block)}
+    prints = out.get("prints")
+    if isinstance(prints, list):
+        out = {**out, "prints": [_without_the_print(p) if isinstance(p, dict)
+                                 else p for p in prints]}
+    return out
 
 
 def resolve_funder(db: Session, funder_id: str) -> Funder:
@@ -363,6 +387,23 @@ class SwitchAdapter:
         raise GatewayError(
             "NOT_SUPPORTED",
             f"{self.switch_id} does not match fingerprints before a claim.")
+
+    def enrol_biometric(self, payload: dict, funder: Funder) -> dict:
+        """Put a beneficiary's prints in the funder's vault, once.
+
+        THE FIRST HALF OF AN INSTRUCTION WHOSE SECOND HALF WAS ALREADY HERE.
+        NH263's section 4 reads "ENROL once per beneficiary, then for every
+        claim event call VERIFY", and only the verify existed - which is why
+        every verification this product sent came back refused with no score
+        against it: the vault had nothing of that person to compare with.
+
+        `payload` carries the provider, the member, and `prints`, a list of
+        captures. Returns whether the funder now holds them and the sentence
+        that says so. Nothing is stored at this end; see `redact`.
+        """
+        raise GatewayError(
+            "NOT_SUPPORTED",
+            f"{self.switch_id} has no fingerprint vault to enrol anybody in.")
 
     def claim(self, payload: dict, funder: Funder) -> SwitchResult:
         raise NotImplementedError
@@ -502,6 +543,36 @@ class SimulatorSwitch(SwitchAdapter):
             "reference": "",
             "said": "The claims simulator accepted this print. Nothing was "
                     "matched against a funder.",
+        }
+
+    def enrol_biometric(self, payload: dict, funder: Funder) -> dict:
+        """Counts the records and says plainly that no vault holds them.
+
+        An enrolment is the one answer on this screen that a pharmacy acts on
+        for months afterwards: told a member is enrolled, nobody enrols them
+        again, and every claim after that goes out expecting a print the
+        funder has never held. So the simulator checks what their 4.1 checks
+        and then says, in the sentence the counter reads, that this went
+        nowhere.
+        """
+        self._refuse_in_production()
+        kept = [p for p in (payload.get("prints") or [])
+                if str((p or {}).get("template") or "").strip()]
+        if len(kept) < nexus_biometric.ENROL_LEAST:
+            raise GatewayError(
+                "VALIDATION_FAILED",
+                f"NH263 require at least {nexus_biometric.ENROL_LEAST} "
+                f"fingerprints to enrol somebody, and {len(kept)} were taken.")
+        return {
+            "enrolled": False,
+            "records": len(kept),
+            "status": "SIMULATED",
+            "reference": "",
+            "said": f"The claims simulator took {len(kept)} prints and put "
+                    f"them nowhere. No funder holds this member's "
+                    f"fingerprints, so a later claim will still be refused a "
+                    f"match. Enrol again once this scheme is on a real "
+                    f"switch.",
         }
 
     def claim(self, payload: dict, funder: Funder) -> SwitchResult:
@@ -1186,6 +1257,85 @@ class Health263Switch(SwitchAdapter):
             # switch being down, because only one of the two is a reason to
             # stop handing over medicine.
             raise GatewayError("BIOMETRIC_FAILED", exc.said,
+                               answered=True, body=exc.detail) from None
+
+    def enrol_biometric(self, payload: dict, funder: Funder) -> dict:
+        """Their section 4.1: six to ten prints, filed once per beneficiary.
+
+        WHY A PHARMACY DOES THIS AT ALL, when it looks like the funder's job.
+        Their section 4 puts enrolment at a POST the PROVIDER makes, sent with
+        the provider's own ahfozNumber, and the reader is on the counter. A
+        member their platform reports as not enrolled cannot have a print
+        matched, so until somebody enrols them every claim for them travels on
+        a bypass - and their 6.3.2 says a bypass "must not be allowed by
+        default and should only be enabled for specific providers". First
+        Mutual Health refused 948 patients' claims over exactly that. The
+        pharmacy standing in front of the patient with the sensor is the one
+        party able to end it.
+
+        The checks their 4.1 publishes are made before the call rather than
+        after it, in `nexus_biometric.enrol_request`: a part-enrolment is worse
+        than none, because their vault would then hold prints that cannot
+        satisfy their own rule and every later verification would fail for a
+        reason invisible from this end.
+        """
+        creds = nexus.Credentials()
+        try:
+            creds.require(nexus.Credentials.FOR_LOOKUP)
+        except nexus.NexusError as exc:
+            raise GatewayError(exc.code, exc.detail,
+                               answered=exc.answered,
+                               body=getattr(exc, "body", None)) from None
+
+        member = payload.get("member") or {}
+        prints = payload.get("prints") or []
+        practice = str((payload.get("provider") or {}).get("ahfoz_number")
+                       or "").strip()
+        if not practice:
+            raise GatewayError(
+                "VALIDATION_FAILED",
+                "NH263 file an enrolment against the pharmacy that took the "
+                "prints, and no practice number is recorded for this one.")
+        fund = (funder.switch_fund_code or "").strip()
+        if not fund and not (funder.switch_funder_code or "").strip():
+            raise GatewayError(
+                "VALIDATION_FAILED",
+                f"The fund code NH263 know {funder.name} by is not recorded "
+                "against this funder, so there is no vault to enrol into.")
+
+        try:
+            body = nexus_biometric.enrol_request(
+                member, prints,
+                reference=new_transaction_id(),
+                practice_number=practice,
+                fund_code=fund,
+                funder_code=(funder.switch_funder_code or fund),
+                system_identifier=creds.nexus_system_identifier,
+                auth_key=creds.nexus_auth_key,
+                test_indicator=nexus.test_indicator())
+        # THEIR 4.1 MINIMUM, SAID AS AN INSTRUCTION. `enrol_request` raises
+        # ValueError with the sentence a counter needs - how many were taken
+        # and that the rest go on the reader - so it travels rather than
+        # becoming a 500 with a Python message in it.
+        except ValueError as exc:
+            raise GatewayError("VALIDATION_FAILED", str(exc)) from None
+
+        try:
+            reply = nexus_biometric.enrol(body, timeout=SWITCH_TIMEOUT_SECONDS)
+        except nexus.NexusError as exc:
+            raise GatewayError(exc.code, exc.detail,
+                               answered=exc.answered,
+                               body=getattr(exc, "body", None)) from None
+
+        try:
+            return nexus_biometric.read_enrol(reply)
+        except nexus_biometric.NotEnrolled as exc:
+            # NOT `BIOMETRIC_FAILED`, which means "this print is not this
+            # member's" and maps to a 401 on the gateway's own API. An
+            # enrolment that did not take is nothing of the kind: nobody has
+            # been refused and nobody has been accused, and the counter's
+            # endpoint answers it with a sentence.
+            raise GatewayError("ENROLMENT_FAILED", exc.said,
                                answered=True, body=exc.detail) from None
 
     def claim(self, payload: dict, funder: Funder) -> SwitchResult:

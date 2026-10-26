@@ -521,6 +521,155 @@ def verify_print(biometric: schemas.BiometricCapture = Body(...),
     return out
 
 
+@router.post("/biometric/enrol")
+def enrol_prints(prints: list[schemas.BiometricCapture] = Body(...),
+                 medical_aid_id: int = Body(...),
+                 member_number: str = Body(default=""),
+                 dependent_code: str = Body(default=""),
+                 patient_id: int | None = Body(default=None),
+                 currency: str = Body(default=""),
+                 db: Session = Depends(get_db),
+                 user: User = Depends(get_current_user)):
+    """Put this beneficiary's fingerprints in the funder's vault, once.
+
+    THE HALF OF THEIR SECTION 4 THAT HAD NO BUTTON. "ENROL once per
+    beneficiary, then for every claim event call VERIFY" - and only the verify
+    existed, which is why every verification this pharmacy sent came back
+    refused with no score against it: NH263's vault had nothing of that person
+    to compare with. A member nobody enrols is a member whose every claim goes
+    out on a bypass, and their 6.3.2 says a bypass "must not be allowed by
+    default and should only be enabled for specific providers". First Mutual
+    Health refused 948 patients' claims over precisely that.
+
+    IT IS THE PHARMACY'S CALL TO MAKE. Their section 4 addresses the enrolment
+    to the provider, sent with the provider's own ahfozNumber, and the reader
+    is on this counter. Telling a dispensary to wait for the funder to enrol
+    somebody sends them to wait for something nobody is going to do.
+
+    LIKE THE VERIFY, IT NEVER THROWS AND NEVER BLOCKS. Three answers, always
+    200: the funder filed the prints, the funder would not, or nobody could be
+    asked. A dispensing is not waiting on this - the medicine goes either way -
+    and a 401 from here would have signed the pharmacist out mid-dispensing.
+
+    NOTHING IS STORED AT THIS END. Six to ten templates arrive in the request
+    body, go to the funder, and are redacted out of the switch log by
+    `gateway.redact`. There is no column for a template on `Patient` and there
+    is not going to be: the vault is theirs, and what this pharmacy keeps is
+    the fact that it asked, under a transaction number.
+    """
+    import time as _time
+    from types import SimpleNamespace
+
+    from ..models import Patient
+    from ..services import branches, claim_switch, gateway
+
+    scheme = db.get(MedicalAid, medical_aid_id) if medical_aid_id else None
+    if not scheme:
+        raise HTTPException(status_code=404, detail="Medical aid not found")
+
+    taken = [p for p in (prints or []) if (p.template or "").strip()]
+    if not taken:
+        raise HTTPException(
+            status_code=400,
+            detail="There are no prints to enrol. Take them on the reader "
+                   "first.")
+
+    held = db.get(Patient, patient_id) if patient_id else None
+    member = str(member_number or (held.medical_aid_number if held else "") or "").strip()
+    suffix = str(dependent_code or (held.dependent_code if held else "") or "").strip()
+    if not member:
+        raise HTTPException(
+            status_code=400,
+            detail="No membership number was given, so there is nobody for "
+                   "the funder to file these prints against.")
+    asking = SimpleNamespace(
+        medical_aid_id=scheme.id, medical_aid=scheme,
+        medical_aid_number=member, dependent_code=suffix or "00",
+        national_id=((held.id_number or "") if held else ""))
+
+    nowhere = {"enrolled": False, "state": "unavailable", "records": 0,
+               "said": "", "where": ""}
+
+    started = _time.monotonic()
+    txn = gateway.new_transaction_id()
+
+    chosen = claim_switch.route_in(db, asking,
+                                   currency or (scheme.currency_code or ""))
+    if not chosen.usable:
+        # A CALL REFUSED BEFORE IT WAS MADE IS STILL A CALL SOMEBODY ASKED
+        # FOR, and `said` names the exact field to fix. Same reasoning as the
+        # verify above: this used to be the one failure a dispenser actually
+        # meets and the one nothing kept.
+        gateway.record(db, transaction_id=txn, kind="enrolment",
+                       funder_id=getattr(chosen.funder, "funder_id", "") or "",
+                       switch_id=(getattr(chosen.funder, "switch_id", "") or ""),
+                       status="NOT_SENT", error_code="NOT_ROUTED",
+                       http_status=0,
+                       request={"scheme": scheme.name,
+                                "policy_number": member,
+                                "dependent_code": suffix or "00",
+                                "records": len(taken)},
+                       response={"said": chosen.said}, started=started)
+        return {**nowhere, "said": chosen.said, "where": "routing"}
+
+    funder = chosen.funder
+    payload = {
+        "provider": claim_switch.provider_at(
+            db, branch_id=branches.branch_of(db, user.id)),
+        "member": {"policy_number": member,
+                   "national_id": asking.national_id,
+                   "dependent_code": suffix or "00"},
+        "prints": [p.model_dump() for p in taken],
+    }
+    try:
+        said = gateway.adapter_for(funder).enrol_biometric(payload, funder)
+    except gateway.GatewayError as exc:
+        theirs = exc.body if isinstance(exc.body, dict) else {}
+        gateway.record(db, transaction_id=txn, kind="enrolment",
+                       funder_id=funder.funder_id,
+                       switch_id=(funder.switch_id or ""),
+                       status="REJECTED" if exc.answered else "FAILED",
+                       http_status=exc.http_status, error_code=exc.code,
+                       request=payload,
+                       response={"error": exc.detail, **theirs},
+                       started=started)
+        return {**nowhere, "said": exc.detail, "records": len(taken),
+                # WHOSE SIDE IT IS ON, which a dispenser cannot guess and this
+                # function knows. "funder" is them refusing - usually our own
+                # fund code, which is this pharmacy's routing to fix - and
+                # "network" never reached them at all.
+                "where": ("funder" if exc.answered else "network")}
+
+    out = {**said, "state": "enrolled" if said.get("enrolled") else "refused",
+           "where": "vault"}
+    # WHAT THE PHARMACY KEEPS IS THAT IT ASKED, AND WHEN. The vault is theirs
+    # and no template is stored here; the transaction number and the trail are
+    # the record of the asking.
+    #
+    # AND THE ONE WORD OF THEIRS THAT THE NEXT SCREEN READS. `biometric_enrolment`
+    # holds their own answer about this membership - NOT_ENROLLED, ENROLLED,
+    # NO_READABLE_PRINTS - written from their member lookup and never guessed.
+    # An enrolment they confirm is an answer of theirs to a call of ours, which
+    # is the same kind of fact, so it is written the same way. Left stale it
+    # would offer "Enrol this member" to somebody who was enrolled a minute ago
+    # and send the patient through six more scans, because their lookup can
+    # answer the same question differently minutes apart.
+    if said.get("enrolled") and held is not None:
+        held.biometric_enrolment = "ENROLLED"
+    gateway.record(db, transaction_id=txn, kind="enrolment",
+                   funder_id=funder.funder_id, switch_id=(funder.switch_id or ""),
+                   status="ENROLLED" if said.get("enrolled") else "NOT_ENROLLED",
+                   http_status=200, request=payload,
+                   response={k: v for k, v in out.items()}, started=started)
+    audit.note(
+        db, user,
+        f"Enrolled {len(taken)} fingerprint(s) with {scheme.name} for "
+        f"membership {member}/{suffix or '00'}: "
+        f"{'filed' if said.get('enrolled') else 'not filed'} ({txn})",
+        path="/api/claiming/biometric/enrol")
+    return out
+
+
 # ---------- claim batches ----------
 @router.get("/batches", response_model=list[schemas.ClaimBatchOut])
 def list_batches(status: str = "", limit: int = 50, db: Session = Depends(get_db)):

@@ -45,6 +45,7 @@ import { fetchProduct } from "../products";
 import { closeThenSave } from "../hooks/useOptimisticList";
 import AttachBarcode from "../components/AttachBarcode";
 import FingerprintCheck from "../components/FingerprintCheck";
+import FingerprintEnrol from "../components/FingerprintEnrol";
 import type { Fingerprint as Print } from "../deviceAgent";
 import { CANCELLED, useStepUp } from "../components/StepUp";
 import { useAsk, useConfirm } from "../components/Confirm";
@@ -796,6 +797,15 @@ export default function Dispense() {
   /** Whether the reader is being asked for one right now. `printing` was
    *  already taken by the label roll, which is a different machine. */
   const [takingPrint, setTakingPrint] = useState(false);
+  /** Whether this member is being enrolled with the funder right now.
+   *
+   *  A DIFFERENT QUESTION FROM TAKING A PRINT, and it comes first. Their
+   *  section 4 is an order of operations - "ENROL once per beneficiary, then
+   *  for every claim event call VERIFY" - and a member the funder has never
+   *  enrolled has no print in their vault for a verification to match, so
+   *  every claim for them travels on a bypass their own 6.3.2 says must not
+   *  be a default. See components/FingerprintEnrol.tsx. */
+  const [enrolling, setEnrolling] = useState(false);
   /** WHETHER THE FUNDER SAYS THIS PRINT IS THIS MEMBER'S.
    *
    *  A print on a claim is read after the patient has gone, so a wrong card
@@ -4285,7 +4295,8 @@ export default function Dispense() {
    *
    *  Their section 6.3 makes a signed claim the default and names three
    *  exceptions, all of them facts about the beneficiary: no readable prints,
-   *  a child under seven, or a verification inside the linking window. The
+   *  a child under their age bar, or a verification inside the linking
+   *  window. The
    *  server works those out from the member lookup that already ran when this
    *  patient was chosen, so nothing here asks a second time and no control
    *  was added to this screen for it. See `services/biometric_mode.py`. */
@@ -6903,7 +6914,8 @@ ${d.action}`}
                                   NOT A PRINT. Their §6.3 lets a claim travel
                                   with no biometric object in three cases - no
                                   readable prints on record, a child under
-                                  seven, or a verification inside the linking
+                                  their age bar, or a verification inside the
+                                  linking
                                   window - and a fourth, the stated bypass,
                                   where the member is not enrolled with them.
 
@@ -6948,6 +6960,35 @@ ${d.action}`}
                                     <ShieldCheck size={13} weight="fill" />
                                     <span>{signing.why}</span>
                                   </button>
+                                  {/* AND THE ONE OF THE THREE WITH SOMETHING
+                                      TO DO ABOUT IT. `link` and `bypass` are
+                                      told so the dispenser knows why no print
+                                      was asked for, and neither can be
+                                      changed from this counter. `enrol` can:
+                                      their section 4 addresses the enrolment
+                                      to the provider, with the provider's own
+                                      ahfozNumber, and the reader is on this
+                                      till. Without this button the sentence
+                                      said what was wrong and left the person
+                                      reading it with nowhere to go.
+
+                                      ON THE ENROLMENT RATHER THAN ON THE
+                                      MODE, because `bypass` invites the same
+                                      action: its sentence ends "the member
+                                      can be enrolled with them so that later
+                                      claims carry a print", and a funder who
+                                      allows a bypass today is one refusal
+                                      away from not allowing it. Both modes
+                                      arise from the same fact of theirs -
+                                      this beneficiary is not in their
+                                      vault - so the button follows the fact. */}
+                                  {signing.enrolment === "NOT_ENROLLED" && (
+                                    <button type="button"
+                                            className="btn small secondary"
+                                            onClick={() => setEnrolling(true)}>
+                                      Enrol this member
+                                    </button>
+                                  )}
                                 </div>
                               )}
                               {needsPrint && (
@@ -7837,6 +7878,39 @@ ${d.action}`}
                              + "own bypass, which they may check.");
                 }}
                 onClose={() => setTakingPrint(false)}
+              />
+            )}
+
+            {/* THE READER, TAKING THE SIX THEIR VAULT NEEDS TO HOLD SOMEBODY.
+                Over the finish dialog for the same reason the verification is:
+                the dialog behind is the bill, and somebody is holding a hand
+                out at the sensor. Nothing it takes is stored at either end of
+                this - see components/FingerprintEnrol.tsx. */}
+            {enrolling && aidScheme !== "" && (
+              <FingerprintEnrol
+                scheme={schemeName}
+                schemeId={Number(aidScheme)}
+                member={aidMember.trim()}
+                dependant={aidDep.trim() || "00"}
+                patientId={patient?.id ?? null}
+                onEnrolled={(said) => {
+                  setEnrolling(false);
+                  toast.ok(said || `${schemeName} have filed this member's `
+                                   + "fingerprints.");
+                  // THEIR OWN LOOKUP IS THE AUTHORITY ON WHO IS ENROLLED, so
+                  // the answer is re-asked rather than assumed: the mode this
+                  // screen shows comes back from them as a signed claim, and
+                  // the print row appears under it. Assuming it here would be
+                  // this software telling itself what the funder thinks.
+                  asked.again();
+                  // AND THE SECOND HALF OF THEIR SECTION 4, immediately. The
+                  // patient's hand is still at the sensor and the claim they
+                  // are standing there for needs a print on it; sending them
+                  // away enrolled and unsigned would mean the claim still
+                  // goes on the bypass that caused all this.
+                  setTakingPrint(true);
+                }}
+                onClose={() => setEnrolling(false)}
               />
             )}
 

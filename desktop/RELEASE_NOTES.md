@@ -1,28 +1,24 @@
-**A young child's claim goes without a fingerprint, and from six years old the print is taken**
+# A member with no fingerprint on record can be enrolled at the counter
 
-Two things in this release, both of them learned from what Health263's own
-platform said back.
+A medical aid that verifies by fingerprint can only match a print it already
+holds. Where it holds none for a member, there was nothing this dispensary
+could do about it: the claim went out saying no print was taken, and the aids
+that do not accept that refused it.
 
-**Where the fingerprint rule actually falls for a child.** A claim for a child
-under six years old is allowed through with no fingerprint at all, and the
-switch says so on the claim itself. From the sixth birthday it expects a print
-like any other member's. So the dispensing screen now asks for one from six
-upwards, and where the medical aid holds no fingerprint for that child yet it
-says to enrol them on the reader first and then take it. Below six, no print is
-asked for and the screen says that is why, so nobody is left wondering why the
-reader stayed dark. Neither case ever stops a dispensing: the medicine goes out
-and the screen says what the claim will carry.
+Their own instruction is to enrol the member once and then take a print on
+every claim, and the enrolment is addressed to the pharmacy, with the reader
+that is already on this counter. So the dispensing screen now offers it. Where
+the medical aid says they have no fingerprint for this member, **Enrol this
+member** takes the six prints they ask for — one finger at a time, named above
+the reader, with the six filling up as they are taken — and files them. A
+finger that will not read is swapped for another rather than stopping; a
+medical aid that refuses the enrolment says why, and the prints stay in hand so
+it can be sent again once the reason is fixed, without asking the patient for
+six more.
 
-**A medical aid's reasons read as something to go and do.** Where a medical aid
-turns down one medicine on a claim and pays the others, their reason is kept
-with the claim and shown against the medicine it was raised on, alongside what
-was knocked off it — a levy, a discount, a surcharge for the brand, a charge
-above their own price. Two more of their reasons are now written out in plain
-words: a medicine the plan does not cover at all, where the choice is the
-patient paying or the prescriber changing it, and one the medical aid classes
-as over the counter and pays nothing towards, which goes through the till as a
-cash sale rather than a claim.
+The member's print is asked for immediately afterwards, because that is what
+the claim in front of you needs.
 
-Both of these were found by claiming against real medical aids rather than a
-test harness, and the corrections they turned up in Health263's published
-specification have gone back to Health263.
+No fingerprint is stored by RX5000, here or anywhere else. The six exist for
+the length of one request to the medical aid, are stripped out of the call log,
+and are gone when the window closes.

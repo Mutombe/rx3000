@@ -143,6 +143,145 @@ def test_the_address_is_theirs_and_spelled_their_way():
     assert nexus_biometric.ENROL_PATH != nexus_biometric.VERIFY_PATH
 
 
+# ---------------------------------------------------------------------------
+# WHAT COMES BACK, which is read the opposite way round from a verification.
+#
+# A verification that cannot be read is reported as "not checked", because the
+# conservative half of that question is to ask for the print again. An
+# enrolment's conservative half is the other one: a pharmacy told somebody is
+# enrolled will never enrol them again, and every claim from then on goes out
+# expecting a print the funder has never held.
+# ---------------------------------------------------------------------------
+
+def test_their_success_is_the_only_thing_read_as_enrolled():
+    got = nexus_biometric.read_enrol({"data": {
+        "operation": "BIOMETRIC_ENROLL",
+        "status": "SUCCESS",
+        "message": "Biometric enrolled successfully",
+        "reference": "1783524843989",
+        "member": {"numberOfBioRecords": 6, "biometricSignatureResponse": [
+            {"status": "SUCCESS", "message": "stored"} for _ in range(6)]},
+    }})
+    assert got["enrolled"] is True, got
+    assert got["records"] == 6, got["records"]
+    assert got["their_message"] == "Biometric enrolled successfully"
+
+
+def test_a_status_nobody_has_seen_before_is_not_an_enrolment():
+    """Anything but their SUCCESS is a refusal, including a new word.
+
+    The expensive failure here is silent: read as enrolled, nobody enrols the
+    member again and every later claim expects a print the vault never took.
+    """
+    try:
+        nexus_biometric.read_enrol({"data": {"status": "PENDING",
+                                             "message": "Queued for review"}})
+    except nexus_biometric.NotEnrolled as exc:
+        assert "Queued for review" in exc.said, exc.said
+        assert exc.detail["enrolled"] is False
+    else:
+        raise AssertionError("a status of PENDING was read as enrolled")
+
+
+def test_the_missing_fund_code_is_said_as_this_pharmacy_s_to_fix():
+    """Their answer of 25 October 2026, and whose problem it is.
+
+    "Fund with code null not found" is this pharmacy's routing, not the
+    member and not their prints - and a sentence that leaves that open has a
+    dispenser asking the patient to come back another day.
+    """
+    try:
+        nexus_biometric.read_enrol({"data": {
+            "operation": "BIOMETRIC_ENROLL", "status": "FAILED",
+            "message": "Enroll operation failed: Fund with code null not found",
+        }})
+    except nexus_biometric.NotEnrolled as exc:
+        assert exc.detail.get("code") == "OUR_FUND", exc.detail
+        assert "routing" in exc.said, exc.said
+        assert "prints" in exc.said, "it does not clear the member of it"
+    else:
+        raise AssertionError("a refused enrolment read as enrolled")
+
+
+def test_a_refusal_with_no_words_still_says_what_to_do():
+    try:
+        nexus_biometric.read_enrol({"data": {"status": "FAILED"}})
+    except nexus_biometric.NotEnrolled as exc:
+        assert "nothing was stored" in exc.said, exc.said
+        assert "again" in exc.said, exc.said
+    else:
+        raise AssertionError("an empty refusal read as enrolled")
+
+
+def test_their_own_answer_is_kept_beside_the_sentence_a_counter_reads():
+    """The evidence and the instruction are two fields, not one.
+
+    Improving their sentence in place destroyed the only record of what they
+    actually said, which is what anybody debugging this a fortnight later has
+    to work from.
+    """
+    try:
+        nexus_biometric.read_enrol({"data": {
+            "status": "FAILED", "reference": "17835248",
+            "message": "Enroll operation failed: Member not found with "
+                       "package code: BonVie and member number: 00000000"}})
+    except nexus_biometric.NotEnrolled as exc:
+        assert "Member not found" in exc.detail["their_message"]
+        assert exc.detail["their_status"] == "FAILED"
+        assert exc.detail["reference"] == "17835248"
+        assert exc.said != exc.detail["their_message"], (
+            "the counter is reading their log line verbatim")
+    else:
+        raise AssertionError("a membership that does not exist was enrolled")
+
+
+def test_no_template_reaches_the_switch_log_from_an_enrolment():
+    """Six templates in one request, and the audit row keeps none of them.
+
+    `redact` handled one `biometric` block and an enrolment carries a list, so
+    handling only the first shape would have written six templates per
+    enrolment into the one row that is kept for years.
+    """
+    import json
+
+    from app.services import gateway
+
+    kept = gateway.redact({
+        "member": {"policy_number": "118705931"},
+        "prints": [{"template": item["template"], "finger": item["finger"]}
+                   for item in TAKEN],
+    })
+    assert "Rk1SACAyMA" not in json.dumps(kept), (
+        "a fingerprint template survives into the switch log")
+    assert len(kept["prints"]) == 6, "the fact of the six is gone as well"
+    assert kept["prints"][0]["finger"] == "right_thumb"
+    assert kept["prints"][0]["template"] == "[redacted]"
+
+
+def test_the_counter_s_enrolment_never_signs_the_pharmacist_out():
+    """It answers 200 with a sentence, like the verify beside it.
+
+    BIOMETRIC_FAILED maps to HTTP 401 and the browser treats a 401 as a dead
+    session - it drops the token and navigates to /login. A refusal over a
+    fund code would have ended the dispensing, the sale and the session in one
+    go, which is why an enrolment that did not take has its own code.
+    """
+    import inspect
+
+    from app.routers import claiming_router
+    from app.services import gateway
+
+    assert gateway.ERRORS["ENROLMENT_FAILED"][0] == 422, (
+        gateway.ERRORS["ENROLMENT_FAILED"])
+    src = inspect.getsource(claiming_router.enrol_prints)
+    after = src.split("except gateway.GatewayError")[-1]
+    assert not [line for line in after.splitlines()
+                if line.strip().startswith("raise ")], (
+        "the counter's enrolment re-raises the gateway's error")
+    for state in ('"enrolled"', '"refused"', '"unavailable"'):
+        assert state in src, f"the enrolment no longer answers {state}"
+
+
 if __name__ == "__main__":
     failures = 0
     for name, fn in sorted(globals().items()):

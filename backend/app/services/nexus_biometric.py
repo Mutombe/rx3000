@@ -213,6 +213,42 @@ class NotVerified(Exception):
         self.detail = detail or {}
 
 
+class NotEnrolled(Exception):
+    """They answered and the beneficiary is not in their vault.
+
+    Kept apart from `NotVerified` because the two say different things about
+    a person: a verification that fails is about the hand on the sensor, and
+    an enrolment that fails is about the request, the membership or the fund.
+    Nobody is accused of anything by an enrolment that did not take.
+    """
+
+    def __init__(self, said: str, detail: dict | None = None):
+        super().__init__(said)
+        self.said = said
+        self.detail = detail or {}
+
+
+#: WHAT THEIR VAULT HAS SAID TO AN ENROLMENT, and what each one means.
+#:
+#: One entry, because one enrolment has been sent. Their 4.7 documents no
+#: values for `message` on this call either, so this grows the same way
+#: `REFUSALS` did - by their platform answering and the answer being written
+#: down with the date it arrived on.
+ENROL_REFUSALS: list[tuple[str, str, str]] = [
+    # 25 October 2026, sent as their own 9.5 sample shows it: funderCode
+    # alone, no fundCode. Their vault files an enrolment under the fund.
+    ("fund with code null not found", "OUR_FUND",
+     "NH263 would not file this enrolment because no fund code went with it. "
+     "That is this pharmacy's routing to fix - the fund code NH263 know this "
+     "scheme by is not recorded against it - and nothing about the member or "
+     "their prints is in question."),
+    ("member not found", "NO_SUCH_MEMBER",
+     "NH263 have no beneficiary under this membership number and dependant "
+     "code, so there is nobody to enrol. The number or the dependant code is "
+     "what to check."),
+]
+
+
 def standard_for(fmt: str) -> str:
     """Which of their standards the reader's own format name means."""
     return STANDARDS.get((fmt or "").strip().upper(), DEFAULT_STANDARD)
@@ -349,6 +385,70 @@ def enrol(body: dict, *, timeout: int = nexus.CALL_TIMEOUT) -> dict:
     """
     return nexus.call(ENROL_PATH, body, timeout=timeout,
                       answers_for=OPERATION_ENROL)
+
+
+def read_enrol(reply: dict) -> dict:
+    """Whether their vault now holds this beneficiary's prints.
+
+    READ THE OTHER WAY ROUND FROM A VERIFICATION, and deliberately. A
+    verification that cannot be read is reported as "not checked", because
+    the conservative half of that question is to ask for the print again. An
+    enrolment's conservative half is the opposite: a pharmacy told somebody is
+    enrolled will never enrol them again, and every claim from then on goes
+    out expecting a print the funder has never held. So nothing but their own
+    SUCCESS is read as enrolled, and anything else - a status they have not
+    used before, a reply this software cannot make sense of - is a refusal
+    with their words carried verbatim for whoever has to ask them about it.
+
+    NO SUCCESSFUL ENROLMENT HAS BEEN SEEN FROM THEM YET. Their 9.5 publishes
+    the request and no response, and the one enrolment this product has sent
+    came back FAILED on a missing fund code. The status and the message are
+    where their answer is, and both are kept.
+    """
+    data = reply.get("data") if isinstance(reply.get("data"), dict) else reply
+    data = data or {}
+    member = data.get("member") if isinstance(data.get("member"), dict) else {}
+    records = member.get("biometricSignatureResponse")
+    records = records if isinstance(records, list) else []
+
+    first = records[0] if records and isinstance(records[0], dict) else {}
+    status = str(data.get("status") or "").strip().upper()
+    # THEIRS ON THE CALL FIRST, then the one on the record. A refusal of the
+    # whole enrolment - the missing fund code - arrives on the call, and a
+    # complaint about one print would arrive on the record.
+    said = (str(data.get("message") or "").strip()
+            or str(first.get("message") or "").strip())
+    out = {
+        "enrolled": status == "SUCCESS",
+        # HOW MANY THEY SAY THEY TOOK, which is not necessarily how many were
+        # sent: a vault that kept four of six has not satisfied their own 4.1
+        # and the counter is owed the number rather than a tick.
+        "records": len(records) or int(member.get("numberOfBioRecords") or 0),
+        "status": status or "UNKNOWN",
+        "reference": str(data.get("reference") or "").strip(),
+        "their_message": said,
+        "their_status": status,
+        "said": said,
+    }
+    if out["enrolled"]:
+        out["said"] = (
+            said or "NH263 have filed this member's fingerprints. From now on "
+                    "their claims carry a print rather than a bypass.")
+        return out
+
+    low = said.lower()
+    for fragment, code, sentence in ENROL_REFUSALS:
+        if fragment in low:
+            out["code"] = code
+            out["said"] = sentence
+            raise NotEnrolled(sentence, out)
+
+    out["said"] = said or (
+        "NH263 did not file this enrolment and gave no reason for it. The "
+        "prints were taken and nothing was stored at either end, so this can "
+        "be tried again; if it answers the same way twice it is theirs to "
+        "look at.")
+    raise NotEnrolled(out["said"], out)
 
 
 def ask(body: dict, *, timeout: int = nexus.CALL_TIMEOUT) -> dict:
