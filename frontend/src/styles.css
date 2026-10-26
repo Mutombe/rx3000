@@ -18074,6 +18074,12 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 .fp-slots li.is-done .fp-slot-mark {
   background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok);
 }
+/* TEN FINGERS WRAP; FOUR DO NOT. The verification dialog offers four and
+   they sit on one line. An enrolment has to be able to reach every finger a
+   person has - their own acceptance test asks for the little, ring and middle
+   of each hand - so this one wraps to three a row and keeps the tap target. */
+.seg.fp-ten { flex-wrap: wrap; margin-top: var(--s2); }
+.seg.fp-ten button { flex: 1 1 30%; min-width: 92px; }
 
 /* The verification line inside the claim panel: what was taken, or what the
    claim will travel on instead. */

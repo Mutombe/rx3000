@@ -135,9 +135,17 @@ export default function FingerprintEnrol({
    *  prints still in hand, so a refusal over a fund code can be tried again
    *  without putting the patient through six more scans. */
   const [refused, setRefused] = useState("");
+  /** Whether the finger for this slot is being chosen by hand. */
+  const [picking, setPicking] = useState(false);
   const alive = useRef(true);
   const rounds = useRef(0);
   const hold = useRef(0);
+  /** THE FINGER THE ROOM IS NOW ASKING FOR, which can change while the sensor
+   *  is already watching for a different one. A reader timeout is thirty
+   *  seconds, and the moment a dispenser realises a thumb is bandaged is in
+   *  the middle of one - so the choice takes effect at once and whatever the
+   *  old scan returns is dropped. */
+  const wanted = useRef("");
 
   const at = taken.length;
   const finger = plan[at] || "";
@@ -164,6 +172,13 @@ export default function FingerprintEnrol({
     try {
       const print: Print = await takePrint(which);
       if (!alive.current) return;
+      // SOMEBODY ASKED FOR A DIFFERENT FINGER WHILE THIS ONE WAS SCANNING.
+      // Whatever came back is dropped: a print of the finger they have just
+      // said cannot be used is not an answer to the question on the screen.
+      if (wanted.current && which !== wanted.current) {
+        void listen(wanted.current);
+        return;
+      }
       // THE PICTURE IS SHOWN AND DROPPED. It is not part of what is sent and
       // it never leaves this component; see the header.
       if (print.image) setShot(print.image);
@@ -185,7 +200,7 @@ export default function FingerprintEnrol({
       setSaid(print.message || "No print that time.");
       if (++rounds.current < ROUNDS) {
         hold.current = window.setTimeout(() => {
-          if (alive.current) void listen(which);
+          if (alive.current) void listen(wanted.current || which);
         }, print.image ? LOOK_AT_IT : 0);
       }
     } catch (err: any) {
@@ -200,27 +215,42 @@ export default function FingerprintEnrol({
   /** Ask for the next finger the moment the last one lands, and start the
    *  first one as soon as there is a reader to start it with. */
   useEffect(() => {
+    wanted.current = finger;
     if (!ready || complete || waiting || said) return;
     rounds.current = 0;
     void listen(finger);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, at, finger]);
 
-  /** Swap the finger being asked for. Their rule is six records, not six
-   *  particular fingers, so a bandaged thumb is a substitution and not the
-   *  end of the enrolment. */
-  function insteadOfThisOne() {
-    const used = new Set([...plan.slice(0, at), ...plan.slice(at)]);
-    const spare = FINGERS.map(([k]) => k).find((k) => !used.has(k));
-    if (!spare) {
-      setSaid("Every finger has been tried. Nothing more can be enrolled "
-              + "here, and the claim goes on the funder's own terms.");
-      return;
-    }
+  /** Which fingers are still available for this slot.
+   *
+   *  A print already taken cannot be offered again - six records of one finger
+   *  is one finger enrolled six times as far as their vault is concerned - and
+   *  neither can one this enrolment is already going to ask for later on. */
+  const spare = FINGERS.filter(([key]) =>
+    !taken.some((t) => t.finger === key)
+    && !plan.slice(at + 1).includes(key));
+
+  /** Ask for a different finger in this slot.
+   *
+   *  THEIR RULE IS SIX RECORDS, NOT SIX PARTICULAR FINGERS. A bandaged thumb,
+   *  a scar or an amputation is a substitution rather than the end of the
+   *  enrolment - and NH263's own acceptance test asks for the little, ring and
+   *  middle finger of each hand, which is a different six from the one this
+   *  dialog asks for by default. Both have to be reachable, so the finger is
+   *  chosen rather than guessed at.
+   *
+   *  The default six are the thumbs, index and middle fingers deliberately:
+   *  the verification at the counter asks for a right index print, and a
+   *  member enrolled on six fingers that do not include it would be refused a
+   *  match on every claim they ever make. */
+  function chooseFinger(key: string) {
     window.clearTimeout(hold.current);
     rounds.current = 0;
+    wanted.current = key;
+    setPicking(false);
     setSaid("");
-    setPlan((was) => was.map((k, i) => (i === at ? spare : k)));
+    setPlan((was) => was.map((k, i) => (i === at ? key : k)));
   }
 
   /** Start the whole enrolment again, dropping every print in hand. */
@@ -402,7 +432,7 @@ export default function FingerprintEnrol({
             ready && !complete && !waiting && (
               <>
                 <button type="button" className="secondary"
-                        onClick={insteadOfThisOne}>
+                        onClick={() => setPicking((on) => !on)}>
                   Use another finger
                 </button>
                 <button type="button" onClick={() => {
@@ -416,15 +446,33 @@ export default function FingerprintEnrol({
           )}
         </div>
 
-        {/* A finger that will not read is a thing that happens - bandages,
-            scars, manual work - and their rule is six records rather than six
-            particular fingers. Offered as a line of text while the sensor is
-            still watching, so nobody has to wait out three timeouts to find
-            it. */}
-        {ready && !complete && waiting && (
-          <button type="button" className="fp-other" onClick={insteadOfThisOne}>
-            {label} · this finger cannot be read, use another
-          </button>
+        {/* WHICH FINGER THIS SLOT TAKES, where it is not the one asked for.
+            A bandage, a scar or an amputation is a substitution rather than
+            the end of the enrolment, and NH263's own acceptance test asks for
+            a different six from the default - the little, ring and middle
+            finger of each hand - so every finger has to be reachable. Offered
+            while the sensor is still watching as well, because the moment a
+            dispenser realises a thumb is wrapped is in the middle of a
+            thirty-second timeout. */}
+        {ready && !complete && (
+          picking ? (
+            <div className="seg fp-fingers fp-ten" role="radiogroup"
+                 aria-label="Which finger this one takes">
+              {spare.map(([key, name]) => (
+                <button key={key} type="button" role="radio"
+                        aria-checked={finger === key}
+                        className={finger === key ? "on" : ""}
+                        onClick={() => chooseFinger(key)}>
+                  {name}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <button type="button" className="fp-other"
+                    onClick={() => setPicking(true)}>
+              {label} · use another finger for this one
+            </button>
+          )
         )}
       </div>
     </div>
