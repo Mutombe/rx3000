@@ -885,6 +885,29 @@ def capture(body: dict, payload: dict, head: dict, lines: list,
             "professional_fee": _amount(totals.get("professionalFeeAmount")),
             "discount": _amount(totals.get("discountAmount")),
         },
+        # ALL TWELVE OF THEIR HEADER VALUES, UNDER THE SAME LABELS THE LINES
+        # USE, and only the ones they actually filled in.
+        #
+        # Four of the twelve were read and the other eight thrown away, so a
+        # claim cut at the header had nowhere to say what took the money off
+        # it - no levy, no overcharge, no generic surcharge, no variance -
+        # and the screen showed a smaller number than was asked for with no
+        # account of the difference anywhere on it. Where the funder does
+        # explain the cut, this is where the explanation is.
+        "header_values": [
+            {"name": label, "amount": _maybe_amount(totals.get(field))}
+            for _, field, label in LINE_VALUES
+        ],
+        # WHETHER THEIR MONEY COMES BACK PER MEDICINE AT ALL.
+        #
+        # Alliance Health Options answer line by line; BonVie adjudicate the
+        # service and send noughts beneath it. The screen cannot tell those
+        # apart from the rows alone - both look like a table of blanks - and
+        # a dispenser reading blanks under a claim that was paid assumes the
+        # software lost something. It is said once, in words, instead.
+        "money_per_line": any(line.get("approved_amount") is not None
+                              or line.get("gross") is not None
+                              for line in lines),
         # WHICH OF THEIR THREE CLAIM MODES THIS CLAIM WENT ON.
         #
         # Their own claim print carries "Bio Status: Patient (Biometrically
@@ -979,13 +1002,35 @@ def _unwrap(reply: dict) -> dict:
 
 
 def _amount(value) -> float:
-    """One of their integers back into money."""
+    """One of their integers back into money. Absent reads as nought.
+
+    For arithmetic. Anything that is going to be SHOWN wants `_maybe_amount`
+    instead, because nought and "they did not say" are different answers and
+    only one of them is about this pharmacy's money.
+    """
     if value in (None, ""):
         return 0.0
     try:
         return round(float(value) / 100.0, 2)
     except (TypeError, ValueError):
         return 0.0
+
+
+def _maybe_amount(value):
+    """The same, except that a field they left out stays missing.
+
+    THE SCREEN READS THIS ONE. A funder that sends no levy has not charged a
+    levy of nought - it has said nothing about levies - and the difference is
+    the whole of what a dispenser is trying to work out when a claim comes
+    back short. Null travels to the screen, which says "not said" rather than
+    printing a figure nobody ever gave.
+    """
+    if value in (None, ""):
+        return None
+    try:
+        return round(float(value) / 100.0, 2)
+    except (TypeError, ValueError):
+        return None
 
 
 def _once(items: list, key) -> list:
@@ -1189,8 +1234,18 @@ def _line(entry: dict, sent: dict, position: int, *,
     if number is None or (number not in sent and position in sent):
         number = position
 
-    # WHETHER THEY SAID ANYTHING ABOUT THIS LINE AT ALL, which is a different
-    # question from what they allowed on it.
+    # WHAT THE CLAIM'S OWN OUTCOME MAKES OF A LINE THAT SETTLES NOTHING.
+    #
+    # Reached two ways, and the first resubmission proved both are real:
+    # BonVie answered each of Shingairai's three lines with grossAmount and
+    # nettAmount both nought on a claim it rejected, which is neither silence
+    # nor a figure. On a rejected claim the line is refused.
+    refused = outcome in ("REJECTED", "REVERSAL_FAILED")
+    settled_nothing = ("REJECTED" if refused
+                       else "PENDED" if outcome == "PENDED" else "NOT_SAID")
+
+    # WHETHER THEY BROKE THE MONEY DOWN TO THIS MEDICINE AT ALL, which is a
+    # different question from what they allowed on it.
     #
     # Both figures absent means no answer came back for this medicine. The
     # test below read `approved <= 0 and claimed > 0`, which a line with no
@@ -1199,19 +1254,29 @@ def _line(entry: dict, sent: dict, position: int, *,
     # CLM261000043 whole on 25 October 2026 and all three of its lines were
     # stored as PAID with nothing allowed on any of them - including MIRENA
     # at ZWG 9,966.56. A line is never called paid without money again.
-    answered = (totals.get("nettAmount") is not None
-                or totals.get("grossAmount") is not None)
-
-    # WHAT THE CLAIM'S OWN OUTCOME MAKES OF A LINE THAT SETTLES NOTHING.
     #
-    # Reached two ways, and the first resubmission proved both are real:
-    # BonVie answered each of Shingairai's three lines with grossAmount and
-    # nettAmount both nought on a claim it rejected, which is neither silence
-    # nor a figure. `NOT_SAID` beside `answered: True` is a contradiction,
-    # and on a rejected claim the line is refused.
-    refused = outcome in ("REJECTED", "REVERSAL_FAILED")
-    settled_nothing = ("REJECTED" if refused
-                       else "PENDED" if outcome == "PENDED" else "NOT_SAID")
+    # AND A NOUGHT ON AN ACCEPTED CLAIM IS NOT AN ANSWER EITHER. Observed on
+    # CLM261000054, 26 October 2026: BonVie accepted it in part, paid
+    # ZWG 1,425.30 of ZWG 1,444.22 at the header, and sent every one of the
+    # six consumables back with grossAmount and nettAmount nought and
+    # everything else null. The only breakdown in the whole reply is
+    # `serviceResponse.subTotalValues`, which is the claim over again - so
+    # they adjudicate the SERVICE, not the medicine.
+    #
+    # Read literally that is six medicines allowed nothing on a claim that
+    # was paid, which is a figure the funder never gave, printed three times
+    # a row under a verdict that said "Not answered". So a line that carries
+    # nothing but noughts on a claim nobody refused has no money of its own,
+    # and the screen is told so in the one way it understands: nothing.
+    broke_it_down = bool(approved or claimed
+                         or _amount(totals.get("patientPayAmount")))
+    answered = ((totals.get("nettAmount") is not None
+                 or totals.get("grossAmount") is not None)
+                and (broke_it_down or refused))
+    #: Whether a figure of theirs belongs on this row at all. On a refusal it
+    #: does - nought allowed is the finding - and on an accepted claim their
+    #: nought is an artefact of adjudicating somewhere else.
+    show_money = broke_it_down or refused
 
     if not answered:
         # Nothing of this line's own to go on, so it takes the claim's
@@ -1244,7 +1309,7 @@ def _line(entry: dict, sent: dict, position: int, *,
     return {
         "line_number": number,
         "status": status,
-        "approved_amount": approved,
+        "approved_amount": approved if show_money else None,
         # WHY THIS LINE, AND WHOSE SENTENCE IT IS.
         #
         # A funder that attaches its refusal to the claim rather than to the
@@ -1265,13 +1330,18 @@ def _line(entry: dict, sent: dict, position: int, *,
         # claim. Nothing else in the gateway carries it yet.
         "funder_reference": str(entry.get("referenceNumber") or "").strip(),
         "authorisation_number": str(entry.get("authorisationNumber") or "").strip(),
-        "patient_pays": _amount(totals.get("patientPayAmount")),
+        "patient_pays": (_maybe_amount(totals.get("patientPayAmount"))
+                         if show_money else None),
         # THEIR GROSS, BESIDE WHAT WE ASKED FOR. The two differ when a funder
         # cuts a line to its tariff, and the claim screen was showing only the
         # amount sent - so a line reduced before adjudication looked like one
         # that had been paid in full.
-        "gross": claimed,
-        "values": {name: _amount(totals.get(field))
+        "gross": claimed if show_money else None,
+        # THE NINE THAT SAY WHY, and `None` for the ones they left out. A
+        # funder that answered nought on a dispensing fee has answered; one
+        # that sent no dispensing fee at all has not, and the screen draws
+        # only what is there.
+        "values": {name: _maybe_amount(totals.get(field))
                    for name, field, _ in LINE_VALUES},
     }
 

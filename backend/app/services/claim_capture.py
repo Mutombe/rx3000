@@ -126,6 +126,11 @@ def result(db: Session, claim: Claim) -> dict:
         totals["currency"] = claim.currency_code or ""
 
     lines = kept.get("lines") or _lines_from_sale(db, sale)
+    per_line = kept.get("money_per_line")
+    if per_line is None and theirs:
+        per_line = _did_they_price_the_medicines(lines, claim)
+    if per_line is False:
+        lines = [_with_no_money_of_its_own(line) for line in lines]
 
     return {
         "claim_id": claim.id,
@@ -140,6 +145,11 @@ def result(db: Session, claim: Claim) -> dict:
         "status": claim.status or "",
         "said": claim.response_message or "",
         "from_the_funder": theirs,
+        # THE REST OF THEIR HEADER FIGURES AND WHETHER THEY PRICED THE
+        # MEDICINES, both of which decide what the table is allowed to draw.
+        # See `_did_they_price_the_medicines`.
+        "header_values": kept.get("header_values") or [],
+        "money_per_line": per_line,
         "simulated": bool(kept.get("simulated")),
         "claim_number": kept.get("claim_number") or claim.claim_number or "",
         "provider_number": kept.get("provider_number") or "",
@@ -361,6 +371,39 @@ def _why_nothing(db: Session, claim: Claim) -> str:
     stayed = ("This claim was answered in this pharmacy and no funder has "
               "seen it. The amounts below are this pharmacy's own working.")
     return f"{stayed} {said}" if said else stayed
+
+
+def _did_they_price_the_medicines(lines: list, claim: Claim) -> bool:
+    """Whether the funder's answer carries money against any one medicine.
+
+    ASKED OF CAPTURES TAKEN BEFORE THE FUNDER WAS ASKED THIS QUESTION. From
+    26 October 2026 `nexus_claim` records it at the moment the reply is read;
+    everything captured before that has to be worked out from the figures,
+    and there is no migration because rewriting a stored funder answer is not
+    something this software is entitled to do.
+
+    BonVie adjudicate the SERVICE: on CLM261000054 they accepted the claim in
+    part, paid ZWG 1,425.30 of ZWG 1,444.22, and sent all six medicines back
+    with nought against each. Read literally that is six medicines allowed
+    nothing on a claim that was paid.
+
+    A REFUSED CLAIM KEEPS ITS NOUGHTS, because there the nought is the
+    finding: they allowed nothing, and saying so is the whole answer.
+    """
+    if str(claim.status or "").lower() in ("rejected", "reversed"):
+        return True
+    return any(line.get("nett") or line.get("their_gross")
+               or line.get("patient_pays") for line in lines)
+
+
+def _with_no_money_of_its_own(line: dict) -> dict:
+    """The same line with the funder's noughts taken off it.
+
+    What was billed stays: `gross` is this pharmacy's own figure and is the
+    one number on the row that is certainly true. What goes is the three that
+    were read off a funder who never broke the claim down this far.
+    """
+    return {**line, "nett": None, "patient_pays": None, "their_gross": None}
 
 
 def _lines_from_sale(db: Session, sale: Sale | None) -> list:

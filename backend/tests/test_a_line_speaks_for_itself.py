@@ -225,6 +225,131 @@ def test_the_capture_carries_whether_each_line_was_answered():
     assert row["status"] == "REJECTED", row
 
 
+# ---------------------------------------------------------------------------
+# CLM261000054, 26 OCTOBER 2026: THE FUNDER ADJUDICATED THE SERVICE.
+#
+# BonVie accepted the claim in part - header grossAmount 144422, nettAmount
+# 142530, patientPayAmount 1892 - and sent every consumable beneath it back
+# with grossAmount 0, nettAmount 0 and every other field null. The only
+# breakdown in the reply is `serviceResponse.subTotalValues`, which is the
+# whole claim over again.
+#
+# Read literally that was six medicines allowed nothing on a claim that had
+# been paid: three columns of ZWG0.00 a row, under a verdict reading "Not
+# answered". The figure was never theirs.
+# ---------------------------------------------------------------------------
+
+def _service_level(numbers, gross, nett, patient) -> dict:
+    """One service carrying all the money, with noughts on the medicines."""
+    return {
+        "number": 1,
+        "identifier": 1811194151,
+        "subTotalValues": {"grossAmount": int(round(gross * 100)),
+                           "nettAmount": int(round(nett * 100)),
+                           "patientPayAmount": int(round(patient * 100)),
+                           "currency": None},
+        "consumableResponse": [
+            {"number": n, "identifier": n, "codeSet": "N", "message": None,
+             "totalValues": {"grossAmount": 0, "nettAmount": 0,
+                             "receiptAmount": None, "levyAmount": None,
+                             "discountAmount": None,
+                             "genericSurchargeAmount": None,
+                             "patientPayAmount": None,
+                             "overChargeAmount": None,
+                             "containerFeeAmount": None,
+                             "dispensingFeeAmount": None,
+                             "professionalFeeAmount": None,
+                             "varianceAmount": None, "currency": "ZWG"}}
+            for n in numbers
+        ],
+    }
+
+
+def _partly_accepted() -> dict:
+    reply = _reply("P", [_service_level([1, 2, 3], 1444.22, 1425.30, 18.92)],
+                   message=[{"type": "I", "code": "NX0950",
+                             "description": "Transaction processed in test "
+                                            "environment"}])
+    reply["claimHeaderResponse"]["totalValues"] = {
+        "grossAmount": 144422, "nettAmount": 142530, "receiptAmount": None,
+        "levyAmount": None, "discountAmount": None,
+        "genericSurchargeAmount": None, "patientPayAmount": 1892,
+        "overChargeAmount": None, "containerFeeAmount": None,
+        "dispensingFeeAmount": None, "professionalFeeAmount": None,
+        "varianceAmount": None, "currency": None,
+    }
+    return reply
+
+
+def test_their_nought_on_an_accepted_claim_is_not_a_figure_of_theirs():
+    read = nexus_claim.read({"data": {"response": _partly_accepted()}}, SENT)
+
+    assert read["status"] == "PARTIAL", read["status"]
+    for line in read["lines"]:
+        assert line["status"] == "NOT_SAID", line
+        assert line["answered"] is False, (
+            "a line of noughts is being reported as answered")
+        for field in ("approved_amount", "patient_pays", "gross"):
+            assert line[field] is None, (
+                f"{field} is {line[field]!r}, which is a figure the funder "
+                f"never gave")
+
+
+def test_the_claim_s_own_money_survives_the_blank_lines():
+    """The header is theirs and is not blanked by anything above."""
+    read = nexus_claim.read({"data": {"response": _partly_accepted()}}, SENT)
+    assert read["approved"] == 1425.30, read["approved"]
+
+
+def test_the_capture_says_the_money_did_not_come_back_per_medicine():
+    """One sentence, once, instead of a table of blanks nobody can read."""
+    capture = nexus_claim.read(
+        {"data": {"response": _partly_accepted()}}, SENT)["capture"]
+    assert capture["money_per_line"] is False, capture["money_per_line"]
+    for line in capture["lines"]:
+        assert line["nett"] is None and line["patient_pays"] is None, line
+        assert line["their_gross"] is None, (
+            "the table still says they allowed nought")
+        # OURS SURVIVES. What was billed is this pharmacy's own figure and is
+        # the one thing on the row that is certainly true.
+        assert line["gross"] is not None, line
+
+
+def test_a_funder_that_does_answer_per_medicine_still_does():
+    """Alliance Health Options, and the guard against over-correcting.
+
+    The fix above must not blank a funder that answers line by line, which is
+    the only way anybody finds out what was cut and why.
+    """
+    reply = _reply("P", [
+        _answered(1, 38.27, 38.27),
+        _answered(2, 9966.56, 0.0),
+        _answered(3, 3.19, 2.00),
+    ])
+    capture = nexus_claim.read({"data": {"response": reply}}, SENT)["capture"]
+    assert capture["money_per_line"] is True
+    by_number = {line["line_number"]: line for line in capture["lines"]}
+    assert by_number[3]["nett"] == 2.00, by_number[3]
+    assert by_number[2]["nett"] == 0.0, (
+        "a line they really did allow nothing on has lost its nought")
+
+
+def test_the_header_carries_all_twelve_of_their_values():
+    """Four were read and eight thrown away, so a cut had no explanation.
+
+    Only the ones they filled in are carried; a field they left out stays
+    missing rather than arriving as a nought nobody sent.
+    """
+    capture = nexus_claim.read(
+        {"data": {"response": _partly_accepted()}}, SENT)["capture"]
+    values = {v["name"]: v["amount"] for v in capture["header_values"]}
+    assert len(values) == 9, values
+    assert "Over their price" in values, values
+    assert all(amount is None for amount in values.values()), (
+        "BonVie sent no breakdown at all on this claim, and something has "
+        "invented one")
+
+
 if __name__ == "__main__":
     failures = 0
     for name, fn in sorted(globals().items()):

@@ -120,6 +120,23 @@ export type Capture = {
     discount: number | null;
   };
   messages: CaptureMessage[];
+  /** THE REST OF THEIR HEADER FIGURES, where they filled any of them in.
+   *
+   *  Their Record 14 is twelve fields and four of them were read, so a claim
+   *  cut at the header had nowhere to say what took the money off it. Each
+   *  amount is null where that funder sent nothing under that name, which is
+   *  different from their having answered nought. Optional, for a server that
+   *  predates it. */
+  header_values?: { name: string; amount: number | null }[];
+  /** WHETHER THEIR MONEY CAME BACK PER MEDICINE AT ALL.
+   *
+   *  Alliance Health Options answer line by line. BonVie adjudicate the
+   *  SERVICE and send noughts on every medicine beneath it - observed on
+   *  CLM261000054, 26 October 2026, where a claim they paid ZWG1,425.30 of
+   *  came back with six rows of nought. False means the two funder columns
+   *  have nothing in them for any row, so they are not ruled at all and one
+   *  sentence says why. Optional, for a server that predates it. */
+  money_per_line?: boolean;
   lines: CaptureLine[];
   nothing_from_the_funder: string;
   /** The same answer split back into the messages it was joined from. A
@@ -269,6 +286,16 @@ export default function ClaimCapture({ capture, onClear, dropped = [],
   const t = capture.totals;
   const currency = t.currency || "";
   const points = capture.nothing_points || [];
+
+  /** WHETHER TO RULE THE TWO FUNDER COLUMNS AT ALL.
+   *
+   *  They are the funder's answer, so they need a funder AND a funder who
+   *  answered per medicine. BonVie do not: they adjudicate the service and
+   *  send nought on every medicine under it, which drew six rows of ZWG0.00
+   *  beneath a claim they had paid. `!== false` because a server that
+   *  predates the field has not said either way, and the columns are what
+   *  that server has always drawn. */
+  const perLine = capture.from_the_funder && capture.money_per_line !== false;
 
   const [why, setWhy] = useState<number | null>(null);
   const correcting = capture.may_correct || "none";
@@ -434,6 +461,21 @@ export default function ClaimCapture({ capture, onClear, dropped = [],
           <Money label="Levy" amount={t.levy || null} currency={currency} />
           <Money label="Dispensing fee" amount={t.dispensing_fee || null} currency={currency} />
           <Money label="Professional fee" amount={t.professional_fee || null} currency={currency} />
+          {/* AND WHATEVER ELSE THEY TOOK OFF IT. Their Record 14 carries
+              nine of these and the three above were all that was read, so a
+              claim cut at the header - an amount above their own price, a
+              generic surcharge, a variance - showed a smaller figure than
+              was asked for and no account of the difference anywhere on the
+              screen. Only the ones they actually filled in: a funder that
+              sent nothing under a name has not charged nought under it. */}
+          {(capture.header_values || [])
+            .filter((v) => v.amount)
+            .filter((v) => !["Levy", "Dispensing fee", "Professional fee"]
+              .includes(v.name))
+            .map((v) => (
+              <Money key={v.name} label={v.name} amount={v.amount}
+                     currency={currency} />
+            ))}
         </div>
         <dl className="cap-ids">
           {/* THE COLOUR GOES ON THE NUMBER, NEVER ON ITS ABSENCE. "Not given"
@@ -545,8 +587,8 @@ export default function ClaimCapture({ capture, onClear, dropped = [],
               <th>Medicine</th>
               <th className="num">Qty</th>
               <th className="num">Claimed</th>
-              {capture.from_the_funder && <th className="num">Scheme pays</th>}
-              {capture.from_the_funder && <th className="num">Patient pays</th>}
+              {perLine && <th className="num">Scheme pays</th>}
+              {perLine && <th className="num">Patient pays</th>}
               {canEdit && <th className="num" aria-label="Leave off" />}
             </tr>
           </thead>
@@ -648,14 +690,14 @@ export default function ClaimCapture({ capture, onClear, dropped = [],
                     </span>
                   )}
                 </td>
-                {capture.from_the_funder && (
+                {perLine && (
                   <td className="num">
                     {line.nett === null
                       ? <span className="muted">not said</span>
                       : money(line.nett, currency || undefined)}
                   </td>
                 )}
-                {capture.from_the_funder && (
+                {perLine && (
                   <td className="num">
                     {line.patient_pays === null
                       ? <span className="muted">not said</span>
@@ -685,6 +727,22 @@ export default function ClaimCapture({ capture, onClear, dropped = [],
             ))}
           </tbody>
         </table>
+      )}
+
+      {/* WHERE THE FUNDER DECIDED IT, SAID ONCE RATHER THAN DRAWN SIX TIMES.
+          A table of blanks under a claim that was paid reads as this software
+          having lost something, and the first thing a dispenser does is
+          send the claim again. The two columns above are gone instead, and
+          this says why they are. */}
+      {capture.from_the_funder && capture.money_per_line === false
+       && capture.lines.length > 0 && (
+        <p className="cap-note">
+          {capture.funder || "The scheme"} answered on the claim as a whole.
+          They sent no figure against any single medicine, so what each one
+          was allowed is not something this pharmacy has been told
+          {t.nett ? "" : " and nothing above is split either"}. The totals
+          above are theirs.
+        </p>
       )}
 
       {/* THE PARAGRAPH THAT STOOD HERE IS GONE. It explained, in four

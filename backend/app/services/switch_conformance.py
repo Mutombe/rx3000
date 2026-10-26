@@ -258,9 +258,9 @@ def run(switch_id: str) -> dict:
         record("each adjudicated line carries its line number",
                all("line_number" in line for line in result.lines))
         record("the line amounts sum to the approved total",
-               abs(sum(float(line.get("approved_amount", 0)) for line in result.lines)
+               abs(sum(float(line.get("approved_amount") or 0) for line in result.lines)
                    - result.approved) < 0.02,
-               f"lines {sum(float(l.get('approved_amount', 0)) for l in result.lines)} "
+               f"lines {sum(float(l.get('approved_amount') or 0) for l in result.lines)} "
                f"vs total {result.approved}", fatal=True)
         record("a rejection carries a reason",
                result.status != "REJECTED" or bool(result.rejection_reason),
