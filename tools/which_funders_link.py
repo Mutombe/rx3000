@@ -3,6 +3,10 @@
     python -E tools/which_funders_link.py <database-url>
     python -E tools/which_funders_link.py <database-url> --claims
 
+With no argument it reads DATABASE_URL from the environment, which is the
+better way round for a hosted database: a connection string typed as an
+argument is kept in the shell's history, and this one carries a password.
+
 WHAT THIS IS FOR
 
 `Funder.linking_hours` is nought everywhere, because NH263's 6.3.3 makes the
@@ -51,6 +55,7 @@ import sys
 from collections import defaultdict
 
 from sqlalchemy import create_engine, text
+from sqlalchemy.exc import ArgumentError
 
 #: Their codes and words for "this claim needed a biometric object". NX1233 is
 #: the one First Mutual answered; the sentences are kept beside it because
@@ -89,7 +94,25 @@ def _wanted_a_print(capture: dict) -> str:
 
 
 def main(url: str, show_claims: bool) -> int:
-    engine = create_engine(url, future=True)
+    # A PLACEHOLDER IS THE LIKELIEST THING TO ARRIVE HERE, and SQLAlchemy
+    # answers it with eight frames of its own internals. The URL is the one
+    # argument, so the one thing worth saying is which part of it is wrong -
+    # and never the string itself, because it carries a password.
+    try:
+        engine = create_engine(url, future=True)
+    except ArgumentError:
+        shape = url.split("://", 1)[0] if "://" in url else ""
+        print("That is not a database URL that can be connected to.")
+        if not shape:
+            print("It has no scheme, so it is probably still the "
+                  "placeholder: <database-url> is where the real connection "
+                  "string goes, in quotes.")
+        else:
+            print("The scheme reads " + repr(shape[:30]) + ", and a hosted "
+                  "Postgres is postgresql:// or postgresql+psycopg2://")
+        print("With no argument at all this reads DATABASE_URL instead, "
+              "which keeps the password out of the shell's history.")
+        return 2
     with engine.begin() as conn:
         routes = conn.execute(text(
             "SELECT funder_id, name, medical_aid_id, switch_fund_code, "
@@ -229,6 +252,17 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     flags = {"--claims"}
     args = [a for a in sys.argv[1:] if a not in flags]
+    # THE ENVIRONMENT IS THE BETTER PLACE FOR IT. `-E` makes Python ignore
+    # PYTHONIOENCODING and friends, not the whole environment, so DATABASE_URL
+    # still arrives - and a password that is never typed as an argument is a
+    # password that is not in the shell's history afterwards.
+    if not args:
+        from os import environ
+        from_env = (environ.get("DATABASE_URL") or "").strip()
+        if not from_env:
+            print(__doc__)
+            sys.exit(2)
+        sys.exit(main(from_env, "--claims" in sys.argv[1:]))
     if len(args) != 1:
         print(__doc__)
         sys.exit(2)
