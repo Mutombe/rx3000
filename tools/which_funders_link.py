@@ -57,13 +57,28 @@ from collections import defaultdict
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import ArgumentError
 
-#: Their codes and words for "this claim needed a biometric object". NX1233 is
-#: the one First Mutual answered; the sentences are kept beside it because
-#: their message codes are not a published list and a fund that words it
-#: differently is still saying the same thing.
+#: Their words for "this claim needed a biometric object and there was none".
+#:
+#: BUILT FROM WHAT THEY HAVE ACTUALLY SAID, not from phrases that sounded
+#: likely. Their message codes are not a published list, so the first version
+#: of this list was guesswork and it missed the clearest sentence of the lot:
+#: First Mutual refused CLM261000042 with "Claim requires a biometric link",
+#: which is the rule named in their own words, and it was filed as a refusal
+#: about something else. The list below is every biometric refusal in the
+#: stored answers, read off them.
 NO_VERIFICATION = ("nx1233", "no matching biometric verification",
-                   "has no biometric data", "biometric signature is required",
-                   "no match found for biometric")
+                   "has no biometric data", "requires a biometric link",
+                   "biometric signature is required")
+#: A print was sent and their vault did not recognise it. A DIFFERENT FACT,
+#: and on a signed claim it is not evidence about the linking rule at all -
+#: it says the finger did not match, not that the funder would refuse a link.
+#: On a claim that carried no print, the same sentence means they looked for
+#: something to match and found nothing, which is the first list's meaning.
+A_FAILED_MATCH = ("no match found for biometric", "no biometric match")
+#: NOT EVIDENCE ABOUT LINKING, though it is their commonest biometric
+#: refusal: ten claims carry "Biometric overrides not allowed, please resubmit
+#: without selecting an override". That is their 6.3 mode 2, the bypass, and a
+#: fund that refuses an override has said nothing about whether it links.
 #: Their stamp saying which estate answered. It arrives on every single
 #: rehearsal reply, so it is not a reason for anything.
 AN_ESTATE = ("test environment", "test enviroment")
@@ -83,12 +98,30 @@ def _said(capture: dict) -> list:
     return out
 
 
-def _wanted_a_print(capture: dict) -> str:
-    """The funder's own sentence saying a biometric object was missing."""
+def _wanted_a_print(capture: dict, *, signed: bool) -> str:
+    """Their own sentence saying the claim needed a biometric object.
+
+    `signed` because the same sentence means two things. "No match found for
+    biometric" on a claim that carried a print is a finger their vault did not
+    recognise, which says nothing about the linking rule; on a claim that
+    carried none, it is them looking for something to link to and finding
+    nothing, which says everything.
+    """
+    wanted = NO_VERIFICATION if signed else NO_VERIFICATION + A_FAILED_MATCH
     for kind, sentence in _said(capture):
         if kind != "refused":
             continue
-        if any(phrase in sentence for phrase in NO_VERIFICATION):
+        if any(phrase in sentence for phrase in wanted):
+            return sentence
+    return ""
+
+
+def _failed_to_match(capture: dict) -> str:
+    """Their sentence saying the print we sent was not recognised."""
+    for kind, sentence in _said(capture):
+        if kind != "refused":
+            continue
+        if any(phrase in sentence for phrase in A_FAILED_MATCH):
             return sentence
     return ""
 
@@ -150,6 +183,7 @@ def main(url: str, show_claims: bool) -> int:
                                  "printless_no_biometric": [],
                                  "printless_other": [], "signed": 0,
                                  "signed_wanted_a_print": [],
+                                 "signed_failed_to_match": [],
                                  "bypass": 0, "unreadable": 0})
     for claim in claims:
         seen = tally[claim.medical_aid_id]
@@ -163,12 +197,17 @@ def main(url: str, show_claims: bool) -> int:
             continue
         mode = str(capture.get("biometric") or "").strip().lower()
         refused = str(claim.status or "").lower() == "rejected"
-        wanted = _wanted_a_print(capture)
+        wanted = _wanted_a_print(capture, signed=mode == "signed")
         if mode == "signed":
             seen["signed"] += 1
             if wanted:
                 seen["signed_wanted_a_print"].append(
                     (claim.claim_number, wanted))
+            else:
+                missed = _failed_to_match(capture)
+                if missed:
+                    seen["signed_failed_to_match"].append(
+                        (claim.claim_number, missed))
         elif mode == "bypass":
             seen["bypass"] += 1
         else:
@@ -185,6 +224,7 @@ def main(url: str, show_claims: bool) -> int:
 
     print("\n==== what each scheme's platform has done with a print-less claim")
     nothing_either_way = []
+    failed_to_match = []
     limit = 200 if show_claims else 6
     for scheme_id in sorted(tally, key=lambda s: (s is None, s)):
         seen = tally[scheme_id]
@@ -196,6 +236,9 @@ def main(url: str, show_claims: bool) -> int:
             label += ("  [" + str(len(here)) + " routes on this scheme row, "
                       "so a claim cannot be attributed to one of them]")
         if not seen["printless"] and not seen["signed_wanted_a_print"]:
+            if seen["signed_failed_to_match"]:
+                failed_to_match.append((label, funds,
+                                        seen["signed_failed_to_match"]))
             nothing_either_way.append((label, funds))
             continue
         print("\n  " + label)
@@ -216,6 +259,9 @@ def main(url: str, show_claims: bool) -> int:
         for number, why in seen["signed_wanted_a_print"][:limit]:
             print("      signed and still asked for one, " + str(number) +
                   ": " + why[:150])
+        for number, why in seen["signed_failed_to_match"][:limit]:
+            print("      a print was sent and not recognised, " + str(number) +
+                  ": " + why[:150] + "  [a finger, not the rule]")
         if seen["printless_no_biometric"] or seen["signed_wanted_a_print"]:
             print("    reading: this platform has refused a claim for want of "
                   "a biometric object, so nought is right for it until they "
@@ -239,6 +285,17 @@ def main(url: str, show_claims: bool) -> int:
           "never been asked to link one.")
     for label, funds in nothing_either_way[:40]:
         print("   " + label + "  [" + funds + "]")
+
+    if failed_to_match:
+        print("\n==== " + str(len(failed_to_match)) + " scheme(s) where a "
+              "print was sent and their vault did not recognise it")
+        print("Listed apart because it is a finger rather than a rule: it "
+              "says nothing about whether that funder links, and reading it "
+              "as though it did would settle a route on the wrong fact.")
+        for label, funds, rows in failed_to_match[:40]:
+            print("   " + label + "  [" + funds + "]")
+            for number, why in rows[:limit]:
+                print("      " + str(number) + ": " + why[:150])
 
     print("\n==== what this does not settle")
     print("The window itself. An acceptance says a print-less claim was "
