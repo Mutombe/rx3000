@@ -1,26 +1,31 @@
-# A medical aid is no longer assumed to have approved the linking rule
+# The till is called about a bag even when the cashier is typing
 
-NH263 lets a claim go up with no fingerprint on it where the medical aid has
-approved their 12, 24 or 36 hour linking rule: the claim links to a
-verification taken earlier in that window, and the counter is not asked for a
-print a second time.
+No money is taken at a dispensary. A dispenser hands the bag over, the medical
+aid takes its share there and then, and whatever is left is the patient's to
+pay at the front — so the moment Finish is pressed, money has been sent to a
+counter five metres away.
 
-Whether a medical aid has approved that is paperwork this product cannot see,
-so it is recorded per aid rather than assumed — except that the setting
-started at 24 hours and nothing ever wrote to it, so all sixty-nine of them
-were recorded as having approved a rule that none of them has.
+The counter is called about it: a short sound, a bar saying what arrived and
+what it is worth, and the payment dialog itself, on whatever screen the
+cashier is looking at. Two moments are wrong for a dialog, and the counter
+reported both: somebody mid-word in a field, and a basket with lines in it at
+the till. In each the sound still plays and the bar still appears.
 
-First Mutual showed what that costs. A claim sent forty-six seconds after a
-verification they had themselves answered **"Biometric matched to
-beneficiary"** came back **"no matching biometric verification on record"**.
-Their platform does not link, whatever the specification permits them to
-approve.
+**But a wrong moment was being treated as a reason to give up.** The dialog
+was decided once, on the twenty-second tick the bag arrived on. A cashier who
+happened to be typing at that second got the sound, got the bar, and then got
+no dialog at all — not later, not ever, for that bag.
 
-Every medical aid now links for no hours at all until somebody records that it
-may. In practice: **a second dispensing for the same patient on the same day
-asks for the fingerprint again.** That is a reader press at the counter. The
-other way round is a claim refused weeks later on medicine that has already
-been handed over.
+The prompt is now owed until it is made. It arrives about a second after the
+last keystroke, or the moment the basket is cleared. And a cursor left sitting
+in a search box no longer counts as typing: a key has to have been pressed in
+the last two and a half seconds, so a prompt can no longer be held back by a
+field nobody is at.
+
+Nothing underneath is lost when it opens. The dialog comes and goes over the
+screen that was already there, the page keeps what was on it, and a bag nobody
+is ready for can still be put off from inside the dialog — it goes to the top
+of Awaiting payment, marked fresh, with nothing taken.
 
 # At the counter
 

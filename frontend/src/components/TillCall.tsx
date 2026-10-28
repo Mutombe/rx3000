@@ -54,11 +54,23 @@
  *
  *  AND WHEN THE DIALOG OPENS BY ITSELF
  *
- *  Always, except for the two cases where opening it would destroy work: while
- *  somebody is typing into a field, and while there are lines in the till's
- *  basket. In both the sound still plays and the bar still appears, so nothing
- *  is missed — what is withheld is the stolen keystroke. A dialog that eats a
- *  half-typed quantity is one people close without reading.
+ *  Always. Two moments are wrong for it — somebody mid-word in a field, and a
+ *  basket with lines in it at the till — and in both the sound still plays and
+ *  the bar still appears, so nothing is missed. A dialog that eats a half-typed
+ *  quantity is one people close without reading.
+ *
+ *  BUT A WRONG MOMENT IS A WAIT, NOT A REFUSAL, and that was the hole. The
+ *  dialog was decided on the single tick the bag arrived; the arrival then
+ *  joined the set of calls already known about, so the next tick found nothing
+ *  new and returned. A cashier who happened to be typing at that second got
+ *  the sound and the bar and then no dialog at all, for that bag, ever. The
+ *  one person the prompt exists to interrupt is the one who is busy.
+ *
+ *  So the pop is owed until it is made, and the wait ends by itself — about a
+ *  second after the last keystroke, or the moment the basket is cleared. What
+ *  somebody was doing is interrupted; it is never destroyed. The page
+ *  underneath keeps its state, the dialog comes and goes over it, and a bag
+ *  nobody is ready for can still be put off from inside it.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -111,18 +123,47 @@ const EVERY = 20_000;
 /** What the till is paid with, when the dispensary made no note of it. */
 const BY_DEFAULT = "cash";
 
-/** Is somebody typing? Then the dialog waits.
+/** How long after the last keystroke somebody still counts as typing.
+ *
+ *  FOCUS ALONE IS NOT TYPING, and reading it as though it were is what made
+ *  "wait" mean "never". A cashier who clicks a search box, types nothing and
+ *  looks up at the queue leaves focus parked in that box for the rest of the
+ *  afternoon; a prompt that waits for the field to be left waits for
+ *  something that is not going to happen.
+ *
+ *  So the question is whether a key has been pressed lately. Two and a half
+ *  seconds: longer than the gap between two characters of the same word, and
+ *  short enough that a bag is called about while the patient is still
+ *  walking to the front.
+ */
+const QUIET_FOR = 2_500;
+
+/** How often a withheld prompt asks whether the moment has come. No network:
+ *  it is one look at the focused element and two numbers in session storage,
+ *  so it can afford to be much quicker than the poll. */
+const ASK_AGAIN = 1_200;
+
+/** When a key was last pressed anywhere on this screen. Module level because
+ *  it is a property of the keyboard rather than of any one render. */
+let lastKey = 0;
+
+/** Is somebody actually typing? Then the dialog waits.
  *
  *  Deliberately about the ELEMENT and not about a flag anybody has to set: a
  *  quantity box on a stock take, a search field, a note on a claim — none of
  *  them know this component exists, and none of them should have to.
+ *
+ *  AND ABOUT THE KEYBOARD AS WELL AS THE FOCUS. See `QUIET_FOR`: a field with
+ *  the cursor in it and nobody at the keys is not work in progress, and the
+ *  text in it survives a dialog opening over it either way.
  */
-function midKeystroke(): boolean {
+function stillTyping(): boolean {
   const el = document.activeElement as HTMLElement | null;
   if (!el) return false;
-  if (el.isContentEditable) return true;
   const tag = el.tagName.toLowerCase();
-  return tag === "input" || tag === "textarea" || tag === "select";
+  const inAField = el.isContentEditable || tag === "input"
+    || tag === "textarea" || tag === "select";
+  return inAField && Date.now() - lastKey < QUIET_FOR;
 }
 
 /** The fingerprint of a call: which bag, and for how much.
@@ -156,6 +197,22 @@ export default function TillCall() {
   const [calling, setCalling] = useState<Call | null>(null);
   /** And whether the dialog itself is up, as against just the bar. */
   const [dialog, setDialog] = useState(false);
+  /** A pop that is owed and has not happened yet, because the moment was
+   *  wrong when the bag arrived.
+   *
+   *  IT USED TO BE SKIPPED RATHER THAN PUT OFF, and that is a different thing.
+   *  The dialog was opened or not opened on the one tick the bag arrived; the
+   *  arrival then joined `known`, so the next tick found nothing new and
+   *  returned. A cashier who happened to be typing at that second got the
+   *  sound and the bar and no dialog, ever - and the one person who needed
+   *  interrupting was the one who was busy.
+   *
+   *  So the pop is now owed until it is made. Nothing about the guards
+   *  changes: a half-typed quantity is still not interrupted, a basket in
+   *  progress is still not interrupted. They are now reasons to WAIT rather
+   *  than reasons to give up, and the wait ends by itself.
+   */
+  const [owedAPop, setOwedAPop] = useState(false);
   const [taking, setTaking] = useState(false);
   /** Re-render when somebody puts a bag off, or clears the basket. The store
    *  is four numbers in session storage rather than a context, so this is how
@@ -191,6 +248,7 @@ export default function TillCall() {
           known.current = null;
           setCalling(null);
           setDialog(false);
+          setOwedAPop(false);
           return;
         }
         // Anything settled, voided or paid elsewhere stops being put off.
@@ -240,7 +298,10 @@ export default function TillCall() {
         // Oldest first — whoever has been waiting longest is served first.
         const first = waiting[0];
         setCalling((open) => open ?? first);
-        setDialog(!midKeystroke() && !tillCalls.busyAtCounter());
+        // Now if the moment allows it, and otherwise owed: see `owedAPop`.
+        const rightNow = !stillTyping() && !tillCalls.busyAtCounter();
+        setDialog(rightNow);
+        setOwedAPop(!rightNow);
       })
       // Silent on purpose, and the only silence in here. This runs every
       // twenty seconds on every screen; a toast for each failed poll would
@@ -255,6 +316,36 @@ export default function TillCall() {
     return () => window.clearInterval(id);
   }, [look]);
 
+  /* WHEN THE LAST KEY WAS PRESSED, which is how `stillTyping` tells a cursor
+     parked in a search box from somebody actually mid-word. Capture, so it is
+     seen whether or not the screen underneath stops the event; passive, so it
+     cannot delay a keystroke on a till. */
+  useEffect(() => {
+    const noted = () => { lastKey = Date.now(); };
+    window.addEventListener("keydown", noted, { capture: true, passive: true });
+    return () => window.removeEventListener("keydown", noted,
+                                            { capture: true });
+  }, []);
+
+  /* THE POP THAT WAS OWED, MADE AS SOON AS IT CAN BE MADE.
+     Asked often and cheaply - no request, just the focused element and the
+     basket - because the whole value of deferring it is that the wait is
+     short. A cashier finishing a word gets the dialog about a second later;
+     one halfway through a basket gets it when the basket is cleared, which is
+     the first moment taking somebody else's money is not a mistake.
+
+     Nothing is lost while it waits: the bar is on screen saying what has
+     arrived and for how much, and the sound has already played. */
+  useEffect(() => {
+    if (!owedAPop || dialog || taking || !calling) return;
+    const id = window.setInterval(() => {
+      if (stillTyping() || tillCalls.busyAtCounter()) return;
+      setDialog(true);
+      setOwedAPop(false);
+    }, ASK_AGAIN);
+    return () => window.clearInterval(id);
+  }, [owedAPop, dialog, taking, calling]);
+
   /** Everything still waiting that nobody has put off. */
   const queue = useMemo(
     () => (answer?.calls ?? []).filter((c) => !tillCalls.isPutOff(c.id)),
@@ -267,7 +358,11 @@ export default function TillCall() {
     [answer, calling]);
 
   useEffect(() => {
-    if (calling && !live) { setCalling(null); setDialog(false); }
+    if (calling && !live) {
+      setCalling(null);
+      setDialog(false);
+      setOwedAPop(false);
+    }
   }, [calling, live]);
 
   async function take(tenders: { method: string; currency_code: string;
@@ -278,6 +373,7 @@ export default function TillCall() {
     // of them should not watch a spinner to find out whether the thing they
     // just pressed was pressed.
     setDialog(false);
+    setOwedAPop(false);
     setTaking(true);
     try {
       const paid = await api.post<Sale>(`/api/pos/sales/${call.id}/pay`, {
@@ -313,6 +409,7 @@ export default function TillCall() {
     if (!live) return;
     tillCalls.putItOff(live.id, live.owed);
     setDialog(false);
+    setOwedAPop(false);
     setCalling(null);
     toast.ok(`${live.sale_number} is at the top of Awaiting payment, marked `
       + "fresh. Nothing has been taken.");
@@ -329,6 +426,7 @@ export default function TillCall() {
     if (!live) return;
     const id = live.id;
     setDialog(false);
+    setOwedAPop(false);
     setCalling(null);
     // Put off as well, so if they wander off mid-basket the bag is still at
     // the top of the list rather than ringing again in twenty seconds.
@@ -393,7 +491,13 @@ export default function TillCall() {
           patientId={live.patient_id ?? null}
           aidCovers={live.covered}
           {...world}
-          onCancel={() => setDialog(false)}
+          // AND THE DEBT IS CLEARED, or the X loses an argument it should
+          // win. A second bag arriving while this dialog is open records
+          // another pop as owed - rightly, there is more at the counter - and
+          // without this line closing the dialog would reopen it a second
+          // later. The bar stays up saying what is waiting, which is the
+          // honest way to keep asking.
+          onCancel={() => { setDialog(false); setOwedAPop(false); }}
           onConfirm={(choice) => take(choice.tenders)}
           extra={[
             { key: "add", label: "Add more goods",
