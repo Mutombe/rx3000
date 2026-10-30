@@ -43,6 +43,15 @@ interface Line {
   counted_in_drawer: boolean; is_delivery: boolean; unnamed: boolean;
 }
 interface OnRoad { label: string; currency: string; amount: number; count: number }
+/** Money that moved while this drawer was open and belongs to no drawer.
+ *
+ *  Reads zero on anything rung up on a current till, because the counter will
+ *  not take money from a customer unless the operator has a drawer open. It is
+ *  here for the cases where it will not be zero: trade carried over from the
+ *  system being replaced, a till still on an older release, and a sale taken
+ *  while the line was down into a drawer that has since been counted.
+ */
+interface NoDrawer { sales: number; cash: number; petty_cash: number; any: boolean }
 interface Result {
   lines: Line[]; opening_float: number;
   expected_cash: number; counted_cash: number; cash_variance: number;
@@ -54,6 +63,8 @@ interface Result {
   till_no?: string | null; run_number?: number | null;
   void_count: number; void_total: number;
   credit_count: number; credit_total: number;
+  // Absent on an answer from an older API, which is why every read is optional.
+  no_drawer?: NoDrawer;
 }
 
 interface RunDoc {
@@ -245,6 +256,27 @@ export default function CashUp(
             {result.on_the_road.map((r) => (
               `${r.count} on ${r.label.toLowerCase()}`
             )).join(", ")}. It lands in a till when the round is handed in.
+          </p>
+        )}
+
+        {result.no_drawer?.any && (
+          // Beside the variance, never inside it, for the same reason the
+          // delivery money is: this is money no count can be measured
+          // against, so adding it to what this drawer should hold would
+          // accuse whoever happened to be counting. It is a question rather
+          // than a figure, and it is put where the questions are read.
+          <p className="st-note is-bad">
+            {result.no_drawer.cash > 0 && (
+              <>{money(result.no_drawer.cash)} was taken in cash on{" "}
+                {result.no_drawer.sales} sale
+                {result.no_drawer.sales === 1 ? "" : "s"} with no drawer open.{" "}</>
+            )}
+            {result.no_drawer.petty_cash !== 0 && (
+              <>{money(Math.abs(result.no_drawer.petty_cash))} of petty cash
+                moved with no drawer open.{" "}</>
+            )}
+            It is not counted against this drawer, because nobody's count can
+            account for it. It needs looking at rather than signing off.
           </p>
         )}
 

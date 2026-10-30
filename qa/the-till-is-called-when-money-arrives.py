@@ -568,12 +568,28 @@ check("the fingerprint it compares includes the amount",
       "on ids alone a claim answered later moves the figure in silence")
 
 check("the dialog opens by itself",
-      "setDialog(!midKeystroke()" in call,
+      "setDialog(rightNow)" in call and "!stillTyping()" in call,
       "'automatically, they should be prompted wherever they are'")
 check("but never on top of somebody's typing",
-      "midKeystroke" in call and "isContentEditable" in call,
+      "stillTyping" in call and "isContentEditable" in call,
       "a dialog that eats a half-typed quantity is one people close without "
       "reading")
+check("and a wrong moment is a wait rather than a refusal",
+      "setOwedAPop(!rightNow)" in call and "ASK_AGAIN" in call,
+      "the prompt was decided on the single tick the bag arrived on, so a "
+      "cashier who happened to be typing at that second got the sound, the "
+      "bar, and no dialog at all - for that bag, ever. The one person it "
+      "exists to interrupt is the one who is busy")
+check("and closing it clears the debt, so the X wins the argument",
+      "setOwedAPop(false)" in call,
+      "a second bag arriving while the dialog is open records another pop as "
+      "owed, and without this a cashier who closed it would have it reopened "
+      "a second later")
+check("a cursor parked in a search box is not typing",
+      "QUIET_FOR" in call and "lastKey" in call,
+      "a cashier who clicks the search box, types nothing and looks up at the "
+      "queue leaves the cursor there all afternoon; a prompt waiting for the "
+      "field to be left is waiting for something that will not happen")
 check("and never on top of a basket at the counter",
       "busyAtCounter()" in call and "setBusyAtCounter(cart.length > 0)" in pos,
       "the till is the only screen that knows whether somebody is mid-sale")

@@ -482,6 +482,22 @@ def _basket_onto(db: Session, sale: Sale, items, *, user: User,
     return round(subtotal, 2), round(vat_total, 2)
 
 
+def _customer_is_paying(body) -> bool:
+    """Is the counter taking money from the person standing in front of it.
+
+    A bag the funder settles in full takes nothing at the till: it is handed
+    over, the scheme is billed, and no drawer is involved — so a dispenser
+    handing one over must not be sent to open one. Everything else, cash or a
+    swipe or EcoCash or a voucher or a split of them, is money arriving at a
+    counter, and money arriving at a counter belongs to a drawer somebody
+    opened in their own name.
+    """
+    methods = {(t.method or "").strip().lower() for t in (getattr(body, "tenders", None) or [])}
+    if not methods:
+        methods = {(getattr(body, "payment_method", "") or "").strip().lower()}
+    return bool(methods - {"medical_aid", ""})
+
+
 @router.post("/sales", response_model=schemas.SaleOut)
 def create_sale(body: schemas.SaleCreate, db: Session = Depends(get_db),
                 user: User = Depends(get_current_user),
@@ -503,7 +519,19 @@ def create_sale(body: schemas.SaleCreate, db: Session = Depends(get_db),
         if seen:
             return seen
 
-    shift = shifts_router.current_open_shift(db, user.id)
+    # Which drawer this money goes into.
+    #
+    # A sale taken while the line was down went into the drawer that was open
+    # when the customer paid, which may well have been counted and closed by
+    # the time the till could send it. It is looked up by the moment it was
+    # taken, and it is never refused for want of an open drawer: the money is
+    # already in the shop and the till is only now able to say so.
+    if body.taken_offline_at:
+        shift = shifts_router.shift_at(db, user.id, body.taken_offline_at)
+    elif _customer_is_paying(body):
+        shift = shifts_router.require_drawer(db, user)
+    else:
+        shift = shifts_router.current_open_shift(db, user.id)
     sale = Sale(
         client_ref=body.client_ref or None,
         taken_offline_at=body.taken_offline_at,
@@ -783,7 +811,16 @@ def pay_sale(sale_id: int, body: schemas.PayRequest, db: Session = Depends(get_d
                             detail=f"Sale is {sale.status}, not awaiting payment")
     if getattr(body, "part_payment", False):
         _require_part_payment_approval(db, user, step_up)
-    if sale.shift_id is None:
+    if _customer_is_paying(body):
+        # Settling a bag at the counter is the other half of taking money, and
+        # the same rule applies: it belongs to a drawer opened in the name of
+        # whoever is taking it. A sale the dispensary created already carries a
+        # drawer only if it was settled once already, so this is checked before
+        # the figure below rather than instead of it.
+        drawer = shifts_router.require_drawer(db, user)
+        if sale.shift_id is None:
+            sale.shift_id = drawer.id
+    elif sale.shift_id is None:
         shift = shifts_router.current_open_shift(db, user.id)
         sale.shift_id = shift.id if shift else None
     _settle_payment(db, sale, body.payment_method, body.amount_tendered,

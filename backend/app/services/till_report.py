@@ -94,12 +94,16 @@ def read(db: Session, shift_id: int, *, kind: str = "x") -> dict | None:
         return None
     cashier = db.get(User, shift.user_id) if shift.user_id else None
 
-    until = shift.closed_at or datetime.utcnow()
-    sales = (db.query(Sale)
-             .filter(Sale.shift_id == shift_id)
-             .filter(Sale.created_at >= shift.opened_at)
-             .filter(Sale.created_at <= until)
-             .all())
+    # The drawer's sales, and nothing about the clock.
+    #
+    # The shift was asked for AND the window, which looks like belt and braces
+    # and is not: a sale the till took while the line was down is recorded when
+    # the line comes back, so its `created_at` can be the next morning while
+    # the money went into last night's drawer. The cash-up counts it, because
+    # that is where the cash is; a window would drop it from the X and Z reads
+    # of the very drawer being counted, and two screens disagreeing about one
+    # drawer is worse than either of them being wrong on its own.
+    sales = (db.query(Sale).filter(Sale.shift_id == shift_id).all())
 
     books: dict[str, dict] = {}
     voided = {"count": 0, "value": 0.0}

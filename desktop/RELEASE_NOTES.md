@@ -1,31 +1,46 @@
-# The till is called about a bag even when the cashier is typing
+# A cash-up accounts for one drawer, not for everything that moved
 
-No money is taken at a dispensary. A dispenser hands the bag over, the medical
-aid takes its share there and then, and whatever is left is the patient's to
-pay at the front — so the moment Finish is pressed, money has been sent to a
-counter five metres away.
+Two counters trading at once is the ordinary afternoon in a shop with more than
+one cashier, and until now a cash-up could not tell them apart. Every figure on
+the sheet was selected by the clock: the sales, the petty cash, the voids and
+the list of documents in the run were all "what happened between this drawer
+opening and closing", which is the right answer only where there is one drawer.
 
-The counter is called about it: a short sound, a bar saying what arrived and
-what it is worth, and the payment dialog itself, on whatever screen the
-cashier is looking at. Two moments are wrong for a dialog, and the counter
-reported both: somebody mid-word in a field, and a basket with lines in it at
-the till. In each the sound still plays and the bar still appears.
+With two open, each was asked to account for the other's money. Till 1 counted
+its own 300 and was told to expect 300 plus till 2's 500. Sixty paid out of
+till 2 to the window cleaner left till 1 sixty short. Till 2's voids appeared
+on till 1's sheet as the explanation for an over that belonged to someone else.
+Every one of those hands a cashier a variance that is not theirs, and the first
+thing a shop does with a variance nobody can explain is stop reading them.
 
-**But a wrong moment was being treated as a reason to give up.** The dialog
-was decided once, on the twenty-second tick the bag arrived on. A cashier who
-happened to be typing at that second got the sound, got the bar, and then got
-no dialog at all — not later, not ever, for that bag.
+A sale already records which drawer it was rung up on, so that is what the
+sheet, the X and Z reads and the run's document list now ask. The figures no
+longer depend on which branches the person committing the count can see either,
+so an owner who sees the whole group can count one shop's till without the
+other shops' trade landing on it.
 
-The prompt is now owed until it is made. It arrives about a second after the
-last keystroke, or the moment the basket is cleared. And a cursor left sitting
-in a search box no longer counts as typing: a key has to have been pressed in
-the last two and a half seconds, so a prompt can no longer be held back by a
-field nobody is at.
+# The counter will not take money into a drawer nobody opened
 
-Nothing underneath is lost when it opens. The dialog comes and goes over the
-screen that was already there, the page keeps what was on it, and a bag nobody
-is ready for can still be put off from inside the dialog — it goes to the top
-of Awaiting payment, marked fresh, with nothing taken.
+A sale rung up with no drawer open was recorded with no drawer against it, and
+the cash went into a real till — so it landed on the count of whoever else
+happened to be trading. The person who forgot was never the person who came up
+short.
+
+Taking money from a customer now needs a drawer open in the name of whoever is
+taking it, and the refusal says where to open one and what it will ask for. The
+basket is kept exactly as it was: every line, the customer, the tender, waiting
+for the cashier to come back from the Cash Office.
+
+Handing over a bag the funder settles in full is untouched — nothing is being
+taken at the counter, so no drawer is involved. A sale taken while the line was
+down is untouched too: it goes to the drawer that was open when the customer
+paid, even if that drawer has since been counted and closed.
+
+And where money does still turn up with no drawer behind it — trade carried
+over from an older system, a till that has not updated yet — the sheet says so
+on its own line, in words, beside the variance and never inside it. It is money
+no count can be measured against, so it is put where the questions are read
+rather than charged to whoever was nearest.
 
 # At the counter
 

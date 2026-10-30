@@ -27,6 +27,7 @@ data is worth more than a clean table.
 """
 from __future__ import annotations
 
+import logging
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -35,6 +36,8 @@ from sqlalchemy.orm import Session
 from .. import auth
 from ..models import User
 from . import pins
+
+log = logging.getLogger(__name__)
 
 #: Long enough to work a real shift's worth of scenarios, short enough that it
 #: is plainly a trial. Named rather than inlined because the login screen quotes
@@ -200,7 +203,53 @@ def start(db: Session, full_name: str, role: str = "admin") -> tuple[User, datet
     db.add(user)
     db.commit()
     db.refresh(user)
+    _open_a_drawer(db, user)
     return user, expires
+
+
+#: The float a demonstration drawer starts with, and the till it sits on.
+#:
+#: A visitor is not asked to open one first. The counter refuses to take money
+#: into a drawer nobody has opened, which is the correct behaviour and the
+#: wrong first impression: somebody who came to see whether the product can
+#: sell a packet of paracetamol should not be stopped at a screen they have not
+#: been introduced to yet. So the drawer is already open, with a float and a
+#: till number, and the cash-up at the end of it is a real one on their own
+#: trade rather than a tour of somebody else's.
+DEMO_FLOAT = 50.0
+DEMO_TILL = "1"
+
+
+def _open_a_drawer(db: Session, user: User) -> None:
+    """Give a new demonstration account a drawer to take money into.
+
+    Non-fatal on purpose, for the same reason the rest of this module is: a
+    visitor who cannot be let in is a worse failure than a visitor whose
+    cash-up screen starts empty, and they can open one themselves in Cash
+    Office if this does not land.
+    """
+    from ..models import Shift
+    # Imported here rather than at the top: a service importing a router at
+    # module level is a circular import waiting for somebody to reorder two
+    # lines, and the run allocator genuinely lives with the screen that opens
+    # drawers.
+    from ..routers.shifts_router import _next_run_number
+
+    try:
+        db.add(Shift(
+            user_id=user.id, status="open", opening_float=DEMO_FLOAT,
+            till_no=DEMO_TILL, opened_at=datetime.now(timezone.utc).replace(tzinfo=None),
+            # Allocated the same way a real drawer's is. Left unset it is run
+            # zero, and a screen that prints "run 0" beside a figure is stating
+            # something that is not true rather than leaving it blank.
+            run_number=_next_run_number(db, DEMO_TILL),
+            pharmacy_id=user.pharmacy_id,
+        ))
+        db.commit()
+    except Exception:
+        db.rollback()
+        log.exception("Could not open a drawer for demonstration account %s.",
+                      user.username)
 
 
 def seconds_left(user: User) -> int | None:

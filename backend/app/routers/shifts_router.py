@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from .. import auth, schemas
@@ -22,6 +22,56 @@ def current_open_shift(db: Session, user_id: int) -> Shift | None:
         .filter(Shift.user_id == user_id, Shift.status == "open")
         .order_by(Shift.opened_at.desc())
         .first()
+    )
+
+
+def shift_at(db: Session, user_id: int, when: datetime) -> Shift | None:
+    """The drawer this person had open at a given moment.
+
+    For a till sending up a sale it took while the line was down. The money
+    went into whichever drawer was open when the customer handed it over, and
+    by the time the line comes back that drawer may have been counted and
+    closed — so attaching the sale to "the shift open now" would put last
+    night's cash on this morning's count, and attaching it to nothing would
+    leave it on no count at all.
+
+    An open shift matches from the moment it opened onwards, because a drawer
+    that has not been closed has not stopped taking money.
+    """
+    return (
+        db.query(Shift)
+        .filter(Shift.user_id == user_id, Shift.opened_at <= when)
+        .filter(or_(Shift.closed_at.is_(None), Shift.closed_at >= when))
+        .order_by(Shift.opened_at.desc())
+        .first()
+    )
+
+
+def require_drawer(db: Session, user: User) -> Shift:
+    """The drawer this money is going into, or a refusal saying how to open one.
+
+    A cash sale rung up with no drawer open used to be recorded with no drawer
+    against it, and the cash-up read its figures off the clock — so the money
+    went into a real drawer and landed on the count of whoever else happened to
+    be trading at the time. The person who forgot was never the person who came
+    up short.
+
+    The refusal names the screen and the three things it asks for, because a
+    message that only says no is answered by somebody borrowing a login that
+    works.
+    """
+    shift = current_open_shift(db, user.id)
+    if shift is not None:
+        return shift
+    raise HTTPException(
+        status_code=409,
+        detail=(
+            "Open your drawer before taking money. Money taken at a till has "
+            "to belong to a drawer somebody opened, or it lands on somebody "
+            "else's count at the end of the day. Go to Cash Office, enter your "
+            "till number, your draw number and the float you started with, and "
+            "then take the payment — the basket is still here."
+        ),
     )
 
 
@@ -373,10 +423,16 @@ def run_invoices(shift_id: int, db: Session = Depends(get_db),
             ),
         )
 
-    end = shift.closed_at or datetime.utcnow()
+    # This run's documents, which means this drawer's.
+    #
+    # Read off the clock it listed every invoice the shop raised while this
+    # drawer happened to be open, so a supervisor checking a sheet against the
+    # list was reading the neighbouring till's trade as this one's — and the
+    # list is the thing they reach for precisely when the sheet does not look
+    # right.
     sales = (
         db.query(Sale)
-        .filter(Sale.created_at >= shift.opened_at, Sale.created_at <= end)
+        .filter(Sale.shift_id == shift.id)
         .order_by(Sale.created_at)
         .all()
     )

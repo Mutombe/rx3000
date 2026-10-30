@@ -103,6 +103,33 @@ def count_from_coinage(coinage: dict) -> float:
     return round(total, 2)
 
 
+def _this_drawer(query, shift: Shift):
+    """Narrow a query over `Sale` to the sales rung up on this drawer.
+
+    WHY THIS IS NOT THE SHIFT'S CLOCK.
+
+    Every figure in this file used to be read off `Sale.created_at` between the
+    shift opening and closing, which is the right answer in a shop with one
+    drawer and the wrong one everywhere else. Two counters trading at the same
+    time — the ordinary arrangement in a branch with six cashiers — and each is
+    asked to account for the other's takings: till 1 counts its own 300, is
+    told to expect 300 plus till 2's 500, and reads 500 short. The variance is
+    then the largest number on the sheet and it belongs to nobody, which is how
+    a shop learns to sign a cash-up off without reading it.
+
+    A sale already carries the drawer it was rung up on, so that is what is
+    asked. It also makes the sheet right for whoever is holding it: the figure
+    no longer depends on which branches the person committing the count happens
+    to be able to see, so an owner who sees the whole group can cash up one
+    shop's till without the other shops' trade landing on it.
+
+    Money taken with no drawer open is not silently dropped either. It comes
+    back on its own line from `taken_with_no_drawer`, where it can be seen and
+    chased rather than charged to whoever was nearest.
+    """
+    return query.filter(Sale.shift_id == shift.id)
+
+
 def instrument_totals(db: Session, shift: Shift) -> list[dict]:
     """What passed through this till, split the way the bank statements are.
 
@@ -116,8 +143,6 @@ def instrument_totals(db: Session, shift: Shift) -> list[dict]:
     nobody used that day quietly disappears from the sheet, which is its own
     kind of lie when the sheet is a control document.
     """
-    start = shift.opened_at
-    end = shift.closed_at or datetime.utcnow()
     known = {i.code: i for i in db.query(PaymentInstrument).all()}
 
     rows: dict[tuple, dict] = {}
@@ -141,9 +166,9 @@ def instrument_totals(db: Session, shift: Shift) -> list[dict]:
         })
 
     tenders = (
-        db.query(SaleTender)
-        .join(Sale, Sale.id == SaleTender.sale_id)
-        .filter(Sale.created_at >= start, Sale.created_at <= end)
+        _this_drawer(
+            db.query(SaleTender).join(Sale, Sale.id == SaleTender.sale_id),
+            shift)
         .filter(Sale.status != "void")
         .all()
     )
@@ -161,11 +186,12 @@ def instrument_totals(db: Session, shift: Shift) -> list[dict]:
     seen = {t.sale_id for t in tenders}
     base = _base_code()
     simple = (
-        db.query(Sale.payment_method,
-                 func.sum(case((Sale.status == "part_paid",
-                                func.coalesce(Sale.amount_tendered, 0.0)),
-                               else_=Sale.total)))
-        .filter(Sale.created_at >= start, Sale.created_at <= end)
+        _this_drawer(
+            db.query(Sale.payment_method,
+                     func.sum(case((Sale.status == "part_paid",
+                                    func.coalesce(Sale.amount_tendered, 0.0)),
+                                   else_=Sale.total))),
+            shift)
         .filter(Sale.status.in_(("paid", "part_paid")))
         .filter(~Sale.id.in_(seen) if seen else True)
         .group_by(Sale.payment_method).all()
@@ -202,16 +228,16 @@ def system_totals(db: Session, shift: Shift) -> dict[str, float]:
     whole reason per-tender reconciliation exists: a sale settled half in cash
     and half on a card is one row on `Sale` and two facts about the drawer.
     Sales with no tender rows fall back to their single payment method.
-    """
-    start = shift.opened_at
-    end = shift.closed_at or datetime.utcnow()
 
+    The sales are this drawer's, not this hour's — see `_this_drawer`.
+    """
     totals = {method: 0.0 for method, _ in TENDERS}
 
     tendered = (
-        db.query(SaleTender.method, func.sum(SaleTender.amount_in_base))
-        .join(Sale, Sale.id == SaleTender.sale_id)
-        .filter(Sale.created_at >= start, Sale.created_at <= end)
+        _this_drawer(
+            db.query(SaleTender.method, func.sum(SaleTender.amount_in_base))
+            .join(Sale, Sale.id == SaleTender.sale_id),
+            shift)
         .filter(Sale.status != "void")
         # Change given is a negative movement on the drawer, and it is already
         # signed, so it is included rather than filtered out.
@@ -220,9 +246,10 @@ def system_totals(db: Session, shift: Shift) -> dict[str, float]:
     )
     seen_sale_ids = {
         row[0] for row in
-        db.query(SaleTender.sale_id)
-        .join(Sale, Sale.id == SaleTender.sale_id)
-        .filter(Sale.created_at >= start, Sale.created_at <= end)
+        _this_drawer(
+            db.query(SaleTender.sale_id)
+            .join(Sale, Sale.id == SaleTender.sale_id),
+            shift)
         .distinct()
         .all()
     }
@@ -246,12 +273,13 @@ def system_totals(db: Session, shift: Shift) -> dict[str, float]:
     # worse than no cash-up: the real shortfalls get lost in the noise, and
     # staff learn to sign off a variance without reading it.
     simple = (
-        db.query(
-            Sale.payment_method,
-            func.sum(case((Sale.status == "part_paid",
-                           func.coalesce(Sale.amount_tendered, 0.0)),
-                          else_=Sale.total)))
-        .filter(Sale.created_at >= start, Sale.created_at <= end)
+        _this_drawer(
+            db.query(
+                Sale.payment_method,
+                func.sum(case((Sale.status == "part_paid",
+                               func.coalesce(Sale.amount_tendered, 0.0)),
+                              else_=Sale.total))),
+            shift)
         # Settled or part settled. A pending sale has taken nothing yet, and a
         # credit note is money going the other way against a different shift.
         .filter(Sale.status.in_(("paid", "part_paid")))
@@ -272,23 +300,82 @@ def system_totals(db: Session, shift: Shift) -> dict[str, float]:
 
 
 def petty_cash_total(db: Session, shift: Shift) -> float:
-    """Net petty cash for this shift. Negative means money left the drawer.
+    """Net petty cash for this drawer. Negative means money left it.
 
     Counted separately from sales because it is not a sale, and included in what
     the drawer should hold because it is real money that moved. Leave it out and
     the till is short at every cash-up by exactly the amount that was paid out,
     and a cashier is asked to explain a variance that is not theirs.
+
+    Asked of the drawer the payout was recorded against, not of the clock. The
+    window read every payout made while this shift happened to be open, so a
+    manager paying the window cleaner sixty out of the second till left the
+    first till reading sixty short — which is the same fault as the one
+    `_this_drawer` describes, in the one figure put there to stop a cashier
+    being blamed for money that was not theirs.
+    """
+    from ..models import PettyCash
+
+    total = (
+        db.query(func.coalesce(func.sum(PettyCash.amount), 0.0))
+        .filter(PettyCash.shift_id == shift.id)
+        .scalar()
+    )
+    return round(float(total or 0), 2)
+
+
+def taken_with_no_drawer(db: Session, shift: Shift) -> dict:
+    """Money that moved while this drawer was open, on no drawer at all.
+
+    The till now refuses to take money from a customer unless the operator has
+    a drawer open in their own name, so this should read zero on anything rung
+    up from here on. It is reported anyway, for three cases where it will not:
+    trade imported from the system being replaced, a till on an older release
+    that has not updated yet, and a drawer closed while a sale that was taken
+    offline was still waiting to be sent.
+
+    **Never part of the variance.** It is money nobody's count can be measured
+    against, so adding it to what this drawer should hold would re-create the
+    fault by a different route. It sits beside the variance as a question for
+    somebody to answer, which is what it is.
+
+    Narrowed to the shop where the drawer was, so one branch's loose takings do
+    not appear on another branch's sheet.
     """
     from ..models import PettyCash
 
     start = shift.opened_at
     end = shift.closed_at or datetime.utcnow()
-    total = (
-        db.query(func.coalesce(func.sum(PettyCash.amount), 0.0))
-        .filter(PettyCash.created_at >= start, PettyCash.created_at <= end)
-        .scalar()
+
+    sales = (
+        db.query(func.count(Sale.id),
+                 func.coalesce(func.sum(
+                     case((Sale.status == "part_paid",
+                           func.coalesce(Sale.amount_tendered, 0.0)),
+                          else_=Sale.total)), 0.0))
+        .filter(Sale.shift_id.is_(None))
+        .filter(Sale.created_at >= start, Sale.created_at <= end)
+        .filter(Sale.status.in_(("paid", "part_paid")))
+        .filter(Sale.payment_method == "cash")
     )
-    return round(float(total or 0), 2)
+    orphan_petty = (
+        db.query(func.coalesce(func.sum(PettyCash.amount), 0.0))
+        .filter(PettyCash.shift_id.is_(None))
+        .filter(PettyCash.created_at >= start, PettyCash.created_at <= end)
+    )
+    if shift.branch_id:
+        sales = sales.filter(Sale.branch_id == shift.branch_id)
+        orphan_petty = orphan_petty.filter(PettyCash.branch_id == shift.branch_id)
+
+    count, cash = sales.one()
+    petty = round(float(orphan_petty.scalar() or 0), 2)
+    cash = round(float(cash or 0), 2)
+    return {
+        "sales": int(count or 0),
+        "cash": cash,
+        "petty_cash": petty,
+        "any": bool(count or cash or petty),
+    }
 
 
 def reconcile(db: Session, shift: Shift, counted: dict[str, float]) -> dict:
@@ -411,6 +498,9 @@ def reconcile(db: Session, shift: Shift, counted: dict[str, float]) -> dict:
         "unnamed_total": round(
             sum(r["in_base"] for r in instrument_rows if r["unnamed"]), 2),
         "unattributed": round(system.get("_unattributed", 0.0), 2),
+        # Money that moved in this window and was rung up on no drawer. Beside
+        # the variance, never inside it: see `taken_with_no_drawer`.
+        "no_drawer": taken_with_no_drawer(db, shift),
         "expected_cash": expected_cash,
         "counted_cash": counted_cash,
         "cash_variance": round(counted_cash - expected_cash, 2),
@@ -426,17 +516,23 @@ def reconcile(db: Session, shift: Shift, counted: dict[str, float]) -> dict:
 
 
 def _cancellations(db: Session, shift: Shift) -> dict:
-    """Voids and credits raised during the run, with counts.
+    """Voids and credits raised on this drawer, with counts.
 
     Returned only as part of a reconciliation, which exists only after a count
     has been committed. These are sale totals, and sale totals published before
     the count are the expected figure waiting to be added up.
+
+    This drawer's, for a reason sharper than tidiness. The figure is here
+    because voiding a sale after taking the cash leaves a drawer over by
+    exactly that amount, so it is the sentence a supervisor reads next to a
+    variance. Read off the clock it listed every void in the shop, which hands
+    a supervisor somebody else's explanation for this drawer's over.
     """
-    start = shift.opened_at
-    end = shift.closed_at or datetime.utcnow()
     rows = (
-        db.query(Sale.status, func.count(Sale.id), func.coalesce(func.sum(Sale.total), 0.0))
-        .filter(Sale.created_at >= start, Sale.created_at <= end)
+        _this_drawer(
+            db.query(Sale.status, func.count(Sale.id),
+                     func.coalesce(func.sum(Sale.total), 0.0)),
+            shift)
         .filter(Sale.status.in_(("void", "credited")))
         .group_by(Sale.status)
         .all()

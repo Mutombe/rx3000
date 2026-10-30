@@ -121,6 +121,13 @@ with tenancy.unscoped(), branch_scope.every_branch():
     db.add(cashier)
     db.commit()
     cashier_id = cashier.id
+    # With a drawer open in her own name, because the counter will not take
+    # money into one nobody opened and this guard is about what may be SOLD.
+    # Without it every sale here is refused for the right reason by the wrong
+    # rule, and the guard passes its refusal checks while proving nothing.
+    db.add(models.Shift(user_id=cashier_id, status="open", opening_float=50.0,
+                        till_no="1", branch_id=branch.id, pharmacy_id=gid))
+    db.commit()
     db.close()
 
 
