@@ -17,6 +17,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { api, errorText, fmtDateTime, money } from "../api";
+import { drawerIsWired, openTheDrawer } from "../labelRun";
 import { useStepUp, CANCELLED } from "./StepUp";
 import { useToast } from "./Toast";
 import { TableSearch, useSearch } from "./Filters";
@@ -104,7 +105,15 @@ export default function PettyCash() {
         `${direction} ${value}`,
       );
       if (res === CANCELLED) return;
-      toast.ok(res.message);
+      // THE MONEY HAS TO COME OUT OF SOMEWHERE, and it comes out of the
+      // drawer in front of whoever recorded it. The entry is the record and
+      // the drawer is the money, so the drawer opens as soon as the record is
+      // written — and a drawer that will not open is said out loud rather
+      // than leaving somebody standing there, because the entry is already
+      // filed and the cash still has to be found.
+      const trouble = await drawerIsWired() ? await openTheDrawer() : "";
+      if (trouble) toast.error(`${res.message} The drawer did not open: ${trouble}`);
+      else toast.ok(res.message);
       setAmount(""); setDescription(""); setReference(""); setReceiptSeen(false);
       setOpen(false);
       load();

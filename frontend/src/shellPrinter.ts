@@ -12,8 +12,9 @@
 import type { PharmacyIdentity } from "./hooks/usePharmacy";
 import { Said } from "./api";
 import { labelLines, receiptLines } from "./deviceAgent";
-import { render, type Line, type Raster, dotsAcross, rasterise, MARGIN_CHARS }
-  from "./escpos";
+import { drawerPulse, render, type Line, type Raster, dotsAcross, rasterise,
+         MARGIN_CHARS } from "./escpos";
+import { tookCash } from "./howPaid";
 import { barcodePdf, labelPdf } from "./labelPdf";
 import { labelZpl, rasterise as rasteriseLabel, zplBytes } from "./labelZpl";
 import { readStored, writeStored } from "./storage";
@@ -23,6 +24,12 @@ const CHOSEN = "label_printer";
 const WIDTH = "label_printer_width";
 const STICKER = "label_sticker_mm";
 const MODE = "label_printer_mode";
+//: Which pin of the printer's DK socket the drawer's coil is wired to. Two on
+//: almost every drawer sold, five on a handful of older Epson ones, and the
+//: wrong one does nothing at all — no error, no noise, a drawer that stays
+//: shut. Per machine, like the printer itself, because it is a fact about the
+//: cable behind this till and not about the pharmacy.
+const DRAWER_PIN = "cash_drawer_pin";
 
 /** The kinds of thing this pharmacy prints, and what each one is called.
  *
@@ -588,17 +595,49 @@ export async function routeFor(kind: DocKind): Promise<string> {
  *  existing caller keeps its behaviour without being edited.
  */
 export async function printLines(lines: Line[], copies = 1,
-                                 kind: DocKind = "label"): Promise<number> {
+                                 kind: DocKind = "label",
+                                 openDrawer = false): Promise<number> {
   const printer = await routeFor(kind);
   if (!printer) throw noPrinter(kind);
   const width = textWidth();
   const payload = Array.from(render(lines, width));
+  // ON THE END OF THE SAME JOB, not a second one. The drawer's coil hangs off
+  // this printer, so the kick is bytes in this stream; sending it separately
+  // would mean a second spool, and a spooler under load is free to put the
+  // two in either order — the drawer flying open before the slip has started
+  // printing is how a cashier comes to hand over change for the sale before.
+  // On the end rather than the front so the paper is out when the bolt goes.
+  if (openDrawer) payload.push(...Array.from(drawerPulse(drawerPin())));
   let done = 0;
   for (let i = 0; i < Math.max(1, copies); i += 1) {
     await invoke<number>("print_raw", { printer, data: payload });
     done += 1;
   }
   return done;
+}
+
+/** Which pin this till's drawer is wired to. Two unless somebody said five. */
+export function drawerPin(): 2 | 5 {
+  return readStored(DRAWER_PIN) === "5" ? 5 : 2;
+}
+
+export function setDrawerPin(pin: 2 | 5) {
+  writeStored(DRAWER_PIN, String(pin));
+}
+
+/** Open the cash drawer through the shell, with nothing printed.
+ *
+ *  For the moments that move money without producing a slip: a float going
+ *  in, a petty-cash payout, the count at the end of the day. Throws with the
+ *  printer's own complaint, which the caller turns into a sentence — a drawer
+ *  that did not open has to say so, because the alternative is a cashier
+ *  standing there waiting for it.
+ */
+export async function kickDrawerDirect(): Promise<void> {
+  const printer = await routeFor("receipt");
+  if (!printer) throw noPrinter("receipt");
+  await invoke<number>("print_raw",
+                       { printer, data: Array.from(drawerPulse(drawerPin())) });
 }
 
 /** Print labels the way this till is set up to print them, with no dialog.
@@ -761,7 +800,12 @@ export async function printReceiptDirect(sale: Sale,
   if (!await routeFor("receipt")) throw noPrinter("receipt");
   await printLines(
     receiptLines(sale, shop, textWidth(), await receiptLogo(shop)),
-    1, "receipt");
+    // The drawer opens on the shell route too. It did not, for the whole life
+    // of this route, and this is the route a till with the desktop app
+    // actually prints on: the agent path had the kick and was the fallback,
+    // so the hardware worked at every counter running the browser and at
+    // none of the ones running the app.
+    1, "receipt", tookCash(sale));
 }
 
 /** The pharmacy's wordmark as dots, or nothing.

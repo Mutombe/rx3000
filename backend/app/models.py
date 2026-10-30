@@ -2986,6 +2986,21 @@ class SaleTender(Base, TenantMixin):
     # only on the screen that did the parsing. It is a fact about the payment,
     # so it is a column. See PaymentInstrument.
     instrument = Column(String(30), default="", index=True)
+    #: The drawer this particular payment went into.
+    #:
+    #: WHY IT IS NOT ENOUGH TO ASK THE SALE.
+    #:
+    #: A sale carries one drawer and a part payment is collected twice. The
+    #: patient finds eighteen of fifty-five on Tuesday at Rudo's till and comes
+    #: back for the balance on Thursday, when Tanaka is on the counter. The
+    #: thirty-seven goes into Tanaka's drawer and the sale still says Rudo's,
+    #: so Rudo's run is over by thirty-seven on a day she did not work and
+    #: Tanaka's is short by it.
+    #:
+    #: NULL on every tender written before this column existed. The cash-up
+    #: falls back to the sale's drawer for those, which is what it used to do
+    #: for all of them, so nothing moves on historical data.
+    shift_id = Column(Integer, ForeignKey("shifts.id"), nullable=True, index=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     sale = relationship("Sale", back_populates="tenders")
@@ -4894,6 +4909,52 @@ class PettyCash(Base, TenantMixin):
 
     user = relationship("User")
 
+
+class DrawerOpening(Base, TenantMixin):
+    """The drawer came open. Which drawer, who, and whether a sale asked for it.
+
+    WHY A ROW RATHER THAN NOTHING AT ALL.
+
+    A drawer that opens on a sale needs no record: the sale is the record. The
+    one that matters is the other one — the drawer opened with no sale behind
+    it, to break a twenty or to put a float back. Every till in the world has
+    that button and it is the oldest hole in retail: open the drawer, take a
+    note, close it, and the count at the end is short with nothing to point at.
+
+    The control is not to forbid it, because making change is real work and a
+    counter that cannot open its own drawer gets one propped open with a pen.
+    The control is that it is counted and attributed. "Opened eleven times
+    without a sale, nine of them by one person, on the day the drawer was forty
+    short" is a sentence somebody can act on, and it cannot be written without
+    these rows.
+
+    So a no-sale is recorded with a name against it and shown on the cash-up
+    beside the variance, in the same place and for the same reason as the
+    voids.
+    """
+    __tablename__ = "drawer_openings"
+    id = Column(Integer, primary_key=True)
+    #: The run it belongs to. NULL only where somebody opened a drawer with no
+    #: shift of their own open, which the endpoint refuses, so in practice set.
+    shift_id = Column(Integer, ForeignKey("shifts.id"), nullable=True, index=True)
+    branch_id = Column(Integer, ForeignKey("branches.id"), nullable=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    #: "sale" where a receipt opened it, "no_sale" where a person asked.
+    #: Sales are not recorded here today — the sale is its own record — but the
+    #: column exists so that counting no-sales never depends on this table
+    #: holding only one kind of thing.
+    reason = Column(String(20), default="no_sale", index=True)
+    #: What the person said they were opening it for. Required by the endpoint
+    #: for a no-sale: a row reading "opened" with nothing beside it is a hole
+    #: with a timestamp on it.
+    note = Column(String(200), default="")
+    #: Whether the pulse actually reached a printer. A drawer kicked at a till
+    #: with no roll configured did not open, and recording it as though it did
+    #: would put a phantom opening on somebody's cash-up.
+    opened = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+    user = relationship("User")
 
 
 class LayBy(Base, TenantMixin):

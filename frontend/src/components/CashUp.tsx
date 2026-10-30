@@ -17,6 +17,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { api, money, errorText, fmtDateTime } from "../api";
+import { drawerIsWired, openTheDrawer } from "../labelRun";
 import { useToast } from "./Toast";
 import { useConfirm } from "./Confirm";
 import Select from "./Select";
@@ -51,7 +52,11 @@ interface OnRoad { label: string; currency: string; amount: number; count: numbe
  *  system being replaced, a till still on an older release, and a sale taken
  *  while the line was down into a drawer that has since been counted.
  */
-interface NoDrawer { sales: number; cash: number; petty_cash: number; any: boolean }
+interface NoDrawer {
+  sales: number; cash: number; petty_cash: number; any: boolean;
+  /** Absent on an answer from an older API. */
+  openings?: number;
+}
 interface Result {
   lines: Line[]; opening_float: number;
   expected_cash: number; counted_cash: number; cash_variance: number;
@@ -65,7 +70,12 @@ interface Result {
   credit_count: number; credit_total: number;
   // Absent on an answer from an older API, which is why every read is optional.
   no_drawer?: NoDrawer;
+  no_sale_count?: number;
+  no_sale_openings?: Opening[];
 }
+/** The drawer coming open with no sale behind it. Never a figure: nobody
+ *  records what came out, so the reasons are listed and the count is stated. */
+interface Opening { at: string; reason: string; note: string; by: string }
 
 interface RunDoc {
   id: number; sale_number: string; at: string | null;
@@ -100,6 +110,31 @@ export default function CashUp(
   // supposed to reach on its own.
   const [run, setRun] = useState<RunList | null>(null);
   const [showRun, setShowRun] = useState(false);
+
+  /* THE DRAWER OPENS SO IT CAN BE COUNTED.
+   *
+   * A blind count means counting the money, which means having the money in
+   * your hands, and the drawer this sheet is about is locked. It opened by
+   * key until now, and a cash-up that starts with somebody fetching a key is
+   * a cash-up that gets put off until the keyholder is free — by which time
+   * the till has taken another forty sales and the count is of a different
+   * drawer.
+   *
+   * Nothing is said when it works, because opening the drawer at the start of
+   * a count is not news. Nothing is said on a till that has no printer
+   * either: see `drawerIsWired`. A printer that is switched off is said,
+   * once, because the person is about to go looking for a key and may as well
+   * know why. */
+  useEffect(() => {
+    let gone = false;
+    drawerIsWired().then((wired) => {
+      if (!wired || gone) return;
+      openTheDrawer().then((trouble) => {
+        if (trouble && !gone) toast.error(`The drawer did not open: ${trouble}`);
+      });
+    });
+    return () => { gone = true; };
+  }, [shiftId]);
 
   useEffect(() => {
     const q = currency ? `?currency=${currency}` : "";
@@ -275,6 +310,14 @@ export default function CashUp(
               <>{money(Math.abs(result.no_drawer.petty_cash))} of petty cash
                 moved with no drawer open.{" "}</>
             )}
+            {!!result.no_drawer.openings && result.no_drawer.openings > 0 && (
+              // No amount, because nobody wrote one down: the drawer came
+              // open, somebody said why, and that somebody had no drawer of
+              // their own for it to be counted against.
+              <>The drawer was opened {result.no_drawer.openings} time
+                {result.no_drawer.openings === 1 ? "" : "s"} by somebody with
+                no drawer of their own open.{" "}</>
+            )}
             It is not counted against this drawer, because nobody's count can
             account for it. It needs looking at rather than signing off.
           </p>
@@ -315,6 +358,34 @@ export default function CashUp(
             {result.credit_count > 0 && (
               <>{result.credit_count} credit{result.credit_count === 1 ? "" : "s"} raised,
                 {" "}{money(result.credit_total)}.</>
+            )}
+          </p>
+        )}
+
+        {/* The drawer coming open for no sale, in the same place and for the
+            same reason. Eleven openings and a short drawer is one story; a
+            short drawer and none is another. No amount, because nobody wrote
+            one down and a figure here would be invented. */}
+        {!!result.no_sale_count && result.no_sale_count > 0 && (
+          <p className="st-note">
+            This drawer was opened {result.no_sale_count} time
+            {result.no_sale_count === 1 ? "" : "s"} without a sale.
+            {(result.no_sale_openings ?? []).length > 0 && (
+              <> Who, when and why:{" "}
+                {(result.no_sale_openings ?? []).map((o, i) => (
+                  <span key={i}>
+                    {i > 0 ? "; " : ""}
+                    {o.at ? new Date(o.at).toLocaleTimeString([], {
+                      hour: "2-digit", minute: "2-digit" }) : "no time recorded"}
+                    {o.by ? ` ${o.by}` : ""}
+                    {o.note ? `, ${o.note}` : ""}
+                  </span>
+                ))}.
+              </>
+            )}
+            {(result.no_sale_count ?? 0) > (result.no_sale_openings ?? []).length && (
+              <> The first {(result.no_sale_openings ?? []).length} are listed;
+                the count covers all {result.no_sale_count}.</>
             )}
           </p>
         )}

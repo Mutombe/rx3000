@@ -1,6 +1,7 @@
 import { howItWasPaid, patientOwesOn } from "../howPaid";
 import { useEffect, useRef, useState } from "react";
 import { useScheduleCodes } from "../schedules";
+import NoSale from "../components/NoSale";
 import { useToast } from "../components/Toast";
 import QuickProduct, { QuickDraft } from "../components/QuickProduct";
 import { fetchProduct } from "../products";
@@ -1500,14 +1501,22 @@ export default function POS() {
             <div className="sub">Barcode scanning, loyalty, airtime, medical aid claiming &amp; EFTPOS</div>
           )}
         </div>
-        {/* History is where you go to look something up, not a place the till
-            sits. Same shape as the dispensary's own history button, so the two
-            counters behave alike. */}
-        <button className="btn secondary"
-                onClick={() => setTab(tab === "history" ? "till" : "history")}>
-          <ClockCounterClockwise size={15} />
-          {tab === "history" ? "Back to the till" : "History"}
-        </button>
+        <div className="page-actions">
+          {/* ON THE TILL AND NOWHERE ELSE, because this is where the person
+              who needs it is standing. A cashier wanting the drawer open for
+              a reason that is not a sale is at this screen with a customer
+              in front of them; a cash office two clicks away is a drawer
+              opened with a key. */}
+          {tab === "till" && <NoSale className="btn secondary" />}
+          {/* History is where you go to look something up, not a place the till
+              sits. Same shape as the dispensary's own history button, so the two
+              counters behave alike. */}
+          <button className="btn secondary"
+                  onClick={() => setTab(tab === "history" ? "till" : "history")}>
+            <ClockCounterClockwise size={15} />
+            {tab === "history" ? "Back to the till" : "History"}
+          </button>
+        </div>
       </div>
 
       {/* One switch, not a row of tabs.

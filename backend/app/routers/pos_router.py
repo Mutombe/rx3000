@@ -102,13 +102,17 @@ def expiry_needed(lines: list[dict] = Body(..., embed=True),
     return pack_dates.needed(db, branch_id, wanted)
 
 
-def _settle_split_tender(db: Session, sale: Sale, body, amount_due: float) -> None:
+def _settle_split_tender(db: Session, sale: Sale, body, amount_due: float,
+                         drawer_id: int | None = None) -> None:
     """Settle a sale from an explicit list of tenders, possibly across currencies.
 
     Each tender is converted to base at the rate in force and recorded with that
     rate. Change is written back as a negative tender in whichever currency it
     was handed over, so each drawer can be reconciled independently — paying in
     USD and taking ZiG change moves both.
+
+    `drawer_id` is stamped on every payment and on the change, because the
+    change came out of the same drawer the notes went into.
     """
     try:
         collected = 0.0
@@ -122,6 +126,7 @@ def _settle_split_tender(db: Session, sale: Sale, body, amount_due: float) -> No
                 # The till has known which wallet since the day the mobile
                 # money screen was built. It just had nowhere to put it.
                 instrument=getattr(line, "instrument", "") or getattr(line, "wallet", ""),
+                shift_id=drawer_id,
             )
             collected += tender.amount_in_base
 
@@ -158,7 +163,7 @@ def _settle_split_tender(db: Session, sale: Sale, body, amount_due: float) -> No
                                    amount=currency.from_base(change_base,
                                                              change_code,
                                                              currency.current_rate(db, change_code)),
-                                   is_change=True)
+                                   is_change=True, shift_id=drawer_id)
         sale.change_due = change_base
         sale.amount_tendered = collected
     except currency.CurrencyError as exc:
@@ -230,8 +235,15 @@ def _scheme_share(db: Session, sale: Sale) -> float:
 
 def _settle_payment(db: Session, sale: Sale, payment_method: str,
                     amount_tendered: float, points_redeemed: int, user: User,
-                    body_tenders=None) -> None:
+                    body_tenders=None, drawer_id: int | None = None) -> None:
     patient = db.get(Patient, sale.patient_id) if sale.patient_id else None
+    # Whose drawer this money is going into. Taken from the caller where it has
+    # already insisted on one, and otherwise from whatever this person has
+    # open, so a path that settles without going through that check still
+    # records the truth rather than nothing.
+    if drawer_id is None:
+        standing = shifts_router.current_open_shift(db, user.id)
+        drawer_id = standing.id if standing else None
 
     # Refused before anything is stamped on the sale, so a rejected tender
     # leaves the sale exactly as it was rather than half settled.
@@ -297,7 +309,7 @@ def _settle_payment(db: Session, sale: Sale, payment_method: str,
     # Split tender takes over when supplied — the single-tender fields below
     # stay for callers that never need more than one payment.
     if getattr(body_tenders, "tenders", None):
-        _settle_split_tender(db, sale, body_tenders, amount_due)
+        _settle_split_tender(db, sale, body_tenders, amount_due, drawer_id)
         methods = {t.method for t in body_tenders.tenders if t.amount > 0}
 
         # No medical aid line can be here: the guard at the top of this
@@ -349,7 +361,11 @@ def _settle_payment(db: Session, sale: Sale, payment_method: str,
             currency.record_tender(
                 db, sale, method="cash",
                 currency_code=currency.base_code(), amount=amount_tendered,
-                reference="part payment")
+                reference="part payment",
+                # The drawer that took THIS part of it. The balance will be
+                # collected another day, very likely at another till, and each
+                # of them should be asked for what it actually holds.
+                shift_id=drawer_id)
             sale.amount_tendered = amount_tendered
             sale.change_due = 0.0
             sale.status = "part_paid"
@@ -552,7 +568,8 @@ def create_sale(body: schemas.SaleCreate, db: Session = Depends(get_db),
     sale.total = round(subtotal + vat_total, 2)
 
     _settle_payment(db, sale, body.payment_method, body.amount_tendered,
-                    body.loyalty_points_redeemed, user, body_tenders=body)
+                    body.loyalty_points_redeemed, user, body_tenders=body,
+                    drawer_id=shift.id if shift is not None else None)
     _record_card_tender(sale, body)
     db.commit()
     fiscal.fiscalise(db, sale)
@@ -811,6 +828,7 @@ def pay_sale(sale_id: int, body: schemas.PayRequest, db: Session = Depends(get_d
                             detail=f"Sale is {sale.status}, not awaiting payment")
     if getattr(body, "part_payment", False):
         _require_part_payment_approval(db, user, step_up)
+    drawer = None
     if _customer_is_paying(body):
         # Settling a bag at the counter is the other half of taking money, and
         # the same rule applies: it belongs to a drawer opened in the name of
@@ -824,7 +842,10 @@ def pay_sale(sale_id: int, body: schemas.PayRequest, db: Session = Depends(get_d
         shift = shifts_router.current_open_shift(db, user.id)
         sale.shift_id = shift.id if shift else None
     _settle_payment(db, sale, body.payment_method, body.amount_tendered,
-                    body.loyalty_points_redeemed, user, body_tenders=body)
+                    body.loyalty_points_redeemed, user, body_tenders=body,
+                    # The drawer taking it, which on a balance collected days
+                    # later is not the drawer the sale was rung up on.
+                    drawer_id=drawer.id if drawer is not None else None)
     _record_card_tender(sale, body)
     db.commit()
     fiscal.fiscalise(db, sale)

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, or_
@@ -163,37 +163,38 @@ def takings(shift_id: int, db: Session = Depends(get_db), _: User = Depends(get_
     # "Mobile money 119.00" is not something a teller can reconcile. Their own
     # cash-up sheet has five columns — USD, EcoCash USD, Swipe USD, Swipe ZWG,
     # EcoCash ZWG — because EcoCash and Omari settle separately, on their own
-    # timetables, and so do the banks behind a swipe. The tender rows already
-    # carry which one: the till writes the wallet and the bank into the
-    # reference. This groups by it, so the screen can be read against the sheet
-    # they fill in by hand.
-    instruments: dict[tuple, dict] = {}
-    for sale in sales:
-        for tender in sale.tenders:
-            if tender.is_change:
-                continue
-            # The first word of the reference is the wallet or the bank —
-            # "EcoCash 0779…", "Stanbic ••4417". Anything else is left as the
-            # method itself rather than guessed at.
-            first = (tender.reference or "").strip().split(" ")[0]
-            named = first if first and not first[0].isdigit() else ""
-            key = (tender.method, named, tender.currency_code)
-            row = instruments.setdefault(key, {
-                "method": tender.method, "instrument": named,
-                "currency": tender.currency_code, "amount": 0.0,
-                "in_base": 0.0, "count": 0,
-            })
-            row["amount"] = round(row["amount"] + (tender.amount or 0.0), 2)
-            row["in_base"] = round(row["in_base"] + (tender.amount_in_base or 0.0), 2)
-            row["count"] += 1
+    # timetables, and so do the banks behind a swipe.
+    #
+    # THE SAME LIST THE CASH-UP USES, NOT A SECOND ONE.
+    #
+    # This screen built its own rows from the tenders and only from the
+    # tenders, so a sale settled before split tender existed — which is most
+    # of an imported history — appeared in the takings above and in no column
+    # here. The same drawer read 2,843.05 on one panel and 1,083.77 on the
+    # next, and a cashier reading the lower figure is reading a shortfall that
+    # is not there. `cashup.instrument_totals` already folds those in, already
+    # names the wallet from its own column rather than parsing it out of the
+    # front of a reference, and already adds every standard instrument at zero
+    # so a column nobody used today is still on the sheet. Two screens about
+    # one drawer now cannot disagree, because there is one answer.
+    from ..services import cashup as cashup_svc
+
+    rows = [
+        {"method": r["method"], "instrument": r["instrument"],
+         "label": r["label"], "currency": r["currency"],
+         "amount": round(r["amount"], 2), "in_base": round(r["in_base"], 2),
+         "count": r["count"], "unnamed": r["unnamed"],
+         "counted_in_drawer": r["counted_in_drawer"],
+         "is_delivery": r["is_delivery"]}
+        for r in cashup_svc.instrument_totals(db, shift)
+    ]
 
     return {
         "shift_id": shift.id,
         "base_currency": base,
         "sales_count": len(sales),
         "currencies": sorted(by_currency.values(), key=lambda b: (not b["is_base"], b["currency"])),
-        "instruments": sorted(instruments.values(),
-                              key=lambda r: (-r["in_base"], r["method"])),
+        "instruments": [r for r in rows if r["count"] or round(r["in_base"], 2)],
     }
 
 
@@ -268,6 +269,74 @@ def open_shift(body: schemas.ShiftOpen, db: Session = Depends(get_db), user: Use
 @router.get("", response_model=list[schemas.ShiftOut])
 def list_shifts(limit: int = 50, db: Session = Depends(get_db), _: User = Depends(get_current_user)):
     return db.query(Shift).order_by(Shift.opened_at.desc()).limit(limit).all()
+
+
+@router.get("/standing")
+def standing_drawers(db: Session = Depends(get_db),
+                     _: User = Depends(get_current_user)):
+    """Drawers that are still open long after anybody went home.
+
+    WHY THIS IS A SCREEN AND NOT A JOB THAT CLOSES THEM. A drawer is closed by
+    counting it, and nothing but a person with the money in their hands can do
+    that. A nightly task that closed stale shifts would be a task that signs
+    off a count nobody made, which is the one thing a cash-up may never be.
+
+    So it is said instead, where the counting is done. A pharmacist at
+    CareXpress had a drawer open from 21 September and was still being sent
+    cash to collect in late October — five weeks of takings keyed to one run,
+    with nothing anywhere saying so, because an open shift and a shift nobody
+    closed look identical to everything that reads one. The only difference is
+    how long it has been, and this is the screen that knows what the number
+    means.
+
+    The threshold is `till.STANDING_FOR_HOURS`, which already exists and
+    already decides whether an open drawer means somebody is at a counter.
+    One definition, so the two cannot disagree about the same drawer.
+    """
+    from ..services.till import STANDING_FOR_HOURS
+
+    cutoff = datetime.utcnow() - timedelta(hours=STANDING_FOR_HOURS)
+    rows = (db.query(Shift)
+            .filter(Shift.status == "open", Shift.opened_at < cutoff)
+            .order_by(Shift.opened_at.asc()).all())
+    drawers = []
+    for shift in rows:
+        hours = (datetime.utcnow() - shift.opened_at).total_seconds() / 3600.0
+        drawers.append({
+            "id": shift.id,
+            "user": shift.user.full_name if shift.user else "",
+            "till_no": shift.till_no or "",
+            "run_number": shift.run_number or 0,
+            "opened_at": shift.opened_at.isoformat(),
+            # Days, because an eighteen-hour drawer and a five-week one are
+            # different problems and "812 hours" makes a reader do the sum.
+            "days": round(hours / 24.0, 1),
+        })
+    return {
+        "after_hours": STANDING_FOR_HOURS,
+        "drawers": drawers,
+        "says": _standing_says(drawers),
+    }
+
+
+def _standing_says(drawers: list[dict]) -> str:
+    """What a manager is told, in the words they would use about it."""
+    if not drawers:
+        return "Every drawer that is open was opened today."
+    if len(drawers) == 1:
+        one = drawers[0]
+        who = one["user"] or "somebody"
+        where = f" on till {one['till_no']}" if one["till_no"] else ""
+        return (f"{who} has had a drawer open{where} for {one['days']:g} days. "
+                f"Every sale taken at that till since is keyed to that one "
+                f"run, so it has to be counted before the figures mean "
+                f"anything. Only the person who has it, or a manager, can "
+                f"count it.")
+    worst = max(d["days"] for d in drawers)
+    return (f"{len(drawers)} drawers are still open from earlier days, the "
+            f"oldest for {worst:g} days. Every sale taken at those tills "
+            f"since is keyed to those runs, so they have to be counted "
+            f"before the figures mean anything.")
 
 
 # ------------------------------------------------------------------ cash-up
@@ -608,6 +677,110 @@ def list_petty_cash(
             }
             for r in rows
         ],
+    }
+
+
+#: Why a drawer came open with no sale behind it, and what each one needs.
+#:
+#: A reason is not a free-text field, because the whole value of the record is
+#: that it can be counted: "the drawer at till 2 came open eleven times for no
+#: sale on Thursday" is a question worth asking, and it is unaskable if every
+#: opening carries a different sentence. The note beside it is free text and is
+#: where the particular lives.
+#:
+#: Each reason brings its own capability, because they are not the same act. A
+#: cashier breaking a note for somebody is the counter doing its job; paying
+#: money out of the till is not, and nothing here lets the first become the
+#: second. The capability is checked against the reason the caller names, and a
+#: reason this build does not know is refused rather than filed as "other".
+#:
+#: WHY THERE IS ONLY ONE OF THEM, when the drawer physically opens at five
+#: different moments. Because the other four are already written down
+#: somewhere better. A cash sale is a sale, with a number and a total. A
+#: payout is a `PettyCash` row with a category and a receipt flag. The float
+#: is on the shift. The count at the end is the cash-up itself. Each of those
+#: opens the drawer at the till and none of them calls this, because a second
+#: row saying "and the drawer opened" would double every till's busiest fact
+#: and bury the openings that have nothing behind them at all — which are the
+#: only ones anybody needs to look at, and were the only ones nobody could.
+DRAWER_REASONS = {
+    "no_sale": ("cash.nosale", True),
+}
+
+
+class DrawerOpenIn(BaseModel):
+    reason: str = "no_sale"
+    note: str = ""
+
+
+@router.post("/drawer/open")
+def open_the_drawer(
+    body: DrawerOpenIn,
+    db: Session = Depends(get_db), user: User = Depends(get_current_user),
+):
+    """Write down that the drawer was opened without a sale.
+
+    THE SOFTWARE DOES NOT OPEN THE DRAWER FROM HERE. It cannot: the coil is on
+    the back of a receipt printer standing on a counter somewhere, and this
+    runs on a server. The till opens it itself, through the printer, and calls
+    this so that it was written down — so the order matters, and the till
+    calls this FIRST. A drawer that opened with no record is the hole this
+    exists to close, and a record with no drawer behind it is merely untidy.
+
+    WHY ONLY THE OPENINGS THAT ARE NOT SALES. A cash sale opens the drawer too
+    and is not recorded here, because it is already recorded: it is a sale,
+    with a number, a time, a cashier and a total. Writing a second row for it
+    would double every till's busiest fact and bury the eleven openings that
+    have nothing behind them, which are the only ones anybody needs to look
+    at.
+    """
+    from ..models import DrawerOpening
+    from ..services import permissions
+
+    reason = (body.reason or "no_sale").strip().lower()
+    if reason not in DRAWER_REASONS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"'{reason}' is not a reason this till knows for opening "
+                   f"the drawer. It knows: "
+                   f"{', '.join(sorted(DRAWER_REASONS))}.")
+    capability, note_required = DRAWER_REASONS[reason]
+
+    decision = permissions.check(db, user, capability)
+    if not decision["allowed"]:
+        raise HTTPException(status_code=403, detail=decision["why"])
+
+    note = body.note.strip()[:200]
+    if note_required and not note:
+        # The point of the record is why. "The drawer came open" is already
+        # known from the fact that there is a row; a row with nothing in the
+        # note is a tally mark, and a tally mark cannot be asked about.
+        raise HTTPException(
+            status_code=400,
+            detail="Say why the drawer has to come open. A manager reading "
+                   "the cash-up sees how many times it did and asks about "
+                   "each one, so a line nobody can answer for is worse than "
+                   "no line at all.")
+
+    shift = current_open_shift(db, user.id)
+    row = DrawerOpening(
+        shift_id=shift.id if shift else None,
+        branch_id=getattr(shift, "branch_id", None) if shift else None,
+        user_id=user.id, reason=reason, note=note, opened=True,
+        created_at=datetime.utcnow(),
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return {
+        "id": row.id, "reason": row.reason, "note": row.note,
+        # Stated back, because a cashier who has just pressed this should know
+        # it carries their name. A control nobody knows about deters nobody.
+        "message": (
+            f"Recorded against {user.full_name} at "
+            f"{row.created_at.strftime('%H:%M')}"
+            + (f", till {shift.till_no}." if shift and shift.till_no
+               else ".")),
     }
 
 

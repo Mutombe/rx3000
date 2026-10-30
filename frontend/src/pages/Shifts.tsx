@@ -15,6 +15,21 @@ import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
 
+/** Drawers still open from earlier days, and the sentence about them.
+ *
+ *  The sentence comes from the server because the threshold does. Eighteen
+ *  hours is `services/till.STANDING_FOR_HOURS` and it already decides whether
+ *  an open drawer means somebody is at a counter; a second copy of the number
+ *  on this screen is two answers about the same drawer.
+ */
+interface StandingDrawer {
+  id: number; user: string; till_no: string; run_number: number;
+  opened_at: string; days: number;
+}
+interface Standing {
+  after_hours: number; drawers: StandingDrawer[]; says: string;
+}
+
 /** The words a teller uses, not the words the database uses. */
 const METHOD_LABEL: Record<string, string> = {
   cash: "Cash", card: "Card / swipe", mobile_money: "Mobile money",
@@ -40,6 +55,7 @@ export default function Shifts() {
      statements, and a card left pulsing for ever is the second pretending to
      be the first. */
   const [takingsUnknown, setTakingsUnknown] = useState(false);
+  const [standing, setStanding] = useState<Standing | null>(null);
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [counting, setCounting] = useState<Shift | null>(null);
@@ -67,6 +83,16 @@ export default function Shifts() {
         setTakingsUnknown(false);
       }
     }).catch((e) => { setShiftKnown(true); toast.error(errorText(e)); });
+    /* A DRAWER NOBODY CLOSED, WHICH IS NOT THE SAME AS A DRAWER IN USE.
+       Read here rather than worked out on this screen, because the hours that
+       separate the two are the server's number and the till already uses it
+       to decide whether somebody is standing at a counter. Silent on a
+       failure: a notice that could not be read must not be shown as "every
+       drawer is fine", and nor is it worth a toast on a screen somebody came
+       to for something else. */
+    api.get<Standing>("/api/shifts/standing")
+      .then(setStanding)
+      .catch(() => setStanding(null));
     api.get<Shift[]>("/api/shifts")
       .then((r) => { setHistory(r); setHistoryUnknown(false); })
       // A `.finally` is not a `.catch`: the skeleton went away and an empty
@@ -117,6 +143,29 @@ export default function Shifts() {
            and that is a question no single screen can answer. */
         take={<ExportButton dataset="shifts" />}
       />
+
+      {/* ABOVE EVERYTHING, because it is about the figures underneath it.
+          A drawer open since last month means every sale taken at that till
+          since is keyed to one run, so the takings on this screen are a
+          month's trade presented as a shift. Said before the numbers rather
+          than after them. */}
+      {!!standing && standing.drawers.length > 0 && (
+        <p className="st-note is-bad">
+          {standing.says}
+          {/* Named individually only where the sentence could not: one drawer
+              is already described in it, and repeating the name underneath
+              reads as a second drawer. */}
+          {standing.drawers.length > 1 && standing.drawers.map((d) => (
+            <span key={d.id}>
+              {" "}
+              {d.user || "Somebody"}
+              {d.till_no ? `, till ${d.till_no}` : ""}
+              {d.run_number ? ` run ${d.run_number}` : ""}
+              {", open since "}{fmtDateTime(d.opened_at)}.
+            </span>
+          ))}
+        </p>
+      )}
 
       {/* SCOPED LOADING, AND THE ORDER OF THE ARMS.
        *

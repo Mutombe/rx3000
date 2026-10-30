@@ -90,6 +90,30 @@ const RASTER = [GS, 0x76, 0x30, 0x00];
 const LEFT_MARGIN = [GS, 0x4c];
 const PRINT_WIDTH = [GS, 0x57];
 
+/** Fire the cash drawer's solenoid. ESC p m t1 t2.
+ *
+ *  THE DRAWER IS NOT A DEVICE. It is a coil of wire on the end of a telephone
+ *  cable plugged into the back of the receipt printer, on the socket marked
+ *  DK. Windows cannot see it, there is no driver for it and nothing will ever
+ *  list it among the printers: the only way to open it is to send the printer
+ *  a command and let the printer put twenty-four volts down the cable. So a
+ *  drawer kick travels the same route a receipt does, which is why it lives
+ *  in this file beside the receipt's own bytes.
+ *
+ *  `m` picks the pin — 0 for pin 2, 1 for pin 5 — and the two times that
+ *  follow are the on and off pulse widths in 2ms units, so 25 and 250 is 50ms
+ *  of current and then leave it alone. Fifty milliseconds throws the bolt;
+ *  much longer cooks the coil, and on a till that opens three hundred times a
+ *  day that is a real thing and not a theoretical one.
+ *
+ *  Mirrors `device-agent/printing.py:drawer_pulse` byte for byte. Two routes
+ *  that open the same drawer differently is one route that will stop working
+ *  and nobody will know which.
+ */
+export function drawerPulse(pin: 2 | 5 = 2): Uint8Array {
+  return Uint8Array.from([ESC, 0x70, pin === 2 ? 0 : 1, 25, 250]);
+}
+
 /** How much white is left down each side, in characters.
  *
  *  Two is enough to read as deliberate and cheap enough that a 58mm roll still

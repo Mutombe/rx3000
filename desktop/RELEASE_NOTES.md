@@ -1,46 +1,52 @@
-# A cash-up accounts for one drawer, not for everything that moved
+# The software opens the cash drawer
 
-Two counters trading at once is the ordinary afternoon in a shop with more than
-one cashier, and until now a cash-up could not tell them apart. Every figure on
-the sheet was selected by the clock: the sales, the petty cash, the voids and
-the list of documents in the run were all "what happened between this drawer
-opening and closing", which is the right answer only where there is one drawer.
+The drawer is a coil of wire on the end of a cable plugged into the back of the
+receipt printer, and the only thing that can open it is the printer. Until now
+only one of the two ways this till prints knew that. A counter running the
+desktop application printed the slip and left the drawer shut, so the cashier
+pulled it open by hand — while the same counter running in a browser, with the
+device agent beside it, opened it every time.
 
-With two open, each was asked to account for the other's money. Till 1 counted
-its own 300 and was told to expect 300 plus till 2's 500. Sixty paid out of
-till 2 to the window cleaner left till 1 sixty short. Till 2's voids appeared
-on till 1's sheet as the explanation for an over that belonged to someone else.
-Every one of those hands a cashier a variance that is not theirs, and the first
-thing a shop does with a variance nobody can explain is stop reading them.
+Both routes open it now, and both open it for the same reason: cash moved.
 
-A sale already records which drawer it was rung up on, so that is what the
-sheet, the X and Z reads and the run's document list now ask. The figures no
-longer depend on which branches the person committing the count can see either,
-so an owner who sees the whole group can count one shop's till without the
-other shops' trade landing on it.
+# The drawer opens for any cash, not for one word on the sale
 
-# The counter will not take money into a drawer nobody opened
+It used to open when a sale's stored method was the single word "cash". A
+scheme member paying the eighteen dollars their fund would not cover is a sale
+stored as "split", and so is a patient who puts forty on a card and twelve in
+notes. The drawer stayed shut for exactly the sales where notes most often
+change hands.
 
-A sale rung up with no drawer open was recorded with no drawer against it, and
-the cash went into a real till — so it landed on the count of whoever else
-happened to be trading. The person who forgot was never the person who came up
-short.
+It now opens whenever any part of the payment was cash, change included.
 
-Taking money from a customer now needs a drawer open in the name of whoever is
-taking it, and the refusal says where to open one and what it will ask for. The
-basket is kept exactly as it was: every line, the customer, the tender, waiting
-for the cashier to come back from the Cash Office.
+# A No sale button, and every press carries a name
 
-Handing over a bag the funder settles in full is untouched — nothing is being
-taken at the counter, so no drawer is involved. A sale taken while the line was
-down is untouched too: it goes to the drawer that was open when the customer
-paid, even if that drawer has since been counted and closed.
+A drawer opens many times a day for reasons that are not a sale: breaking a
+fifty, a coin on the floor, a drawer that never properly latched, the float
+first thing in the morning. A cashier with no way to open it from the software
+is handed the drawer key, and after that the drawer has no lock and nothing is
+written down.
 
-And where money does still turn up with no drawer behind it — trade carried
-over from an older system, a till that has not updated yet — the sheet says so
-on its own line, in words, beside the variance and never inside it. It is money
-no count can be measured against, so it is put where the questions are read
-rather than charged to whoever was nearest.
+So there is a button on the till, a cashier may press it, and it asks why. The
+reason is required, because the whole value of the record is the reason. Each
+press is written down with the name of whoever made it and the time.
+
+Those lines come back out on the cash-up sheet beside the voids, where they are
+read: a drawer that came up short and was opened eleven times for no sale is a
+question a manager can now ask, with eleven answers already written down.
+
+The drawer also opens on its own for the count at the end of the day and for a
+petty-cash payout, where this till has a printer to open it through.
+
+# A drawer nobody closed is now said out loud
+
+An open drawer and a drawer somebody forgot to close look identical to
+everything that reads one. The only difference is how long it has been.
+
+The Cash Office now says so: a drawer still open from an earlier day is named
+at the top of the screen, with whose it is, which till, and how many days. It
+is not closed automatically, and it cannot be — a drawer is closed by counting
+it, and only a person with the money in their hands can do that.
 
 # At the counter
 

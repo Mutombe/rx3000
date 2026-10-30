@@ -106,6 +106,11 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
     # tender's free-text reference, which is not a data model.
     "sale_tenders": {
         "instrument": "VARCHAR(30) DEFAULT ''",
+        # Which drawer this payment went into, which is not always the drawer
+        # the sale was rung up on: a part payment is collected twice, often by
+        # two different people on two different days. NULL on every row written
+        # before this, and the cash-up falls back to the sale's drawer there.
+        "shift_id": "INTEGER",
     },
     # Money the driver collects at the door, and what the round is worth.
     "waybills": {
@@ -868,6 +873,10 @@ WANTED_INDEXES: list[tuple[str, str, tuple[str, ...]]] = [
     ("claims", "ix_claims_batch_id", ("batch_id",)),
     ("sales", "ix_sales_status", ("status",)),
     ("sales", "ix_sales_shift_id", ("shift_id",)),
+    # Every figure on a cash-up is now selected by the drawer, and a tender
+    # carries its own: a part payment collected on a later shift belongs to the
+    # drawer that took it, not to the one the sale was rung up on.
+    ("sale_tenders", "ix_sale_tenders_shift_id", ("shift_id",)),
     ("branch_transfers", "ix_branch_transfers_status", ("status",)),
     ("branch_transfers", "ix_branch_transfers_despatched_at", ("despatched_at",)),
     ("remittance_lines", "ix_remittance_lines_open",
@@ -2362,7 +2371,14 @@ def run_migrations(engine: Engine) -> int:
         applied += _entries_follow_their_sale(conn, existing_tables)
         applied += _settings_belong_to_a_pharmacy(conn, inspector, existing_tables)
         applied += _batches_out_of_the_notes(conn, inspector, existing_tables)
-        applied += _create_indexes(conn, inspector, existing_tables)
+        # Re-inspected, because the columns added at the top of this function
+        # are not in the inspector captured before them. `_create_indexes`
+        # skips any index whose columns it cannot see, so an index on a column
+        # added in the same pass was silently postponed to the NEXT boot — and
+        # a production API restarts rarely enough for "next boot" to mean
+        # weeks. The index on sale_tenders.shift_id is on the cash-up's path,
+        # which is the query a manager waits for at the end of a shift.
+        applied += _create_indexes(conn, inspect(engine), existing_tables)
 
     # The tidying passes run in their own transactions, and a failure in one is
     # logged rather than raised.

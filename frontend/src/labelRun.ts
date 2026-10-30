@@ -32,7 +32,7 @@
  *  dialog is slower but it works.
  */
 import { api, errorText } from "./api";
-import { canPrintLabels, printLabelsOnAgent, printReceiptOnAgent, probe }
+import { canPrintLabels, kickDrawer, printLabelsOnAgent, printReceiptOnAgent, probe }
   from "./deviceAgent";
 import type { AgentStatus } from "./deviceAgent";
 import type { PharmacyIdentity } from "./hooks/usePharmacy";
@@ -262,6 +262,73 @@ export async function sendReceipt(sale: Sale,
   }
   printReceipt(sale, shop);
   return "";
+}
+
+/** Open the cash drawer, by whichever route this till has.
+ *
+ *  WHY THIS IS NEEDED AT ALL, when a receipt already opens it. Because money
+ *  moves at moments that print nothing: the float going in at eight o'clock,
+ *  a petty-cash payout, the count at the end of the day, and the one a
+ *  cashier does twenty times a shift — breaking a note for somebody, or
+ *  shutting a drawer that was never properly shut. A cashier with no way to
+ *  open it from the software opens it with a key, and a drawer with a key in
+ *  it is a drawer anybody can open.
+ *
+ *  THE ROUTES ARE THE RECEIPT'S ROUTES, in the same order, for the same
+ *  reason: the coil is on the back of the receipt printer, so whatever can
+ *  reach that printer can open the drawer. There is no third route. A browser
+ *  tab with no agent cannot open a drawer at all — `window.print()` renders a
+ *  document and the drawer is not a document — so this says so plainly rather
+ *  than resolving quietly and leaving somebody waiting for a noise.
+ *
+ *  Returns "" when the drawer was opened and a sentence when it was not.
+ */
+/** Can this till open the drawer at all.
+ *
+ *  A separate question from whether an opening succeeded, and it has to be,
+ *  because the two have opposite handling. A browser tab with no printer
+ *  cannot open a drawer and never will: that is a fact about the machine, and
+ *  announcing it every time a cash-up is opened would be a sentence nobody
+ *  can act on, several times a day. A printer that is switched off is an
+ *  event, and has to be said.
+ *
+ *  So the moments that pulse on their own — a count, a payout — ask this
+ *  first and keep quiet where the answer is no. The no-sale button does not
+ *  ask: somebody pressed it meaning to open the drawer, and they are owed the
+ *  reason it did not.
+ */
+export async function drawerIsWired(): Promise<boolean> {
+  if (await roll.willPrintDirectly("receipt")) return true;
+  const bench = await agent();
+  return Boolean(bench?.printer?.ready);
+}
+
+export async function openTheDrawer(): Promise<string> {
+  if (await roll.willPrintDirectly("receipt")) {
+    try {
+      await roll.kickDrawerDirect();
+      return "";
+    } catch (e) {
+      return errorText(e, "The receipt printer did not take the command.");
+    }
+  }
+  const bench = await agent();
+  if (bench?.printer?.ready) {
+    try {
+      const said = await kickDrawer();
+      return said?.opened === false
+        ? "The printer took the command and the drawer did not open. Check "
+          + "the cable on the socket marked DK, and that the drawer is not "
+          + "already open."
+        : "";
+    } catch (e) {
+      return errorText(e, "The receipt roll did not answer.");
+    }
+  }
+  return "This till cannot open the drawer: the cash drawer plugs into the "
+       + "receipt printer, and this screen is a browser tab with no printer "
+       + "of its own. Open it with the key under the counter, and ask for the "
+       + "desktop app on this machine so the software can do it.";
 }
 
 /** Write down that a label was printed again.

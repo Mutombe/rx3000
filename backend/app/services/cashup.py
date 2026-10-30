@@ -41,7 +41,7 @@ import json
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import case, func
+from sqlalchemy import and_, case, func, or_
 from sqlalchemy.orm import Session
 
 from ..models import PaymentInstrument, Sale, SaleTender, Shift
@@ -126,8 +126,35 @@ def _this_drawer(query, shift: Shift):
     Money taken with no drawer open is not silently dropped either. It comes
     back on its own line from `taken_with_no_drawer`, where it can be seen and
     chased rather than charged to whoever was nearest.
+
+    For the money itself, see `_tenders_of_this_drawer`: the sale is the right
+    question for a sale and the wrong one for a payment, because a part payment
+    is collected twice.
     """
     return query.filter(Sale.shift_id == shift.id)
+
+
+def _tenders_of_this_drawer(query, shift: Shift):
+    """Narrow a query joining `SaleTender` to `Sale` to this drawer's payments.
+
+    A SALE HAS ONE DRAWER AND A PART PAYMENT IS COLLECTED TWICE.
+
+    The patient finds eighteen of fifty-five on Tuesday at one till and comes
+    back for the balance on Thursday, when somebody else is on the counter.
+    Asking the sale puts both payments on Tuesday's drawer: Tuesday is over by
+    thirty-seven on a day that money was not there, and Thursday is short by
+    it. The till that took the money is the till that should be asked for it.
+
+    So the tender's own drawer wins where it has one, and the sale's answers
+    for the rows written before the column existed. Written as one OR rather
+    than two queries because they are one question — whose drawer was this
+    payment put into — and a fallback expressed as a second pass over the data
+    is a fallback that drifts out of step with the first.
+    """
+    return query.filter(or_(
+        SaleTender.shift_id == shift.id,
+        and_(SaleTender.shift_id.is_(None), Sale.shift_id == shift.id),
+    ))
 
 
 def instrument_totals(db: Session, shift: Shift) -> list[dict]:
@@ -166,7 +193,7 @@ def instrument_totals(db: Session, shift: Shift) -> list[dict]:
         })
 
     tenders = (
-        _this_drawer(
+        _tenders_of_this_drawer(
             db.query(SaleTender).join(Sale, Sale.id == SaleTender.sale_id),
             shift)
         .filter(Sale.status != "void")
@@ -229,12 +256,15 @@ def system_totals(db: Session, shift: Shift) -> dict[str, float]:
     and half on a card is one row on `Sale` and two facts about the drawer.
     Sales with no tender rows fall back to their single payment method.
 
-    The sales are this drawer's, not this hour's — see `_this_drawer`.
+    The sales are this drawer's, not this hour's — see `_this_drawer` — and the
+    payments are this drawer's rather than this sale's, which is a different
+    question wherever a balance was collected later. See
+    `_tenders_of_this_drawer`.
     """
     totals = {method: 0.0 for method, _ in TENDERS}
 
     tendered = (
-        _this_drawer(
+        _tenders_of_this_drawer(
             db.query(SaleTender.method, func.sum(SaleTender.amount_in_base))
             .join(Sale, Sale.id == SaleTender.sale_id),
             shift)
@@ -246,7 +276,7 @@ def system_totals(db: Session, shift: Shift) -> dict[str, float]:
     )
     seen_sale_ids = {
         row[0] for row in
-        _this_drawer(
+        _tenders_of_this_drawer(
             db.query(SaleTender.sale_id)
             .join(Sale, Sale.id == SaleTender.sale_id),
             shift)
@@ -342,7 +372,7 @@ def taken_with_no_drawer(db: Session, shift: Shift) -> dict:
     Narrowed to the shop where the drawer was, so one branch's loose takings do
     not appear on another branch's sheet.
     """
-    from ..models import PettyCash
+    from ..models import DrawerOpening, PettyCash
 
     start = shift.opened_at
     end = shift.closed_at or datetime.utcnow()
@@ -363,18 +393,32 @@ def taken_with_no_drawer(db: Session, shift: Shift) -> dict:
         .filter(PettyCash.shift_id.is_(None))
         .filter(PettyCash.created_at >= start, PettyCash.created_at <= end)
     )
+    # A drawer opened by somebody who had no drawer of their own open. The
+    # till lets this happen on purpose — the float goes in before the shift is
+    # keyed, and a supervisor reaching across to open a drawer is exactly the
+    # kind of thing worth a line — but the row then belongs to no count, so it
+    # would otherwise be written and never read by anybody.
+    orphan_openings = (
+        db.query(func.count(DrawerOpening.id))
+        .filter(DrawerOpening.shift_id.is_(None))
+        .filter(DrawerOpening.created_at >= start, DrawerOpening.created_at <= end)
+    )
     if shift.branch_id:
         sales = sales.filter(Sale.branch_id == shift.branch_id)
         orphan_petty = orphan_petty.filter(PettyCash.branch_id == shift.branch_id)
+        orphan_openings = orphan_openings.filter(
+            DrawerOpening.branch_id == shift.branch_id)
 
     count, cash = sales.one()
     petty = round(float(orphan_petty.scalar() or 0), 2)
+    openings = int(orphan_openings.scalar() or 0)
     cash = round(float(cash or 0), 2)
     return {
         "sales": int(count or 0),
         "cash": cash,
         "petty_cash": petty,
-        "any": bool(count or cash or petty),
+        "openings": openings,
+        "any": bool(count or cash or petty or openings),
     }
 
 
@@ -543,6 +587,42 @@ def _cancellations(db: Session, shift: Shift) -> dict:
     return {
         "void_count": voids, "void_total": void_total,
         "credit_count": credits, "credit_total": credit_total,
+        **_openings_with_no_sale(db, shift),
+    }
+
+
+def _openings_with_no_sale(db: Session, shift: Shift) -> dict:
+    """How often this drawer came open with no sale behind it, and why.
+
+    BESIDE THE VOIDS BECAUSE IT IS THE SAME QUESTION. A void after the cash
+    was taken leaves the drawer over; a drawer opened eleven times for no sale
+    leaves it short, and both are read off the same sheet by the same person
+    looking at the same variance. The two have always been one investigation
+    and only one of them was on the paper.
+
+    Not a figure, a count. Nobody records what came out, and a number here
+    would be an invention — the reasons are listed instead, in the words
+    whoever opened it used, so a supervisor reads "broke a 50 for a customer"
+    and "drawer wouldn't shut" rather than a tally of eleven.
+
+    The reasons are capped. A drawer opened forty times has a problem that
+    forty lines on a cash-up sheet will not help anybody see, and the count
+    above says forty whatever the list shows.
+    """
+    from ..models import DrawerOpening
+
+    rows = (db.query(DrawerOpening)
+            .filter(DrawerOpening.shift_id == shift.id)
+            .order_by(DrawerOpening.created_at.asc()).all())
+    return {
+        "no_sale_count": len(rows),
+        "no_sale_openings": [
+            {"at": r.created_at.isoformat() if r.created_at else "",
+             "reason": r.reason or "no_sale",
+             "note": r.note or "",
+             "by": r.user.full_name if r.user else ""}
+            for r in rows[:20]
+        ],
     }
 
 

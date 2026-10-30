@@ -168,6 +168,10 @@ def branch_scoped_models() -> list[type]:
     wanted = [
         # Money taken, or paid out, at one counter.
         "Sale", "PettyCash", "LayBy", "Shift",
+        # The drawer coming open with no sale behind it. Belongs to the counter
+        # it happened at for exactly the reason a payout does: it is a question
+        # about that shop's cash, and it is asked of the person who was there.
+        "DrawerOpening",
         # Stock physically on one shelf.
         "StockBatch", "StockTake", "StockMovement", "PurchaseOrder",
         # What one shop earned and what it cost that shop. NULL is the group

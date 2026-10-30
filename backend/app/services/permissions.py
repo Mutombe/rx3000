@@ -95,6 +95,22 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
     ("cash.reconcile", "Commit a cash-up and sign off a variance",
      ("admin", "manager", "accountant")),
     ("cash.petty", "Pay money out of the till", ("admin", "manager")),
+    # WHY A CASHIER MAY DO THIS AND A CASHIER MAY NOT PAY MONEY OUT.
+    #
+    # Because the alternative is a key. A drawer opens twenty times a shift
+    # for reasons that are not a sale — breaking a note, a coin that went on
+    # the floor, a drawer that never properly shut — and a cashier with no way
+    # to open it from the software is handed the drawer key, after which the
+    # drawer has no lock and nothing is written down at all. This way the
+    # drawer stays locked, the software opens it, and every opening carries a
+    # name, a time and a note.
+    #
+    # It is a weak control that replaces no control, which is the only kind
+    # worth adding at a counter. The cash-up sheet shows the count beside the
+    # voids, so a till whose drawer came open eleven times with no sale is a
+    # question a manager gets to ask on the same piece of paper.
+    ("cash.nosale", "Open the cash drawer without a sale",
+     ("admin", "manager", "supervisor", "cashier", "pharmacist")),
     # The three routes across the top of the dispensary, one capability each.
     #
     # Only the controlled one existed, because it was the only one anybody had
@@ -157,7 +173,7 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
 #: reason and an end date, which is what `UserPermission` is for — a pharmacy
 #: whose accountant does the Friday banking says so once, about her.
 ACCOUNTANT_WITHHELD = (
-    "sale.void", "sale.return", "sale.discount", "cash.petty",
+    "sale.void", "sale.return", "sale.discount", "cash.petty", "cash.nosale",
     "dispense.prescription", "dispense.otc", "dispense.controlled",
     "script.manage",
     "stock.write_off", "stock.adjust", "stock.price", "stock.deactivate",

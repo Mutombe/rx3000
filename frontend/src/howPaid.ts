@@ -71,6 +71,33 @@ export function customerTenders(sale: Paid): Tender[] {
     (t) => !t.is_change && t.method !== "medical_aid" && Math.abs(t.amount) > 0.0001);
 }
 
+/** Did cash physically move for this sale.
+ *
+ *  WHY THIS IS NOT `payment_method === "cash"`, which is what the drawer
+ *  kick asked for until now. A scheme member pays the eighteen dollars their
+ *  fund did not cover out of their pocket; the sale is stored as "split"
+ *  because two things paid for it, so the drawer stayed shut and the cashier
+ *  pulled it open by hand. Likewise a patient who puts forty on a card and
+ *  twelve in notes. The physical drawer has to open whenever notes or coins
+ *  are going into it or coming out of it, and that is a question about the
+ *  tenders, not about the one word stored beside them.
+ *
+ *  Change counts. A sale paid with a fifty against a thirty-eight total
+ *  needs the drawer open twice as much as one paid to the cent, so
+ *  `is_change` is deliberately not filtered out here the way
+ *  `customerTenders` filters it.
+ *
+ *  A sale with no tenders at all falls back to the stored word, which is the
+ *  best fact available for an older record and is what this did before.
+ */
+export function tookCash(sale: Paid): boolean {
+  const tenders = (sale.tenders ?? []).filter((t) => Math.abs(t.amount) > 0.0001);
+  if (tenders.length) {
+    return tenders.some((t) => (t.method || "").toLowerCase() === "cash");
+  }
+  return (sale.payment_method || "").toLowerCase() === "cash";
+}
+
 /**
  * How this sale was paid, for a column, a chip or a receipt line.
  *

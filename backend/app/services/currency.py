@@ -215,7 +215,7 @@ def rate_table(db: Session, at: datetime | None = None) -> dict[str, float]:
 
 def record_tender(db: Session, sale: Sale, *, method: str, currency_code: str,
                   amount: float, reference: str = "", is_change: bool = False,
-                  instrument: str = "") -> SaleTender:
+                  instrument: str = "", shift_id: int | None = None) -> SaleTender:
     """Attach one payment (or one lot of change) to a sale.
 
     The instrument -- which wallet, which bank -- is stored as a column rather
@@ -225,6 +225,12 @@ def record_tender(db: Session, sale: Sale, *, method: str, currency_code: str,
     left empty. An empty instrument shows in the cash-up under its family,
     which is honest; a guessed one sends somebody looking for money in a
     statement it was never in.
+
+    `shift_id` is the drawer the money went into, which is a fact about the
+    payment and not about the sale: a balance collected on Thursday goes into
+    Thursday's drawer however the sale was started. Callers that know it pass
+    it; where it is not passed the cash-up falls back to the sale's drawer,
+    which is what it did for every tender before this column existed.
     """
     from .instruments import resolve
 
@@ -236,6 +242,7 @@ def record_tender(db: Session, sale: Sale, *, method: str, currency_code: str,
         amount=quantise(signed, code), rate_used=rate,
         amount_in_base=to_base(signed, code, rate),
         is_change=is_change, reference=reference,
+        shift_id=shift_id,
         instrument=resolve(db, instrument=instrument, method=method,
                            currency_code=code, reference=reference),
     )

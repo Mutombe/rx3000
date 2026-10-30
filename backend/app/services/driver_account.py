@@ -89,9 +89,16 @@ def settle_sale(db: Session, sale: Sale, *, amount: float, method: str,
 
     currency.record_tender(db, sale, method=method or "cash",
                            currency_code=currency.base_code(),
-                           amount=amount, reference=reference[:60])
+                           amount=amount, reference=reference[:60],
+                           # The till that physically received the round, which
+                           # is routinely not the till the sale was raised on:
+                           # the bag went out from the dispensary in the
+                           # morning and the money comes back to whichever
+                           # counter the driver walks up to.
+                           shift_id=shift_id)
     if shift_id and sale.shift_id is None:
-        # The till that received the money, so a cash-up can account for it.
+        # Kept for the sale's own sake — which drawer answers for it when
+        # nothing else says. The money itself is on the tender above.
         sale.shift_id = shift_id
 
     now_paid = round(already + amount, 2)

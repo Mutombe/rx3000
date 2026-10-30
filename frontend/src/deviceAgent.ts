@@ -7,7 +7,7 @@
  */
 import type { PharmacyIdentity } from "./hooks/usePharmacy";
 import type { Line as EscposLine, Raster } from "./escpos";
-import { customerTenders, howItWasPaid, isDispensing, methodWords, schemePaid, scriptCharge, shopAddress }
+import { customerTenders, howItWasPaid, isDispensing, methodWords, schemePaid, scriptCharge, shopAddress, tookCash }
   from "./howPaid";
 import { Label, Sale } from "./types";
 import { Said, money } from "./api";
@@ -190,6 +190,13 @@ export function captureFingerprint(finger = "right_index", timeoutMs = 30000) {
                            timeoutMs + 5000);
 }
 
+/** Open the cash drawer through the agent, with nothing printed.
+ *
+ *  The agent's own `/drawer/kick`, which has existed since the agent did and
+ *  had no caller in the whole front end until the moments that move money
+ *  were wired to it: a float going in, a payout, the count at the end of the
+ *  day. See `labelRun.openTheDrawer`, which picks between this and the shell.
+ */
 export function kickDrawer() {
   return call<{ opened: boolean }>("/drawer/kick", {});
 }
@@ -441,7 +448,11 @@ export function printReceiptOnAgent(sale: Sale, shop: PharmacyIdentity, width = 
   return call<{ printed: boolean }>("/print", {
     lines: receiptLines(sale, shop, width),
     cut: true,
-    open_drawer: sale.payment_method === "cash",
+    // Any cash tender, which includes the patient's half of a scheme sale and
+    // either half of a split. `payment_method` is one word for a sale that may
+    // have been paid with three things, and it reads "split" for exactly the
+    // sales where notes most often change hands.
+    open_drawer: tookCash(sale),
   }, 15000);
 }
 
