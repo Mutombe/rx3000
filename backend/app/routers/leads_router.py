@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
-from .. import helpers, schemas
+from .. import auth, helpers, schemas
 from ..auth import get_current_user
 from ..database import get_db
 from ..models import (
@@ -13,7 +13,18 @@ from ..models import (
 )
 from ..services import automation
 
-router = APIRouter(prefix="/api/crm/leads", tags=["crm-leads"], dependencies=[Depends(get_current_user)])
+# WHO MAY WORK THE SELLING SIDE.
+#
+# This router was gated on being signed in and nothing more, which meant the
+# pharmacy's whole prospect list, its quotations and its customers' complaints
+# were readable by a cashier, a locum and anybody else with a login. Hiding
+# the menu entry would have hidden the door and left the room open.
+#
+# `crm.work` is held by the administrator, the manager and the sales role.
+# Anybody else can be granted it by name, with a reason and an end date, which
+# is what a pharmacy whose pharmacist also handles the clinic accounts needs
+# to say once about her rather than by giving her a manager's login.
+router = APIRouter(prefix="/api/crm/leads", tags=["crm-leads"], dependencies=[Depends(auth.requires("crm.work"))])
 public = APIRouter(prefix="/api/public", tags=["crm-intake"])  # unauthenticated intake
 
 LEAD_STATUSES = ("new", "working", "nurturing", "converted", "disqualified")

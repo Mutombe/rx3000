@@ -139,6 +139,53 @@ export function useSession(): SessionValue {
   return useContext(Ctx);
 }
 
+/** WHERE EACH JOB ACTUALLY WORKS: the section of the rail, and the screen.
+ *
+ *  One table, read by two things that were deciding it separately and could
+ *  therefore disagree — the sidebar, which drew the sections in a fixed order
+ *  for everybody, and the sign-in, which sent everybody to one of two places.
+ *
+ *  THE ORDER OF THE RAIL IS NOT COSMETIC. The sections descend by how often a
+ *  pharmacy touches them, which is the right ordering for the pharmacy as a
+ *  whole and the wrong one for every individual in it: it put the dispensary,
+ *  fourteen screens of it, above the till for the person whose entire job is
+ *  the till. A cashier scrolled past somebody else's work to reach their own,
+ *  every time, all day.
+ *
+ *  So the section somebody works in is lifted to the top of their rail and
+ *  everything else keeps its existing order underneath. Lifted, not filtered:
+ *  what they may reach is decided by capability, as it always was, and this
+ *  changes nothing about that. It decides what is nearest.
+ *
+ *  `at` is the screen they land on when they sign in, and it is the first
+ *  screen of that same section rather than a separately chosen favourite, so
+ *  the two cannot drift. A role absent from this table gets the fallback
+ *  below, which is the behaviour everybody had before.
+ */
+export const WORKS_IN: Record<string, { section: string; at: string }> = {
+  // The counter. Front Shop first, and the till itself — they sign in with
+  // somebody already standing in front of them.
+  cashier: { section: "Front Shop", at: "/pos" },
+  // The books. Reconciliation first because that is the daily act; the
+  // ledger and the creditors are what it is done against.
+  accountant: { section: "Accounts", at: "/reconciliation" },
+  // Selling. The pipeline is the morning's work and the list it is worked
+  // from is the leads.
+  sales: { section: "Business", at: "/leads" },
+  // The dispensary, which is where a pharmacist already landed.
+  pharmacist: { section: "Dispensary", at: "/dispense" },
+  // The shelf. Both of these are stock jobs; the supervisor's half is
+  // signing off what the assistant counted, and both start at the same
+  // screen.
+  assistant: { section: "Stock", at: "/stock" },
+  supervisor: { section: "Stock", at: "/stock" },
+  // Whoever runs the shop, and whoever runs the group. The Command Centre
+  // is a wall of figures about the business, which is exactly their job and
+  // nobody else's.
+  manager: { section: "Insight", at: "/" },
+  admin: { section: "Insight", at: "/" },
+};
+
 /** The screen this person should land on when they sign in.
  *
  *  Everybody used to arrive at the Command Centre, which is a wall of figures
@@ -148,13 +195,23 @@ export function useSession(): SessionValue {
  *  shown a dashboard they cannot act on and then navigated away from it every
  *  morning.
  *
- *  Decided on `reports.money` rather than on the role, because that capability
- *  already means "may see margin, cost and profit" — which is the same
- *  question as "is the Command Centre any use to this person". One rule, so a
- *  pharmacy that grants a senior dispenser sight of the money gets them the
- *  dashboard too without anybody editing a second list.
+ *  It was then decided on `reports.money` alone, which is one bit of
+ *  information and had to answer a question with seven answers: everybody
+ *  without it — the cashier, the assistant, the salesperson — was sent to the
+ *  dispensary, which for most of them is a screen the server refuses.
+ *
+ *  So the role answers it, and the capability is kept as the guard rather
+ *  than the rule: a landing screen this person may not open is worse than a
+ *  dull one, so an answer that would refuse falls through. `reports.money`
+ *  stands in for the Command Centre because that is what the dashboard shows,
+ *  which keeps the pharmacy that grants a senior dispenser sight of the money
+ *  behaving as it did.
  */
-export function landingFor(can: (capability: string) => boolean): string {
+export function landingFor(can: (capability: string) => boolean,
+                           role = ""): string {
+  const home = WORKS_IN[role]?.at;
+  if (home === "/") return can("reports.money") ? "/" : "/dispense";
+  if (home) return home;
   return can("reports.money") ? "/" : "/dispense";
 }
 

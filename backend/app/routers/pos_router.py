@@ -280,8 +280,7 @@ def _settle_payment(db: Session, sale: Sale, payment_method: str,
     # A part-paid sale is settled a second time when the patient comes back
     # with the rest, and asking for the whole total again is asking them to pay
     # twice. Anything already tendered against this sale comes off first.
-    already = _paid_on(db, [sale.id]).get(sale.id, 0.0) if sale.id else 0.0
-
+    #
     # AND WHAT THE SCHEME ALREADY TOOK COMES OFF TOO.
     #
     # A dispensary sale reaches the till adjudicated: the funder has accepted
@@ -299,10 +298,13 @@ def _settle_payment(db: Session, sale: Sale, payment_method: str,
     # till's to collect, no fictional tender is needed, and the guard above
     # can refuse a claim at a till without breaking the one case that was
     # relying on it.
-    covered = _scheme_share(db, sale)
-    amount_due = round(sale.total - covered - redeem_value - already, 2)
-    if amount_due < 0:
-        amount_due = 0.0
+    #
+    # Through `till.owed_on`, the same subtraction the awaiting-payment list,
+    # the till and the step-up check above all read. Two copies of it is how
+    # a screen offers to collect one figure and the server insists on
+    # another.
+    already = _paid_on(db, [sale.id]).get(sale.id, 0.0) if sale.id else 0.0
+    amount_due = till.owed_on(sale, already + redeem_value)
     sale.payment_method = payment_method
     sale.currency_code = sale.currency_code or currency.base_code()
 
@@ -597,6 +599,84 @@ def create_sale(body: schemas.SaleCreate, db: Session = Depends(get_db),
     return sale
 
 
+def _would_leave_a_balance(db: Session, sale: Sale, body) -> bool:
+    """Would this payment actually create a debt, or does it close the sale?
+
+    THE AUTHORISATION IS FOR THE DEBT, NOT FOR THE DIALOG.
+
+    The till marks every payment made through "Take part of it" as a part
+    payment, because that is the screen the cashier opened. It is the wrong
+    thing to read. A patient owing $375.00 who hands over $200 in notes and
+    $175 on EcoCash has paid in full; the fact that they did it on the
+    part-payment dialog, in two pieces, is an accident of which button was
+    nearest. Asking for a pharmacist's password there asks somebody to
+    authorise a loan that is not being made, under a heading — "Let a patient
+    owe the balance" — that contradicts the sentence the same screen has just
+    printed in green: "That settles it in full. Nothing will be owed."
+
+    So the flag is treated as permission to go short rather than a declaration
+    that this payment IS short, and the question is asked of the arithmetic.
+    The same arithmetic `_settle_payment` uses, through the same `owed_on`, so
+    the two cannot answer differently: what the scheme is carrying and what has
+    already been collected both come off before anything is compared.
+    """
+    return _offered_in_base(db, body) + 0.005 < _amount_due(db, sale, body)
+
+
+def _amount_due(db: Session, sale: Sale, body) -> float:
+    """What is left to collect on this sale, in base currency.
+
+    One subtraction, in one place, because three things take it off: the
+    funder's accepted share, whatever has already been tendered, and any
+    loyalty points being redeemed. Points are passed to `owed_on` as money
+    already collected, which is what they are — a tender the patient paid for
+    in advance by shopping here.
+    """
+    already = _paid_on(db, [sale.id]).get(sale.id, 0.0) if sale.id else 0.0
+    return till.owed_on(sale, already + _redeemed_value(sale, body))
+
+
+def _redeemed_value(sale: Sale, body) -> float:
+    """What loyalty points would settle of this sale, in base currency.
+
+    Clamped to the sale exactly as `_settle_payment` clamps it, because a
+    patient with more points than the bill does not get change in cash.
+    """
+    points = int(getattr(body, "loyalty_points_redeemed", 0) or 0)
+    if not points:
+        return 0.0
+    return min(points * LOYALTY_POINT_VALUE, float(sale.total))
+
+
+def _offered_in_base(db: Session, body) -> float:
+    """What this request is actually handing over, in base currency.
+
+    Converted here rather than trusted as typed: a till taking 5,000 ZiG is
+    offering a few dollars, and comparing the raw figure to a dollar total
+    would read a shortfall as a settlement or the reverse. The rate used is
+    today's, which is the rate `currency.record_tender` will stamp on the
+    tenders a moment later.
+
+    A card or mobile payment sent without a tender list carries no amount at
+    all — the single-tender path settles whatever is due by definition — so
+    it is read as covering the lot. Only cash can be short that way, and it
+    says how short in `amount_tendered`.
+    """
+    lines = getattr(body, "tenders", None) or []
+    if lines:
+        total = 0.0
+        for line in lines:
+            if line.amount <= 0:
+                continue
+            code = (line.currency_code or currency.base_code()).upper()
+            total += currency.to_base(line.amount, code,
+                                      currency.current_rate(db, code))
+        return round(total, 2)
+    if (getattr(body, "payment_method", "") or "").strip().lower() == "cash":
+        return round(float(getattr(body, "amount_tendered", 0.0) or 0.0), 2)
+    return float("inf")
+
+
 def _require_part_payment_approval(db: Session, user: User, token: str) -> None:
     """A debt needs a pharmacist's name against it.
 
@@ -826,7 +906,12 @@ def pay_sale(sale_id: int, body: schemas.PayRequest, db: Session = Depends(get_d
     if sale.status not in ("pending", "part_paid"):
         raise HTTPException(status_code=400,
                             detail=f"Sale is {sale.status}, not awaiting payment")
-    if getattr(body, "part_payment", False):
+    # ONLY IF IT ACTUALLY LEAVES A BALANCE. The flag says the cashier is on
+    # the part-payment dialog; the arithmetic says whether a debt is being
+    # created. Taking $200 cash and $175 on EcoCash against $375 owed settles
+    # it, and asking a pharmacist to authorise that was asking them to sign
+    # for a loan nobody was making. See `_would_leave_a_balance`.
+    if getattr(body, "part_payment", False) and _would_leave_a_balance(db, sale, body):
         _require_part_payment_approval(db, user, step_up)
     drawer = None
     if _customer_is_paying(body):

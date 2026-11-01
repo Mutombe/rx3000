@@ -166,7 +166,7 @@ def get_current_user(
 #: alphabetical order there puts the administrator between the accountant and
 #: the cashier for no reason anybody could name.
 ROLES = ("admin", "manager", "supervisor", "pharmacist", "cashier",
-         "assistant", "accountant")
+         "assistant", "accountant", "sales")
 
 #: THE TWO THAT CAME BACK, AND WHY IT IS NOT THE SAME MISTAKE TWICE.
 #:
@@ -220,6 +220,20 @@ ROLE_NOTES: dict[str, str] = {
                  "counts, asks for transfers. Approves nothing.",
     "accountant": "The books: claims, creditors, cash ups and the money "
                   "reports. Cannot change the figures being checked.",
+    # THE EIGHTH, AND WHY IT IS NOT THE EMPTY-ROLE MISTAKE AGAIN.
+    #
+    # A pharmacy group that sells to clinics, mines and medical aids has
+    # somebody whose week is leads, quotations, campaigns and the accounts
+    # they look after, and who never stands at a counter. Until now that
+    # person was given a manager's login, which is the same failure the note
+    # above describes from the other end: the role was too coarse, so the
+    # record says "manager" for work a manager did not do.
+    #
+    # It arrives WITH `crm.work`, which is the rule the Business screens are
+    # now gated on, rather than as a name that grants nothing. That is the
+    # whole lesson of `assistant` being retired and brought back.
+    "sales": "Leads, quotations, campaigns and the accounts they look "
+             "after. No till, no dispensary, no stock.",
 }
 
 

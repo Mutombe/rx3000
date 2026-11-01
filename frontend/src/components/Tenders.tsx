@@ -360,11 +360,27 @@ export default function Tenders({
         <Plus size={13} /> Another payment
       </button>
 
-      <div className={`tender-total ${balance > 0.005 ? "short" : balance < -0.005 ? "over" : "exact"}`}>
-        <span>Taking <b>{money(taken)}</b> of {money(owed)}</span>
-        {balance > 0.005 && <span><b>{money(balance)}</b> still owing</span>}
-        {balance < -0.005 && <span><b>{money(-balance)}</b> change</span>}
-        {Math.abs(balance) <= 0.005 && <span>settles it exactly</span>}
+      {/* NOTHING ON THE COUNTER IS NOT A SETTLED SALE.
+          An empty basket gives nought owed and nought taken, which is a
+          balance of zero, which rendered a green "Taking $0.00 of $0.00 —
+          settles it exactly" above a till nobody had rung anything into. A
+          mark of completion on an empty screen is the kind of small untruth
+          that teaches people not to read the line at the moment it starts
+          mattering. */}
+      <div className={`tender-total ${
+        owed <= 0.005 && taken <= 0.005 ? "idle"
+          : balance > 0.005 ? "short"
+          : balance < -0.005 ? "over" : "exact"}`}>
+        {owed <= 0.005 && taken <= 0.005 ? (
+          <span className="muted">Nothing on the counter to pay for yet</span>
+        ) : (
+          <>
+            <span>Taking <b>{money(taken)}</b> of {money(owed)}</span>
+            {balance > 0.005 && <span><b>{money(balance)}</b> still owing</span>}
+            {balance < -0.005 && <span><b>{money(-balance)}</b> change</span>}
+            {Math.abs(balance) <= 0.005 && <span>settles it exactly</span>}
+          </>
+        )}
       </div>
     </div>
   );

@@ -149,6 +149,28 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
      ("admin",)),
     ("reports.money", "See margin, cost and profit figures",
      ("admin", "manager", "accountant")),
+    # THE SELLING SIDE OF THE BUSINESS, which had no capability at all.
+    #
+    # Six screens — cases, key accounts, leads, opportunities, campaigns and
+    # revenue intelligence — were open to every signed-in account, so a
+    # cashier's sidebar carried the pipeline and a locum could read the
+    # group's whole prospect list. Nothing about that looked wrong, which is
+    # the usual shape of this fault.
+    #
+    # It is one capability rather than six because the work is one job: the
+    # person who chases a lead is the person who raises the quotation and
+    # reads back how it went. Splitting it would be inventing distinctions a
+    # pharmacy has not asked for, and a capability nobody can explain is a
+    # toggle nobody dares move.
+    #
+    # The pharmacist and the accountant are deliberately not here. An
+    # accountant reads what a sale became, in the ledger and the debtors,
+    # which is a different question from who is being chased for it; and
+    # either can be granted it by name, with a reason, which is what
+    # `UserPermission` is for.
+    ("crm.work",
+     "Work the selling side: leads, opportunities, campaigns and key accounts",
+     ("admin", "manager", "sales")),
 ]
 
 #: What an accountant is deliberately NOT given, and why it is written down.
@@ -180,6 +202,10 @@ ACCOUNTANT_WITHHELD = (
     "stock.create", "stock.transfer", "stock.receive", "stock.count",
     "stock.approve",
     "staff.manage", "branch.freeze", "hq.impersonate",
+    #   selling           crm.work. Who is being chased for an order is not
+    #                     the same question as what the order became, which is
+    #                     the ledger and the debtors and is theirs.
+    "crm.work",
 )
 
 BY_KEY = {c[0]: c for c in CAPABILITIES}

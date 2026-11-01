@@ -92,8 +92,9 @@ export default function Login() {
     // screen for a cashier rather than a broken one.
     let where = "/";
     try {
-      const me = await api.get<{ can?: Record<string, boolean> }>("/api/auth/me");
-      where = landingFor((c) => Boolean(me.can?.[c]));
+      const me = await api.get<{ can?: Record<string, boolean>; role?: string }>(
+        "/api/auth/me");
+      where = landingFor((c) => Boolean(me.can?.[c]), me.role ?? "");
     } catch {
       where = "/";
     }

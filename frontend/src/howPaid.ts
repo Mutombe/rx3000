@@ -163,13 +163,42 @@ export function schemePaid(sale: Paid): { who: string; amount: number } | null {
  *  nothing to collect, while the server was still expecting the full amount.
  *  A claim nobody has sent is not cover; the patient pays and is refunded when
  *  it pays, which is what the screens now say.
+ *
+ *  AND WHAT HAS ALREADY BEEN HANDED OVER COMES OFF.
+ *
+ *  This answered with the gross figure on a sale somebody had already paid
+ *  part of, and the awaiting-payment list carries exactly those: a shortfall
+ *  settled in two goes is an ordinary afternoon, and the list asks for
+ *  `pending,part_paid` on purpose. So a patient who paid $200 of $375 on
+ *  Tuesday was shown as owing $375 on Thursday, the Take dialog opened
+ *  pre-filled with $375, and the server — which does subtract it — worked out
+ *  that only $175 was due and handed back $200 in change. The till gave away
+ *  the first payment and the screen never said anything was wrong.
+ *
+ *  Summed from the tenders because that is where the fact lives, and net of
+ *  change, which is held as a payment with the sign reversed. `till.owed_on`
+ *  on the server does the identical subtraction from the identical column.
  */
-export function patientOwesOn(sale: { total: number; claim?: Claim | null }): number {
+export function patientOwesOn(sale: { total: number; claim?: Claim | null;
+                                      tenders?: Tender[] }): number {
   const claim = sale.claim;
-  if (!claim) return sale.total;
-  if (claim.status === "rejected" || claim.status === "reversed"
-      || claim.status === "deferred") return sale.total;
-  return Math.max(0, Number(claim.patient_liable ?? sale.total));
+  const gross = !claim
+    || claim.status === "rejected" || claim.status === "reversed"
+    || claim.status === "deferred"
+    ? sale.total
+    : Math.max(0, Number(claim.patient_liable ?? sale.total));
+  return Math.max(0, Math.round((gross - collectedOn(sale)) * 100) / 100);
+}
+
+/** What has actually been taken against a sale, in base currency.
+ *
+ *  Net of change: a sale settled with a fifty against a bill of forty-two
+ *  holds two tenders, +50 and -8, and the eight came back out of the drawer.
+ */
+export function collectedOn(sale: { tenders?: Tender[] }): number {
+  return Math.round(
+    (sale.tenders ?? []).reduce((n, t) => n + Number(t.amount_in_base || 0), 0)
+    * 100) / 100;
 }
 
 /** Where the shop is, said once.

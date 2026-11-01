@@ -10,13 +10,24 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import extract, func
 from sqlalchemy.orm import Session
 
-from .. import schemas
+from .. import auth, schemas
 from ..auth import get_current_user, require_role
 from ..database import get_db
 from ..models import Campaign, Message, Patient, PrescriptionItem, Sale, User
 from ..services import messaging, paging
 
-router = APIRouter(prefix="/api/marketing", tags=["marketing"], dependencies=[Depends(get_current_user)])
+# WHO MAY WORK THE SELLING SIDE.
+#
+# This router was gated on being signed in and nothing more, which meant the
+# pharmacy's whole prospect list, its quotations and its customers' complaints
+# were readable by a cashier, a locum and anybody else with a login. Hiding
+# the menu entry would have hidden the door and left the room open.
+#
+# `crm.work` is held by the administrator, the manager and the sales role.
+# Anybody else can be granted it by name, with a reason and an end date, which
+# is what a pharmacy whose pharmacist also handles the clinic accounts needs
+# to say once about her rather than by giving her a manager's login.
+router = APIRouter(prefix="/api/marketing", tags=["marketing"], dependencies=[Depends(auth.requires("crm.work"))])
 
 SEGMENTS = {
     "all_patients": ("All opted-in patients", "Every patient who has consented to marketing"),

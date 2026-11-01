@@ -68,7 +68,7 @@ import { User } from "../types";
 import { readStored, writeStored } from "../storage";
 import { shortCount, useNavCounts } from "../hooks/useNavCounts";
 import { useRailWidth } from "../hooks/useRailWidth";
-import { useSession } from "../session";
+import { useSession, WORKS_IN } from "../session";
 import DemoBar from "./DemoBar";
 import ScannerChip from "./ScannerChip";
 import ThemeToggle from "./ThemeToggle";
@@ -209,6 +209,15 @@ const STOCK = "stock.count";
  *  A narrower set, because these are the manager's half of stock rather than
  *  the floor's. */
 const STOCK_SIGNS = "stock.approve";
+
+/** THE SELLING SIDE: leads, opportunities, campaigns, accounts and cases.
+ *
+ *  One capability for six screens because it is one job — the person who
+ *  chases a lead raises the quotation and reads back how it went. Held by the
+ *  administrator, the manager and the sales role; see `crm.work` in
+ *  `services/permissions.py` for why the pharmacist and the accountant are
+ *  not in it by default and how a pharmacy says otherwise about one person. */
+const CRM = "crm.work";
 
 const NAV: { section: string; links: NavLinkDef[] }[] = [
   {
@@ -431,14 +440,25 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
     ],
   },
   {
+    // THE SELLING SIDE, and who it is for.
+    //
+    // These six were ungated — in a cashier's sidebar, in a locum's, in
+    // everybody's — because no capability existed for them and their routers
+    // had none either. `crm.work` is that capability now: the administrator,
+    // the manager and the sales role hold it, the four routers behind these
+    // screens are gated on it, and anybody else can be granted it by name.
+    // The rail and the server agree, which is the only arrangement worth
+    // having: hiding a menu entry over an open door is not a permission.
     section: "Business",
     links: [
-      { to: "/helpdesk", label: "Cases", icon: Headset },
-      { to: "/accounts", label: "Key Accounts", page: "Accounts and Contacts", icon: Buildings },
-      { to: "/leads", label: "Leads", icon: UserPlus },
-      { to: "/pipeline", label: "Opportunities", icon: Funnel },
-      { to: "/marketing", label: "Campaigns", icon: Megaphone },
-      { to: "/crm-reports", label: "Revenue Intelligence", icon: Presentation },
+      { to: "/leads", label: "Leads", icon: UserPlus, tier: 1, needs: CRM },
+      { to: "/pipeline", label: "Opportunities", icon: Funnel, needs: CRM },
+      { to: "/accounts", label: "Key Accounts", page: "Accounts and Contacts",
+        icon: Buildings, needs: CRM },
+      { to: "/helpdesk", label: "Cases", icon: Headset, needs: CRM },
+      { to: "/marketing", label: "Campaigns", icon: Megaphone, needs: CRM },
+      { to: "/crm-reports", label: "Revenue Intelligence", icon: Presentation,
+        needs: CRM },
     ],
   },
   {
@@ -526,9 +546,23 @@ export default function Layout({ children }: { children: ReactNode }) {
   //
   // A section that empties disappears with its heading. A lone "Administration"
   // label above nothing is worse than either showing the links or not.
+  //
+  // AND THEIR OWN SECTION FIRST. The order below descends by how often a
+  // pharmacy as a whole touches each section, which is the wrong order for
+  // every individual in it: it put fourteen screens of dispensary above the
+  // till for the person whose whole job is the till. The section somebody
+  // works in is lifted to the top and everything else keeps its order under
+  // it. Which section that is lives in `session.WORKS_IN`, beside the screen
+  // they land on when they sign in, so the rail and the sign-in cannot send
+  // somebody to two different places.
   const visibleNav = React.useMemo(() => {
-    if (!session.known) return NAV;
-    return NAV.map((group) => ({
+    const home = WORKS_IN[session.role]?.section;
+    const mine = (groups: typeof NAV) => (home
+      ? [...groups].sort((a, b) =>
+          Number(b.section === home) - Number(a.section === home))
+      : groups);
+    if (!session.known) return mine(NAV);
+    return mine(NAV).map((group) => ({
       ...group,
       links: group.links.filter((l) => {
         // Any one of them is enough. `some` and not `every`: these are

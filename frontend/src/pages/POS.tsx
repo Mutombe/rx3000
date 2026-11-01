@@ -1,4 +1,4 @@
-import { howItWasPaid, patientOwesOn } from "../howPaid";
+import { collectedOn, howItWasPaid, patientOwesOn } from "../howPaid";
 import { useEffect, useRef, useState } from "react";
 import { useScheduleCodes } from "../schedules";
 import NoSale from "../components/NoSale";
@@ -53,6 +53,13 @@ const EMPTY_CARD = { auth: "", reference: "", last4: "", scheme: "", terminal: "
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
+/** How many waiting sales the till asks for at a time.
+ *
+ *  Here rather than inside the component so the request and the sentence that
+ *  describes its result read the same number. A full page means "at least
+ *  this many", not "this many", and the strapline says so. */
+const PENDING_PAGE = 20;
+
 /** What a basket line charges for one unit: the hand-set price, or the shelf's.
  *  In one place, because four sites multiply a price by a quantity here and a
  *  price somebody got a code for, honoured in three of them, is a discount that
@@ -72,16 +79,37 @@ const lineEach = (l: CartLine) => l.price ?? l.product.unit_price;
  *
  *  Null where there is nothing to explain - cash, or a claim the funder took.
  */
-function wholeBillBecause(sale: Sale): string | null {
+/** SHORT ENOUGH TO SURVIVE THE COLUMN IT IS DRAWN IN.
+ *
+ *  These were one long sentence each, in a cell inheriting `white-space:
+ *  nowrap` from `main td`, in a column 187 pixels wide. The sentence was 507
+ *  pixels long, so three hundred and forty of it were cut off without an
+ *  ellipsis: every row read "The scheme refused this claim, so the whole of"
+ *  and stopped. The cashier was told half of why they were about to ask for
+ *  the full amount.
+ *
+ *  So each is two short sentences that wrap into the column, with the long
+ *  form kept on the title for whoever wants the whole of it. Both halves are
+ *  returned rather than the short one alone, because a tooltip nobody can
+ *  reach on a touch screen is not where the meaning belongs — the short form
+ *  has to stand on its own, and it does.
+ */
+function wholeBillBecause(sale: Sale): { says: string; why: string } | null {
   const claim = sale.claim;
   if (!claim) return null;
   if (claim.status === "rejected")
-    return "The scheme refused this claim, so the whole of it is the patient's.";
+    return { says: "The scheme refused this. It is all the patient's.",
+             why: "The claim was sent and the funder refused it, so the "
+                + "whole of this sale is the patient's to pay." };
   if (claim.status === "reversed")
-    return "This claim was reversed, so the whole of it is the patient's.";
+    return { says: "This claim was reversed. It is all the patient's.",
+             why: "The claim was taken back after it was sent, so the whole "
+                + "of this sale is the patient's to pay." };
   if (claim.status === "deferred")
-    return "This claim has not been sent, so the patient pays in full and is "
-      + "refunded when it pays.";
+    return { says: "Not sent yet. The patient pays in full.",
+             why: "This claim is being held rather than sent, so nothing has "
+                + "been adjudicated. The patient pays the whole of it and is "
+                + "refunded when the claim pays." };
   return null;
 }
 
@@ -338,7 +366,8 @@ export default function POS() {
     // collects it — while `pay_sale` on the server went on accepting it. The
     // balance was findable through the patient's "owes" banner and nowhere
     // else. A shortfall settled in two goes is an ordinary afternoon.
-    api.get<Sale[]>("/api/pos/sales?status=pending,part_paid&limit=20"
+    api.get<Sale[]>("/api/pos/sales?status=pending,part_paid"
+      + `&limit=${PENDING_PAGE}`
       + (pendingQ.trim() ? `&q=${encodeURIComponent(pendingQ.trim())}` : ""))
       .then((r) => {
         // FRESH FIRST. A bag the counter was called about and somebody chose
@@ -1238,6 +1267,64 @@ export default function POS() {
     return patientOwesOn(sale);
   }
 
+  /** What the funder has accepted, which is not the till's to collect.
+   *
+   *  Worked out by asking `patientOwesOn` the same question with no tenders,
+   *  so there is still one rule about what a claim is worth. Needed
+   *  separately because "the sale less what the patient owes" stopped being
+   *  the scheme's share the moment the patient's figure started coming net of
+   *  what they had already paid: on a part-paid sale that difference is the
+   *  funder's share PLUS Tuesday's two hundred dollars, and labelling the sum
+   *  of those "on the scheme" tells a cashier the medical aid paid money a
+   *  patient paid.
+   */
+  function schemeShare(sale: Sale): number {
+    return round2(Math.max(0, sale.total - patientOwesOn(
+      { total: sale.total, claim: sale.claim })));
+  }
+
+  /** Is there money to take on this row at all?
+   *
+   *  Not while it is being taken — a second press during the round trip is a
+   *  second payment — and not on a bag a driver is out with, where the money
+   *  is collected at the door and handed in. Both of those already replace
+   *  the buttons with a line of words, and a row that opens a dialog saying
+   *  the opposite of the words on it is worse than a row that does nothing.
+   */
+  function takeable(sale: Sale): boolean {
+    return !settlingNow.has(sale.id) && !outWith[String(sale.id)];
+  }
+
+  /** Did this click land on something that already does something?
+   *
+   *  The row carries two links out, a tick and four buttons. Without this,
+   *  clicking "Sonia Dumba" to read her record would open the till's payment
+   *  dialog over the top of the navigation, and pressing Cash would open it
+   *  twice.
+   */
+  function cameFromAControl(target: EventTarget | null): boolean {
+    // Deliberately not `[role=button]`: the ROW carries that, so including it
+    // made every click on the row find the row itself and stand aside from
+    // itself. Nothing inside these cells is a custom control — the links, the
+    // tick and the four buttons are all real elements — so the real tag names
+    // are the whole of it.
+    return target instanceof Element
+      && Boolean(target.closest("a, button, input, select, textarea, label"));
+  }
+
+  /** Open the money dialog on a waiting sale.
+   *
+   *  Cash, because that is what a dispensary shortfall is settled in more
+   *  often than everything else together, and the dialog still offers the
+   *  other three before anything is taken. The same default the scanner
+   *  already uses, so finding a bag by scanning it and finding it by eye end
+   *  in the same place.
+   */
+  function openTake(sale: Sale) {
+    if (!takeable(sale)) return;
+    setSettling({ sale, method: "cash" });
+  }
+
   /** Take less than is owed and let the patient carry the balance.
    *
    *  Guarded, so the pharmacist's password is asked for by the same prompt
@@ -1455,6 +1542,14 @@ export default function POS() {
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
   const pick = useRowPicker(pending ?? [], (s) => s.id, { noun: "held sale" });
+
+  /* What the shop is waiting on, and whether this is all of it.
+     The list asks for the twenty newest, so a full page is not evidence that
+     twenty is the number: it is evidence that there are at least twenty, and
+     the two read very differently to somebody deciding whether to call for
+     help at the counter. */
+  const pendingCapped = pending.length >= PENDING_PAGE && !pendingQ.trim();
+  const waitingFor = round2(pending.reduce((n, s) => n + patientOwesOn(s), 0));
   return (
     <>
       {/* One line, not a masthead. A till is looked at all day by somebody who
@@ -1535,12 +1630,20 @@ export default function POS() {
               <>Back to the till</>
             )}
           </button>
+          {/* HOW MANY, AND HOW MUCH. The count was here and the money was
+              not, so the one question a manager walking past the till asks —
+              how much is sitting unpaid — had to be answered by adding up a
+              column by eye. And the list is the twenty newest, so on a busy
+              afternoon the count was a floor rather than a figure; it says
+              "at least" when it is one of those. */}
           <span className="muted small">
             {tab === "till"
               ? (pendingUnknown
                   ? "What is waiting to be settled could not be read"
                   : pending.length
-                    ? `${pending.length} dispensary sale${pending.length === 1 ? "" : "s"} waiting to be settled`
+                    ? `${pendingCapped ? "At least " : ""}${pending.length} `
+                      + `dispensary sale${pending.length === 1 ? "" : "s"} `
+                      + `waiting to be settled, ${money(waitingFor)} in all`
                     : "Nothing is waiting to be settled")
               : "Ringing up over the counter"}
           </span>
@@ -1577,7 +1680,31 @@ export default function POS() {
             <tbody>
               {pending.map((s) => (
                 <tr key={s.id}
+                    /* THE ROW IS THE BUTTON.
+                       Four buttons at the right-hand end of a row, on a
+                       screen somebody uses with a customer in front of them
+                       — and the whole rest of the row, which is most of the
+                       target, did nothing. Pressing it opens the same dialog
+                       Cash opens, where the method is still changeable, so
+                       the mouse goes to the bag's name rather than across
+                       the screen to a word. Everything that was already
+                       clickable inside the row stays clickable: the links
+                       out to the sale and the patient, the tick, and the
+                       four buttons, which `cameFromAControl` steps aside
+                       for. */
+                    role={takeable(s) ? "button" : undefined}
+                    tabIndex={takeable(s) ? 0 : undefined}
+                    aria-label={takeable(s)
+                      ? `Take payment on ${s.sale_number}` : undefined}
+                    onClick={(e) => { if (!cameFromAControl(e.target)) openTake(s); }}
+                    onKeyDown={(e) => {
+                      if (e.key !== "Enter" && e.key !== " ") return;
+                      if (cameFromAControl(e.target)) return;
+                      e.preventDefault();
+                      openTake(s);
+                    }}
                     className={[settlingNow.has(s.id) ? "row-saving" : "",
+                                takeable(s) ? "row-link" : "",
                                 settleId === s.id ? "row-flag"
                                   : outWith[String(s.id)] ? "row-muted" : ""]
                                .filter(Boolean).join(" ")}>
@@ -1648,13 +1775,32 @@ export default function POS() {
                       member for the funder's money as well as their own. */}
                   <td className="num">
                     <b>{money(patientOwes(s))}</b>
-                    {s.claim && patientOwes(s) < s.total - 0.005 && (
+                    {schemeShare(s) > 0.005 && (
                       <div className="muted small">
-                        of {money(s.total)} · {money(s.total - patientOwes(s))} on the scheme
+                        of {money(s.total)} · {money(schemeShare(s))} on the scheme
                       </div>
                     )}
+                    {/* WHAT THEY ALREADY HANDED OVER, said on the row.
+                        This list carries part-paid sales deliberately, and
+                        until the figure above came net of them a cashier
+                        collecting a balance was shown the whole bill again.
+                        Saying the figure without saying why it is smaller
+                        than the invoice is the same trap one step along. */}
+                    {collectedOn(s) > 0.005 && (
+                      <div className="muted small">
+                        {money(collectedOn(s))} already paid
+                      </div>
+                    )}
+                    {/* `wrap`, which is this stylesheet's own way of opting a
+                        cell's contents back into prose: without it the
+                        sentence inherits `white-space: nowrap` from `main td`
+                        and is cut off at the column edge with no ellipsis to
+                        say so. */}
                     {wholeBillBecause(s) && (
-                      <div className="small tone-warn">{wholeBillBecause(s)}</div>
+                      <div className="small tone-warn wrap"
+                           title={wholeBillBecause(s)!.why}>
+                        {wholeBillBecause(s)!.says}
+                      </div>
                     )}
                   </td>
                   <td className="actions">
@@ -1692,7 +1838,15 @@ export default function POS() {
                             onClick={() => setSettling({ sale: s, method: "mobile_money" })}>Mobile</button>{" "}
                     {/* The conversation this exists for: they have some of it,
                         not all of it, and the medicine is already in the bag. */}
+                    {/* Disabled, and saying why. A balance has to be owed by
+                        somebody: the server refuses a part payment on a
+                        walk-in, and a greyed button with nothing on it sends
+                        a cashier looking for the fault in the software. */}
                     <button className="btn small ghost" disabled={!s.patient_id}
+                            title={s.patient_id
+                              ? "Take some of it now and leave the rest owing"
+                              : "A balance has to be owed by somebody. Link "
+                                + "this sale to a patient first."}
                             onClick={() => setPartOf(s)}>
                       Part
                     </button>
@@ -2340,7 +2494,7 @@ export default function POS() {
           owed={patientOwes(settling.sale)}
           method={settling.method}
           patientId={settling.sale.patient_id ?? null}
-          aidCovers={settling.sale.total - patientOwes(settling.sale)}
+          aidCovers={schemeShare(settling.sale)}
           {...currencyWorld(currencyState)}
           onCancel={() => setSettling(null)}
           onConfirm={(choice) =>
@@ -2356,7 +2510,7 @@ export default function POS() {
             ? `${partOf.patient.first_name} ${partOf.patient.last_name}`
             : "This customer"}
           {...currencyWorld(currencyState)}
-          aidCovers={partOf.total - patientOwes(partOf)}
+          aidCovers={schemeShare(partOf)}
           onCancel={() => setPartOf(null)}
           onConfirm={(choice) => takePart(partOf, choice)}
         />

@@ -8062,7 +8062,19 @@ table.dt.sub th { font-size: var(--t-xs); }
    which currency, how much. A wrapping flex row put those three under each
    other at the first hint of a narrow dialog, which turned one payment into
    something that read like three. */
-.tenders { display: flex; flex-direction: column; gap: var(--s3); margin-bottom: var(--s4); }
+.tenders {
+  display: flex; flex-direction: column; gap: var(--s3); margin-bottom: var(--s4);
+  /* THE ROWS ANSWER TO THE PANEL THEY ARE IN, NOT TO THE WINDOW.
+     These rows are used in two places of very different width: a wide modal,
+     and the till's own payment card, which is a column about 330px across on
+     a 1,600px screen. The stacking rule below was a viewport media query, so
+     on that screen it never fired — the four-column grid stayed on, its three
+     fixed minimums came to more than the card holds, and the amount box ran
+     out through the right-hand border of the card it sits in. A query about
+     the window cannot answer a question about a sidebar. */
+  container-type: inline-size;
+  container-name: tenders;
+}
 .tender-line {
   border: 1px solid var(--line); border-radius: var(--r-lg);
   padding: var(--s3); background: var(--surface-sunk);
@@ -8098,10 +8110,15 @@ table.dt.sub th { font-size: var(--t-xs); }
 .tender-detail .muted { grid-column: 1 / -1; }
 .tender-conv { margin-top: var(--s2); }
 
-@media (max-width: 560px) {
+@container tenders (max-width: 26rem) {
   /* Two rows rather than four squeezed columns: what and how much on top,
-     currency and the bin beneath. */
-  .tender-row { grid-template-columns: 1fr 8rem; }
+     currency and the bin beneath.
+
+     26rem, because the four-column grid's own minimums — 7rem for the method,
+     5rem for the currency, 8rem for the amount, plus the gaps and the bin —
+     come to just over 21rem, and a row that only just fits is a row that
+     overflows the moment a scrollbar appears beside it. */
+  .tender-row { grid-template-columns: minmax(0, 1fr) 8rem; }
   .tender-row > *:nth-child(2) { grid-row: 2; }
   .tender-row .btn.small { grid-row: 2; justify-self: end; }
 }
@@ -8111,6 +8128,10 @@ table.dt.sub th { font-size: var(--t-xs); }
   font-size: var(--t-sm); background: var(--surface-sunk);
   border: 1px solid var(--line);
 }
+/* Nothing rung up yet. The ordinary border, because this line is not making a
+   statement about the money — there is none — and a coloured edge on an empty
+   till is a verdict on nothing. */
+.tender-total.idle { color: var(--ink-soft); }
 .tender-total.short { border-color: var(--warn, var(--danger)); }
 .tender-total.over { border-color: var(--accent); }
 .tender-total.exact { border-color: var(--ok); }

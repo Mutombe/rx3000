@@ -671,10 +671,22 @@ check("the command palette is gated on the same capabilities as the rail",
       "a dispensary hidden from the rail and offered by Ctrl+K is hidden "
       "from the person who reads and offered to the person who types")
 check("and the unknown case still shows everything",
-      "if (!session.known) return NAV;" in layout
+      # `mine(NAV)` where it used to be a bare `NAV`: the sections are put in
+      # this person's order before anything is filtered, and the unknown case
+      # skips only the filtering. Matched loosely on purpose — what this
+      # check is about is that the branch returns the WHOLE rail, not which
+      # order it is in.
+      re.search(r"if \(!session\.known\) return (?:mine\()?NAV\)?;", layout)
+      is not None
       and "|| !session.known" in layout,
       "a slow or failed read of the session has to look slow rather than "
       "look like a smaller product")
+check("and putting somebody's own section first reorders the rail without "
+      "shortening it",
+      re.search(r"const mine = [^;]*\.sort\(", layout, re.S) is not None
+      and re.search(r"const mine = [^;]*\.filter\(", layout, re.S) is None,
+      "a sort keeps every section; a filter hides one, and a section missing "
+      "from a rail is a feature somebody reports as lost")
 
 # ======================================================================
 print("\nSO THIS IS WHAT A CASHIER'S SIDEBAR ACTUALLY COMES TO")
@@ -684,9 +696,10 @@ print("\nSO THIS IS WHAT A CASHIER'S SIDEBAR ACTUALLY COMES TO")
 # answer is the list. A check that named ten routes by hand would pass
 # against a rail that had quietly lost the till.
 from app.services.permissions import CAPABILITIES              # noqa: E402
+from app.auth import ROLES                                     # noqa: E402
 
 GATES = {}
-for name in ("SCRIPTS", "CLAIMS", "STOCK", "STOCK_SIGNS"):
+for name in ("SCRIPTS", "CLAIMS", "STOCK", "STOCK_SIGNS", "CRM"):
     found = re.search(rf'^const {name} = "([a-z_.]+)";', layout, re.M)
     GATES[name] = [found.group(1)] if found else []
 many = re.search(r"^const DISPENSES = \[([^\]]+)\];", layout, re.M)
@@ -761,28 +774,88 @@ check("and none of the dispensary, the claims cycle, the books or the stock "
       f"still offered: {shown}. 'They don't have to see the whole dispensary "
       f"shenanigans. They just have to see the till and other necessary "
       f"tools.'")
-# WHAT IS STILL THERE AND SHOULD NOT BE, WRITTEN DOWN RATHER THAN HIDDEN.
+# THE SIX COMMERCIAL SCREENS, WHICH USED TO BE IN EVERYBODY'S RAIL.
 #
-# The six commercial screens — cases, key accounts, leads, opportunities,
-# campaigns, revenue intelligence — are not a counter's work either, and they
-# are still in a cashier's rail. There is no capability for them: their four
-# routers are gated on being signed in and nothing more, so hiding the menu
-# would be hiding the door and leaving the room open, and inventing an
-# authorisation policy for somebody else's sales pipeline is not something to
-# do in passing. It is named here so the next person reads a decision rather
-# than an oversight.
-CRM = ["/helpdesk", "/accounts", "/leads", "/pipeline", "/marketing",
-       "/crm-reports"]
-print(f"       still open to everybody, deliberately: {', '.join(CRM)} — no "
-      f"capability exists for them and their routers have none either")
+# Cases, key accounts, leads, opportunities, campaigns and revenue
+# intelligence were ungated at both ends: no capability existed for them and
+# their four routers were gated on being signed in and nothing more, so the
+# pharmacy's whole prospect list was readable by anybody with a login. They
+# are `crm.work` now, at both ends — the rail AND `crm_router`,
+# `leads_router`, `marketing_router`, `helpdesk_router` — because hiding a
+# menu entry over an open door is not a permission.
+CRM_SCREENS = ["/helpdesk", "/accounts", "/leads", "/pipeline", "/marketing",
+               "/crm-reports"]
+still_open = [r for r in CRM_SCREENS if r in counter]
+check("a cashier is no longer offered the sales pipeline",
+      not still_open,
+      f"still in a counter's rail: {still_open}")
+
+ROUTERS = ["crm_router.py", "leads_router.py", "marketing_router.py",
+           "helpdesk_router.py"]
+ungated = [name for name in ROUTERS
+           if 'requires("crm.work")' not in
+           (ROOT / "backend" / "app" / "routers" / name).read_text(encoding="utf-8")]
+check("and the four routers behind those screens are gated on the same "
+      "capability, not merely on being signed in",
+      not ungated,
+      f"{ungated} would still answer a cashier who typed the URL, which "
+      f"makes the hidden menu entry decoration")
+
+selling = rail_for("sales")
+check("somebody hired to sell has the six screens",
+      all(r in selling for r in CRM_SCREENS),
+      f"a sales role sees: {selling}")
+check("and none of the dispensary, the claims cycle, the stock room or the "
+      "books",
+      not [r for r in ("/dispense", "/scripts", "/stock", "/orders",
+                       "/ledger", "/reconciliation", "/payables", "/claiming")
+           if r in selling],
+      f"a sales role sees: {selling}")
+# WHAT A SALESPERSON STILL SEES AND ARGUABLY SHOULD NOT, written down rather
+# than hidden. The Front Shop's own screens — the till, the cash office, the
+# lay-bys, the money owed — carry no capability between them, so they are in
+# everybody's rail and always were. Gating them is a decision about who may
+# stand at a counter, which is a bigger question than adding a role, and
+# inventing the answer here would hide the till from an accountant and a
+# supervisor on the way past. It is named so the next person reads a decision.
+front = [r for r in ("/pos", "/shifts", "/fiscal", "/laybys", "/money-owed")
+         if r in selling]
+print(f"       still open to everybody, deliberately: {', '.join(front)} — "
+      f"no capability exists for the Front Shop's own screens")
 
 for role, route in [("pharmacist", "/scripts"), ("pharmacist", "/dispense"),
                     ("manager", "/ledger"), ("accountant", "/payables"),
                     ("assistant", "/stock-take"), ("supervisor", "/branches"),
-                    ("admin", "/claiming")]:
+                    ("admin", "/claiming"), ("manager", "/leads"),
+                    ("admin", "/helpdesk")]:
     check(f"a {role} still has {route}", route in rail_for(role),
           "hiding a screen from somebody entitled to it costs their belief "
           "that the product works, and is not even recoverable by trying")
+
+# ---- and the rail leads with the work, for the person doing it -----------
+#
+# The sections descend by how often a pharmacy as a whole touches them, which
+# is the wrong order for every individual in it. `WORKS_IN` lifts somebody's
+# own section to the top and names the screen they land on at sign-in, and
+# the two have to be the same decision or the rail and the sign-in send one
+# person to two places.
+session_ts = (ROOT / "frontend" / "src" / "session.tsx").read_text(encoding="utf-8")
+works = {role: (section, at) for role, section, at in re.findall(
+    r'^\s*(\w+): \{ section: "([^"]+)", at: "([^"]+)" \},', session_ts, re.M)}
+check("every role the product has says where it works",
+      set(works) == set(ROLES),
+      f"missing {sorted(set(ROLES) - set(works))}, "
+      f"unknown {sorted(set(works) - set(ROLES))}")
+
+sections = re.findall(r'^\s*section: "([^"]+)",', layout, re.M)
+for role, (section, at) in sorted(works.items()):
+    check(f"a {role} leads with {section}", section in sections,
+          f"no section called {section!r} in the rail: {sections}")
+    # The Command Centre is everybody's route and is not in a role's own
+    # section, so it is the one landing screen the rail cannot vouch for.
+    check(f"and lands on {at}, which is a screen they may open",
+          at == "/" or at in rail_for(role),
+          f"a {role} lands on {at} and the server would refuse it")
 
 # ======================================================================
 print()
