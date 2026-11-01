@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
 
 import { watchEscape } from "./escape";
 import { adoptPrinter } from "./shellPrinter";
+import { watchClippedCells } from "./clippedTitles";
 import Layout from "./components/Layout";
 // 645 KB, and it used to be imported by `main.tsx`, which every
 // portal loads too. A patient opening a link from an SMS on a
@@ -184,6 +185,17 @@ function LearnThePrinters() {
   return null;
 }
 
+/** Every table in the staff application gains a hover for the values it had to
+ *  cut off. One delegated listener; see `clippedTitles.ts` for why it is here
+ *  and not in a table component.
+ *
+ *  Staff-side rather than in `App`, so a patient opening a link from an SMS
+ *  does not install a listener for tables they will never be shown. */
+function ReadTheCellsThatDidNotFit() {
+  useEffect(watchClippedCells, []);
+  return null;
+}
+
 export default function Staff() {
   return (
     <ToastProvider>
@@ -195,6 +207,7 @@ export default function Staff() {
       <ScannerProvider>
     <EscapeGoesBack />
     <LearnThePrinters />
+    <ReadTheCellsThatDidNotFit />
     <Routes>
       <Route path="/login" element={<Login />} />
       {/* Public, because the person reading either of these has no account yet.

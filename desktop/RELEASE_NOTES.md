@@ -1,95 +1,100 @@
-# A payment that settles the sale is no longer treated as a loan
+# The till's history is a register
 
-A patient owed $375.00 and the cashier took $200 in notes and $175 on
-EcoCash. The dialog said so in green — "That settles it in full. Nothing will
-be owed." — and then asked for a pharmacist's password under the heading "Let
-a patient owe the balance".
+It showed the newest fifty sales and did not mention that there were any
+others. On the pharmacy this was measured against there were 4,292 — so the
+screen covered about two and a half hours of a trading day and looked like a
+complete record of it. There was no count, no total, nothing beyond the fifty,
+and no way to ask for a particular day or a particular kind of payment.
 
-Nothing was being owed. The till marked every payment made on that screen as
-a part payment, because that is the screen the cashier was standing on, and
-the authorisation was asked for on the strength of the screen rather than the
-arithmetic. It is asked for on the arithmetic now: a pharmacist is called
-over when a balance is actually being left behind, and not otherwise. Taking
-twenty dollars of fifty-seven still needs one, exactly as before.
+It is now a register. It says how many sales there are and what they came to,
+it pages through all of them, and it can be narrowed to **today**,
+**yesterday**, **the last seven days** or **the last thirty**, and to **cash**,
+**card**, **mobile money**, **medical aid** or **points**. The total at the top
+is the total of everything the filters have left in, not of the page you happen
+to be looking at — so narrowing to today and cash answers how much cash came in
+today.
 
-# The till was showing the whole invoice on a sale already partly paid
+Searching it reaches the invoice number, the customer's name and the script
+number, which it always did, and now searches all of them rather than the fifty
+in hand.
 
-A shortfall settled in two goes is an ordinary afternoon, and Awaiting
-payment carries those sales on purpose. It was showing what the invoice came
-to rather than what was left of it. A patient who paid $200 of $375 on
-Tuesday appeared to owe $375 on Thursday, the payment dialog opened
-pre-filled with $375, and the server — which was subtracting correctly —
-worked out that only $175 was due and handed back $200 in change.
+# "Taken" says when, in words
 
-The first payment was walking back out of the drawer, and nothing on the
-screen said anything was wrong.
+Every row read `1 Nov 2026, 09:46`. That is correct, it is the same nineteen
+characters on every line, and it leaves the reader doing the arithmetic to
+find where Friday ends and Monday begins.
 
-The till and the server now do that subtraction once, in one place. The row
-shows the balance, and says underneath it how much has already been handed
-over, so a figure smaller than the invoice says why it is smaller.
+The column now says **Today 09:46**, **Yesterday 16:02**, **Tue 11:04**, **Last
+week, 25 Oct**, or the date for anything older. The time of day survives where
+the time of day is the question — which shift, before or after the float was
+counted, whether this is the sale the customer is standing there about. The
+whole timestamp is still there on hover, because a word is easier to read and
+harder to quote down a telephone.
 
-# The whole row is the button
+# `cash_usd`
 
-Awaiting payment had four buttons at the right-hand end of each row and the
-rest of the row did nothing, which is most of what a cashier is aiming at
-with somebody in front of them. Pressing anywhere on a row now opens the same
-dialog Cash opens, with the method still changeable before anything is taken.
-The links out to the sale and the patient, the tick and the four buttons all
-do their own job as before, and the row answers the keyboard as well as the
-mouse.
+That is what the column headed **How** said, on every sale settled with a
+recorded payment. It appeared on the till's history, on the shift screens, on
+the teller's cash-up panel, and on printed receipts and slips.
 
-The list also says how much is waiting in total, and says "at least" when
-there are more sales than the twenty it shows, because a count that is really
-a floor reads very differently to somebody deciding whether to call for help.
+Every payment records what it arrived on, and a pharmacy names those itself —
+Cash (USD), Cash (ZiG), EcoCash, Omari, InnBucks, Swipe. The name was being
+kept and never sent, so the screens printed the internal code instead and had
+no way of knowing better. They are named now, everywhere money is described,
+and the three places that each worked this out separately now ask the same
+question in the same place.
 
-# Two things that were being said and could not be read
+A teller reconciling a drawer reads the wallet's name rather than a code, which
+is the whole point of recording which wallet it was.
 
-A claim the scheme refused put a sentence on the row explaining that the
-whole bill was the patient's. The sentence was half as wide again as the
-column, and the column cuts rather than wraps, so every one of those rows
-read "The scheme refused this claim, so the whole of" and stopped. The
-cashier was told half of why they were about to ask for the full amount.
+# A value a table could not fit is now one hover away
 
-And on the till itself, the split-payment rows were laid out for the width of
-the window rather than the width of the panel they sit in, so on an ordinary
-wide screen the amount box ran out through the right-hand edge of the card.
-The rows now measure the panel.
+Data tables in RX5000 cut a value off rather than wrapping it, deliberately:
+the alternative is cells growing into five-line towers and a list nobody can
+read down. A cut is a promise that the rest is obtainable, and that promise was
+only kept where somebody had remembered to make it by hand.
 
-# The sidebar starts with your own work
+Measured on a 1366-wide laptop across 51 tables on 56 screens, **twenty-one
+screens were cutting something off with no way to see the rest**, and three of
+them were cutting a *link* in half — so the half you could click was the half
+that happened to fall inside the column. A batch number, a scheme's full name,
+a supplier's email address, a reason a batch was quarantined: all stopped
+mid-word.
 
-The sections were ordered by how often a pharmacy as a whole touches each
-one, which is the right order for the pharmacy and the wrong one for every
-individual in it: it put fourteen screens of dispensary above the till for
-the person whose whole job is the till.
+Every table in the product now shows that it has shortened something, and
+hovering the cell gives the whole value. Nothing else changed about the
+layouts — this is the safety net under them, and the columns themselves are the
+next piece of work.
 
-Whoever you are, your own section is now at the top of the rail and you land
-on it when you sign in. A cashier opens on the till, a dispenser on the
-dispensary, whoever does the books on the reconciliation, and a manager or an
-owner on the Command Centre. Nothing has been taken out of anybody's sidebar
-by this — the order changed, not the contents.
+# One way of turning a page
 
-# A role for the people who sell, and a door that is now locked
+There were four. The registers had numbered pages; the claims screens stepped
+one page at a time with no way to reach the end of a list; a dispensing history
+had buttons reading Newer and Older; and the page-size menus disagreed with
+each other — one of them offered 250 rows a page against a server that will
+only ever send 200, so it quietly gave you 200 and the figures beside it said
+250.
 
-A pharmacy group that supplies clinics, mines and medical aids has somebody
-whose week is leads, quotations and campaigns and who never stands at a
-counter. There was no role for that, so they were given a manager's login and
-every record afterwards said manager.
+Every list in the product now pages the same way, with numbered pages and the
+first and last of them one press away. The oldest sale in a 172-page register
+was 171 presses away and is now one.
 
-There is one now, and it arrives with its own authority rather than as a name
-that grants nothing: **Leads, Opportunities, Key Accounts, Cases, Campaigns
-and Revenue Intelligence** are the sales role's work, along with the
-administrator's and the manager's.
+# A list that is still loading now looks like the list
 
-Those six screens were previously open to everyone who could sign in — a
-cashier, a locum, anybody — and so were the four parts of the server behind
-them, which meant the whole prospect list was readable by the whole staff.
-Both ends are closed now. **If one of your staff used those screens and no
-longer sees them, an administrator can grant it to them by name, with a
-reason and an end date, on the Control Panel.** That is a better record of
-who works your pipeline than everybody having it by default.
+The grey placeholder rows that stand in for a list while it loads were being
+drawn at one flat width per column, which is right for the shape of the table
+and wrong for every cell in it: a quantity was ghosted as wide as a medicine
+name, a total was ghosted at the left-hand end of a right-aligned column and
+then jumped across it when the figure arrived, and a cell that really holds two
+lines was ghosted as one, so the whole table lifted at the moment its data
+landed.
+
+Each column now says what kind of thing it holds, and the placeholder is drawn
+from that. The rows that arrive land where the grey ones were.
 
 # At the counter
 
-An empty till no longer reports that the payment "settles it exactly", and a
-part-payment button that cannot be used says why rather than sitting greyed
-out with nothing on it.
+The register's own heading says what it is and how many sales are in it, the
+filters and the search sit on one rail across the top of it, and there is room
+under the last row — the page control used to sit on the very last pixel of the
+window.

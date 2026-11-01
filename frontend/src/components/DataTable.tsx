@@ -8,9 +8,10 @@
 import { ReactNode, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Select from "./Select";
+import Pagination, { SIZES as PAGE_SIZES } from "./Pagination";
 import { readStored, writeStored } from "../storage";
 import { CaretDown, CaretUp, CaretUpDown, DownloadSimple } from "@phosphor-icons/react";
-import { TableSkeleton } from "./Skeleton";
+import { TableSkeleton, type CellShape } from "./Skeleton";
 import BulkBar, { SelectAll, SelectRow } from "./BulkBar";
 import { exportRows } from "../exportRows";
 import { useSelection, type RowKey } from "../hooks/useSelection";
@@ -34,6 +35,19 @@ export interface Column<T> {
    *  occasional column that genuinely holds a sentence. */
   wrap?: boolean;
   width?: number;
+  /** WHAT THIS CELL IS SHAPED LIKE BEFORE IT HAS A VALUE.
+   *
+   *  Used only for the first paint, and worth stating because a skeleton is
+   *  either exact or pointless: a right-aligned figure ghosted as a
+   *  left-aligned bar slides across its column when it lands, and a cell with
+   *  a quieter second line ghosted as one line lifts the whole table.
+   *
+   *  Left out, it is inferred — a right-aligned column is a figure, a column
+   *  of buttons is buttons, everything else is text — which is right often
+   *  enough that most columns need not say. Say it for the two the inference
+   *  cannot see: a cell that holds a badge, and a cell that holds two lines.
+   *  See `CellShape`. */
+  shape?: CellShape;
   /** Column total shown in the footer when `totals` is on. */
   total?: (row: T) => number;
   totalRender?: (sum: number) => ReactNode;
@@ -63,7 +77,7 @@ export interface Column<T> {
 
 type Density = "compact" | "comfortable" | "spacious";
 const DENSITIES: Density[] = ["compact", "comfortable", "spacious"];
-const PAGE_SIZES = [10, 25, 50, 100];
+
 
 /** Clamp a long value and keep the whole thing available on hover. */
 export function Truncate({ text, at = 40 }: { text: string; at?: number }) {
@@ -167,6 +181,22 @@ export function minimumTableWidth<T>(columns: Column<T>[]): number {
   const firstText = unsized.find((x) => x.align !== "right" && x.align !== "center");
   return columns.reduce((sum, c) => sum
     + (c.width ?? MINIMUM[kindOf(c, firstText, unsized.length > 2)]), 0);
+}
+
+/** What a column ghosts as, when it has not said.
+ *
+ *  Inferred from the two things a column already states for other reasons —
+ *  whether it is a column of controls, and which way its contents are aligned
+ *  — so the common cases cost nothing. A column whose real cells hold a badge
+ *  or two stacked lines has to say so, because nothing else on the column
+ *  reveals it.
+ */
+function shapeOf<T>(c: Column<T>): CellShape {
+  if (c.shape) return c.shape;
+  if (isActions(c)) return "actions";
+  if (c.align === "right") return "money";
+  if (c.align === "center") return "badge";
+  return "text";
 }
 
 function defaultValue<T>(row: T, key: string) {
@@ -454,11 +484,19 @@ export default function DataTable<T>({
         // on every visit, and a reader waiting on a slow answer could not see
         // what they were waiting for. Every `DataTable` in the product goes
         // through here, so this is the one place it needed saying.
+        // AND EACH COLUMN GHOSTED AS WHAT IT ACTUALLY HOLDS.
+        //
+        // This used to pass `widths`, every unsized column at a flat 70%, so
+        // a quantity ghosted as wide as a product name, every figure ghosted
+        // at the wrong end of its column, and a two-line cell ghosted as one
+        // line and lifted the table when it landed. The shapes are declared
+        // on the columns a few lines from the rows they describe, so there is
+        // no second array to keep in step. See `CellShape`.
         <TableSkeleton cols={columns.length} rows={10}
                        headers={columns.map((c) => c.header)}
                        rowHeight={density === "compact" ? 44
                                   : density === "comfortable" ? 59 : 72}
-                       widths={columns.map((c) => c.width ?? "70%")} />
+                       shapes={columns.map(shapeOf)} />
       ) : (
       <div className={`dt-scroll${loading ? " is-refreshing" : ""}`}>
         <table
@@ -621,31 +659,39 @@ export default function DataTable<T>({
 
       {/* Server-paged: always shown, even on a single page, because the count is
           the thing that confirms nothing is hidden. Client-paged: only when
-          there is more than one page, since the row count is already visible. */}
+          there is more than one page, since the row count is already visible.
+
+          THE PRODUCT'S PAGER, NOT A SECOND ONE.
+
+          This was thirty lines of its own markup — `.dt-pager`, its own page
+          sizes, one step in each direction and a caption — sitting alongside
+          `Pagination`, which does the same job with numbered pages and the two
+          ends of the list. So a register built on this component was paged by
+          controls that neither looked nor behaved like the ones on a register
+          built by hand, and improving either left the other behind. There is
+          one now, and it is the better one. */}
       {(server || sorted.length > pageSize) && (
-        <div className="dt-pager">
-          <span className="muted">
-            {server
-              ? `${server.showing_from} to ${server.showing_to} of ${server.total.toLocaleString()}`
-              : `${(current - 1) * pageSize + 1} to ${Math.min(current * pageSize, sorted.length)} of ${sorted.length}`}
-          </span>
-          <div className="dt-pager-controls">
-            <span className="dt-pagesize">
-              <Select
-                value={String(server ? server.per_page : pageSize)}
-                onChange={(v) =>
-                  server ? server.onPerPage?.(Number(v)) : setPageSize(Number(v))}
-                ariaLabel="Rows per page"
-                options={PAGE_SIZES.map((n) => ({ value: String(n), label: `${n} per page` }))}
-              />
-            </span>
-            <button className="ghost small" disabled={current <= 1}
-              onClick={() => (server ? server.onPage(current - 1) : setPage(current - 1))}>‹</button>
-            <span className="muted">Page {current} of {pageCount}</span>
-            <button className="ghost small" disabled={current >= pageCount}
-              onClick={() => (server ? server.onPage(current + 1) : setPage(current + 1))}>›</button>
-          </div>
-        </div>
+        <Pagination
+          noun={(select && select.noun) || "records"}
+          meta={server ? {
+            total: server.total, page: server.page, pages: server.pages,
+            per_page: server.per_page,
+            showing_from: server.showing_from, showing_to: server.showing_to,
+          } : {
+            // The same numbers, worked out from the slice this component made
+            // itself. Stated here rather than left to the pager, so the pager
+            // never has to know which kind of table it is reporting on.
+            total: sorted.length, page: current, pages: pageCount,
+            per_page: pageSize,
+            showing_from: sorted.length ? (current - 1) * pageSize + 1 : 0,
+            showing_to: Math.min(current * pageSize, sorted.length),
+          }}
+          onPage={(to) => (server ? server.onPage(to) : setPage(to))}
+          onPerPage={(size) => (server
+            ? server.onPerPage?.(size)
+            : setPageSize(size))}
+          sizes={PAGE_SIZES}
+        />
       )}
     </div>
   );

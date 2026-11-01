@@ -811,6 +811,71 @@ export function fmtWhen(s?: string | null, absent = NO_DATE) {
   }, true);
 }
 
+/** WHEN SOMETHING HAPPENED, IN THE WORDS SOMEBODY WOULD SAY OUT LOUD.
+ *
+ *  A register sorted newest-first is read for one thing before anything else:
+ *  is this row today's trading or an earlier day's. `fmtDateTime` answers that
+ *  with "1 Nov 2026, 09:46", which is correct, is the same nineteen characters
+ *  on every row, and makes the reader do the subtraction. Twenty rows of it is
+ *  twenty subtractions to find the gap between Friday and Monday.
+ *
+ *  So the near past is named and the far past is dated:
+ *
+ *      Today 09:46        Yesterday 16:02       Tue 11:04
+ *      Last week, 25 Oct  25 Oct                25 Oct 2025
+ *
+ *  The clock survives for today and yesterday because that is the span where
+ *  the time of day is the thing being asked about — which shift, before or
+ *  after the float was counted, whether this is the sale the customer is
+ *  standing there about. Beyond that the date is what gets quoted down a
+ *  telephone and the minute is noise.
+ *
+ *  THE WHOLE TIMESTAMP IS STILL ONE HOVER AWAY. Pair this with
+ *  `title={fmtDateTime(s)}` wherever it is used: a word is better to read and
+ *  worse to copy into an email, so the cell shows the word and holds the
+ *  figure. This is also why the relative form is not a second line underneath
+ *  the absolute one — a cell says one thing.
+ *
+ *  Computed against the BROWSER'S clock, deliberately. Every timestamp this
+ *  product stores is naive UTC and nothing records where the pharmacy stands,
+ *  so the only clock that knows when the operator's day began is the one in
+ *  front of them. The till's date filter reads `dayStart` below for the same
+ *  reason, so the filter and these words always agree about "today".
+ */
+export function whenWords(s?: string | null, absent = NO_DATE) {
+  if (!s) return absent;
+  const d = new Date(s);
+  if (Number.isNaN(d.getTime())) return absent;
+  const clock = safeFormat(d, { hour: "2-digit", minute: "2-digit" }, true);
+  const days = Math.round(
+    (dayStart(new Date()).getTime() - dayStart(d).getTime()) / 86_400_000);
+
+  if (days === 0) return `Today ${clock}`;
+  if (days === 1) return `Yesterday ${clock}`;
+  // The future happens: a post-dated sale, a clock two minutes out, a laptop
+  // whose battery died. Said plainly rather than rendered as "-1 days".
+  if (days === -1) return `Tomorrow ${clock}`;
+  if (days < -1) return fmtDate(s);
+  // Within the working week, the weekday IS the answer — people say "Tuesday",
+  // never "four days ago".
+  if (days < 7) return `${safeFormat(d, { weekday: "short" })} ${clock}`;
+  if (days < 14) return `Last week, ${safeFormat(d, { month: "short", day: "numeric" })}`;
+  if (d.getFullYear() !== new Date().getFullYear()) return fmtDate(s);
+  return safeFormat(d, { month: "short", day: "numeric" });
+}
+
+/** Midnight at the start of that date, on this machine's clock.
+ *
+ *  What makes a date filter mean the same thing as the words above. A "today"
+ *  that the server works out for itself is two hours wrong in Harare, because
+ *  the stored instants are UTC and the trading day is not. See `whenWords`.
+ */
+export function dayStart(d: Date): Date {
+  const copy = new Date(d.getTime());
+  copy.setHours(0, 0, 0, 0);
+  return copy;
+}
+
 export function fmtDateTime(s?: string | null, absent = NO_DATE) {
   if (!s) return absent;
   return safeFormat(new Date(s), {

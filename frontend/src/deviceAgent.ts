@@ -7,7 +7,7 @@
  */
 import type { PharmacyIdentity } from "./hooks/usePharmacy";
 import type { Line as EscposLine, Raster } from "./escpos";
-import { customerTenders, howItWasPaid, isDispensing, methodWords, schemePaid, scriptCharge, shopAddress, tookCash }
+import { customerTenders, howItWasPaid, isDispensing, schemePaid, scriptCharge, shopAddress, tenderWords, tookCash }
   from "./howPaid";
 import { Label, Sale } from "./types";
 import { Said, money } from "./api";
@@ -418,7 +418,7 @@ export function receiptLines(sale: Sale, shop: PharmacyIdentity, width = 42,
   }
   for (const t of customerTenders(sale)) {
     if (customerTenders(sale).length < 2) break;
-    say("  " + (t.instrument?.trim() || methodWords(t.method)),
+    say("  " + tenderWords(t),
         money(t.amount_in_base || t.amount));
   }
   say("Tendered", sale.amount_tendered ? money(sale.amount_tendered) : "");

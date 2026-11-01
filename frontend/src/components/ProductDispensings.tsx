@@ -20,6 +20,7 @@ import { useToast } from "./Toast";
 import Person from "./Person";
 import Th from "./Th";
 import { EmptyRow } from "./Empty";
+import Pager from "./Pager";
 
 interface Row {
   id: number;
@@ -167,22 +168,18 @@ export default function ProductDispensings({ productId }: { productId: number })
               </table>
             </div>
 
-            {pages > 1 && (
-              <div className="dt-pager">
-                <button type="button" className="btn small ghost"
-                        disabled={page <= 1} onClick={() => setPage((n) => n - 1)}>
-                  Newer
-                </button>
-                <span className="muted small">
-                  {total.toLocaleString()} dispensing{total === 1 ? "" : "s"},
-                  page {page} of {pages}
-                </span>
-                <button type="button" className="btn small ghost"
-                        disabled={page >= pages} onClick={() => setPage((n) => n + 1)}>
-                  Older
-                </button>
-              </div>
-            )}
+            {/* THE PRODUCT'S PAGER, not a fourth one written here.
+                This was two buttons reading Newer and Older with the count
+                between them — a kind of paging nothing else in the product
+                does, so a dispensing history behaved unlike every other long
+                list, and it could only ever move one page at a time. See
+                `Pager`. */}
+            <Pager page={page} pageCount={pages} perPage={PER_PAGE}
+                   total={total}
+                   from={total ? (page - 1) * PER_PAGE + 1 : 0}
+                   to={Math.min(page * PER_PAGE, total)}
+                   noun="dispensings"
+                   onPage={setPage} />
           </>
         )}
       </div>

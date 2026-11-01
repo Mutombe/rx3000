@@ -47,10 +47,74 @@ export function Block({ w = "100%", h = 14, round = "sm", className = "" }: Bloc
   );
 }
 
+/** WHAT A CELL OF THIS COLUMN IS SHAPED LIKE BEFORE IT HAS A VALUE.
+ *
+ *  The thing a hand-typed `widths` array could not say. A ghost row used to be
+ *  drawn as a line of identical bars at 80% of each column, which gets the
+ *  table's outline right and every cell inside it wrong: a right-aligned total
+ *  ghosted as a left-aligned bar and then jumped to the other end of its
+ *  column when the figure arrived, a badge ghosted as a line of text and then
+ *  became a pill two pixels taller, and a two-line cell ghosted as one line so
+ *  the whole table lifted.
+ *
+ *  Which is the difference between a skeleton and a placeholder. A placeholder
+ *  says "something is coming". A skeleton says "THIS is coming", and is only
+ *  worth drawing if the thing that arrives lands exactly where the ghost was.
+ *
+ *  Named by what the cell HOLDS rather than by how it looks, so the answer is
+ *  obvious at a call site and stays right if the styling moves: a column of
+ *  invoice numbers is `code` whatever the monospace font ends up being.
+ */
+export type CellShape =
+  /** A name, a description, a place — the wide default. */
+  | "text"
+  /** An invoice number, a batch, a barcode: a known length, left aligned. */
+  | "code"
+  /** A figure, right aligned, so the ghost ends where the digits will. */
+  | "money"
+  /** A small integer — a quantity, a count of lines. */
+  | "count"
+  /** A pill. Taller and rounder than a line of text, which is why it needs
+   *  saying: a pill ghosted as text moves the row when it lands. */
+  | "badge"
+  /** A date, or a date and a time. */
+  | "when"
+  /** A value with a quieter second line under it, which is the commonest
+   *  shape in this product's tables and the one that most often made them
+   *  lift. */
+  | "lines"
+  /** A figure with a quieter line under it: a total with what the scheme
+   *  covered, a balance with what has already been paid. Right aligned, like
+   *  the figure it stands in for. */
+  | "money-lines"
+  /** Buttons. Ghosted as the controls they are, not as a bar of text. */
+  | "actions"
+  /** Nothing is drawn. For a tick column, or a column that is empty on most
+   *  rows and would read as a lie if it were ghosted full. */
+  | "none";
+
+/** How each shape is drawn: a width, a height, how round, which end of the
+ *  cell it sits at, and whether a second line goes underneath. */
+const SHAPES: Record<CellShape, {
+  w: string; h?: number; round?: "sm" | "md" | "pill";
+  at?: "left" | "right"; under?: string;
+}> = {
+  text:    { w: "72%" },
+  code:    { w: "9ch" },
+  money:   { w: "6ch", at: "right" },
+  count:   { w: "3ch", at: "right" },
+  badge:   { w: "8ch", h: 18, round: "pill" },
+  when:    { w: "11ch" },
+  lines:   { w: "68%", under: "45%" },
+  "money-lines": { w: "6ch", under: "9ch", at: "right" },
+  actions: { w: "7ch", h: 24, round: "md" },
+  none:    { w: "0" },
+};
+
 /** A table that will have `cols` columns and `rows` rows. Match both to the real
  *  table or the swap will shift the page. */
 export function TableSkeleton({ cols, rows, pageSize, widths, secondLine,
-                               head = true, rowHeight = 41, headers }: {
+                               shapes, head = true, rowHeight = 41, headers }: {
   cols: number;
   /** The REAL column names, when the caller knows them.
    *
@@ -110,10 +174,45 @@ export function TableSkeleton({ cols, rows, pageSize, widths, secondLine,
    *  and the whole table lifts when the data lands, which is the one thing a
    *  skeleton exists to prevent. */
   secondLine?: number[];
+  /** ONE SHAPE PER COLUMN, WHICH BEATS EVERY GUESS BELOW IT.
+   *
+   *  Given, it replaces `widths` and `secondLine` entirely: the width, the
+   *  height, the roundness, which end of the cell the ghost sits at and
+   *  whether there is a line underneath all come from the shape, so a caller
+   *  states the kind of thing a column holds once instead of maintaining three
+   *  parallel arrays that drift apart.
+   *
+   *  `DataTable` derives this from its own column definitions, so every table
+   *  built on it gets an accurate skeleton without anybody typing one. A
+   *  hand-written table passes its own.
+   */
+  shapes?: CellShape[];
   /** Some tables are headerless: a log of icons and text, for instance. */
   head?: boolean;
 }) {
   const under = new Set(secondLine ?? []);
+  /** The ghost for one cell of column `c`. */
+  const ghost = (c: number) => {
+    const shape = shapes?.[c];
+    if (!shape) {
+      // No shape given: the old behaviour, which is a bar at the stated width
+      // and a second line where the caller listed one.
+      return (
+        <>
+          <Block w={widths?.[c] ?? "80%"} />
+          {under.has(c) && <Block w="55%" h={10} className="sk-under" />}
+        </>
+      );
+    }
+    const spec = SHAPES[shape];
+    if (shape === "none") return null;
+    return (
+      <div className={`sk-cell${spec.at === "right" ? " sk-cell-right" : ""}`}>
+        <Block w={spec.w} h={spec.h} round={spec.round} />
+        {spec.under && <Block w={spec.under} h={10} className="sk-under" />}
+      </div>
+    );
+  };
   // WHERE THIS IS STANDING, AND HOW MUCH ROOM IS LEFT BELOW IT.
   //
   // Measured on the element itself rather than from a ref the caller passes,
@@ -147,7 +246,9 @@ export function TableSkeleton({ cols, rows, pageSize, widths, secondLine,
         <thead>
           <tr>
             {Array.from({ length: cols }).map((_, i) => (
-              <th key={i}>
+              <th key={i}
+                  className={SHAPES[shapes?.[i] ?? "text"].at === "right"
+                             ? "num" : undefined}>
                 {headers?.[i] !== undefined
                   ? headers[i]
                   : <Block w={widths?.[i] ?? "60%"} h={12} />}
@@ -160,11 +261,10 @@ export function TableSkeleton({ cols, rows, pageSize, widths, secondLine,
         {Array.from({ length: drawn }).map((_, r) => (
           <tr key={r} style={rowHeight ? { height: `${rowHeight}px` } : undefined}>
             {Array.from({ length: cols }).map((_, c) => (
-              <td key={c}>
-                <Block w={widths?.[c] ?? "80%"} />
-                {under.has(c) && (
-                  <Block w="55%" h={10} className="sk-under" />
-                )}
+              <td key={c}
+                  className={SHAPES[shapes?.[c] ?? "text"].at === "right"
+                             ? "num" : undefined}>
+                {ghost(c)}
               </td>
             ))}
           </tr>

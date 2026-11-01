@@ -2518,6 +2518,57 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
 .dt-filters { margin-bottom: var(--s4); }
 .toolbar .dt-filters, .dt-tools .dt-filters, .card-head .dt-filters { margin-bottom: 0; }
 .dt-tools { display: flex; align-items: center; gap: 8px; }
+
+/* ------------------------------------------------------------------ *
+   The till's register: the sales this counter has settled.
+
+   `DataTable` draws the card, the rows, the ticks and the pager. What is left
+   for this class is the one thing a generic table cannot know — how four
+   unlike things share the rail above it. A search box, five day chips, a
+   payment picker and a running total were laid out by `flex-wrap` alone,
+   which at the widths a till actually runs at put the total in the middle of
+   the chips and broke the five chips across two lines with two on the second.
+ * ------------------------------------------------------------------ */
+/* The search takes the room that is left rather than a share of it: an
+   invoice number is twelve characters and a customer's name is thirty, and
+   neither is improved by sitting in a box the width of a chip. */
+.pos-history .dt-filters > .page-search { flex: 1 1 18rem; min-width: 12rem; }
+/* The five day chips stay together. They are one control — a row of two and
+   then a row of three reads as two controls, and the one you want is in
+   neither place twice running. */
+.pos-history .dt-filters > .seg { flex: 0 0 auto; }
+
+/* THE TOTAL IS AN ANSWER, NOT A FILTER, so it leaves the filters and goes to
+   the far end of the rail — the same place `.dt-count` puts the number of
+   records, for the same reason, and directly above the column whose figures
+   it is the sum of. */
+.pos-history-sum {
+  margin-left: auto;
+  padding-left: var(--s3);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.pos-history-sum b { color: var(--ink); font-weight: 600; }
+
+/* AND ROOM UNDER THE LAST ROW.
+   A register is the one screen somebody scrolls to the bottom of, and at the
+   bottom the pager sat on the fold: the card's own border was the last pixel
+   of the document, so the final row of a 172-page list and the control for
+   turning the page were both hard against the edge of the window. The page's
+   own 48px is the gap between a page and the browser; this is the gap between
+   the thing you are reading and the end of it. */
+.pos-history { padding-bottom: var(--s6); }
+
+/* On a narrow screen the rail is a column, and each part of it takes the
+   whole width — half-width chips that wrap are worse than a full row of
+   them. The total goes back under the controls it describes, since there is
+   no "far end" left to push it to. */
+@media (max-width: 760px) {
+  .pos-history .dt-filters > .page-search,
+  .pos-history .dt-filters > .seg { flex: 1 1 100%; }
+  .pos-history .dt-filters > .seg { justify-content: space-between; }
+  .pos-history-sum { margin-left: 0; padding-left: 0; }
+}
 /* A result, not a control. It sat hard against the last filter as
    though it were part of it. */
 /* HOW MANY THINGS THE ROW IS NARROWED TO.
@@ -2619,13 +2670,10 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
   background: var(--tint-weak); font-weight: 700;
   border-top: 2px solid var(--line); border-bottom: none;
 }
-.dt-pager {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  flex-wrap: wrap; padding: 12px 16px; border-top: 1px solid var(--line-soft);
-  font-size: var(--t-sm);
-}
-.dt-pager-controls { display: flex; align-items: center; gap: 8px; }
-.dt-pager-controls select { padding: 4px 12px; font-size: var(--t-sm); }
+/* `.dt-pager` and friends stood here. They styled a second and a third pager —
+   one inside `DataTable`, one in `Pager` — that both now render `Pagination`,
+   so there is nothing left to style. The border-top they carried moved onto
+   `.datatable > .pager`, since that is the pager that sits inside a card. */
 
 .entity-link {
   color: var(--accent); font-weight: 600; text-decoration: none;
@@ -3156,6 +3204,13 @@ td.actions > * + * { margin-left: var(--s2); }
    stands in for, which is the whole job. */
 .sk-table td .sk-under { display: block; margin-top: 4px; }
 
+/* A shaped ghost cell. `sk-cell` exists so the ghost can be pushed to the end
+   of the cell its figure will land at: a right-aligned total ghosted on the
+   left and then jumped across its column when the digits arrived, which is
+   the exact movement a skeleton is drawn to prevent. See `CellShape`. */
+.sk-cell { display: grid; gap: 4px; justify-items: start; }
+.sk-cell-right { justify-items: end; }
+
 .sk-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--s3); }
 .sk-stat { display: grid; gap: var(--s2); }
 .sk-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s3); }
@@ -3642,6 +3697,40 @@ input:disabled, select:disabled, textarea:disabled {
 }
 .pager button.ghost:hover:not(:disabled) {
   background: var(--hover); border-color: var(--line-strong);
+}
+
+/* The numbered pages. A row of equal, square-ish buttons so the run reads as
+   one control and its length is the size of the list; the page you are on is
+   filled rather than outlined, because an outline on an outline is what the
+   other buttons already are. */
+.pager-pages { display: inline-flex; align-items: center; gap: 2px; }
+.pager-pages button.ghost {
+  min-width: var(--control-sm); padding: 0 var(--s1);
+  font-variant-numeric: tabular-nums;
+}
+.pager-pages button.ghost.is-here {
+  background: var(--accent); border-color: var(--accent);
+  color: var(--accent-ink); font-weight: 600;
+}
+/* Not a button. It is the gap in the run, and making it pressable would be a
+   control nobody recognises. */
+.pager-gap { padding: 0 2px; color: var(--ink-soft); }
+/* A pager inside a card is the card's last row, so it gets the rule above it
+   and the card's own padding. `.pager` on its own sits loose on the page under
+   a hand-written table and wants neither. This is what `.dt-pager` used to
+   carry before there was one pager. */
+.datatable > .pager {
+  padding: var(--s3) var(--s4);
+  border-top: 1px solid var(--line-soft);
+  margin-top: 0;
+}
+/* THE NUMBERS AND THE CAPTION ARE THE SAME FACT, so only one is shown.
+   Wide enough for the run of buttons, the buttons say it and say it better.
+   Too narrow for eleven of them, the sentence says it in eleven characters. */
+.pager-pos { display: none; }
+@media (max-width: 820px) {
+  .pager-pages { display: none; }
+  .pager-pos { display: inline; }
 }
 
 /* ==========================================================================
@@ -5986,6 +6075,75 @@ main td, main th {
   text-overflow: ellipsis;
 }
 main td.wrap, main th.wrap, main td .wrap { white-space: normal; }
+
+/* ...AND SO DOES WHAT IS INSIDE THE CELL.
+   The rule above puts the ellipsis on the `td`, which is the element that has
+   the overflow — so it only ever appears on a cell whose content is text
+   directly inside it. The moment a cell holds a `div`, and a great many of
+   them hold two stacked ones because a row is an identifier with its
+   metadata underneath, the overflow belongs to that div, the div is not
+   clipping, and the `td` cuts it off at the column edge with no ellipsis and
+   no sign that anything was removed.
+
+   Which is the actual complaint about these tables: the second line is the
+   one carrying the scheme, the batch, the shelf — the fact somebody came to
+   the table for — and it was the one being silently truncated. It read as a
+   sentence that stopped mid-word.
+
+   `min-width: 0` as well as the clip, because a flex or grid child refuses to
+   shrink below its content without it and pushes the cut further out.
+
+   TWO LEVELS, which is what measuring said rather than what seemed enough.
+   One level was written first, on the reasoning that it covers the
+   stacked-lines shape these tables use. Driven against the real screens at
+   1000px it covered the patients list and the suppliers list and missed the
+   stock list entirely: a product cell is `td > div > span`, so the span that
+   overflows is a grandchild and went on cutting silently. Three levels is
+   where it stops, because below that a cell is holding a badge or a button
+   rather than text, and neither is improved by an ellipsis. */
+main td > *, main th > *,
+main td > * > *, main th > * > * {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A cell that is allowed to wrap passes that permission down. Without this
+   the `wrap` escape hatch above stopped working the moment the prose was in a
+   div, which is where it usually is. */
+main td.wrap > *, main th.wrap > *, main td > .wrap { white-space: normal; }
+/* Buttons and action cells are sized to their controls by `--actions-w` and
+   must not be told they are 100% of a cell they are sharing with a sibling. */
+main td.actions > *, main th.actions > * { max-width: none; }
+
+/* A LINK IN A CELL SHRINKS TO THE CELL. AN INLINE ELEMENT DOES NOT.
+   `max-width` and `overflow` are both ignored on `display: inline`, so a link
+   in a data cell took the width of its own text and hung out over the column
+   beside it — measured: a 224px funder name in a 208px cell on /claiming, a
+   145px supplier in a 106px cell on /orders. The part sticking out was still
+   drawn, over the next column, and the part inside was the only part you could
+   press.
+   That is worse than cut prose, which is why `a-cell-is-not-cut-off.mjs`
+   reports a clipped control separately: prose that stops is hard to read, a
+   link whose right half is somewhere else is one somebody cannot click.
+   `inline-block` is the smallest change that makes the two properties apply.
+   `vertical-align: bottom` because an inline-block sits on its own baseline
+   and would otherwise lift itself a pixel or two off the text beside it, which
+   on a row of names is visible. Scoped to data cells: the same link in a
+   paragraph should flow and wrap like the words around it. */
+main td :where(a, button):not(.btn):not(.actions *) {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+
+/* THE VALUE A CELL COULD NOT SHOW IS ONE HOVER AWAY, ON EVERY TABLE.
+   Set by `clippedTitles.ts` on the way past, measured rather than guessed, so
+   a cell that fits is not given a tooltip repeating what is already legible.
+   The cursor is the standing signal that there is more to read here. */
+main td[data-clipped="yes"], main td[data-clipped="yes"] > * { cursor: help; }
 
 /* The element that directly holds a table becomes that table's scroll box. */
 main :where(div, section, form):has(> table) { overflow-x: auto; overflow-y: hidden; }

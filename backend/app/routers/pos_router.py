@@ -1,8 +1,8 @@
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Body, Depends, Header, HTTPException
-from sqlalchemy import func, or_
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from .. import auth, helpers, schedule_policy, schemas
@@ -15,7 +15,8 @@ from ..models import (AuditLog, BatchAllocation, Patient, Prescription,
                       SaleTender, User, PriceOverride,
 )
 from ..services import (claim_switch, claims_engine, currency, fefo, fiscal,
-                        pack_dates, posting, reconciliation, stepup, till)
+                        pack_dates, paging, posting, reconciliation, stepup,
+                        till)
 from . import shifts_router
 
 
@@ -1001,7 +1002,11 @@ def _sale_graph():
         selectinload(Sale.items)
         .joinedload(SaleItem.prescription_item)
         .joinedload(PrescriptionItem.prescription),
-        selectinload(Sale.tenders),
+        # And the instrument each tender was taken on, for its name. Without
+        # it, `TenderOut.instrument_name` is one lazy load per tender, which on
+        # a page of twenty-five sales is the N+1 the rest of this graph exists
+        # to avoid.
+        selectinload(Sale.tenders).selectinload(SaleTender.instrument_row),
         joinedload(Sale.claim),
     )
 
@@ -1060,6 +1065,186 @@ def list_sales(status: str = "", q: str = "", limit: int = 100,
                      Sale.id.in_(off_a_script),
                  )))
     return query.order_by(Sale.created_at.desc()).limit(max(1, min(limit, 200))).all()
+
+
+# THE WINDOWS THE TILL'S OWN HISTORY IS READ THROUGH, and why they are
+# instants rather than the words a person would use.
+#
+# "Today" is a question about the operator's clock, and this server has no
+# opinion about where the pharmacy stands: every timestamp in the product is
+# `datetime.utcnow()` and nothing anywhere records a timezone. Harare is two
+# hours ahead, so a sale rung up at half past midnight is stored on the
+# previous UTC date, and a server that worked out "today" for itself would
+# drop the first two hours of every trading day out of the day it belongs to
+# — silently, and only between midnight and two in the morning, which is
+# exactly when nobody is reading release notes.
+#
+# So the browser says where its day starts and this endpoint believes it. The
+# same clock then writes the words in the Taken column, so the filter and the
+# column cannot disagree about which sales are "today".
+def _instant(text: str) -> datetime | None:
+    """An ISO instant from the client, or nothing.
+
+    Unparseable means unfiltered rather than an error: a bad bookmark should
+    show the till its sales, not a 422 with a pydantic trace in it.
+    """
+    raw = (text or "").strip()
+    if not raw:
+        return None
+    try:
+        # Python will not read the trailing Z that every browser's
+        # `toISOString()` produces, and the stored column is naive UTC, so the
+        # offset is dropped once it has been applied.
+        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is not None:
+        # The stored column is naive UTC, so the offset is applied and then
+        # dropped. Keeping it would compare an aware instant against a naive
+        # one, which SQLAlchemy passes to sqlite happily and to Postgres as a
+        # type error.
+        parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
+    return parsed
+
+
+# HOW THE CUSTOMER PAID, FOR A FILTER THAT MEANS WHAT THE COLUMN SAYS.
+#
+# The column is `howItWasPaid` in `howPaid.ts`, and it answers from the
+# TENDERS where a sale has them and from the stored `Sale.payment_method`
+# where it does not. A filter that read only one of those two would silently
+# disagree with the column beside it, and the first version of this read only
+# the tenders — which in the pharmacy this was written against meant "Cash"
+# returned 67 sales out of 46,000, because split tender is recent and almost
+# every historical sale has no tender rows at all. A filter that hides 99% of
+# the matches is worse than no filter: it answers, and it answers wrongly.
+#
+# The two vocabularies are also not the same words, which is the other half of
+# it. A tender's method is one of five codes; the stored column accumulated
+# `ecocash` and `swipe` from the tills that wrote it years ago. So each entry
+# names both sides:
+#
+#   tenders  the `SaleTender.method` values that count as this
+#   stored   the `Sale.payment_method` values that count as this, for a sale
+#            with no tenders to ask
+#
+# "Split" is deliberately not offered. It is not a way of paying — it is the
+# stored word for a sale that two things paid for — and the column never
+# prints it, so a filter for it would narrow a list by a word nobody can see.
+HOW_PAID: dict[str, dict[str, tuple[str, ...]]] = {
+    "cash": {"tenders": ("cash",), "stored": ("cash",)},
+    # A swipe is a card. The word differs because the till that wrote it
+    # called it what the merchant slip calls it.
+    "card": {"tenders": ("card",), "stored": ("card", "swipe")},
+    # Three different businesses, one answer to "was this a phone".
+    "mobile_money": {"tenders": ("mobile_money",),
+                     "stored": ("mobile_money", "ecocash", "omari", "innbucks")},
+    "medical_aid": {"tenders": ("medical_aid",), "stored": ("medical_aid",)},
+    # No tender is ever written for this: the pharmacy is owed, and the money
+    # arrives later against the account rather than at the till.
+    "account": {"tenders": (), "stored": ("account",)},
+    "loyalty": {"tenders": ("loyalty",), "stored": ("loyalty",)},
+}
+
+
+def _paid_by(db: Session, chosen: str):
+    """The condition for "the customer paid this way".
+
+    Either the sale has a tender of that kind, or it has no tenders at all and
+    its stored word says so. The second half has to be exclusive — a sale WITH
+    tenders must be judged on them alone — because the stored word on a split
+    sale says "split" and on a scheme sale says "medical_aid", neither of which
+    describes what the customer handed over.
+
+    Change is a negative tender and is not a way anybody paid, so it is left
+    out of both the match and the "has any tenders" test.
+    """
+    spec = HOW_PAID[chosen]
+    real = SaleTender.is_change.is_(False)
+    has_any = db.query(SaleTender.sale_id).filter(real)
+    ways = []
+    if spec["tenders"]:
+        ways.append(Sale.id.in_(
+            db.query(SaleTender.sale_id)
+            .filter(real, SaleTender.method.in_(spec["tenders"]))))
+    if spec["stored"]:
+        ways.append(and_(
+            Sale.id.notin_(has_any),
+            func.lower(Sale.payment_method).in_(spec["stored"])))
+    return or_(*ways) if len(ways) > 1 else ways[0]
+
+
+@router.get("/sales/history")
+def till_history(status: str = "paid", q: str = "", method: str = "",
+                 since: str = "", until: str = "",
+                 page: int = 1, per_page: int = 25,
+                 db: Session = Depends(get_db),
+                 _: User = Depends(get_current_user)):
+    """What this till has taken, a page at a time, with the total always stated.
+
+    SEPARATE FROM `list_sales` ABOVE, DELIBERATELY.
+
+    That one answers a bare list and is read by the awaiting-payment queue, the
+    shift screens and two reports; changing its shape to an envelope would have
+    rewritten all of them to fix one screen. This is the register: a thing you
+    page through, search, and narrow by day and by how the money came in.
+
+    And it pages for a reason that has already bitten this product once. The
+    history was a `limit=50` with nothing saying so, which on a pharmacy taking
+    two hundred sales a day meant the screen showed the last two and a half
+    hours of trading and looked complete. `services/paging` exists to make that
+    impossible: the count is a second query, never `len(rows)`.
+    """
+    query = db.query(Sale).options(*_sale_graph())
+
+    wanted = [s.strip() for s in (status or "").split(",") if s.strip()]
+    if len(wanted) == 1:
+        query = query.filter(Sale.status == wanted[0])
+    elif wanted:
+        query = query.filter(Sale.status.in_(wanted))
+
+    opened = _instant(since)
+    closed = _instant(until)
+    if opened:
+        query = query.filter(Sale.created_at >= opened)
+    if closed:
+        query = query.filter(Sale.created_at < closed)
+
+    chosen = (method or "").strip().lower()
+    if chosen in HOW_PAID:
+        query = query.filter(_paid_by(db, chosen))
+
+    term = (q or "").strip()
+    if term:
+        like = f"%{term.lower()}%"
+        off_a_script = (
+            db.query(SaleItem.sale_id)
+            .join(PrescriptionItem,
+                  SaleItem.prescription_item_id == PrescriptionItem.id)
+            .join(Prescription,
+                  PrescriptionItem.prescription_id == Prescription.id)
+            .filter(func.lower(Prescription.rx_number).like(like))
+        )
+        query = (query.outerjoin(Patient, Sale.patient_id == Patient.id)
+                 .filter(or_(
+                     func.lower(Sale.sale_number).like(like),
+                     func.lower(Patient.first_name).like(like),
+                     func.lower(Patient.last_name).like(like),
+                     Sale.id.in_(off_a_script),
+                 )))
+
+    result = paging.page(query.order_by(Sale.created_at.desc()),
+                         page=page, per_page=per_page)
+    return {
+        **result.envelope(
+            lambda s: schemas.SaleOut.model_validate(s).model_dump()),
+        # What the whole filtered set comes to, not what this page comes to.
+        # A till operator reading "25 of 312" wants the 312's worth of money,
+        # and summing the page would have given them a figure that changed
+        # when they turned to page two.
+        "takings": round(
+            query.order_by(None).with_entities(
+                func.coalesce(func.sum(Sale.total), 0.0)).scalar() or 0.0, 2),
+    }
 
 
 @router.get("/sales/{sale_id}", response_model=schemas.SaleOut)

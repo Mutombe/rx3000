@@ -1,6 +1,6 @@
 import { Label, Sale } from "./types";
 import type { PharmacyIdentity } from "./hooks/usePharmacy";
-import { customerTenders, howItWasPaid, isDispensing, methodWords, schemePaid, scriptCharge, shopAddress }
+import { customerTenders, howItWasPaid, isDispensing, schemePaid, scriptCharge, shopAddress, tenderWords }
   from "./howPaid";
 import { money } from "./api";
 import { toast } from "./components/Toast";
@@ -174,7 +174,7 @@ export function printReceipt(
             money(paidHere))}
       ${customerTenders(sale).length > 1
         ? customerTenders(sale).map((t) => row(
-            `   ${t.instrument?.trim() || methodWords(t.method)}`
+            `   ${tenderWords(t)}`
             + (t.currency_code && t.currency_code !== "USD"
                ? ` ${t.currency_code}` : ""),
             money(t.amount_in_base || t.amount))).join("")

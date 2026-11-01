@@ -1,4 +1,4 @@
-import { collectedOn, howItWasPaid, patientOwesOn } from "../howPaid";
+import { collectedOn, howItWasPaid, methodWords, patientOwesOn } from "../howPaid";
 import { useEffect, useRef, useState } from "react";
 import { useScheduleCodes } from "../schedules";
 import NoSale from "../components/NoSale";
@@ -8,7 +8,8 @@ import { fetchProduct } from "../products";
 import { closeThenSave } from "../hooks/useOptimisticList";
 import { useSession } from "../session";
 import { Hotkey } from "../hooks/useHotkeys";
-import { api, fmtDate, fmtDateTime, money, errorText, prefetchRoute, Refused } from "../api";
+import { api, dayStart, fmtDate, fmtDateTime, money, errorText, Refused,
+         whenWords } from "../api";
 import { usePatientSearch } from "../hooks/usePatientSearch";
 import PageTabs, { TabDef, usePageTabs } from "../components/PageTabs";
 import { ScanBar, ScanResult } from "../components/Scanner";
@@ -29,7 +30,8 @@ import { Command } from "../commands";
 import { useCommands } from "../hooks/useCommands";
 import * as roll from "../shellPrinter";
 import BusyButton from "../components/BusyButton";
-import RowLink from "../components/RowLink";
+import DataTable from "../components/DataTable";
+import { useDebounced } from "../hooks/useDebounced";
 import { Link, useSearchParams } from "react-router-dom";
 import { EntityLink } from "../components/Filters";
 import PartPayment, { PartPaymentChoice } from "../components/PartPayment";
@@ -156,6 +158,36 @@ export default function POS() {
   const [history, setHistory] = useState<Sale[]>([]);
   const [historyUnknown, setHistoryUnknown] = useState(false);
   const [historyQ, setHistoryQ] = useState("");
+  /** WHICH DAYS THE REGISTER IS SHOWING, and why the default is all of them.
+   *
+   *  A register that opens on "today" looks empty on the morning of a public
+   *  holiday, on a new install, and on every evaluation copy whose data stops
+   *  at a date in the past — and an empty register is indistinguishable from a
+   *  broken one. This product has already been caught by exactly that: the
+   *  reports default to the month to date and are routinely read as faulty
+   *  when they are merely looking at a week nobody traded in.
+   *
+   *  So it opens on everything, which is always true, and the day filters are
+   *  something somebody applies. */
+  const [historyWhen, setHistoryWhen] = useState("");
+  const [historyMethod, setHistoryMethod] = useState("");
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyPer, setHistoryPer] = useState(25);
+  /** What the server said about the whole filtered set, as against this page.
+   *
+   *  Null until the first answer. The count is the part that matters: a
+   *  register showing twenty-five rows of three hundred has to say so, or it
+   *  reads as a complete record of the day. */
+  /** The search term the server is actually asked about.
+   *
+   *  Debounced, because this one goes over the wire: the old box filtered a
+   *  list already in hand, and typing an eleven-character invoice number into
+   *  the new one would be eleven requests, the last two of which race. */
+  const historySearch = useDebounced(historyQ, 300);
+  const [historyMeta, setHistoryMeta] = useState<{
+    total: number; page: number; pages: number; per_page: number;
+    showing_from: number; showing_to: number; takings: number;
+  } | null>(null);
   /** The sale the dispensary sent over, so the till opens on it. */
   const [params, setParams] = useSearchParams();
   const settleId = Number(params.get("settle")) || 0;
@@ -416,17 +448,85 @@ export default function POS() {
     return () => tillCalls.setBusyAtCounter(false);
   }, [cart.length]);
 
+  /** How to finish the sentence "nothing was taken ___".
+   *
+   *  `methodWords` returns a label for a column — "Mobile money", "On
+   *  account" — and lower-casing one into a sentence gave "nothing was taken
+   *  at this till by on account", which is the kind of line that makes a
+   *  careful screen look careless. The preposition belongs to the phrase, so
+   *  the phrase carries it.
+   */
+  function paidBySays(method: string): string {
+    if (method === "medical_aid") return "on a medical aid";
+    if (method === "loyalty") return "with points";
+    return `in ${methodWords(method).toLowerCase()}`;
+  }
+
+  /** The instants a named window of days covers, on THIS machine's clock.
+   *
+   *  Worked out in the browser and sent to the server as two instants, because
+   *  the browser is the only thing here that knows when the operator's day
+   *  began: every timestamp the server stores is naive UTC and nothing records
+   *  where the pharmacy stands, so a "today" the server worked out for itself
+   *  would be two hours wrong in Harare and would drop the first two hours of
+   *  trading into the previous day. The same clock writes the words in the
+   *  Taken column, so the filter and the column cannot disagree.
+   */
+  function historyRange(when: string): { since?: string; until?: string } {
+    const open = dayStart(new Date()).getTime();
+    const day = 86_400_000;
+    if (when === "today") return { since: new Date(open).toISOString() };
+    if (when === "yesterday") {
+      return { since: new Date(open - day).toISOString(),
+               until: new Date(open).toISOString() };
+    }
+    // Inclusive of today, so "last 7 days" is a week of trading and not six
+    // days and this morning.
+    if (when === "7d") return { since: new Date(open - 6 * day).toISOString() };
+    if (when === "30d") return { since: new Date(open - 29 * day).toISOString() };
+    return {};
+  }
+
   function loadHistory() {
     setHistoryLoading(true);
-    api.get<Sale[]>(`/api/pos/sales?status=paid&limit=50`
-      + (historyQ ? `&q=${encodeURIComponent(historyQ)}` : ""))
-      .then((r) => { setHistory(r); setHistoryUnknown(false); })
-      // "Nothing taken yet" is what a teller checks their float against.
-      .catch(() => { setHistory([]); setHistoryUnknown(true); })
+    const { since, until } = historyRange(historyWhen);
+    const query = new URLSearchParams({
+      status: "paid",
+      page: String(historyPage),
+      per_page: String(historyPer),
+    });
+    if (historySearch.trim()) query.set("q", historySearch.trim());
+    if (historyMethod) query.set("method", historyMethod);
+    if (since) query.set("since", since);
+    if (until) query.set("until", until);
+    api.get<{
+      items: Sale[]; total: number; page: number; pages: number;
+      per_page: number; showing_from: number; showing_to: number;
+      takings: number;
+    }>(`/api/pos/sales/history?${query.toString()}`)
+      .then((r) => {
+        setHistory(r.items);
+        setHistoryMeta(r);
+        setHistoryUnknown(false);
+      })
+      // "Nothing taken yet" is what a teller checks their float against, so a
+      // failure must not be allowed to look like one.
+      .catch(() => { setHistory([]); setHistoryMeta(null); setHistoryUnknown(true); })
       .finally(() => setHistoryLoading(false));
   }
 
-  useEffect(() => { if (tab === "history") loadHistory(); }, [tab, historyQ]);
+  useEffect(() => {
+    if (tab === "history") loadHistory();
+  }, [tab, historySearch, historyWhen, historyMethod, historyPage, historyPer]);
+
+  /* Narrowing the register puts you back on its first page.
+     Without this, filtering to "today" while reading page nine asks for page
+     nine of a set with two pages in it. The server clamps to the last page
+     rather than erroring, which is the right answer and still not the page
+     anybody wanted. */
+  useEffect(() => {
+    setHistoryPage(1);
+  }, [historySearch, historyWhen, historyMethod, historyPer]);
 
   /* Arriving from the dispensary with a sale to settle.
    *
@@ -1591,8 +1691,30 @@ export default function POS() {
       )}
       <div className={`page-head${tab === "till" ? " till-head" : ""}`}>
         <div>
-          <h1>Front Shop</h1>
-          {tab !== "till" && (
+          {/* THE HEADING SAYS WHICH OF THE THREE SCREENS THIS IS.
+              All three said "Front Shop" and then one line about barcode
+              scanning and EFTPOS, which is a description of the module rather
+              than of the screen: on the register it sat above 4,292 settled
+              sales and named four features, none of which is what you came
+              there to do. The register is a different thing from the till and
+              is now titled as one, with the size of it stated beside the name
+              the way every other list in the product states it — that is the
+              first question anybody has about a register and it was answered
+              four inches further down, inside the pager. */}
+          <h1>
+            {tab === "history" ? "Till register" : "Front Shop"}
+            {tab === "history" && historyMeta && historyMeta.total > 0 && (
+              <span className="page-count">
+                {historyMeta.total.toLocaleString()}
+              </span>
+            )}
+          </h1>
+          {tab === "history" ? (
+            <div className="sub">
+              Every sale this counter has settled, newest first.
+              {" "}Open one to see what was in it and reprint the slip.
+            </div>
+          ) : tab !== "till" && (
             <div className="sub">Barcode scanning, loyalty, airtime, medical aid claiming &amp; EFTPOS</div>
           )}
         </div>
@@ -1670,9 +1792,14 @@ export default function POS() {
           <Refreshable
             loading={pendingLoading}
             hasData={pending.length > 0}
+            /* SHAPED, not five bars at five typed widths. The Due column
+               holds a figure with the scheme's share and what has already
+               been handed over underneath it, so it ghosts as two lines and
+               the table no longer lifts when the sales land. See
+               `CellShape`. */
             skeleton={<TableSkeleton cols={5}
               headers={["Sale", "Customer", "Raised", "Due", ""]}
-              widths={["14ch", "20ch", "16ch", "10ch", "12ch"]} />}
+              shapes={["code", "text", "when", "money-lines", "actions"]} />}
           >
           <table>
             <thead><tr>
@@ -1879,62 +2006,176 @@ export default function POS() {
           </Refreshable>
         </div>
       ) : tab === "history" ? (
-        <div className="card">
-          <input className="page-search" value={historyQ}
-                 onChange={(e) => setHistoryQ(e.target.value)}
-                 placeholder="Search by invoice number or customer" />
-          <Refreshable
+        /* THE REGISTER.
+         *
+         * It was a search box, a `limit=50` and five columns, which is a list
+         * rather than a register: it could not be narrowed to a day, could not
+         * be narrowed to how the money came in, said nothing about how much
+         * there was, and showed the newest fifty of however many with nothing
+         * admitting it — so on a pharmacy taking two hundred sales a day it
+         * covered the last two and a half hours of trading and looked complete.
+         *
+         * Everything below it is `DataTable` doing what it already does for
+         * nine other screens: the density control, the ticking, the export of
+         * what was ticked, the skeleton drawn from the column definitions, and
+         * the one pager. The page's own job is the three filters above it and
+         * the five columns. */
+        <div className="pos-history">
+          <DataTable<Sale>
+            rows={history}
             loading={historyLoading}
-            hasData={history.length > 0}
-            skeleton={<TableSkeleton cols={5}
-              headers={["Invoice", "Customer", "Taken", "How", "Total"]}
-              widths={["14ch", "20ch", "16ch", "12ch", "10ch"]} />}
-          >
-          <table className="dt">
-            <thead>
-              <tr>
-                <Th>Invoice</Th><Th>Customer</Th><Th>Taken</Th>
-                <Th>How</Th><Th className="num">Total</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {history.map((h) => (
-                <RowLink key={h.id} to={`/sales/${h.id}`} prefetch={prefetchRoute}>
-                  <td className="mono">{h.sale_number}</td>
-                  <td>
-                    {h.patient
-                      ? `${h.patient.first_name} ${h.patient.last_name}`
-                      : <span className="muted">Walk-in</span>}
-                  </td>
-                  <td className="muted">{fmtDateTime(h.created_at)}</td>
-                  {/* How it was settled, which is the question asked when the
-                      drawer does not balance — so it names what the CUSTOMER
-                      handed over, never "split". The scheme's share is a fact
-                      already stated with the scheme's own name beside it; the
-                      word "split" on top of that hid the only thing this
-                      column is for. See howPaid.ts. */}
-                  <td>{howItWasPaid(h)}</td>
-                  <td className="num"><b>{money(h.total)}</b></td>
-                </RowLink>
-              ))}
-            </tbody>
-          </table>
-          {history.length === 0 && !historyLoading && (
-            <div className="empty">
-              <b>{historyUnknown
-                ? "This till's sales could not be read"
-                : historyQ ? "No sale matches that" : "Nothing taken yet"}</b>
-              <p>
-                {historyUnknown
-                  ? "Nothing here is a statement about what has been taken. Do "
-                    + "not count a float against it."
-                  : historyQ
-                    ? "Search by the invoice number on the slip, or the customer's name."
-                    : "Every sale settled at this till appears here, newest first."}
-              </p>
-            </div>
-          )}
-          </Refreshable>
+            rowKey={(h) => h.id}
+            rowHref={(h) => `/sales/${h.id}`}
+            exportName="till-register"
+            select={{ noun: "sale" }}
+            initialSort={{ key: "created_at", dir: "desc" }}
+            server={historyMeta ? {
+              total: historyMeta.total,
+              page: historyMeta.page,
+              pages: historyMeta.pages,
+              per_page: historyMeta.per_page,
+              showing_from: historyMeta.showing_from,
+              showing_to: historyMeta.showing_to,
+              onPage: setHistoryPage,
+              onPerPage: setHistoryPer,
+            } : undefined}
+            toolbar={
+              <>
+                <input className="page-search" value={historyQ}
+                       onChange={(e) => setHistoryQ(e.target.value)}
+                       placeholder="Invoice number, customer, or script number" />
+                {/* WHICH DAYS. Chips rather than two date boxes: the question
+                    a till asks about its own register is almost always one of
+                    these five, and a pair of calendars makes somebody pick two
+                    dates to ask it. A real date range belongs in the reports,
+                    which have one. */}
+                <div className="seg" role="group" aria-label="Which days">
+                  {[["", "All"], ["today", "Today"], ["yesterday", "Yesterday"],
+                    ["7d", "Last 7 days"], ["30d", "Last 30 days"]].map(
+                    ([key, label]) => (
+                      <button key={key} type="button"
+                              className={historyWhen === key ? "on" : ""}
+                              aria-pressed={historyWhen === key}
+                              onClick={() => setHistoryWhen(key)}>
+                        {label}
+                      </button>
+                    ))}
+                </div>
+                {/* HOW THE MONEY CAME IN, which is the question asked when the
+                    drawer does not balance: show me the cash. Read off the
+                    tenders server-side, so it means the same thing the How
+                    column says. Deliberately no "split" — see howPaid.ts. */}
+                <Select
+                  value={historyMethod}
+                  onChange={setHistoryMethod}
+                  ariaLabel="How it was paid"
+                  options={[
+                    { value: "", label: "Any payment" },
+                    { value: "cash", label: "Cash" },
+                    { value: "card", label: "Card" },
+                    { value: "mobile_money", label: "Mobile money" },
+                    { value: "medical_aid", label: "Medical aid" },
+                    { value: "loyalty", label: "Points" },
+                    /* NO "ON ACCOUNT" HERE, and it was offered for a day.
+                       This register is the sales that have been SETTLED, and a
+                       sale put on somebody's account has not been — every one
+                       of the 2,512 in the pharmacy this was measured against
+                       is `pending` or `credited`, so the option could never
+                       match a single row. An option that always answers
+                       "nothing" is worse than no option: it reads as a fault
+                       in the filter. What is owed on account is Money Owed,
+                       which is a different screen because it is a different
+                       question. */
+                  ]}
+                />
+                {/* WHAT IT ALL CAME TO. The whole filtered set, not this page:
+                    somebody narrowing the register to today and cash is asking
+                    how much cash came in today, and summing the page would
+                    have answered with a figure that changed when they turned
+                    over. */}
+                {historyMeta && historyMeta.total > 0 && (
+                  <span className="muted small pos-history-sum">
+                    <b>{money(historyMeta.takings)}</b> taken
+                    {historyWhen || historyMethod || historySearch.trim()
+                      ? " on what is shown" : " in all"}
+                  </span>
+                )}
+              </>
+            }
+            columns={[
+              { key: "sale_number", header: "Invoice", shape: "code",
+                sortable: false,
+                render: (h) => <span className="mono">{h.sale_number}</span>,
+                value: (h) => h.sale_number },
+              { key: "patient", header: "Customer", shape: "text",
+                sortable: false,
+                render: (h) => (h.patient
+                  ? <>{h.patient.first_name} {h.patient.last_name}</>
+                  : <span className="muted">Walk-in</span>),
+                value: (h) => (h.patient
+                  ? `${h.patient.first_name} ${h.patient.last_name}`
+                  : "Walk-in") },
+              /* WHEN, IN THE WORDS SOMEBODY WOULD SAY.
+                 This printed "1 Nov 2026, 09:46" on every row, which is
+                 correct, is the same nineteen characters each time, and makes
+                 the reader do the subtraction to find where Friday ends and
+                 Monday begins. The whole timestamp is on the hover, because a
+                 word is better to read and worse to quote. See `whenWords`. */
+              { key: "created_at", header: "Taken", shape: "when",
+                sortable: false,
+                render: (h) => (
+                  <span className="muted" title={fmtDateTime(h.created_at)}>
+                    {whenWords(h.created_at)}
+                  </span>),
+                value: (h) => h.created_at ?? "" },
+              /* How it was settled, which is the question asked when the
+                 drawer does not balance — so it names what the CUSTOMER
+                 handed over, never "split". The scheme's share is a fact
+                 already stated with the scheme's own name beside it; the word
+                 "split" on top of that hid the only thing this column is for.
+                 See howPaid.ts. */
+              { key: "how", header: "How", shape: "text", sortable: false,
+                render: (h) => howItWasPaid(h),
+                value: (h) => howItWasPaid(h) },
+              { key: "total", header: "Total", align: "right", shape: "money",
+                sortable: false,
+                render: (h) => <b>{money(h.total)}</b>,
+                value: (h) => h.total,
+                total: (h) => h.total,
+                totalRender: (sum) => <b>{money(sum)}</b> },
+            ]}
+            empty={
+              <>
+                <b>{historyUnknown
+                  ? "This till's sales could not be read"
+                  : historySearch.trim() || historyMethod || historyWhen
+                    ? "No sale matches that"
+                    : "Nothing taken yet"}</b>
+                <p>
+                  {historyUnknown
+                    ? "Nothing here is a statement about what has been taken. Do "
+                      + "not count a float against it."
+                    : historySearch.trim() || historyMethod || historyWhen
+                      /* NAMES THE FILTERS THAT ARE ON, because the commonest
+                         reason a register looks empty is a day filter nobody
+                         remembers setting, and a screen that says "no sale
+                         matches that" without saying what "that" is sends
+                         somebody looking for a fault instead of for the
+                         chip they left pressed. */
+                      ? `Nothing was taken ${
+                          historyWhen === "today" ? "today"
+                            : historyWhen === "yesterday" ? "yesterday"
+                            : historyWhen === "7d" ? "in the last seven days"
+                            : historyWhen === "30d" ? "in the last thirty days"
+                            : "at this till"}${
+                          historyMethod ? ` ${paidBySays(historyMethod)}` : ""}${
+                          historySearch.trim() ? ` matching "${historySearch.trim()}"` : ""}. `
+                        + "Widen the days, or clear the search."
+                      : "Every sale settled at this till appears here, newest first."}
+                </p>
+              </>
+            }
+          />
         </div>
       ) : (
       <div className="pos-layout till-dense">

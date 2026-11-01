@@ -65,6 +65,24 @@ export function methodWords(method: string): string {
   return tidy.charAt(0).toUpperCase() + tidy.slice(1);
 }
 
+/** ONE TENDER, IN WORDS, AND THERE IS ONE PLACE THAT DECIDES IT.
+ *
+ *  `t.instrument?.trim() || methodWords(t.method)` was written out three
+ *  times — here, on the printed receipt, and on the slip the roll printer
+ *  cuts — and all three were wrong in the same way, because `instrument` is a
+ *  code and not a label. Three copies of an expression is three places to fix
+ *  a fault and two of them get missed; the receipt is the one that leaves the
+ *  building.
+ *
+ *  The instrument's own name wins where the server resolved one, because
+ *  "EcoCash" and "InnBucks" are different businesses settling into different
+ *  accounts and "Mobile money" cannot be reconciled against either. Otherwise
+ *  the method's word, which is always true. Never the code.
+ */
+export function tenderWords(t: Tender): string {
+  return t.instrument_name?.trim() || methodWords(t.method);
+}
+
 /** The payments the CUSTOMER made: not change, not the scheme's share. */
 export function customerTenders(sale: Paid): Tender[] {
   return (sale.tenders ?? []).filter(
@@ -108,10 +126,23 @@ export function tookCash(sale: Paid): boolean {
 export function howItWasPaid(sale: Paid): string {
   const mine = customerTenders(sale);
   if (mine.length) {
-    // The instrument where there is one: a cashier reconciling EcoCash against
-    // InnBucks needs to know which wallet, and "Mobile money" does not say.
-    const words = [...new Set(mine.map(
-      (t) => t.instrument?.trim() || methodWords(t.method)))];
+    // The instrument's NAME where there is one: a cashier reconciling EcoCash
+    // against InnBucks needs to know which wallet, and "Mobile money" does
+    // not say.
+    //
+    // THE NAME, NEVER THE CODE. This read `t.instrument`, which holds a code
+    // — `cash_usd`, `ecocash`, `medical_aid` — on the belief that it was
+    // already a label. It is not: the label lives on the pharmacy's own
+    // `PaymentInstrument` row and was never sent. So every sale settled with
+    // a recorded tender printed `cash_usd` in a column headed How, on the
+    // till's register, on the shift screens and on the takings sheet.
+    //
+    // The server now sends the name beside the code. An older server, or a
+    // code naming a row this pharmacy does not have, sends nothing — and
+    // nothing falls through to the method's own word, which is a true and
+    // readable answer. It does NOT fall back to the code, because that is
+    // the fault being fixed.
+    const words = [...new Set(mine.map(tenderWords))];
     if (words.length === 1) return words[0];
     if (words.length === 2) return `${words[0]} and ${words[1]}`;
     return words.slice(0, -1).join(", ") + " and " + words[words.length - 1];

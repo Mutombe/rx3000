@@ -2986,6 +2986,44 @@ class SaleTender(Base, TenantMixin):
     # only on the screen that did the parsing. It is a fact about the payment,
     # so it is a column. See PaymentInstrument.
     instrument = Column(String(30), default="", index=True)
+    #: The instrument row behind that code, so its NAME can be served.
+    #:
+    #: WHY THE CODE ON ITS OWN WAS A BUG ON EVERY SCREEN.
+    #:
+    #: `instrument` holds a code — `cash_usd`, `ecocash`, `medical_aid` — and
+    #: `PaymentInstrument.name` holds what a person calls it, "Cash (USD)".
+    #: `howPaid.ts` printed the code, believing it to be a label, so the till's
+    #: register, the shift screens and the takings sheet all read `cash_usd` in
+    #: the column headed How. The front end could not have known better: the
+    #: label was never sent.
+    #:
+    #: A relationship rather than a foreign key, because that is what the
+    #: existing shape allows: the code is unique PER PHARMACY
+    #: (`uq_instrument_code`), two shops have their own `cash_usd` row, and a
+    #: tender belongs to one of them. Both halves of that are in the join, so a
+    #: tender can never pick up another pharmacy's name for the same code.
+    #:
+    #: `viewonly`, deliberately. This is a way of reading the name, not a way
+    #: of changing which instrument a payment was on — that is the `instrument`
+    #: column and must stay the only writer.
+    instrument_row = relationship(
+        "PaymentInstrument",
+        primaryjoin=(
+            "and_(foreign(SaleTender.instrument) == PaymentInstrument.code,"
+            " foreign(SaleTender.pharmacy_id) == PaymentInstrument.pharmacy_id)"),
+        viewonly=True, uselist=False, lazy="selectin",
+    )
+
+    @property
+    def instrument_name(self) -> str:
+        """What a person calls the thing this money arrived on.
+
+        Empty when the payment names no instrument, which is most older
+        records; empty too when the code names a row this pharmacy does not
+        have, which is a tidier answer than a code on a screen.
+        """
+        row = self.instrument_row
+        return (row.name or "") if row is not None else ""
     #: The drawer this particular payment went into.
     #:
     #: WHY IT IS NOT ENOUGH TO ASK THE SALE.

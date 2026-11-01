@@ -2,15 +2,27 @@
  *
  *  WHY THIS IS NOT INSIDE `DataTable`
  *
- *  `DataTable` already draws exactly this, and for a table it builds itself
- *  that is the right place for it. The claims screens do not use it: their
- *  rows carry evidence lists, confirmation panels and per-row actions that a
- *  generic table cannot express, so they are written by hand — and were
+ *  `DataTable` pages the tables it builds itself. The claims screens do not use
+ *  it: their rows carry evidence lists, confirmation panels and per-row actions
+ *  that a generic table cannot express, so they are written by hand — and were
  *  therefore showing the first hundred of three thousand with nothing saying
  *  so, which is the worst of both: it looks complete and is not.
  *
- *  So the control moves here and both use it. One pager, one set of words, one
- *  behaviour, whether the rows were drawn by a component or by a page.
+ *  So a hand-written list gets a pager of its own, and that remains right.
+ *
+ *  WHAT IT IS NOW: THE SAME CONTROL, TAKING THE NUMBERS A PAGE ALREADY HAS.
+ *
+ *  It used to DRAW its own, which meant the product had three pagers — this,
+ *  `Pagination`, and a third inside `DataTable` — with three sets of markup,
+ *  three page-size lists and three behaviours. The claims screens stepped one
+ *  page at a time with no way to reach the end; the registers had numbered
+ *  pages. Same product, same job, two different controls, and improving either
+ *  left the other behind.
+ *
+ *  This is now an adapter and nothing else. Seven screens call it with the
+ *  numbers they hold — `page`, `pageCount`, `from`, `to` — and it hands them to
+ *  the one pager in the shape that one expects. Nothing at those call sites
+ *  changed, and all seven gained numbered pages and the two ends of the list.
  *
  *  SERVER OR CLIENT, SAID THE SAME WAY
  *
@@ -20,11 +32,19 @@
  *  way, and it is the sentence that stops somebody believing they have seen
  *  everything.
  */
-import { CaretLeft, CaretRight } from "@phosphor-icons/react";
-import Select from "./Select";
+import Pagination, { SIZES } from "./Pagination";
 
-/** The sizes a person actually picks. More than this is a scroll, not a page. */
-export const PAGE_SIZES = [25, 50, 100, 250];
+/** The sizes a person actually picks. More than this is a scroll, not a page.
+ *
+ *  Re-exported rather than declared, because it was declared: this file said
+ *  25/50/100/250 while `Pagination` said 25/50/100/200 and `DataTable` said
+ *  10/25/50/100. Two of those were wrong in a way nobody could see — the
+ *  server clamps a page to 200 (`services/paging.MAX_PER_PAGE`), so "250 per
+ *  page" was an option that quietly gave you 200, and a list reporting 200 of
+ *  3,480 while its own control said 250 is the lie this whole component exists
+ *  to prevent.
+ */
+export const PAGE_SIZES = SIZES;
 
 export default function Pager({
   page, pageCount, from, to, total, perPage, onPage, onPerPage, noun = "rows",
@@ -46,33 +66,19 @@ export default function Pager({
   if (total <= perPage && page <= 1) return null;
 
   return (
-    <div className="dt-pager">
-      <span className="muted">
-        {from.toLocaleString()} to {to.toLocaleString()} of{" "}
-        {total.toLocaleString()} {noun}
-      </span>
-      <div className="dt-pager-controls">
-        {onPerPage && (
-          <span className="dt-pagesize">
-            <Select value={String(perPage)} ariaLabel="Rows per page"
-                    onChange={(v) => onPerPage(Number(v))}
-                    options={PAGE_SIZES.map((n) => ({
-                      value: String(n), label: `${n} per page` }))} />
-          </span>
-        )}
-        <button type="button" className="ghost small" disabled={page <= 1}
-                aria-label="The page before this one"
-                onClick={() => onPage(page - 1)}>
-          <CaretLeft size={13} weight="bold" />
-        </button>
-        <span className="muted">Page {page} of {Math.max(1, pageCount)}</span>
-        <button type="button" className="ghost small" disabled={page >= pageCount}
-                aria-label="The page after this one"
-                onClick={() => onPage(page + 1)}>
-          <CaretRight size={13} weight="bold" />
-        </button>
-      </div>
-    </div>
+    <Pagination
+      noun={noun}
+      meta={{
+        total,
+        page,
+        pages: Math.max(1, pageCount),
+        per_page: perPage,
+        showing_from: from,
+        showing_to: to,
+      }}
+      onPage={onPage}
+      onPerPage={onPerPage}
+    />
   );
 }
 

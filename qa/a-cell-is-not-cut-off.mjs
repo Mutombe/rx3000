@@ -29,6 +29,9 @@
  *  for the rest. A cell that clips with neither is text that simply stops,
  *  which reads as a rendering fault rather than as a long value.
  *
+ *  The tooltip is fitted on hover, by `clippedTitles.ts`, so this guard
+ *  hovers every cell it is about to judge. See the note beside that loop.
+ *
  *  A clipped BUTTON OR LINK is worse than either and is reported on its own.
  *  Truncated prose is hard to read; a truncated control is one somebody
  *  cannot press.
@@ -148,6 +151,23 @@ for (const route of ROUTES) {
       // The first few rows are enough: a column too narrow is too narrow on
       // every row, and reading all of them on a 500-row table is slow.
       const rows = [...table.querySelectorAll("tbody tr")].slice(0, 4);
+      // HOVER FIRST, BECAUSE THAT IS WHEN A READER FINDS OUT.
+      //
+      // `clippedTitles.ts` gives every table in the product a tooltip for the
+      // values it had to cut, and it does that on hover rather than on render
+      // — measuring four hundred cells nobody has pointed at is four hundred
+      // forced reflows for a question that has not been asked, and a tooltip
+      // on every cell that fits perfectly well is noise that buries the one
+      // cell that needed it.
+      //
+      // So this guard has to point at a cell before judging whether its value
+      // is obtainable, the same way a person does. Measuring at rest said
+      // twenty-one screens cut something off with no way to read it, when the
+      // product had just stopped doing that.
+      for (const row of rows) {
+        [...row.cells].forEach((cell) => cell.dispatchEvent(
+          new PointerEvent("pointerover", { bubbles: true })));
+      }
       const already = new Set();
       for (const row of rows) {
         [...row.cells].forEach((cell, i) => {

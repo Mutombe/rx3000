@@ -269,8 +269,17 @@ export interface Tender {
   /** Change given back, held as a payment with the sign reversed. */
   is_change: boolean;
   reference: string;
-  /** WHICH wallet or bank, not just which kind. */
+  /** WHICH wallet or bank, not just which kind. A CODE: `cash_usd`,
+   *  `ecocash`. Group and filter by this; never print it. */
   instrument?: string;
+  /** What a person calls that instrument — "Cash (USD)", "EcoCash" — resolved
+   *  by the server from the pharmacy's own list.
+   *
+   *  Optional because an older server does not send it, and because most
+   *  historical tenders name no instrument at all. `howItWasPaid` treats an
+   *  absent name as "no instrument worth naming" rather than falling back to
+   *  the code, which is how `cash_usd` reached a column headed How. */
+  instrument_name?: string;
 }
 
 export interface StockBatch {
@@ -833,7 +842,15 @@ export interface ShiftTakings {
   /** What the money actually came in on, the wallet, the bank, rather than
    *  the method alone. A teller's own sheet has a column per instrument. */
   instruments?: {
-    method: string; instrument: string; currency: string;
+    method: string;
+    /** A CODE — `cash_usd`, `ecocash`. Group by it; never print it. */
+    instrument: string;
+    /** What the pharmacy calls that instrument, resolved by the server from
+     *  its own list. The screen printed `instrument` instead of this for as
+     *  long as both have existed, so a teller reconciling a drawer read
+     *  `cash_usd`. See `services/cashup.instrument_totals`. */
+    label: string;
+    currency: string;
     amount: number; in_base: number; count: number;
   }[];
 }

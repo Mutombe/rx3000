@@ -336,7 +336,13 @@ export default function Shifts() {
                   {(takings.instruments ?? []).map((i, n) => (
                     <tr key={n}>
                       <td>
-                        <b>{i.instrument || METHOD_LABEL[i.method] || i.method}</b>
+                        {/* THE SERVER'S LABEL, not the instrument's code.
+                            This printed `i.instrument`, which is `cash_usd`
+                            or `ecocash`, on the one screen a teller reconciles
+                            their drawer from. `instrument_totals` has sent the
+                            pharmacy's own name for it all along — see
+                            `services/cashup` — and it was not being read. */}
+                        <b>{i.label || METHOD_LABEL[i.method] || i.method}</b>
                         {i.instrument && (
                           <div className="muted small">
                             {METHOD_LABEL[i.method] ?? i.method}

@@ -934,6 +934,13 @@ class TenderOut(ORM):
     is_change: bool
     reference: str
     instrument: str = ""
+    #: The instrument's name, resolved by the server.
+    #:
+    #: Sent beside the code rather than instead of it: the code is what the
+    #: reconciliation groups by and what a filter is expressed in, and the name
+    #: is what a column prints. Sending only the name would have moved the bug
+    #: rather than fixed it. See `SaleTender.instrument_name`.
+    instrument_name: str = ""
 
 
 # ---------- POS ----------
