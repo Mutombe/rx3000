@@ -2337,11 +2337,33 @@ def _a_funder_that_asked_for_a_diagnosis_is_recorded_as_wanting_one(
 
 
 def run_migrations(engine: Engine) -> int:
-    inspector = inspect(engine)
     applied = 0
-    existing_tables = set(inspector.get_table_names())
 
     with engine.begin() as conn:
+        # THE INSPECTOR READS DOWN THIS CONNECTION, NOT DOWN THE ENGINE.
+        #
+        # `inspect(engine)` looks like the same thing and is not: it borrows a
+        # second connection from the pool for every question it is asked, so
+        # it is outside the transaction this function is doing its work in. Two
+        # consequences, and both of them have bitten.
+        #
+        # It cannot see what this transaction has done. DDL is transactional on
+        # Postgres, so a column added at the top of this block does not exist
+        # as far as another connection is concerned until the COMMIT — which
+        # means an inspector on the engine answers about the database as it was
+        # before the migration started, however late it is asked.
+        #
+        # And it is a second session talking at the same time. Seventy-six
+        # index checks are a hundred and fifty-two short transactions on that
+        # other connection while this one holds its locks open; through a
+        # transaction-mode pooler those land on whatever server connection is
+        # free, and the result stream of the connection doing the real work
+        # came back out of step — `received 2 results from command 'COMMIT'`,
+        # on every boot, which is a shop that cannot open.
+        inspector = inspect(conn)
+        existing_tables = set(inspector.get_table_names())
+
+
         for table, columns in RELAXED_NULLABLE.items():
             if table in existing_tables:
                 applied += _relax_not_null(conn, inspector, table, columns)
@@ -2371,14 +2393,22 @@ def run_migrations(engine: Engine) -> int:
         applied += _entries_follow_their_sale(conn, existing_tables)
         applied += _settings_belong_to_a_pharmacy(conn, inspector, existing_tables)
         applied += _batches_out_of_the_notes(conn, inspector, existing_tables)
-        # Re-inspected, because the columns added at the top of this function
-        # are not in the inspector captured before them. `_create_indexes`
-        # skips any index whose columns it cannot see, so an index on a column
-        # added in the same pass was silently postponed to the NEXT boot — and
-        # a production API restarts rarely enough for "next boot" to mean
-        # weeks. The index on sale_tenders.shift_id is on the cash-up's path,
-        # which is the query a manager waits for at the end of a shift.
-        applied += _create_indexes(conn, inspect(engine), existing_tables)
+        # A FRESH INSPECTOR, ON THIS CONNECTION.
+        #
+        # Fresh, because the one above has been answering questions since
+        # before the columns at the top of this function existed and keeps
+        # what it learned. `_create_indexes` skips any index whose columns it
+        # cannot see, so an index on a column added in the same pass was
+        # silently postponed to the NEXT boot — and a production API restarts
+        # rarely enough for "next boot" to mean weeks. The index on
+        # sale_tenders.shift_id is on the cash-up's path, which is the query a
+        # manager waits for at the end of a shift.
+        #
+        # On this connection for the reason given where `inspector` is made:
+        # asking the engine instead asks a session that cannot see this
+        # transaction's work, so the postponement it was written to fix
+        # carried on happening, and the asking itself took the server down.
+        applied += _create_indexes(conn, inspect(conn), existing_tables)
 
     # The tidying passes run in their own transactions, and a failure in one is
     # logged rather than raised.
@@ -2408,7 +2438,7 @@ def run_migrations(engine: Engine) -> int:
          lambda conn: _how_it_was_supplied(conn, existing_tables)),
         ("naming the payment instruments", "sale_tenders",
          lambda conn: _name_the_instruments(
-             conn, inspect(engine), existing_tables)),
+             conn, inspect(conn), existing_tables)),
         ("hashing the patients' portal codes", "patients",
          lambda conn, _f=_hash_the_portal_codes: _f(conn, existing_tables)),
         ("untangling remittance notes", "remittances",

@@ -126,6 +126,26 @@ def main() -> int:
                 f"for a column nobody was reading yet. Move it to the advisory "
                 f"list at the bottom of run_migrations.")
 
+    # ---- the migrations read down their own connection -------------------
+    #
+    # `inspect(engine)` borrows a second connection to answer each question,
+    # so it is outside the transaction the migration is working in. On
+    # Postgres DDL is transactional, which means such an inspector reports the
+    # database as it was before the migration started — and a second session
+    # asking a hundred and fifty questions through a transaction-mode pooler
+    # while this one holds its locks is what returned `received 2 results from
+    # command 'COMMIT'` on every boot for two days. SQLite never minded, so
+    # nothing on a laptop said a word.
+    for n, line in enumerate(src.splitlines(), 1):
+        if line.lstrip().startswith("#"):
+            continue
+        if "inspect(engine)" in line:
+            faults.append(
+                f"migrate.py:{n} inspects the engine, which asks a second "
+                f"connection and so cannot see this transaction's own work. "
+                f"Write `inspect(conn)`."
+                f"\n         {' '.join(line.split())[:100]}")
+
     if faults:
         print("\nA migration has to run on Postgres, not just on a laptop:\n")
         for fault in faults:

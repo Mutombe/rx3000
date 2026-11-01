@@ -46,6 +46,18 @@ def _normalise(url: str) -> str:
 #: wait is the default for the application and raised by the scripts that are
 #: not serving anybody.
 _PG_CONNECT_ARGS = {
+    # NO SERVER-SIDE PREPARED STATEMENTS. The hosted database is reached
+    # through a pooler in transaction mode, which hands a session's statements
+    # to whichever server connection is free when the transaction starts.
+    # psycopg prepares a statement it has seen five times and refers to it by
+    # name afterwards, and that name belongs to the server connection the
+    # PREPARE happened to land on — so the reference can arrive somewhere that
+    # has never heard of it. What that looks like is not a missing statement
+    # but a result stream out of step: `received 2 results from command
+    # 'COMMIT'`, from a COMMIT that collected somebody else's answer as well
+    # as its own. None means psycopg sends the query each time instead, which
+    # costs a plan per execution and buys a server that boots.
+    "prepare_threshold": None,
     "connect_timeout": int(os.environ.get("DB_CONNECT_TIMEOUT") or 15),
     "keepalives": 1,
     "keepalives_idle": 30,
