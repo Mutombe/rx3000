@@ -132,6 +132,42 @@ check("transaction_number=_their_transaction(claim)" in hand,
 check("transaction_number=(claim.capture_transaction_id" not in hand,
       "and no longer reads the gateway's reference directly")
 
+print("6. a refusal that cannot change stops instead of retrying")
+# 2 November 2026: BonVie answered an upload against a claim they had just
+# accepted with "BonVie is not configured to accept Digital Document
+# transactions". Retrying that until the hour shuts tells nobody anything.
+
+
+class _Row:
+    state = "waiting"
+    last_error = ""
+
+
+class _Db:
+    def commit(self):
+        pass
+
+
+theirs = ("Transaction received in test environment; BonVie is not configured "
+          "to accept Digital Document transactions; Number associated with the "
+          "request in transaction handling, 07EA0B02-101F-325C-002F-DD7BC5BDDB45")
+
+row = _Row()
+claim_documents._note(_Db(), row, theirs)
+check(row.state == "unsendable",
+      "a funder that takes no documents at all is not asked twice")
+check(theirs in row.last_error,
+      "and their own words, with the reference NH263 will ask for, are kept whole")
+check(row.last_error.endswith("against the claim."),
+      f"and what it means for this counter survives the 500-character column "
+      f"({len(row.last_error)} used)")
+
+waiting = _Row()
+claim_documents._note(_Db(), waiting, "Nexus did not answer within 60 seconds.")
+check(waiting.state == "waiting",
+      "while a timeout is still worth another go")
+
+
 print()
 if faults:
     print(f"{len(faults)} fault(s):")

@@ -334,9 +334,52 @@ def work(db: Session, *, now: datetime | None = None) -> dict:
             "at_risk": len(at_risk), "looked_at": len(rows)}
 
 
+#: WHAT A SWITCH HAS SAID THAT A SECOND ATTEMPT WILL NOT CHANGE.
+#:
+#: Most upload failures are worth retrying: a timeout, a token that needed
+#: minting, a funder's queue being busy. These are not. They are statements
+#: about how the far end is set up, and the only thing retrying them buys is
+#: the same sentence twelve times an hour until the window shuts - by which
+#: point the one person who could have done something about it has gone home.
+#:
+#: Matched on a fragment because the rest of their message carries a
+#: transaction reference that differs every time.
+NEVER_CHANGES: list[tuple[str, str]] = [
+    # 2 November 2026, BonVie on their rehearsal estate, answering an upload
+    # against a claim they had accepted minutes earlier - and whose own NX4001
+    # had asked for the prescription to be linked:
+    #
+    #   "BonVie is not configured to accept Digital Document transactions"
+    #
+    # Both halves of that are theirs and they contradict each other. Worth
+    # raising with NH263; not worth asking again every five minutes.
+    # KEPT SHORT ON PURPOSE: `last_error` is 500 characters and their own
+    # message is most of it. A sentence that explains the problem and then
+    # gets truncated has explained nothing.
+    ("not configured to accept digital document",
+     "This funder takes no documents through the switch, so there is nothing "
+     "to retry. The paper is filed here against the claim."),
+]
+
+
 def _note(db: Session, row: SwitchDocument, said: str) -> None:
-    """Record why an attempt did not work, leaving the row waiting."""
+    """Record why an attempt did not work.
+
+    The row stays `waiting` so the sweep tries again, unless what came back
+    was a statement about the far end that a second attempt cannot alter - see
+    `NEVER_CHANGES`. Those stop here and say so while somebody can still act
+    on it.
+    """
     row.last_error = (said or "")[:500]
+    low = (said or "").lower()
+    for fragment, sentence in NEVER_CHANGES:
+        if fragment in low:
+            row.state = "unsendable"
+            # THEIRS FIRST, THEN WHAT IT MEANS FOR THIS COUNTER. The reference
+            # in their message is what NH263 will ask for, so it is kept whole
+            # rather than replaced by a tidier sentence of ours.
+            row.last_error = f"{said} — {sentence}"[:500]
+            break
     db.commit()
 
 
