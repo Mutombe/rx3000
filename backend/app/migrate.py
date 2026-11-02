@@ -72,6 +72,9 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
     # while signed in as a branch user is recorded against that user, so the
     # trail says a cashier voided a sale at two in the morning.
     "audit_logs": {
+        # Where the action was taken. An audit log a branch manager
+        # cannot read per shop is one they cannot use.
+        "branch_id": "INTEGER",
         "acted_as_id": "INTEGER",
         "acted_as": "VARCHAR(50) DEFAULT ''",
     },
@@ -250,6 +253,28 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         # plain id either way; `create_all` builds the proper constraint on a
         # fresh database.
         "prescriber_id": "INTEGER",
+    },
+    "claim_events": {
+        # Which shop the claim was worked from.
+        "branch_id": "INTEGER",
+    },
+    "register_entries": {
+        # Which shop's S5/S6 register this line belongs to. An
+        # inspector asks one shop and a group answer is not one.
+        "branch_id": "INTEGER",
+    },
+    "sample_movements": {
+        # Where the sample went or came from.
+        "branch_id": "INTEGER",
+    },
+    "consent_events": {
+        # Where the patient gave it. Recorded, never used to hide
+        # the consent from another shop.
+        "branch_id": "INTEGER",
+    },
+    "stock_take_lines": {
+        # The shop the line was counted in.
+        "branch_id": "INTEGER",
     },
     "price_overrides": {
         # Where the price was changed. Null on every row written before

@@ -158,6 +158,53 @@ def for_user(db: Session, user) -> frozenset[int] | None:
     return frozenset(ids)
 
 
+#: Tables that RECORD which shop they happened in and are never FILTERED by
+#: it. The two are different questions and conflating them is how a patient
+#: gets asked twice for a consent they have already given.
+#:
+#: Stamping answers "where did this happen", which is always worth knowing.
+#: Filtering answers "may this shop see it", and for anything that follows a
+#: PERSON rather than a place the answer is yes: somebody who consented at one
+#: branch and presents at another has consented, and a branch that could not
+#: see it would ask again - or worse, act as though they never had.
+STAMPED_NOT_SCOPED: tuple[str, ...] = (
+    "ConsentEvent",
+)
+
+#: Tables that ARE filtered by shop but whose branch the SESSION must not try
+#: to work out, because they are written somewhere the request's scope cannot
+#: reach. The writer sets the column itself.
+#:
+#: `AuditLog` is the case this exists for. It is written in a worker thread
+#: after the response has already gone, so asking the session where it is
+#: standing means a query per audited request forever - on every sale, every
+#: dispensing, every stock movement, at every pharmacy. The audit middleware
+#: already decodes the token, which carries the branches, so it reads the shop
+#: off that for nothing and the session never has to ask.
+SCOPED_NOT_STAMPED: tuple[str, ...] = (
+    "AuditLog",
+)
+
+
+def branch_stamped_models() -> list[type]:
+    """Every table that should know which shop it happened in.
+
+    The filter's list plus the ones above. `stamp` reads this; `install`
+    reads the narrower one, because a row can be worth placing without being
+    worth hiding.
+    """
+    from . import models as m
+
+    out = [model for model in branch_scoped_models()
+           if model.__name__ not in SCOPED_NOT_STAMPED]
+    seen = {model.__name__ for model in out}
+    for name in STAMPED_NOT_SCOPED:
+        model = getattr(m, name, None)
+        if model is not None and hasattr(model, "branch_id")                 and name not in seen:
+            out.append(model)
+    return out
+
+
 def branch_scoped_models() -> list[type]:
     """The models the filter governs, each because it belongs to a place.
 
@@ -191,6 +238,16 @@ def branch_scoped_models() -> list[type]:
         # The paperwork pinned to one branch's wall, and the licences an
         # inspector asks that branch for.
         "ComplianceDocument",
+        # What happened, where. A trail that cannot be read per shop is one a
+        # branch manager cannot use: at twenty branches the question is never
+        # "who did this" in the abstract, it is "who did this here".
+        "AuditLog", "ClaimEvent", "SampleMovement",
+        # The S5/S6 register. An inspector asks ONE shop for it and a group
+        # answer is not an answer.
+        "RegisterEntry",
+        # A count is reconciled line by line, and a line that has to join to
+        # its parent to say where it was counted gets reported without it.
+        "StockTakeLine",
         # Work handed to somebody standing in one shop.
         "Driver", "Waybill",
     ]
@@ -317,7 +374,7 @@ def stamp(session: Session) -> None:
     log the first time rather than a discrepancy somebody chases in a quarter.
     """
 
-    scoped = tuple(branch_scoped_models())
+    scoped = tuple(branch_stamped_models())
     if not scoped:
         return
 

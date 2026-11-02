@@ -86,12 +86,24 @@ class AuditMiddleware(BaseHTTPMiddleware):
         # without recording the second the trail says a cashier in Bulawayo
         # voided a sale at two in the morning when it was head office.
         acted_as_id, acted_as = None, ""
+        # WHERE IT WAS DONE, off the token rather than off the session. This
+        # row is written in a worker thread after the response has gone, where
+        # the request's branch scope is not reliably in force - and asking the
+        # database instead would be a query on every audited request. The
+        # token already names the branches this person may see; where it names
+        # exactly one, that is where they were standing. Where it names
+        # several, the trail says nothing rather than guessing, because "head
+        # office, could have been any of four shops" is the honest answer.
+        branch_id = None
         auth = request.headers.get("authorization", "")
         if auth.lower().startswith("bearer "):
             try:
                 payload = jwt.decode(auth[7:], settings.SECRET_KEY, algorithms=["HS256"])
                 username = payload.get("username", "")
                 user_id = int(payload["sub"])
+                said = payload.get("branches") or []
+                if len(said) == 1:
+                    branch_id = int(said[0])
                 if payload.get("imp"):
                     acted_as_id = int(payload["imp"])
                     acted_as = str(payload.get("imp_name", ""))[:50]
@@ -113,6 +125,7 @@ class AuditMiddleware(BaseHTTPMiddleware):
             summary=_describe(method, path),
             status_code=response.status_code,
             ip_address=request.client.host if request.client else "",
+            branch_id=branch_id,
         )
         # NOT AWAITED, DELIBERATELY.
         #

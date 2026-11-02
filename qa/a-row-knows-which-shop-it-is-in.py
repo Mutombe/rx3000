@@ -88,24 +88,61 @@ MUST_STAMP = {
     "backend/app/routers/shifts_router.py": ("Shift(", "branch_id=branch_id"),
     "backend/app/routers/dispensing_extras_router.py":
         ("PriceOverride(", "branch_id=branches.standing_branch"),
+    # Written in a worker thread where the session's stamp deliberately does
+    # not reach: see branch_scope.SCOPED_NOT_STAMPED. If this line goes, every
+    # audit row loses its shop and the only sign is a report that is quietly
+    # group-wide.
+    "backend/app/audit.py": ("AuditLog(", "branch_id=branch_id"),
 }
 
 failures: list[str] = []
 
 
 def classification() -> None:
-    """Nothing carries a branch without somebody having decided what it means."""
+    """Nothing carries a branch without somebody having decided what it means.
+
+    THREE BUCKETS, NOT TWO, because recording where something happened and
+    hiding it from another shop are different decisions. A consent given at
+    one branch is stamped with that branch and must still be visible at every
+    other, or the patient is asked for it twice.
+    """
     scoped = {c.__name__ for c in branch_scope.branch_scoped_models()}
+    stamped = {c.__name__ for c in branch_scope.branch_stamped_models()}
+    stamp_only = stamped - scoped
     carries = {mp.class_.__name__ for mp in Base.registry.mappers
                if hasattr(mp.class_, "branch_id")}
 
-    for name in sorted(carries - scoped - set(OUTSIDE_THE_FILTER)):
+    for name in sorted(set(branch_scope.STAMPED_NOT_SCOPED) - carries):
+        failures.append(
+            f"STAMPED_NOT_SCOPED names {name!r}, which has no branch_id, so "
+            f"nothing is stamped on it and the entry reads as though "
+            f"something is.")
+
+    for name in sorted(set(branch_scope.SCOPED_NOT_STAMPED) - scoped):
+        failures.append(
+            f"SCOPED_NOT_STAMPED names {name!r}, which is not filtered by "
+            f"shop either - so it is simply not stamped, and the entry reads "
+            f"as a decision rather than an omission.")
+
+    for name in sorted(set(branch_scope.SCOPED_NOT_STAMPED) & set(stamp_only)):
+        failures.append(
+            f"{name} is both stamped-not-scoped and scoped-not-stamped.")
+
+    for name in sorted(stamp_only & set(OUTSIDE_THE_FILTER)):
+        failures.append(
+            f"{name} is stamped and also excused from carrying a branch at "
+            f"all. Pick one.")
+
+    # Classified means: filtered by shop, stamped by the session, or
+    # stamped by its own writer. Anything else is undecided.
+    classified = scoped | stamped | set(OUTSIDE_THE_FILTER)
+    for name in sorted(carries - classified):
         failures.append(
             f"{name} carries branch_id and nobody has said what that means. "
             f"Either add it to branch_scope.branch_scoped_models, or name it "
             f"in OUTSIDE_THE_FILTER in this guard with the reason.")
 
-    for name in sorted(scoped - carries):
+    for name in sorted((scoped | stamped) - carries):
         failures.append(
             f"branch_scoped_models names {name!r}, which either does not exist "
             f"or has no branch_id. A name that does not resolve is silent: the "
@@ -220,10 +257,14 @@ def main() -> int:
         print(f"\n{len(failures)} problem(s).")
         return 1
 
-    scoped = len(branch_scope.branch_scoped_models())
+    scoped = {c.__name__ for c in branch_scope.branch_scoped_models()}
+    stamped = {c.__name__ for c in branch_scope.branch_stamped_models()}
     print(f"Every row that belongs to a place records which place. "
-          f"{scoped} table(s) scoped, {len(OUTSIDE_THE_FILTER)} deliberately "
-          f"outside, {len(MUST_STAMP)} screen(s) naming the shop themselves.")
+          f"{len(scoped)} table(s) filtered by shop, "
+          f"{len(stamped - scoped)} stamped without being hidden, "
+          f"{len(scoped - stamped)} filtered but stamped by their own writer, "
+          f"{len(OUTSIDE_THE_FILTER)} deliberately outside, "
+          f"{len(MUST_STAMP)} screen(s) naming the shop themselves.")
     return 0
 
 

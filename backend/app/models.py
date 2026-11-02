@@ -2583,6 +2583,15 @@ class RegisterEntry(Base, TenantMixin):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     reference = Column(String(60), default="")
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    #: WHICH SHOP'S REGISTER THIS LINE IS IN.
+    #:
+    #: An inspector asks ONE shop for its S5/S6 register and a group
+    #: answer is not an answer. Note for whoever reads this next:
+    #: `balance_after` is a running total and is still computed across
+    #: the group, so a per-shop register reads correct line by line and
+    #: its balance column does not. Fixing that is a separate piece of
+    #: work and it is deliberately not pretended here.
+    branch_id = Column(Integer, ForeignKey("branches.id"), nullable=True, index=True)
 
     product = relationship("Product")
     patient = relationship("Patient")
@@ -2873,6 +2882,11 @@ class AuditLog(Base, TenantMixin):
     acted_as = Column(String(50), default="")
 
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    #: WHERE THE ACTION WAS TAKEN. An audit log that cannot be read per
+    #: shop is one a branch manager cannot use: at twenty branches the
+    #: question is never "who did this" in the abstract, it is "who did
+    #: this here".
+    branch_id = Column(Integer, ForeignKey("branches.id"), nullable=True, index=True)
 
     # Two columns point at users now, who the action was recorded against,
     # and who was really doing it, so the join has to say which one it means.
@@ -5155,6 +5169,11 @@ class StockTakeLine(Base, TenantMixin):
     counted_at = Column(DateTime, default=datetime.utcnow)
     counted_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     note = Column(String(240), default="")
+    #: THE SHOP THE LINE WAS COUNTED IN. Carried on the line as well as
+    #: the take, because a count is reconciled line by line and a line
+    #: that has to join to its parent to say where it was counted is a
+    #: line that gets reported without it.
+    branch_id = Column(Integer, ForeignKey("branches.id"), nullable=True, index=True)
 
     stock_take = relationship("StockTake", back_populates="lines")
     product = relationship("Product")
@@ -5419,6 +5438,9 @@ class SampleMovement(Base, TenantMixin):
     reason = Column(Text, default="")
     user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    #: WHERE THE SAMPLE WENT OR CAME FROM. Samples are held on a shelf
+    #: in one shop like any other stock.
+    branch_id = Column(Integer, ForeignKey("branches.id"), nullable=True, index=True)
 
     receipt = relationship("SampleReceipt", back_populates="movements")
     patient = relationship("Patient")
@@ -5460,6 +5482,12 @@ class ConsentEvent(Base, TenantMixin):
     note = Column(Text, default="")
     user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    #: WHERE THE PATIENT GAVE IT. Recorded, and deliberately NOT used to
+    #: hide the consent from another shop: a patient who consented at
+    #: one branch and presents at another has consented, and a branch
+    #: that could not see it would ask them again. See
+    #: `branch_scope.STAMPED_NOT_SCOPED`.
+    branch_id = Column(Integer, ForeignKey("branches.id"), nullable=True, index=True)
 
     user = relationship("User")
 
@@ -6163,6 +6191,10 @@ class ClaimEvent(Base, TenantMixin):
     #: What happened, in a sentence somebody can read in a dispute.
     said = Column(Text, default="")
     by_user = Column(String(50), default="")
+    #: WHICH SHOP THE CLAIM WAS WORKED FROM. The claim belongs to a
+    #: dispensing that happened at a counter, and a funder arguing a
+    #: claim six weeks later asks which counter.
+    branch_id = Column(Integer, ForeignKey("branches.id"), nullable=True, index=True)
 
 
 class ProductDirection(Base, TenantMixin):
