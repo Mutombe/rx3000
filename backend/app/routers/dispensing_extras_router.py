@@ -407,6 +407,11 @@ def set_a_claim(product_id: int = Body(...),
         approved_by_id=getattr(grant, "approved_by_id", None),
         grant_id=getattr(grant, "id", None),
         prescription_id=prescription_id or None,
+        # The shop it was done in, taken from the person rather than left to
+        # the session's stamp: a relief pharmacist covering two branches has a
+        # scope of two and the stamp declines to guess, which would leave the
+        # override belonging to no shop on exactly the sites that need it most.
+        branch_id=branches.standing_branch(db, user),
     )
     db.add(row)
     db.commit()
@@ -467,6 +472,11 @@ def set_a_price(product_id: int = Body(...),
         approved_by_id=getattr(grant, "approved_by_id", None),
         grant_id=getattr(grant, "id", None),
         prescription_id=prescription_id or None,
+        # The shop it was done in, taken from the person rather than left to
+        # the session's stamp: a relief pharmacist covering two branches has a
+        # scope of two and the stamp declines to guess, which would leave the
+        # override belonging to no shop on exactly the sites that need it most.
+        branch_id=branches.standing_branch(db, user),
     )
     db.add(row)
 

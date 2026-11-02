@@ -57,10 +57,13 @@ The list is explicit, in `branch_scoped_models`, with a reason each.
 from __future__ import annotations
 
 import contextvars
+import logging
 from datetime import date
 
 from sqlalchemy import event
 from sqlalchemy.orm import Session, with_loader_criteria
+
+log = logging.getLogger("rx5000.branches")
 
 #: The branches the current request may see, or None for all of them.
 #:
@@ -168,6 +171,11 @@ def branch_scoped_models() -> list[type]:
     wanted = [
         # Money taken, or paid out, at one counter.
         "Sale", "PettyCash", "LayBy", "Shift",
+        # A price changed by hand, which is money given away at one counter.
+        # It belongs to the shop for the same reason a payout does: the
+        # question "who is discounting, and by how much" is asked of a branch
+        # by the person who runs it.
+        "PriceOverride",
         # The drawer coming open with no sale behind it. Belongs to the counter
         # it happened at for exactly the reason a payout does: it is a question
         # about that shop's cash, and it is asked of the person who was there.
@@ -245,6 +253,37 @@ def install(session_class: type[Session]) -> None:
                     include_aliases=True))
 
 
+def the_only_branch(session: Session) -> int | None:
+    """The branch, where a pharmacy has exactly one of them.
+
+    A single-shop pharmacy never places anybody, and it should not have to:
+    there is one shelf, one till and one answer, and asking the owner to
+    assign themselves to the only branch they have is the kind of setup step
+    that gets skipped and then blamed on the software.
+
+    Returns None the moment there are two, because then the question is real
+    and guessing at it is how a sale lands in the wrong shop's takings.
+
+    Asked of the database rather than cached. It is only reached when a row is
+    about to be written with no branch on it and the request's own scope could
+    not supply one, which once the till and the shift stamp their own rows is
+    almost never - so the cost is a query that does not happen rather than a
+    cache that can be stale about the one fact it exists to know.
+    """
+    from .models import Branch
+
+    with every_branch():
+        rows = session.query(Branch.id).filter(
+            Branch.active.is_(True)).order_by(Branch.id).limit(2).all()
+    if len(rows) == 1:
+        return int(rows[0][0])
+    if not rows:
+        # No active branch at all. `branches.default_branch` makes one on
+        # demand, and inventing a second answer here would race it.
+        return None
+    return None
+
+
 def stamp(session: Session) -> None:
     """Give a new row the branch it was created in.
 
@@ -253,9 +292,29 @@ def stamp(session: Session) -> None:
     sale that appears in every branch's takings, which is how a group ends up
     with four reports that each add up to the same wrong number.
 
-    Only stamped where the caller has not set one, and only where the person
-    has exactly one branch. Somebody covering three shops must say which, and
-    the screen that takes the sale is what knows.
+    THREE ANSWERS, TRIED IN THIS ORDER, AND A NOISE WHERE THERE IS NONE
+
+      the request's own scope, where it names exactly one branch. A cashier
+      placed at Southerton is writing Southerton's rows and nothing else need
+      be asked;
+
+      the only branch there is, for the single-shop pharmacy that has never
+      placed anybody and should not have to. This is the case that was
+      silently dropping rows before: `for_user` answers None for an unplaced
+      person - deliberately, so they can still see everything - and None was
+      read here as "nothing to stamp with" rather than "ask a different way";
+
+      nothing, for somebody covering three shops who has not said which one
+      they are standing in. That is a question only the screen can answer, and
+      the screen that takes the sale now does: see `pos_router` and
+      `shifts_router`, which set the branch on the row themselves.
+
+    Where none of the three answers, the tables are NAMED IN THE LOG. A row
+    with no branch is not untidy, it is unattributable: it shows up in every
+    branch's figures and in none of their reconciliations, and nothing on any
+    screen looks wrong. Twenty branches across a hundred pharmacies is two
+    thousand places for that to be true at once, so it is worth a line in the
+    log the first time rather than a discrepancy somebody chases in a quarter.
     """
 
     scoped = tuple(branch_scoped_models())
@@ -264,10 +323,27 @@ def stamp(session: Session) -> None:
 
     @event.listens_for(session, "before_flush")
     def _fill(sess, flush_context, instances) -> None:
-        ids = visible_branch_ids()
-        if ids is None or len(ids) != 1:
+        # Nothing to do is the overwhelmingly common case, and it is settled
+        # without a query: the till and the shift stamp their own rows, and a
+        # row that already knows its branch is never second-guessed here.
+        homeless = [obj for obj in sess.new
+                    if isinstance(obj, scoped)
+                    and getattr(obj, "branch_id", None) is None]
+        if not homeless:
             return
-        only = next(iter(ids))
-        for obj in sess.new:
-            if isinstance(obj, scoped) and getattr(obj, "branch_id", None) is None:
-                obj.branch_id = only
+
+        ids = visible_branch_ids()
+        only = (next(iter(ids)) if ids is not None and len(ids) == 1
+                else the_only_branch(sess))
+        if only is None:
+            log.warning(
+                "Writing %s row(s) with no branch and none in force: %s. These "
+                "belong to no shop, so they will appear in every branch's "
+                "figures and reconcile against none of them. Set branch_id "
+                "from the person or the till that created them.",
+                len(homeless),
+                ", ".join(sorted({type(o).__tablename__ for o in homeless})))
+            return
+
+        for obj in homeless:
+            obj.branch_id = only

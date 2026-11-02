@@ -252,6 +252,11 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         "prescriber_id": "INTEGER",
     },
     "price_overrides": {
+        # Where the price was changed. Null on every row written before
+        # branches reached this table, which the branch filter keeps rather
+        # than hides - an override with no shop on it is older than the
+        # question, not missing an answer to it.
+        "branch_id": "INTEGER",
         # Which figure was set by hand: the line's price, or what the scheme is
         # asked to pay for it. Older rows are all prices.
         "kind": "VARCHAR(10) DEFAULT 'price'",

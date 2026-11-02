@@ -4033,6 +4033,15 @@ class PriceOverride(Base, TenantMixin):
     prescription_id = Column(Integer, ForeignKey("prescriptions.id"),
                              nullable=True, index=True)
     sale_item_id = Column(Integer, ForeignKey("sale_items.id"), nullable=True, index=True)
+    #: WHICH SHOP THE PRICE WAS CHANGED IN.
+    #:
+    #: Discounting is a question asked of a place as much as of a person: a
+    #: branch manager reconciling their own margin cannot read a group-wide
+    #: list, and "who is discounting" has a different answer in each shop. The
+    #: report had every other fact about an override - the medicine, the
+    #: figures, who typed it, who signed for it, whether it reached a sale -
+    #: and could not say where it happened.
+    branch_id = Column(Integer, ForeignKey("branches.id"), nullable=True, index=True)
 
     product = relationship("Product")
     requested_by = relationship("User", foreign_keys=[requested_by_id])

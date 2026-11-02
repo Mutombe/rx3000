@@ -71,6 +71,42 @@ def branch_of(db: Session, user_id: int | None) -> int | None:
     return int(user.branch_id) if user is not None and user.branch_id else None
 
 
+def standing_branch(db: Session, user) -> int | None:
+    """Which shop this person is writing a row in. One answer, one place.
+
+    `branch_of` answers "where are they placed", which is not the same
+    question: an unplaced person is placed nowhere and still standing
+    somewhere. Every screen that creates a row belonging to a place needs
+    THIS answer, and two screens working it out two different ways is how a
+    sale and the shift it was rung under end up in different shops.
+
+    In order:
+
+      where they are placed. A decision somebody made, so it wins;
+
+      the branch the request is scoped to, where that names exactly one. A
+      relief pharmacist who has picked a shop on the way in has said which;
+
+      the only branch there is, which is every single-shop pharmacy and every
+      new tenant on its first morning;
+
+      nothing, which means somebody covering several shops has not said which
+      one. The caller refuses rather than guesses - a row filed to the wrong
+      shop is worse than a row the till would not take, because the first is
+      found at year end and the second is found immediately.
+    """
+    placed = branch_of(db, getattr(user, "id", None))
+    if placed:
+        return int(placed)
+
+    from .. import branch_scope
+    ids = branch_scope.visible_branch_ids()
+    if ids is not None and len(ids) == 1:
+        return int(next(iter(ids)))
+
+    return branch_scope.the_only_branch(db)
+
+
 def ensure_backfilled(db: Session) -> int:
     """Give every pre-branch row a home.
 

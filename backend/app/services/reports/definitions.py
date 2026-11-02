@@ -2930,6 +2930,10 @@ register(Report(
     columns=[
         Column("date", "When", "datetime"),
         Column("sale_number", "Sale", "code"),
+        # WHICH SHOP. A group reads this report per branch or not at all: "who
+        # is discounting" has a different answer in every shop, and a branch
+        # manager handed the group's list cannot act on any of it.
+        Column("branch", "Shop", "text"),
         Column("product", "Product", "text"),
         Column("shelf_price", "Shelf", "money"),
         Column("sold_at", "Sold at", "money"),
@@ -2941,6 +2945,20 @@ register(Report(
     ],
     rows=lambda db, p: _overrides(db, p),
 ))
+
+
+def _shop(db: Session, branch_id: int | None) -> str:
+    """The shop's name, or words saying why there is none.
+
+    Never a dash. A row written before this table knew about branches has no
+    shop and should say so, because "older than the question" and "nobody
+    recorded it" are different facts and only one of them is worth chasing.
+    """
+    if not branch_id:
+        return "no shop recorded"
+    from ...models import Branch
+    row = db.get(Branch, int(branch_id))
+    return (row.name or row.code or f"branch {branch_id}") if row else         f"branch {branch_id}, which is no longer on file"
 
 
 def _overrides(db: Session, p: dict):
@@ -3000,6 +3018,7 @@ def _overrides(db: Session, p: dict):
             "approved_by": (row.approved_by.full_name or row.approved_by.username)
                            if row.approved_by else "nobody approved it",
             "reason": row.reason or "",
+            "branch": _shop(db, row.branch_id),
         })
 
     # Till lines: sold for something other than the pack price, with no row of
@@ -3040,6 +3059,7 @@ def _overrides(db: Session, p: dict):
             "cashier": names.get(sale.settled_by_id or sale.cashier_id) or "not recorded",
             "approved_by": "no override on record",
             "reason": "no reason recorded",
+            "branch": _shop(db, sale.branch_id),
         })
 
     out.sort(key=lambda r: r["difference"])

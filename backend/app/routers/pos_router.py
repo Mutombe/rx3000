@@ -21,10 +21,23 @@ from . import shifts_router
 
 
 def _till_branch(db: Session, user: User) -> int:
-    """Which shelf this till sells off."""
-    if getattr(user, "branch_id", None):
-        return int(user.branch_id)
+    """Which shop this till is standing in.
+
+    Delegates, so that the sale, the shift it is rung under, the stock it
+    takes off the shelf and the pack dates read off it all answer the same
+    way. This used to be the second of two resolutions in this file - placed
+    branch or the group default - while the stock path next to it used a
+    third, and two answers to "which shop" is the whole of the problem.
+
+    Still ends at the default branch rather than refusing, because a till that
+    will not sell is not an acceptable answer to a configuration question; the
+    stamp is at least recorded and the log above names what could not be
+    resolved.
+    """
     from ..services import branches as branch_svc
+    standing = branch_svc.standing_branch(db, user)
+    if standing is not None:
+        return int(standing)
     return branch_svc.default_branch(db).id
 
 
@@ -558,6 +571,12 @@ def create_sale(body: schemas.SaleCreate, db: Session = Depends(get_db),
         patient_id=body.patient_id,
         cashier_id=user.id,
         shift_id=shift.id if shift else None,
+        # WHICH SHOP SOLD IT. The column has always been here and its own
+        # comment says it drives the branch takings and the branch VAT return;
+        # the one place that writes a counter sale never filled it, so every
+        # front-shop sale was swept to the default branch on the next boot and
+        # the shop that sold it could not be told from the shop that did not.
+        branch_id=_till_branch(db, user),
     )
     db.add(sale)
     db.flush()

@@ -218,13 +218,15 @@ def get_current(db: Session = Depends(get_db), user: User = Depends(get_current_
     return shift
 
 
-def _next_run_number(db: Session, till_no: str) -> int:
+def _next_run_number(db: Session, till_no: str, branch_id: int | None) -> int:
     """The next run number for a till.
 
     A run is one till's trading between two cash-ups, and it is what the whole
-    cash-up is keyed on: Till / Run / Draw. Numbered per till rather than
-    globally, because "till 2, run 47" is a thing a person can find, while a
-    global counter tells you only how many runs the shop has ever had.
+    cash-up is keyed on: Till / Run / Draw. Numbered per till IN ONE SHOP
+    rather than globally, because "till 2, run 47" is a thing a person can
+    find, while a global counter tells you only how many runs the shop has
+    ever had - and a counter shared across a group tells you how many runs
+    every other shop has had as well.
 
     Allocated when the shift opens. The system this replaces increments it when
     the cash-up is saved, which means nothing that happens *during* the run can
@@ -238,6 +240,11 @@ def _next_run_number(db: Session, till_no: str) -> int:
     highest = (
         db.query(func.max(Shift.run_number))
         .filter(func.coalesce(Shift.till_no, "") == (till_no or ""))
+        # PER SHOP, NOT PER GROUP. "Till 1" exists in every branch, so counting
+        # run numbers by till name alone gave Southerton's first drawer run
+        # number 403 because Chinamano had had 402 of them - and made a run
+        # number useless as a reference in either shop.
+        .filter(Shift.branch_id == branch_id)
         .scalar()
     )
     return int(highest or 0) + 1
@@ -247,10 +254,29 @@ def _next_run_number(db: Session, till_no: str) -> int:
 def open_shift(body: schemas.ShiftOpen, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     if current_open_shift(db, user.id):
         raise HTTPException(status_code=400, detail="You already have an open shift, close it first")
+    from ..services import branches as _branches
+    branch_id = _branches.standing_branch(db, user)
+    if branch_id is None:
+        # Somebody who covers several shops has not said which one they are
+        # standing in. Refused rather than guessed: a drawer counted against
+        # the wrong shop is found at month end, and this is found now.
+        raise HTTPException(
+            status_code=400,
+            detail=("This drawer needs to know which shop it is in. You cover "
+                    "more than one, so choose the branch you are working in "
+                    "and open the shift again."))
+    from ..services import branches as branch_svc
     shift = Shift(
         user_id=user.id, opening_float=body.opening_float, status="open",
         till_no=body.till_no.strip(), draw_no=body.draw_no.strip(),
-        run_number=_next_run_number(db, body.till_no.strip()),
+        run_number=_next_run_number(db, body.till_no.strip(), branch_id),
+        # WHICH SHOP THIS DRAWER IS IN. Never set, so every shift opened
+        # belonged to no branch and the next boot swept it to the default one:
+        # a hundred and two of them, which is the failure
+        # `branches.ensure_backfilled` already records having repaired without
+        # the cause ever being fixed. A cash-up filed to the wrong shop takes
+        # its variance, its float and its whole drawer history with it.
+        branch_id=branch_id,
     )
     db.add(shift)
     db.commit()
@@ -445,7 +471,7 @@ def submit_cashup(
         # leave it numbered in the old till's sequence — a run 47 on till 2 that
         # collides with till 2's real run 47.
         shift.till_no = body.till_no.strip()
-        shift.run_number = _next_run_number(db, shift.till_no)
+        shift.run_number = _next_run_number(db, shift.till_no, shift.branch_id)
     if body.draw_no:
         shift.draw_no = body.draw_no.strip()
     shift.counted_by_id = user.id
