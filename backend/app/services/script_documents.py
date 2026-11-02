@@ -373,6 +373,30 @@ def _their_number(db: Session, claim: Claim) -> str:
 # Reading it back
 # ---------------------------------------------------------------------------
 
+def _utc(value: datetime | None) -> str | None:
+    """A stored timestamp said in a way a browser cannot misread.
+
+    EVERY TIME IN THIS MODULE IS `datetime.utcnow()`, AND EVERY ONE OF THEM
+    WENT OUT BARE. `datetime.isoformat()` on a naive value produces
+    "2026-11-02T17:23:11" with nothing to say which zone that is, and
+    `new Date(...)` in the browser reads a string with no zone as LOCAL time.
+    In Harare, which is UTC+2, a document filed at 19:23 was drawn as 17:23.
+
+    That is not a cosmetic two hours. The paper dialog prints the claim's time
+    beside the document's, and the claim's comes from NH263's own transaction
+    record, which their specification stamps in Africa/Harare - so the one
+    clock was right and the other was two hours behind it, on the one screen
+    where the two are read together. Found on claim CLM261100012: the claim
+    said 19:20 and the prescription filed half a minute later said 17:23.
+
+    And there is an hour on it. Their section 7 gives a provider one hour from
+    submission to get the supporting document up, after which the claim is
+    reversed. A dispenser checking whether the paper went in time was being
+    shown it arriving an hour and a half before the claim it belongs to.
+    """
+    return value.isoformat() + "Z" if value else None
+
+
 def describe(db: Session, row: ScriptDocument, *,
              with_links: bool = True) -> dict:
     """One document in the words the screen shows."""
@@ -386,7 +410,7 @@ def describe(db: Session, row: ScriptDocument, *,
         "bytes": row.byte_count or 0,
         "sha256": row.sha256,
         "note": row.note or "",
-        "at": row.created_at.isoformat() if row.created_at else "",
+        "at": _utc(row.created_at) or "",
         "by": (who.full_name or who.username) if who else "",
         "prescription_id": row.prescription_id,
         "patient_id": row.patient_id,
@@ -415,16 +439,15 @@ def describe_link(db: Session, row: ClaimDocumentLink,
         "claim_number": (claim.claim_number if claim else ""),
         "document_id": row.document_id,
         "file_name": (document.file_name if document else ""),
-        "at": row.created_at.isoformat() if row.created_at else "",
+        "at": _utc(row.created_at) or "",
         "by": (who.full_name or who.username) if who else "",
-        "removed_at": row.removed_at.isoformat() if row.removed_at else None,
+        "removed_at": _utc(row.removed_at),
         "removed_by": (off.full_name or off.username) if off else "",
         "removed_reason": row.removed_reason or "",
         # What the funder has, said once. "waiting" here means queued with us.
         "upload_state": (sent.state if sent else ""),
         "upload_said": (sent.last_error or sent.said or "") if sent else "",
-        "uploaded_at": (sent.uploaded_at.isoformat()
-                        if sent and sent.uploaded_at else None),
+        "uploaded_at": _utc(sent.uploaded_at) if sent else None,
     }
 
 
@@ -583,8 +606,7 @@ def claims_to_link(db: Session, *, days: int = 30, q: str = "",
         out.append({
             "claim_id": claim.id,
             "claim_number": claim.claim_number or "",
-            "at": (claim.submitted_at or claim.created_at).isoformat()
-                  if (claim.submitted_at or claim.created_at) else "",
+            "at": _utc(claim.submitted_at or claim.created_at) or "",
             "patient": (f"{patient.first_name} {patient.last_name}".strip()
                         if patient else ""),
             "patient_id": claim.patient_id,
