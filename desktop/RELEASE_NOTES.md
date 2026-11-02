@@ -1,38 +1,30 @@
-# The member mark settles while somebody is still standing there
+# The prescription reaches the claim it belongs to
 
-The mark beside a patient's name asks their funder whether the membership is in
-force. On NH263's rehearsal estate it has been timing out, and this release is
-about how long a counter is made to wait for it.
+A prescription linked to a claim by hand was being sent to the funder under
+the wrong number, and refused for it.
 
-**What was measured.** Eight lookups were put to their platform on 2 November,
-for one membership, on one fund. Five of them never answered inside sixty
-seconds. One never reached them at all. Two answered — in 8.7 seconds and in
-0.9 seconds — which is the part that matters: their platform can answer
-instantly, so this is stalling rather than slowness.
+NH263 find a claim by its transaction number. The screen that shows a capture
+result prints their number — the one that came back on the claim they
+accepted — and the upload was quoting a different one: this pharmacy's own
+gateway reference for the last call made about that claim. The two agree until
+something else is asked about the claim, and then they do not.
 
-Nothing on this side was at fault. The network to their two hosts resolves in
-under a quarter of a second and completes a TLS handshake in about one; one
-lookup is one request; and the sign-in that precedes it is held and reused
-rather than paid per patient.
+The answer was "No claim found", every five minutes, until the hour the funder
+allows had run out.
 
-**Three changes, all about the clock.**
+The paper now goes up under the number the funder filed the claim under, and
+the queue reads that number again on every attempt — so a document already
+sitting in it, queued wrongly or queued before the claim was answered, corrects
+itself on its next try instead of failing the same way until the window shuts.
+Where a funder never answered there is no number of theirs to quote, and the
+pharmacy's own reference stands, because that is the one either side can look
+up.
 
-A member lookup now waits **twenty-five seconds**, not sixty. The sixty was
-bought for claims, where abandoning one early leaves money in doubt. A lookup
-files nothing, so a longer wait buys only a later answer.
+## Also
 
-**The whole enquiry is bounded, not just one call of it.** Where the dependant
-code on file draws a blank, the funder is asked again under the other codes —
-which is right, and is how a patient whose record carries the wrong suffix gets
-recognised at all. But three calls that each came back inside their own ceiling
-still added up to minutes. Once forty seconds have gone, the walk stops and
-reports what is known, and it says so in those words: which codes were asked,
-which were not, and that asking again carries on from there. It no longer
-names a code nobody put to them.
-
-**An answer the funder gave is held for two minutes.** Picking a patient up,
-putting them down and picking them up again no longer pays for the enquiry
-twice, and a second till asking about the same person is answered at once. Only
-an answer is held — in force, suspended, terminated, no such beneficiary. A
-failure is never held, because the whole point of the mark is that pressing it
-asks again, and pressing it always does.
+A fingerprint enrolment the funder refuses now says what it means. Six prints
+went up and their vault kept none of them; what reached the counter was their
+own wording, which names no record and no reason. It now says the member is
+still not enrolled, that nothing was filed at either end, and that the prints
+can be taken again — with the transaction number to quote if they answer the
+same way twice.
