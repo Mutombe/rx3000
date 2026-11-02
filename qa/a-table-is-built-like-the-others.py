@@ -233,6 +233,27 @@ def declares_widths(table: str) -> bool:
     return sum(1 for h in heads if sized(h)) * 2 >= len(heads)
 
 
+def ragged_ghost_rows(table: str):
+    """A ghost `<tbody>` with a different number of cells than its own table.
+
+    `GhostRows` renders its rows INSIDE the real table, so there is no guessing
+    which table it stands in front of and no excuse for the count being wrong:
+    too few and the ghost row stops short of the last column, too many and the
+    table is wider while it loads than it is afterwards. Six were wrong, five
+    of them because the row of ticks is a column, and the sixth left over from
+    a column that had been taken out.
+    """
+    wanted = columns_in_the_header(table)
+    if wanted is None:
+        return []
+    out = []
+    for match in re.finditer(r"<GhostRows[^/>]*?\bcols=\{([^}]+)\}", table, re.S):
+        raw = match.group(1).strip()
+        if raw.isdigit() and int(raw) != wanted:
+            out.append((wanted, int(raw)))
+    return out
+
+
 def a_ghost_short_of_its_table(rel: str, text: str, tables: list[str]):
     """The one case where source alone proves the placeholder is the wrong size.
 
@@ -266,10 +287,14 @@ def survey():
         mismatch = a_ghost_short_of_its_table(
             rel, text, [text[a:b] for a, b in spans(text, "<table", "</table>")])
         if mismatch:
-            short_ghosts.append((rel, *mismatch))
+            short_ghosts.append((rel, *mismatch, "table"))
         paged = bool(re.search(r"<Pager\b|<Pagination\b", text))
         for start, end in spans(text, "<table", "</table>"):
             table = text[start:end]
+            for wanted, drawn in ragged_ghost_rows(table):
+                short_ghosts.append((
+                    f"{rel}:{text.count(chr(10), 0, start) + 1}",
+                    wanted, drawn, "rows"))
             body = table
             tbody = re.search(r"<tbody\b", table)
             if tbody:
@@ -318,14 +343,25 @@ def main(argv: list[str]) -> int:
         print()
 
     faults = []
-    for rel, wanted, drawn in short_ghosts:
-        faults.append(
-            f"{rel} draws a placeholder of {drawn} column(s) in front of a "
-            f"table of {wanted}. Every heading in it stands "
-            f"{'left' if drawn < wanted else 'right'} of the data coming to "
-            f"meet it, and the table steps sideways as the rows land — which "
-            f"is the one thing a placeholder exists to prevent. A row of "
-            f"ticks is a column, whether or not it has a heading.")
+    for where, wanted, drawn, kind in short_ghosts:
+        if kind == "rows":
+            faults.append(
+                f"{where} fills a table of {wanted} column(s) with ghost rows "
+                f"{drawn} cell(s) wide, so each row "
+                + ("stops short of the last column"
+                   if drawn < wanted else "runs past the end of the table and "
+                   "widens it while it loads")
+                + ". `GhostRows` draws inside the table itself, so the count is "
+                  "the table's own. A row of ticks is a column, whether or not "
+                  "it has a heading.")
+        else:
+            faults.append(
+                f"{where} draws a placeholder of {drawn} column(s) in front of "
+                f"a table of {wanted}, so every heading in it stands "
+                f"{'left' if drawn < wanted else 'right'} of the data coming "
+                f"to meet it and the table steps sideways as the rows land — "
+                f"which is the one thing a placeholder exists to prevent. A "
+                f"row of ticks is a column, whether or not it has a heading.")
     if len(handwritten) > HANDWRITTEN_CEILING:
         faults.append(
             f"{len(handwritten)} hand-written tables, and the ceiling is "

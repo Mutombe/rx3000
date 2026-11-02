@@ -376,7 +376,8 @@ export default function WillCallBag() {
               {pick.head}<Th>Medicine</Th><Th className="num">Qty</Th><Th>Dispensed</Th></tr>
           </thead>
           {!bag ? (
-            <GhostRows cols={3} rows={3} widths={["80%", "30%", "70%"]} />
+            <GhostRows cols={4} rows={3}
+                      widths={["1.25rem", "80%", "30%", "70%"]} />
           ) : (
             <tbody>
               {bag.alongside.map((a) => (

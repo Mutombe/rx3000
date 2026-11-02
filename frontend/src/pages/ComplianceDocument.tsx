@@ -387,8 +387,9 @@ export default function ComplianceDocument() {
             </tr>
           </thead>
           {!doc ? (
-            <GhostRows cols={6} rows={3}
-                       widths={["60%", "55%", "55%", "60%", "40%", "45%"]} />
+            <GhostRows cols={7} rows={3}
+                       widths={["1.25rem", "60%", "55%", "55%", "60%",
+                                "40%", "45%"]} />
           ) : (
             <tbody>
               {doc.replaced.map((r) => (

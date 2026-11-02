@@ -272,8 +272,9 @@ export default function Shifts() {
 </tr>
                 </thead>
                 {!takings ? (
-                  <GhostRows cols={5} rows={2}
-                             widths={["6ch", "8ch", "8ch", "8ch", "8ch"]} />
+                  <GhostRows cols={6} rows={2}
+                             widths={["1.25rem", "6ch", "8ch", "8ch", "8ch",
+                                      "8ch"]} />
                 ) : (
                 <tbody>
                   {takings.currencies.map((c) => (

@@ -442,8 +442,9 @@ export default function Repeats() {
                      medicine its quantity and days of supply, so both ghost
                      with a second line and the rows measure what they will
                      measure when they land. */
-                  <GhostRows cols={8} rows={8} rowHeight={69} secondLine={[1, 2]}
-                    widths={["3ch", "16ch", "20ch", "9ch", "8ch", "9ch", "10ch", "9ch"]} />
+                  <GhostRows cols={7} rows={8} rowHeight={69} secondLine={[1, 2]}
+                    widths={["1.25rem", "16ch", "20ch", "9ch", "8ch", "9ch",
+                             "9ch"]} />
                 ) : (
                 <tbody>
                   {dueRows.items.map((i) => (

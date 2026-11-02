@@ -270,9 +270,9 @@ export default function SchemeCalendar() {
             </tr>
           </thead>
           {!data ? (
-            <GhostRows cols={8} rows={5} secondLine={[0]}
-                       widths={["20ch", "10ch", "14ch", "10ch", "14ch",
-                                "9ch", "4ch", "8ch"]} />
+            <GhostRows cols={9} rows={5} secondLine={[1]}
+                       widths={["1.25rem", "20ch", "10ch", "14ch", "10ch",
+                                "14ch", "9ch", "4ch", "8ch"]} />
           ) : (
               <tbody>
                 {schemes.map((s) => (

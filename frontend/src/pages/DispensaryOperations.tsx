@@ -270,7 +270,8 @@ export default function DispensaryOperations() {
               {pick.head}<Th>Dispenser</Th><Th className="num">Scripts</Th><Th className="num">Lines</Th></tr>
               </thead>
               {!day ? (
-                <GhostRows cols={3} rows={4} widths={["60%", "30%", "30%"]} />
+                <GhostRows cols={4} rows={4}
+                      widths={["1.25rem", "60%", "30%", "30%"]} />
               ) : (
                 <tbody>
                   {day.dispensers.map((d) => (
