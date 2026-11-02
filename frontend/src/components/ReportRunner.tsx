@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, fmtDate, money, errorText  } from "../api";
+import { useSession } from "../session";
 import { useDownloads } from "../downloads";
 import { printDocument } from "../document";
 import { letterhead } from "../letterhead";
@@ -121,6 +122,14 @@ export default function ReportRunner({
   const toast = useToast();
   const { fetchFile } = useDownloads();
   const navigate = useNavigate();
+  const session = useSession();
+  /* The shops this person may be shown. `may_switch` is what head office and
+     a relief pharmacist get; `branch` is the one shop everybody else works
+     in, and offering it is still worth it - it puts the shop's name on the
+     printed report, which is what somebody filing it needs. */
+  const shops = session.me?.may_switch?.length
+    ? session.me.may_switch
+    : (session.me?.branch ? [session.me.branch] : []);
   const [values, setValues] = useState<Record<string, string>>({});
   const [options, setOptions] = useState<Record<string, { value: any; label: string }[]>>({});
   const [result, setResult] = useState<RunResult | null>(null);
@@ -335,6 +344,28 @@ export default function ReportRunner({
                   value={String(values[p.key])}
                   onChange={(__value) => { setValues((v) => ({ ...v, [p.key]: __value })); setPage(1); }}
                   options={[...(options[p.key] ?? [{ value: "", label: "All" }]).map((o) => ({ value: String(String(o.value)), label: o.label }))]}
+                />
+              ) : p.kind === "branch" ? (
+                /* THE SHOPS THIS PERSON MAY SEE, and no others.
+                   Read off the session rather than fetched, because it is the
+                   same list the branch picker in the header offers and it is
+                   already narrowed: a report must never put a shop in a
+                   dropdown that the server will then refuse to show. Without
+                   this arm the parameter fell through to the plain text input
+                   below and a person had to type a branch ID NUMBER, which
+                   nothing on any screen tells them. */
+                <Select
+                  value={String(values[p.key] ?? "")}
+                  onChange={(__value) => {
+                    setValues((v) => ({ ...v, [p.key]: __value }));
+                    setPage(1);
+                  }}
+                  options={[
+                    { value: "", label: shops.length > 1
+                        ? "Every shop you can see" : "This shop" },
+                    ...shops.map((b) => ({ value: String(b.id),
+                                           label: b.name || b.code })),
+                  ]}
                 />
               ) : p.kind === "bool" ? (
                 <Checkbox

@@ -108,6 +108,69 @@ def register(report: Report) -> Report:
     return report
 
 
+#: Columns that name a PERSON, so the universal "user" filter below knows
+#: which cell to read. Matched together with a kind of "text", which is what
+#: keeps `over_by` - a money amount whose name reads like a person - out of
+#: it, and `layby_number`, which is a code.
+PERSON_COLUMNS: frozenset[str] = frozenset({
+    "approved_by", "by", "cashier", "changed_by", "cleared_by", "counted",
+    "counted_by", "despatched_by", "pharmacist", "placed_by", "raised_by",
+    "received_by", "transferred_by", "user", "username",
+})
+
+
+def _person_columns(report: "Report") -> list[str]:
+    """Which of this report's columns name somebody."""
+    return [c.key for c in report.columns
+            if c.key in PERSON_COLUMNS and c.kind == "text"]
+
+
+def universal_params(report: "Report") -> list[Param]:
+    """The two filters every report gets, where they can mean anything.
+
+    WHY THESE ARE INJECTED RATHER THAN DECLARED
+
+    Of ninety-six reports, one took a branch and one took a user. Everything
+    else was group-wide and everybody-wide, and the granularity a group
+    actually asks for - this shop, this cashier, this week - could only be had
+    by changing the branch in the header and reading the rest off the screen.
+    Adding two params to ninety-six declarations by hand would mean ninety-six
+    chances to spell one differently.
+
+    A report NEVER declares these itself. One that already has its own `user`
+    or `branch` param keeps it, and nothing is injected over the top: the
+    report's own is more specific than a generic filter and it wins.
+
+    WHAT EACH ONE ACTUALLY DOES, STATED PLAINLY
+
+    `branch` narrows the session the rows are built in, exactly as the branch
+    picker in the header does and by the same intersection rule - it can
+    narrow what the person may already see and can never widen it. That bites
+    on every table the branch filter governs and, honestly, on nothing else: a
+    report reading a table that carries no branch is unchanged by it, which is
+    already true of the header picker and is why the shop it ran for is
+    returned with the result and printed on the document.
+
+    `user` filters the rows that came back, on whichever of its columns names
+    a person. It is offered only where such a column exists, because a filter
+    that is present and cannot bite is worse than one that is absent.
+    """
+    out: list[Param] = []
+    mine = {p.key for p in report.params}
+    if "branch" not in mine:
+        out.append(Param("branch", "Shop", "branch",
+                         help="leave blank for every shop you can see"))
+    if "user" not in mine and _person_columns(report):
+        out.append(Param("user", "Person", "text",
+                         help="a name or username, or leave blank for everybody"))
+    return out
+
+
+def params_of(report: "Report") -> list[Param]:
+    """Everything this report accepts: its own, then the universal two."""
+    return list(report.params) + universal_params(report)
+
+
 def catalogue() -> list[dict]:
     """Every report, grouped by module, for the reports index."""
     return [
@@ -118,7 +181,7 @@ def catalogue() -> list[dict]:
                 {"key": p.key, "label": p.label, "kind": p.kind,
                  "required": p.required, "default": _serialise(_default_for(p)),
                  "help": p.help}
-                for p in r.params
+                for p in params_of(r)
             ],
         }
         for r in sorted(REGISTRY.values(), key=lambda r: (r.module, r.title))
@@ -175,7 +238,7 @@ def _default_for(param: Param) -> Any:
 def resolve_params(report: Report, given: dict) -> dict:
     """Validate and fill in what the report was asked for."""
     out: dict = {}
-    for param in report.params:
+    for param in params_of(report):
         value = _coerce(param, given.get(param.key))
         if param.required and value in (None, ""):
             raise ValueError(f"{param.label} is required.")
@@ -285,6 +348,60 @@ def _where_it_is(db: Session, report: Report, params: dict) -> dict | None:
     return None
 
 
+class in_one_shop:
+    """Build the rows as though standing in one shop, where one was asked for.
+
+    An INTERSECTION with what the person may already see, never an assignment.
+    The same rule the `X-Branch` header follows and for the same reason: a
+    validation step is something a later edit can forget to keep, while an
+    intersection cannot grant a branch that was not already in the set. Asking
+    for a shop you do not work in narrows you to nothing rather than letting
+    you read it.
+
+    Does nothing at all when no shop was asked for, so the overwhelming
+    majority of runs pay no cost and behave exactly as before.
+    """
+
+    def __init__(self, branch_id: Any):
+        self.branch_id = branch_id
+        self._token = None
+
+    def __enter__(self) -> "in_one_shop":
+        if not self.branch_id:
+            return self
+        from ... import branch_scope
+        wanted = frozenset({int(self.branch_id)})
+        already = branch_scope.visible_branch_ids()
+        self._token = branch_scope.set_visible_branches(
+            wanted if already is None else (already & wanted))
+        return self
+
+    def __exit__(self, *exc) -> None:
+        if self._token is not None:
+            from ... import branch_scope
+            branch_scope.reset_visible_branches(self._token)
+            self._token = None
+
+
+def _only_this_person(report: "Report", rows: list[dict], who: str) -> list[dict]:
+    """The rows naming this person, on whichever column names one.
+
+    Matched loosely and deliberately: a report prints a full name, the person
+    asking knows a username, and the two are different strings for the same
+    human. Anything containing what was typed, case-ignored, counts - which is
+    the behaviour of every search box in this product and is what somebody
+    typing "chenj" expects.
+    """
+    wanted = (who or "").strip().lower()
+    if not wanted:
+        return rows
+    columns = _person_columns(report)
+    if not columns:
+        return rows
+    return [r for r in rows
+            if any(wanted in str(r.get(c) or "").lower() for c in columns)]
+
+
 def run(
     db: Session, key: str, given: dict, *,
     page: int = 1, per_page: int = 100, sort: str = "", desc: bool = False,
@@ -303,11 +420,18 @@ def run(
         # page rather than the report, which looks like sorting and is not.
         total = 0
         page = max(1, int(page or 1))
-        total, window = report.paged_rows(db, params, (page - 1) * per_page, per_page)
-        last = max(1, -(-total // per_page))
-        if page > last:
-            page = last
-            total, window = report.paged_rows(db, params, (page - 1) * per_page, per_page)
+        with in_one_shop(params.get("branch")):
+            total, window = report.paged_rows(
+                db, params, (page - 1) * per_page, per_page)
+            last = max(1, -(-total // per_page))
+            if page > last:
+                page = last
+                total, window = report.paged_rows(
+                    db, params, (page - 1) * per_page, per_page)
+        # A report that pages itself is paged in the database, so filtering by
+        # person here would filter the PAGE and call it the report. Those
+        # reports carry their own user param instead - `audit_log` does - and
+        # `universal_params` does not add a second one over the top.
         if report.drill:
             window = [dict(r) for r in window]
             for row in window:
@@ -336,7 +460,9 @@ def run(
             "generated_at": datetime.utcnow().isoformat(),
         }
 
-    rows = report.rows(db, params)
+    with in_one_shop(params.get("branch")):
+        rows = report.rows(db, params)
+    rows = _only_this_person(report, rows, params.get("user") or "")
 
     if sort:
         rows = sorted(
@@ -406,7 +532,9 @@ def _all_rows(db: Session, key: str, given: dict, sort: str = "", desc: bool = F
         total, _first = report.paged_rows(db, params, 0, 1)
         _t, rows = report.paged_rows(db, params, 0, max(total, 1))
     else:
-        rows = report.rows(db, params)
+        with in_one_shop(params.get("branch")):
+            rows = report.rows(db, params)
+        rows = _only_this_person(report, rows, params.get("user") or "")
     if sort:
         rows = sorted(rows, key=lambda r: (r.get(sort) is None, r.get(sort)), reverse=desc)
     return report, params, rows

@@ -3066,6 +3066,96 @@ def _overrides(db: Session, p: dict):
     return out
 
 
+#: What each drawer reason is called on a screen. The code is an enumeration
+#: so that openings can be COUNTED; these are what a person reads instead.
+NO_SALE_WORDS = {
+    "no_sale": "making change, or putting a float back",
+    "sale": "a sale asked for it",
+}
+
+
+register(Report(
+    key="no_sales",
+    title="No-sales (drawer opened without a sale)",
+    module="Till",
+    purpose="Every time a drawer came open with no sale behind it: which "
+            "till, who asked, and what they said it was for. The oldest hole "
+            "in retail is open the drawer, take a note, close it - and this "
+            "is the only record that it happened.",
+    params=[DATE_FROM, DATE_TO],
+    # A shrinkage control is read by somebody checking up on a counter, which
+    # is the same reason the voids report asks for a second person.
+    step_up=True,
+    columns=[
+        Column("date", "When", "datetime"),
+        Column("branch", "Shop", "text"),
+        Column("till", "Till", "code"),
+        Column("run", "Run", "number"),
+        Column("cashier", "Opened by", "text"),
+        Column("what_for", "Said it was for", "text"),
+        Column("note", "Note", "text"),
+        Column("reached_the_till", "Drawer", "text"),
+    ],
+    rows=lambda db, p: _no_sales(db, p),
+))
+
+
+def _no_sales(db: Session, p: dict):
+    """Drawer openings with no sale behind them, newest first.
+
+    THE COUNT IS THE POINT, which is why the person and the shop are columns
+    rather than something to join for. "Opened eleven times without a sale,
+    nine of them by one person, on the day the drawer was forty short" is a
+    sentence somebody can act on; eleven rows with a user id on them is not.
+    The universal person filter reads the Opened by column, so narrowing to
+    one cashier is typing their name.
+
+    A row whose pulse never reached a printer is kept and SAID SO rather than
+    dropped. The drawer did not physically open, so it is not a cash control
+    question - but somebody pressed the button, and a no-sale button being
+    pressed at a till with no roll configured is worth seeing once.
+    """
+    from ...models import Branch, DrawerOpening, Shift
+
+    rows = (
+        db.query(DrawerOpening)
+        .filter(func.date(DrawerOpening.created_at) >= p["date_from"])
+        .filter(func.date(DrawerOpening.created_at) <= p["date_to"])
+        .order_by(DrawerOpening.created_at.desc())
+        .all()
+    )
+    if not rows:
+        return []
+
+    shifts = {s.id: s for s in db.query(Shift).filter(
+        Shift.id.in_({r.shift_id for r in rows if r.shift_id} or {0})).all()}
+    people = {u.id: (u.full_name or u.username) for u in db.query(User).filter(
+        User.id.in_({r.user_id for r in rows if r.user_id} or {0})).all()}
+    shops = {b.id: (b.name or b.code) for b in db.query(Branch).filter(
+        Branch.id.in_({r.branch_id for r in rows if r.branch_id} or {0})).all()}
+
+    out = []
+    for row in rows:
+        shift = shifts.get(row.shift_id)
+        out.append({
+            "date": row.created_at.isoformat(sep=" ", timespec="minutes")
+                    if row.created_at else "not recorded",
+            "branch": shops.get(row.branch_id) or "no shop recorded",
+            "till": (shift.till_no or "not recorded") if shift else
+                    "no shift open at the time",
+            "run": (shift.run_number or 0) if shift else 0,
+            "cashier": people.get(row.user_id) or "not recorded",
+            # The reason code is an enumeration precisely so it can be
+            # counted; shown in words because nobody reads "no_sale".
+            "what_for": NO_SALE_WORDS.get(row.reason or "",
+                                          row.reason or "not recorded"),
+            "note": row.note or "nothing written down",
+            "reached_the_till": ("the drawer opened" if row.opened else
+                                 "the pulse did not reach a printer"),
+        })
+    return out
+
+
 register(Report(
     key="audit_log",
     title="Audit log",
