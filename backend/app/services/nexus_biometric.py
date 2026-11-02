@@ -246,6 +246,30 @@ ENROL_REFUSALS: list[tuple[str, str, str]] = [
      "NH263 have no beneficiary under this membership number and dependant "
      "code, so there is nobody to enrol. The number or the dependant code is "
      "what to check."),
+    # 2 November 2026, Generation Health USD (GHMA/GENHZW), sent as their 9.5
+    # describes it and with the fund code their platform asked for in October:
+    # status FAILED, "Enrollment failed: 6 biometrics failed." Six is how many
+    # went, so their vault evaluated every record and kept none of them.
+    #
+    # WHAT IT IS NOT IS A DUPLICATE. This was the second enrolment of the same
+    # beneficiary and the obvious reading is that their vault already held the
+    # first, but their own register says otherwise: asked about that
+    # membership the same minute, their member lookup returned
+    # bioEnrolmentStatus null - not true, not false - along with a null
+    # enrolmentDescription. So there is no evidence either enrolment was
+    # filed, and calling this "already enrolled" would tell a counter the
+    # member is covered by a print that nobody can show exists.
+    #
+    # Their message names no record and no reason, so neither does this one.
+    # The two things worth saying are the two that are certain: their vault
+    # has nothing of this person, and the prints can be taken again, because
+    # nothing was stored at either end.
+    ("biometrics failed", "THEIR_VAULT_KEPT_NONE",
+     "NH263 would not take any of the fingerprints sent, so this member is "
+     "still not enrolled with them and nothing was filed at either end. They "
+     "did not say which print they objected to or why. The prints can be "
+     "taken again; if they answer the same way a second time it is NH263's "
+     "to look at, and the transaction number on this screen is what to quote."),
 ]
 
 
