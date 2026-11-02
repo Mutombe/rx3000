@@ -645,7 +645,7 @@ export default function Claiming() {
                 <thead>
                   <tr>
                     <Th className="mono col-code">Batch</Th><Th className="cl-office">Pay office</Th><Th className="cl-period">Period</Th><Th className="col-code">Status</Th>
-                    <Th className="num">Claims</Th>
+                    <Th className="num col-count">Claims</Th>
                     <Th className="num col-money">Claimed</Th>
                     {/* No Short column. It is what a settled batch was paid
                         less than it claimed, so it is empty on every batch that

@@ -5546,7 +5546,10 @@ button.wl-stat:disabled:hover {
    later in the file, quietly won. */
 .cl-batch  { width: 6.5rem; }
 .col-city  { width: 8.5rem; }  /* a town name */
-.col-count { width: 5.5rem; }  /* a plain count: packs, units, lines */
+.col-count { width: 5.5rem; }  /* a plain count: packs, units, lines.
+   Wide enough for the HEADING, which is the binding constraint on a
+   column of two digits: the batches table left its claims count without
+   this and drew "Claims" as "Claim" at the 66px an equal share gave it. */
 
 /* THREE TABLES THAT WERE LEFT TO SIZE THEMSELVES AND NOW CANNOT.
  *
