@@ -35,6 +35,21 @@ import { EntityLink } from "../components/Filters";
 import { TabStrip } from "../components/PageTabs";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
+import Proportions from "../components/Proportions";
+
+/** How much each column of this screen's tables holds.
+ *
+ *  Four of the five divided themselves into equal columns while the
+ *  placeholders in front of them were drawn from the figures below, so the
+ *  pay office's name had the same room as its count of claims and the whole
+ *  table changed shape as the rows landed. The last entry on two of them is
+ *  11rem because `th.actions` is 11rem: a column of buttons measures what its
+ *  buttons measure and is not a proportion of anything.
+ */
+const PAY_OFFICES = ["22ch", "6ch", "10ch", "8ch", "11rem"];
+const FORMULARIES = ["22ch", "30ch", "6ch", "11rem"];
+const LISTED = ["24ch", "12ch", "10ch", "10ch", "18ch"];
+const TIERS = ["10ch", "8ch", "9ch", "8ch", "8ch"];
 
 type Tab = "batches" | "models" | "formularies";
 
@@ -532,17 +547,17 @@ export default function Claiming() {
         <>
           <div className="card">
             <h3>Waiting to be batched</h3>
-            {!unbatched ? <TableSkeleton cols={5} rowHeight={64}
+            {!unbatched ? <TableSkeleton cols={PAY_OFFICES.length} rowHeight={64}
                                          headers={["Pay office", "Claims",
                                                    "Value", "In by", ""]}
-                                         widths={["22ch", "6ch", "10ch", "8ch",
-                                                  "18ch"]} />
+                                         widths={PAY_OFFICES} />
               : unbatched.length === 0 ? (
                 <p className="st-note is-ok">
                   Every claim is in a batch. Nothing is sitting unsent.
                 </p>
               ) : (
                 <table>
+                  <Proportions widths={PAY_OFFICES} />
                   <thead>
                     <tr>
                       <Th className="col-name">Pay office</Th><Th className="num">Claims</Th>
@@ -764,10 +779,10 @@ export default function Claiming() {
               </button>
             </div>
             {formularyList.loading && formularies.length === 0 ? (
-              <TableSkeleton cols={4}
+              <TableSkeleton cols={FORMULARIES.length}
                              headers={["Formulary", "What it does by default",
                                        "Listed", ""]}
-                             widths={["22ch", "30ch", "6ch", "5ch"]} />
+                             widths={FORMULARIES} />
             ) : formularies.length === 0 ? (
               <div className="empty">
                 <b>No scheme has a formulary on file.</b>
@@ -779,6 +794,7 @@ export default function Claiming() {
               </div>
             ) : (
               <table className="dt dt-wide">
+                <Proportions widths={FORMULARIES} />
                 <thead>
                   <tr>
                     <Th>Formulary</Th><Th>What it does by default</Th>
@@ -837,11 +853,11 @@ export default function Claiming() {
                   : "This formulary is closed, so anything not listed here is refused. List what the scheme pays for."}
               </p>
               {entryList.loading && entries.length === 0 ? (
-                <TableSkeleton cols={5}
+                <TableSkeleton cols={LISTED.length}
                                headers={["Product", "Standing",
                                          "Reference price",
                                          "Max per dispensing", "Note"]}
-                               widths={["24ch", "12ch", "10ch", "10ch", "18ch"]} />
+                               widths={LISTED} />
               ) : entries.length === 0 ? (
                 <div className="empty">
                   Nothing is listed.{" "}
@@ -851,6 +867,7 @@ export default function Claiming() {
                 </div>
               ) : (
                 <table className="dt dt-wide">
+                  <Proportions widths={LISTED} />
                   <thead>
                     <tr>
                       <Th>Product</Th><Th>Standing</Th>
@@ -1029,10 +1046,10 @@ export default function Claiming() {
             and whether the charge is capped at the published reference price.
           </p>
           {!models ? (
-            <TableSkeleton cols={5}
+            <TableSkeleton cols={TIERS.length}
                            headers={["Up to", "Percentage", "Fixed fee",
                                      "Minimum", "Maximum"]}
-                           widths={["10ch", "8ch", "9ch", "8ch", "8ch"]} />
+                           widths={TIERS} />
           ) : models.map((m) => (
             <div className="fm-model" key={m.id}>
               <div className="fm-head">
@@ -1052,6 +1069,7 @@ export default function Claiming() {
               {m.notes && <p className="muted small">{m.notes}</p>}
 
               <table className="fm-tiers">
+                <Proportions widths={TIERS} />
                 <thead>
                   <tr>
                     <Th>Up to</Th><Th className="num">Percentage</Th>

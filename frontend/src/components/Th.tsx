@@ -72,19 +72,42 @@ export function columnIcon(label: string): Icon | null {
 }
 
 export default function Th({
-  children, className, icon, ...rest
+  children, className, icon, w, style, ...rest
 }: {
   children?: ReactNode;
   className?: string;
   /** Override where the heading's words do not imply the right mark. */
   icon?: Icon | null;
-} & Omit<React.ThHTMLAttributes<HTMLTableCellElement>, "className" | "children">) {
+  /** HOW MUCH THIS COLUMN HOLDS, WRITTEN WHERE THE COLUMN IS NAMED.
+   *
+   *  Every table in this product is `table-layout: fixed`, which divides the
+   *  width EQUALLY between columns that say nothing — and equal is not
+   *  symmetrical. It gives a four-character quantity exactly as much room as
+   *  a medicine's full name, and the name is the one that gets cut. Of 254
+   *  hand-written tables, the great majority say nothing.
+   *
+   *  In character units, because that is what a column holds: `w="22ch"` says
+   *  "about twenty-two characters of content", and the browser shares the
+   *  remainder out from there. The alternative was a parallel array of widths
+   *  per table, one entry per column, kept in the right order by hand — which
+   *  is how nine placeholders came to be a column out of step with the tables
+   *  they stood in front of. A figure beside the heading it belongs to cannot
+   *  drift away from it.
+   *
+   *  `Proportions` remains the right answer for a table whose placeholder
+   *  already carries the same list of widths: there, one list feeding both is
+   *  what keeps the ghost and the table the same shape. */
+  w?: string;
+} & Omit<React.ThHTMLAttributes<HTMLTableCellElement>,
+         "className" | "children" | "style">
+  & { style?: React.CSSProperties }) {
   // Only a plain-text heading can be read for meaning. A heading built from
   // markup is already saying something in its own way and is left alone.
   const said = typeof children === "string" ? children : "";
   const Mark = icon === undefined ? columnIcon(said) : icon;
   return (
-    <th className={className} {...rest}>
+    <th className={className}
+        style={w ? { ...style, width: w } : style} {...rest}>
       {Mark ? (
         <span className="th-said">
           <Mark size={12} weight="bold" aria-hidden />

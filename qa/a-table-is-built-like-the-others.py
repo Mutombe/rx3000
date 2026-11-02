@@ -78,7 +78,7 @@ INFRASTRUCTURE = {"components/DataTable.tsx", "components/Skeleton.tsx"}
 #: commit message, because it means a new hand-rolled table was added to a
 #: product that already has too many.
 HANDWRITTEN_CEILING = 254
-UNPROPORTIONED_CEILING = 212
+UNPROPORTIONED_CEILING = 203
 UNPAGED_CEILING = 198
 CROWDED_CEILING = 21
 GOVERNED_FLOOR = 21
@@ -198,7 +198,14 @@ def columns_in_the_header(table: str) -> int | None:
 
 
 def sized(tag: str) -> bool:
-    """Whether this one header cell has been given a width."""
+    """Whether this one header cell has been given a width.
+
+    Three ways, all of them real: `<Th w="22ch">`, which is the shortest and
+    says it beside the heading it belongs to; a width written into the style;
+    or a class the stylesheet gives a width to.
+    """
+    if re.search(r"\bw=[\"{]", tag):
+        return True
     if re.search(r"style=\{\{[^}]*(?:min-|max-)?width", tag):
         return True
     for names in re.findall(r"className=[\"{]([^\"}]*)", tag):

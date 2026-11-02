@@ -31,6 +31,20 @@ import ExportButton from "../components/ExportButton";
 import RecordTheBill, { AwaitingBill } from "../components/RecordTheBill";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
+import Proportions from "../components/Proportions";
+
+/** How much each column of this screen's lists holds.
+ *
+ *  Four of the six tables here divided themselves into equal columns while
+ *  their placeholders were drawn from these very figures, so a supplier's
+ *  name had the same room as a four-figure amount and the tables changed
+ *  shape as the rows landed. The last entry on each is 11rem because
+ *  `th.actions` is 11rem: a column of buttons measures its buttons and is
+ *  not a proportion of anything.
+ */
+const DUE_LINES = ["12ch", "24ch", "12ch", "10ch", "11rem"];
+const PAYMENTS = ["24ch", "12ch", "14ch", "10ch", "10ch", "11rem"];
+const UNBILLED = ["12ch", "24ch", "12ch", "10ch", "11rem"];
 
 interface AgeInvoice {
   invoice_id: number; invoice_number: string; invoice_date: string;
@@ -72,6 +86,9 @@ interface Uninvoiced {
  *  of them; only the count is needed here, and only so the table does not
  *  widen under the reader when they land. */
 const BAND_SLOTS = [0, 1, 2, 3, 4];
+
+/** The ageing table, whose middle is as many bands as the server names. */
+const AGEING = ["1.25rem", "24ch", ...BAND_SLOTS.map(() => "8ch"), "11rem"];
 
 const DEPTH_SAYS: Record<string, string> = {
   lines: "Matched line by line against what was received.",
@@ -460,8 +477,14 @@ export default function Payables() {
               </tr>
             </thead>
             {!ageing ? (
-              <GhostRows cols={7} rows={6} rowHeight={58} secondLine={[0]}
-                         widths={["24ch", "8ch", "8ch", "8ch", "8ch", "8ch", "10ch"]} />
+              /* COUNTED, NOT TYPED. The tick on the left and the Pay
+                 button on the right are both columns, and neither was, so the
+                 ghost row stopped two short of a table people read across.
+                 Typing eight would be right until the server names a sixth
+                 ageing band, so the list is built from the same slots the
+                 header above is built from. */
+              <GhostRows cols={AGEING.length} rows={6} rowHeight={58}
+                         secondLine={[1]} widths={AGEING} />
             ) : (
             <tbody>
               {ageing.suppliers.map((s) => (
@@ -540,10 +563,12 @@ export default function Payables() {
             <table className="dt">
               <thead>
                 <tr>
-                  <Th>Invoice</Th><Th className="pay-supplier">Supplier</Th><Th>Dated</Th>
-                  <Th>Status</Th>
-                  <Th className="num">Total</Th>
-                  <Th className="num">Outstanding</Th>
+                  <Th w="14ch">Invoice</Th>
+                  <Th className="pay-supplier">Supplier</Th>
+                  <Th w="11ch">Dated</Th>
+                  <Th w="12ch">Status</Th>
+                  <Th className="num" w="11ch">Total</Th>
+                  <Th className="num" w="13ch">Outstanding</Th>
                   <th className="actions" />
                 </tr>
               </thead>
@@ -601,6 +626,7 @@ export default function Payables() {
           </div>
         ) : (
           <table className="dt">
+            <Proportions widths={DUE_LINES} />
             <thead>
               <tr>
                 <Th>Invoice</Th><Th className="pay-supplier">Supplier</Th><Th>Due</Th>
@@ -608,8 +634,8 @@ export default function Payables() {
               </tr>
             </thead>
             {!ageing ? (
-              <GhostRows cols={5} rows={5} secondLine={[2]}
-                         widths={["12ch", "24ch", "12ch", "10ch", "8ch"]} />
+              <GhostRows cols={DUE_LINES.length} rows={5} secondLine={[2]}
+                         widths={DUE_LINES} />
             ) : (
             <tbody>
               {shown.map((i) => (
@@ -663,6 +689,7 @@ export default function Payables() {
           </div>
         ) : (
           <table className="dt">
+            <Proportions widths={PAYMENTS} />
             <thead>
               <tr>
                 <Th className="pay-supplier">Supplier</Th><Th>Paid</Th><Th>Reference</Th>
@@ -671,8 +698,8 @@ export default function Payables() {
               </tr>
             </thead>
             {!payments ? (
-              <GhostRows cols={6} rows={4}
-                         widths={["24ch", "12ch", "14ch", "10ch", "10ch", "10ch"]} />
+              <GhostRows cols={PAYMENTS.length} rows={4}
+                         widths={PAYMENTS} />
             ) : (
             <tbody>
               {payments.map((r) => (
@@ -714,6 +741,7 @@ export default function Payables() {
           </div>
         ) : (
           <table className="dt">
+            <Proportions widths={UNBILLED} />
             <thead>
               <tr>
                 <Th>Order</Th><Th className="pay-supplier">Supplier</Th><Th>Received</Th>
@@ -721,8 +749,8 @@ export default function Payables() {
               </tr>
             </thead>
             {!waiting ? (
-              <GhostRows cols={5} rows={3} secondLine={[2]}
-                         widths={["12ch", "24ch", "12ch", "10ch", "12ch"]} />
+              <GhostRows cols={UNBILLED.length} rows={3} secondLine={[2]}
+                         widths={UNBILLED} />
             ) : (
             <tbody>
               {waiting.map((w) => (
@@ -836,9 +864,11 @@ export default function Payables() {
                 <table className="dt sub">
                   <thead>
                     <tr>
-                      <Th>Line</Th><Th className="num">Billed</Th>
-                      <Th className="num">Received</Th><Th className="num">At</Th>
-                      <Th className="num">Ordered at</Th>
+                      <Th w="28ch">Line</Th>
+                      <Th className="num" w="9ch">Billed</Th>
+                      <Th className="num" w="9ch">Received</Th>
+                      <Th className="num" w="10ch">At</Th>
+                      <Th className="num" w="11ch">Ordered at</Th>
                     </tr>
                   </thead>
                   <tbody>
