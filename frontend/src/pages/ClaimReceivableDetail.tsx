@@ -229,9 +229,9 @@ export default function ClaimReceivableDetail() {
 
       {!data && !error && (
         <div className="card">
-          <TableSkeleton cols={9} pageSize={50} rowHeight={38}
+          <TableSkeleton cols={10} pageSize={50} rowHeight={38}
             headers={["Script", "Claim", "Patient", "Member", "Raised", "Age",
-                      "Claimed", "Paid", "Owed"]} />
+                      "Claimed", "Paid", "Owed", "Standing"]} />
         </div>
       )}
 

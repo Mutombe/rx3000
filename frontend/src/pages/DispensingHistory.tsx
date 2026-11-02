@@ -37,7 +37,25 @@ import PageTabs, { usePageTabs } from "../components/PageTabs";
 import ExportButton from "../components/ExportButton";
 import { Link } from "react-router-dom";
 import Th from "../components/Th";
+import Proportions from "../components/Proportions";
 import { useRowPicker } from "../hooks/useRowPicker";
+
+/** How much each column of each of this screen's three tables holds.
+ *
+ *  Up here, and counted against the header rows a few hundred lines below,
+ *  because all three were wrong in the same quiet way: the figures existed,
+ *  only the placeholder could see them, and the real tables divided
+ *  themselves into equal columns. So a timestamp and a four-character
+ *  quantity were given the same room as "What the funder said", the long
+ *  sentence clipped, and the whole table changed shape as the rows landed.
+ *
+ *  The leading empty string on DISPENSED is the column of ticks, which is a
+ *  column whether or not it has a heading.
+ */
+const CAPTURED = ["13ch", "14ch", "16ch", "28ch", "14ch", "15ch", "11ch"];
+const REFUSED = ["13ch", "11ch", "16ch", "40ch", "8ch"];
+const DISPENSED = ["4rem", "13ch", "14ch", "16ch", "18ch", "4ch", "12ch",
+                   "9ch", "11ch", "7ch"];
 
 interface Row {
   id: number;
@@ -431,10 +449,10 @@ export default function DispensingHistory() {
           {failed && <div className="alert error">{failed}</div>}
 
           {captures === null && (
-            <TableSkeleton cols={7} rowHeight={60}
+            <TableSkeleton cols={CAPTURED.length} rowHeight={60}
               headers={["When", "Claim", "Patient", "What the funder said",
                         "Money", "Paper", ""]}
-              widths={["13ch", "14ch", "16ch", "28ch", "14ch", "15ch", "11ch"]}
+              widths={CAPTURED}
               secondLine={[1, 3]} />
           )}
 
@@ -452,6 +470,7 @@ export default function DispensingHistory() {
           {captures !== null && captures.length > 0 && (
             <div className="dt-scroll">
               <table className="dt">
+                <Proportions widths={CAPTURED} />
                 <thead>
                   <tr>
                     <Th>When</Th><Th>Claim</Th><Th>Patient</Th>
@@ -607,9 +626,9 @@ export default function DispensingHistory() {
           {failed && <div className="alert error">{failed}</div>}
 
           {attempts === null && (
-            <TableSkeleton cols={5} rowHeight={64}
+            <TableSkeleton cols={REFUSED.length} rowHeight={64}
               headers={["When", "Script", "Patient", "What it said", ""]}
-              widths={["13ch", "11ch", "16ch", "40ch", "8ch"]}
+              widths={REFUSED}
               secondLine={[1, 3]} />
           )}
 
@@ -627,6 +646,7 @@ export default function DispensingHistory() {
           {attempts !== null && attempts.length > 0 && (
             <div className="dt-scroll">
               <table className="dt">
+                <Proportions widths={REFUSED} />
                 <thead>
                   <tr>
                     <Th>When</Th><Th>Script</Th><Th>Patient</Th>
@@ -774,18 +794,20 @@ export default function DispensingHistory() {
             <Refreshable
               loading={loading}
               hasData={!!data?.items?.length}
-              // Nine columns, because the table has nine. It claimed seven, so
-              // even where it did render the page moved when the data landed.
-              skeleton={<TableSkeleton cols={9} rowHeight={72}
-                headers={["When", "Script", "Patient", "Medicine", "Qty",
+              // TEN COLUMNS, BECAUSE THE TABLE HAS TEN. It claimed seven,
+              // then nine, and the row of ticks down the left-hand side was
+              // never counted either time — so the ghost was a column short
+              // of the thing it stood in for and every cell in it sat one
+              // column to the left of where its data was about to arrive.
+              skeleton={<TableSkeleton cols={DISPENSED.length} rowHeight={72}
+                className="dt-widest"
+                headers={["", "When", "Script", "Patient", "Medicine", "Qty",
                           "Checked by", "Money", "Collected", ""]}
-                // Script leads with a copy button and the last column holds
-                // two, so both are wider than the thing they stand in for was.
-                widths={["13ch", "14ch", "16ch", "18ch", "4ch", "12ch", "9ch",
-                         "11ch", "7ch"]}
+                widths={DISPENSED}
                 // Script, Patient, Money and Collected each carry a second
-                // line on a real row.
-                secondLine={[1, 2, 6, 7]} />}
+                // line on a real row. One further along than they were, for
+                // the same reason.
+                secondLine={[2, 3, 7, 8]} />}
             >
             {/* Nine columns do not fit a laptop card. Each was given 103px,
                 which cut the timestamp, the patient, the medicine, the
@@ -795,6 +817,7 @@ export default function DispensingHistory() {
                 sorts first. */}
             <div className="dt-scroll">
             <table className="dt dt-widest">
+              <Proportions widths={DISPENSED} />
               <thead>
                 <tr>
                   {pick.head}

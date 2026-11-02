@@ -31,6 +31,20 @@ import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
 import BulkAction from "../components/BulkAction";
 import { useBulkWork } from "../hooks/useBulkWork";
+import Proportions from "../components/Proportions";
+
+/** The columns, and how much each of them holds.
+ *
+ *  The medicine is the widest: a bag holds one name and people look for it by that name.
+ *
+ *  ONE LIST, READ BY BOTH THE GHOST AND THE TABLE. These figures were here
+ *  already and only the placeholder could see them, so it was drawn in this
+ *  shape and the table beside it divided itself into equal columns — the
+ *  shape change a reader sees as the screen settling. The leading figure is
+ *  the column of ticks, which is a column whether or not it has a heading,
+ *  and which nothing was counting.
+ */
+const COLUMNS = ["4rem", "18ch", "24ch", "4ch", "14ch", "12ch", "11rem"];
 
 interface Bag {
   dispensing_id: number;
@@ -333,9 +347,10 @@ export default function WillCall() {
         {/* The shelf's columns are the same five every visit, so they are read
             while the bags are still coming rather than after. */}
         {!shelf && !failed && (
-          <TableSkeleton pageSize={25} cols={6} rowHeight={84}
-            headers={["Patient", "Medicine", "Qty", "Bagged", "Waiting", ""]}
-            widths={["18ch", "24ch", "4ch", "14ch", "12ch", "14ch"]} />
+          <TableSkeleton pageSize={25} cols={COLUMNS.length} rowHeight={84}
+            headers={["", "Patient", "Medicine", "Qty", "Bagged", "Waiting",
+                      ""]}
+            widths={COLUMNS} />
         )}
         {/* Two different empties, said differently.
             A filtered view with nothing in it is a filter result and should offer
@@ -390,6 +405,7 @@ export default function WillCall() {
             )}
             <div className="dt-scroll">
               <table className="dt dt-wide">
+                <Proportions widths={COLUMNS} />
                 <thead>
                   <tr>
                     {pick.head}

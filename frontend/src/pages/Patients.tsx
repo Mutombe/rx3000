@@ -12,6 +12,7 @@ import IconButton from "../components/IconButton";
 import PatientForm, { draftOf } from "../components/PatientForm";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
+import Proportions from "../components/Proportions";
 import ExportButton from "../components/ExportButton";
 import ImportPatients from "../components/ImportPatients";
 import { ChatCircleText, UploadSimple } from "@phosphor-icons/react";
@@ -31,6 +32,22 @@ const EMPTY = {
   caregiver_name: "", caregiver_phone: "", caregiver_relationship: "",
   contact_caregiver_first: false,
 };
+
+/** The columns, and how much each of them holds.
+ *
+ *  ONE LIST, READ BY BOTH THE GHOST AND THE TABLE. These figures were here
+ *  already and only the skeleton could see them, so the placeholder was drawn
+ *  in the shape below and the real table divided itself into eight equal
+ *  columns — which is why the patient's name clipped while the loyalty
+ *  column sat half empty, and why the rows moved sideways as they landed.
+ *
+ *  The name gets the most because it is two lines long and the thing people
+ *  search by; the tick and the buttons get what they measure and no more.
+ */
+const COLUMNS = ["4rem", "22ch", "14ch", "16ch", "16ch", "14ch", "8ch",
+                 "11rem"];
+const HEADERS = ["", "Patient", "ID Number", "Contact", "Medical Aid",
+                 "Allergies", "Loyalty", ""];
 
 export default function Patients() {
   // The questions a pharmacy walks up to the screen already holding. Each is
@@ -206,14 +223,13 @@ export default function Patients() {
           loading={loading}
           hasData={patients.length > 0}
           skeleton={
-            <TableSkeleton pageSize={50} cols={8} rowHeight={70}
-              headers={["", "Patient", "ID Number", "Contact", "Medical Aid",
-                        "Allergies", "Loyalty", ""]}
-              widths={["3ch", "22ch", "14ch", "16ch", "16ch", "14ch", "8ch", "10ch"]} />
+            <TableSkeleton pageSize={50} cols={COLUMNS.length} rowHeight={70}
+              headers={HEADERS} widths={COLUMNS} />
           }
         >
         <div className="dt-scroll">
           <table className="dt">
+            <Proportions widths={COLUMNS} />
             <thead>
               <tr>
                 <SelectAll checked={picked.allChosen} onChange={picked.all} />

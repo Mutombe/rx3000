@@ -204,8 +204,8 @@ export default function DeferredClaims() {
           <Refreshable
             loading={loading}
             hasData={rows.length > 0}
-            skeleton={<TableSkeleton cols={7}
-              headers={["Claim", "Sale", "Patient", "Scheme", "Value",
+            skeleton={<TableSkeleton cols={8}
+              headers={["", "Claim", "Sale", "Patient", "Scheme", "Value",
                         "Why it is held", ""]} />}
           >
           <table className="dt dt-wider">

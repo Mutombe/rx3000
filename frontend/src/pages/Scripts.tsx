@@ -31,6 +31,21 @@ import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
 import { Link } from "react-router-dom";
 import { useRowPicker } from "../hooks/useRowPicker";
+import Proportions from "../components/Proportions";
+
+/** The columns, and how much each of them holds.
+ *
+ *  Script carries a copy button in front of an eleven-character number, so it is wider than the number is.
+ *
+ *  ONE LIST, READ BY BOTH THE GHOST AND THE TABLE. These figures were here
+ *  already and only the placeholder could see them, so it was drawn in this
+ *  shape and the table beside it divided itself into equal columns — the
+ *  shape change a reader sees as the screen settling. The leading figure is
+ *  the column of ticks, which is a column whether or not it has a heading,
+ *  and which nothing was counting.
+ */
+const COLUMNS = ["4rem", "17ch", "10ch", "20ch", "18ch", "5ch", "8ch",
+                 "10ch"];
 
 interface Row {
   id: number;
@@ -221,19 +236,21 @@ export default function Scripts() {
           <Refreshable
             loading={loading}
             hasData={!!data?.items?.length}
-            skeleton={<TableSkeleton pageSize={50} cols={7} rowHeight={49}
-              // The same seven headings the table declares below: waiting on
-              // the answer should not mean waiting to learn the question.
-              headers={["Script", "State", "Patient", "Prescriber", "Items",
-                        "Dispensed", "Written"]}
-              // Script carries a copy button in front of the number now, so
-              // the stand-in is three characters wider than the number is.
-              widths={["17ch", "10ch", "20ch", "18ch", "5ch", "8ch", "10ch"]}
+            skeleton={<TableSkeleton pageSize={50} cols={COLUMNS.length} rowHeight={49}
+              // The same headings the table declares below: waiting on the
+              // answer should not mean waiting to learn the question. The
+              // leading blank is the column of ticks, which the ghost used
+              // not to count, so every heading in it stood one column to the
+              // left of the data coming to meet it.
+              headers={["", "Script", "State", "Patient", "Prescriber",
+                        "Items", "Dispensed", "Written"]}
+              widths={COLUMNS}
               // The script number carries a badge under it, and Dispensed a
               // second line.
-              secondLine={[0, 5]} />}
+              secondLine={[1, 6]} />}
           >
             <table className="dt">
+              <Proportions widths={COLUMNS} />
               <thead>
                 <tr>
               {pick.head}

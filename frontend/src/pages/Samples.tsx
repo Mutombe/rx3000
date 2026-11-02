@@ -24,6 +24,20 @@ import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
+import Proportions from "../components/Proportions";
+
+/** The columns, and how much each of them holds.
+ *
+ *  Two narrow columns lead: the tick, and the one holding the expiry warning. The medicine is the long one.
+ *
+ *  ONE LIST, READ BY BOTH THE GHOST AND THE TABLE. These figures were here
+ *  already and only the placeholder could see them, so it was drawn in this
+ *  shape and the table beside it divided itself into equal columns — the
+ *  shape change a reader sees as the screen settling. The leading figure is
+ *  the column of ticks, which is a column whether or not it has a heading,
+ *  and which nothing was counting.
+ */
+const COLUMNS = ["4rem", "3ch", "14ch", "26ch", "16ch", "12ch", "6ch"];
 
 interface Receipt {
   product_id: number;
@@ -302,7 +316,10 @@ export default function Samples() {
           </label>
         </div>
 
-        {!reg && !failed && <TableSkeleton cols={6} />}
+        {!reg && !failed && <TableSkeleton cols={COLUMNS.length}
+            headers={["", "", "Reference", "Medicine", "From", "Expiry",
+                      "Left"]}
+            widths={COLUMNS} />}
         {reg && list.items.length === 0 && (
           <div className="empty">
             <b>Nothing in the register.</b>
@@ -321,6 +338,7 @@ export default function Samples() {
         {reg && list.items.length > 0 && (
           <div className="dt-scroll">
             <table className="dt">
+              <Proportions widths={COLUMNS} />
               <thead>
                 <tr>
               {pick.head}

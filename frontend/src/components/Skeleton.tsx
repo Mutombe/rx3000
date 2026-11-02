@@ -25,6 +25,7 @@ import { ReactNode, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { pageNameFor } from "./Layout";
 import Breadcrumbs, { Crumb } from "./Breadcrumbs";
+import Proportions, { areColumnWidths } from "./Proportions";
 
 interface BlockProps {
   /** CSS width — "100%", "8ch", 120. */
@@ -114,8 +115,16 @@ const SHAPES: Record<CellShape, {
 /** A table that will have `cols` columns and `rows` rows. Match both to the real
  *  table or the swap will shift the page. */
 export function TableSkeleton({ cols, rows, pageSize, widths, secondLine,
-                               shapes, head = true, rowHeight = 41, headers }: {
+                               shapes, head = true, rowHeight = 41, headers,
+                               className }: {
   cols: number;
+  /** Whatever the real table also carries, where that changes its width.
+   *
+   *  `dt-widest` declares a floor of 94rem and scrolls inside its card, so a
+   *  ghost without it was drawn at the width of the card and the table that
+   *  replaced it was half again as wide. The columns lined up and the table
+   *  did not. */
+  className?: string;
   /** The REAL column names, when the caller knows them.
    *
    *  It nearly always does: a table declares its headings a few lines below
@@ -192,14 +201,24 @@ export function TableSkeleton({ cols, rows, pageSize, widths, secondLine,
 }) {
   const under = new Set(secondLine ?? []);
   /** The ghost for one cell of column `c`. */
+  // WHETHER `widths` DESCRIBES THE COLUMNS OR THE BARS, which it has always
+  // been used for both of. A list in character units — `["3ch", "22ch", …]` —
+  // is an estimate of what each column holds, and the table it stands in front
+  // of is entitled to the same proportions, or the reader watches the shape
+  // change at the moment the data lands. A list of percentages means "draw
+  // this bar at seventy per cent of its cell" and says nothing about the
+  // column, so it is left exactly as it was.
+  const columnar = areColumnWidths(widths);
   const ghost = (c: number) => {
     const shape = shapes?.[c];
     if (!shape) {
       // No shape given: the old behaviour, which is a bar at the stated width
-      // and a second line where the caller listed one.
+      // and a second line where the caller listed one. Where the widths have
+      // been taken up by the columns instead, the bar is a share of the cell
+      // it is now correctly sized for, rather than the same figure twice.
       return (
         <>
-          <Block w={widths?.[c] ?? "80%"} />
+          <Block w={columnar ? "72%" : (widths?.[c] ?? "80%")} />
           {under.has(c) && <Block w="55%" h={10} className="sk-under" />}
         </>
       );
@@ -241,7 +260,9 @@ export function TableSkeleton({ cols, rows, pageSize, widths, secondLine,
   const drawn = rows ?? (pageSize ? Math.min(pageSize, 60) : filled);
 
   return (
-    <table className="dt sk-table" aria-busy="true" ref={self}>
+    <table className={`dt sk-table${className ? ` ${className}` : ""}`}
+           aria-busy="true" ref={self}>
+      {columnar && <Proportions widths={widths!} />}
       {head && (
         <thead>
           <tr>
@@ -251,7 +272,7 @@ export function TableSkeleton({ cols, rows, pageSize, widths, secondLine,
                              ? "num" : undefined}>
                 {headers?.[i] !== undefined
                   ? headers[i]
-                  : <Block w={widths?.[i] ?? "60%"} h={12} />}
+                  : <Block w={columnar ? "60%" : (widths?.[i] ?? "60%")} h={12} />}
               </th>
             ))}
           </tr>

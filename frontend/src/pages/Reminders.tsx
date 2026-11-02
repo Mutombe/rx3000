@@ -15,6 +15,20 @@ import Person from "../components/Person";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
+import Proportions from "../components/Proportions";
+
+/** The columns, and how much each of them holds.
+ *
+ *  The message is what anybody reads this screen for, so it gets the room; the channel is one word.
+ *
+ *  ONE LIST, READ BY BOTH THE GHOST AND THE TABLE. These figures were here
+ *  already and only the placeholder could see them, so it was drawn in this
+ *  shape and the table beside it divided itself into equal columns — the
+ *  shape change a reader sees as the screen settling. The leading figure is
+ *  the column of ticks, which is a column whether or not it has a heading,
+ *  and which nothing was counting.
+ */
+const COLUMNS = ["4rem", "18ch", "10ch", "8ch", "26ch", "10ch", "12ch"];
 
 export default function Reminders() {
   const [messages, setMessages] = useState<Message[]>([]);
@@ -119,11 +133,13 @@ export default function Reminders() {
         <Refreshable
           loading={loading}
           hasData={messages.length > 0}
-          skeleton={<TableSkeleton cols={6} rowHeight={49}
-            headers={["Patient", "Type", "Channel", "Message", "Status", "When"]}
-            widths={["18ch", "10ch", "8ch", "26ch", "10ch", "12ch"]} />}
+          skeleton={<TableSkeleton cols={COLUMNS.length} rowHeight={49}
+            headers={["", "Patient", "Type", "Channel", "Message", "Status",
+                      "When"]}
+            widths={COLUMNS} />}
         >
         <table>
+          <Proportions widths={COLUMNS} />
           <thead><tr>
               {pick.head}<Th>Patient</Th><Th>Type</Th><Th>Channel</Th><Th>Message</Th><Th>Status</Th><Th>When</Th></tr></thead>
           <tbody>

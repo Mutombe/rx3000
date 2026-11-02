@@ -26,6 +26,21 @@ import TagProducts from "../components/TagProducts";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
+import Proportions from "../components/Proportions";
+
+/** The columns, and how much each of them holds.
+ *
+ *  The department's name is the only long thing on the row; the six figures beside it are all short and were each given the same room as the name.
+ *
+ *  ONE LIST, READ BY BOTH THE GHOST AND THE TABLE. These figures were here
+ *  already and only the placeholder could see them, so it was drawn in this
+ *  shape and the table beside it divided itself into equal columns — the
+ *  shape change a reader sees as the screen settling. The leading figure is
+ *  the column of ticks, which is a column whether or not it has a heading,
+ *  and which nothing was counting.
+ */
+const COLUMNS = ["4rem", "20ch", "8ch", "10ch", "10ch", "10ch", "14ch",
+                 "12ch", "6ch"];
 
 interface Category {
   id: number; code: string; name: string; target_margin: number;
@@ -171,12 +186,13 @@ export default function StockCategories() {
         <Refreshable
           loading={list.loading}
           hasData={rows.length > 0}
-          skeleton={<TableSkeleton cols={8}
-            headers={["Department", "Lines", "With stock", "At cost",
+          skeleton={<TableSkeleton cols={COLUMNS.length}
+            headers={["", "Department", "Lines", "With stock", "At cost",
                       "Target margin", "Warn (days)", "In the dispensary", ""]}
-            widths={["20ch", "8ch", "10ch", "10ch", "10ch", "14ch", "12ch", "6ch"]} />}
+            widths={COLUMNS} />}
         >
         <table className="dt dt-wider">
+          <Proportions widths={COLUMNS} />
           <thead>
             <tr>
               {pick.head}

@@ -31,6 +31,21 @@ import PageHead from "../components/PageHead";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
 import BulkAction from "../components/BulkAction";
+import Proportions from "../components/Proportions";
+
+/** The columns, and how much each of them holds.
+ *
+ *  Owed and In stock are single figures, and the last column is three buttons.
+ *
+ *  ONE LIST, READ BY BOTH THE GHOST AND THE TABLE. These figures were here
+ *  already and only the placeholder could see them, so it was drawn in this
+ *  shape and the table beside it divided itself into equal columns — the
+ *  shape change a reader sees as the screen settling. The leading figure is
+ *  the column of ticks, which is a column whether or not it has a heading,
+ *  and which nothing was counting.
+ */
+const COLUMNS = ["4rem", "10ch", "14ch", "18ch", "5ch", "5ch", "10ch",
+                 "11rem"];
 
 interface Owed {
   id: number;
@@ -336,10 +351,10 @@ export default function ToFollows() {
         skeleton={
           /* Seven columns, six rows — the same footprint the real table takes,
              so nothing moves when the data lands. */
-          <TableSkeleton cols={7} rowHeight={69}
-            headers={["Reference", "Patient", "Medicine", "Owed", "In stock",
-                      "Promised", ""]}
-            widths={["10ch", "14ch", "18ch", "5ch", "5ch", "10ch", "16ch"]} />
+          <TableSkeleton cols={COLUMNS.length} rowHeight={69}
+            headers={["", "Reference", "Patient", "Medicine", "Owed",
+                      "In stock", "Promised", ""]}
+            widths={COLUMNS} />
         }
       >
       <TableSearch value={q} onChange={setQ}
@@ -347,6 +362,7 @@ export default function ToFollows() {
                    shown={shown.length} total={rows.length} />
       <div className="dt-scroll">
         <table className="dt dt-wider">
+          <Proportions widths={COLUMNS} />
           <thead>
             <tr>
               {pick.head}

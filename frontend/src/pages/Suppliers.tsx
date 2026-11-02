@@ -224,10 +224,14 @@ export default function Suppliers() {
             ghost was a column short of the thing it stands in for and the
             page shifted sideways the moment the wholesalers landed. */}
         <Refreshable loading={list.loading} hasData={list.items.length > 0}
-                     skeleton={<TableSkeleton cols={6}
-                       headers={["Supplier", "Contact", "How they arrive",
+                     skeleton={<TableSkeleton cols={7}
+                       headers={["", "Supplier", "Contact", "How they arrive",
                                  "Paid to", "Terms", ""]}
-                       widths={["20ch", "18ch", "16ch", "14ch", "10ch", "12ch"]} />}>
+                       // 4rem is what `.bulk-tick` measures and 11rem what
+                       // `th.actions` does, so the ghost's two furniture
+                       // columns are the same width as the table's.
+                       widths={["4rem", "20ch", "18ch", "16ch", "10ch", "10ch",
+                                "11rem"]} />}>
           {shown.length === 0 ? (
             <div className="empty">
               <b>No supplier matches that.</b>
