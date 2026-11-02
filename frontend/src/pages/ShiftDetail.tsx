@@ -5,6 +5,7 @@
  *  that went through that till while it was open.
  */
 import { howItWasPaid } from "../howPaid";
+import PaidBadge from "../components/PaidBadge";
 import { useEffect, useState } from "react";
 import { api, errorText, fmtDateTime, money , sentence} from "../api";
 import { EntityLink } from "../components/Filters";
@@ -160,7 +161,7 @@ export default function ShiftDetail() {
                     <td>
                       <EntityLink kind="patient" id={s.patient.id}><Person name={s.patient.name} /></EntityLink>
                     </td>
-                    <td>{howItWasPaid(s)}</td>
+                    <td><PaidBadge sale={s} /></td>
                     <td className="num">{money(s.total)}</td>
                   </tr>
                 ))}

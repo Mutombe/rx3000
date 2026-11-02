@@ -14,6 +14,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  CaretDown,
   Check,
   Plus,
   X,
@@ -289,7 +290,17 @@ export default function Select({
             onClick={(e) => { e.stopPropagation(); onChange(""); }}
           ><X size={12} weight="bold" aria-hidden="true" /></span>
         )}
-        <span className="sel-caret" aria-hidden>▾</span>
+        {/* A DRAWN CARET, NOT A TYPED ONE. This was the character "▾" set in
+            --t-xs (10.5px) and --ink-faint, and at that size in that colour it
+            does not read as a triangle - it reads as a hyphen. On the till's
+            register, where the control stretched the width of the filter bar,
+            it sat alone at the far right of an otherwise empty row and looked
+            exactly like a dash standing in for a missing value, which is the
+            one thing this product never does. Every other affordance in this
+            component is already a real icon; this was the last typed one. */}
+        <span className="sel-caret" aria-hidden="true">
+          <CaretDown size={12} weight="bold" />
+        </span>
       </button>
 
       {open && rect && createPortal(

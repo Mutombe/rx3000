@@ -1,4 +1,5 @@
 import { collectedOn, howItWasPaid, methodWords, patientOwesOn } from "../howPaid";
+import PaidBadge from "../components/PaidBadge";
 import { useEffect, useRef, useState } from "react";
 import { useScheduleCodes } from "../schedules";
 import NoSale from "../components/NoSale";
@@ -2134,8 +2135,8 @@ export default function POS() {
                  already stated with the scheme's own name beside it; the word
                  "split" on top of that hid the only thing this column is for.
                  See howPaid.ts. */
-              { key: "how", header: "How", shape: "text", sortable: false,
-                render: (h) => howItWasPaid(h),
+              { key: "how", header: "How", shape: "badge", sortable: false,
+                render: (h) => <PaidBadge sale={h} />,
                 value: (h) => howItWasPaid(h) },
               { key: "total", header: "Total", align: "right", shape: "money",
                 sortable: false,

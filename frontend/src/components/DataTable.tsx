@@ -5,12 +5,14 @@
  *  sorted and filtered, and where a row goes when you click it. Screens declare
  *  columns; they do not re-implement table mechanics.
  */
-import { ReactNode, useEffect, useMemo, useState } from "react";
+import { ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState }
+  from "react";
 import { useNavigate } from "react-router-dom";
 import Select from "./Select";
 import Pagination, { SIZES as PAGE_SIZES } from "./Pagination";
 import { readStored, writeStored } from "../storage";
-import { CaretDown, CaretUp, CaretUpDown, DownloadSimple } from "@phosphor-icons/react";
+import { CaretDown, CaretUp, CaretUpDown, DownloadSimple, List, Rows, SquaresFour }
+  from "@phosphor-icons/react";
 import { TableSkeleton, type CellShape } from "./Skeleton";
 import BulkBar, { SelectAll, SelectRow } from "./BulkBar";
 import { exportRows } from "../exportRows";
@@ -86,24 +88,6 @@ export function Truncate({ text, at = 40 }: { text: string; at?: number }) {
   return <span title={text}>{text.slice(0, at - 1).trimEnd()}…</span>;
 }
 
-/** How wide each column should be when it does not say.
- *
- *  Fixed layout is what makes a long value clip instead of stretching the table,
- *  but it divides the width equally between unsized columns, which made a
- *  product name the same 95px as a quantity.
- *
- *  Pinning the numeric columns in pixels and giving the name a percentage was the
- *  next attempt and over-subscribed the table: 5 numeric columns at 116px plus a
- *  34% name left 52px for the two columns in between, so "Sched." and "Barcode"
- *  rendered 25px wide. Absolute widths mixed with percentages cannot be reasoned
- *  about without knowing the table's width.
- *
- *  So every unsized column gets a share of one hundred percent, weighted by what
- *  it holds. Nothing can collapse, the total always adds up, and the identifier
- *  still dominates.
- */
-const WEIGHT = { first: 3, text: 1.7, center: 1, right: 1.15, actions: 1.4 };
-
 /** A column of buttons rather than a value.
  *
  *  These were being squeezed like any other narrow column, and buttons do not
@@ -114,73 +98,6 @@ const WEIGHT = { first: 3, text: 1.7, center: 1, right: 1.15, actions: 1.4 };
  */
 function isActions<T>(c: Column<T>): boolean {
   return c.key === "actions" || (!c.header && c.align === "right");
-}
-
-/** What each kind of column needs to be readable at all.
- *
- *  Shares alone are not enough. Eight columns sharing 956px gave every money
- *  column 90px, which clipped "$5,665,724.50" and cut the row actions in half —
- *  the layout held its shape by hiding the data, which is not the point.
- *
- *  So a table also declares the width below which it stops squeezing and starts
- *  scrolling. `.dt-scroll` already scrolls; it simply never had anything to
- *  scroll, because a fixed-layout table at width:100% cannot exceed its box. The
- *  scroll belongs to the table's container, never to the page. */
-/* Measured against real rows rather than guessed generously.
-   These were 200/130/96/136/180, which summed past the width of the box on
-   tables whose widest actual value was far smaller, so the table declared a
-   minimum it did not need and the container scrolled. A column that is
-   occasionally too narrow shows an ellipsis and its full value on hover, which
-   costs a hover; a table that always scrolls sideways costs every row. */
-/* `actions: 96` was measured against the tables that had rows at the time, and
-   the batches table had no expired batch in it, so its "Write off" column was
-   never seen. With real stock in the database it needs 113 and clipped by 17px.
-   128 fits a single worded action with its padding; a cell with two of them is
-   widened further by the `--actions-w` buckets in the stylesheet. */
-const MINIMUM = { first: 150, text: 96, center: 72, right: 84, actions: 128 };
-
-function kindOf<T>(c: Column<T>, firstText: Column<T> | undefined, many: boolean) {
-  if (isActions(c)) return "actions" as const;
-  if (c === firstText && many) return "first" as const;
-  if (c.align === "right") return "right" as const;
-  if (c.align === "center") return "center" as const;
-  return "text" as const;
-}
-
-function widthFor<T>(c: Column<T>, columns: Column<T>[]): string | undefined {
-  const unsized = columns.filter((x) => !x.width);
-  if (!unsized.includes(c)) return undefined;
-  const firstText = unsized.find((x) => x.align !== "right" && x.align !== "center");
-
-  // Buttons are given pixels, not a share.
-  //
-  // A share and a minimum are two different promises, and they were being made
-  // separately: the actions column was declared to need 180px and then handed
-  // 1.4/12.4 of the table, which came to 133px, so the minimum was stated,
-  // agreed with, and never actually applied to the column it described. Text
-  // survives being squeezed below its ideal width; a button just loses its
-  // label. So this one column is sized absolutely and the remaining width is
-  // shared out among the columns that can absorb it.
-    // Two icon buttons are 30px each with a gap, and the cell adds its own
-  // padding: 72px left them overflowing by a couple of pixels, which is enough
-  // for a hit target to clip against the next column.
-  if (isActions(c)) return `${MINIMUM.actions}px`;
-
-  const flexible = unsized.filter((x) => !isActions(x));
-  const fixed = unsized.length - flexible.length;
-  const weigh = (x: Column<T>) => WEIGHT[kindOf(x, firstText, unsized.length > 2)];
-  const total = flexible.reduce((sum, x) => sum + weigh(x), 0);
-  if (!total) return undefined;
-  // The share is of what is left once the button columns have taken theirs.
-  return `calc((100% - ${fixed * MINIMUM.actions}px) * ${(weigh(c) / total).toFixed(4)})`;
-}
-
-/** The width at which the table stops squeezing and the container scrolls. */
-export function minimumTableWidth<T>(columns: Column<T>[]): number {
-  const unsized = columns.filter((x) => !x.width);
-  const firstText = unsized.find((x) => x.align !== "right" && x.align !== "center");
-  return columns.reduce((sum, c) => sum
-    + (c.width ?? MINIMUM[kindOf(c, firstText, unsized.length > 2)]), 0);
 }
 
 /** What a column ghosts as, when it has not said.
@@ -197,6 +114,335 @@ function shapeOf<T>(c: Column<T>): CellShape {
   if (c.align === "right") return "money";
   if (c.align === "center") return "badge";
   return "text";
+}
+
+/* ============================ COLUMN WIDTHS ============================
+ *
+ *  A COLUMN IS AS WIDE AS WHAT IS IN IT.
+ *
+ *  Three attempts preceded this one and each failed in a way worth keeping,
+ *  because each is a reasonable idea.
+ *
+ *  Equal shares, which is what `table-layout: fixed` does on its own, gave a
+ *  product name the same ninety-five pixels as a quantity.
+ *
+ *  Pixels for the narrow columns and a percentage for the wide one
+ *  over-subscribed the table: five figures at 116px plus a 34% name left 52px
+ *  for the two columns between them, so "Sched." rendered twenty-five pixels
+ *  wide. Absolute widths mixed with percentages cannot be reasoned about
+ *  without already knowing the table's width.
+ *
+ *  Weighted shares by KIND fixed both and then produced the thing that started
+ *  this: the kind was read off the column's alignment, so the first
+ *  left-aligned column was taken for the identifying name and given the
+ *  largest share of the table. On the till register the first left-aligned
+ *  column is the invoice number, thirteen characters long, and it was handed
+ *  395px while the total it is read against was crushed to 149px at the frame.
+ *  A thirteen-character code in a 395px column is not a layout; it is a
+ *  quarter of the screen spent on whitespace, next to the one figure the
+ *  reader came for.
+ *
+ *  The fault is not the weights. It is that alignment does not know what a
+ *  cell holds, and the rows do. So the share is MEASURED: the header, and the
+ *  values actually in front of the reader, in characters. An invoice number
+ *  asks for twelve and gets twelve; a product name asks for thirty and gets
+ *  thirty; a total asks for nine and is no longer the column that pays for
+ *  everything else.
+ *
+ *  TWO NUMBERS, NOT ONE, because a share and a floor are different promises.
+ *  The share decides the look when there is room. The floor decides when the
+ *  table stops squeezing and the container scrolls. Previously the minimum was
+ *  declared per kind and then never applied to the column it described, so the
+ *  actions column was stated to need 180px and handed 133px.
+ */
+
+/*  AND WHY THE SHARE IS A PIXEL AND NOT A PERCENTAGE.
+ *
+ *  The share was written as `calc((100% - 128px) * 0.1881)`, which is the
+ *  natural way to say "this column's part of what is left once the buttons
+ *  have taken theirs". Chromium IGNORES it. A column width that mixes a
+ *  percentage with a length inside a calc is treated as `auto` on a table laid
+ *  out fixed — silently, with the declared value reported back correctly from
+ *  the style attribute and the computed width coming out as the equal share.
+ *
+ *  Measured rather than inferred: on the till register the five columns
+ *  declared 18.81 / 24.75 / 25.91 / 16.5 / 14.03 percent and every one of them
+ *  rendered 214px. The same element given a plain `40%` rendered 446px.
+ *
+ *  So every table in this product has been laying out equal columns for as
+ *  long as the weighted shares have existed, and the weights that were tuned
+ *  and re-tuned above never reached a single column. A percentage cannot be
+ *  used on its own either, because the button columns are owed pixels, and
+ *  pixels and percentages cannot be mixed across a row without knowing the
+ *  table's width.
+ *
+ *  So the width is known: the scroll container is measured and the columns are
+ *  given resolved pixels that add up to it. That is one observer, and in
+ *  exchange the widths are the widths.
+ */
+
+/** Rows read to size a column. Beyond this the answer stops moving. */
+const SAMPLE = 120;
+
+/** Characters a column of this shape is worth before any row is seen.
+ *
+ *  Used for an empty table and for a column whose cells are built entirely by
+ *  a `render`, where there is no text here to count. */
+const BLIND: Record<CellShape, number> = {
+  text: 18, lines: 20, code: 12, money: 10, "money-lines": 12,
+  count: 6, badge: 10, when: 14, none: 5, actions: 0,
+};
+
+/** The narrowest and widest a column of this shape may be asked for.
+ *
+ *  The ceiling is what stops one 173-character product name taking the table;
+ *  past it the cell clips and the whole value is on the hover, which costs a
+ *  hover rather than every other column. */
+const BAND: Record<CellShape, [number, number]> = {
+  text: [10, 30], lines: [12, 30], code: [9, 18], money: [8, 16],
+  "money-lines": [10, 18], count: [5, 9], badge: [7, 16], when: [9, 18],
+  none: [4, 8], actions: [0, 0],
+};
+
+/** How much of the LEFTOVER room a column of this shape should take.
+ *
+ *  Demand says how wide a column needs to be. It does not say what to do with
+ *  the space left over when the table is wider than the sum of its demands,
+ *  and that is a separate question with a different answer: a name, a medicine
+ *  or an address can always use more room, while an invoice number, a date and
+ *  a figure are exactly as long as they are and every pixel added to them is a
+ *  pixel of whitespace between the reader and the next value.
+ *
+ *  Sharing the leftover by DEMAND, which is the obvious thing, inflates every
+ *  column by the same factor and hands a seven-character total a hundred and
+ *  fifty pixels. That is the whole difference between a dense table and a
+ *  roomy one, and it is why these are two tables and not one.
+ */
+const STRETCH: Record<CellShape, number> = {
+  text: 6, lines: 6, code: 1, money: 1.5, "money-lines": 1.5,
+  count: 0.5, badge: 1, when: 1, none: 0.5, actions: 0,
+};
+
+/** Below this a column is no longer worth reading, so the table scrolls.
+ *
+ *  Deliberately well under the demand: these decide whether a nine-column
+ *  table scrolls sideways, and a column that is occasionally too narrow shows
+ *  an ellipsis, while a table that always scrolls costs every row. */
+const FLOOR: Record<CellShape, number> = {
+  text: 96, lines: 108, code: 92, money: 84, "money-lines": 96,
+  count: 60, badge: 76, when: 92, none: 40, actions: 128,
+};
+
+/* A character of body text at `--t-base`, and the padding either side of it.
+   Measured off the rendered table rather than derived from the font, because
+   the cell also carries its own border and, in a sortable header, a caret. */
+const CHAR = 7.15;
+const PAD = 28;
+
+/** What a column of buttons wants when the stylesheet has not said.
+ *
+ *  AND WHY THIS NUMBER IS NO LONGER WRITTEN ONTO THE COLUMN UNREAD.
+ *
+ *  It used to be, as a flat inline `width: 128px`, and the stylesheet has
+ *  carried a set of buckets for exactly this since long before: `table
+ *  th.actions { width: var(--actions-w, 11rem) }`, widened to 15.5rem for two
+ *  buttons, 17rem where one of them is the primary action, 20.5rem for a
+ *  counted one, narrowed to 4.5rem for a column of icons. An inline width beats
+ *  every one of them, so all of those buckets were dead and every actions
+ *  column in the product was 128px — which is where "Write off" clipped by
+ *  seventeen pixels and a row of two actions lost its second one.
+ *
+ *  The stylesheet keeps the decision, because `:has(td.actions .act-primary)`
+ *  can see what is in the cell and this cannot. What happens here is that the
+ *  value it declared is READ, so the columns sharing the rest of the row know
+ *  what is left — and it is read as the custom property it was declared as,
+ *  never as the width the column came out at, because a table laid out fixed
+ *  spreads any surplus across every column including this one, and measuring
+ *  that would have this function chasing its own last answer. */
+const ACTIONS_PX = 176;
+
+/** The table's own frame, which the columns sit inside.
+ *
+ *  `.dt` carries a 1px border and `border-collapse: separate`, so a set of
+ *  columns adding up exactly to the container makes the table two pixels wider
+ *  than the box it is in and the container scrolls sideways by two pixels —
+ *  which is not a visible gap, only a scrollbar that should not be there and a
+ *  last column clipped against the frame.
+ */
+const FRAME_PX = 2;
+
+/** The tick column, which states its width in the stylesheet (`.bulk-tick`)
+ *  and must therefore be taken out of what the rest are sharing, or the
+ *  columns add up to more than the table and the browser scales them all down
+ *  by an amount nobody chose. */
+const TICK_PX = 44;
+
+/** How many characters this column is actually holding.
+ *
+ *  Only where the cell is the value. `value` is documented as the key a column
+ *  SORTS and searches by, which is routinely not what the cell shows: the till
+ *  register's "Taken" sorts on the ISO timestamp and renders "Yesterday
+ *  08:46", so measuring the sort key made the date column the widest on the
+ *  table by nine characters it never draws. A column with a `render` is sized
+ *  from its shape instead, which is the thing it already declares for the
+ *  skeleton and the one statement that does describe what lands.
+ */
+function charsIn<T>(c: Column<T>, row: T): number {
+  if (c.render) return 0;
+  if (c.value) {
+    const v = c.value(row);
+    return v === null || v === undefined ? 0 : String(v).length;
+  }
+  const v = (row as any)[c.key];
+  if (v === null || v === undefined || typeof v === "object") return 0;
+  return String(v).length;
+}
+
+/** The widest a column of this shape is ever worth, in pixels. */
+function ceilingOf<T>(c: Column<T>): number {
+  return Math.round(BAND[shapeOf(c)][1] * CHAR) + PAD;
+}
+
+/** The width this column is asking for, in pixels. */
+function demandOf<T>(c: Column<T>, rows: T[]): number {
+  if (isActions(c)) return ACTIONS_PX;
+  const shape = shapeOf(c);
+  const [lo, hi] = BAND[shape];
+
+  const lengths: number[] = [];
+  const n = Math.min(rows.length, SAMPLE);
+  for (let i = 0; i < n; i++) {
+    const len = charsIn(c, rows[i]);
+    if (len) lengths.push(len);
+  }
+
+  /* THE NINETIETH, NOT THE LONGEST. One freak value — a patient recorded with
+     their whole address in the surname — would otherwise set the width of a
+     column of ordinary names for every row under it. The freak still shows in
+     full on hover. */
+  let body = BLIND[shape];
+  if (lengths.length) {
+    lengths.sort((a, b) => a - b);
+    body = lengths[Math.min(lengths.length - 1,
+                            Math.floor(lengths.length * 0.9))];
+  }
+
+  /* The header is a value too: a column headed "Prescriber" cannot be narrower
+     than the word, or the heading clips and the reader cannot tell what they
+     are looking at. Two characters for the sort caret where there is one. */
+  const head = (c.header?.length ?? 0) + (c.sortable === false ? 0 : 2);
+  const want = Math.max(head, body);
+  return Math.round(Math.min(hi, Math.max(lo, want)) * CHAR) + PAD;
+}
+
+export interface Widths {
+  /** Per column key, the width in pixels. */
+  of: Record<string, number | undefined>;
+  /** What the table declares as its minimum before the container scrolls. */
+  least: number;
+}
+
+/** Share the table out among its columns, in proportion to what they hold.
+ *
+ *  `room` is the width the table has to play with, measured off the scroll
+ *  container. Before the first measurement it is zero and the floor is used,
+ *  which is the narrowest the table is ever drawn and so never a jump outward.
+ */
+export function columnWidths<T>(
+  columns: Column<T>[], rows: T[], tick: boolean, room: number,
+  buttonPx: Record<string, number>,
+): Widths {
+  const of: Record<string, number | undefined> = {};
+
+  /* A column that states its own width is honoured and taken out of the pot,
+     both here and in the floor, because it is the one column whose width is
+     not this function's business. */
+  const unsized = columns.filter((c) => !c.width);
+  const buttons = unsized.filter(isActions);
+  const flexible = unsized.filter((c) => !isActions(c));
+
+  let spoken = tick ? TICK_PX : 0;
+  for (const c of columns) if (c.width) spoken += c.width;
+  for (const c of buttons) {
+    const px = buttonPx[c.key] ?? ACTIONS_PX;
+    of[c.key] = px;
+    spoken += px;
+  }
+
+  const demand = new Map<Column<T>, number>();
+  for (const c of flexible) demand.set(c, demandOf(c, rows));
+
+  let least = spoken;
+  for (const c of flexible) {
+    least += Math.min(demand.get(c) ?? 0, FLOOR[shapeOf(c)]);
+  }
+  /* The frame is part of what the table declares it needs, so that the width
+     it says it cannot go below is the same number its columns add up to. */
+  least = Math.round(least) + FRAME_PX;
+
+  const space = Math.max(room, least) - FRAME_PX - spoken;
+  const total = flexible.reduce((sum, c) => sum + (demand.get(c) ?? 0), 0);
+  if (!total || space <= 0) {
+    for (const c of flexible) of[c.key] = undefined;
+    return { of, least };
+  }
+
+  /* SQUEEZED AND ROOMY ARE TWO DIFFERENT SUMS.
+     Below the sum of the demands every column gives up the same proportion,
+     because there is nothing else to be fair about. Above it the leftover is
+     handed out by STRETCH instead, so the room goes to the columns that can
+     read better for having it. */
+  let given: number[];
+  if (space < total) {
+    given = flexible.map((c) => (space * (demand.get(c) ?? 0)) / total);
+  } else {
+    given = flexible.map((c) => demand.get(c) ?? 0);
+    let slack = space - total;
+    /* Water-fill: a column stops growing at the widest its contents are ever
+       worth, and what it would have taken goes round again to the columns that
+       have not stopped. Three passes is enough for ten columns; the loop ends
+       on its own when nothing is left or nothing is still growing. */
+    for (let pass = 0; pass < 6 && slack > 0.5; pass++) {
+      const headroom = flexible
+        .map((c, i) => Math.max(0, ceilingOf(c) - given[i]));
+      const weight = flexible
+        .map((c, i) => (headroom[i] > 0 ? STRETCH[shapeOf(c)] : 0));
+      const sum = weight.reduce((a, b) => a + b, 0);
+      if (!sum) break;
+      let used = 0;
+      flexible.forEach((_, i) => {
+        const take = Math.min(headroom[i], (slack * weight[i]) / sum);
+        given[i] += take;
+        used += take;
+      });
+      slack -= used;
+      if (used < 0.5) break;
+    }
+    /* EVERY COLUMN AT ITS CEILING AND ROOM STILL LEFT, which is five columns
+       on a wide screen. The table is `width: 100%` and cannot be narrower than
+       its box, so the remainder is spread evenly rather than left to the
+       browser, which gives it all to the last column — and the last column is
+       the money, against the right frame, which is the one place a reader must
+       not have to hunt. */
+    if (slack > 0.5) {
+      const each = slack / flexible.length;
+      flexible.forEach((_, i) => { given[i] += each; });
+    }
+  }
+
+  /* Floor every column and hand the leftover pixels to the columns with the
+     largest fractions, so the widths add up to the table exactly. A pixel
+     unaccounted for is a pixel the browser gives to whichever column it likes. */
+  const want = given;
+  given = want.map((w) => Math.floor(w));
+  let over = space - given.reduce((a, b) => a + b, 0);
+  const order = want
+    .map((w, i) => [w - Math.floor(w), i] as const)
+    .sort((a, b) => b[0] - a[0]);
+  for (let k = 0; over > 0; k++, over--) given[order[k % order.length][1]] += 1;
+
+  flexible.forEach((c, i) => { of[c.key] = given[i]; });
+  return { of, least };
 }
 
 function defaultValue<T>(row: T, key: string) {
@@ -407,6 +653,57 @@ export default function DataTable<T>({
   // already has to provide and which is already unique.
   const idOf = (select && select.id) || ((row: T) => Number(rowKey(row)));
   const picked = useSelection(view, idOf);
+  /* HOW WIDE THE TABLE ACTUALLY IS, which the widths have to be resolved
+     against because a percentage cannot be mixed with the pixels the button
+     columns are owed. One observer on the container that already scrolls. */
+  const scroll = useRef<HTMLDivElement | null>(null);
+  const [room, setRoom] = useState(0);
+  /* What the stylesheet has declared for each column of buttons, by column
+     key. Read, not measured: see ACTIONS_PX. */
+  const [buttonPx, setButtonPx] = useState<Record<string, number>>({});
+  useLayoutEffect(() => {
+    const box = scroll.current;
+    if (!box) return;
+    const read = () => {
+      setRoom(box.clientWidth);
+      const rem = parseFloat(
+        getComputedStyle(document.documentElement).fontSize) || 16;
+      const asPx = (said: string, fallback: number) => {
+        const t = said.trim();
+        if (t.endsWith("rem")) return parseFloat(t) * rem;
+        if (t.endsWith("px")) return parseFloat(t);
+        return fallback;
+      };
+      const found: Record<string, number> = {};
+      box.querySelectorAll<HTMLElement>("thead th.actions").forEach((th) => {
+        const key = th.dataset.col;
+        if (key) {
+          found[key] = Math.round(asPx(
+            getComputedStyle(th).getPropertyValue("--actions-w"), ACTIONS_PX));
+        }
+      });
+      /* Replaced only when it has actually changed, or every resize would
+         hand the memo below a new object and redraw the table for nothing. */
+      setButtonPx((was) => {
+        const same = Object.keys(found).length === Object.keys(was).length
+          && Object.keys(found).every((k) => was[k] === found[k]);
+        return same ? was : found;
+      });
+    };
+    read();
+    const watch = new ResizeObserver(read);
+    watch.observe(box);
+    return () => watch.disconnect();
+    // Re-attached when the skeleton gives way to the real table, which is when
+    // the container the observer needs first exists.
+  }, [loading, rows.length === 0]);
+  /* WIDTHS ARE READ OFF THE ROWS, so they are recomputed when the rows change
+     and not on every keystroke in the search box. Measured against the whole
+     fetched set rather than the visible page, so turning over does not shift
+     the columns under the reader's eye. See `columnWidths`. */
+  const widths = useMemo(
+    () => columnWidths(columns, rows, selecting, room, buttonPx),
+    [columns, rows, selecting, room, buttonPx]);
   const clickable = Boolean(rowHref || onRowClick);
 
   // WHAT HAS BEEN CORRECTED SINCE THE LIST WAS FETCHED.
@@ -465,8 +762,18 @@ export default function DataTable<T>({
           <span className="muted dt-count">
             {sorted.length} record{sorted.length === 1 ? "" : "s"}
           </span>
-          <button className="ghost small" onClick={cycleDensity} title={`Row height: ${density}`}>
-            {density === "compact" ? "▤" : density === "comfortable" ? "▥" : "▦"}
+          {/* ROW HEIGHT, DRAWN. These were the characters ▤ ▥ ▦, which are
+              three different glyphs only in a font that has all three - and in
+              the one this product sets they render as near-identical grey
+              squares, so the control looked like it was not changing. An icon
+              per density says which one you are on by looking. */}
+          <button type="button" className="icon-btn dt-density"
+                  onClick={cycleDensity}
+                  title={`Row height: ${density}. Click for the next one.`}
+                  aria-label={`Row height: ${density}. Click for the next one.`}>
+            {density === "compact" ? <Rows size={15} />
+             : density === "comfortable" ? <List size={15} />
+             : <SquaresFour size={15} />}
           </button>
         </div>
       </div>
@@ -498,10 +805,11 @@ export default function DataTable<T>({
                                   : density === "comfortable" ? 59 : 72}
                        shapes={columns.map(shapeOf)} />
       ) : (
-      <div className={`dt-scroll${loading ? " is-refreshing" : ""}`}>
+      <div ref={scroll}
+           className={`dt-scroll${loading ? " is-refreshing" : ""}`}>
         <table
           className={`dt dt-${density}`}
-          style={{ minWidth: minimumTableWidth(columns) }}
+          style={{ minWidth: widths.least }}
         >
           <thead>
             <tr>
@@ -511,6 +819,7 @@ export default function DataTable<T>({
               {columns.map((c) => (
                 <th
                   key={c.key}
+                  data-col={c.key}
                   // `actions` is stated, not inferred from alignment. The class
                   // is what pins the column to the right edge and what sizes it;
                   // deriving it from `align === "right"` labelled a button column
@@ -522,7 +831,7 @@ export default function DataTable<T>({
                   // does not, so the narrow ones are pinned and the text columns
                   // share what is left — the opposite of equal, and the right way
                   // round.
-                  style={{ width: c.width ?? widthFor(c, columns) }}
+                  style={{ width: c.width ?? widths.of[c.key] }}
                   onClick={() => toggleSort(c)}
                   aria-sort={sort?.key === c.key ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}
                 >

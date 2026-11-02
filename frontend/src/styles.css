@@ -2507,9 +2507,15 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
 /* ---------- governed data table ---------- */
 .datatable { padding: 0; overflow: hidden; }
 .dt-toolbar {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  flex-wrap: wrap; padding: 12px 16px; border-bottom: 1px solid var(--line-soft);
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--s3) var(--s4);
+  flex-wrap: wrap; padding: 10px var(--s4);
+  border-bottom: 1px solid var(--line-soft);
 }
+/* The tools stay on the first line with the filters rather than being carried
+   down by them. Without this the record count and the density control sat
+   alone under a wrapped filter bar, which reads as a second toolbar. */
+.dt-toolbar > .dt-tools { flex: 0 0 auto; margin-left: auto; }
 .dt-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1; min-width: 0; }
 /* Standing on its own, above a table rather than inside a toolbar, it needs
    to be separated from what it filters. With no margin at all the first row of
@@ -2626,6 +2632,32 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
 
 .dt-filters input, .dt-filters select { padding: 6px 12px; font-size: var(--t-base); width: auto; }
 .dt-filters select { max-width: 190px; }
+
+/* A COMBOBOX IN A FILTER BAR IS NOT A FORM FIELD, AND MUST NOT BE SIZED LIKE
+   ONE.
+ *
+ * `.sel-trigger` carries `width: 100%`, which is right in a form, where a
+ * control fills its column. In `.dt-filters` - a wrapping flex row - a
+ * hundred-percent-wide item cannot share a line with anything, so it took one
+ * of its own and pushed whatever followed onto a third. On the till's register
+ * that produced a filter bar a hundred and ten pixels tall holding three
+ * controls: a search box and five day chips on the first line, a payment
+ * dropdown stretched the full width of the card on the second with its caret
+ * stranded at the far right, and the takings alone on a third.
+ *
+ * The native `select` two rules above has been capped since it was written.
+ * This is the same cap for the one that replaced it.
+ *
+ * Sized to the widest thing it holds, which for a payment method or a status
+ * is a couple of words, with a floor so a one-word value does not make a
+ * control too small to aim at. */
+.dt-filters .sel-trigger {
+  width: auto; min-width: 9.5rem; max-width: 14rem;
+  height: auto; padding: 6px var(--s3);
+}
+/* The caret sits beside the value instead of being pushed to a far edge by a
+   `flex: 1` value in a box three times wider than its contents. */
+.dt-filters .sel-trigger .sel-value { flex: 0 1 auto; }
 .dt-filters input[type="checkbox"] { padding: 0; }
 /* A label in a filter bar wraps its control rather than sitting above it, and
    without this the two overlap: "Within" was printed underneath the dropdown
@@ -2660,12 +2692,27 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
  * Compact is for a screen somebody is scanning for one row. Spacious is for a
  * screen somebody is reading figures off, which is what a money table is.
  * Comfortable sits between them and stays the default. */
+/* AND THEN THEY WERE ALL TOO TALL.
+ * Comfortable, the default, measured 40px a row: eight pixels of padding each
+ * side of a line box that was itself 23px for a 13px font, because nothing had
+ * ever set a line-height on a table cell and the inherited one was 1.75. A row
+ * of a dense table is a line of data, not a paragraph, so the line box is
+ * tightened here and the paddings follow it down. Twelve rows of a register
+ * now fit where nine did. */
+.dt td, .dt th { line-height: 1.45; }
+/* A PILL IN A TABLE IS SHORTER THAN A PILL ON ITS OWN.
+   The badge is sized for a card, where it sits alone and wants presence. In a
+   row it is one value among five, and at 22px it was taller than the 19px line
+   beside it, so it — not the padding — was setting the height of every row on
+   any table with a categorical column. The type stays the same size; only the
+   box around it comes in. */
+.dt .badge { line-height: 1.4; padding: 1px 7px; }
 .dt-compact td { padding: 4px var(--s3); }
 .dt-compact th { padding: 4px var(--s3); }
-.dt-comfortable td { padding: 8px var(--s3); }
-.dt-comfortable th { padding: 8px var(--s3); }
-.dt-spacious td { padding: 13px var(--s3); }
-.dt-spacious th { padding: 13px var(--s3); }
+.dt-comfortable td { padding: 7px var(--s3); }
+.dt-comfortable th { padding: 7px var(--s3); }
+.dt-spacious td { padding: 12px var(--s3); }
+.dt-spacious th { padding: 12px var(--s3); }
 .dt tfoot td {
   background: var(--tint-weak); font-weight: 700;
   border-top: 2px solid var(--line); border-bottom: none;
@@ -9145,8 +9192,19 @@ table.dt.sub th { font-size: var(--t-xs); }
 .bulk-count { font-size: var(--t-sm); color: var(--ink-soft); white-space: nowrap; }
 .bulk-count b { color: var(--ink); font-variant-numeric: tabular-nums; }
 .bulk-actions { display: flex; gap: var(--s2); flex-wrap: wrap; }
-.bulk-tick { width: 4rem; text-align: center; }
-.bulk-tick input { cursor: pointer; }
+/* 44px, which is the hit target and not a pixel more. It was 4rem: sixty-four
+   pixels of a crowded table spent on a sixteen-pixel box, and the figure the
+   row is read for paying for it at the far edge. The number is also stated in
+   DataTable as TICK_PX, because the share the other columns divide has to have
+   this taken out of it first. */
+.bulk-tick { width: 2.75rem; text-align: center; padding-left: var(--s2); padding-right: var(--s2); }
+/* THE TICK IS A BLOCK, WHICH IS WORTH A COMMENT BECAUSE IT SETS EVERY ROW.
+   An inline replaced element sits on the text baseline, so the line box around
+   a 16px checkbox is the box plus the font's descender plus half-leading — 24px
+   in a cell whose text line is 19px. Measured: the tick column, and nothing
+   else, was making every row on every table with selection five pixels taller
+   than its own padding asked for. As a block it has no baseline to sit on. */
+.bulk-tick input { cursor: pointer; display: block; margin: 0 auto; }
 @media (max-width: 640px) {
   /* On a phone it spans the width rather than floating in the middle, and the
      actions wrap under the count instead of being pushed off the edge. */
