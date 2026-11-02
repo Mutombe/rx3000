@@ -54,9 +54,16 @@ SWITCH_TIMEOUT_SECONDS = 60
 #: chosen, with somebody at the counter and nothing dispensed yet, and where
 #: the first dependant code draws a blank this asks again under two more (see
 #: `member_standing`). At sixty seconds each that is three minutes before an
-#: icon settles. Their own clause 6.2 calls ten seconds normal and thirty the
-#: outside; twenty-five sits just inside that outside, which is as long as a
-#: lookup can be worth waiting for and still be waited for.
+#: icon settles.
+#:
+#: AND THE SIXTY WAS NEVER ASKED FOR HERE. Clause 6.2 is section 6, Claims: it
+#: describes a claim going to the funder's administration system and back, and
+#: that is what "under ten seconds, thirty at the outside, hold the connection
+#: for sixty" is about. Version 1.4 sets no time at all against a member
+#: lookup, so nothing is being broken by choosing one. Twenty-five is borrowed
+#: from the claims figure because it is the only figure they have published,
+#: and it is as long as a question about a member is worth waiting for while
+#: somebody stands at the counter.
 #:
 #: Raise it with SWITCH_LOOKUP_TIMEOUT where an estate is genuinely slower.
 LOOKUP_TIMEOUT_SECONDS = max(
@@ -1262,7 +1269,15 @@ class Health263Switch(SwitchAdapter):
             test_indicator=nexus.test_indicator())
 
         try:
-            reply = nexus_biometric.ask(body, timeout=SWITCH_TIMEOUT_SECONDS)
+            # THE SAME BET AS A LOOKUP, NOT THE SAME BET AS A CLAIM. A
+            # verification files nothing and reverses nothing: it asks their
+            # vault whether a print matches, and abandoning the question
+            # leaves their records exactly as they were, so it can simply be
+            # asked again. What it does have that a lookup has not is a finger
+            # held on a reader while somebody waits, which is the least
+            # patient moment in the whole counter. Enrolment below keeps the
+            # sixty, because that one does write to their vault.
+            reply = nexus_biometric.ask(body, timeout=LOOKUP_TIMEOUT_SECONDS)
         except nexus.NexusError as exc:
             raise GatewayError(exc.code, exc.detail,
                                answered=exc.answered,

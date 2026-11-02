@@ -49,8 +49,45 @@ check(gateway.LOOKUP_TIMEOUT_SECONDS < gateway.SWITCH_TIMEOUT_SECONDS,
       f"one call waits {gateway.LOOKUP_TIMEOUT_SECONDS}s, a claim "
       f"{gateway.SWITCH_TIMEOUT_SECONDS}s")
 check(20 <= gateway.LOOKUP_TIMEOUT_SECONDS <= 30,
-      f"and inside the ten-to-thirty seconds clause 6.2 describes "
+      f"and no shorter than the thirty seconds their claims clause calls the "
+      f"outside, which is the only figure they publish "
       f"({gateway.LOOKUP_TIMEOUT_SECONDS}s)")
+
+print("1b. and the split is by what the call leaves behind, not by its name")
+# WHICH CALLS GET WHICH CEILING, because this is the thing that drifts back.
+#
+# The short one belongs to questions: a member lookup and a print
+# verification file nothing, reverse nothing, and can simply be asked again,
+# so the only thing a long wait buys is a later answer - with somebody at the
+# counter and, for the print, a finger on the reader.
+#
+# The long one belongs to anything that leaves a mark at their end. A claim
+# abandoned early is still adjudicating. An enrolment abandoned early may have
+# put prints in their vault that this pharmacy does not know about, and their
+# platform refuses a second enrolment for the same person. A document upload
+# has filed a document or it has not.
+gate = Path("app/services/gateway.py").read_text(encoding="utf-8")
+
+
+def ceiling_on(call: str) -> str:
+    """The ceiling on a call, which may be argued three lines below it."""
+    lines = gate.splitlines()
+    for n, line in enumerate(lines):
+        if call not in line:
+            continue
+        for following in lines[n:n + 6]:
+            if "timeout=" in following:
+                return following.split("timeout=")[1].split(")")[0].strip(" ,")
+    return "(not found)"
+
+
+for call, wanted in (("nexus_member.ask", "LOOKUP_TIMEOUT_SECONDS"),
+                     ("nexus_biometric.ask", "LOOKUP_TIMEOUT_SECONDS"),
+                     ("nexus_biometric.enrol", "SWITCH_TIMEOUT_SECONDS"),
+                     ("nexus_documents.send", "SWITCH_TIMEOUT_SECONDS"),
+                     ("nexus.call(self.CLAIM_PATH", "SWITCH_TIMEOUT_SECONDS")):
+    got = ceiling_on(call)
+    check(got == wanted, f"{call} waits {got}")
 
 print("2. the whole enquiry is bounded, not just one call of it")
 check(gateway.LOOKUP_BUDGET_SECONDS >= gateway.LOOKUP_TIMEOUT_SECONDS,
