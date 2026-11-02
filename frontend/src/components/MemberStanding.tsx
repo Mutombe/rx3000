@@ -114,7 +114,12 @@ export function useMemberStanding(
       state: "looking",
       said: "Asking the funder about this membership…",
     }) as Standing);
-    api.get<Standing>(`/api/gateway/member-standing/${patientId}`)
+    // A PRESS ASKS; THE SCREEN OPENING MAY BE TOLD WHAT WAS SAID A MOMENT AGO.
+    // The server holds an answer the funder gave for a couple of minutes, so
+    // picking a patient up again does not pay for the enquiry twice. Somebody
+    // pressing the mark is asking a question and gets a real one put.
+    api.get<Standing>(`/api/gateway/member-standing/${patientId}`
+      + (announce ? "?fresh=1" : ""))
       .then((d) => {
         setStanding(d);
         // ONLY WHEN SOMEBODY PRESSED. A toast on every patient chosen is a

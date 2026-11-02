@@ -13,6 +13,7 @@ The value is not the transport — it is everything that happens *before* it:
 """
 import hashlib
 import json
+import os
 import random
 import secrets
 import string
@@ -40,6 +41,37 @@ from . import (nexus, nexus_biometric, nexus_claim, nexus_documents,
 #: the only safe thing left to do is ask a human to check before resubmitting.
 #: Waiting is cheap; an uncertain claim is not.
 SWITCH_TIMEOUT_SECONDS = 60
+
+#: How long to wait for an answer about a MEMBER, which is a different bet.
+#:
+#: The sixty above is bought with a specific risk: a claim abandoned early may
+#: still be adjudicating, and an uncertain claim costs more than a minute of
+#: waiting. A member lookup carries none of that. Nothing is filed, nothing is
+#: reversed, and abandoning one leaves the record exactly as it was - so the
+#: only thing a longer wait buys is a later answer.
+#:
+#: Against that sits what it costs. The lookup happens the moment a patient is
+#: chosen, with somebody at the counter and nothing dispensed yet, and where
+#: the first dependant code draws a blank this asks again under two more (see
+#: `member_standing`). At sixty seconds each that is three minutes before an
+#: icon settles. Their own clause 6.2 calls ten seconds normal and thirty the
+#: outside; twenty-five sits just inside that outside, which is as long as a
+#: lookup can be worth waiting for and still be waited for.
+#:
+#: Raise it with SWITCH_LOOKUP_TIMEOUT where an estate is genuinely slower.
+LOOKUP_TIMEOUT_SECONDS = max(
+    5, int(os.environ.get("SWITCH_LOOKUP_TIMEOUT") or 25))
+
+#: THE WHOLE ENQUIRY, NOT ONE CALL OF IT.
+#:
+#: A per-call ceiling does not bound what a counter waits, because a blank
+#: dependant code is answered by asking again under another one. Three calls
+#: that each come back inside their ceiling still add up past anything a person
+#: will stand at a till for, which is the shape the slowness actually took.
+#: Once this much has been spent the walk stops and reports what is known.
+LOOKUP_BUDGET_SECONDS = max(
+    LOOKUP_TIMEOUT_SECONDS,
+    int(os.environ.get("SWITCH_LOOKUP_BUDGET") or 40))
 
 # Gateway error vocabulary -> HTTP status. One place, so a caller can rely on it.
 ERRORS = {
@@ -1008,7 +1040,7 @@ class Health263Switch(SwitchAdapter):
             test_indicator=nexus.test_indicator())
 
         try:
-            reply = nexus_member.ask(body, timeout=SWITCH_TIMEOUT_SECONDS)
+            reply = nexus_member.ask(body, timeout=LOOKUP_TIMEOUT_SECONDS)
         except nexus.NexusError as exc:
             raise GatewayError(exc.code, exc.detail,
                                answered=exc.answered,

@@ -224,7 +224,7 @@ def ask_the_funder(db: Session, scheme, patient, provider: dict) -> dict:
     txn = gateway.new_transaction_id()
     started = time.monotonic()
     try:
-        reply = nexus_member.ask(body, timeout=gateway.SWITCH_TIMEOUT_SECONDS)
+        reply = nexus_member.ask(body, timeout=gateway.LOOKUP_TIMEOUT_SECONDS)
     except nexus.NexusError as exc:
         gateway.record(db, transaction_id=txn, kind="eligibility",
                        funder_id=f"NX_{funder_code}", switch_id="HEALTH_263",

@@ -29,7 +29,10 @@ somebody their medicine.
 from __future__ import annotations
 
 import logging
+import os
+import threading
 import time
+from collections import OrderedDict
 from datetime import datetime
 
 from sqlalchemy.orm import Session
@@ -125,7 +128,101 @@ def _blank(state: str, said: str, **extra) -> dict:
     } | extra
 
 
-def look_up(db: Session, patient, provider: dict) -> dict:
+#: How long an answer the funder gave is worth showing again without asking.
+#:
+#: Short on purpose. Their platform answered the same lookup differently
+#: minutes apart on 23 October 2026, so this is not a cache of the truth; it is
+#: a cache of what they said a moment ago, for the moment in which it was still
+#: a moment ago. Two minutes covers a patient being picked, looked at, put down
+#: and picked up again, and a second till asking about the same person, without
+#: ever standing between a dispenser and a fresh answer they asked for.
+HOLD_AN_ANSWER_FOR = max(
+    0, int(os.environ.get("MEMBER_STANDING_HOLD_SECONDS") or 120))
+
+#: The most memberships held at once. A dispensary sees a few hundred people a
+#: day and this is not storage; it is a desk drawer, and it is emptied from the
+#: oldest end so it cannot grow into a leak on a long-running worker.
+_HOLD_AT_MOST = 256
+
+_held: "OrderedDict[tuple, tuple[float, dict]]" = OrderedDict()
+_hold_lock = threading.Lock()
+
+
+def _hold_key(patient) -> tuple | None:
+    """What makes this the same question. None where it cannot be one.
+
+    The pharmacy is in it because the answer depends on which provider asked:
+    the same membership put to the same funder by two pharmacies is two
+    questions, and one of them may not be launched for that fund.
+    """
+    policy = str(getattr(patient, "medical_aid_number", "") or "").strip()
+    scheme = getattr(patient, "medical_aid_id", None)
+    if not policy or not scheme:
+        return None
+    return (getattr(patient, "pharmacy_id", None), scheme, policy,
+            str(getattr(patient, "dependent_code", "") or "").strip())
+
+
+def _recall(key: tuple) -> dict | None:
+    if not HOLD_AN_ANSWER_FOR:
+        return None
+    with _hold_lock:
+        found = _held.get(key)
+        if not found:
+            return None
+        when, answer = found
+        if time.monotonic() - when > HOLD_AN_ANSWER_FOR:
+            _held.pop(key, None)
+            return None
+        return dict(answer)
+
+
+def _remember(key: tuple, answer: dict) -> None:
+    if not HOLD_AN_ANSWER_FOR:
+        return
+    with _hold_lock:
+        _held[key] = (time.monotonic(), dict(answer))
+        _held.move_to_end(key)
+        while len(_held) > _HOLD_AT_MOST:
+            _held.popitem(last=False)
+
+
+def forget_standing() -> None:
+    """Drop every held answer. For the tests, and after a card is changed."""
+    with _hold_lock:
+        _held.clear()
+
+
+def look_up(db: Session, patient, provider: dict, *, fresh: bool = False) -> dict:
+    """Ask the funder who this member is, or show what they said a moment ago.
+
+    ONLY AN ANSWER IS HELD. "ok" and "bad" are the funder speaking - in force,
+    suspended, terminated, no such beneficiary - and showing one of those again
+    thirty seconds later is showing the truth as it was last known. "warn" is
+    the other thing entirely: nothing was asked, or the asking failed. Holding
+    one of those would turn a bad minute on their estate into two minutes of a
+    counter being told the same unhelpful thing, when the whole point of the
+    mark is that pressing it asks again.
+
+    `fresh` is what the retry beside the mark sends. Somebody pressing it is
+    asking a question, and answering it out of a drawer would make the button a
+    lie.
+    """
+    key = None if fresh else _hold_key(patient)
+    if key is not None:
+        held = _recall(key)
+        if held is not None:
+            return held
+
+    answer = _ask_the_funder(db, patient, provider)
+
+    remember = _hold_key(patient)
+    if remember is not None and answer.get("state") in ("ok", "bad"):
+        _remember(remember, answer)
+    return answer
+
+
+def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
     """Ask the funder who this member is. Never raises.
 
     The four states are what an icon can honestly show:
@@ -232,10 +329,18 @@ def look_up(db: Session, patient, provider: dict) -> dict:
     txn = gateway.new_transaction_id()
     started = time.monotonic()
     answered_under = filed
+    #: WHICH CODES WERE ACTUALLY PUT TO THEM, which is not the same list as
+    #: `tries`. The walk stops early on an answer and, since the clock was put
+    #: on it, can stop early on time as well - and the sentence at the end of
+    #: this names the codes that were asked. Naming one that was not would
+    #: send a pharmacist to check a card against work nobody did.
+    asked: list[str] = []
+    out_of_time = False
     try:
         last = None
         for attempt, suffix in enumerate(tries):
             enquiry = enquire(suffix)
+            asked.append(suffix)
             try:
                 answer = adapter.eligibility(enquiry, way.funder)
                 answered_under = suffix
@@ -288,6 +393,18 @@ def look_up(db: Session, patient, provider: dict) -> dict:
                 # down is down for every suffix, and hammering it three times
                 # at a counter helps nobody.
                 if exc.code != "MEMBER_NOT_COVERED" or attempt == len(tries) - 1:
+                    raise
+                # AND ONLY WHILE THERE IS TIME LEFT TO ASK IT IN.
+                #
+                # Each call already has its own ceiling, and three calls that
+                # each come back inside it still add up past what anybody will
+                # stand at a till for. Measured against NH263's rehearsal
+                # estate on 2 November 2026, a single lookup was taking tens of
+                # seconds, so the second and third codes were being asked long
+                # after the person had given up on the icon. What is known so
+                # far is worth more than a complete answer nobody waits for.
+                if time.monotonic() - started >= gateway.LOOKUP_BUDGET_SECONDS:
+                    out_of_time = True
                     raise
         else:                                                  # pragma: no cover
             raise last
@@ -395,11 +512,27 @@ def look_up(db: Session, patient, provider: dict) -> dict:
                           f"membership and none of them is this patient, so "
                           f"the number on file is somebody else's. The "
                           f"dependant code is not what is wrong.")
-            elif len(tries) > 1:
+            elif out_of_time:
+                # THE CODES THAT WERE NOT ASKED ARE THE POINT OF THIS SENTENCE.
+                #
+                # A blank under one code and silence about the rest reads as a
+                # finished answer, and it is not one: the next code along may
+                # be the patient's. So what was asked, what was not, and the
+                # reason - and a press that carries on from here.
+                left = [s for s in tries if s not in asked]
+                shown = ", ".join(s or "blank" for s in asked)
+                rest = ", ".join(s or "blank" for s in left)
+                detail = (f"{detail} Asked under dependant code {shown}, which "
+                          f"drew a blank. {scheme.name} are answering slowly "
+                          f"today, so {rest} "
+                          + ("was" if len(left) == 1 else "were")
+                          + " not asked rather than keep the counter waiting. "
+                            "Asking again carries on from here.")
+            elif len(asked) > 1:
                 # AND WHERE EVERY CODE DREW A BLANK, say so, so that "check the
                 # dependant code on the card" is not advice to repeat work this
                 # has already done three times.
-                shown = ", ".join(s or "blank" for s in tries)
+                shown = ", ".join(s or "blank" for s in asked)
                 detail = (f"{detail} Asked under dependant code {shown}; none "
                           f"of them matched, so the membership number itself "
                           f"is what to check.")
