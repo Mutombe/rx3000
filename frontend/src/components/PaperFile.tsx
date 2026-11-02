@@ -35,6 +35,7 @@ import { ArrowSquareOut, DownloadSimple, FilePdf, FileText, Image as ImageIcon }
 
 import { api, errorText } from "../api";
 import { useDownloads } from "../downloads";
+import { canPrintDirect, openSaved, saveToDownloads } from "../shellPrinter";
 import { useToast } from "./Toast";
 
 export type FiledFile = {
@@ -63,31 +64,105 @@ export function isPdf(file: FiledFile): boolean {
     || /\.pdf$/i.test(file.file_name || "");
 }
 
+/** What a filename says its type is, for when the server did not say.
+ *
+ *  A blob with no type is `application/octet-stream`, and every browser
+ *  downloads one of those rather than drawing it - so a scan that would have
+ *  opened perfectly well lands in the downloads tray instead. The extension is
+ *  the only other evidence there is.
+ *
+ *  Deliberately short. These are the kinds a pharmacy is actually handed; a
+ *  type this does not know is not a failure, it is handled by the machine's
+ *  own idea of what opens it.
+ */
+const BY_EXTENSION: Record<string, string> = {
+  pdf: "application/pdf",
+  jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif",
+  webp: "image/webp", bmp: "image/bmp", heic: "image/heic", tif: "image/tiff",
+  tiff: "image/tiff",
+  txt: "text/plain", csv: "text/csv", html: "text/html",
+  doc: "application/msword",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xls: "application/vnd.ms-excel",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+};
+
+export function typeFromName(name?: string): string {
+  const end = (name || "").split(".").pop()?.toLowerCase() || "";
+  return BY_EXTENSION[end] || "";
+}
+
 /** Open it and save it, both with the session's credentials attached. */
 export function usePaperFile() {
   const toast = useToast();
   const { fetchFile } = useDownloads();
 
+  /** Open it, whatever it is, wherever this is running.
+   *
+   *  THE OLD ONE COULD NOT WORK IN EITHER PLACE, for two different reasons.
+   *
+   *  In the desktop shell there is no second tab: `window.open` returns null
+   *  and the press did nothing at all, which is what "the open button does
+   *  not work" was. So the shell writes the file down and asks the machine to
+   *  open it, which also means every kind of file opens - a Word document in
+   *  Word, a photograph in the picture viewer - instead of only the two a
+   *  WebView can draw. A pharmacy files whatever the patient handed over.
+   *
+   *  In a browser the fetch has to finish before there is anything to open,
+   *  and by then the click that would have allowed a pop-up has expired, so
+   *  it was blocked and silently turned into a download. The tab is now
+   *  claimed first, while the press is still live, and the bytes are put into
+   *  it when they arrive.
+   *
+   *  AND THE TYPE IS PUT BACK ON THE BLOB. A response with no content type
+   *  becomes an `application/octet-stream` blob, which every browser downloads
+   *  rather than renders - so a PDF that opens perfectly well arrives as a
+   *  file in the downloads tray. Where the server did not say, the filename
+   *  does.
+   */
   const open = useCallback(async (file: FiledFile) => {
+    const shell = canPrintDirect();
+    // CLAIMED BEFORE THE AWAIT, while the press still counts as one. A tab
+    // opened after it is a pop-up as far as the browser is concerned.
+    const tab = shell ? null : window.open("", "_blank");
     try {
       const got = await api.blob(`/api/claiming/documents/${file.id}/file`);
-      const url = URL.createObjectURL(got.body);
-      const tab = window.open(url, "_blank", "noopener,noreferrer");
-      if (!tab) {
+      const kind = file.mime_type || typeFromName(file.file_name) || "";
+      const body = kind && got.body.type !== kind
+        ? new Blob([got.body], { type: kind })
+        : got.body;
+
+      if (shell) {
+        const saved = await saveToDownloads(file.file_name || "document", body);
+        if (saved && await openSaved(saved.path)) return;
+        toast.error("That file could not be opened on this machine. "
+                    + "It is saved in the Downloads folder.");
+        return;
+      }
+
+      const url = URL.createObjectURL(body);
+      if (tab) {
+        tab.location.href = url;
+      } else {
         // A blocked pop-up is indistinguishable from a broken link unless
         // somebody says so, and the file is in hand either way - so it is
-        // offered as a download rather than lost.
+        // offered as a download rather than lost, and said out loud.
         const link = document.createElement("a");
         link.href = url;
         link.download = file.file_name || "document";
         document.body.appendChild(link);
         link.click();
         link.remove();
+        toast.warn("This browser would not open a new tab for it, so it has "
+                   + "been downloaded instead.");
       }
       // Long enough for the new tab to have read it, and then let go: a
       // modal opened twenty times in a morning holds twenty scans otherwise.
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (e) {
+      // THE CLAIMED TAB IS SHUT AGAIN. Left open it is a blank window with
+      // no address, which reads as the file having opened to nothing.
+      if (tab) tab.close();
       toast.error(errorText(e, "That file could not be opened."));
     }
   }, [toast]);
@@ -104,18 +179,43 @@ export function usePaperFile() {
   return { open, save };
 }
 
-/** The page itself, where it is a photograph; its kind, where it is not. */
+/** The page itself, where it can be drawn; what it is and why not, where it
+ *  cannot.
+ *
+ *  A PDF IS DRAWN TOO. A scanned prescription arrives as a PDF about as often
+ *  as it arrives as a photograph, and this used to answer both with a grey
+ *  icon reading "A PDF" - which looks exactly like a picture that failed to
+ *  load, next to a picture that failed to load, with nothing to tell them
+ *  apart. The browser here renders PDFs natively, so the first page is shown
+ *  the same way a photograph is and the question "is that the right page" is
+ *  answered by looking.
+ *
+ *  AND EVERY WAY OF NOT HAVING A PICTURE SAYS WHICH ONE IT IS. Fetching,
+ *  fetched-but-unreadable, too large to be worth fetching, and a kind nothing
+ *  can draw are four different facts, and the only one that used to be
+ *  distinguishable was the last. An `<img>` whose bytes will not decode fails
+ *  silently and draws the browser's own broken-image mark; `onError` is what
+ *  turns that into a sentence.
+ */
 export function PaperThumb({ file, onOpen }:
                            { file: FiledFile; onOpen?: () => void }) {
   const [url, setUrl] = useState("");
-  const [failed, setFailed] = useState(false);
+  const [state, setState] =
+    useState<"waiting" | "loading" | "shown" | "failed">("waiting");
   const held = useRef("");
 
-  const drawable = isImage(file) && (file.bytes ?? 0) <= THUMB_LIMIT;
+  const picture = isImage(file);
+  const pdf = isPdf(file);
+  const tooBig = (file.bytes ?? 0) > THUMB_LIMIT;
+  const drawable = (picture || pdf) && !tooBig;
 
   useEffect(() => {
     let alive = true;
-    if (!drawable) return;
+    if (!drawable) {
+      setState("waiting");
+      return;
+    }
+    setState("loading");
     (async () => {
       try {
         const got = await api.blob(`/api/claiming/documents/${file.id}/file`);
@@ -123,10 +223,11 @@ export function PaperThumb({ file, onOpen }:
         const made = URL.createObjectURL(got.body);
         held.current = made;
         setUrl(made);
+        setState("shown");
       } catch {
         // A thumbnail that cannot be fetched is not an error worth a toast:
         // the buttons beside it still work and say what they do.
-        if (alive) setFailed(true);
+        if (alive) setState("failed");
       }
     })();
     return () => {
@@ -138,16 +239,34 @@ export function PaperThumb({ file, onOpen }:
     };
   }, [file.id, drawable]);
 
-  const Icon = isPdf(file) ? FilePdf : isImage(file) ? ImageIcon : FileText;
-  const what = isPdf(file) ? "A PDF"
-    : isImage(file) ? (failed ? "A photograph" : "Loading the page…")
+  const Icon = pdf ? FilePdf : picture ? ImageIcon : FileText;
+  const what = state === "loading" ? "Loading…"
+    : state === "failed" ? "Will not open here"
+    : tooBig ? "Too large to show"
+    : pdf ? "A PDF"
+    : picture ? "A photograph"
     : "A file";
+
+  const drawn = state === "shown" && url;
 
   return (
     <button type="button" className="pf-thumb" onClick={onOpen}
+            title={`Open ${file.file_name}`}
             aria-label={`Open ${file.file_name}`}>
-      {url ? <img src={url} alt={file.file_name} />
-           : <span className="pf-thumb-kind"><Icon size={20} />{what}</span>}
+      {drawn && picture && (
+        <img src={url} alt={file.file_name}
+             onError={() => setState("failed")} />
+      )}
+      {/* THE EMBED TAKES NO CLICKS - see `.pf-thumb embed` in the stylesheet.
+          A PDF viewer inside a button swallows the press otherwise, and the
+          one thing anybody wants to do with a thumbnail is open it. */}
+      {drawn && !picture && pdf && (
+        <embed className="pf-thumb-pdf" type="application/pdf"
+               src={`${url}#toolbar=0&navpanes=0&scrollbar=0&view=FitH`} />
+      )}
+      {!drawn && (
+        <span className="pf-thumb-kind"><Icon size={20} />{what}</span>
+      )}
     </button>
   );
 }

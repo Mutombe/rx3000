@@ -119,6 +119,7 @@ fn main() {
             reader::secugen_post,
             reader::secugen_port,
             saving::save_download,
+            saving::open_download,
             saving::reveal_download,
         ])
         .setup(move |_app| {

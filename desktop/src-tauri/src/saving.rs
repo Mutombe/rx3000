@@ -149,6 +149,47 @@ pub fn save_download(filename: String, bytes: Vec<u8>) -> Result<Saved, String> 
     })
 }
 
+/// Open a saved file with whatever this machine opens that kind of file with.
+///
+/// WHY NOT A BLOB URL IN A TAB. The dialog that shows a filed prescription
+/// used to open one by fetching the bytes, making an object URL and calling
+/// `window.open`. In a browser that is blocked, because the fetch has to
+/// finish first and the user gesture has expired by the time the window is
+/// asked for; in this shell there is no tab to open it into at all, so the
+/// press did nothing and the counter was told the file would not open.
+///
+/// Handing it to the machine costs a write and works for every kind of file
+/// there is - a PDF opens in the PDF reader, a photograph in the picture
+/// viewer, a Word document in Word - which is what a pharmacy filing
+/// whatever the patient handed over actually needs. The pharmacy already
+/// has its own copy either way; this is the one it keeps.
+#[tauri::command]
+pub fn open_download(path: String) -> Result<(), String> {
+    let at = PathBuf::from(&path);
+    if !at.exists() {
+        return Err("That file is not there any more.".to_string());
+    }
+    #[cfg(windows)]
+    {
+        // `start` is a shell builtin rather than a program, so it is run
+        // through cmd. The empty string is the window title: without it the
+        // first quoted argument is taken for one and the file never opens.
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", &at.display().to_string()])
+            .spawn()
+            .map_err(|e| format!("The file would not open: {e}"))?;
+        return Ok(());
+    }
+    #[cfg(not(windows))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(&at)
+            .spawn()
+            .map_err(|e| format!("The file would not open: {e}"))?;
+        Ok(())
+    }
+}
+
 /// Open the folder a file is in, with the file picked out.
 ///
 /// The step after "it saved" is always "where", and a path in a toast is

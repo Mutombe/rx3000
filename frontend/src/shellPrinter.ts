@@ -867,6 +867,19 @@ export async function saveToDownloads(
   return invoke<Saved>("save_download", { filename, bytes });
 }
 
+/** Open a saved file with whatever this machine opens that kind of file with.
+ *
+ *  Returns false in a browser tab, where a blob URL in a new tab is the right
+ *  answer and this must not take it over. In the shell there is no tab to open
+ *  anything into, so the machine is asked instead - which also means every
+ *  kind of file opens, not only the two a WebView can draw.
+ */
+export async function openSaved(path: string): Promise<boolean> {
+  if (!canPrintDirect()) return false;
+  await invoke<void>("open_download", { path });
+  return true;
+}
+
 /** Open the folder a saved file is in, with the file picked out.
  *
  *  The question after "it saved" is always "where", and a path in a toast is

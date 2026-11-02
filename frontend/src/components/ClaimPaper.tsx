@@ -21,7 +21,7 @@
  *  header that says so rather than an empty line.
  */
 import { useCallback, useEffect, useState } from "react";
-import { Check, FileArrowUp, LinkSimple, Paperclip, Warning, X }
+import { CaretRight, Check, FileArrowUp, LinkSimple, Paperclip, Warning, X }
   from "@phosphor-icons/react";
 
 import { api, errorText, fmtDateTime } from "../api";
@@ -108,6 +108,15 @@ export function paperWords(documents: number): string {
   return documents === 1 ? "One document" : `${documents} documents`;
 }
 
+/** Past this many on file, the question changes from "what is there" to "is
+ *  the one from March there", and a box to type in beats a list to scroll. */
+const SEARCHABLE_AT = 6;
+
+/** How many fit in the open list before it starts to scroll, which is what
+ *  the count under it is there to say. Kept beside the height in the
+ *  stylesheet; the two describe the same box. */
+const SHOWN_UNSCROLLED = 3;
+
 export type ClaimFacts = {
   claimId: number;
   claimNumber?: string;
@@ -138,6 +147,10 @@ export default function ClaimPaper({ claim, onClose, onChanged }: {
   const [slot, setSlot] = useState(0);
   const [kind, setKind] = useState("prescription");
   const [note, setNote] = useState("");
+  /* SHUT UNLESS ASKED FOR. See the note beside where it is drawn: what a
+     patient has on file grows without limit and this dialog does not. */
+  const [spareOpen, setSpareOpen] = useState(false);
+  const [hunt, setHunt] = useState("");
 
   const load = useCallback(() => {
     api.get<{ documents: PaperDocument[]; on_file: PaperDocument[] }>(
@@ -159,6 +172,15 @@ export default function ClaimPaper({ claim, onClose, onChanged }: {
   const gone = (documents || []).filter((d) => d.link?.removed_at);
   const linked = new Set(here.map((d) => d.id));
   const spare = onFile.filter((d) => !linked.has(d.id));
+  /* WHAT THE SEARCH IS AGAINST: the filename and what the page is, which are
+     the two things somebody half-remembers. Not the date, because a date is
+     typed every way there is and matching "2 Nov" against "02 Nov, 2026" is a
+     search that quietly finds nothing. */
+  const needle = hunt.trim().toLowerCase();
+  const found = needle
+    ? spare.filter((d) => `${d.file_name} ${d.kind_said}`
+        .toLowerCase().includes(needle))
+    : spare;
 
   async function upload() {
     if (!file) {
@@ -282,28 +304,72 @@ export default function ClaimPaper({ claim, onClose, onChanged }: {
               File it against this claim
             </BusyButton>
 
+            {/* WHAT THIS PATIENT HAS ON FILE IS NOT A LIST, IT IS AN ARCHIVE.
+                Drawn open and whole, it was every page ever photographed for
+                this person stacked under the upload form - a patient on a
+                chronic repeat accumulates one a month, and after a year the
+                thing the dialog is for has been pushed off the bottom of a
+                modal that does not grow.
+
+                So it is shut, and it says how many. Opened, it is a fixed
+                height that scrolls rather than a column that pushes, and past
+                a handful it can be searched - because by then the question
+                has stopped being "what is there" and become "is the one from
+                March there". */}
             {spare.length > 0 && (
-              <>
-                <h4 className="cp-spare">Already on file for this patient</h4>
-                <p className="muted small">
-                  Photographed on an earlier visit. A repeat is linked to the
-                  same page rather than photographed again.
-                </p>
-                <ul className="cp-list">
-                  {spare.map((d) => (
-                    <li key={d.id}>
-                      <PaperFileRow file={d} />
-                      <div className="muted small">
-                        {d.kind_said} · {fmtDateTime(d.at)}
-                      </div>
-                      <BusyButton className="btn small ghost" icon={LinkSimple}
-                                  onClick={() => linkExisting(d.id)}>
-                        Link to this claim
-                      </BusyButton>
-                    </li>
-                  ))}
-                </ul>
-              </>
+              <div className="cp-spare">
+                <button type="button" className="cp-spare-head"
+                        aria-expanded={spareOpen}
+                        onClick={() => setSpareOpen((was) => !was)}>
+                  <CaretRight size={13} weight="bold"
+                              className={spareOpen ? "cp-caret open" : "cp-caret"} />
+                  <span>Already on file for this patient</span>
+                  <span className="cp-count">{spare.length}</span>
+                </button>
+
+                {spareOpen && (
+                  <>
+                    <p className="muted small">
+                      Photographed on an earlier visit. A repeat is linked to
+                      the same page rather than photographed again.
+                    </p>
+                    {spare.length > SEARCHABLE_AT && (
+                      <input className="cp-spare-find" value={hunt}
+                             onChange={(e) => setHunt(e.target.value)}
+                             aria-label="Search what is on file"
+                             placeholder="Search by name or what it is" />
+                    )}
+                    {found.length === 0 ? (
+                      <p className="muted small">
+                        Nothing on file matches “{hunt.trim()}”.
+                      </p>
+                    ) : (
+                      <ul className="cp-list cp-spare-list">
+                        {found.map((d) => (
+                          <li key={d.id}>
+                            <PaperFileRow file={d} />
+                            <div className="muted small">
+                              {d.kind_said} · {fmtDateTime(d.at)}
+                            </div>
+                            <BusyButton className="btn small ghost"
+                                        icon={LinkSimple}
+                                        onClick={() => linkExisting(d.id)}>
+                              Link to this claim
+                            </BusyButton>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {/* HOW MANY ARE OUT OF SIGHT, because a list that scrolls
+                        inside a dialog gives no other clue that it does. */}
+                    {found.length > SHOWN_UNSCROLLED && (
+                      <p className="muted small">
+                        {found.length} pages — the list scrolls.
+                      </p>
+                    )}
+                  </>
+                )}
+              </div>
             )}
           </section>
 
