@@ -31,6 +31,7 @@ matters.
 """
 from __future__ import annotations
 
+import json
 import logging
 from datetime import datetime, timedelta
 
@@ -170,6 +171,28 @@ def _window_words(window: timedelta | None) -> str:
 # Discharging it
 # ---------------------------------------------------------------------------
 
+def _the_funders_transaction(db: Session, row: SwitchDocument) -> str:
+    """Their own transaction number for the claim this document belongs to.
+
+    Blank where there is no claim row to read, or where that claim carries no
+    capture result - a claim their switch never answered has no number of
+    theirs, and the row's own reference is then the only one either side can
+    look up.
+    """
+    if not row.claim_id:
+        return ""
+    from ..models import Claim
+
+    claim = db.get(Claim, row.claim_id)
+    if claim is None or not claim.capture_json:
+        return ""
+    try:
+        said = json.loads(claim.capture_json) or {}
+    except ValueError:
+        return ""
+    return str(said.get("transaction_number") or "").strip()
+
+
 def deliver(db: Session, row: SwitchDocument, *, now: datetime | None = None) -> bool:
     """One attempt at one document. True where the switch now has it."""
     now = now or datetime.utcnow()
@@ -182,6 +205,22 @@ def deliver(db: Session, row: SwitchDocument, *, now: datetime | None = None) ->
         _note(db, row, "The document itself is no longer held, so there is "
                        "nothing left to send.")
         return False
+
+    # THE NUMBER THE FUNDER FILED THE CLAIM UNDER, READ AGAIN EACH ATTEMPT.
+    #
+    # NH263 locate a claim by its transaction number, and a row queued before
+    # the claim was answered - or queued quoting the gateway's own reference
+    # rather than theirs - is refused with "No claim found for
+    # transactionNumber=..." every five minutes until the hour shuts. The
+    # claim's capture result holds their number; where it does and the row
+    # disagrees, the row is wrong and is corrected here rather than retried
+    # wrongly. See `script_documents._their_transaction`.
+    theirs = _the_funders_transaction(db, row)
+    if theirs and theirs != (row.transaction_id or ""):
+        log.info("Document %s was quoting %s; the funder filed claim %s under "
+                 "%s", row.id, row.transaction_id or "nothing",
+                 row.claim_number, theirs)
+        row.transaction_id = theirs[:40]
 
     row.attempts = (row.attempts or 0) + 1
     row.last_attempt_at = now

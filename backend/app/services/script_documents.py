@@ -264,7 +264,7 @@ def _tell_the_switch(db: Session, document: ScriptDocument, claim: Claim,
             provider_number=claim_switch.provider(db, sale)["ahfoz_number"],
             member_number=(patient.medical_aid_number or ""),
             suffix=(patient.dependent_code or "00"),
-            transaction_number=(claim.capture_transaction_id or ""),
+            transaction_number=_their_transaction(claim),
             claim_id=claim.id,
             # THE HOUR IS FOR THE AUTOMATIC UPLOAD behind a claim that was
             # submitted two seconds ago. A prescription linked by hand is
@@ -298,6 +298,50 @@ def _tell_the_switch(db: Session, document: ScriptDocument, claim: Claim,
         return f"Sent to {way.funder.name} and filed here."
     return (f"Filed here. The upload is queued and has not gone yet"
             + (f": {sent.last_error}" if sent.last_error else "."))
+
+
+def _their_transaction(claim: Claim) -> str:
+    """The transaction number the FUNDER filed this claim under.
+
+    NH263 FIND A CLAIM BY ITS TRANSACTION NUMBER, NOT BY ITS CLAIM NUMBER.
+    Their upload address carries the claim number - /api/claim/{claimNumber}/
+    documents - and their platform still answers "No claim found for
+    transactionNumber=...", so the body's number is what actually locates it.
+
+    Two numbers can answer to that name and only one of them is theirs:
+
+      capture_json["transaction_number"]  what came back on the capture, which
+                                          is their own echo of the claim they
+                                          accepted - and what the result screen
+                                          prints as TRANSACTION
+      capture_transaction_id              the gateway row for the last call
+                                          made about this claim, which is ours
+
+    They agree until the claim is called about again, and then they do not. On
+    2 November 2026 a prescription linked by hand to CLM261100002 - a claim
+    NH263 had accepted minutes earlier under TXN-20261102-C8133A85C4 - went up
+    quoting TXN-20261102-97DEEE9CAC, and was refused with "No claim found". The
+    screen said one number and the upload sent another.
+
+    `_their_number` already preferred their claim number over ours for exactly
+    this reason; the transaction number was left on ours and this is the same
+    correction applied to the second half of the address.
+    """
+    import json
+
+    if claim.capture_json:
+        try:
+            said = json.loads(claim.capture_json) or {}
+        except ValueError:
+            said = {}
+        theirs = str(said.get("transaction_number") or "").strip()
+        if theirs:
+            return theirs[:40]
+
+    # OURS, WHICH IS BETTER THAN NOTHING. A claim with no capture result - one
+    # their switch never answered - has no number of theirs to quote, and the
+    # gateway row is the only reference either side can look up.
+    return (claim.capture_transaction_id or "")[:40]
 
 
 def _their_number(db: Session, claim: Claim) -> str:
