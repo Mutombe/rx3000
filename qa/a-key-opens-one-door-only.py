@@ -50,7 +50,8 @@ from app import auth, tenancy                               # noqa: E402
 from app.database import Base, get_db                       # noqa: E402
 from app.models import (Branch, Driver, Patient,             # noqa: E402
                         Pharmacy, User)
-from app.services import portal_pins                        # noqa: E402
+from app.services import at_the_counter, portal_pins        # noqa: E402
+from app.services import portal_tokens, terminals           # noqa: E402
 
 PATIENT_PHONE = "0772 123 456"
 PATIENT_CODE = "7193"
@@ -193,6 +194,75 @@ def faults() -> list[str]:
             bad.append("a driver's round was unlocked by a pass that was not "
                        "a pass")
 
+        # ---- the two newest credentials, both of which travel in headers -
+        #
+        # A till now sends `X-Actor` (who is standing at the keyboard) and
+        # `X-Terminal` (which machine this is). Both are `portal_tokens` with
+        # the kind inside the signature, exactly as the patient and driver
+        # links are, so they join this guard rather than getting a fourth
+        # token guard of their own.
+        #
+        # The crossing that matters most is an actor token in `Authorization`.
+        # It is a signed statement naming a staff user, minted for four
+        # digits, and if the bearer path ever read it as a session then four
+        # digits would buy a twelve-hour credential with full branch scope -
+        # which is precisely the trade `services/at_the_counter` refuses to
+        # make, and says so in its own docstring.
+        with tenancy.unscoped():
+            staff_row = (db.query(User)
+                         .filter(User.username == STAFF_USER).first())
+        actor_token = portal_tokens.issue(kind=at_the_counter.KIND,
+                                          subject_id=staff_row.id,
+                                          ttl=at_the_counter.BACKSTOP_SECONDS)
+        terminal_token = portal_tokens.issue(kind=terminals.TOKEN_KIND,
+                                             subject_id=1, ttl=3600)
+
+        for named, token in (("an actor token", actor_token),
+                             ("a terminal token", terminal_token)):
+            r = client.get("/api/reports/command-centre", headers=as_(token))
+            if r.status_code not in (401, 403):
+                bad.append(
+                    f"{named} was accepted as a SESSION by the dispensary's "
+                    f"own figures ({r.status_code}). Four digits would then "
+                    f"buy a twelve-hour credential with full branch scope, "
+                    f"which is the one thing this mechanism exists not to do")
+            r = client.get("/api/app/me", headers=as_(token))
+            if r.status_code not in (401, 403):
+                bad.append(f"{named} was accepted by the patient's own "
+                           f"record ({r.status_code})")
+
+        # A TERMINAL IS NOT A PERSON, AND A PERSON IS NOT A MACHINE.
+        #
+        # Each of these is a header one line away from the other in `api.ts`,
+        # so a copy-and-paste is the likely way they get crossed - and nothing
+        # would fail, because both are validly signed by this deployment.
+        for named, token in (("an actor token", actor_token),
+                             ("a patient's token", patient_token),
+                             ("the driver's PASS", driver_pass)):
+            r = client.get("/api/terminals/me", headers={"X-Terminal": token})
+            if r.status_code == 200 and r.json().get("enrolled"):
+                bad.append(
+                    f"{named} was honoured as a TERMINAL. A four-digit code "
+                    f"is only safe because it is worth nothing away from the "
+                    f"counter, and that claim rests entirely on which tokens "
+                    f"count as a machine")
+
+        for named, token in (("a terminal token", terminal_token),
+                             ("a patient's token", patient_token)):
+            r = client.post("/api/stock-takes", json={},
+                            headers={**as_(staff_token), "X-Actor": token})
+            # The actor path refuses with its own header, which is how this
+            # tells a refused ACTOR from a refused capability. A 200 here
+            # would mean something was recorded against whoever that token
+            # happened to name.
+            if r.status_code == 200 or "X-Actor-Stale" not in r.headers:
+                bad.append(
+                    f"{named} was not refused as an actor on a write "
+                    f"({r.status_code}). An actor names whoever a record is "
+                    f"written against, so a token of another kind reading as "
+                    f"one puts the wrong person in the trail - confidently, "
+                    f"and invisibly from the screen")
+
         # ---- the patient's own still works, which is the control ----------
         r = client.get("/api/app/me", headers=as_(patient_token))
         if r.status_code != 200:
@@ -211,13 +281,14 @@ def faults() -> list[str]:
 def report() -> int:
     bad = faults()
     if not bad:
-        print("ok  four credentials travel in the same header and each opens "
-              "one door: a driver and a member of staff are both refused the "
+        print("ok  six credentials travel in headers and each opens one "
+              "door: a driver and a member of staff are both refused the "
               "patient's record, a patient is refused the driver's round and "
-              "the dispensary's figures, and the driver's own pass is the one "
-              "that unlocks the round")
+              "the dispensary's figures, the driver's own pass is the one "
+              "that unlocks the round, and neither an actor nor a terminal "
+              "reads as a session, as each other, or as a machine")
         return 0
-    print(f"\nFAIL  {len(bad)} crossing(s) between the app's four doors\n")
+    print(f"\nFAIL  {len(bad)} crossing(s) between the app's doors\n")
     for line in bad:
         print("  " + line)
     return 1

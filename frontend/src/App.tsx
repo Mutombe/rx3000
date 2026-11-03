@@ -24,6 +24,11 @@ const DoctorPortal = lazy(() => import("./portal/DoctorPortal"));
 const SupplierQuote = lazy(() => import("./portal/SupplierQuote"));
 const SupplierOrders = lazy(() => import("./portal/SupplierOrders"));
 const DriverPortal = lazy(() => import("./portal/DriverPortal"));
+/* Setting one machine up. Above the staff application and outside its session,
+   because a fresh install has to be enrolled BEFORE anybody can sign in on
+   it - otherwise the only machine that could vouch for a new till is one that
+   had already been vouched for. See pages/EnrolThisMachine.tsx. */
+const EnrolThisMachine = lazy(() => import("./pages/EnrolThisMachine"));
 
 // Everything a member of staff ever sees, including the sign-in.
 const Staff = lazy(() => import("./Staff"));
@@ -139,6 +144,9 @@ export default function App() {
             address on purpose: it is read off a screen by somebody on a
             motorbike. */}
         <Route path="/driver/:token" element={<DriverPortal />} />
+        {/* No token in the address: the code typed on the screen is the
+            credential, and it is read off another screen in the same room. */}
+        <Route path="/enrol" element={<EnrolThisMachine />} />
         <Route path="/*" element={<Staff />} />
       </Routes>
     </Suspense>

@@ -5719,6 +5719,117 @@ class ScannerScan(Base, TenantMixin):
     link = relationship("ScannerLink")
 
 
+class Terminal(Base, TenantMixin):
+    """A machine the shop has vouched for, so a four-digit code works on it.
+
+    A code is not a password. It is four digits, it is tapped in beside a name
+    on an open roster, and its whole security case is that it is worth nothing
+    away from the counter. This row is what "away from the counter" means.
+
+    Without it, a code entered anywhere a session exists is honoured - which
+    is what the till lock already did before `at_the_counter` existed, and is
+    why a stolen four digits typed into a laptop at home was indistinguishable
+    from the same four digits typed at the till it belongs to. A terminal
+    turns that into a claim the shop has to have made once, in person, by
+    somebody who could already sign in.
+
+    WHAT IT IS NOT: AUTHORITY
+    -------------------------
+    This grants nothing. It says only "this machine is in this shop", and the
+    person's own code and their own role decide everything that follows. That
+    is the reason the token can live in a plain file beside the executable
+    where anyone at the machine can read it: whoever can read it is already
+    standing in the pharmacy, and on its own it opens nothing at all.
+
+    It is therefore the opposite of a machine fingerprint, which is what the
+    obvious design reaches for. `services/station` derives its station id
+    server-side rather than storing one, and says in its own comment that this
+    is deliberate, so a restored backup cannot inherit another machine's
+    identity. A token issued once and held in a file has the same property for
+    the same reason: the identity is the token, and a copied database carries
+    no machines with it.
+
+    WHY A BROWSER IS NEVER A TERMINAL
+    ---------------------------------
+    The token is injected by the desktop shell before any page script runs
+    (`window.__RX5000_TERMINAL__`, set from `terminal.txt` in `main.rs`). A
+    browser tab has nothing to inject it, so a browser simply has no terminal
+    and asks for a username and a password - the rule implemented by doing
+    nothing at all, which is the only way a rule like this holds.
+
+    WHY IT DOES NOT EXPIRE ON IDLE
+    ------------------------------
+    `ScannerLink`, which this mirrors in nearly every other respect, unpairs
+    itself after four quiet hours, and that is right for a phone somebody
+    borrowed. A shop's own till is not borrowed. A terminal that died
+    overnight would greet the morning shift with an enrolment screen, so
+    revocation here is explicit - `close()`, plus the status check on every
+    request - and `last_seen_at` is for a human reading a list of machines,
+    not for the server deciding anything.
+    """
+    __tablename__ = "terminals"
+    id = Column(Integer, primary_key=True)
+    #: What the counter calls itself. "Dispensing 2" is what a person reading a
+    #: list of machines, or a trail of codes, actually recognises.
+    name = Column(String(60), nullable=False, default="")
+    #: What the machine calls itself, recorded when it claims the code, so a
+    #: list of terminals can be matched against the hardware in the building
+    #: by somebody who was not there when it was enrolled.
+    machine = Column(String(120), default="")
+    #: Short, single use, and worth nothing once claimed.
+    code = Column(String(16), nullable=False, index=True)
+    #: The code this one replaced, still claimable until `prior_until`. The
+    #: same rotation `ScannerLink` uses and for the identical reason: between
+    #: the code appearing on one screen and a person typing it into another
+    #: there are seconds of a human reading, and a rotation landing inside
+    #: that window would refuse the one enrolment with "that code is not one
+    #: this pharmacy is showing".
+    prior_code = Column(String(16), nullable=True, index=True)
+    prior_until = Column(DateTime, nullable=True)
+    #: pending | live | closed
+    status = Column(String(10), default="pending", nullable=False, index=True)
+    #: WHICH SHOP, AND NOT NULL ON PURPOSE.
+    #:
+    #: A terminal is a physical thing in one building. A nullable branch would
+    #: mean a machine that vouches for codes in every shop in the group, which
+    #: is precisely the claim this table exists to narrow.
+    branch_id = Column(Integer, ForeignKey("branches.id"), nullable=False,
+                       index=True)
+    #: The till this machine IS, so a shift opened on it stops asking somebody
+    #: to type "Till 2" and spell it four ways. Blank where the machine is not
+    #: a till - a dispensary bench or an office - and blank is honest there.
+    till_no = Column(String(20), default="")
+    #: Who vouched for the machine. Somebody who could already sign in, which
+    #: is what makes enrolment a claim the shop made rather than one a machine
+    #: made about itself.
+    enrolled_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    #: How long the unclaimed code is worth offering. Minutes: it is on a
+    #: screen in a dispensary, not in an email.
+    expires_at = Column(DateTime, nullable=True)
+    claimed_at = Column(DateTime, nullable=True)
+    last_seen_at = Column(DateTime, nullable=True)
+    closed_at = Column(DateTime, nullable=True)
+    #: WRONG CODES ON THIS MACHINE, ACROSS EVERY NAME.
+    #:
+    #: `pins.check` already locks one account out after five failures, which is
+    #: the right control for a guess at one person. It cannot see the other
+    #: shape: four tries on Jane, four on Mary, four on Tendai is twelve
+    #: guesses with nobody locked and nothing recorded as unusual. So the
+    #: machine counts too, at a wider threshold, and pauses ITSELF rather than
+    #: blaming whoever is standing there.
+    #:
+    #: Deliberately not per IP address. The reasoning is already written at
+    #: `auth_router`'s demo endpoint: a Zimbabwean pharmacy is one address with
+    #: several machines behind it, and locking the second till out of trading
+    #: is a worse failure than the rows a determined guesser leaves behind.
+    code_failures = Column(Integer, default=0)
+    code_locked_until = Column(DateTime, nullable=True)
+
+    enrolled_by = relationship("User")
+    branch = relationship("Branch")
+
+
 # ---------------------------------------------------------------------------
 # THE PATIENT APP: one person, many pharmacies
 #

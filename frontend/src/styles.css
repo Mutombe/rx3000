@@ -6991,6 +6991,41 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
 }
 .acting-chip .muted { text-transform: uppercase; letter-spacing: .05em; }
 
+/* SETTING ONE MACHINE UP. Narrow on purpose: it is read once per till, by
+   somebody standing at it with an administrator on another screen, and a
+   full-width page would spread six characters across a metre of counter. */
+.enrol-page { max-width: 46rem; margin: 0 auto; }
+.enrol-page p { max-width: 60ch; }
+/* The code itself. Spaced and monospaced because it is read aloud across a
+   dispensary as often as it is read off a screen, and the alphabet it is drawn
+   from already excludes O/0 and I/1 for the same reason. */
+.enrol-code {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: var(--t-xl, 1.4rem);
+  letter-spacing: .34em;
+  text-transform: uppercase;
+  width: 9em;
+}
+.enrol-said {
+  margin-top: 10px; padding: 8px 12px;
+  border-left: 3px solid var(--ok, var(--accent));
+  background: var(--surface-sunk);
+}
+
+/* THE CODE AS IT IS SHOWN TO BE READ OFF, on the machine doing the vouching.
+   Large because it is read across a counter, spaced because it is read one
+   character at a time, and monospaced so a run of them cannot be misjudged by
+   width. The alphabet it is drawn from already excludes O/0 and I/1. */
+.enrol-offer {
+  margin-top: 12px; padding: 12px 14px;
+  background: var(--surface-sunk); border-radius: 8px;
+}
+.enrol-shown {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 2.2rem; font-weight: 700;
+  letter-spacing: .3em; padding: 6px 0;
+}
+
 /* Setting a PIN: two codes and a password, side by side where there is room. */
 .pin-setup { display: flex; gap: var(--s5); flex-wrap: wrap; align-items: flex-end; }
 /* The direct child only.

@@ -265,7 +265,35 @@ def _next_run_number(db: Session, till_no: str, branch_id: int | None) -> int:
 
 
 @router.post("/open", response_model=schemas.ShiftOut)
-def open_shift(body: schemas.ShiftOpen, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def open_shift(body: schemas.ShiftOpen, db: Session = Depends(get_db),
+               user: User = Depends(get_current_user),
+               terminal=Depends(auth.this_terminal)):
+    """Open a drawer, taking the till from the machine where it knows it.
+
+    WHICH TILL THIS IS, WITHOUT ASKING.
+
+    `till_no` has always been typed, and a field people type is a field that
+    arrives as "2", "Till 2", "till2" and "TILL 2" - four tills in the reports
+    where there is one on the counter, and `count(distinct till_no)` on the
+    branch scorecard reading four. An enrolled machine already knows, because
+    somebody said so once when it was set up.
+
+    THE BODY STILL WINS, which is what makes this safe to land on its own: the
+    schema is unchanged, every existing caller behaves exactly as before, and a
+    machine standing in for another drawer can still say so.
+
+    `_next_run_number` is deliberately untouched and still keys on the string,
+    so a machine whose `till_no` matches what people were typing CONTINUES
+    that sequence instead of starting a second one at 1. That continuity is
+    the reason the enrol screen offers the branch's existing spellings as
+    suggestions rather than inventing a name.
+
+    AND NOTHING IS BACKFILLED. `run_number` was allocated against the old
+    string and reallocated at cash-up, so rewriting "2" to "Till 2" across
+    history would renumber historical runs and break every printed reference
+    to "till 2, run 47" - which `_next_run_number` says, correctly, is the one
+    identifier a person can actually find.
+    """
     if current_open_shift(db, user.id):
         raise HTTPException(status_code=400, detail="You already have an open shift, close it first")
     from ..services import branches as _branches
@@ -280,10 +308,14 @@ def open_shift(body: schemas.ShiftOpen, db: Session = Depends(get_db), user: Use
                     "more than one, so choose the branch you are working in "
                     "and open the shift again."))
     from ..services import branches as branch_svc
+    # What was typed, or what this machine was enrolled as. Resolved once, so
+    # the row and the run number cannot disagree about which till this is.
+    till_no = body.till_no.strip() or (
+        (terminal.till_no or "").strip() if terminal is not None else "")
     shift = Shift(
         user_id=user.id, opening_float=body.opening_float, status="open",
-        till_no=body.till_no.strip(), draw_no=body.draw_no.strip(),
-        run_number=_next_run_number(db, body.till_no.strip(), branch_id),
+        till_no=till_no, draw_no=body.draw_no.strip(),
+        run_number=_next_run_number(db, till_no, branch_id),
         # WHICH SHOP THIS DRAWER IS IN. Never set, so every shift opened
         # belonged to no branch and the next boot swept it to the default one:
         # a hundred and two of them, which is the failure

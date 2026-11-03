@@ -122,6 +122,37 @@ export const isDesktop =
   typeof (globalThis as any).__RX5000_SERVER__ === "string" ||
   typeof (globalThis as any).__RX3000_SERVER__ === "string";
 
+/** This machine's enrolment, where the pharmacy has vouched for it.
+ *
+ *  Injected by the desktop shell from `terminal.txt` before any page script
+ *  runs, exactly as the server address is, so the first request of the session
+ *  already carries it rather than acquiring it a moment later.
+ *
+ *  A BROWSER HAS NO TERMINAL, AND THAT IS THE RULE RATHER THAN A GAP.
+ *
+ *  A four-digit code is only defensible because it is worth nothing away from
+ *  the counter it belongs to, and nothing in a request says where the counter
+ *  is - so the shop says it once, per machine, and only the shell can hold the
+ *  answer. There is deliberately no browser fallback and nothing in local
+ *  storage: a token a page could write is a token anybody could write, which
+ *  would make the whole claim decorative. A browser therefore asks for a
+ *  username and a password, which is what it did before any of this existed.
+ */
+export function terminalToken(): string {
+  const held = (globalThis as any).__RX5000_TERMINAL__;
+  return typeof held === "string" ? held.trim() : "";
+}
+
+/** Told the shell has just been enrolled, so the next request carries it.
+ *
+ *  The shell writes the file and this sets the same global the shell would
+ *  have injected at startup, so a machine enrolled at 9am does not have to be
+ *  restarted before codes work on it. The file is what survives the restart;
+ *  this is only so the running window agrees with it. */
+export function rememberTerminal(token: string) {
+  (globalThis as any).__RX5000_TERMINAL__ = token;
+}
+
 /** The same base, for code that does not go through `request` — the portals
  *  deliberately use bare fetch so they carry none of the staff session logic. */
 export const apiBase = BASE;
@@ -379,6 +410,14 @@ async function request<T>(
          granting - it can only ever narrow what is permitted, because
          authority follows the named person and not the session. */
       ...(actingToken() ? { "X-Actor": actingToken() } : {}),
+      /* Which machine this is, where the pharmacy has vouched for it.
+         Sent on every request rather than only where a code is offered: the
+         server decides whether a name already confirmed is still good here,
+         and a header that appeared only on the unlock call would let a
+         confirmation minted at the till be carried off the shop floor for the
+         twenty minutes it lives. It grants nothing on its own - see
+         services/terminals.py - so there is nothing to withhold. */
+      ...(terminalToken() ? { "X-Terminal": terminalToken() } : {}),
     },
     body: body === undefined ? undefined
       : body instanceof FormData ? body : JSON.stringify(body),
@@ -423,6 +462,16 @@ async function request<T>(
   if (res.headers.get("X-Actor-Stale")) {
     setActing(null);
     lockGate.lock();
+  }
+  /* A name this machine will not honour again, however often it is offered:
+     the shop has started vouching for its machines and has not vouched for
+     this one. Deliberately NOT a lock. Locking would raise the code prompt,
+     the code would be refused for the same reason, and the till would sit in
+     a loop at the one moment somebody needs to be told something specific.
+     So the name is dropped and the refusal's own sentence - which says to
+     sign in, or to have the machine enrolled - is what reaches the screen. */
+  if (res.headers.get("X-Actor-Void")) {
+    setActing(null);
   }
 
   // The same judgement for a proxy that answered on the server's behalf.

@@ -53,6 +53,7 @@ from .routers import (
     scan_router,
     scanner_router,
     search_router,
+    terminals_router,
     shifts_router, stock_router, system_router, to_follows_router,
     samples_router,
     instruments_router,
@@ -309,7 +310,7 @@ app.add_middleware(
     # `X-Actor-Stale` tells the till that the confirmation ran out so it can
     # ask again, rather than putting a refusal in front of somebody who is
     # still standing there.
-    expose_headers=["X-Actor", "X-Actor-Stale"],
+    expose_headers=["X-Actor", "X-Actor-Stale", "X-Actor-Void"],
 )
 
 for router_module in (
@@ -334,6 +335,7 @@ for router_module in (
     freetype_router,
     edit_router,
     search_router,
+    terminals_router,
 ):
     app.include_router(router_module.router)
 app.include_router(samples_router.router)

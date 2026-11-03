@@ -439,7 +439,8 @@ def own_pin_state(user: User = Depends(get_current_user)):
 def unlock_till(pin: str = Body(...), username: str = Body(default=""),
                 user_id: int = Body(default=0),
                 db: Session = Depends(get_db),
-                user: User = Depends(get_current_user)):
+                user: User = Depends(get_current_user),
+                terminal=Depends(auth.this_terminal)):
     """Unlock a locked screen with a code, without ending the session.
 
     A till locks rather than logs out on purpose. Logging out loses the basket
@@ -487,7 +488,8 @@ def unlock_till(pin: str = Body(...), username: str = Body(default=""),
         if not who:
             raise HTTPException(status_code=403, detail=f"No active user is called '{username}'.")
     try:
-        token = at_the_counter.confirm(db, who=who, pin=pin)
+        token = at_the_counter.confirm(db, who=who, pin=pin,
+                                       terminal=terminal)
     except at_the_counter.NotConfirmed as exc:
         # NAMING WHOSE CODE WAS REFUSED, which is the one fact anybody wants.
         #

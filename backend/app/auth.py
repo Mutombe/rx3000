@@ -157,11 +157,63 @@ def get_current_user(
     return user
 
 
+def terminal_here(request: Request, db: Session,
+                  token: str | None) -> "object | None":
+    """The machine this request came from, where the shop has vouched for it.
+
+    Returns the `Terminal` row, or None for a browser, a phone, a laptop, and
+    a desktop install nobody has enrolled. None is not an error: it is the
+    ordinary answer almost everywhere, and what hangs off it is only whether a
+    four-digit code is honoured.
+
+    Resolved at most once per request and left on `request.state` so the audit
+    middleware can say which machine something was done at without decoding
+    the header a second time.
+
+    A token that does not resolve - withdrawn, tampered with, from another
+    deployment - is treated exactly as no token. There is nothing to refuse
+    here, because a terminal grants nothing; the refusal belongs where the
+    code is offered, which is `at_the_counter.confirm`, where there is a
+    person at a counter to say a sentence to.
+    """
+    if hasattr(request.state, "terminal"):
+        return request.state.terminal
+    from .services import terminals as _terminals
+
+    row = None
+    if token:
+        try:
+            row = _terminals.holder(db, token)
+        except _terminals.NotEnrolled:
+            row = None
+        except Exception:
+            # A terminal is never worth failing a request over. See above.
+            row = None
+    request.state.terminal = row
+    if row is not None:
+        request.state.terminal_id = row.id
+        request.state.terminal_name = row.name or ""
+        _terminals.seen(db, row)
+    return row
+
+
+def this_terminal(request: Request, db: Session = Depends(get_db),
+                  x_terminal: str | None = Header(default=None)):
+    """The enrolled machine this request came from, as a dependency.
+
+    Used by the routes that care - offering a code, opening a drawer - rather
+    than globally, because resolving it costs a lookup and almost nothing
+    needs to know.
+    """
+    return terminal_here(request, db, x_terminal)
+
+
 def acting_user(
     request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     x_actor: str | None = Header(default=None),
+    x_terminal: str | None = Header(default=None),
 ) -> User:
     """Who is standing at the keyboard, which is not always who signed in.
 
@@ -190,12 +242,33 @@ def acting_user(
     this has checked the account is live and the pharmacy and branch are right.
     """
     from .services import at_the_counter
+    from .services import terminals as _terminals
 
     if not x_actor:
         request.state.actor_id = user.id
         request.state.actor_name = user.full_name or user.username
         request.state.actor_basis = "session"
         return user
+
+    # A NAME IS ONLY GOOD WHERE THE CODE THAT MINTED IT WOULD BE.
+    #
+    # A confirmation lives twenty minutes, so without this a token entered at
+    # the till and copied to a laptop inside that window would carry the
+    # counter's authority off the shop floor - which is the one thing the
+    # terminal exists to stop. Checked here rather than only at `confirm`
+    # because the token outlives the moment it was issued.
+    #
+    # `X-Actor-Void` rather than `X-Actor-Stale`: stale means "ask again",
+    # and asking again on a machine that does not accept codes would loop. The
+    # till drops the name and stops offering the prompt instead.
+    here = terminal_here(request, db, x_terminal)
+    if here is None and _terminals.required(db):
+        request.state.actor_basis = "unreadable"
+        if request.method in ("GET", "HEAD", "OPTIONS"):
+            return user
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail=_terminals.NOT_ENROLLED,
+                            headers={"X-Actor-Void": "1"})
 
     try:
         actor = at_the_counter.read_actor(db, x_actor, user)

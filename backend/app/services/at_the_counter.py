@@ -40,6 +40,15 @@ leaves nobody named, which is the honest resting state for a shared machine.
 at a pharmacist's terminal gets a cashier's rights. The session says the
 machine belongs to the shop and nothing else.
 
+**And a code is worth nothing off the shop floor.** Four digits are only safe
+because they cannot be used anywhere but the counter they belong to, and
+nothing in a request says where the counter is - so the shop says it, once,
+per machine. `services/terminals` holds that claim; this module refuses a code
+without it, and a browser, a laptop and a phone therefore ask for a password
+exactly as they did before. The rule arms itself when a pharmacy enrols its
+first machine, because a release that made it absolute would take the till
+lock away from every existing shop on upgrade. See `terminals.required`.
+
 WHY A SIGNED TOKEN AND NOT A NEW BEARER
 ---------------------------------------
 Re-minting the session on a hand-over would mean re-issuing branch scope and a
@@ -79,8 +88,8 @@ refuses an account that has been deactivated since - the same guarantee
 from sqlalchemy.orm import Session
 
 from .. import branch_scope, tenancy
-from ..models import User
-from . import pins, portal_tokens
+from ..models import Terminal, User
+from . import pins, portal_tokens, terminals
 
 #: The signed kind. Separate from "patient" and "doctor" and inside the
 #: signature, so the three cannot be swapped for one another.
@@ -105,18 +114,42 @@ class NotConfirmed(Exception):
     """The code was refused, with a sentence for the person at the counter."""
 
 
-def confirm(db: Session, *, who: User, pin: str) -> str:
+def confirm(db: Session, *, who: User, pin: str,
+            terminal: Terminal | None = None) -> str:
     """Check a named person's code and return a token naming them.
 
     The caller has already resolved `who` from a tapped name, which is what
     makes a four-digit code sufficient here: there is one account to check
     against, so `pins.check`'s five-failure lockout counts failures against
     the person being tried rather than against the whole staff grid.
+
+    `terminal` is the machine this was typed on, where the shop has vouched
+    for it. Two controls hang off it, and they catch different things:
+
+    * **Where codes are honoured at all.** Refused outright on a machine the
+      shop has not vouched for, once the shop has vouched for any. This is the
+      whole reason four digits are defensible - they are worth nothing away
+      from the counter they belong to.
+    * **Guessing across names.** `pins.check` locks one ACCOUNT out after five
+      failures, which does not see four tries on Jane, four on Mary and four
+      on Tendai. The machine counts too, and pauses itself rather than blaming
+      whoever happens to be standing there.
     """
+    if terminal is None:
+        if terminals.required(db):
+            raise NotConfirmed(terminals.NOT_ENROLLED)
+    else:
+        held = terminals.paused(terminal)
+        if held:
+            raise NotConfirmed(held)
     try:
         pins.check(db, who, pin)
     except pins.PinError as exc:
+        if terminal is not None:
+            terminals.code_refused(db, terminal)
         raise NotConfirmed(str(exc)) from exc
+    if terminal is not None:
+        terminals.code_accepted(db, terminal)
     return portal_tokens.issue(kind=KIND, subject_id=who.id,
                                ttl=BACKSTOP_SECONDS)
 

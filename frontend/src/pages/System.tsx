@@ -16,6 +16,7 @@ import { useToast } from "../components/Toast";
 import { Figure, GhostRows, Refreshable, TableSkeleton } from "../components/Skeleton";
 import { useAppUpdate } from "../hooks/useAppUpdate";
 import PrinterRoutes from "../components/PrinterRoutes";
+import TerminalsPanel from "../components/TerminalsPanel";
 import ReaderCheck from "../components/ReaderCheck";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
@@ -115,6 +116,14 @@ export default function System() {
           </div>
         </div>
       </header>
+
+      {/* WHICH MACHINES A FOUR-DIGIT CODE WORKS ON.
+          Here rather than in Settings because it is a fact about hardware in
+          a building, and this is the screen somebody opens to answer "which
+          of these four machines is which". Fails closed for anybody without
+          `staff.manage`: the panel asks and the server refuses, so it shows
+          why rather than disappearing. */}
+      <TerminalsPanel />
 
       {/* Whether this till can update itself.
 
