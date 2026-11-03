@@ -1362,8 +1362,13 @@ def export(
         from ..models import Shift
         rows = [{"opened": s.opened_at, "closed": s.closed_at,
                  "who": s.user.full_name if s.user else "", "till": s.till_no,
+                 # Left as None rather than coerced, so a drawer nobody
+                 # could check reads as unanswered instead of as a zero float
+                 # and a zero variance, which is what it would be sorted and
+                 # totalled as.
                  "float": s.opening_float, "expected": s.expected_cash,
                  "counted": s.counted_cash, "over_or_short": s.variance,
+                 "checkable": s.opening_float is not None,
                  "card": s.card_total, "scheme": s.medical_aid_total,
                  "sales": s.sales_count, "status": s.status}
                 for s in db.query(Shift)

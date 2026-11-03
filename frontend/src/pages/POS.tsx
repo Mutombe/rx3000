@@ -21,11 +21,14 @@ import * as tillCalls from "../tillCalls";
 import * as deviceAgent from "../deviceAgent";
 import * as labelRun from "../labelRun";
 import { usePharmacy } from "../hooks/usePharmacy";
-import { CurrencyState, Patient, Product, Sale } from "../types";
+import { CurrencyState, Patient, Product, Sale, Shift } from "../types";
+import OpenDrawer from "../components/OpenDrawer";
+import AdjustStock from "../components/AdjustStock";
 import Select from "../components/Select";
 import IconButton from "../components/IconButton";
 import MobileMoney from "../components/MobileMoney";
-import { ClockCounterClockwise, Eye, Plus, Printer, Truck, Warning } from "@phosphor-icons/react";
+import { ClockCounterClockwise, Eye, Plus, Printer, Stack, Truck,
+         Warning } from "@phosphor-icons/react";
 import { KeyBar } from "../components/KeyMap";
 import { Command } from "../commands";
 import { useCommands } from "../hooks/useCommands";
@@ -207,6 +210,31 @@ export default function POS() {
   /** What was typed into that dialog, kept only so a failed write can hand it
    *  back. Cleared the moment the write succeeds. */
   const [addDraft, setAddDraft] = useState<QuickDraft | undefined>(undefined);
+  /** The words that found nothing, where this was opened from the search box
+   *  rather than from a scan. There is no barcode in that case. */
+  const [addNamed, setAddNamed] = useState("");
+
+  /** PUTTING THE SHELF RIGHT FROM THE TILL.
+   *
+   *  The front shop is the most volatile stock in the building and the least
+   *  counted: water, nappies, soap, moved by hand and restocked from a box in
+   *  the back. The cashier is the one person looking at both the figure and
+   *  the shelf, and until now the figure was the only one of the two they
+   *  could not touch — "not enough stock" against a gap they could see was
+   *  full, and a customer waiting while somebody with the inventory screen
+   *  was found.
+   *
+   *  The same dialog the dispensary uses, for the same reason and with the
+   *  same record: a stock movement with a reason, a branch and a name on it,
+   *  and a password above whatever `stock.adjust_threshold` is set to. */
+  const [adjusting, setAdjusting] = useState<Product | null>(null);
+  /** What an adjustment may be worth here before a second person is asked.
+   *
+   *  Read once, because the dialog closes on the click and finishes in the
+   *  background: it has to know whether to wait for a password BEFORE it
+   *  unmounts, and a dialog that has gone has nowhere to put the prompt.
+   *  Zero, the default, asks nobody. */
+  const [adjustCeiling, setAdjustCeiling] = useState(0);
 
   /** Create the line, having already closed the dialog.
    *
@@ -234,10 +262,13 @@ export default function POS() {
     // before the request starts, the failure message stands on its own with
     // no form left behind it, and nothing downstream runs on a failure.
     const made = await closeThenSave(
-      () => { setAdding(""); setAddDraft(undefined); },
+      () => { setAdding(""); setAddNamed(""); setAddDraft(undefined); },
       () => api.post<Product>("/api/products", {
         name: values.name,
-        barcode: code,
+        // Only where something was scanned. An empty string is a barcode of
+        // its own as far as a lookup is concerned, and the second line
+        // created this way would answer the first one's scans.
+        ...(code ? { barcode: code } : {}),
         pack_size: values.pack,
         category: "front_shop",
         // Not asked for and not guessed. Zero is what "nobody has said" looks
@@ -254,8 +285,11 @@ export default function POS() {
       }),
       {
         toast,
-        ok: (p) => `${p.name} added and ${code} attached. Set its cost and `
-          + "reorder levels on the stock screen.",
+        ok: (p) => (code
+          ? `${p.name} added and ${code} attached. Set its cost and `
+            + "reorder levels on the stock screen."
+          : `${p.name} added. No barcode is attached, so scan the pack onto `
+            + "it on the stock screen, along with its cost and reorder levels."),
         failed: "That line could not be added and nothing was recorded. "
           + "What was typed is still here.",
         // Only on success, which is the point: a basket line needs the id the
@@ -548,6 +582,13 @@ export default function POS() {
    *  bookmarked or reloaded has to work the same way.
    */
   const [addingTo, setAddingTo] = useState<Sale | null>(null);
+  /* IS THERE A DRAWER TO PUT THIS MONEY IN.
+     Null until asked, because "no drawer" and "not yet known" must not be the
+     same thing on a screen that refuses sales over the difference. The till
+     had no notion of this at all: it found out at the payment, from a 409, at
+     the one moment a customer is standing there holding the money. */
+  const [drawerOpen, setDrawerOpen] = useState<boolean | null>(null);
+  const [openingDrawer, setOpeningDrawer] = useState(false);
   useEffect(() => {
     if (!addId) { setAddingTo(null); return; }
     setTab("till");
@@ -823,6 +864,18 @@ export default function POS() {
     setResults([]);
     scanRef.current?.focus();
   }
+
+  /** What the system thinks is on this branch's shelf. `here` is the branch
+   *  figure where the search returned one; `quantity_on_hand` is the group
+   *  figure and the fallback. Airtime has no shelf. */
+  function onShelf(p: Product): number {
+    return Number(p.here ?? p.quantity_on_hand ?? 0);
+  }
+
+  /** Basket lines the figure cannot cover, which is what the server will
+   *  decline the whole sale over. */
+  const shortOnShelf = cart.filter((l) => l.product.category !== "airtime"
+    && l.quantity > onShelf(l.product));
 
   const total = cart.reduce((s, l) => s + lineEach(l) * l.quantity, 0);
   const redeemValue = Math.min(Number(redeem) || 0, patient?.loyalty_points ?? 0);
@@ -1130,8 +1183,36 @@ export default function POS() {
    *  Nothing retries itself. A till that quietly re-sends a sale takes the
    *  money twice.
    */
+  /* Asked once on arrival and again whenever a drawer is opened or counted,
+     which are the only two things that change the answer. A failure is left as
+     null rather than guessed at: the server is the authority on this and a
+     till that assumed "open" would send a sale to be refused, which is the
+     behaviour being removed. */
+  async function askAboutDrawer() {
+    try {
+      const shift = await api.get<Shift | null>("/api/shifts/current");
+      setDrawerOpen(!!shift);
+    } catch { setDrawerOpen(null); }
+  }
+  useEffect(() => { void askAboutDrawer(); }, []);
+
+  // What an adjustment may be worth before a second person is asked. One read,
+  // on mount, and a failure leaves it at zero — which asks nobody, exactly as
+  // a pharmacy that has never named a figure intends.
+  useEffect(() => {
+    if (!session.can("stock.adjust")) return;
+    api.get<{ value: string }>("/api/settings/stock.adjust_threshold")
+      .then((s) => setAdjustCeiling(Number(s.value) || 0))
+      .catch(() => undefined);
+  }, [session.known]);
+
   function completeSale() {
     if (!cart.length) return;
+    /* THE REFUSAL NEVER REACHES THE CUSTOMER.
+       Where the till already knows there is no drawer, the form comes up
+       instead of the sale going out to be declined. The basket is untouched;
+       opening the drawer takes the payment straight afterwards. */
+    if (drawerOpen === false) { setOpeningDrawer(true); return; }
     // ADDING TO A BAG IS NOT A NEW SALE, so it does not go down the path that
     // makes one. It needs the line, which only the server has, so there is no
     // offline version of it: a bag added to while the line is down would be a
@@ -1688,6 +1769,51 @@ export default function POS() {
           <button type="button" className="btn ghost small" onClick={stopAdding}>
             Not this bag
           </button>
+        </div>
+      )}
+      {/* SAID ON ARRIVAL, WHERE IT COSTS NOTHING.
+          A drawer is a thing a cashier opens at the start of a run, and at a
+          branch being onboarded nobody has told them it exists — so the first
+          they heard of it was a refusal at the payment, with a queue. Here it
+          is one line at the top of an empty till, before anything has been
+          scanned, and the button is the whole of what it asks for. */}
+      {tab === "till" && drawerOpen === false && (
+        <div className="till-nodrawer">
+          <div>
+            <b>No drawer is open on this till.</b>
+            <span>
+              {" "}You can scan and price as normal; money cannot be taken until
+              a drawer is open, so that what you take belongs to your own count.
+            </span>
+          </div>
+          <button className="btn" onClick={() => setOpeningDrawer(true)}>
+            Open the drawer
+          </button>
+        </div>
+      )}
+      {openingDrawer && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true"
+             aria-label="Open the drawer"
+             onClick={(e) => {
+               if (e.target === e.currentTarget) setOpeningDrawer(false);
+             }}>
+          <div className="modal od-modal">
+            <h2>Open the drawer</h2>
+            <OpenDrawer
+              compact
+              onOpened={async () => {
+                setDrawerOpen(true);
+                setOpeningDrawer(false);
+                /* Straight on to the payment that was refused. The basket was
+                   never touched, so this is the click the cashier meant to
+                   make before the till stopped them. */
+                if (cart.length) completeSale();
+              }} />
+            <button type="button" className="btn secondary"
+                    onClick={() => setOpeningDrawer(false)}>
+              Not now
+            </button>
+          </div>
         </div>
       )}
       <div className={`page-head${tab === "till" ? " till-head" : ""}`}>
@@ -2282,9 +2408,47 @@ export default function POS() {
                   {p.category === "airtime" && <span className="badge" style={{ marginLeft: 6 }}>airtime</span>}
                   {p.schedule >= 5 && <span className="badge sched" style={{ marginLeft: 6 }}>{sched(p.schedule)}</span>}
                 </span>
-                <span className="muted">{money(p.unit_price)} · {p.category === "airtime" ? "∞" : p.quantity_on_hand}</span>
+                <span className="muted">
+                  {money(p.unit_price)} · {p.category === "airtime" ? "∞" : p.quantity_on_hand}
+                  {/* THE FIGURE AND THE SHELF, SIDE BY SIDE, WITH A WAY TO
+                      MAKE THEM AGREE. This is the moment the disagreement is
+                      noticed — the count says none and the pack is in their
+                      hand — and it is the only moment at which somebody both
+                      knows the right answer and is looking at the wrong one.
+                      Stops the row from being added to the basket, because the
+                      row's own job is to add it and this is not that. */}
+                  {p.category !== "airtime" && session.can("stock.adjust") && (
+                    <button type="button" className="btn ghost sm till-fix"
+                            title="Correct what the shelf says"
+                            onClick={(e) => {
+                              e.preventDefault(); e.stopPropagation();
+                              setAdjusting(p);
+                            }}>
+                      <Stack size={13} weight="bold" /> Fix
+                    </button>
+                  )}
+                </span>
               </div>
             ))}
+            {/* NOTHING ON FILE UNDER WHAT WAS TYPED.
+                The scan path has had this door for a while — see `onNew` on
+                the ScanBar — but only a scan opened it, and a cashier who
+                types "bottled water" and finds nothing got an empty list and
+                no way forward. Same door, same dialog, same capability. */}
+            {scan.trim().length >= 2 && results.length === 0
+             && !looksLikeScript(scan) && scriptHits.length === 0 && (
+              <div className="pick-none">
+                <span>
+                  Nothing on file matches &ldquo;{scan.trim()}&rdquo;.
+                </span>
+                {session.can("stock.create") && (
+                  <button type="button" className="btn secondary small"
+                          onClick={() => setAddNamed(scan.trim())}>
+                    <Plus size={14} weight="bold" /> Add it
+                  </button>
+                )}
+              </div>
+            )}
             {scanFailed && (
               <p className="hint is-warn">
                 That lookup could not be run, so this says nothing about whether
@@ -2620,6 +2784,41 @@ export default function POS() {
                 <input type="number" min={0} max={patient.loyalty_points} value={redeem} onChange={(e) => setRedeem(e.target.value)} />
               </div>
             )}
+            {/* THE BASKET WANTS MORE THAN THE FIGURE SAYS IS THERE.
+                Said here, beside the money, BEFORE the button is pressed. The
+                server declines a sale it cannot cover, and read as a refusal
+                at the moment of payment it is the worst version of this: the
+                customer is paying, the cashier can see the packs on the
+                counter, and the only thing wrong is a number. Said beforehand
+                with the correction attached, it is a few seconds.
+                Not a block. The figure is what is in doubt, not the sale, and
+                a cashier who knows the count is wrong fixes it from here. */}
+            {shortOnShelf.length > 0 && session.can("stock.adjust") && (
+              <section className="till-packs">
+                <h4>The figure says less than this</h4>
+                <p className="muted small">
+                  The sale will be declined on these lines. If the stock is on
+                  the shelf in front of you, put the figure right and carry on.
+                </p>
+                <ul>
+                  {shortOnShelf.map((l) => (
+                    <li key={l.product.id}>
+                      <div className="till-pack-what">
+                        <b>{l.product.name} {l.product.strength}</b>
+                        <span className="muted small">
+                          {l.quantity} in the basket, {onShelf(l.product)} on file
+                        </span>
+                      </div>
+                      <button type="button" className="btn secondary small"
+                              onClick={() => setAdjusting(l.product)}>
+                        <Stack size={13} weight="bold" /> Fix the count
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
             {/* Stock the shelf holds and the till cannot sell until somebody
                 reads the date off the box. Shown in the payment column, beside
                 the money, because that is where the cashier already is, and
@@ -2760,12 +2959,34 @@ export default function POS() {
       {/* The line made for a pack nothing was stocked under, and then sold.
           Straight into the basket, because the reason anybody opened this was
           that a customer is holding the bottle. */}
-      {adding && (
+      {(adding || addNamed) && (
         <QuickProduct
           code={adding}
+          seedName={addNamed}
           draft={addDraft}
-          onClose={() => { setAdding(""); setAddDraft(undefined); }}
+          onClose={() => { setAdding(""); setAddNamed(""); setAddDraft(undefined); }}
           onSubmit={(values) => void makeTheLine(adding, values)}
+        />
+      )}
+
+      {/* Correcting the shelf from the counter. The new figure is written back
+          into the search results and the basket, both of which hold their own
+          copy of the product, so the cashier carries on with the pack in their
+          hand rather than searching for it again. */}
+      {adjusting && (
+        <AdjustStock
+          product={adjusting}
+          adjustThreshold={adjustCeiling}
+          unitCost={adjusting.cost_price ?? 0}
+          onClose={() => setAdjusting(null)}
+          onAdjusted={(onHand) => {
+            const id = adjusting.id;
+            const put = (q: Product): Product =>
+              q.id === id ? { ...q, quantity_on_hand: onHand, here: onHand } : q;
+            setResults((all) => all.map(put));
+            setCart((all) => all.map((l) =>
+              (l.product.id === id ? { ...l, product: put(l.product) } : l)));
+          }}
         />
       )}
       {stepUpPrompt}

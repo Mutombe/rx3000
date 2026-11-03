@@ -1342,7 +1342,9 @@ class MessageOut(ORM):
 
 # ---------- shifts / cash-up ----------
 class ShiftOpen(BaseModel):
-    opening_float: float = 0.0
+    #: None means "not counted", which is a different fact from 0.00. See
+    #: models.Shift.opening_float.
+    opening_float: Optional[float] = None
     # Which physical till and drawer this run belongs to. Asked at the start
     # rather than at cash-up, because a run number that only exists after the
     # money is counted cannot be printed on anything that happened during it.
@@ -1351,7 +1353,7 @@ class ShiftOpen(BaseModel):
 
 
 class ShiftClose(BaseModel):
-    counted_cash: float
+    counted_cash: Optional[float] = None
     notes: str = ""
 
 
@@ -1360,10 +1362,14 @@ class ShiftOut(ORM):
     user_id: int
     opened_at: datetime
     closed_at: Optional[datetime] = None
-    opening_float: float
-    counted_cash: float
-    expected_cash: float
-    variance: float
+    #: None where the drawer was never counted. Not 0.00.
+    opening_float: Optional[float] = None
+    counted_cash: Optional[float] = None
+    #: Both None on a drawer whose float nobody counted: there is no figure it
+    #: should have held, so there is no amount it is over or short by. See
+    #: models.Shift.opening_float.
+    expected_cash: Optional[float] = None
+    variance: Optional[float] = None
     card_total: float
     medical_aid_total: float
     sales_count: int

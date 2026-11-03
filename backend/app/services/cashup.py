@@ -481,6 +481,13 @@ def reconcile(db: Session, shift: Shift, counted: dict[str, float]) -> dict:
     # The float is not takings. It was in the drawer before trading started and
     # will be there after, so it is added to what the drawer should hold but
     # never to what the till sold.
+    # Nothing is added for a float nobody counted, because there is nothing
+    # to add. The arithmetic below is therefore the arithmetic of a drawer that
+    # started empty — which is why `float_counted` travels with the answer, so
+    # the variance is presented as what it is: the difference between what was
+    # counted and what was TAKEN, with no statement about what was there to
+    # begin with.
+    float_counted = shift.opening_float is not None
     opening_float = round(shift.opening_float or 0, 2)
     petty = petty_cash_total(db, shift)
 
@@ -504,7 +511,8 @@ def reconcile(db: Session, shift: Shift, counted: dict[str, float]) -> dict:
         "shift_id": shift.id,
         "till_no": getattr(shift, "till_no", None),
         "run_number": getattr(shift, "run_number", None),
-        "opening_float": opening_float,
+        "opening_float": opening_float if float_counted else None,
+        "float_counted": float_counted,
         "petty_cash": petty,
         "lines": [
             {
@@ -629,8 +637,17 @@ def _openings_with_no_sale(db: Session, shift: Shift) -> dict:
 def store(shift: Shift, result: dict, coinage: dict | None, notes: str) -> None:
     """Write the count onto the shift, so it survives the screen it was typed on."""
     shift.counted_cash = result["counted_cash"]
-    shift.expected_cash = result["expected_cash"]
-    shift.variance = result["cash_variance"]
+    # A DRAWER WHOSE FLOAT NOBODY COUNTED HAS NO VARIANCE, AND NONE IS WRITTEN.
+    #
+    # The count itself is real and is kept: this many notes were in the drawer.
+    # What cannot be said is whether that is right, because the figure it would
+    # be compared against was never established. Storing the difference against
+    # an assumed float of zero would put a number in the variance column that
+    # reads exactly like a shortage, on every drawer in a shop that opens by
+    # hand — and the one real shortage would be indistinguishable from the rest.
+    checkable = result.get("float_counted", True)
+    shift.expected_cash = result["expected_cash"] if checkable else None
+    shift.variance = result["cash_variance"] if checkable else None
     shift.card_total = next(
         (l["counted"] for l in result["lines"] if l["method"] == "card"), 0.0)
     shift.medical_aid_total = next(

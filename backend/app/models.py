@@ -3065,10 +3065,39 @@ class Shift(Base, TenantMixin):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     opened_at = Column(DateTime, default=datetime.utcnow)
     closed_at = Column(DateTime, nullable=True)
-    opening_float = Column(Float, default=0.0)
-    counted_cash = Column(Float, default=0.0)
-    expected_cash = Column(Float, default=0.0)
-    variance = Column(Float, default=0.0)
+    #: WHAT WAS IN THE DRAWER WHEN TRADING STARTED, OR NOTHING IF NOBODY
+    #: COUNTED IT.
+    #:
+    #: Null is a real answer here and it is not the same as zero. Most of the
+    #: pharmacies this is installed in open the drawer by hand and start with
+    #: whatever last night left in it, and the cashier is not always in a
+    #: position to count it before the first customer. A figure typed to get
+    #: past a form is not a control: it makes the end-of-day variance a
+    #: measurement against a fiction, and every count then looks either fine
+    #: or catastrophic for reasons that have nothing to do with the money.
+    #:
+    #: So the uncounted case is carried as itself, and every screen that
+    #: reports it says so in words. The one thing it must never become is
+    #: 0.00, which reads as "the drawer started empty" and is a statement
+    #: nobody made.
+    opening_float = Column(Float, nullable=True)
+    #: WHAT WAS IN THE DRAWER WHEN IT WAS COUNTED - OR NOTHING, IF IT WAS NOT.
+    #:
+    #: Defaulted to 0.0 and read, on the cash office list, as "Counted $0.00"
+    #: against every drawer still trading. That is not an empty cell; it is the
+    #: figure a drawer gets when somebody counted it and found it empty, which
+    #: on a till that has taken money all morning is an accusation.
+    counted_cash = Column(Float, nullable=True)
+    #: WHAT SHOULD BE IN THE DRAWER, AND BY HOW MUCH IT IS OUT - OR NOTHING.
+    #:
+    #: These two are the verdict, and they only exist once somebody has
+    #: counted. Until then there is no expected figure and no variance, and a
+    #: default of 0.0 made a drawer that had never been near a count report
+    #: "expected $0.00, over/short $0.00" - which reads as a drawer that was
+    #: counted and found exactly right. They carry nothing instead, and
+    #: `counted_at` is what says whether a verdict exists at all.
+    expected_cash = Column(Float, nullable=True)
+    variance = Column(Float, nullable=True)
     card_total = Column(Float, default=0.0)
     medical_aid_total = Column(Float, default=0.0)
     sales_count = Column(Integer, default=0)

@@ -199,11 +199,24 @@ const CLAIMS = "claims.submit";
  *  administrator, the manager, the supervisor, the pharmacist and the
  *  assistant. Everybody whose day includes a shelf.
  *
- *  Not the cashier, who has none of the stock capabilities in any direction —
- *  they cannot receive, count, adjust, write off or price anything. A price at
- *  the counter is looked up by the till's own search, which is the screen they
- *  are already on with the box in their hand. */
+ *  Procurement, suppliers, quotes and the rest stay behind it, because those
+ *  are the buying side rather than the shop floor. */
 const STOCK = "stock.count";
+
+/** LOOKING AT THE SHELF, which is not the same question and had no capability
+ *  of its own, so Inventory was gated on counting it.
+ *
+ *  That hid the stock screen from the cashier, the accountant and the sales
+ *  desk, and all three get asked what the shop has — a cashier by the person
+ *  in front of them, most of all. The till's own search answers the price and
+ *  nothing else: not where the pack is, not what is left, not what is on
+ *  order, not when the last lot expires. It is also, with the capabilities
+ *  widened, where a cashier goes to finish a line they created at the counter.
+ *
+ *  Every staff role holds it. A driver is not a staff account — they reach the
+ *  system through their own portal — so there is nobody here to withhold it
+ *  from. */
+const VIEW_STOCK = "stock.view";
 
 /** Signing off what somebody else counted, and the paper a branch trades on.
  *  A narrower set, because these are the manager's half of stock rather than
@@ -284,7 +297,7 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
   {
     section: "Stock",
     links: [
-      { to: "/stock", label: "Inventory", icon: Package, needs: STOCK },
+      { to: "/stock", label: "Inventory", icon: Package, needs: VIEW_STOCK },
       { to: "/stock-categories", label: "Departments",
         page: "Stock departments", icon: ChartBar, needs: STOCK },
       // What each line earns against the money it ties up. The buying
@@ -644,7 +657,7 @@ export default function Layout({ children }: { children: ReactNode }) {
     // The product list is the inventory screen; "/products/:id" is one
     // product and there is no index at "/products".
     { id: "go.stock", title: "Inventory", to: "/stock", group: "Stock",
-      needs: STOCK },
+      needs: VIEW_STOCK },
     { id: "go.reports", title: "Reports", to: "/reports", group: "Reports",
       needs: "reports.money" },
   ];

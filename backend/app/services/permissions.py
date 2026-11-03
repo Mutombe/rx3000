@@ -54,8 +54,22 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
     # made. Every adjustment is written as a stock movement with the name of
     # whoever made it, so this widens who may correct a figure, not who may do
     # it unrecorded.
+    # ...AND THE SAME ARGUMENT, A YEAR LATER, FOR THE CASHIER.
+    #
+    # The front shop is where stock is most volatile and least counted:
+    # toothpaste, water, nappies, airtime, moved by hand, restocked from a box
+    # in the back, and sold by the person who can see the gap on the shelf. The
+    # till said "not enough stock" against a figure the cashier knew was wrong,
+    # and the only route to correcting it ran through finding somebody with the
+    # inventory screen open - with a customer holding the pack.
+    #
+    # What makes this safe is not withholding it. It is that an adjustment is a
+    # stock movement with a reason code, a branch and a name on it, and that
+    # `stock.adjust_threshold` asks a second person for anything worth real
+    # money. A pharmacy that wants the till kept out of its stock figures names
+    # a figure there; one that wants its shop to keep serving leaves it alone.
     ("stock.adjust", "Adjust a stock figure outside a stock take",
-     ("admin", "manager", "supervisor", "pharmacist")),
+     ("admin", "manager", "supervisor", "pharmacist", "cashier")),
     ("stock.price", "Change what the shop charges for something",
      ("admin", "manager")),
     ("stock.deactivate", "Take a product code out of use across the group",
@@ -65,8 +79,16 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
     # dispensary search beside the real ones. Kept off the cashier and the
     # accountant, because a new product is a master record rather than a
     # transaction, and the pharmacist is the person who knows what it is.
+    # The cashier now holds it too, and the till is where it is used: a pack
+    # that scans to nothing stops a sale dead. What the till creates is not
+    # this form - `QuickProduct` asks for the three things somebody holding a
+    # bottle can state as fact and says on the way out that the line is
+    # incomplete - and it refuses to create a medicine at all, because a
+    # strength, a schedule and a funder's code cannot be established at a
+    # counter. The capability was already the gate on that door; it simply
+    # opened for nobody.
     ("stock.create", "Add a new product to the catalogue",
-     ("admin", "manager", "pharmacist")),
+     ("admin", "manager", "pharmacist", "cashier")),
     # Moving stock between shops had no capability at all, so any signed-in
     # account could send any branch's stock to any other and book it in again.
     # Nothing about the screen would have looked wrong.
@@ -82,6 +104,22 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
     # the right answer to who may do them.
     ("stock.receive", "Book a supplier delivery in against an order",
      ("admin", "manager", "supervisor", "pharmacist", "assistant")),
+    # SEEING WHAT IS ON THE SHELF, WHICH EVERY JOB IN A PHARMACY NEEDS.
+    #
+    # The Inventory tab was gated on `stock.count` - the widest of the stock
+    # capabilities and therefore the closest thing to "works on stock" - which
+    # hid the shelf from the cashier, the accountant and the sales desk. All
+    # three are asked what the shop has: a cashier by a customer, an accountant
+    # by a stock figure that moved, a sales person by a wholesaler. None of
+    # them needed to COUNT it, and the list endpoints were never gated anyway,
+    # so what was being withheld was the way in rather than the data.
+    #
+    # Every staff role, which is every role there is: a driver is not a staff
+    # account at all, they hold a `Driver` record and reach the system through
+    # their own portal, so there is nothing here to withhold from them.
+    ("stock.view", "See what the shop has on the shelf and what it costs",
+     ("admin", "manager", "supervisor", "pharmacist", "cashier",
+      "assistant", "accountant", "sales")),
     ("stock.count", "Enter a physical stock count",
      ("admin", "manager", "supervisor", "pharmacist", "assistant")),
     # The approval half of the same work, which is the whole point of the

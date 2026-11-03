@@ -7,7 +7,8 @@
 import { howItWasPaid } from "../howPaid";
 import PaidBadge from "../components/PaidBadge";
 import { useEffect, useState } from "react";
-import { api, errorText, fmtDateTime, money , sentence} from "../api";
+import { api, countedSaid, errorText, expectedSaid, fmtDateTime, floatSaid,
+         money, sentence, varianceSaid } from "../api";
 import { EntityLink } from "../components/Filters";
 import RecordPage, { Panel } from "../components/RecordPage";
 import { Figure, GhostRows } from "../components/Skeleton";
@@ -25,8 +26,10 @@ interface Data {
   user: { id: number | null; name: string };
   counted_by: { id: number | null; name: string };
   status: string; opened_at: string; closed_at: string | null;
-  opening_float: number; counted_total: number; expected_total: number;
-  variance: number; notes: string;
+  opening_float: number | null; counted_total: number | null;
+  // Both absent until the drawer is counted, and absent for ever where the
+  // float never was. Typed so the screen cannot quietly print them as money.
+  expected_total: number | null; variance: number | null; notes: string;
   sale_count: number; sales_value: number; sales: SaleRow[];
 }
 
@@ -42,8 +45,11 @@ export default function ShiftDetail() {
       .catch((e) => setError(errorText(e, "That till session could not be opened.")));
   }, [id]);
 
-  const over = (d?.variance ?? 0) > 0.005;
-  const short = (d?.variance ?? 0) < -0.005;
+  // Only where there is a verdict. ?? 0 made every uncounted drawer read as
+  // neither over nor short, which is the hint a balanced one gets.
+  const judged = d && d.variance !== null && d.variance !== undefined;
+  const over = judged && (d.variance as number) > 0.005;
+  const short = judged && (d.variance as number) < -0.005;
 
   return (
     <RecordPage
@@ -65,14 +71,19 @@ export default function ShiftDetail() {
           value: <Figure ready={!!d} w="4ch">{d?.sale_count}</Figure>,
           hint: <Figure ready={!!d} w="9ch">{d && money(d.sales_value)}</Figure> },
         { label: "Counted",
-          value: <Figure ready={!!d} w="9ch">{d && money(d.counted_total)}</Figure> },
-        { label: "Expected",
-          value: <Figure ready={!!d} w="9ch">{d && money(d.expected_total)}</Figure> },
-        { label: "Variance",
           value: <Figure ready={!!d} w="9ch">
-            {d && (Math.abs(d.variance) < 0.005 ? "balanced" : money(d.variance))}
-          </Figure>,
-          hint: d ? (over ? "over" : short ? "short" : undefined) : undefined },
+            {d && countedSaid(d.counted_total)}
+          </Figure> },
+        { label: "Expected",
+          value: <Figure ready={!!d} w="9ch">
+            {d && expectedSaid(d.expected_total, d.opening_float)}
+          </Figure> },
+        { label: "Variance",
+          value: <Figure ready={!!d} w="9ch">{d && varianceSaid(d.variance)}</Figure>,
+          hint: d ? (over ? "over" : short ? "short"
+                     : judged ? undefined
+                     : "nobody counted the float, so there is nothing to check against")
+                  : undefined },
       ]}
     >
       {/* The two panel headings, the six field labels and the five column heads
@@ -114,7 +125,7 @@ export default function ShiftDetail() {
             </dd>
             <dt>Opening float</dt>
             <dd className="num">
-              <Figure ready={!!d} w="9ch">{d && money(d.opening_float)}</Figure>
+              <Figure ready={!!d} w="9ch">{d && floatSaid(d.opening_float)}</Figure>
             </dd>
             <dt>Status</dt>
             <dd>

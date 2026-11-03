@@ -414,9 +414,21 @@ def staff(user_id: int, db: Session = Depends(get_db)):
         } for d in recent],
         "shifts": [{"id": s.id, "opened_at": s.opened_at, "closed_at": s.closed_at,
                     "status": s.status,
-                    "variance": round(getattr(s, "variance", 0.0) or 0.0, 2)}
+                    "variance": _said(getattr(s, "variance", None))}
                    for s in shifts],
     }
+
+
+def _said(value: float | None) -> float | None:
+    """A money figure rounded, or nothing - never nothing rounded to zero.
+
+    Used for the two numbers on a till session that only exist once somebody
+    has counted: what should have been in the drawer, and by how much it was
+    out. Both are absent on a drawer nobody counted, and absent has to survive
+    the journey to the screen, because the screen has words for it and no
+    words for a zero it was handed by mistake.
+    """
+    return None if value is None else round(value, 2)
 
 
 # ---------------------------------------------------------------- prescriber
@@ -529,10 +541,28 @@ def shift(shift_id: int, db: Session = Depends(get_db)):
                        "name": row.counted_by.full_name if row.counted_by else ""},
         "status": row.status,
         "opened_at": row.opened_at, "closed_at": row.closed_at,
-        "opening_float": round(getattr(row, "opening_float", 0.0) or 0.0, 2),
-        "counted_total": round(getattr(row, "counted_total", 0.0) or 0.0, 2),
-        "expected_total": round(getattr(row, "expected_total", 0.0) or 0.0, 2),
-        "variance": round(getattr(row, "variance", 0.0) or 0.0, 2),
+        # None where nobody counted it. The screen says so in words; it is
+        # never drawn as 0.00, which claims the drawer started empty.
+        "opening_float": (round(row.opening_float, 2)
+                          if getattr(row, "opening_float", None) is not None
+                          else None),
+        "float_counted": getattr(row, "opening_float", None) is not None,
+        # THE COLUMNS THEY ARE, NOT THE NAMES THIS PAGE WANTED THEM TO HAVE.
+        #
+        # `counted_total` and `expected_total` are not attributes of a Shift
+        # and never were: the row is a plain Shift and the `getattr` default
+        # answered every time, so this page has shown "Counted $0.00,
+        # Expected $0.00" for every till session in its life, including every
+        # one that was counted and balanced. Nothing looked broken, because
+        # 0.00 is a number and the page drew it.
+        #
+        # And `or 0.0` is how the other half of the fiction gets in: it turns
+        # "nobody has counted this drawer" into "expected nothing, out by
+        # nothing", which is the sentence a drawer counted and found exactly
+        # right gets. Absent survives to the screen, which has words for it.
+        "counted_total": _said(row.counted_cash),
+        "expected_total": _said(row.expected_cash),
+        "variance": _said(row.variance),
         "notes": getattr(row, "notes", "") or "",
         "sale_count": len(sales),
         "sales_value": round(sum(s.total or 0.0 for s in sales), 2),

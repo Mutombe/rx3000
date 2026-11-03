@@ -847,6 +847,10 @@ def list_batches_paged(
     include_empty: bool = False,
     page: int = 1, per_page: int = paging.DEFAULT_PER_PAGE,
     db: Session = Depends(get_db),
+    # Behind `stock.view`, for the reason written out on the movement
+    # history below: a batch register is the shelf's own record and
+    # nothing but the Inventory screen reads it.
+    _may=Depends(auth.requires("stock.view")),
 ):
     """Batches on hand, paged.
 
@@ -942,6 +946,21 @@ def list_movements_paged(
     date_to: date | None = None,
     page: int = 1, per_page: int = paging.DEFAULT_PER_PAGE,
     db: Session = Depends(get_db),
+    # WHAT `stock.view` ACTUALLY CLOSES.
+    #
+    # The capability names seeing the shelf, and it was added so the Inventory
+    # tab could be opened to every role rather than only to the ones who COUNT
+    # stock. A capability the browser consults and the server does not is the
+    # worst of both: an administrator switches it off on the role matrix, the
+    # tab disappears, and the data is still there to anybody who types the URL.
+    #
+    # It is enforced here and on the batch register - the two reads only the
+    # Inventory screen makes. The product search is deliberately NOT behind
+    # it: the till and the dispensary look a product up in order to sell or
+    # dispense it, those acts have their own capabilities, and a shop whose
+    # administrator narrows who may browse stock must not stop being able to
+    # serve the person at the counter.
+    _may=Depends(auth.requires("stock.view")),
 ):
     """Movement history, paged and filtered HERE.
 

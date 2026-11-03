@@ -2418,7 +2418,6 @@ def run_migrations(engine: Engine) -> int:
         applied += _untangle_account_codes(conn, inspector, existing_tables)
         applied += _per_tenant_numbers(conn, inspector, existing_tables)
         applied += _sale_lines_follow_their_sale(conn, existing_tables)
-        applied += _claims_know_their_currency(conn, existing_tables)
         applied += _nobody_works_at_another_pharmacy(conn, existing_tables)
         applied += _entries_follow_their_sale(conn, existing_tables)
         applied += _settings_belong_to_a_pharmacy(conn, inspector, existing_tables)
@@ -2482,6 +2481,19 @@ def run_migrations(engine: Engine) -> int:
         ("marking the demonstration tenants", "pharmacies", _demos_say_so),
         ("marking which taught codes were adopted", "product_barcodes",
          _codes_say_what_they_lent),
+        # BOTH OF THESE WERE IN THE FATAL BLOCK, and neither belonged there.
+        #
+        # `qa/a-migration-runs-on-postgres-too.py` is the guard for exactly
+        # this and it could not see them: it reads each function by matching up
+        # to the NEXT `def`, so whichever backfill happened to be last in the
+        # file was never checked at all. The currency one had been sitting
+        # there since it was written. The guard now anchors on the end of the
+        # file as well, and the two came out together.
+        ("filling claim currencies from their sale", "claims",
+         lambda conn, _f=_claims_know_their_currency: _f(conn, existing_tables)),
+        ("clearing the verdict on drawers nobody counted", "shifts",
+         lambda conn, _f=_an_uncounted_drawer_has_no_verdict:
+             _f(conn, existing_tables)),
         ("keeping the bypass on where a funder allowed one", "funders",
          lambda conn, _f=_the_bypass_stays_on_where_a_funder_allowed_it:
              _f(conn, existing_tables)),
@@ -2608,4 +2620,47 @@ def _claims_know_their_currency(conn, existing_tables: set[str]) -> int:
             "still read their currency from the sale behind them, as they "
             "always have; what is missing is the ability to add two claims up "
             "without that join.", exc)
+        return 0
+
+
+def _an_uncounted_drawer_has_no_verdict(conn, existing_tables: set[str]) -> int:
+    """Clear the zero that said a drawer nobody counted was exactly right.
+
+    `shifts.counted_cash`, `shifts.expected_cash` and `shifts.variance`
+    carried a column default of 0.0, so a shift read "counted 0.00, expected
+    0.00, out by 0.00" from the moment it opened. That is not an absent figure; it is the figure a drawer gets when
+    it HAS been counted and found exact, and it was being reported as such -
+    in the cash office list as a green balanced badge, on the till session
+    page as "balanced", and on the Z read as "the drawer counted to exactly
+    what was expected", which is the sheet that goes in the book.
+
+    `counted_at` is what says a count happened, so where there is no
+    `counted_at` there is no verdict and both columns are cleared. Where there
+    is one, nothing is touched: those figures were written by the cash-up and
+    are real.
+
+    ADVISORY, as every backfill here is. If it cannot run the product is
+    exactly where it was; the new code puts nothing more in these columns
+    until somebody counts.
+    """
+    if "shifts" not in existing_tables:
+        return 0
+    try:
+        done = conn.execute(text(
+            "UPDATE shifts SET expected_cash = NULL, variance = NULL, "
+            "                  counted_cash = NULL "
+            "WHERE counted_at IS NULL "
+            "  AND (expected_cash IS NOT NULL OR variance IS NOT NULL "
+            "       OR counted_cash IS NOT NULL)"
+        )).rowcount or 0
+        if done:
+            log.info("Cleared a false 'balanced' from %d uncounted drawer(s)", done)
+        return 1 if done else 0
+    except Exception as exc:                                   # noqa: BLE001
+        log.warning(
+            "Could not clear the expected cash and variance on drawers that "
+            "were never counted (%s). Those two columns may still read 0.00 "
+            "on a shift nobody counted, which a screen reads as a drawer that "
+            "balanced. A cash-up from here on writes nothing to them until a "
+            "count is committed.", exc)
         return 0

@@ -187,7 +187,12 @@ def read(db: Session, shift_id: int, *, kind: str = "x") -> dict | None:
         "books": ordered,
         "voided": voided,
         "refunded": refunded,
-        "opening_float": round(float(shift.opening_float or 0), 2),
+        # NOT `or 0`. This sheet is what goes in the book and what a dispute
+        # is argued from, so a float nobody counted is printed as uncounted,
+        # not as an empty drawer.
+        "opening_float": (round(float(shift.opening_float), 2)
+                          if shift.opening_float is not None else None),
+        "float_counted": shift.opening_float is not None,
         # SAID, NOT SHOWN AS A GAP. A shift still open has nothing counted to
         # compare against, and printing a variance of zero against an uncounted
         # drawer is a lie the report tells itself.
@@ -198,9 +203,15 @@ def read(db: Session, shift_id: int, *, kind: str = "x") -> dict | None:
     }
 
     if kind == "z":
-        out["counted"] = round(float(shift.counted_cash or 0), 2)
-        out["expected"] = round(float(shift.expected_cash or 0), 2)
-        out["variance"] = round(float(shift.variance or 0), 2)
+        # The count itself is a real observation and is always reported. The
+        # other two are a comparison, and there is nothing to compare against
+        # where the opening balance was never established.
+        if shift.counted_cash is not None:
+            out["counted"] = round(float(shift.counted_cash), 2)
+        if shift.expected_cash is not None:
+            out["expected"] = round(float(shift.expected_cash), 2)
+        if shift.variance is not None:
+            out["variance"] = round(float(shift.variance), 2)
 
     out["says"] = _says(out)
     return out
@@ -224,6 +235,18 @@ def _says(report: dict) -> str:
     elif report["status"] != "closed":
         tail = ("This shift has not been closed, so the counted cash and the "
                 "variance are not final.")
+    elif report["variance"] is None:
+        # Said before the figures, because somebody reading only this line has
+        # to know the drawer was not checked. The old code let this fall to the
+        # branch below and printed "counted to exactly what was expected" on a
+        # closed Z read where nobody had established an opening balance.
+        counted = report["counted"]
+        tail = ("The drawer held "
+                f"{counted:,.2f} at the close and that is recorded, but it "
+                "cannot be checked: nobody counted the float when this run "
+                "began, so there is no opening balance to compare against."
+                if counted is not None else
+                "This drawer was not counted, so there is nothing to check.")
     elif report["variance"]:
         over = report["variance"] > 0
         tail = (f"The drawer is {'over' if over else 'short'} by "

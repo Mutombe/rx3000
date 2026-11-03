@@ -393,10 +393,13 @@ export interface Shift {
   user_id: number;
   opened_at: string;
   closed_at: string | null;
-  opening_float: number;
-  counted_cash: number;
-  expected_cash: number;
-  variance: number;
+  //: Null where nobody counted it, which is not the same as 0.
+  opening_float: number | null;
+  counted_cash: number | null;
+  // Null until the drawer is counted, and null for ever where the float never
+  // was. A number here is a verdict; nothing here is the absence of one.
+  expected_cash: number | null;
+  variance: number | null;
   card_total: number;
   medical_aid_total: number;
   sales_count: number;
@@ -830,8 +833,9 @@ export interface ShiftTakingsBucket {
   total: number;
   in_base: number;
   is_base: boolean;
-  opening_float: number;
-  expected_cash: number;
+  //: Null where nobody counted it, which is not the same as 0.
+  opening_float: number | null;
+  expected_cash: number | null;
 }
 
 export interface ShiftTakings {

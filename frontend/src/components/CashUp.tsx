@@ -58,8 +58,11 @@ interface NoDrawer {
   openings?: number;
 }
 interface Result {
-  lines: Line[]; opening_float: number;
-  expected_cash: number; counted_cash: number; cash_variance: number;
+  lines: Line[]; opening_float: number | null;
+  //: False where nobody counted the opening float, in which case the variance
+  //: below is the difference from an assumption and is not shown as a verdict.
+  float_counted?: boolean;
+  expected_cash: number | null; counted_cash: number; cash_variance: number;
   total_counted: number; total_system: number; variance: number;
   unattributed: number;
   on_the_road: OnRoad[]; on_the_road_total: number; unnamed_total: number;
@@ -272,6 +275,24 @@ export default function CashUp(
           </table>
         </div>
 
+        {/* THE ONE SENTENCE A CASHIER READS, AND IT HAS TO BE TRUE.
+            Where nobody counted the float, the arithmetic above still runs —
+            it has to, so the count itself is recorded — but it runs against an
+            assumed opening balance of nothing. Printing its result here would
+            tell somebody who opened a drawer holding forty dollars that they
+            are forty dollars over, by name, at the end of their shift. The sum
+            is not wrong; it is an answer to a question nobody asked. So it is
+            not given as a verdict, and what was actually counted is. */}
+        {result.float_counted === false ? (
+          <p className="st-note is-warn">
+            <b>This drawer cannot be checked.</b>{" "}
+            You counted {money(result.counted_cash)} in cash, and that is
+            recorded. Whether it is right cannot be said, because nobody
+            recorded what the drawer started with — so there is nothing to
+            compare it against. Counting the float at the start of the next run
+            is what makes tomorrow answerable.
+          </p>
+        ) : (
         <p className={`st-note ${Math.abs(result.variance) < 0.01 ? "is-ok" : "is-bad"}`}>
           {Math.abs(result.variance) < 0.01
             ? "The drawer agrees with the system."
@@ -279,6 +300,7 @@ export default function CashUp(
               ? `The drawer is over by ${money(result.variance)}. Recorded against your name.`
               : `The drawer is short by ${money(Math.abs(result.variance))}. Recorded against your name.`}
         </p>
+        )}
 
         {result.on_the_road_total > 0 && (
           // Beside the variance, not inside it. Cash on delivery is cash, and

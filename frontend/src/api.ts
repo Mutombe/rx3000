@@ -752,6 +752,48 @@ export function sentence(text?: string | null): string {
   return said[0].toUpperCase() + said.slice(1);
 }
 
+/** A float, or what its absence means, in words.
+ *
+ *  `money(null)` is "$0.00", which on this one figure is not a formatting
+ *  convenience but a claim: that the drawer started empty. Most pharmacies
+ *  this runs in open the drawer by hand and the cashier is not always in a
+ *  position to count it first, so "nobody counted it" is a common and
+ *  perfectly honest answer — and it has to read as that answer rather than as
+ *  a number the shop would reconcile against. Never a dash either: a dash is
+ *  the same silence with fewer letters.
+ */
+export function floatSaid(n: number | undefined | null): string {
+  return n === null || n === undefined ? "not counted" : money(n);
+}
+
+/** What should be in the drawer, in the two cases where that cannot be said.
+ *
+ *  A missing expected figure means one of two different things and they must
+ *  not read alike. If the float was never counted there is no opening balance
+ *  to add the takings to, so the drawer can never be checked, whatever happens
+ *  next. If the float WAS counted and the figure is still missing, the drawer
+ *  simply has not been counted yet, and it will answer at the end of the run.
+ *  Both used to print as $0.00, which says the drawer should be empty. */
+export function expectedSaid(expected: number | undefined | null,
+                             openingFloat: number | undefined | null): string {
+  if (expected !== null && expected !== undefined) return money(expected);
+  return openingFloat === null || openingFloat === undefined
+    ? "cannot be checked" : "not counted yet";
+}
+
+/** What was in the drawer, where somebody looked. */
+export function countedSaid(counted: number | undefined | null): string {
+  return counted === null || counted === undefined ? "not counted yet"
+                                                   : money(counted);
+}
+
+/** Over or short, where there is a verdict at all. */
+export function varianceSaid(variance: number | undefined | null): string {
+  if (variance === null || variance === undefined) return "cannot be checked";
+  if (Math.abs(variance) < 0.005) return "balanced";
+  return `${variance > 0 ? "+" : ""}${money(variance)}`;
+}
+
 export function money(n: number | undefined | null, currency?: string) {
   const symbol = currency ?? currencySymbol;
   // Some locales are not present in every browser's ICU data; fall back rather

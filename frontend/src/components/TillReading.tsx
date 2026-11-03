@@ -69,7 +69,7 @@ interface Reading {
   books: Book[];
   voided: { count: number; value: number };
   refunded: { count: number; value: number };
-  opening_float: number;
+  opening_float: number | null;
   counted: number | null;
   expected: number | null;
   variance: number | null;
@@ -218,8 +218,10 @@ export default function TillReading({ shiftId, kind, onClose }: {
               <div className="card-head"><h3>The drawer</h3></div>
               <dl className="kv">
                 <dt>Opening float</dt>
-                <dd>{inCurrency(data.books[0]?.currency ?? "USD",
-                                data.opening_float)}</dd>
+                <dd>{data.opening_float === null
+                  ? <span className="muted">not counted</span>
+                  : inCurrency(data.books[0]?.currency ?? "USD",
+                               data.opening_float)}</dd>
                 <dt>Expected</dt>
                 <dd>{data.expected === null
                   // SAID, NOT SHOWN AS A GAP. Mid-shift there is nothing

@@ -797,10 +797,19 @@ register(Report(
         Column("opened", "Opened", "datetime"),
         Column("cashier", "Cashier", "text"),
         Column("counted_by", "Counted by", "text"),
-        Column("float_amount", "Float", "money", total=True),
-        Column("expected", "Expected", "money", total=True),
+        Column("float_amount", "Float", "money"),
+        Column("expected", "Expected", "money"),
         Column("counted", "Counted", "money", total=True),
         Column("variance", "Over/short", "money", total=True),
+        # WHY A ROW CAN BE BLANK, SAID ON THE ROW.
+        #
+        # Three of the columns above are empty on a drawer whose float nobody
+        # counted, because there is no honest figure to put in them. An empty
+        # money cell with nothing beside it is the same fault as a dash: the
+        # reader cannot tell "nothing" from "nobody said". This column is what
+        # tells them, and it is the one a manager should sort by — a shop whose
+        # drawers are mostly unverifiable is a finding in itself.
+        Column("checked", "Can it be checked", "text"),
     ],
     rows=lambda db, p: _cashup_history(db, p),
 ))
@@ -822,10 +831,15 @@ def _cashup_history(db: Session, p: dict):
             "opened": s.opened_at.isoformat(sep=" ", timespec="minutes"),
             "cashier": names.get(s.user_id) or "not recorded",
             "counted_by": names.get(getattr(s, "counted_by_id", None)) or "not recorded",
-            "float_amount": round(s.opening_float or 0, 2),
-            "expected": round(s.expected_cash or 0, 2),
-            "counted": round(s.counted_cash or 0, 2),
-            "variance": round(s.variance or 0, 2),
+            "float_amount": (round(s.opening_float, 2)
+                             if s.opening_float is not None else None),
+            "expected": (round(s.expected_cash, 2)
+                         if s.expected_cash is not None else None),
+            "counted": (round(s.counted_cash, 2)
+                        if s.counted_cash is not None else None),
+            "variance": (round(s.variance, 2) if s.variance is not None else None),
+            "checked": ("Yes" if s.opening_float is not None
+                        else "No - the float was never counted"),
         }
         for s in rows
     ]

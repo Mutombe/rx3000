@@ -110,8 +110,22 @@ def main() -> int:
     # A pass that only writes to columns is a backfill; one that adds or alters
     # them is a schema change and is allowed to be fatal.
     for name in sorted(called_fatally):
-        body = re.search(rf"\ndef {re.escape(name)}\(.*?(?=\ndef )", src, re.S)
+        # ANCHORED ON THE END OF THE FILE TOO, and it has to be.
+        #
+        # Matching only up to the next `def` meant the LAST function in
+        # migrate.py had no terminator, `body` came back None, and this check
+        # silently skipped it. `_claims_know_their_currency` sat at the bottom
+        # of the file in the fatal block for its whole life because of that -
+        # found the day another backfill was appended below it and the guard
+        # could suddenly see it. A guard whose coverage depends on the order
+        # somebody happened to write the functions in is not a guard.
+        body = re.search(rf"\ndef {re.escape(name)}\(.*?(?=\ndef |\Z)", src, re.S)
         if not body:
+            faults.append(
+                f"this guard cannot find `{name}` in migrate.py, so it is "
+                f"saying nothing about whether that pass is a backfill or a "
+                f"schema change. Fix the pattern rather than trusting the "
+                f"silence.")
             continue
         text = body.group(0)
         touches_schema = re.search(r"ALTER TABLE|CREATE (TABLE|INDEX|UNIQUE)", text, re.I)

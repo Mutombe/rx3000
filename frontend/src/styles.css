@@ -4379,6 +4379,15 @@ img { -webkit-user-drag: none; user-select: none; }
 }
 .st-note.is-ok { background: var(--ok-soft); color: var(--ok); border: 1px solid var(--ok-line); }
 .st-note.is-bad { background: var(--danger-soft); color: var(--danger); border: 1px solid var(--danger-line); }
+/* NOT RED. A drawer whose float nobody counted is not a shortage and must not
+   be dressed as one — the whole point of this state is that nothing is being
+   alleged. Amber says the same thing the words say: something was not done,
+   and until it is this count cannot be checked. */
+.st-note.is-warn {
+  background: var(--warn-soft); color: var(--ink-mid);
+  border: 1px solid var(--warn-line);
+}
+.st-note.is-warn b { color: var(--warn); }
 
 /* Cash flow: the sign of a working-capital line is not self-evident, so the
    reason travels with it. */
@@ -19212,3 +19221,76 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
   .cd-take { min-height: 44px; }
   .cd-type input { min-height: 44px; }
 }
+
+/* ---------- no drawer is open on this till ----------
+   SAID ON ARRIVAL, NOT AT THE PAYMENT.
+
+   A cashier used to meet the idea of a drawer for the first time as a refusal,
+   at the moment a customer was handing them money — and at a branch being
+   onboarded nobody had mentioned the idea at all, so the refusal read as the
+   till being broken. This is the same fact at the only time it is cheap: on an
+   empty till, before anything has been scanned.
+
+   Warn rather than danger. Nothing is wrong; something has not been done yet,
+   and scanning and pricing work perfectly well in the meantime. Red here would
+   say the till is faulty, which is the reading being corrected. */
+.till-nodrawer {
+  display: flex; align-items: center; gap: var(--s3);
+  padding: var(--s3) var(--s4); margin-bottom: var(--s3);
+  background: var(--warn-soft); color: var(--warn);
+  border: 1px solid var(--warn-line); border-radius: var(--r-md);
+  font-size: var(--t-base);
+}
+.till-nodrawer > div { flex: 1 1 auto; }
+.till-nodrawer b { font-weight: 700; }
+.till-nodrawer span { color: var(--ink-mid); }
+.till-nodrawer .btn { flex: 0 0 auto; }
+
+/* ---------- opening a drawer ----------
+   The same form in two places: Cash Office, where a run is started
+   deliberately, and a dialog on the till, where somebody has just been stopped.
+   See components/OpenDrawer.tsx. */
+.open-drawer { max-width: 24rem; }
+.open-drawer > button { margin-top: var(--s3); }
+.od-float {
+  border: 1px solid var(--line); border-radius: var(--r-md);
+  padding: var(--s3); margin-bottom: var(--s3);
+}
+.od-float legend {
+  padding: 0 var(--s2); font-size: var(--t-sm); font-weight: 600;
+  color: var(--ink-mid);
+}
+/* The two answers are a column, not a row: they are not a toggle between a
+   setting and its opposite, they are two different statements about the
+   morning, and one of them has a figure hanging off it. */
+.od-choice {
+  display: flex; align-items: center; gap: var(--s2);
+  margin: 0 0 var(--s2); font-weight: 500; color: var(--ink);
+  cursor: pointer;
+}
+.od-choice input { margin: 0; }
+.od-amount { margin: 0 0 var(--s2) 1.5rem; width: calc(100% - 1.5rem); }
+.od-note { margin: var(--s1) 0 0; }
+.od-where { display: flex; gap: var(--s3); }
+.od-where .field { flex: 1 1 0; }
+.od-modal { max-width: 28rem; }
+.od-modal .open-drawer { max-width: none; }
+.od-modal > .btn.secondary { margin-top: var(--s3); }
+
+/* FIX THE COUNT, FROM THE ROW THAT SHOWS IT WRONG.
+   Sits in the right-hand half of a till search row, after the price and the
+   figure on file. Quiet until the row is hovered, because the row's own job is
+   to put the pack in the basket and that must stay the obvious press: this is
+   the second thing somebody wants from the row, and it reads as one.
+   Pinned to the row's own line height rather than the button default, or an
+   8px row grows to 34 and the whole list jumps the moment stock is adjustable. */
+.product-pick .till-fix {
+  margin-left: var(--s2);
+  padding: 1px 8px;
+  min-height: 0;
+  font-size: var(--t-xs);
+  opacity: 0.55;
+  transition: opacity var(--m) var(--m-ease);
+}
+.product-pick:hover .till-fix,
+.product-pick .till-fix:focus-visible { opacity: 1; }

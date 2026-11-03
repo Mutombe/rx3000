@@ -35,11 +35,19 @@ import { useToast } from "./Toast";
 export interface QuickDraft { name: string; price: number; pack: string; }
 
 export default function QuickProduct({
-  code, draft, onClose, onSubmit,
+  code, draft, seedName, onClose, onSubmit,
 }: {
   /** The barcode that found nothing. Carried in so the next scan of this pack
-   *  is answered, which is the whole point of creating it here. */
+   *  is answered, which is the whole point of creating it here. Empty where
+   *  this was opened from a typed search rather than a scan: there is no
+   *  barcode to attach then, and the pack can be scanned onto the line later
+   *  from the inventory screen. */
   code: string;
+  /** What was typed into the search that found nothing, so the name is not
+   *  typed twice. Only the name: a price is never suggested, because a figure
+   *  the system offers is one somebody accepts without reading, and this one
+   *  is what the shop charges. */
+  seedName?: string;
   /** What was typed last time, where a write failed and this came back. The
    *  modal closes the moment the button is pressed, so a failure that lost
    *  the typing would be a worse trade than waiting. */
@@ -56,7 +64,7 @@ export default function QuickProduct({
   onSubmit: (values: QuickDraft) => void;
 }) {
   const toast = useToast();
-  const [name, setName] = useState(draft?.name ?? "");
+  const [name, setName] = useState(draft?.name ?? seedName ?? "");
   const [price, setPrice] = useState(draft ? String(draft.price) : "");
   const [pack, setPack] = useState(draft?.pack ?? "");
 
@@ -101,13 +109,25 @@ export default function QuickProduct({
                      onChange={(e) => setPack(e.target.value)} />
             </div>
           </div>
-          <div className="field">
-            <label>Barcode</label>
-            <input className="mono" value={code} readOnly />
-            <span className="hint">
-              From the pack just scanned. The next one is recognised.
-            </span>
-          </div>
+          {/* Shown only where there is one. Opened from a typed search there
+              is no barcode to show, and an empty read-only box reads as a
+              field somebody forgot to fill rather than as a question that was
+              never asked. */}
+          {code ? (
+            <div className="field">
+              <label>Barcode</label>
+              <input className="mono" value={code} readOnly />
+              <span className="hint">
+                From the pack just scanned. The next one is recognised.
+              </span>
+            </div>
+          ) : (
+            <p className="hint">
+              Nothing was scanned, so no barcode is attached. Scan the pack
+              onto this line from the inventory screen and the till will
+              recognise it next time.
+            </p>
+          )}
           <p className="qp-note">
             <Warning size={13} weight="fill" />
             <span>

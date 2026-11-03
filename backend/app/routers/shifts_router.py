@@ -103,8 +103,15 @@ def _totals(db: Session, shift: Shift) -> dict:
             card += sale.total
         elif sale.payment_method == "medical_aid":
             aid += sale.total
+    # WHAT THE DRAWER SHOULD HOLD IS ONLY KNOWABLE IF SOMEBODY SAID WHAT IT
+    # STARTED WITH. Where nobody did, this is not zero and it is not the
+    # takings either; it is unanswerable, and it is returned as unanswerable so
+    # that no screen can print a figure the shop would act on.
+    counted = shift.opening_float is not None
     return {
-        "expected_cash": round(shift.opening_float + cash, 2),
+        "expected_cash": round(shift.opening_float + cash, 2) if counted else None,
+        "float_counted": counted,
+        "takings_cash": round(cash, 2),
         "card_total": round(card, 2),
         "medical_aid_total": round(aid, 2),
         "sales_count": len(sales),
@@ -146,9 +153,16 @@ def takings(shift_id: int, db: Session = Depends(get_db), _: User = Depends(get_
         bucket["is_base"] = code == base
         if code == base:
             bucket["opening_float"] = shift.opening_float
-            bucket["expected_cash"] = round(shift.opening_float + bucket["cash"], 2)
+            bucket["float_counted"] = shift.opening_float is not None
+            bucket["expected_cash"] = (
+                round(shift.opening_float + bucket["cash"], 2)
+                if shift.opening_float is not None else None)
         else:
+            # A float is held in the base currency only, so for every other
+            # currency there is nothing uncounted to admit to: the drawer
+            # should hold exactly what was taken in it.
             bucket["opening_float"] = 0.0
+            bucket["float_counted"] = True
             bucket["expected_cash"] = bucket["cash"]
 
     # The same rule as /current: what should be in the drawer is not knowable
@@ -213,8 +227,8 @@ def get_current(db: Session = Depends(get_db), user: User = Depends(get_current_
         # knows stays: how many sales, how long it has been open, the float.
         # None of those tell you what should be in the drawer.
         if not getattr(shift, "counted_at", None):
-            shift.expected_cash = 0.0
-            shift.variance = 0.0
+            shift.expected_cash = None
+            shift.variance = None
     return shift
 
 

@@ -5,7 +5,9 @@ import RowLink, { RowActions } from "../components/RowLink";
 import { ListNumbers, X } from "@phosphor-icons/react";
 import PettyCash from "../components/PettyCash";
 import CashUp from "../components/CashUp";
-import { api, fmtDateTime, money, errorText, prefetchRoute } from "../api";
+import OpenDrawer from "../components/OpenDrawer";
+import { api, countedSaid, expectedSaid, fmtDateTime, floatSaid, money,
+         errorText, prefetchRoute, varianceSaid } from "../api";
 import { Shift, ShiftTakings } from "../types";
 import { EntityLink } from "../components/Filters";
 import { Figure, GhostRows, Refreshable, TableSkeleton } from "../components/Skeleton";
@@ -45,9 +47,6 @@ export default function Shifts() {
   const [history, setHistory] = useState<Shift[]>([]);
   const [historyUnknown, setHistoryUnknown] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [openFloat, setOpenFloat] = useState("500");
-  const [till, setTill] = useState("1");
-  const [draw, setDraw] = useState("");
   const [notes, setNotes] = useState("");
   const [takings, setTakings] = useState<ShiftTakings | null>(null);
   /* Same distinction the shift itself makes: a null takings that was never
@@ -112,18 +111,6 @@ export default function Shifts() {
     .reduce((n: number, c: any) => n + (c.mobile_money ?? 0), 0);
 
 
-  async function openShift(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    try {
-      await api.post("/api/shifts/open", {
-        opening_float: Number(openFloat) || 0,
-        till_no: till.trim(), draw_no: draw.trim(),
-      });
-      toast.ok("Shift opened, sales you process are now tracked against it.");
-      load();
-    } catch (err: any) { toast.error(errorText(err)); } finally { setBusy(false); }
-  }
 
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
@@ -191,11 +178,15 @@ export default function Shifts() {
                   now. */}
               <div className="label">Opening float</div>
               <div className="value">
-                <Figure ready={!!current} w="9ch">
-                  {current && money(current.opening_float)}
+                <Figure ready={!!current} w="11ch">
+                  {current && floatSaid(current.opening_float)}
                 </Figure>
               </div>
-              <div className="hint">Counted in at the start of this shift</div>
+              <div className="hint">
+                {current && current.opening_float === null
+                  ? "Nobody counted it, so tonight cannot be checked against it"
+                  : "Counted in at the start of this shift"}
+              </div>
             </div>
             {/* Cash and mobile money were both missing from this row, which
                 on a Zimbabwean counter is most of the money: the headline
@@ -284,7 +275,9 @@ export default function Shifts() {
                         <b>{c.currency}</b>
                         {c.is_base && <span className="badge muted" style={{ marginLeft: 8 }}>base</span>}
                       </td>
-                      <td className="num">{c.opening_float.toFixed(2)}</td>
+                      <td className="num">{c.opening_float === null
+                        ? <span className="muted">not counted</span>
+                        : c.opening_float.toFixed(2)}</td>
                       <td className="num">{c.cash.toFixed(2)}</td>
                       <td className="num">{c.card.toFixed(2)}</td>
                       <td className="num">{c.mobile_money.toFixed(2)}</td>
@@ -376,28 +369,12 @@ export default function Shifts() {
       ) : (
         <div className="card">
           <h3>Start a shift</h3>
-          <p className="muted">Count your opening float, then open a shift so every sale you take is attributed to it.</p>
-          <form onSubmit={openShift} style={{ maxWidth: 320, marginTop: 12 }}>
-            <div className="field">
-              <label>Opening float</label>
-              <input type="number" step="0.01" value={openFloat} onChange={(e) => setOpenFloat(e.target.value)} />
-            </div>
-            {/* Asked now, not at cash-up. The run number is allocated per till
-                when the shift opens, so the run has an identity while it is
-                still trading rather than only once the money is counted. */}
-            <div className="field">
-              <label>Till</label>
-              <input
-                value={till} onChange={(e) => setTill(e.target.value)}
-                placeholder="e.g. 1"
-              />
-            </div>
-            <div className="field">
-              <label>Drawer <span className="muted">(optional)</span></label>
-              <input value={draw} onChange={(e) => setDraw(e.target.value)} />
-            </div>
-            <button disabled={busy}>{busy ? "Opening…" : "Open shift"}</button>
-          </form>
+          {/* The form itself is shared with the till, which offers the same
+              one in a dialog when somebody is refused a payment for want of a
+              drawer. Two copies of this would have drifted the first time
+              either was touched, and the one that drifted would be the one
+              asking for money. See components/OpenDrawer.tsx. */}
+          <OpenDrawer onOpened={() => { load(); }} />
         </div>
       )}
 
@@ -484,14 +461,28 @@ export default function Shifts() {
                     </span>
                   )}
                 </td>
-                <td className="num">{money(s.opening_float)}</td>
-                <td className="num">{money(s.expected_cash)}</td>
-                <td className="num">{money(s.counted_cash)}</td>
+                <td className="num">{floatSaid(s.opening_float)}</td>
+                <td className="num">
+                  {s.expected_cash === null || s.expected_cash === undefined
+                    ? <span className="muted">{expectedSaid(s.expected_cash, s.opening_float)}</span>
+                    : money(s.expected_cash)}
+                </td>
+                <td className="num">
+                  {s.counted_cash === null || s.counted_cash === undefined
+                    ? <span className="muted">{countedSaid(s.counted_cash)}</span>
+                    : money(s.counted_cash)}
+                </td>
                 <td className="num">
                   {s.status === "closed" && (
-                    <span className={`badge ${Math.abs(s.variance) < 0.005 ? "ok" : "danger"}`}>
-                      {s.variance > 0 ? "+" : ""}{money(s.variance)}
-                    </span>
+                    /* A closed drawer with no variance is not a balanced one.
+                       It is one whose float nobody counted, so the sum has no
+                       opening balance to work from. Amber, and in words:
+                       green here told a manager the money was right. */
+                    s.variance === null || s.variance === undefined
+                      ? <span className="badge warn">{varianceSaid(s.variance)}</span>
+                      : <span className={`badge ${Math.abs(s.variance) < 0.005 ? "ok" : "danger"}`}>
+                          {s.variance > 0 ? "+" : ""}{money(s.variance)}
+                        </span>
                   )}
                 </td>
                 <td className="num">{s.sales_count}</td>
