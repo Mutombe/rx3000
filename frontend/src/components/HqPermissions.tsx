@@ -28,7 +28,16 @@ import { useToast } from "./Toast";
 import { useOptimisticList, rowClass } from "../hooks/useOptimisticList";
 import Th from "./Th";
 
-interface Capability { capability: string; name: string; roles: string[] }
+interface Capability {
+  capability: string; name: string; roles: string[];
+  /** What a figure would MEAN for this one, or empty where none would mean
+   *  anything. See `permissions.BOUNDED`: a grant will store a ceiling
+   *  against any capability, and only four acts have a figure in hand at the
+   *  moment they happen. A ceiling typed against the others was saved, shown
+   *  back, and weighed against nothing - so the fields are only offered
+   *  where the server says a figure is real. */
+  bounded_by?: string;
+}
 interface Grant {
   id: number; capability: string; allow: boolean;
   branch_id: number | null; branch: string;
@@ -182,6 +191,20 @@ export default function HqPermissions() {
                           {g.limit_value > 0 && !g.escalates && (
                             <div className="muted small">cannot be approved up</div>
                           )}
+                          {/* A FIGURE ALREADY SAVED AGAINST AN ACT THAT
+                              CANNOT WEIGH IT. New grants are refused one,
+                              but a pharmacy may have set these before the
+                              server knew the difference, and the figure
+                              beside them has been read as a bound that was
+                              holding. Said here rather than hidden: the
+                              number is real, what it does is nothing. */}
+                          {(g.limit_value > 0 || g.daily_limit > 0)
+                            && !caps.find((c) => c.capability === g.capability)
+                                    ?.bounded_by && (
+                            <div><span className="badge warn">
+                              Not weighed. This act has no amount
+                            </span></div>
+                          )}
                         </td>
                         <td className="small">
                           {g.days || g.hours
@@ -304,13 +327,19 @@ function GrantForm({ userId, caps, branches, onClose, onSubmit }: {
   const [days, setDays] = useState<boolean[]>(Array(7).fill(true));
   const toast = useToast();
   const chosen = caps.find((c) => c.capability === f.capability);
+  /** What a figure means for the chosen capability, or empty where none
+   *  would. Drives whether a ceiling is asked for at all. */
+  const bound = chosen?.bounded_by ?? "";
 
   async function save() {
     await onSubmit({
       ...f,
       branch_id: f.branch_id ? Number(f.branch_id) : null,
-      limit_value: Number(f.limit_value) || 0,
-      daily_limit: Number(f.daily_limit) || 0,
+      // Nought where the capability has no figure. The inputs are hidden
+      // there, but a figure typed before the capability was changed would
+      // otherwise be saved against an act that can never weigh it.
+      limit_value: bound ? Number(f.limit_value) || 0 : 0,
+      daily_limit: bound ? Number(f.daily_limit) || 0 : 0,
       // "MTWTFSS" with a dash for a day off, which is what the server
       // reads. Every day on is sent as blank — a grant with no day
       // restriction should not carry one.
@@ -364,25 +393,44 @@ function GrantForm({ userId, caps, branches, onClose, onSubmit }: {
               thereby authorise one in Bulawayo.
             </span>
           </div>
-          <div className="field span-3">
-            <label>Ceiling <span className="muted">optional</span></label>
-            <input type="number" step="0.01" value={f.limit_value}
-              disabled={!f.allow}
-              onChange={(e) => setF((x) => ({ ...x, limit_value: e.target.value }))}
-              placeholder="0.00" />
-            <span className="hint">Nought means no ceiling.</span>
-          </div>
-          <div className="field span-3">
-            <label>In a day <span className="muted">optional</span></label>
-            <input type="number" step="0.01" value={f.daily_limit}
-              disabled={!f.allow}
-              onChange={(e) => setF((x) => ({ ...x, daily_limit: e.target.value }))}
-              placeholder="0.00" />
-            <span className="hint">
-              Four small voids in an afternoon is a pattern a per-act ceiling
-              cannot see.
-            </span>
-          </div>
+          {bound ? (
+            <>
+              <div className="field span-3">
+                <label>Ceiling <span className="muted">optional</span></label>
+                <input type="number" step="0.01" value={f.limit_value}
+                  disabled={!f.allow}
+                  onChange={(e) => setF((x) => ({ ...x, limit_value: e.target.value }))}
+                  placeholder="0.00" />
+                <span className="hint">
+                  Weighed against {bound}. Nought means no ceiling.
+                </span>
+              </div>
+              <div className="field span-3">
+                <label>In a day <span className="muted">optional</span></label>
+                <input type="number" step="0.01" value={f.daily_limit}
+                  disabled={!f.allow}
+                  onChange={(e) => setF((x) => ({ ...x, daily_limit: e.target.value }))}
+                  placeholder="0.00" />
+                <span className="hint">
+                  Four small voids in an afternoon is a pattern a per-act
+                  ceiling cannot see.
+                </span>
+              </div>
+            </>
+          ) : f.capability ? (
+            <div className="field span-6">
+              <label>Ceiling</label>
+              {/* SAID, RATHER THAN AN INPUT THAT GOES NOWHERE. There is no
+                  figure in hand when this act happens, so a ceiling could
+                  never be weighed against anything - and a field that saves
+                  a number and then ignores it is worse than no field. */}
+              <span className="hint">
+                This one has no amount to weigh, so it cannot be capped. It is
+                held or it is not. Hours, days, a branch and an expiry all
+                still apply.
+              </span>
+            </div>
+          ) : null}
 
           <div className="field span-6">
             <label>Hours <span className="muted">optional</span></label>

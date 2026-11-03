@@ -82,6 +82,18 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         "actor_id": "INTEGER",
         "actor_name": "VARCHAR(80) DEFAULT ''",
         "actor_basis": "VARCHAR(12) DEFAULT ''",
+        # WHAT IT WAS WORTH, and under which bounded authority. No default
+        # and no backfill: history carries no figure, and null here reads as
+        # "not recorded" rather than as nought. A daily allowance cannot be
+        # enforced without these, which is why `PermissionGrant.daily_limit`
+        # has never bound. See models.AuditLog.amount.
+        "amount": "FLOAT",
+        "capability": "VARCHAR(50)",
+        # Which machine it was done on, for the notice that tells somebody
+        # their own code was used and where. Null is "not recorded", which is
+        # the honest reading for every row written before this existed and
+        # for every browser.
+        "terminal_id": "INTEGER",
     },
     # Suppliers and prescribers could be created and listed and never changed
     # or retired. Bank details that cannot be corrected, and a struck-off
@@ -160,6 +172,10 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
     # PIN, and the password path has to keep working for them rather than
     # locking them out of a prompt they have always answered with a password.
     "users": {
+        # When somebody last looked at where their own code has been used.
+        # Null means never, and the notice then shows the most recent few
+        # rather than a career. See models.User.code_uses_seen_at.
+        "code_uses_seen_at": "TIMESTAMP",
         # The drawn avatar this person chose. See User.avatar_seed.
         "avatar_seed": "VARCHAR(64) DEFAULT ''",
         # Which door somebody arrives by. Staff, patient or prescriber.
@@ -965,6 +981,9 @@ WANTED_INDEXES: list[tuple[str, str, tuple[str, ...]]] = [
     ("stock_alerts", "ix_stock_alerts_batch_id", ("batch_id",)),
     ("stock_movements", "ix_stock_movements_product_id", ("product_id",)),
     ("audit_logs", "ix_audit_logs_user_id", ("user_id",)),
+    # A daily allowance is read as "this person, this capability, since
+    # midnight", on the hot path of every bounded act.
+    ("audit_logs", "ix_audit_logs_capability", ("capability",)),
     ("products", "ix_products_supplier_id", ("supplier_id",)),
     ("patients", "ix_patients_medical_aid_id", ("medical_aid_id",)),
     ("remittance_lines", "ix_remittance_lines_claim_id", ("claim_id",)),

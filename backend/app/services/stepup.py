@@ -71,12 +71,26 @@ register(Action(
         "action most worth a second signature.",
     approvers=("admin", "pharmacist"), self_approval=False))
 
-register(Action(
-    key="sale.price_override", name="Override a price",
-    why="A discount given at the counter is money out of the business, and a "
-        "cashier under pressure from a customer is exactly who should not be "
-        "able to decide it alone.",
-    approvers=("admin", "pharmacist"), self_approval=False))
+# `sale.price_override` WAS REGISTERED HERE AND HAS BEEN REMOVED.
+#
+# It named an act that was already protected under another key. A price set
+# by hand - at the till as much as in the dispensary - goes through
+# `POST /api/dispensing/price-override`, which asks for `script.price_set`,
+# and the resulting row is the only thing a sale line may quote a price from
+# (`pos_router._hand_set_price`). `POS.tsx` and `Dispense.tsx` both ask for
+# `script.price_set` by name.
+#
+# So this key had zero call sites while appearing in the published catalogue
+# and on the permissions screen, which is worse than missing: a pharmacy
+# could name who may approve a price override, believe it was in force, and
+# have granted nothing. Wiring it instead would have been worse again - two
+# prompts and two codes for one price change, for which the honest reading is
+# that it is one act with two names.
+#
+# Its stated reasoning was not lost. "A discount given at the counter is
+# money out of the business, and a cashier under pressure from a customer is
+# exactly who should not be able to decide it alone" is the argument for
+# `script.price_set` refusing self-approval, which is where it now lives.
 
 register(Action(
     key="script.claim_set",
@@ -90,6 +104,11 @@ register(Action(
     approvers=("admin", "pharmacist", "manager"), self_approval=True))
 
 register(Action(
+    # THE ONE KEY FOR A PRICE SET BY HAND, at the till and in the
+    # dispensary both. `sale.price_override` named the same act and is gone;
+    # see the note above it. A discount given at the counter is money out of
+    # the business, and a cashier under pressure from a customer is exactly
+    # who should not decide it alone.
     key="script.price_set", name="Set a price on a script",
     why="Catalogue prices come off a supplier file and are wrong often enough "
         "that a dispenser has to be able to round one off or correct a margin. "

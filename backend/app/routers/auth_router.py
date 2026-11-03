@@ -7,12 +7,13 @@ from ..config import settings
 from ..auth import get_current_user, verify_password
 from .periods_router import require_step_up
 from ..database import get_db
-from datetime import date
+from datetime import date, datetime as _dt
 
 from ..services import at_the_counter, auth_rules, demo, pins
 from ..services import placement as placement_service
 from .. import models
 from ..models import User
+from ..tenancy import unscoped
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -833,3 +834,159 @@ def set_role_matrix(role: str = Body(...), capability: str = Body(...),
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"ok": True, "rows": _permissions.role_matrix(db)}
+
+
+# ---------------------------------------------------------------------------
+# WHERE YOUR OWN CODE HAS BEEN USED
+#
+# The one mitigation for a watched code, and the honest cost of four digits
+# at a counter is written out at `models.User.code_uses_seen_at`: a code read
+# over a shoulder cannot be disproved, so the trail becomes CONFIDENTLY wrong
+# rather than absent. Nothing the server can check tells a real entry from a
+# stolen one. The person whose code it is can - instantly, from a time and a
+# machine - and nobody else ever will.
+#
+# So this is not a report and it is not for a manager. It answers exactly one
+# question, for exactly one person, about themselves.
+# ---------------------------------------------------------------------------
+
+#: How many to offer somebody who has never looked. Enough to recognise a
+#: pattern, few enough to read standing up.
+FIRST_LOOK = 12
+
+
+def _in_words(key: str) -> str:
+    """What a protected act is called, for somebody who does not read keys."""
+    from ..services import permissions as _perms
+    from ..services import stepup as _stepup
+
+    action = _stepup.ACTIONS.get(key)
+    if action is not None:
+        return action.name
+    named = _perms.BY_KEY.get(key)
+    if named is not None:
+        return named[1]
+    # A key that no longer exists, which happens when an action is retired.
+    # Said rather than hidden: the act happened and the record of it stands.
+    return key
+
+
+@router.get("/my-code")
+def where_my_code_was_used(db: Session = Depends(get_db),
+                           user: User = Depends(auth.acting_user)):
+    """Every protected act taken in your name, newest first.
+
+    Read on your own account only. There is no parameter for whose code to
+    look at, deliberately: a screen that could be pointed at a colleague
+    would be a staff-surveillance tool wearing this one's name, and the whole
+    argument for showing it at all is that it is yours.
+
+    THE ACTING PERSON, NOT THE SESSION, and that is the difference between
+    this working and this being useless. On a shared till the session belongs
+    to whoever signed in that morning, so answering about them would show the
+    morning's account its own history and show the cashier who just entered
+    her code nothing at all - on the one screen written for her. Where nobody
+    has named themselves, the acting person IS the signed-in one and this
+    answers about them.
+
+    TWO SOURCES, because the interesting half leaves no ordinary row.
+
+    * `AuditLog` where you were the acting person and the row names a
+      protected act - a bounded capability whose figure was weighed, or a
+      step-up grant that was spent. Those are the acts worth checking.
+    * `StepUpGrant` where your code was the one offered AND REFUSED. That is
+      somebody typing four digits at your name and getting them wrong, which
+      is the single most useful thing in here and produces no audit row with
+      a capability at all, because the refusal happens before the route runs.
+
+    `since` is what you last looked at. Null means never, and then the most
+    recent few are offered rather than a career.
+    """
+    from ..models import AuditLog, StepUpGrant, Terminal
+
+    since = user.code_uses_seen_at
+    events: list[dict] = []
+
+    acts = db.query(AuditLog).filter(AuditLog.actor_id == user.id,
+                                     AuditLog.capability.isnot(None))
+    if since is not None:
+        acts = acts.filter(AuditLog.created_at > since)
+    for row in acts.order_by(AuditLog.created_at.desc()).limit(FIRST_LOOK).all():
+        machine = db.get(Terminal, row.terminal_id) if row.terminal_id else None
+        events.append({
+            "at": row.created_at,
+            "what": _in_words(row.capability or ""),
+            # NEVER A DASH, and never blank. A machine nobody vouched for and
+            # a machine whose record has since been withdrawn are different
+            # facts from "nowhere", and either is something the person
+            # reading this may recognise.
+            "where": (machine.name if machine is not None
+                      else "a machine that was not set up for codes"),
+            "amount": round(row.amount, 2) if row.amount is not None else None,
+            "refused": bool((row.status_code or 0) >= 400),
+        })
+
+    tried = db.query(StepUpGrant).filter(StepUpGrant.approved_by_id == user.id,
+                                         StepUpGrant.granted.is_(False))
+    if since is not None:
+        tried = tried.filter(StepUpGrant.created_at > since)
+    for row in tried.order_by(StepUpGrant.created_at.desc()).limit(FIRST_LOOK).all():
+        events.append({
+            "at": row.created_at,
+            "what": _in_words(row.action or ""),
+            # NOTHING, rather than a phrase that invents one. A refused
+            # grant is recorded before any route runs, so there is no
+            # machine against it - and "a machine that was not recorded"
+            # sitting beside "a machine that was not set up for codes" reads
+            # as two different situations when one is simply absent. The
+            # useful fact in this row is that somebody tried this person's
+            # code, and it is already there.
+            "where": "",
+            "amount": None,
+            "refused": True,
+            # The server's own sentence, which says whether it was a wrong
+            # code or a person who may not approve that act.
+            "why": row.reason or "",
+        })
+
+    events.sort(key=lambda e: e["at"] or _dt.min, reverse=True)
+    events = events[:FIRST_LOOK]
+
+    refused = sum(1 for e in events if e["refused"])
+    if not events:
+        says = ("Nothing has been done with your code since you last looked."
+                if since is not None else
+                "Your code has not been used for anything that needs one.")
+    elif refused:
+        says = (f"{refused} of these was refused. A refusal is somebody "
+                f"entering your code and getting it wrong, which is worth a "
+                f"second look even once."
+                if refused == 1 else
+                f"{refused} of these were refused. Repeated refusals on your "
+                f"name is what somebody working through the staff list looks "
+                f"like from in here.")
+    else:
+        says = (f"{len(events)} thing{'' if len(events) == 1 else 's'} "
+                f"{'has' if len(events) == 1 else 'have'} been done with your "
+                f"code. Anything you do not recognise is worth saying out "
+                f"loud straight away.")
+
+    return {"events": events, "since": since, "says": says,
+            "refused": refused}
+
+
+@router.post("/my-code/seen")
+def my_code_seen(db: Session = Depends(get_db),
+                 user: User = Depends(auth.acting_user)):
+    """Mark what is on screen as looked at, so the notice stops offering it.
+
+    Not a dismissal of the record - nothing is deleted and
+    `GET /api/auth/my-code` with no mark still answers. It moves the line
+    between "you have seen this" and "this is new", which is the only thing
+    that lets a notice be worth reading the second time.
+    """
+    with unscoped():
+        row = db.get(User, user.id)
+        row.code_uses_seen_at = _dt.utcnow()
+        db.commit()
+    return {"ok": True, "since": row.code_uses_seen_at}

@@ -25,7 +25,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { Key, Warning, X } from "@phosphor-icons/react";
-import { api } from "../api";
+import { api, setActing } from "../api";
 import { useSession } from "../session";
 import BusyButton from "./BusyButton";
 import ChooseACode from "./ChooseACode";
@@ -232,13 +232,36 @@ export default function StepUp({ action, context = "", onGranted, onCancel }: Pr
     // should be instant.
     setSent(true);
     try {
-      const res = await api.post<{ token: string }>("/api/step-up", {
+      const res = await api.post<{
+        token: string; actor_token?: string; actor_name?: string;
+      }>("/api/step-up", {
         action,
         ...(usePassword ? { password: credential } : { pin: credential }),
         approver: approver.trim(),
         approver_id: approverId,
         context,
       });
+      /* ONE CODE WHERE ONE PERSON IS ENOUGH.
+       *
+       * Where nobody was named at this till and the code just accepted was
+       * the tapped person's own, the server answers both questions at once
+       * and sends back a token naming them. Without this the same person is
+       * asked twice, thirty seconds apart, for a single act - and two
+       * prompts is how a counter arrives at two people sharing one code.
+       *
+       * Set BEFORE `onGranted`, which is the whole ordering lesson from the
+       * hand-over path: `onGranted` releases the protected request, and a
+       * request released before the actor is set goes out unattributed and
+       * is then refused by `redeem`, because the grant was minted against
+       * the person this token names.
+       *
+       * The server sends this only for an act that permits self-approval. A
+       * void asks for a second person and must keep asking: one code
+       * standing in for both would be the control removing itself. */
+      if (res.actor_token) {
+        setActing(res.actor_token, approverId || null);
+        if (res.actor_name) toast.ok(`${res.actor_name} is named at this till.`);
+      }
       onGranted(res.token);
     } catch (err: any) {
       setSent(false);

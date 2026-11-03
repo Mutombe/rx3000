@@ -8,6 +8,7 @@ from ..auth import get_current_user
 from ..database import get_db
 from ..services import paging
 from ..models import Patient, RegisterEntry
+from .periods_router import require_step_up
 
 router = APIRouter(prefix="/api/register", tags=["schedule-register"], dependencies=[Depends(get_current_user)])
 
@@ -45,7 +46,33 @@ def list_entries(
     date_to: str = "",
     limit: int = 300,
     db: Session = Depends(get_db),
+    _grant=Depends(require_step_up("register.view")),
 ):
+    """The whole filtered register, as one list. Behind a code.
+
+    `register.view` was registered as a protected action with its reasoning
+    written out - "a legal record of who received which controlled medicine;
+    access should be deliberate and attributable, not incidental to being
+    logged in" - and no endpoint had ever asked for it. It appeared in the
+    published catalogue and on the permissions screen, so a pharmacy could
+    name who may approve it and have named nothing.
+
+    THIS ROUTE AND NOT THE PAGED ONE, and the difference is the act rather
+    than the data. `/api/register/paged` is somebody reading down the screen,
+    twenty-five rows at a time; a grant is single-use, so asking here would
+    mean a code for every page turn, and a control that makes the screen
+    unusable is a control somebody switches off.
+
+    This one answers with the whole filtered range in a single list, and the
+    front end calls it in exactly one place: taking the register out as a
+    printed document for an inspector. That is the deliberate, attributable
+    act the action was written for - and the grant records who asked and who
+    approved, which a page view never would.
+
+    What this does not cover, said plainly: reading the register on screen is
+    still available to whoever holds the screen. Closing that needs a longer
+    grant than step-up issues, not a prompt in a different place.
+    """
     query = _entries(db)
     if product_id:
         query = query.filter(RegisterEntry.product_id == product_id)

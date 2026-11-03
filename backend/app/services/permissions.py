@@ -29,8 +29,10 @@ from __future__ import annotations
 import logging
 from datetime import date, datetime
 
+from fastapi import HTTPException, status
+
 from .. import schedule_policy
-from sqlalchemy import func
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
 from ..models import User, UserPermission
@@ -249,6 +251,34 @@ ACCOUNTANT_WITHHELD = (
     "crm.work",
 )
 
+#: THE CAPABILITIES THAT CARRY A FIGURE, and therefore the only ones a
+#: ceiling or a daily allowance can ever bind on.
+#:
+#: `PermissionGrant` offers `limit_value` and `daily_limit` against any
+#: capability, and for most of them there is no figure to weigh: "may add a
+#: new product to the catalogue, up to fifty dollars" is not a sentence about
+#: anything. A manager could type one, save it, and see it on the screen
+#: beside a bound that could not exist - which is the same fault as a bound
+#: that exists and is never checked, told from the other end.
+#:
+#: So the screen asks for a figure only where one is in hand at the moment of
+#: the act. Each entry says what the figure IS, because "fifty" means a
+#: different thing per act and a manager setting one is entitled to know
+#: which: the value of a sale, the value of what is coming back, the cost of
+#: what is being corrected.
+#:
+#: To add one: the figure must be known inside the endpoint, and the endpoint
+#: must call `spend()` rather than `check()` - or the bound goes back to
+#: being decoration. Listing a capability here without wiring it is the
+#: fault this constant exists to prevent, and `qa/a-limit-that-is-set-is-a-
+#: limit-that-binds.py` fails on exactly that.
+BOUNDED: dict[str, str] = {
+    "sale.void": "the total of the sale being voided",
+    "sale.return": "the refund going back over the counter",
+    "stock.write_off": "the cost of the stock being written off",
+    "stock.adjust": "the cost value of the correction",
+}
+
 BY_KEY = {c[0]: c for c in CAPABILITIES}
 
 
@@ -337,6 +367,9 @@ def role_matrix(db: Session) -> list[dict]:
             }
             for role in ROLES
         },
+        # What a figure would mean here, or empty where none would mean
+        # anything. The screen asks for a ceiling only where this is set.
+        "bounded_by": BOUNDED.get(key, ""),
     } for key, name, default_roles in CAPABILITIES]
 
 
@@ -541,22 +574,30 @@ def _used_today(db: Session, user: User, capability: str,
     Read from the audit trail, which is the only record that spans every
     screen the capability is exercised from.
 
-    **None means it could not be measured**, and that is the honest answer
-    today: the trail carries no `amount` and no `capability` column, so the
-    query below cannot run at all. It never has. Returning nought said
-    "nothing spent", which is a figure, and a figure is what the caller then
-    compared against the allowance - so every daily limit a pharmacy set was
-    checked against zero and passed, for ever, silently.
+    **None still means it could not be measured**, and that distinction is
+    the point of this function. Returning nought would say "nothing spent",
+    which is a figure, and a figure is what the caller compares against the
+    allowance - so for as long as the trail carried no amount, every daily
+    limit any pharmacy set was checked against zero and passed, for ever,
+    silently. Nought and "cannot say" are different answers, and conflating
+    them is how a control fails invisibly.
 
-    Nought and "cannot say" are different answers and conflating them is how a
-    control fails invisibly. The ceiling per transaction is real and still
-    binds; the caller now says which half of the limit it is relying on
-    instead of claiming the daily one held.
+    `AuditLog.amount` and `.capability` now exist, so on an upgraded database
+    this answers. The `hasattr` guard below stays because the model and the
+    migration are two files and one can land without the other.
 
-    Making this answerable means the middleware recording an amount and a
-    capability per row, which is a different piece of work from naming who
-    was standing at the keyboard - but it is the piece this needs, and this
-    comment is where somebody will come looking for it.
+    MEASURED AGAINST THE ACTING PERSON, NOT THE SIGNED-IN ONE. On a shared
+    till `user_id` is whoever opened the session that morning and `actor_id`
+    is whoever was standing at the keyboard - which is who `check` was handed
+    and therefore whose allowance this is. Reading `user_id` would pool one
+    machine's whole day under one account: a cashier would exhaust the
+    morning's sign-in's allowance, and her own would never move. Rows with no
+    actor predate that column, and for those the signed-in user genuinely was
+    the actor.
+
+    Refusals do not count against an allowance, so only rows the server
+    accepted are summed. A grant exceeded is a request for somebody senior,
+    not a spend.
     """
     from ..models import AuditLog
 
@@ -564,10 +605,14 @@ def _used_today(db: Session, user: User, capability: str,
         return None
     try:
         start = at.replace(hour=0, minute=0, second=0, microsecond=0)
+        theirs = or_(AuditLog.actor_id == user.id,
+                     and_(AuditLog.actor_id.is_(None),
+                          AuditLog.user_id == user.id))
         return float(
             db.query(func.coalesce(func.sum(AuditLog.amount), 0.0))
-            .filter(AuditLog.user_id == user.id,
+            .filter(theirs,
                     AuditLog.capability == capability,
+                    AuditLog.status_code < 400,
                     AuditLog.created_at >= start).scalar() or 0.0)
     except Exception as exc:  # noqa: BLE001
         log.warning(
@@ -575,6 +620,105 @@ def _used_today(db: Session, user: User, capability: str,
             "their daily allowance is not binding. The per-transaction "
             "ceiling still is.", user.username, capability, exc)
         return None
+
+
+def spend(db: Session, request, user: User, capability: str, *,
+          amount: float, branch_id: int | None = None,
+          entitled: bool = False) -> dict:
+    """Check a BOUNDED act, and record what the decision was made on.
+
+    `check(..., amount=)` has always been able to weigh a figure against a
+    ceiling. Nothing ever passed one. Every call site in the product asked
+    `check(db, user, capability)` with no amount, so `limit_value` - "may
+    void a sale under twenty dollars" - was weighed against nought and
+    passed, and the only caller that did pass a figure was the "try it out"
+    preview on the permissions screen itself. A pharmacy could set a ceiling,
+    see it on the screen, and the ceiling existed in the simulator and
+    nowhere else.
+
+    This is the one door for the acts that have a figure, and it does the two
+    things that have to happen together:
+
+      * weighs the figure against both bounds and refuses with the service's
+        own sentence, carrying `X-Needs-Approval` where going over can be
+        escalated rather than being a flat no;
+      * and stamps the figure on `request.state`, where `AuditMiddleware`
+        picks it up. That is not bookkeeping: a DAILY allowance can only be
+        measured from the trail, so an act that does not record what it was
+        worth is an act that silently raises everybody's remaining allowance
+        for the rest of the day. Checking without recording would leave the
+        per-act ceiling binding and the daily one still not.
+
+    Stamped BEFORE the work rather than after, because the stamp has to
+    survive the route raising: a write-off that half-succeeded and then threw
+    has still been spent. The middleware records the status code beside it
+    and `_used_today` sums only what the server accepted, so a refusal costs
+    nobody their allowance.
+
+    `request` may be None for a caller that has none - a background job, a
+    guard - and then this is `check` with a sentence. It says so rather than
+    pretending the figure was recorded.
+
+    `entitled=True` SAYS THE RIGHT TO DO THIS HAS ALREADY BEEN ESTABLISHED,
+    and only the bound is in question. Voiding a sale is the case, and
+    getting it wrong would undo a fix: `void_sale`'s own docstring records
+    that it used to demand BOTH a step-up and the `sale.void` capability of
+    whoever was at the till, which refused the only flow that needs it - a
+    cashier finds a mistake, a manager walks over and authorises it, 403
+    because the cashier holds no capability. Worse, the two gates disagree on
+    who is senior: the step-up names admin and pharmacist as approvers, the
+    capability defaults to admin and manager, so a pharmacist could approve a
+    void that nobody was then allowed to perform.
+
+    So where the authority is the grant, this must not re-ask whether the
+    person may act. It asks only whether a pharmacy has bounded them, which
+    is answerable from `decision["limit"]`: that is set precisely when a
+    ceiling or an allowance was the reason, and None for every other refusal.
+    A pharmacy that has set no figure is unaffected; one that has set
+    "approve voids up to twenty dollars" now has it hold.
+    """
+    decision = check(db, user, capability, amount=amount, branch_id=branch_id)
+    if request is not None:
+        request.state.spend_capability = capability
+        request.state.spend_amount = float(amount)
+    if not decision["allowed"]:
+        # A PROMISE ONLY WHERE IT CAN BE KEPT.
+        #
+        # `escalates` is the pharmacy saying "over the ceiling, somebody
+        # senior may approve it", and `check` writes that into the sentence.
+        # It can only happen through a step-up grant, and two of the four
+        # bounded acts have no step-up action registered at all - a return
+        # and a write-off. There, "somebody senior can approve it" is
+        # advice that leads to a person walking over, entering their code,
+        # and the screen refusing again, which is how a control gets a
+        # reputation for being broken.
+        #
+        # So where there is no route, the refusal says the true thing
+        # instead: it needs somebody who holds the authority themselves.
+        # Nothing about the grant changes - a pharmacy that wants a return
+        # escalated gets that when the act gains a step-up action, and this
+        # stops lying until it does.
+        if decision.get("needs_approval"):
+            from . import stepup as _stepup
+            if capability not in _stepup.ACTIONS:
+                decision = dict(decision)
+                decision["needs_approval"] = False
+                decision["why"] = decision["why"].replace(
+                    " Somebody senior can approve it.",
+                    " It needs somebody who holds the authority themselves.")
+        if entitled and decision.get("limit") is None:
+            # Not entitled by capability, but entitlement was never this
+            # call's question. Nothing was bounded, so nothing binds.
+            return _yes(capability, f"Authorised for {user.full_name} by "
+                                    f"whoever approved it, with no figure set "
+                                    f"against them for this.")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=decision["why"],
+            headers=({"X-Needs-Approval": "1"}
+                     if decision.get("needs_approval") else None),
+        )
+    return decision
 
 
 def _yes(capability: str, why: str) -> dict:

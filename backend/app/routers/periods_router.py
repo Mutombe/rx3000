@@ -1,14 +1,14 @@
 """Trading periods and step-up authorisation."""
 from datetime import date
 
-from fastapi import APIRouter, Body, Depends, Header, HTTPException
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Request
 from sqlalchemy import desc
 from sqlalchemy.orm import Session
 
 from ..auth import acting_user, get_current_user
 from ..database import get_db
 from ..models import StepUpGrant, TradingPeriod, User
-from ..services import periods, stepup
+from ..services import at_the_counter, periods, stepup
 
 router = APIRouter(prefix="/api", tags=["periods"],
                    dependencies=[Depends(get_current_user)])
@@ -25,7 +25,8 @@ def require_step_up(action_key: str):
     endpoint never changes its payload — a route can be made sensitive without
     every caller having to be rewritten.
     """
-    def checker(x_step_up: str = Header(default=""),
+    def checker(request: Request,
+                x_step_up: str = Header(default=""),
                 db: Session = Depends(get_db),
                 user: User = Depends(acting_user)) -> StepUpGrant:
         # THE ACTING PERSON, which moves all eleven protected routes at once.
@@ -55,7 +56,15 @@ def require_step_up(action_key: str):
             # to void a sale. This is "signed in, but this action needs more".
             raise HTTPException(status_code=428, detail=detail)
         try:
-            return stepup.redeem(db, action_key=action_key, token=x_step_up, actor=user)
+            spent = stepup.redeem(db, action_key=action_key, token=x_step_up,
+                                  actor=user)
+            # NAMED ON THE TRAIL. `AuditLog.capability` is the one column
+            # every reader of "which protected thing was this" looks at, and
+            # the notice that tells somebody their own code was used is built
+            # from it. A grant spent without saying so leaves that notice
+            # blind to exactly the acts it exists for.
+            request.state.spend_capability = action_key
+            return spent
         except stepup.StepUpError as exc:
             raise HTTPException(status_code=403, detail={
                 "error_code": "STEP_UP_INVALID", "message": str(exc)}) from exc
@@ -69,7 +78,8 @@ def protected_actions():
 
 
 @router.post("/step-up")
-def request_step_up(action: str = Body(...), password: str = Body(default=""),
+def request_step_up(request: Request,
+                    action: str = Body(...), password: str = Body(default=""),
                     pin: str = Body(default=""),
                     approver: str = Body(default=""), context: str = Body(default=""),
                     approver_id: int = Body(default=0),
@@ -87,21 +97,63 @@ def request_step_up(action: str = Body(...), password: str = Body(default=""),
     above: the grant is redeemed against whoever is standing at the keyboard,
     so a grant minted against the session would be refused on the very next
     request by the rule that makes grants non-transferable.
+
+    ONE CODE WHERE ONE PERSON IS ENOUGH.
+
+    On a till where nobody has named themselves - which on a
+    `till.confirm_every_write` branch is the resting state - a protected act
+    used to cost the same person two codes thirty seconds apart: the till's
+    own grid asking who is there, then this prompt asking them to prove it
+    again for one act. The second prompt reads as the software not having
+    listened, and that is how a counter arrives at two people sharing one
+    code.
+
+    So where nobody is named and a tapped person's own code is accepted here,
+    that answers both questions and an actor token for them comes back
+    alongside the grant. One tap, one code.
+
+    NOT for `sale.void`, `sale.price_override` or `stocktake.close`. Those
+    declare `self_approval=False` because the second person IS the control,
+    and a prompt that let one code serve as both the actor's and the
+    approver's would be the control quietly removing itself - the worst
+    possible way to lose it, since every screen would look right. There, the
+    till names somebody first and this prompt asks a second person, which is
+    two codes and the correct number for an act that needs two people.
     """
+    # Nobody named: `acting_user` falls back to the session and says so.
+    unnamed = getattr(request.state, "actor_basis", "session") == "session"
+    protected = stepup.ACTIONS.get(action)
+    tapped = None
+    if (unnamed and pin and approver_id and approver_id != user.id
+            and protected is not None and protected.self_approval):
+        tapped = (db.query(User)
+                  .filter(User.id == approver_id, User.active).first())
+
+    # The grant belongs to whoever will spend it. Where this prompt is also
+    # naming the person, that is them; otherwise the acting person as before.
+    holder = tapped or user
     try:
-        grant = stepup.request(db, action_key=action, actor=user, password=password,
-                               pin=pin, approver_username=approver,
+        grant = stepup.request(db, action_key=action, actor=holder,
+                               password=password, pin=pin,
+                               approver_username=approver,
                                approver_id=approver_id, context=context)
     except stepup.StepUpError as exc:
         raise HTTPException(status_code=403, detail={
             "error_code": "STEP_UP_REFUSED", "message": str(exc)}) from exc
-    return {
+    said = {
         "token": grant.token,
         "action": grant.action,
         "expires_at": grant.expires_at,
         "approved_by": grant.approved_by.full_name if grant.approved_by else "",
         "self_approved": grant.approved_by_id == grant.requested_by_id,
     }
+    if tapped is not None:
+        # Their own code was just checked by `stepup.request`, against this
+        # one account, with its lockout. Nothing is re-verified here; this
+        # writes down an answer already given.
+        said["actor_token"] = at_the_counter.vouched_already(tapped)
+        said["actor_name"] = tapped.full_name
+    return said
 
 
 @router.get("/step-up/log")

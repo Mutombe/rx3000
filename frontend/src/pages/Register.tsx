@@ -16,6 +16,7 @@ import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
+import { CANCELLED, useStepUp } from "../components/StepUp";
 
 /** One label or script printed a second time. */
 interface Reprint {
@@ -64,6 +65,10 @@ export default function Register() {
   const [reprintsLoading, setReprintsLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const toast = useToast();
+  /* Taking the register out as a document asks for a code. Reading down the
+     screen does not: a grant is single-use, so a prompt on the paged read
+     would be one per page turn. See `register_router.list_entries`. */
+  const { guarded, prompt: stepUpPrompt } = useStepUp();
 
   useEffect(() => {
     const params = new URLSearchParams();
@@ -120,7 +125,13 @@ export default function Register() {
       // far above any real month so the printed register is the whole filtered
       // range rather than the page on screen.
       q.set("limit", "2000");
-      const rows = await api.get<RegisterEntry[]>(`/api/register?${q}`);
+      const rows = await guarded(
+        "register.view",
+        (token) => api.get<RegisterEntry[]>(`/api/register?${q}`, token),
+        "Printing the controlled-substances register");
+      // Cancelling is not a failure. Nothing was printed and nothing went
+      // wrong, so there is nothing to announce.
+      if (rows === CANCELLED) return;
       const head = await letterhead();
       printDocument(head, {
         kind: "Controlled substances register",
@@ -165,6 +176,7 @@ export default function Register() {
 
   return (
     <>
+      {stepUpPrompt}
       <PageHead
         title="Controlled Register"
         sub={<>Fully electronic {scheduleRange(5, 6)} controlled-substance

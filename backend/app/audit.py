@@ -95,12 +95,37 @@ class AuditMiddleware(BaseHTTPMiddleware):
         # several, the trail says nothing rather than guessing, because "head
         # office, could have been any of four shops" is the honest answer.
         branch_id = None
+        # AND WHICH PHARMACY, STAMPED RATHER THAN INHERITED.
+        #
+        # `TenancyMiddleware` sets the tenant for the request and
+        # `tenancy.stamp` gives new rows that tenant on flush, which is how
+        # this row has been getting one. It works by accident of ordering:
+        # this middleware is added after the tenancy one and is therefore
+        # OUTSIDE it, and `BaseHTTPMiddleware` runs everything downstream in
+        # a child task with its own copy of the context - so what the tenancy
+        # middleware sets inside is not reliably visible out here, which is
+        # where the row is built and where the worker thread that writes it
+        # takes its context from.
+        #
+        # The token already carries the pharmacy, for the reason written at
+        # `auth.create_token`: the lookup that would find it is itself a
+        # scoped query, so the tenant has to be known before anything reads.
+        # Taking it from there makes this row's tenant a stated fact rather
+        # than a consequence of which line of `main.py` comes second.
+        #
+        # It matters more than a tidiness: an unstamped row is invisible to
+        # every scoped reader, which is the audit screen AND
+        # `permissions._used_today`. A daily allowance measured from rows
+        # nobody can see is an allowance that never binds.
+        pharmacy_id = None
         auth = request.headers.get("authorization", "")
         if auth.lower().startswith("bearer "):
             try:
                 payload = jwt.decode(auth[7:], settings.SECRET_KEY, algorithms=["HS256"])
                 username = payload.get("username", "")
                 user_id = int(payload["sub"])
+                if payload.get("pharmacy_id"):
+                    pharmacy_id = int(payload["pharmacy_id"])
                 said = payload.get("branches") or []
                 if len(said) == 1:
                     branch_id = int(said[0])
@@ -147,6 +172,27 @@ class AuditMiddleware(BaseHTTPMiddleware):
             actor_name = getattr(state, "actor_name", "") or ""
             actor_basis = state.actor_basis
 
+        # WHAT IT WAS WORTH, AND UNDER WHICH BOUNDED AUTHORITY.
+        #
+        # Only `request.state`, and deliberately no header fallback. The two
+        # above are read from a header as well because a row with no name on
+        # it is worse than a row with an unverified one. These are different:
+        # they are read back to decide whether somebody has spent their daily
+        # allowance, so a figure a client could put here is a figure a client
+        # could use to exhaust its own allowance, or to hide having done so.
+        # The only writer is the dependency that checked the ceiling, which is
+        # also the only thing that knows the figure it decided on.
+        #
+        # Absent for all but a handful of requests, and null is correct there:
+        # most acts are not bounded by a figure at all.
+        amount = getattr(state, "spend_amount", None)
+        capability = getattr(state, "spend_capability", None)
+        # AND WHICH MACHINE. Set by `auth.terminal_here` when a vouched-for
+        # terminal presented its token, so this is a fact about the request
+        # rather than a guess from the address: a Zimbabwean pharmacy is one
+        # IP with several tills on it.
+        terminal_id = getattr(state, "terminal_id", None)
+
         # Written in a worker thread, not on the event loop. This is a blocking
         # database write inside an async middleware: under load it waited for a
         # pooled connection, or for SQLite's write lock, with the event loop
@@ -166,7 +212,12 @@ class AuditMiddleware(BaseHTTPMiddleware):
             actor_id=actor_id,
             actor_name=(actor_name or "")[:80],
             actor_basis=actor_basis,
+            amount=amount,
+            capability=capability,
+            terminal_id=terminal_id,
         )
+        if pharmacy_id is not None:
+            row.pharmacy_id = pharmacy_id
         # NOT AWAITED, DELIBERATELY.
         #
         # The response is already built by this point: `call_next` returned

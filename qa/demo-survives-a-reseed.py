@@ -97,7 +97,13 @@ with unscoped():
 
 # The three that need a second person. This is what silently broke.
 second_person = []
-for key in ("sale.void", "sale.price_override", "stocktake.close"):
+# `sale.price_override` was the third of these and has been removed: it named
+# the same act as `script.price_set`, which is the key the till and the
+# dispensary both actually ask for, and it had no call sites at all. Not
+# substituted, because `script.price_set` permits self-approval and this list
+# is specifically the acts that do not - putting it here would read as
+# coverage of a property it does not have.
+for key in ("sale.void", "stocktake.close"):
     granted = client.post("/api/step-up", headers=visitor,
                           json={"action": key, "pin": state["pin"],
                                 "approver": state["approver"]})
@@ -105,7 +111,7 @@ for key in ("sale.void", "sale.price_override", "stocktake.close"):
         second_person.append(f"{key} ({granted.status_code})")
 check(not second_person,
       "a visitor can still call her over: "
-      + (", ".join(second_person) if second_person else "all three"))
+      + (", ".join(second_person) if second_person else "both of them"))
 
 # And the ordinary ones, which never needed her.
 alone = client.post("/api/step-up", headers=visitor,

@@ -1,7 +1,7 @@
 from datetime import date, datetime, time, timedelta
 
 from fastapi import (APIRouter, Body, Depends, File, Form, Header,
-                     HTTPException, UploadFile)
+                     HTTPException, Request, UploadFile)
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload, selectinload
 
@@ -734,7 +734,8 @@ def stock_upload(csv_text: str = Body(..., embed=True),
 
 
 @router.post("/stock/adjust")
-def adjust_stock(body: schemas.StockAdjust, db: Session = Depends(get_db),
+def adjust_stock(body: schemas.StockAdjust, request: Request,
+                 db: Session = Depends(get_db),
                  user: User = Depends(get_current_user),
                  acting: User = Depends(auth.acting_user),
                  x_step_up: str = Header(default=""),
@@ -794,10 +795,28 @@ def adjust_stock(body: schemas.StockAdjust, db: Session = Depends(get_db),
     # recalled and missing all write off whatever movement_type was sent.
     if reason is not None and reason.writes_off:
         body.movement_type = "write_off"
+    # AND WHAT IT IS WORTH, WEIGHED AGAINST THE PERSON MAKING IT.
+    #
+    # `worth` is already in hand above, where the threshold uses it to decide
+    # whether to ask a second person. That threshold is the pharmacy's one
+    # figure for everybody. This is the other half, and it is the half that
+    # never worked: a grant can say "this assistant may adjust up to fifty
+    # dollars, and no more than two hundred dollars in a day", and until now
+    # it could be typed, saved, shown on the permissions screen, and weighed
+    # against nothing at all.
+    #
+    # One stamp, and the capability recorded is the one that describes the
+    # act. A correction and a write-off arrive on this endpoint together, as
+    # the comment above sets out, and they are bounded separately because
+    # "the count was wrong" and "goods left the building" are not the same
+    # thing to bound. The acting person, matching the gate on the signature.
+    worth_of_it = abs(float(worth or 0.0))
     if body.movement_type == "write_off":
-        decision = permissions.check(db, user, "stock.write_off")
-        if not decision["allowed"]:
-            raise HTTPException(403, decision["why"])
+        permissions.spend(db, request, acting, "stock.write_off",
+                          amount=worth_of_it)
+    else:
+        permissions.spend(db, request, acting, "stock.adjust",
+                          amount=worth_of_it)
 
     # The script that was on screen, carried into whichever of the three
     # paths this correction takes, so the trail reads the same either way.
@@ -888,10 +907,19 @@ def stock_reconcile(limit: int = 200, db: Session = Depends(get_db)):
 
 
 @router.post("/stock/batches/{batch_id}/write-off")
-def write_off_batch(batch_id: int, db: Session = Depends(get_db),
+def write_off_batch(batch_id: int, request: Request,
+                    db: Session = Depends(get_db),
                     user: User = Depends(get_current_user),
+                    acting: User = Depends(auth.acting_user),
                     _may=Depends(auth.requires("stock.write_off"))):
-    """Write off a batch's remaining stock (expired / damaged)."""
+    """Write off a batch's remaining stock (expired / damaged).
+
+    The second door to a write-off, and it has to be bounded by the same
+    figure as the first. `/stock/adjust` is where a write-off is usually
+    made and where a grant's ceiling is weighed; a bound enforced on one of
+    two routes to the same act is a bound somebody finds their way around
+    without ever meaning to, because both routes are offered by the product.
+    """
     batch = db.get(StockBatch, batch_id)
     if not batch:
         raise HTTPException(status_code=404, detail="Batch not found")
@@ -899,6 +927,10 @@ def write_off_batch(batch_id: int, db: Session = Depends(get_db),
         raise HTTPException(status_code=400, detail="Batch has no remaining stock")
     product = batch.product
     qty = batch.quantity_remaining
+    # Priced the same way `/stock/adjust` prices its own, so one grant means
+    # one figure whichever screen the write-off was made from.
+    permissions.spend(db, request, acting, "stock.write_off",
+                      amount=abs(float(valuation.at_cost(product, qty) or 0.0)))
     batch.quantity_remaining = 0
     # Never below nothing.
     #

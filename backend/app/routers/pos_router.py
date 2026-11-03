@@ -1,7 +1,7 @@
 import logging
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Body, Depends, Header, HTTPException
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Request
 from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session, joinedload, selectinload
 
@@ -15,8 +15,8 @@ from ..models import (AuditLog, BatchAllocation, Patient, Prescription,
                       SaleTender, User, PriceOverride,
 )
 from ..services import (claim_switch, claims_engine, currency, fefo, fiscal,
-                        pack_dates, paging, posting, reconciliation, stepup,
-                        till)
+                        pack_dates, paging, permissions, posting,
+                        reconciliation, stepup, till)
 from . import shifts_router
 
 
@@ -1344,9 +1344,9 @@ def get_sale(sale_id: int, db: Session = Depends(get_db), _: User = Depends(get_
 
 
 @router.post("/sales/{sale_id}/void", response_model=schemas.SaleOut)
-def void_sale(sale_id: int, db: Session = Depends(get_db),
+def void_sale(sale_id: int, request: Request, db: Session = Depends(get_db),
               user: User = Depends(get_current_user),
-              _grant=Depends(require_step_up("sale.void"))):
+              grant=Depends(require_step_up("sale.void"))):
     """Take back a sale that was never filed with the revenue authority.
 
     THE AUTHORITY IS THE GRANT, NOT THE ROLE OF WHOEVER IS AT THE TILL
@@ -1390,6 +1390,27 @@ def void_sale(sale_id: int, db: Session = Depends(get_db),
                    "filed receipt stands; it is reversed by a credit note "
                    "instead, which the sale's own page will issue.",
         )
+    # AND WHAT IT WAS WORTH, WEIGHED AGAINST WHOEVER AUTHORISED IT.
+    #
+    # The paragraphs above are why this is not a capability check: demanding
+    # `sale.void` of the person at the till refused the one flow that needs a
+    # void, and the step-up's approvers and the capability's roles disagree
+    # about who is senior. None of that is revisited here. What is asked is
+    # narrower and was never asked at all: a pharmacy can say "this manager
+    # may approve voids up to twenty dollars, and no more than a hundred
+    # dollars of them in a day", and until now it could set that figure, see
+    # it on the permissions screen, and have it apply to nothing.
+    #
+    # Weighed against the APPROVER, because this sale was voided on their
+    # authority and it is their bound that a pharmacy set. `entitled=True`
+    # so a pharmacist who may approve a void but holds no `sale.void` grant
+    # is unaffected - only a figure set against them binds.
+    approver = db.get(User, grant.approved_by_id or grant.requested_by_id)
+    if approver is not None:
+        permissions.spend(db, request, approver, "sale.void",
+                          amount=float(sale.total or 0.0),
+                          branch_id=sale.branch_id, entitled=True)
+
     # Return stock to the exact batches it was drawn from.
     helpers.return_sale_stock(db, sale, user.id, reference=f"VOID {sale.sale_number}")
     # Which statuses count is claims_engine's to say, not this
@@ -1417,8 +1438,10 @@ def return_lines(sale_id: int,
                  apply: bool = Body(default=False),
                  reason: str = Body(default=""),
                  restock: bool = Body(default=True),
+                 request: Request = None,
                  db: Session = Depends(get_db),
                  user: User = Depends(get_current_user),
+                 acting: User = Depends(auth.acting_user),
                  _may=Depends(auth.requires("sale.return"))):
     """Take part of a sale back.
 
@@ -1456,6 +1479,21 @@ def return_lines(sale_id: int,
                    "whole sale. Void it, or issue a credit note if the receipt "
                    "has been filed with ZIMRA. Either keeps the claim and the "
                    "loyalty points right, which a line-by-line return does not.")
+    # WHAT IS GOING BACK OVER THE COUNTER, WEIGHED AGAINST WHOEVER IS TAKING IT.
+    #
+    # Only on `apply`. The preview above is the same figures read and nothing
+    # moves, so counting it would spend a person's daily allowance on looking
+    # - and a cashier who read a refund twice before taking it would find she
+    # could no longer take it.
+    #
+    # The acting person, not the session: `auth.requires` above already
+    # consults them, and a bound that applied to the morning's sign-in while
+    # the capability applied to whoever is standing there would be two
+    # different people's authority on one act.
+    permissions.spend(db, request, acting, "sale.return",
+                      amount=float(preview.get("refund") or 0.0),
+                      branch_id=sale.branch_id)
+
     try:
         result = returns.apply(db, sale, lines, user_id=user.id,
                                reason=reason, restock=restock)

@@ -1,75 +1,92 @@
-# A code works at the counter it belongs to
+# A limit on somebody's authority is now a limit
 
-## Each till is vouched for once, and then a code means something
+## "Up to twenty dollars, and a hundred a day" is weighed on every act
 
-Last release made a four-digit code name whoever is standing at the keyboard.
-This one answers the obvious question about that: four digits is not a
-password, so what stops the same four digits being used somewhere else?
+Giving somebody an authority in RX5000 has always been able to carry a bound:
+a ceiling per act, a total per day, a branch, hours, days, and a date it
+expires. That is how a pharmacy actually delegates. Nobody says "may void a
+sale" — they say *may void a sale under twenty dollars, at this branch, until
+the locum leaves, and anything larger needs me.*
 
-**An administrator sets each machine up once.** Under *This Till* there is now
-*Machines that accept codes*: name the machine, say which shop it is in, and a
-six-character code appears. Type that on the machine being set up, at its own
-*Set this machine up* screen, and it is done. The code changes every thirty
-seconds while it is on screen, so a photograph of a counter is worth nothing by
-the time anybody walks away with it.
+**The two money bounds are now weighed on every act they apply to.** Four acts
+carry an amount and these are they, with what the figure means on each:
 
-**After that, the same code typed anywhere else is refused.** A laptop, a
-phone, a home computer, a browser. The sentence says what to do: sign in with a
-username and password, or ask an administrator to set the machine up.
+- **Voiding a sale** — the total of the sale being voided.
+- **Taking a return over the counter** — the refund going back.
+- **Writing off stock** — the cost of what is leaving the building.
+- **Correcting a stock figure** — the cost value of the correction.
 
-**Nothing changes until a pharmacy sets up its first machine.** There is no
-setting to find and nothing to switch on. A shop that has vouched for nothing
-behaves exactly as it did last week; the first machine it vouches for is what
-turns the rule on — and from then on every *other* machine asks for a password
-until it is set up too. The panel leads with how many are done.
+A ceiling is checked against the act in front of the person. A daily total is
+checked against everything they have already done today, which is the pattern
+a per-act ceiling cannot see: four small voids in an afternoon.
 
-**A machine that is set up does not forget.** It survives being closed,
-restarted and updated, because the record is kept in a file beside the
-application. It is not a password and opens nothing on its own — somebody's own
-code and their own permissions still decide everything — so an administrator
-can read it, copy it to a replacement till, or delete it to stop codes working
-on that machine.
+**If your pharmacy has already set figures against any of those four, they
+will start binding.** Worth a look before anybody is standing at a counter
+with a customer: open *Head office — Authority*, pick the person, and read the
+ceiling column.
 
-**A machine can be withdrawn at any time**, from the same panel, and codes stop
-working on it immediately. Signing in with a username and password is never
-affected.
+**Going over a ceiling is not a flat refusal.** Where the grant allows it, the
+message says somebody senior can approve it, and the screen offers the prompt.
+Where there is no way to approve that particular act up, the message says so
+instead of sending somebody to fetch a colleague who would be refused too.
 
-## Guessing through the staff list now stops
+**And a figure is only asked for where one means something.** Most authorities
+have no amount attached — adding a product to the catalogue, moving stock
+between shops — so the ceiling fields are no longer offered against them, and
+the form says in one line why. Anything already carrying a figure that cannot
+be weighed is marked on the list rather than left looking like a bound that
+holds.
 
-A code is checked against one named person, so five wrong tries have always
-locked that one person out for ten minutes. What that could not see was
-somebody working down the list: four tries on one colleague, four on the next,
-four on the next is twelve guesses with nobody locked out.
+**The trail now records what each of those acts was worth**, and which machine
+it was done on. That is what makes a daily total answerable at all, and it is
+also what the next section is built from.
 
-**A machine now counts refused codes across every name it was tried on**, and
-after ten it stops accepting codes for twenty minutes. The message is about the
-machine, not about whoever happens to be standing at it — they are usually not
-the person who caused it. A correct code clears the count, because this is for
-catching a search through the staff list and not for keeping score of a busy
-counter's typing.
+## You can see where your own code has been used
 
-## A drawer no longer asks which till it is on
+Four digits at a counter are quick, and they can be read over a shoulder. Once
+they have been, nothing the system can check will tell a real entry from a
+copied one — and a record that names the wrong person is believed, which is
+worse than a record that says nothing.
 
-**Opening a shift on a machine that has been set up takes the till from the
-machine.** The field was typed at the start of every run, and a field people
-type arrives as "2", "Till 2", "till2" and "TILL 2" — four tills in the reports
-where there is one on the counter.
+Exactly one person can tell the difference instantly, from a time and a
+machine: whoever the code belongs to.
 
-**Run numbering continues rather than restarting.** A machine set up as the
-till people were already typing carries straight on from that till's last run,
-so "till 2, run 404" still means what it has always meant. The spellings
-already in use are offered as suggestions on the setup screen for exactly this
-reason, and **no past run has been renumbered or respelled** — a cash-up
-receipt in a shoebox still matches the record it was printed from.
+**So the till now shows you what has been done with your code.** It appears
+when you name yourself, lists the protected acts carried out under your code
+with the time, the machine and the amount where there is one, and says plainly
+if any attempt was refused. A refusal is somebody entering your code and
+getting it wrong, which is worth a second look even once.
 
-Typing a till still overrides the machine, for a drawer being counted somewhere
-other than where it usually lives.
+It is yours and nobody else's. There is no version of this screen that can be
+pointed at a colleague. Press **I have read this** and it stays down until
+something new happens — on this machine and any other, because the mark
+follows you rather than the browser.
+
+## One code where one person is enough
+
+On a till set to ask before every write, a protected act used to cost the same
+person two codes half a minute apart: once at the till's own prompt to say who
+is there, and again at the authorisation prompt for the act itself.
+
+**Now one code does both.** Tap your name at the authorisation prompt, enter
+your code, and you are both the person named at the till and the person who
+authorised it. One tap, one code.
+
+**A void still asks for two, and that is deliberate.** Voiding a sale, closing
+a stock take and the other acts that require a second person require a second
+person: one code standing in for both would be the control quietly removing
+itself.
 
 ## Smaller things in this release
 
-**A pharmacy running its own server on its own network can now be reached.**
-The application could only ever connect to a handful of fixed addresses, which
-meant an installation talking to a machine in the back office — on an address
-like 192.168.1.14 — could not connect at all without the software being rebuilt
-for that shop. It can now be pointed at the server in the building, which is
-the whole proposition for a pharmacy whose internet is not dependable.
+**Taking the controlled-substances register out as a document now asks for a
+code.** It is a legal record of who received which controlled medicine, and
+printing the whole thing is a deliberate act worth attributing to somebody.
+Reading it on screen is unchanged.
+
+**"Override a price" has been removed from the list of authorities.** Setting a
+price by hand — at the till and in the dispensary both — is authorised as *Set
+a price on a script*, which is what both screens have always asked for. Two
+names for one act meant a pharmacy could nominate who may approve a price
+override and have nominated nothing. Nothing about how a price is actually
+authorised has changed.

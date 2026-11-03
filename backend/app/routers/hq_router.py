@@ -271,8 +271,17 @@ def impersonate(user_id: int, reason: str = Body(..., embed=True),
 
 @router.get("/capabilities")
 def capabilities():
-    """Everything that can be granted, and which roles already have it."""
-    return [{"capability": k, "name": n, "roles": list(r)}
+    """Everything that can be granted, and which roles already have it.
+
+    `bounded_by` says what a figure would MEAN for this capability, and is
+    empty where one would mean nothing. The grant form asks for a ceiling
+    only where it is set: `PermissionGrant` will store a figure against any
+    capability, and for most of them there is none in hand at the moment of
+    the act, so a limit typed there could never bind. Offering the field
+    anyway is how a manager comes to believe a bound is holding.
+    """
+    return [{"capability": k, "name": n, "roles": list(r),
+             "bounded_by": permissions.BOUNDED.get(k, "")}
             for k, n, r in permissions.CAPABILITIES]
 
 
@@ -331,6 +340,24 @@ def grant(user_id: int, body: dict = Body(...),
             "Say why. A grant with no reason is one nobody can review, and "
             "these are reviewed exactly when something has gone wrong.")
 
+    # A FIGURE ONLY WHERE A FIGURE MEANS SOMETHING.
+    #
+    # Refused rather than quietly zeroed. `permissions.BOUNDED` lists the four
+    # acts that have an amount in hand when they happen; everywhere else there
+    # is nothing for a ceiling to be weighed against, so a figure stored here
+    # would be saved, shown back on the screen, and bind nothing - which is
+    # exactly the fault these limits are being fixed for, arriving from the
+    # other end. Somebody who meant to cap an act is better told it cannot be
+    # capped than left believing it was.
+    ceiling = round(float(body.get("limit_value") or 0), 2)
+    per_day = round(float(body.get("daily_limit") or 0), 2)
+    if (ceiling or per_day) and capability not in permissions.BOUNDED:
+        raise HTTPException(
+            400,
+            f"'{permissions.BY_KEY[capability][1]}' has no amount to weigh, so "
+            f"it cannot be capped with a figure. It is held or it is not. A "
+            f"branch, hours, days and an expiry all still apply to it.")
+
     expires = body.get("expires_on")
     try:
         expires_on = date.fromisoformat(expires) if expires else None
@@ -341,8 +368,8 @@ def grant(user_id: int, body: dict = Body(...),
         user_id=user_id, capability=capability,
         allow=bool(body.get("allow", True)),
         branch_id=body.get("branch_id") or None,
-        limit_value=round(float(body.get("limit_value") or 0), 2),
-        daily_limit=round(float(body.get("daily_limit") or 0), 2),
+        limit_value=ceiling,
+        daily_limit=per_day,
         escalates=bool(body.get("escalates", True)),
         dual_approval=bool(body.get("dual_approval", False)),
         hours=(body.get("hours") or "")[:20],

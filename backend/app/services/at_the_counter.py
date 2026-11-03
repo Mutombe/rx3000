@@ -154,6 +154,35 @@ def confirm(db: Session, *, who: User, pin: str,
                                ttl=BACKSTOP_SECONDS)
 
 
+def vouched_already(who: User) -> str:
+    """A token naming somebody whose own code has JUST been checked elsewhere.
+
+    One caller: the step-up prompt. On a till where nobody has named
+    themselves, a protected act used to cost two codes for one person - the
+    till's own grid asked who is there, and then the step-up asked the same
+    person to prove it again, thirty seconds apart, for a single act. Two
+    prompts is how people come to share a code: the second one reads as the
+    software not having listened.
+
+    So where a code has been checked at the step-up prompt and nobody was
+    named, that check also answers "who is standing here". It is the same
+    question with the same evidence.
+
+    It does NOT check anything, which is the whole reason it is named like
+    this and lives beside `confirm` rather than inside it. Calling it without
+    having just verified that person's own code would hand out an attribution
+    nobody proved. `confirm` is the function that asks; this one only writes
+    down an answer already given, and `pins.check`'s lockout has already
+    counted the failures.
+
+    Not used for an act that forbids self-approval. There the second person
+    IS the control, and a prompt that let one person be both would be the
+    control removing itself. See `request_step_up`.
+    """
+    return portal_tokens.issue(kind=KIND, subject_id=who.id,
+                               ttl=BACKSTOP_SECONDS)
+
+
 def slide(token: str) -> str:
     """A fresh backstop for a confirmation that is still in use.
 

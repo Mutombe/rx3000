@@ -82,6 +82,23 @@ class User(Base, TenantMixin):
     # thousand combinations; without a lockout that is an afternoon's work.
     pin_failures = Column(Integer, default=0)
     pin_locked_until = Column(DateTime, nullable=True)
+    #: WHEN THIS PERSON LAST LOOKED AT WHERE THEIR OWN CODE HAS BEEN USED.
+    #:
+    #: Four digits typed at a counter can be read over a shoulder, and a
+    #: watched code cannot be disproved: the trail becomes CONFIDENTLY wrong
+    #: rather than absent, which is worse than no trail at all. The only
+    #: person who can tell a real entry from a stolen one is whoever the code
+    #: belongs to, and they can only do it if they are shown where and when
+    #: it was used.
+    #:
+    #: So this marks what they have already seen, and the notice shows what
+    #: has happened since. Null means they have never looked, and the notice
+    #: then offers the most recent few rather than every act of their career.
+    #:
+    #: On the user rather than in a settings bag because it is read on every
+    #: confirmation and written when somebody dismisses the notice, and
+    #: because it is a fact about a person rather than a preference.
+    code_uses_seen_at = Column(DateTime, nullable=True)
     # A demo account, and when it stops working.
     #
     # Kept on the user rather than only in the token because a token is a copy:
@@ -2909,6 +2926,48 @@ class AuditLog(Base, TenantMixin):
     #: only the trail is ever asked, which is why it lives here and nowhere
     #: else.
     actor_basis = Column(String(12), default="")
+    #: WHAT THE ACT WAS WORTH, and which bounded authority it was taken
+    #: under. Both nullable, and null is the honest answer for the whole
+    #: history: before these existed the trail recorded that a sale was
+    #: voided and never what it was worth.
+    #:
+    #: THEY EXIST TO MAKE A DAILY ALLOWANCE BINDING. `PermissionGrant` has
+    #: carried `daily_limit` since it was written - "may void a sale under
+    #: twenty dollars, and no more than a hundred dollars of voids in a day"
+    #: - and the second half of that sentence could never be enforced,
+    #: because a day's spending can only be measured from the one record
+    #: that spans every screen the capability is exercised from. That is
+    #: this table, and it carried no figure. So every daily limit any
+    #: pharmacy ever set was compared against nothing and passed. See
+    #: `permissions._used_today`, which is written to read exactly these two
+    #: columns and returned "cannot say" until they existed.
+    #:
+    #: Set from `request.state` by the dependency that checked the ceiling,
+    #: so the figure recorded is the same one the decision was made on
+    #: rather than a second reading of it.
+    amount = Column(Float, nullable=True)
+    #: Which bounded authority or protected action this was taken under -
+    #: a `permissions` capability where a figure was weighed, a `stepup`
+    #: action key where a grant was spent. Two namespaces in one column
+    #: deliberately: every reader of it asks the same question, which is
+    #: "which protected thing was this", and splitting them would mean every
+    #: reader checking both.
+    capability = Column(String(50), nullable=True, index=True)
+    #: WHICH MACHINE, where the shop has vouched for one.
+    #:
+    #: Null for a browser, for a machine not enrolled, and for the whole
+    #: history - all of which read as "not recorded" rather than as nowhere.
+    #:
+    #: It exists for one screen: the notice that tells somebody their own
+    #: code was used, and where. A watched code is otherwise unprovable -
+    #: four digits typed at a counter can be read over a shoulder, and the
+    #: trail then becomes CONFIDENTLY wrong rather than absent, which is
+    #: worse. The only person who can tell a real entry from a stolen one is
+    #: the person whose code it is, and they can only do it if they are told
+    #: where and when. "Your code was used at Front counter 1 at 14:02" is a
+    #: sentence somebody either recognises or does not.
+    terminal_id = Column(Integer, ForeignKey("terminals.id"), nullable=True,
+                         index=True)
 
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
     #: WHERE THE ACTION WAS TAKEN. An audit log that cannot be read per

@@ -77,6 +77,7 @@ import Tooltips from "./Tooltips";
 import TillCall from "./TillCall";
 import TopSearch from "./TopSearch";
 import TillLock from "./TillLock";
+import YourCodeWasUsed from "./YourCodeWasUsed";
 import UpdateChip from "./UpdateChip";
 import Palette from "./Palette";
 import KeyMap from "./KeyMap";
@@ -1184,6 +1185,13 @@ export default function Layout({ children }: { children: ReactNode }) {
             )}
           </div>
         </header>
+
+        {/* WHERE YOUR OWN CODE HAS BEEN USED, to the person it belongs to.
+            Above the stale-build banner because it is about something that
+            may have happened to them rather than about the software, and
+            below the header because it is not navigation. See the component
+            for why this is the only answer there is to a watched code. */}
+        <YourCodeWasUsed />
 
         {staleApi && (
           // WRITTEN FOR WHOEVER IS READING IT, WHICH IS NOT A DEVELOPER.

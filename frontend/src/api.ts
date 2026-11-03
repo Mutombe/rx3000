@@ -733,7 +733,21 @@ function whenQuiet(): Promise<void> {
 }
 
 export const api = {
-  get: <T>(path: string) => {
+  /** A read.
+   *
+   *  `stepUp` is for the handful of reads that are themselves a protected
+   *  act - taking the controlled-substances register out as a document is
+   *  the one. It also opts the call out of the in-flight share below: a
+   *  grant is single-use, so handing a second caller the promise from a
+   *  request made under somebody's code would serve them a read they did not
+   *  authorise, and would then mean the grant was spent on two acts.
+   */
+  get: <T>(path: string, stepUp?: string) => {
+    if (stepUp) {
+      foreground += 1;
+      return request<T>("GET", path, undefined, stepUp)
+        .finally(() => foregroundDone());
+    }
     const running = inFlight.get(path);
     if (running) return running as Promise<T>;
     foreground += 1;

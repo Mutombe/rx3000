@@ -310,7 +310,14 @@ app.add_middleware(
     # `X-Actor-Stale` tells the till that the confirmation ran out so it can
     # ask again, rather than putting a refusal in front of somebody who is
     # still standing there.
-    expose_headers=["X-Actor", "X-Actor-Stale", "X-Actor-Void"],
+    expose_headers=["X-Actor", "X-Actor-Stale", "X-Actor-Void",
+                    # Over a ceiling, and a second person can approve it.
+                    # Sent by `auth.requires` and `permissions.spend` since
+                    # each was written and unreadable by every front end
+                    # here, all of which are cross-origin - so a refusal
+                    # that could have been escalated arrived looking like a
+                    # flat no, and the screen's only move was to say no too.
+                    "X-Needs-Approval"],
 )
 
 for router_module in (
