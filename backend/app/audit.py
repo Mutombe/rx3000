@@ -110,6 +110,43 @@ class AuditMiddleware(BaseHTTPMiddleware):
             except jwt.PyJWTError:
                 username = "(invalid token)"
 
+        # WHO WAS STANDING THERE, read twice, and the order matters.
+        #
+        # First off the header, exactly the way the bearer is decoded above.
+        # This middleware runs outside the router, so it cannot call a
+        # dependency - and reading the header here means a route that has not
+        # adopted `auth.acting_user` still produces an attributed row instead
+        # of a quietly wrong one. The signature is checked, because
+        # `portal_tokens.read` checks it; nothing here grants anything, so the
+        # worst a forged header could do is put a name in a log, and it cannot
+        # even do that without the deployment's own key.
+        #
+        # Then off `request.state`, which wins. The dependency has checked
+        # three things this cannot: that the account is still active, that it
+        # belongs to this pharmacy, and that the person can work at this
+        # branch. Where a route resolved the actor properly, that answer is
+        # the better one.
+        #
+        # Starlette backs `request.state` on the ASGI scope and passes the
+        # same scope down through every middleware, so what a dependency sets
+        # is visible here - provided the row is built in `dispatch`, as it is,
+        # and not in the worker thread below, which has no request at all.
+        actor_id, actor_name, actor_basis = user_id, username, "session"
+        said_actor = request.headers.get("x-actor", "")
+        if said_actor:
+            actor_basis = "unreadable"
+            try:
+                from .services import at_the_counter, portal_tokens
+                actor_id = portal_tokens.read(said_actor, expect=at_the_counter.KIND)
+                actor_name, actor_basis = "", "confirmed"
+            except Exception:  # noqa: BLE001 - auditing never breaks a request
+                actor_id = None
+        state = getattr(request, "state", None)
+        if getattr(state, "actor_basis", None):
+            actor_id = getattr(state, "actor_id", None)
+            actor_name = getattr(state, "actor_name", "") or ""
+            actor_basis = state.actor_basis
+
         # Written in a worker thread, not on the event loop. This is a blocking
         # database write inside an async middleware: under load it waited for a
         # pooled connection, or for SQLite's write lock, with the event loop
@@ -126,6 +163,9 @@ class AuditMiddleware(BaseHTTPMiddleware):
             status_code=response.status_code,
             ip_address=request.client.host if request.client else "",
             branch_id=branch_id,
+            actor_id=actor_id,
+            actor_name=(actor_name or "")[:80],
+            actor_basis=actor_basis,
         )
         # NOT AWAITED, DELIBERATELY.
         #
@@ -162,7 +202,7 @@ def _write(row: AuditLog) -> None:
         db.close()
 
 
-def note(db, actor, summary: str, path: str = "") -> None:
+def note(db, actor, summary: str, path: str = "", acting=None) -> None:
     """Record something the middleware cannot see from the outside.
 
     The middleware knows the route, the session and the status, which for most
@@ -184,6 +224,16 @@ def note(db, actor, summary: str, path: str = "") -> None:
             path=path or "(recorded by the action itself)",
             summary=summary[:200],
             status_code=200,
+            # A note row would otherwise be the one kind with no actor at all,
+            # which reads in a list of rows as "nobody" rather than as "the
+            # person signed in". `acting` where the caller knows it, and the
+            # session otherwise, which is what it always meant.
+            actor_id=getattr(acting or actor, "id", None),
+            actor_name=((getattr(acting or actor, "full_name", "")
+                         or getattr(acting or actor, "username", "")) or "")[:80],
+            actor_basis="confirmed" if acting is not None
+                        and getattr(acting, "id", None) != getattr(actor, "id", None)
+                        else "session",
         ))
         db.commit()
     except Exception as exc:  # noqa: BLE001

@@ -208,7 +208,8 @@ def _expiry() -> datetime:
 
 
 def request(db: Session, *, action_key: str, actor: User, password: str = "",
-            pin: str = "", approver_username: str = "", context: str = "") -> StepUpGrant:
+            pin: str = "", approver_username: str = "", approver_id: int = 0,
+            context: str = "") -> StepUpGrant:
     """Ask for authority to perform one action, once.
 
     `approver_username` names the person typing their credential when it is not
@@ -226,7 +227,21 @@ def request(db: Session, *, action_key: str, actor: User, password: str = "",
         raise StepUpError(f"'{action_key}' is not a protected action.")
 
     approver = actor
-    if approver_username and approver_username != actor.username:
+    # TAPPED, NOT TYPED, where the screen can offer a roster.
+    #
+    # The same reasoning as the till's own prompt: a credential that has to
+    # IDENTIFY somebody makes the identity part of the secret, so a supervisor
+    # ends up telling a cashier their username in order to approve something.
+    # Choosing the name first leaves only the code secret.
+    #
+    # `approver_username` is untouched and resolved after this, so
+    # `demo.APPROVER_USERNAME` and every existing caller keep working.
+    if approver_id and approver_id != actor.id:
+        approver = (db.query(User)
+                    .filter(User.id == approver_id, User.active).first())
+        if approver is None:
+            approver_username = approver_username or "that person"
+    elif approver_username and approver_username != actor.username:
         approver = (db.query(User)
                     .filter(User.username == approver_username, User.active).first())
 

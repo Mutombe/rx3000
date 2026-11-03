@@ -216,6 +216,7 @@ def current(db: Session = Depends(get_db)):
 @router.post("/{take_id}/count")
 def count_line(take_id: int, body: CountIn, db: Session = Depends(get_db),
                user: User = Depends(get_current_user),
+               acting: User = Depends(_auth.acting_user),
                _may=Depends(_auth.requires("stock.count"))):
     """Record what was physically on the shelf for one product."""
     take = db.query(StockTake).get(take_id)
@@ -246,7 +247,7 @@ def count_line(take_id: int, body: CountIn, db: Session = Depends(get_db),
         line.expected = expected
         line.unit_cost = product.cost_price or 0
         line.counted_at = datetime.utcnow()
-        line.counted_by_id = user.id
+        line.counted_by_id = acting.id
         line.note = body.note.strip()
     else:
         line = StockTakeLine(
@@ -256,7 +257,7 @@ def count_line(take_id: int, body: CountIn, db: Session = Depends(get_db),
             # `counted` is what somebody counted off the shelf, both in units,
             # so the variance they are priced at has to be a unit cost.
             unit_cost=product.unit_cost(),
-            counted_at=datetime.utcnow(), counted_by_id=user.id,
+            counted_at=datetime.utcnow(), counted_by_id=acting.id,
             note=body.note.strip(),
         )
         db.add(line)
@@ -282,6 +283,7 @@ def count_line(take_id: int, body: CountIn, db: Session = Depends(get_db),
 def close_take(take_id: int, partial: bool = False,
                db: Session = Depends(get_db),
                user: User = Depends(get_current_user),
+               acting: User = Depends(_auth.acting_user),
                x_step_up: str = Header(default="")):
     """Post the variances and bring the system into line with the shelves.
 
@@ -350,7 +352,9 @@ def close_take(take_id: int, partial: bool = False,
     at_stake = sum(abs(l.variance) * (l.unit_cost or 0.0) for l in take.lines)
     threshold = config.number(db, "stock.variance_threshold", 0.0)
     if threshold <= 0 or at_stake > threshold:
-        stepup.demand(db, action_key="stocktake.close", token=x_step_up, actor=user)
+        # The person standing here, matching the grant they were just issued.
+        stepup.demand(db, action_key="stocktake.close", token=x_step_up,
+                      actor=acting)
 
     posted = 0
     for line in take.lines:

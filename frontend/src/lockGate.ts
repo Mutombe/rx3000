@@ -24,6 +24,16 @@ type Waiter = { resolve: (outcome: GateOutcome) => void };
 
 let locked = false;
 let dismissed = false;
+/** Run when the till locks. Set by the API layer, which owns the actor.
+ *
+ *  Injected rather than imported, because `api.ts` already imports this
+ *  module and importing it back would be a cycle - which Vite resolves by
+ *  handing one of the two an undefined binding, at random, at run time. */
+let onLock: (() => void) | null = null;
+
+export function clearTheActorOnLock(fn: () => void) {
+  onLock = fn;
+}
 const waiters: Waiter[] = [];
 const listeners = new Set<() => void>();
 
@@ -48,6 +58,12 @@ export const lockGate = {
     if (locked) return;
     locked = true;
     dismissed = false;
+    // NOBODY IS STANDING HERE ANY MORE, and that is the honest resting state
+    // for a shared machine. A confirmation lasts until the till goes quiet;
+    // walking away leaves no name behind, so the next thing written is
+    // attributed to whoever answers the prompt rather than to whoever was
+    // last at the counter.
+    onLock?.();
     announce();
   },
 

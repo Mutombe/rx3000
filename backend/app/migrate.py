@@ -77,6 +77,11 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         "branch_id": "INTEGER",
         "acted_as_id": "INTEGER",
         "acted_as": "VARCHAR(50) DEFAULT ''",
+        # Who was STANDING at the keyboard, which on a shared till is not
+        # who signed in. See models.AuditLog and services/at_the_counter.py.
+        "actor_id": "INTEGER",
+        "actor_name": "VARCHAR(80) DEFAULT ''",
+        "actor_basis": "VARCHAR(12) DEFAULT ''",
     },
     # Suppliers and prescribers could be created and listed and never changed
     # or retired. Bank details that cannot be corrected, and a struck-off
@@ -2501,6 +2506,9 @@ def run_migrations(engine: Engine) -> int:
          lambda conn,
          _f=_a_funder_that_asked_for_a_diagnosis_is_recorded_as_wanting_one:
              _f(conn, existing_tables)),
+        ("naming the session as the actor on older audit rows", "audit_logs",
+         lambda conn, _f=_an_audit_row_without_an_actor_was_the_session:
+             _f(conn, existing_tables)),
     ]:
         if needs not in existing_tables:
             continue
@@ -2620,6 +2628,48 @@ def _claims_know_their_currency(conn, existing_tables: set[str]) -> int:
             "still read their currency from the sale behind them, as they "
             "always have; what is missing is the ability to add two claims up "
             "without that join.", exc)
+        return 0
+
+
+def _an_audit_row_without_an_actor_was_the_session(conn,
+                                                   existing_tables: set[str]) -> int:
+    """Say who was standing there on rows written before anybody could be named.
+
+    `audit_logs.actor_id` is new, so every historical row has none. Left empty
+    it would read as "nobody", and a trail that says nobody did something is
+    worse than one that says something honest: a manager scanning a list of
+    actions would see a column of blanks and conclude the column is broken.
+
+    Before the acting person existed, the signed-in user genuinely WAS the
+    person at the keyboard as far as anything could tell. That is exactly what
+    `actor_basis = 'session'` means, so this is not inventing a fact - it is
+    writing down the one the row already carried, with its provenance attached.
+
+    `actor_name` is deliberately left empty rather than copied from
+    `username`: the screens resolve a name from the id, and a stale copy of a
+    name somebody has since changed is the thing that makes two columns
+    disagree.
+
+    ADVISORY. If it does not run, the audit screen says "the person signed in"
+    for those rows, which is true but less useful.
+    """
+    if "audit_logs" not in existing_tables:
+        return 0
+    try:
+        done = conn.execute(text(
+            "UPDATE audit_logs SET actor_id = user_id, actor_basis = 'session' "
+            "WHERE actor_id IS NULL AND user_id IS NOT NULL"
+        )).rowcount or 0
+        if done:
+            log.info("Named the session as the actor on %d historical audit "
+                     "row(s)", done)
+        return 1 if done else 0
+    except Exception as exc:                                   # noqa: BLE001
+        log.warning(
+            "Could not fill in who was standing at the keyboard on audit rows "
+            "written before that could be recorded (%s). Those rows show the "
+            "signed-in user instead, which is what they always meant; rows "
+            "written from here on carry both.", exc)
         return 0
 
 

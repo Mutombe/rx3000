@@ -54,6 +54,70 @@ export function viewBranch(id: string) {
   } catch { /* see above */ }
 }
 
+/** Who is standing at this keyboard, signed by the server.
+ *
+ *  A till is signed in when the shop opens and used by whoever is free, so the
+ *  session says which machine and the actor says which person. See
+ *  `backend/app/services/at_the_counter.py` for the whole reasoning.
+ *
+ *  SESSION storage, not local, and for exactly the reason `VIEWING` above is:
+ *  a person who stood at this till on Friday must not still be the recorded
+ *  actor when the machine is opened on Monday. A closed tab forgets, which is
+ *  the honest default for "who is here now".
+ *
+ *  Never a credential. It names somebody; it opens nothing. The session token
+ *  is untouched by a hand-over, which is what stops four digits becoming a
+ *  twelve-hour login.
+ */
+const ACTOR = "actor";
+/** The same person's id, in the clear, beside the signed token.
+ *
+ *  The token is opaque on purpose - it is signed, not encoded - so a screen
+ *  that needs to say WHO cannot read it. The id is kept alongside it for the
+ *  one thing a screen genuinely needs it for: a sale held on the till while
+ *  the line is down, which has to carry the name in its own payload because
+ *  a header minted now would have expired by the time it is flushed.
+ *
+ *  Not a credential and not trusted as one. The server never reads this; it
+ *  reads the signed token, and the one place a bare id is accepted in a body
+ *  is a replayed offline sale, where it is recorded as `named` rather than
+ *  `confirmed` precisely because nothing has verified it. */
+const ACTOR_ID = "actor_id";
+
+export function actingToken(): string {
+  return readSession(ACTOR) ?? "";
+}
+
+/** The named person's id, or 0 when nobody has named themselves. */
+export function actingPersonId(): number {
+  return Number(readSession(ACTOR_ID) ?? "") || 0;
+}
+
+/** Name somebody, or clear the name.
+ *
+ *  `id` is omitted when the server merely renews a token it already issued,
+ *  because the subject has not changed and overwriting it with nothing would
+ *  lose the name a held sale needs. */
+export function setActing(token: string | null, id?: number | null) {
+  writeSession(ACTOR, token || null);
+  if (!token) writeSession(ACTOR_ID, null);
+  else if (id != null) writeSession(ACTOR_ID, String(id));
+  for (const l of actorWatchers) l();
+}
+
+const actorWatchers = new Set<() => void>();
+
+/* A till that locks has nobody standing at it. Registered here rather than
+   imported by the gate, because the gate is imported BY this module and the
+   other direction would be a cycle. */
+clearTheActorOnLock(() => setActing(null));
+
+/** Told when the named person changes, so a name on screen cannot go stale. */
+export function watchActing(listener: () => void) {
+  actorWatchers.add(listener);
+  return () => { actorWatchers.delete(listener); };
+}
+
 export const isDesktop =
   typeof (globalThis as any).__RX5000_SERVER__ === "string" ||
   typeof (globalThis as any).__RX3000_SERVER__ === "string";
@@ -62,8 +126,8 @@ export const isDesktop =
  *  deliberately use bare fetch so they carry none of the staff session logic. */
 export const apiBase = BASE;
 
-import { readStored, writeStored } from "./storage";
-import { lockGate } from "./lockGate";
+import { readSession, readStored, writeSession, writeStored } from "./storage";
+import { clearTheActorOnLock, lockGate } from "./lockGate";
 
 let token: string | null = readStored("token");
 
@@ -77,6 +141,10 @@ export function setToken(t: string | null) {
     // the same thing as "until this session ends".
     try { sessionStorage.removeItem("rx5000_rail_width"); } catch { /* private mode */ }
     document.documentElement.style.removeProperty("--rail-user");
+    // And nobody is standing here any more. A named person outliving the
+    // session they were named in would attribute the next sign-in's first
+    // action to whoever was last at the counter.
+    setActing(null);
   }
 }
 
@@ -303,6 +371,14 @@ async function request<T>(
          ever narrow — sending it by hand cannot reach a branch somebody does
          not already hold. */
       ...(viewingBranch() ? { "X-Branch": viewingBranch() } : {}),
+      /* Who is standing at the keyboard, where somebody has said.
+         On reads as well as writes, deliberately: the name on screen and the
+         roster behind the prompt are both reads, and a header that appeared
+         only on writes would mean the till could not show whose name it is
+         about to record. The server treats an actor as naming, never as
+         granting - it can only ever narrow what is permitted, because
+         authority follows the named person and not the session. */
+      ...(actingToken() ? { "X-Actor": actingToken() } : {}),
     },
     body: body === undefined ? undefined
       : body instanceof FormData ? body : JSON.stringify(body),
@@ -326,6 +402,27 @@ async function request<T>(
       0,
       "Could not reach the server. Check the connection, or the server may be down.",
     );
+  }
+
+  /* WHOEVER IS STANDING HERE IS STILL STANDING HERE.
+     The server re-signs the name on every answered request, so a confirmation
+     lapses from the till going quiet rather than from a clock running out
+     while somebody serves a queue. Read before any of the branches below,
+     because a renewal is worth keeping even on a response that then fails for
+     some unrelated reason.
+
+     Silent when the header is absent, which is every request on a machine
+     where nobody has named themselves — and a header the server did send but
+     CORS did not expose, which is why `expose_headers` in main.py is not
+     optional. */
+  const renewed = res.headers.get("X-Actor");
+  if (renewed) setActing(renewed);
+  /* The twenty minutes ran out while somebody was still here. Not an error to
+     put in front of them: drop the name and lock the till, which brings the
+     prompt back and lets them carry on with the basket intact. */
+  if (res.headers.get("X-Actor-Stale")) {
+    setActing(null);
+    lockGate.lock();
   }
 
   // The same judgement for a proxy that answered on the server's behalf.

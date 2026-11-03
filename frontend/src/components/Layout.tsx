@@ -69,6 +69,7 @@ import { readStored, writeStored } from "../storage";
 import { shortCount, useNavCounts } from "../hooks/useNavCounts";
 import { useRailWidth } from "../hooks/useRailWidth";
 import { useSession, WORKS_IN } from "../session";
+import { lockGate } from "../lockGate";
 import DemoBar from "./DemoBar";
 import ScannerChip from "./ScannerChip";
 import ThemeToggle from "./ThemeToggle";
@@ -529,11 +530,34 @@ export default function Layout({ children }: { children: ReactNode }) {
   // used to fetch /api/auth/me itself, for the initials in the corner, while
   // nothing else in the application knew the answer existed.
   const session = useSession();
-  // Seeded from the session, but still local state, because the till lock
-  // swaps the acting person without a new sign-in.
+  /** WHOEVER TOOK THE TILL OVER, HELD WHERE THE SESSION CANNOT OVERWRITE IT.
+   *
+   *  This is the defect that made the hand-over cosmetic for the whole life
+   *  of the feature. `TillLock` named the new person, Layout set `user` and
+   *  called `session.refresh()`, and the effect below then ran on the fresh
+   *  `session.me` and put the signed-in user straight back. One render later
+   *  the screen said the wrong name, and nothing anywhere said why.
+   *
+   *  Two pieces of state rather than one, because they are two facts: the
+   *  session is whose machine this is, and this is who is standing at it. A
+   *  refresh of the first must not be able to answer the second. */
+  const [standingHere, setStandingHere] = useState<User | null>(null);
   useEffect(() => {
     if (session.me) setUser(session.me as unknown as User);
   }, [session.me]);
+  /* Named if somebody named themselves, and the session otherwise. The corner
+     of the screen then always says who the next thing written will belong to,
+     which is the only honest thing it can say on a shared machine. */
+  const atTheKeyboard = standingHere ?? user;
+  /* Dropped when the till locks, because then nobody is standing here. Held
+     in the gate rather than on a timer of its own, so the name on screen and
+     the header the API layer sends can never disagree. */
+  useEffect(() => {
+    const off = lockGate.subscribe(() => {
+      if (lockGate.isLocked()) setStandingHere(null);
+    });
+    return () => { off(); };
+  }, []);
 
   // Only what this person may reach — but ONLY once the server has said.
   //
@@ -861,7 +885,8 @@ export default function Layout({ children }: { children: ReactNode }) {
           the next person at the keyboard inherits the last one's capabilities,
           which is the exact failure the till lock exists to prevent. */}
       <AssistantDock open={dock.open} onClose={() => dock.setOpen(false)} />
-      <TillLock user={user} onActorChange={(u) => { setUser(u); session.refresh(); }} />
+      <TillLock user={atTheKeyboard}
+                onActorChange={(u) => { setStandingHere(u); session.refresh(); }} />
       <aside className="sidebar">
         {/* The rail's own edge is the control. `separator` with an orientation
             and a value is what a screen reader needs to announce it as
@@ -1083,6 +1108,32 @@ export default function Layout({ children }: { children: ReactNode }) {
             }
             return null;
           })()}
+          {/* WHO THE NEXT THING WRITTEN WILL BELONG TO.
+              The corner below names whose SESSION this is, which on a shared
+              till is whoever signed the machine in this morning. When
+              somebody else has named themselves at the keyboard, that is the
+              person every record from here on will carry, and saying so is
+              not decoration: a hand-over nobody can see on screen is the same
+              invisible mis-attribution this whole mechanism exists to stop,
+              only pointing the other way. Clicking it hands the till back. */}
+          {standingHere && standingHere.id !== user?.id && (
+            <button
+              type="button"
+              className="acting-chip"
+              title={`Everything from here on is recorded against `
+                     + `${standingHere.full_name || standingHere.username}. `
+                     + `Click to hand the till back.`}
+              onClick={() => lockGate.lock()}
+            >
+              <Blobatar seed={standingHere.avatar_seed}
+                        name={standingHere.full_name}
+                        id={standingHere.id} size={18} />
+              <span className="acting-name">
+                {standingHere.full_name || standingHere.username}
+              </span>
+              <span className="muted">recording</span>
+            </button>
+          )}
           {/* What this machine can scan with. A workstation fact, so it
               sits with the other workstation facts rather than on five
               separate toolbars. */}

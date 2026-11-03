@@ -118,6 +118,18 @@ DECLARED: tuple[Declared, ...] = (
              "signed in. Off by default: a manager who is asked for a PIN every "
              "five minutes while reading a report turns the lock off entirely, "
              "and then the till it was written for is unlocked all day too."),
+    Declared("till.confirm_every_write", "Ask who is there before anything is written",
+             "bool", "0", "Counter",
+             "On, a counter rests with nobody named and asks who is at the "
+             "keyboard the first time something would change: a sale, an "
+             "adjustment, a drawer. Reading is never asked for, so a price "
+             "lookup and a patient's history still answer at once. Off, the "
+             "till locks after five quiet minutes instead, and four sales by "
+             "three people inside those five minutes are all recorded "
+             "against whoever unlocked it first. Off by default because it "
+             "is one more interaction per hand-over, and whether that is "
+             "worth it depends on how busy the counter is: try it in one "
+             "branch before an estate."),
     Declared("layby.minimum_deposit_pct", "Minimum lay-by deposit", "percent", "20",
              "Counter",
              "Below this a lay-by is refused. Set it low and the pharmacy stores "

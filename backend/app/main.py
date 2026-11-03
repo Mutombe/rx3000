@@ -225,6 +225,48 @@ class ErrorsKeepTheirHeaders(BaseHTTPMiddleware):
                 })
 
 
+class ConfirmationFollowsTheWork(BaseHTTPMiddleware):
+    """Renew a live confirmation on the way out, so it expires on idleness.
+
+    `services/at_the_counter` issues a short-lived token naming whoever is
+    standing at the till. Short, because a signed token cannot be revoked and
+    that lifetime is the only thing standing in for revocation. But a hard
+    twenty minutes would also cut off somebody who has been serving a queue
+    continuously for twenty-one, which is not the behaviour anybody wants: the
+    question a confirmation answers is "is this person still here", and a
+    stream of requests is the answer.
+
+    So every answered request hands back a fresh token. The front end stores
+    what comes back, and the confirmation then lapses from quiet rather than
+    from elapsed time - the same shape as the screen lock, for the same
+    reason.
+
+    Nothing is minted for a request that did not carry one, and nothing is
+    checked here: this re-signs the same subject the token already names, and
+    a header that cannot be read is simply left alone for the route that
+    actually resolves it to refuse.
+
+    IT IS USELESS WITHOUT `expose_headers`. See the CORS block below: every
+    front end here is cross-origin, so a response header the browser is not
+    told to expose is one the page cannot read, with nothing failing anywhere.
+    """
+
+    async def dispatch(self, request: Request, call_next):
+        response = await call_next(request)
+        said = request.headers.get("x-actor", "")
+        if said and response.status_code < 400:
+            from .services import at_the_counter
+            try:
+                response.headers["X-Actor"] = at_the_counter.slide(said)
+            except Exception:  # noqa: BLE001
+                # A confirmation that cannot be renewed is one the route has
+                # already refused, or one about to be. Never worth an error of
+                # its own here.
+                pass
+        return response
+
+
+app.add_middleware(ConfirmationFollowsTheWork)
 app.add_middleware(ErrorsKeepTheirHeaders)
 
 app.add_middleware(
@@ -250,6 +292,24 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # A RESPONSE HEADER THE BROWSER CANNOT READ IS A HEADER THAT WAS NOT SENT.
+    #
+    # `allow_headers` is about what the browser may SEND. Reading one back off
+    # a cross-origin response needs `expose_headers`, and every front end here
+    # is cross-origin: the dev server on 5180 talks to 8177, and the desktop
+    # shell's webview talks to a hosted API from http://tauri.localhost. So
+    # without this the server sets the header, the browser hides it, and
+    # `res.headers.get(...)` is null with nothing failing anywhere.
+    #
+    # `X-Actor` is a renewed confirmation of who is standing at the till. Lose
+    # it and the symptom is that the named person silently stops being named
+    # about twenty minutes in - no error, no console warning, nothing in the
+    # server log, because the server did its part correctly.
+    #
+    # `X-Actor-Stale` tells the till that the confirmation ran out so it can
+    # ask again, rather than putting a refusal in front of somebody who is
+    # still standing there.
+    expose_headers=["X-Actor", "X-Actor-Stale"],
 )
 
 for router_module in (

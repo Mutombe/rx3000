@@ -249,7 +249,18 @@ def _scheme_share(db: Session, sale: Sale) -> float:
 
 def _settle_payment(db: Session, sale: Sale, payment_method: str,
                     amount_tendered: float, points_redeemed: int, user: User,
-                    body_tenders=None, drawer_id: int | None = None) -> None:
+                    body_tenders=None, drawer_id: int | None = None,
+                    acting: User | None = None) -> None:
+    # TWO PEOPLE, AND THEY ARE NOT THE SAME QUESTION.
+    #
+    # `user` owns the SESSION, which is what says which drawer this money is
+    # going into: a drawer belongs to whoever opened it and will count it at
+    # the end, for the length of a shift. `acting` is whoever is STANDING
+    # there now, which is what `settled_by_id` means. On a shared till those
+    # are different people several times an hour.
+    #
+    # Defaulted to `user` so the two test modules that call this by name, and
+    # any path that has not been handed an actor, behave exactly as before.
     patient = db.get(Patient, sale.patient_id) if sale.patient_id else None
     # Whose drawer this money is going into. Taken from the caller where it has
     # already insisted on one, and otherwise from whatever this person has
@@ -273,7 +284,7 @@ def _settle_payment(db: Session, sale: Sale, payment_method: str,
     # `cashier_id`, which says who rang the sale up: on a dispensary sale that
     # is the dispenser, and crediting them with cash a cashier counted at the
     # front is how one person is asked to answer for another's drawer.
-    sale.settled_by_id = user.id
+    sale.settled_by_id = (acting or user).id
     sale.settled_at = datetime.utcnow()
 
     # Loyalty redemption is a tender, not a price reduction: sale.total (and
@@ -400,7 +411,8 @@ def _settle_payment(db: Session, sale: Sale, payment_method: str,
 
 
 def _basket_onto(db: Session, sale: Sale, items, *, user: User,
-                 x_step_up: str, pack_expiries, patient_id) -> tuple[float, float]:
+                 x_step_up: str, pack_expiries, patient_id,
+                 acting: User | None = None) -> tuple[float, float]:
     """Put a basket of front-shop lines onto a sale, and move the stock.
 
     WHY THIS IS A FUNCTION AND NOT A LOOP INSIDE ONE ENDPOINT
@@ -498,11 +510,13 @@ def _basket_onto(db: Session, sale: Sale, items, *, user: User,
             from ..services import branches as _br
             prefer, why_taken = fefo.authorise(
                 db, product=product, batch_id=line.batch_id,
+                # The BRANCH is the session's: it is where this machine
+                # stands, which does not change with who is at it.
                 branch_id=_br.branch_of(db, user.id),
                 reason=line.batch_reason, note=line.batch_note,
-                user=user, token=x_step_up)
+                user=user, acting=(acting or user), token=x_step_up)
             helpers.consume_stock_fefo(
-                db, product, line.quantity, "sale", user.id,
+                db, product, line.quantity, "sale", (acting or user).id,
                 reference=sale.sale_number, sale_item_id=sale_item.id,
                 in_packs=True,
                 prefer_batch_id=prefer, override_note=why_taken,
@@ -530,9 +544,47 @@ def _customer_is_paying(body) -> bool:
     return bool(methods - {"medical_aid", ""})
 
 
+def _who_rang_it_up(db: Session, body, user: User, acting: User) -> User:
+    """The acting person, or the one a replayed sale names, which is weaker.
+
+    A sale taken while the line was down could not have its code checked, so
+    the till carries the name in the body instead of in a signed header. See
+    `schemas.SaleCreate.named_by_id` for the whole argument; the short version
+    is that refusing to trade offline is worse than recording an unverified
+    name as unverified.
+
+    Three conditions, all of them necessary:
+
+    * **Only a replayed sale.** An online till has a signed header available.
+    * **Only within this pharmacy, and only somebody still here.** Scoped, so
+      the body cannot reach another customer's staff.
+    * **Only as attribution.** This function returns somebody to STAMP on a
+      row. It is never handed to `permissions.check`, and the dependency that
+      authorises this endpoint has already run on the session.
+    """
+    if not (body.taken_offline_at and body.named_by_id
+            and body.named_by_id != acting.id):
+        return acting
+    named = (db.query(User)
+             .filter(User.id == body.named_by_id, User.active)
+             .first())
+    if named is None:
+        # Not refused. The sale is already in the drawer and the money is
+        # already in the shop; what is in doubt is only whose name goes on it,
+        # and the session is the honest fallback for that.
+        return acting
+    audit.note(db, user,
+               f"A sale taken while the line was down names "
+               f"{named.full_name or named.username}, who could not be asked "
+               f"for a code at the time.",
+               path="/api/pos/sales")
+    return named
+
+
 @router.post("/sales", response_model=schemas.SaleOut)
 def create_sale(body: schemas.SaleCreate, db: Session = Depends(get_db),
                 user: User = Depends(get_current_user),
+                acting: User = Depends(auth.acting_user),
                 x_step_up: str = Header(default="")):
     """Direct POS sale: builds the basket, moves stock, settles payment."""
     if not body.items:
@@ -564,12 +616,20 @@ def create_sale(body: schemas.SaleCreate, db: Session = Depends(get_db),
         shift = shifts_router.require_drawer(db, user)
     else:
         shift = shifts_router.current_open_shift(db, user.id)
+    # Resolved once, because it has to be the same person on both columns: a
+    # sale whose cashier and settler disagree reads as two people where there
+    # was one.
+    rang = _who_rang_it_up(db, body, user, acting)
     sale = Sale(
         client_ref=body.client_ref or None,
         taken_offline_at=body.taken_offline_at,
         sale_number=helpers.next_number(db, Sale, "INV", "sale_number"),
         patient_id=body.patient_id,
-        cashier_id=user.id,
+        # WHO RANG IT UP, which is this column's own stated meaning and was
+        # the session user only because that was the one person the server
+        # knew about. The drawer above stays the session's: the money goes
+        # where it was opened, and whoever is standing here rang it.
+        cashier_id=rang.id,
         shift_id=shift.id if shift else None,
         # WHICH SHOP SOLD IT. The column has always been here and its own
         # comment says it drives the branch takings and the branch VAT return;
@@ -583,7 +643,8 @@ def create_sale(body: schemas.SaleCreate, db: Session = Depends(get_db),
 
     subtotal, vat_total = _basket_onto(
         db, sale, body.items, user=user, x_step_up=x_step_up,
-        pack_expiries=body.pack_expiries, patient_id=body.patient_id)
+        pack_expiries=body.pack_expiries, patient_id=body.patient_id,
+        acting=rang)
 
     sale.subtotal = round(subtotal, 2)
     sale.vat_amount = round(vat_total, 2)
@@ -591,7 +652,8 @@ def create_sale(body: schemas.SaleCreate, db: Session = Depends(get_db),
 
     _settle_payment(db, sale, body.payment_method, body.amount_tendered,
                     body.loyalty_points_redeemed, user, body_tenders=body,
-                    drawer_id=shift.id if shift is not None else None)
+                    drawer_id=shift.id if shift is not None else None,
+                    acting=rang)
     _record_card_tender(sale, body)
     db.commit()
     fiscal.fiscalise(db, sale)
@@ -697,7 +759,8 @@ def _offered_in_base(db: Session, body) -> float:
     return float("inf")
 
 
-def _require_part_payment_approval(db: Session, user: User, token: str) -> None:
+def _require_part_payment_approval(db: Session, user: User, token: str,
+                                   acting: User | None = None) -> None:
     """A debt needs a pharmacist's name against it.
 
     Not because a cashier is untrusted, but because "she will bring it on
@@ -717,7 +780,12 @@ def _require_part_payment_approval(db: Session, user: User, token: str) -> None:
                              "pharmacist's password.")
         raise HTTPException(status_code=428, detail=detail)
     try:
-        stepup.redeem(db, action_key="sale.part_payment", token=token, actor=user)
+        # The grant was minted against whoever is standing here, so it has
+        # to be redeemed against them: `redeem` refuses a grant issued to
+        # somebody else, which is the rule that keeps a 180-second
+        # authorisation from being handed round a counter.
+        stepup.redeem(db, action_key="sale.part_payment", token=token,
+                      actor=(acting or user))
     except stepup.StepUpError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
 
@@ -932,7 +1000,7 @@ def pay_sale(sale_id: int, body: schemas.PayRequest, db: Session = Depends(get_d
     # it, and asking a pharmacist to authorise that was asking them to sign
     # for a loan nobody was making. See `_would_leave_a_balance`.
     if getattr(body, "part_payment", False) and _would_leave_a_balance(db, sale, body):
-        _require_part_payment_approval(db, user, step_up)
+        _require_part_payment_approval(db, user, step_up, acting)
     drawer = None
     if _customer_is_paying(body):
         # Settling a bag at the counter is the other half of taking money, and
@@ -950,7 +1018,8 @@ def pay_sale(sale_id: int, body: schemas.PayRequest, db: Session = Depends(get_d
                     body.loyalty_points_redeemed, user, body_tenders=body,
                     # The drawer taking it, which on a balance collected days
                     # later is not the drawer the sale was rung up on.
-                    drawer_id=drawer.id if drawer is not None else None)
+                    drawer_id=drawer.id if drawer is not None else None,
+                    acting=acting)
     _record_card_tender(sale, body)
     db.commit()
     fiscal.fiscalise(db, sale)

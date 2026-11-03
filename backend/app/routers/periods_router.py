@@ -5,7 +5,7 @@ from fastapi import APIRouter, Body, Depends, Header, HTTPException
 from sqlalchemy import desc
 from sqlalchemy.orm import Session
 
-from ..auth import get_current_user
+from ..auth import acting_user, get_current_user
 from ..database import get_db
 from ..models import StepUpGrant, TradingPeriod, User
 from ..services import periods, stepup
@@ -27,7 +27,19 @@ def require_step_up(action_key: str):
     """
     def checker(x_step_up: str = Header(default=""),
                 db: Session = Depends(get_db),
-                user: User = Depends(get_current_user)) -> StepUpGrant:
+                user: User = Depends(acting_user)) -> StepUpGrant:
+        # THE ACTING PERSON, which moves all eleven protected routes at once.
+        #
+        # `stepup.redeem` refuses a grant whose `requested_by_id` is not the
+        # person spending it, and that rule is right: a 180-second void grant
+        # issued to Jane must not be spendable by Mary. Its only fault was
+        # that `actor` had never been anything but the session, so on a shared
+        # till the grant belonged to whoever signed in that morning.
+        #
+        # This and the mint below have to change TOGETHER. One without the
+        # other means every step-up on a confirmed till is refused with "that
+        # authorisation was issued to a different user" - the grant minted
+        # against one person and redeemed against another.
         if not x_step_up:
             detail = {"error_code": "STEP_UP_REQUIRED", **stepup.describe(action_key)}
             detail["message"] = (
@@ -60,16 +72,26 @@ def protected_actions():
 def request_step_up(action: str = Body(...), password: str = Body(default=""),
                     pin: str = Body(default=""),
                     approver: str = Body(default=""), context: str = Body(default=""),
+                    approver_id: int = Body(default=0),
                     db: Session = Depends(get_db),
-                    user: User = Depends(get_current_user)):
+                    user: User = Depends(acting_user)):
     """Ask for authority to perform one action, once.
 
-    `approver` names the supervisor typing their own password on someone else's
-    till. Omit it to re-authenticate as yourself.
+    `approver` names the supervisor typing their own password on someone
+    else's till; `approver_id` is the same person TAPPED from the roster
+    rather than typed, which is how a pharmacist's username stops ending up
+    on a sticky note beside the till. Omit both to re-authenticate as
+    yourself.
+
+    MINTED AGAINST THE ACTING PERSON, and it has to be. See `require_step_up`
+    above: the grant is redeemed against whoever is standing at the keyboard,
+    so a grant minted against the session would be refused on the very next
+    request by the rule that makes grants non-transferable.
     """
     try:
         grant = stepup.request(db, action_key=action, actor=user, password=password,
-                               pin=pin, approver_username=approver, context=context)
+                               pin=pin, approver_username=approver,
+                               approver_id=approver_id, context=context)
     except stepup.StepUpError as exc:
         raise HTTPException(status_code=403, detail={
             "error_code": "STEP_UP_REFUSED", "message": str(exc)}) from exc

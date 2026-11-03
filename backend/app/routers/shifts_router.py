@@ -447,6 +447,7 @@ def cashup_denominations(currency: str = "", db: Session = Depends(get_db),
 def submit_cashup(
     shift_id: int, body: CountIn,
     db: Session = Depends(get_db), user: User = Depends(get_current_user),
+                                   acting: User = Depends(auth.acting_user),
                                    _may=Depends(auth.requires("cash.reconcile")),
 ):
     """Commit a count and get the reconciliation back.
@@ -488,7 +489,11 @@ def submit_cashup(
         shift.run_number = _next_run_number(db, shift.till_no, shift.branch_id)
     if body.draw_no:
         shift.draw_no = body.draw_no.strip()
-    shift.counted_by_id = user.id
+    # WHO COUNTED IT, which is not the same as whose shift it is.
+    # `shift.user_id` stays the person who opened the drawer and is answerable
+    # for it: a shift is a session-length fact. Counting is one act, done by
+    # whoever was standing there at the time it was done.
+    shift.counted_by_id = acting.id
     shift.counted_at = datetime.utcnow()
     cashup_svc.store(shift, result, body.coinage, body.notes)
 
@@ -757,6 +762,7 @@ class DrawerOpenIn(BaseModel):
 def open_the_drawer(
     body: DrawerOpenIn,
     db: Session = Depends(get_db), user: User = Depends(get_current_user),
+    acting: User = Depends(auth.acting_user),
 ):
     """Write down that the drawer was opened without a sale.
 
@@ -806,7 +812,8 @@ def open_the_drawer(
     row = DrawerOpening(
         shift_id=shift.id if shift else None,
         branch_id=getattr(shift, "branch_id", None) if shift else None,
-        user_id=user.id, reason=reason, note=note, opened=True,
+        # Whoever pulled it open, which is the whole point of the row.
+        user_id=acting.id, reason=reason, note=note, opened=True,
         created_at=datetime.utcnow(),
     )
     db.add(row)

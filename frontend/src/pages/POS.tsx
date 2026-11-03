@@ -9,8 +9,8 @@ import { fetchProduct } from "../products";
 import { closeThenSave } from "../hooks/useOptimisticList";
 import { useSession } from "../session";
 import { Hotkey } from "../hooks/useHotkeys";
-import { api, dayStart, fmtDate, fmtDateTime, money, errorText, Refused,
-         whenWords } from "../api";
+import { actingPersonId, api, dayStart, fmtDate, fmtDateTime, money, errorText,
+         Refused, whenWords } from "../api";
 import { usePatientSearch } from "../hooks/usePatientSearch";
 import PageTabs, { TabDef, usePageTabs } from "../components/PageTabs";
 import { ScanBar, ScanResult } from "../components/Scanner";
@@ -1133,7 +1133,7 @@ export default function POS() {
 
     setBusy(true);
     try {
-      const row = await queue.enqueue({
+      const row = await queue.enqueue(queue.namedOnThePayload({
         patient_id: patient?.id ?? null,
         items: cart.map((l) => ({ product_id: l.product.id, quantity: l.quantity })),
         payment_method: "cash",
@@ -1145,7 +1145,11 @@ export default function POS() {
         pack_expiries: Object.fromEntries(
           packNeeded.filter((l) => packExpiry[l.product_id])
             .map((l) => [l.product_id, packExpiry[l.product_id]])),
-      });
+        // WHO IS STANDING HERE, kept with the sale rather than in a header.
+        // A signed confirmation lasts twenty minutes and this row may wait an
+        // afternoon, so without it a sale taken at eleven is attributed to
+        // whoever is at the counter when the line comes back.
+      }, actingPersonId()));
       const held = await queue.pendingCount();
       toast.ok(
         `Sale held on this till (${row.ref.slice(0, 12)}…): ${held} waiting to be `

@@ -2881,6 +2881,35 @@ class AuditLog(Base, TenantMixin):
     acted_as_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     acted_as = Column(String(50), default="")
 
+    #: WHO WAS STANDING AT THE KEYBOARD, as distinct from whose session it was.
+    #:
+    #: A till is signed in when the shop opens and used by whoever is free, so
+    #: `user_id` answers "which machine's session" and not "who did this". On
+    #: a busy counter those are different people several times an hour, and
+    #: before this the trail only ever had the first one.
+    #:
+    #: Not the same fact as `acted_as_id` above, which is impersonation: head
+    #: office signing in AS a branch user. This is one real session with the
+    #: keyboard changing hands inside it.
+    actor_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    actor_name = Column(String(80), default="")
+    #: HOW SURE WE ARE, which is a separate question from who.
+    #:
+    #:   session    nobody named themselves; this is the signed-in user, and
+    #:              before this column existed that is what every row was.
+    #:   confirmed  tapped a name and entered their own code.
+    #:   named      tapped a name with no code checked, because the line was
+    #:              down and a code cannot be verified without the server.
+    #:              The same trade `Dispensing.pharmacist_initial` makes, and
+    #:              recorded rather than hidden - refusing to trade offline is
+    #:              the wrong answer, and so is pretending it was confirmed.
+    #:   unreadable a token arrived that could not be resolved.
+    #:
+    #: "Who did it" is a fact the record needs. "How do we know" is a question
+    #: only the trail is ever asked, which is why it lives here and nowhere
+    #: else.
+    actor_basis = Column(String(12), default="")
+
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
     #: WHERE THE ACTION WAS TAKEN. An audit log that cannot be read per
     #: shop is one a branch manager cannot use: at twenty branches the
@@ -2892,6 +2921,7 @@ class AuditLog(Base, TenantMixin):
     # and who was really doing it, so the join has to say which one it means.
     user = relationship("User", foreign_keys=[user_id])
     acted_as_user = relationship("User", foreign_keys=[acted_as_id])
+    actor = relationship("User", foreign_keys=[actor_id])
 
 
 class FiscalDay(Base, TenantMixin):

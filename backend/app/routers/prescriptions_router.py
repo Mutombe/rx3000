@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta
 from fastapi import APIRouter, Body, Depends, Header, HTTPException
 from sqlalchemy.orm import Session, joinedload, selectinload
 
-from .. import helpers, schedule_policy, schemas
+from .. import auth, helpers, schedule_policy, schemas
 
 #: Which capability each dispensing route needs.
 #:
@@ -618,6 +618,7 @@ def dispense(
     body: schemas.DispenseRequest,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
+    acting: User = Depends(auth.acting_user),
     x_step_up: str = Header(default=""),
 ):
     """Dispense selected script items, and keep the attempt if it is refused.
@@ -637,7 +638,7 @@ def dispense(
     from ..services import dispense_attempts
 
     try:
-        return _dispense(rx_id, body, db, user, x_step_up)
+        return _dispense(rx_id, body, db, user, x_step_up, acting)
     except HTTPException as exc:
         # A refusal has usually left the transaction dirty - rows were built
         # before the check that said no - and the row below is written on its
@@ -665,6 +666,10 @@ def _dispense(
     db: Session,
     user: User,
     x_step_up: str,
+    #: Who is standing at the keyboard. `user` still owns the session and the
+    #: drawer; this is who the dispensing is recorded against. Defaulted so a
+    #: caller that has not been given one behaves as it always did.
+    acting: User | None = None,
 ):
     """Dispense selected script items: stock out, register entries for S5/S6,
     repeat tracking, and a pending sale handed over to the POS for payment."""
@@ -672,6 +677,10 @@ def _dispense(
     # both requests found no dispensing yet and both went out. Taken before the
     # script is read, so what is read below is what the other request committed.
     from .. import concurrency
+    # Whoever is standing at the keyboard. Defaulted to the session for the
+    # paths and tests that call this without one, which is what it has always
+    # meant: before the acting person existed, the two were the same.
+    acting = acting or user
     concurrency.serialise(db, f"dispense:{rx_id}")
     rx = db.get(Prescription, rx_id)
     if rx and rx.status == "draft":
@@ -894,7 +903,8 @@ def _dispense(
     sale = Sale(
         sale_number=helpers.next_number(db, Sale, "INV", "sale_number"),
         patient_id=rx.patient_id,
-        cashier_id=user.id,
+        # Who rang it up. See services/at_the_counter.py.
+        cashier_id=acting.id,
         payment_method=body.payment_method,
         # WHAT THE PATIENT SAID, BESIDE WHAT THE TILL WILL RECORD.
         #
@@ -1066,7 +1076,7 @@ def _dispense(
                 batch_id=body.batch_choice.get(item.id),
                 branch_id=branches.branch_of(db, user.id),
                 reason=body.batch_reason, note=body.batch_note,
-                user=user, token=x_step_up)
+                user=user, acting=acting, token=x_step_up)
             helpers.consume_stock_fefo(
                 db, product, supplied, "sale", user.id,
                 reference=rx.rx_number, sale_item_id=sale_item.id,
@@ -1122,7 +1132,10 @@ def _dispense(
             # balance becomes a to-follow; that is a decision about the debt,
             # not about the medicine.
             quantity=supplied,
-            dispensed_by_id=user.id,
+            # WHO DISPENSED IT. The one fact on this row a regulator asks
+            # for by name, and it was the morning's sign-in on any shared
+            # machine.
+            dispensed_by_id=acting.id,
             is_repeat=is_repeat,
             sale_id=sale.id,
             dispense_type=item_policy.route if item_policy.route == "controlled" else "prescription",
@@ -1138,7 +1151,7 @@ def _dispense(
             compliance_notes=body.compliance_notes,
             counselling_points=",".join(counselled_points),
             counselling_notes=counselled_notes,
-            counselled_by_id=user.id if (counselled_points or counselled_notes) else None,
+            counselled_by_id=acting.id if (counselled_points or counselled_notes) else None,
             scan_code=scanned.get(item.id, ""),
             scan_verified=item.id in scanned,
         )

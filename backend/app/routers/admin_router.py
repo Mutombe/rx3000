@@ -277,6 +277,10 @@ def audit_log_paged(
     path: str = "",
     failed_only: bool = False,
     impersonated_only: bool = False,
+    #: Only what somebody other than the signed-in user did. On a shared till
+    #: that is the question: not what the machine did, but what each person
+    #: standing at it did.
+    handed_over_only: bool = False,
     date_from: date | None = None,
     date_to: date | None = None,
     page: int = 1,
@@ -312,6 +316,12 @@ def audit_log_paged(
         query = query.filter(AuditLog.status_code >= 400)
     if impersonated_only:
         query = query.filter(AuditLog.acted_as_id.isnot(None))
+    if handed_over_only:
+        # Rows written by somebody other than whoever signed the machine in.
+        # The interesting ones when a shift's work has to be separated out by
+        # person rather than by till.
+        query = query.filter(AuditLog.actor_id.isnot(None),
+                             AuditLog.actor_id != AuditLog.user_id)
     if date_from:
         query = query.filter(AuditLog.created_at >= date_from)
     if date_to:
@@ -345,7 +355,20 @@ def audit_entry(entry_id: int, db: Session = Depends(get_db),
         raise HTTPException(404, "That audit entry no longer exists.")
 
     def near(newer: bool):
-        q = db.query(AuditLog).filter(AuditLog.username == row.username)
+        # WHAT ELSE THAT PERSON WAS DOING, and the person is whoever was
+        # standing there rather than whose session it was. Keyed on
+        # `username` this returned everything the TILL did that afternoon,
+        # by four different people, which is the opposite of the question
+        # "and what else were they doing at the time".
+        #
+        # Falls back to the username where no actor was recorded, which is
+        # every row written before that could be, and is what those rows
+        # have always meant.
+        q = db.query(AuditLog)
+        if row.actor_id:
+            q = q.filter(AuditLog.actor_id == row.actor_id)
+        else:
+            q = q.filter(AuditLog.username == row.username)
         q = (q.filter(AuditLog.id > row.id).order_by(AuditLog.id.asc())
              if newer else
              q.filter(AuditLog.id < row.id).order_by(AuditLog.id.desc()))
@@ -356,6 +379,21 @@ def audit_entry(entry_id: int, db: Session = Depends(get_db),
     if row.acted_as:
         said = (f"{row.username} acting as {row.acted_as} sent "
                 f"{row.action} {row.path}")
+    # WHO WAS STANDING THERE, where that is not who the session belonged to.
+    #
+    # Said in words rather than left to two id columns a reader has to
+    # reconcile, and said with its provenance: "named at the till" and
+    # "entered their code" are different degrees of knowing, and a dispute is
+    # exactly where the difference matters.
+    if row.actor_id and row.actor_id != row.user_id:
+        who = row.actor_name or "somebody else"
+        how = {
+            "confirmed": "entered their own code",
+            "named": "was named at the till while the line was down, so no "
+                     "code could be checked",
+        }.get(row.actor_basis or "", "was named at the till")
+        said = (f"{who}, at {row.username or 'a till'}'s session, sent "
+                f"{row.action} {row.path}, and they {how}")
     if (row.status_code or 0) >= 400:
         said += f", and the server refused it with {row.status_code}"
 

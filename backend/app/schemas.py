@@ -993,6 +993,32 @@ class SaleCreate(CardTender):
     # retry, which is what lets the server recognise a repeat.
     client_ref: str = ""
     taken_offline_at: Optional[datetime] = None
+    #: WHO WAS STANDING AT THE TILL WHEN IT WAS TAKEN, on a sale the line was
+    #: down for.
+    #:
+    #: Everywhere else the acting person travels as a signed `X-Actor` header,
+    #: which the server mints and verifies. That cannot work for a queued
+    #: sale: the header would be minted now and flushed in an hour, by which
+    #: time it has expired - and a code cannot be checked at all without the
+    #: server, so there was never anything to mint from.
+    #:
+    #: The choice is refuse to trade while the line is down, or write down who
+    #: it was without having verified it. Refusing to trade is the wrong
+    #: answer in a Zimbabwean pharmacy, so this is the other one, recorded as
+    #: what it is: the audit row says `named`, not `confirmed`, and the
+    #: difference is the point. `Dispensing.pharmacist_initial` already makes
+    #: exactly this trade, for exactly this reason.
+    #:
+    #: ATTRIBUTION ONLY, AND NEVER AUTHORITY. Authority follows the named
+    #: person everywhere else in the product, which is precisely why it must
+    #: not follow this one: nothing has been checked, so honouring it would
+    #: let a till claim a pharmacist's rights by typing a number. The
+    #: permissions on a replayed sale stay the session's, which is the account
+    #: that was signed in when the shop opened and is itself entitled to sell.
+    #:
+    #: Only honoured together with `taken_offline_at`. An online sale has a
+    #: real header available and has no business naming anybody in a body.
+    named_by_id: Optional[int] = None
     # The expiry printed on the pack, by product id, for a line that can only be
     # met from stock with no expiry recorded. Written onto that stock before it
     # is drawn, exactly as the dispensary does it — see services/pack_dates.
@@ -1409,6 +1435,20 @@ class AuditLogOut(ORM):
     # whole point of it is answering "who did this" when somebody disputes it.
     acted_as_id: Optional[int] = None
     acted_as: str = ""
+
+    # WHO WAS STANDING AT THE KEYBOARD, which on a shared till is not whose
+    # session it was. See models.AuditLog and services/at_the_counter.py.
+    #
+    # `actor_basis` is carried alongside deliberately. A name with no
+    # provenance invites the reader to treat every row as equally certain,
+    # and they are not: a code was checked for some of them, a name was
+    # tapped while the line was down for others, and for everything written
+    # before this existed there was only ever the session. The screen says
+    # which, because a trail that overstates what it knows is worse than one
+    # that admits the gap.
+    actor_id: Optional[int] = None
+    actor_name: str = ""
+    actor_basis: str = ""
 
 
 # ---------- admin: price import & backups ----------

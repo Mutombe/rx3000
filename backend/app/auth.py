@@ -3,7 +3,7 @@ import os
 from datetime import datetime, timedelta, timezone
 
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
@@ -157,6 +157,72 @@ def get_current_user(
     return user
 
 
+def acting_user(
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    x_actor: str | None = Header(default=None),
+) -> User:
+    """Who is standing at the keyboard, which is not always who signed in.
+
+    On a shared till the session is the machine's and the person changes
+    several times an hour. `services/at_the_counter` explains why that is the
+    counter working rather than a policy failure; this is the half of it the
+    rest of the application depends on.
+
+    **Falls back to the session user when no actor is named.** That fallback is
+    the whole reason this is one dependency and not three hundred endpoint
+    edits: on a machine where nobody ever enters a code, every route behaves
+    exactly as it did before this existed, byte for byte.
+
+    A named actor that cannot be resolved is REFUSED rather than quietly
+    falling back. Falling back would attribute the write to the session user
+    and - because authority follows the named person - authorise it as them
+    too, which is the silent mis-attribution this whole mechanism exists to
+    prevent. `X-Actor-Stale` tells the till to ask again rather than to show
+    an error: the person is still standing there, their twenty minutes simply
+    ran out.
+
+    The resolved person is left on `request.state` for the audit middleware,
+    which runs outside the router and so cannot call a dependency. It decodes
+    the header itself as well, so a route that has not adopted this still
+    gets an attributed row - but what is set here overrides that, because only
+    this has checked the account is live and the pharmacy and branch are right.
+    """
+    from .services import at_the_counter
+
+    if not x_actor:
+        request.state.actor_id = user.id
+        request.state.actor_name = user.full_name or user.username
+        request.state.actor_basis = "session"
+        return user
+
+    try:
+        actor = at_the_counter.read_actor(db, x_actor, user)
+    except at_the_counter.NotConfirmed as exc:
+        request.state.actor_basis = "unreadable"
+        # A READ IS NOT REFUSED FOR THIS, AND THAT IS NOT A LOOPHOLE.
+        #
+        # "Look, don't touch" is the rule: reading works with nobody named at
+        # all, so an expired confirmation can only ever leave a read where it
+        # would have been anyway - the session's own rights, which the
+        # password already established. Refusing it would mean a till that
+        # cannot look up a price twenty minutes after the last code, which is
+        # how a lock becomes something staff work around.
+        #
+        # A write is refused, because that is where the attribution matters.
+        if request.method in ("GET", "HEAD", "OPTIONS"):
+            return user
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail=str(exc),
+                            headers={"X-Actor-Stale": "1"}) from exc
+
+    request.state.actor_id = actor.id
+    request.state.actor_name = actor.full_name or actor.username
+    request.state.actor_basis = "confirmed" if actor.id != user.id else "session"
+    return actor
+
+
 #: The roles a staff member can hold, so a role can be validated rather than
 #: accepted as free text. A user set to "pharmasist" is a user with no
 #: permissions at all, silently, and it took a database to find out why.
@@ -259,7 +325,18 @@ def migrate_roles(db) -> dict[str, int]:
 
 
 def require_role(*roles: str):
-    def checker(user: User = Depends(get_current_user)) -> User:
+    """Gate on a role. Superseded by `requires`, and kept for what still uses it.
+
+    THE ROLE CHECKED IS THE ACTING PERSON'S, AND IT HAS TO BE.
+
+    This read the session user, which on a shared till is whoever signed in
+    that morning. So a cashier who confirmed herself at an administrator's
+    till would pass every role check in the product as an administrator - the
+    exact inverse of what naming the person is for, and strictly worse than
+    the problem it was meant to fix, because the trail would then say she did
+    it. Attribution must never become escalation.
+    """
+    def checker(user: User = Depends(acting_user)) -> User:
         if user.role not in roles and user.role != "admin":
             raise HTTPException(status_code=403, detail=f"Requires role: {', '.join(roles)}")
         return user
@@ -285,8 +362,13 @@ def requires(capability: str):
     This is the yes/no half, which is what nearly every endpoint needs.
     """
 
-    def gate(user: User = Depends(get_current_user),
+    def gate(user: User = Depends(acting_user),
              db: Session = Depends(get_db)) -> User:
+        # THE ACTING PERSON, NOT THE SESSION. See `acting_user` and
+        # `require_role` above: on a shared till the session is the machine's,
+        # so checking it means a code confers whatever the morning's sign-in
+        # held. `permissions.check` needs no change for this - it reads only
+        # `.id`, `.role` and `.full_name` off whoever it is handed.
         from .services import permissions as _permissions
 
         # Where somebody works in exactly one shop, that is where they are

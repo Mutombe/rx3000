@@ -6934,6 +6934,63 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
 .lock-card .pin { margin-top: var(--s2); }
 .lock-note { margin: 0; text-align: center; }
 
+/* WHO IS TAKING OVER. Tapped, never typed.
+   Sized for a thumb on a counter rather than for a mouse: these are pressed
+   by somebody standing up, often with one hand, with a customer waiting. The
+   avatar carries most of the recognition, which is why the grid is faces and
+   names rather than a dropdown of usernames. */
+.lock-roster { display: flex; flex-direction: column; gap: var(--s2); }
+.lock-roster > .muted { margin: 0; }
+.lock-names {
+  display: grid; gap: var(--s2);
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  /* Enough for about nine before it scrolls, so a large branch does not push
+     the code boxes off a laptop screen. */
+  max-height: 15rem; overflow-y: auto;
+  margin: 0 calc(var(--s2) * -1); padding: 0 var(--s2);
+}
+.lock-name {
+  display: flex; align-items: center; gap: var(--s2);
+  min-height: 44px; padding: var(--s2);
+  text-align: left; font: inherit; color: inherit;
+  background: var(--surface-sunk); border: 1px solid var(--line);
+  border-radius: var(--r-md); cursor: pointer;
+}
+.lock-name:hover { background: var(--surface); border-color: var(--accent); }
+.lock-name:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lock-name b {
+  flex: 1 1 auto; min-width: 0; font-size: var(--t-sm); font-weight: 600;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.lock-name .muted {
+  flex: 0 0 auto; font-size: var(--t-xs);
+  text-transform: uppercase; letter-spacing: .04em;
+}
+/* The skeleton is the grid cell itself, because the names ARE this panel.
+   Nothing else here is drawn as a placeholder: the heading and the buttons
+   are known before the request is made. */
+.lock-name.skeleton { pointer-events: none; border-style: dashed; }
+.lock-who .ghost { margin-left: auto; }
+
+/* WHO THE NEXT RECORD WILL NAME, in the top bar beside the other facts about
+   this machine. Shown only when that is not the person signed in, so a till
+   nobody has handed over looks exactly as it always did. */
+.acting-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 3px 9px 3px 4px;
+  font: inherit; font-size: var(--t-xs); color: inherit;
+  background: var(--warn-soft, var(--surface-sunk));
+  border: 1px solid var(--warn); border-radius: 999px;
+  cursor: pointer;
+}
+.acting-chip:hover { border-color: var(--accent); }
+.acting-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.acting-chip .acting-name {
+  font-weight: 600; max-width: 10rem;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.acting-chip .muted { text-transform: uppercase; letter-spacing: .05em; }
+
 /* Setting a PIN: two codes and a password, side by side where there is room. */
 .pin-setup { display: flex; gap: var(--s5); flex-wrap: wrap; align-items: flex-end; }
 /* The direct child only.

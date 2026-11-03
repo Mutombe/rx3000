@@ -736,6 +736,7 @@ def stock_upload(csv_text: str = Body(..., embed=True),
 @router.post("/stock/adjust")
 def adjust_stock(body: schemas.StockAdjust, db: Session = Depends(get_db),
                  user: User = Depends(get_current_user),
+                 acting: User = Depends(auth.acting_user),
                  x_step_up: str = Header(default=""),
                  _may=Depends(auth.requires("stock.adjust"))):
     product = db.get(Product, body.product_id)
@@ -764,7 +765,8 @@ def adjust_stock(body: schemas.StockAdjust, db: Session = Depends(get_db),
     threshold = config.number(db, "stock.adjust_threshold", 0.0)
     worth = abs(valuation.at_cost(product, body.quantity_delta))
     if threshold > 0 and worth > threshold:
-        stepup.demand(db, action_key="stock.adjust", token=x_step_up, actor=user)
+        # The person standing here, matching the grant they were just issued.
+        stepup.demand(db, action_key="stock.adjust", token=x_step_up, actor=acting)
 
     # WHY, from the list, and refused if it is not on it.
     #
@@ -802,7 +804,7 @@ def adjust_stock(body: schemas.StockAdjust, db: Session = Depends(get_db),
     rx_id = body.prescription_id or None
 
     if product.category == "airtime":
-        helpers.move_stock(db, product, body.quantity_delta, body.movement_type, user.id,
+        helpers.move_stock(db, product, body.quantity_delta, body.movement_type, acting.id,
                            reference=body.reference, notes=body.notes,
                            prescription_id=rx_id, reason_code=body.reason_code)
     elif body.quantity_delta > 0:

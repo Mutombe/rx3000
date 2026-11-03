@@ -9,7 +9,7 @@ from .periods_router import require_step_up
 from ..database import get_db
 from datetime import date
 
-from ..services import auth_rules, demo, pins
+from ..services import at_the_counter, auth_rules, demo, pins
 from ..services import placement as placement_service
 from .. import models
 from ..models import User
@@ -437,33 +437,104 @@ def own_pin_state(user: User = Depends(get_current_user)):
 
 @router.post("/unlock")
 def unlock_till(pin: str = Body(...), username: str = Body(default=""),
+                user_id: int = Body(default=0),
                 db: Session = Depends(get_db),
                 user: User = Depends(get_current_user)):
-    """Unlock a locked screen with a PIN, without ending the session.
+    """Unlock a locked screen with a code, without ending the session.
 
     A till locks rather than logs out on purpose. Logging out loses the basket
     and the open script, so staff turn the lock off and the machine then sits
     signed in all day with nothing attributable to anybody. Locking keeps the
     work and asks only who is back at the keyboard.
 
-    `username` lets a different person take the till over mid-shift: the session
-    continues, and the actor recorded against what happens next is them.
+    CONFIRM, DON'T IDENTIFY.
+
+    `user_id` is a name TAPPED from the roster, and it is the path the screen
+    uses. A code never has to identify anybody on its own, which is what makes
+    four digits enough: there is exactly one account to check against, so the
+    five-failure lockout counts failures against the person being tried rather
+    than against the whole staff grid. It also means two people may hold the
+    same four digits without ambiguity - which the demonstration tenant does,
+    deliberately, for every visitor.
+
+    `username` is the earlier spelling and still works, for a client that has
+    not been rebuilt.
+
+    WHAT CHANGED, AND WHY IT WAS A DEFECT RATHER THAN A GAP.
+
+    This returned `took_over` and the screen acted on it, and nothing ever
+    reached the server: the take-over was cosmetic for one render. So the
+    screen said one name while every record written afterwards said another,
+    which is the worst way for an audit trail to be wrong - confidently.
+    `actor_token` is what fixes that. It names the person, it is signed, it
+    grants no session, and it is what the rest of the request path reads.
     """
     who = user
-    if username and username != user.username:
+    if user_id and user_id != user.id:
+        # Scoped, so one pharmacy's till cannot name another pharmacy's staff.
+        # The roster this id came from is scoped too; this is the server
+        # refusing to take the screen's word for it.
+        who = (db.query(User)
+               .filter(User.id == user_id, User.active)
+               .first())
+        if not who:
+            raise HTTPException(
+                status_code=403,
+                detail="That person no longer works here, so nothing can be "
+                       "recorded against them.")
+    elif username and username != user.username:
         who = (lambda u: u if u and u.active else None)(auth.find_by_username(db, username))
         if not who:
             raise HTTPException(status_code=403, detail=f"No active user is called '{username}'.")
     try:
-        pins.check(db, who, pin)
-    except pins.PinError as exc:
+        token = at_the_counter.confirm(db, who=who, pin=pin)
+    except at_the_counter.NotConfirmed as exc:
+        # NAMING WHOSE CODE WAS REFUSED, which is the one fact anybody wants.
+        #
+        # A refused unlock was recorded by the middleware against the SESSION,
+        # so the trail said "the cashier was refused" when somebody was trying
+        # a pharmacist's code at her till. `audit.note` exists for exactly
+        # this: the interesting fact is not in the URL.
+        if who.id != user.id:
+            audit.note(db, user,
+                       f"A code for {who.full_name or who.username} was "
+                       f"refused at this till.",
+                       path="/api/auth/unlock")
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     return {
         "ok": True,
         "user": {"id": who.id, "username": who.username,
                  "full_name": who.full_name, "role": who.role},
         "took_over": who.id != user.id,
+        #: Who is standing here, signed. Carried back on every request after
+        #: this one as `X-Actor`. See services/at_the_counter.py.
+        "actor_token": token,
+        "actor_seconds": at_the_counter.BACKSTOP_SECONDS,
     }
+
+
+@router.post("/refresh", response_model=schemas.TokenResponse)
+def refresh_session(db: Session = Depends(get_db),
+                    user: User = Depends(get_current_user)):
+    """A fresh token for a live session, so a trading day does not end mid-sale.
+
+    A session lasts about a trading day, which is right for a till that is
+    signed in when the shop opens. What is not right is the twelfth hour: the
+    token dies while somebody is standing at the counter with a basket, and the
+    only thing the product can say is "your session has ended".
+
+    So the front end asks for a new one when the window comes back into focus.
+    A live bearer is the only credential needed, because this re-issues what
+    the holder already has rather than granting anything: the branch scope is
+    recomputed from the cover rows, so a transfer since the morning takes
+    effect here, and a deactivated account cannot reach this at all -
+    `get_current_user` has already refused it.
+
+    `api.ts` already treats `/api/auth/refresh` as a door rather than as a
+    dead session, so a refusal here says what it means instead of bouncing
+    somebody to the sign-in screen with a sentence about a token.
+    """
+    return schemas.TokenResponse(access_token=auth.create_token(user, db), user=user)
 
 
 @router.post("/demo", response_model=schemas.TokenResponse)

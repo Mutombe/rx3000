@@ -130,7 +130,7 @@ def check(db: Session, product: Product, batch_id: int, branch_id: int | None,
 
 def authorise(db: Session, *, product: Product, batch_id: int | None,
               branch_id: int | None, reason: str = "", note: str = "",
-              user=None, token: str = "",
+              user=None, token: str = "", acting=None,
               allow_expired: bool = False) -> tuple[int | None, str]:
     """Settle a named lot before any stock moves. The one door in.
 
@@ -167,8 +167,11 @@ def authorise(db: Session, *, product: Product, batch_id: int | None,
 
     said = why_refused(reason, note)
     from . import stepup
+    # The person standing at the counter, who is who the grant was minted
+    # against. Defaulted to the session for callers that have not been given
+    # one, which is what it has always meant.
     stepup.demand(db, action_key="stock.batch_override", token=token,
-                  actor=user)
+                  actor=(acting or user))
     return batch.id, f"{said} [batch {batch.batch_number}]"
 
 

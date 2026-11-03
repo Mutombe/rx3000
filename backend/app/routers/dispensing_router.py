@@ -11,7 +11,7 @@ from fastapi import APIRouter, Body, Depends, Header, HTTPException
 from sqlalchemy import and_, func, or_, true
 from sqlalchemy.orm import Session, joinedload, selectinload
 
-from .. import helpers, schedule_policy, schemas
+from .. import auth, helpers, schedule_policy, schemas
 from ..auth import get_current_user
 from .. import audit
 from ..database import get_db
@@ -308,6 +308,7 @@ def otc_sale(
     body: schemas.OTCSaleCreate,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
+    acting: User = Depends(auth.acting_user),
     x_step_up: str = Header(default=""),
 ):
     """Sell pharmacy medicines over the counter and record the consultation.
@@ -375,7 +376,8 @@ def otc_sale(
     sale = Sale(
         sale_number=helpers.next_number(db, Sale, "INV", "sale_number"),
         patient_id=body.patient_id,
-        cashier_id=user.id,
+        # Whoever is standing at the counter, not whoever opened the drawer.
+        cashier_id=acting.id,
         shift_id=shift.id if shift else None,
     )
     db.add(sale)
@@ -420,9 +422,9 @@ def otc_sale(
             db, product=product, batch_id=line.batch_id,
             branch_id=branch_id,
             reason=line.batch_reason, note=line.batch_note,
-            user=user, token=x_step_up)
+            user=user, acting=acting, token=x_step_up)
         helpers.consume_stock_fefo(
-            db, product, line.quantity, "sale", user.id,
+            db, product, line.quantity, "sale", acting.id,
             reference=sale.sale_number, sale_item_id=sale_item.id,
             prefer_batch_id=prefer, override_note=why_taken,
         )

@@ -19,7 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, joinedload, selectinload
 
-from .. import helpers, schedule_policy
+from .. import auth, helpers, schedule_policy
 from ..auth import get_current_user
 from ..database import get_db
 from ..models import LayBy, LayByItem, LayByPayment, Patient, Product, User
@@ -219,7 +219,8 @@ def pay(layby_id: int, body: PaymentIn, db: Session = Depends(get_db),
 
 @router.post("/{layby_id}/complete")
 def complete(layby_id: int, db: Session = Depends(get_db),
-             user: User = Depends(get_current_user)):
+             user: User = Depends(get_current_user),
+             acting: User = Depends(auth.acting_user)):
     """Hand the goods over and recognise the sale.
 
     This is the only point at which a lay-by becomes revenue. The stock already
@@ -246,7 +247,8 @@ def complete(layby_id: int, db: Session = Depends(get_db),
     sale = Sale(
         sale_number=helpers.next_number(db, Sale, "INV", "sale_number"),
         patient_id=layby.patient_id,
-        cashier_id=user.id,
+        # Whoever handed the goods over, not whoever opened the drawer.
+        cashier_id=acting.id,
         subtotal=layby.total,
         total=layby.total,
         payment_method="layby",

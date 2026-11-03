@@ -26,6 +26,7 @@ nobody can rely on a denial meaning anything.
 """
 from __future__ import annotations
 
+import logging
 from datetime import date, datetime
 
 from .. import schedule_policy
@@ -33,6 +34,8 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..models import User, UserPermission
+
+log = logging.getLogger("rx5000.permissions")
 
 #: (capability, what it lets somebody do, which roles already have it)
 #:
@@ -497,6 +500,24 @@ def check(db: Session, user: User, capability: str, *,
         # Four small voids in an afternoon is a pattern a per-transaction
         # ceiling cannot see, and it is the pattern that matters.
         used = _used_today(db, user, capability, at)
+        if used is None:
+            # SAID, NOT ASSUMED. The allowance cannot be measured, so it
+            # cannot be enforced - and the person reading this is entitled to
+            # know which control is actually holding rather than being told a
+            # figure that was never looked up. Allowed, because a limit that
+            # cannot be measured must not stop the work: the ceiling per
+            # transaction has already been applied above.
+            return _yes(capability,
+                        f"Within {user.full_name}'s limit of "
+                        f"{grant.limit_value:,.2f} for this one. Their daily "
+                        f"allowance of {grant.daily_limit:,.2f} cannot be "
+                        f"checked, because the trail does not record what "
+                        f"each action was worth."
+                        if grant.limit_value else
+                        f"Granted to them by name. Their daily allowance of "
+                        f"{grant.daily_limit:,.2f} cannot be checked, because "
+                        f"the trail does not record what each action was "
+                        f"worth.")
         if used + amount > grant.daily_limit:
             return {
                 "capability": capability, "allowed": False,
@@ -514,16 +535,33 @@ def check(db: Session, user: User, capability: str, *,
 
 
 def _used_today(db: Session, user: User, capability: str,
-                at: datetime) -> float:
-    """What this person has already spent of a daily allowance.
+                at: datetime) -> float | None:
+    """What this person has already spent of a daily allowance, or None.
 
-    Read from the audit trail, which is the only record that spans every screen
-    the capability is exercised from. Returns nought rather than raising where
-    the trail cannot answer — a daily limit that cannot be measured must not
-    block the work, and the per-transaction ceiling still applies.
+    Read from the audit trail, which is the only record that spans every
+    screen the capability is exercised from.
+
+    **None means it could not be measured**, and that is the honest answer
+    today: the trail carries no `amount` and no `capability` column, so the
+    query below cannot run at all. It never has. Returning nought said
+    "nothing spent", which is a figure, and a figure is what the caller then
+    compared against the allowance - so every daily limit a pharmacy set was
+    checked against zero and passed, for ever, silently.
+
+    Nought and "cannot say" are different answers and conflating them is how a
+    control fails invisibly. The ceiling per transaction is real and still
+    binds; the caller now says which half of the limit it is relying on
+    instead of claiming the daily one held.
+
+    Making this answerable means the middleware recording an amount and a
+    capability per row, which is a different piece of work from naming who
+    was standing at the keyboard - but it is the piece this needs, and this
+    comment is where somebody will come looking for it.
     """
     from ..models import AuditLog
 
+    if not hasattr(AuditLog, "amount") or not hasattr(AuditLog, "capability"):
+        return None
     try:
         start = at.replace(hour=0, minute=0, second=0, microsecond=0)
         return float(
@@ -531,8 +569,12 @@ def _used_today(db: Session, user: User, capability: str,
             .filter(AuditLog.user_id == user.id,
                     AuditLog.capability == capability,
                     AuditLog.created_at >= start).scalar() or 0.0)
-    except Exception:  # noqa: BLE001 - the trail does not carry amounts yet
-        return 0.0
+    except Exception as exc:  # noqa: BLE001
+        log.warning(
+            "Could not measure what %s has spent today against %s (%s), so "
+            "their daily allowance is not binding. The per-transaction "
+            "ceiling still is.", user.username, capability, exc)
+        return None
 
 
 def _yes(capability: str, why: str) -> dict:

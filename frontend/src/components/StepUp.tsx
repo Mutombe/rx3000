@@ -58,6 +58,21 @@ interface Props {
 export default function StepUp({ action, context = "", onGranted, onCancel }: Props) {
   const [spec, setSpec] = useState<StepUpAction | null>(null);
   const [approver, setApprover] = useState("");
+  /** THE APPROVER IS TAPPED, NOT TYPED.
+   *
+   *  "Approver's username" asked a cashier to know a pharmacist's login, and
+   *  a question like that is answered once and then written on a card beside
+   *  the till. Choosing the name from a list leaves only the code secret,
+   *  which is the whole point of having one.
+   *
+   *  Narrowed to the roles that may actually approve this action, so the list
+   *  is the people worth calling over rather than everybody who works here -
+   *  and a refusal reads as "that is not something they may approve" only
+   *  when somebody has genuinely been asked for it. */
+  const [approverId, setApproverId] = useState(0);
+  const [roster, setRoster] = useState<
+    { id: number; username: string; full_name: string; role: string }[] | null
+  >(null);
   /** What a demo visitor needs to get past this prompt.
    *
    *  A demo account is issued a session rather than credentials, so there was
@@ -137,6 +152,22 @@ export default function StepUp({ action, context = "", onGranted, onCancel }: Pr
       .then((s) => setIHaveCode(!!s.pin_set))
       .catch(() => setIHaveCode(null));
   }, []);
+
+  /* Only when a second person is actually required. The commonest case is
+     re-entering your own code, and that needs no list of colleagues. */
+  useEffect(() => {
+    if (!needsSecondPerson || roster) return;
+    let live = true;
+    const may = new Set([...(spec?.approvers ?? []), "admin"]);
+    api.get<{ id: number; username: string; full_name: string; role: string }[]>(
+      "/api/auth/roster")
+      .then((said) => {
+        if (live) setRoster(said.filter((u) => may.has(u.role)
+                                               && u.id !== (me?.id ?? 0)));
+      })
+      .catch(() => { if (live) setRoster([]); });
+    return () => { live = false; };
+  }, [needsSecondPerson, roster, spec, me?.id]);
   const offerToMake = noCodeYet || (!needsSecondPerson && iHaveCode === false);
 
   function startMaking() {
@@ -205,6 +236,7 @@ export default function StepUp({ action, context = "", onGranted, onCancel }: Pr
         action,
         ...(usePassword ? { password: credential } : { pin: credential }),
         approver: approver.trim(),
+        approver_id: approverId,
         context,
       });
       onGranted(res.token);
@@ -307,16 +339,61 @@ export default function StepUp({ action, context = "", onGranted, onCancel }: Pr
         )}
 
         {needsSecondPerson && (
-          <label>
-            Approver's username
-            <input
-              value={approver}
-              autoFocus
-              autoComplete="off"
-              onChange={(e) => setApprover(e.target.value)}
-              placeholder={spec!.approvers[0]}
-            />
-          </label>
+          roster === null ? (
+            /* The names are the control. Nothing else here is drawn as a
+               placeholder, because the label and the boxes are known before
+               the request is made. */
+            <div className="lock-names">
+              {[0, 1, 2].map((i) => (
+                <span key={i} className="lock-name skeleton" aria-hidden="true" />
+              ))}
+            </div>
+          ) : approverId ? (
+            <p className="lock-who">
+              <b>{roster.find((u) => u.id === approverId)?.full_name
+                  || approver || "Approver"}</b>
+              <span className="muted">
+                {roster.find((u) => u.id === approverId)?.role}
+              </span>
+              <button type="button" className="ghost small"
+                      onClick={() => { setApproverId(0); setApprover("");
+                                       setPassword(""); setPin(""); }}>
+                Somebody else
+              </button>
+            </p>
+          ) : roster.length ? (
+            <div className="lock-roster">
+              <p className="muted small">
+                Who is approving this?
+              </p>
+              <div className="lock-names">
+                {roster.map((who) => (
+                  <button key={who.id} type="button" className="lock-name"
+                          onClick={() => { setApproverId(who.id);
+                                           setApprover(who.username);
+                                           setError(""); }}>
+                    <b>{who.full_name || who.username}</b>
+                    <span className="muted">{who.role}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            /* Nobody on the roster may approve this, or the list could not be
+               loaded. Typing a username is the fallback rather than a dead
+               end: a locum or a head-office pharmacist may not be on this
+               branch's list and can still authorise it. */
+            <label>
+              Approver's username
+              <input
+                value={approver}
+                autoFocus
+                autoComplete="off"
+                onChange={(e) => setApprover(e.target.value)}
+                placeholder={spec!.approvers[0]}
+              />
+            </label>
+          )
         )}
 
         {usePassword ? (

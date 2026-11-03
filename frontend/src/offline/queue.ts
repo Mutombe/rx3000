@@ -36,6 +36,22 @@ export interface QueuedSale {
   posted_at?: string;
 }
 
+/** Who was standing at the till when this sale was taken.
+ *
+ *  Captured at enqueue and carried in the PAYLOAD rather than in a header,
+ *  because the header is minted with a lifetime of twenty minutes and this
+ *  row may sit here for an afternoon. Without it a sale taken by whoever was
+ *  on the counter at eleven is attributed to whoever happens to be standing
+ *  there when the line comes back.
+ *
+ *  Named rather than confirmed, and the server records the difference: no
+ *  code can be checked while the line is down. See
+ *  `schemas.SaleCreate.named_by_id`. */
+export function namedOnThePayload(payload: unknown, who: number | null): unknown {
+  if (!who || typeof payload !== "object" || payload === null) return payload;
+  return { ...(payload as Record<string, unknown>), named_by_id: who };
+}
+
 /** A reference that will not collide between tills or across a reset.
  *
  *  `crypto.randomUUID` where it exists. The fallback is not merely random: it

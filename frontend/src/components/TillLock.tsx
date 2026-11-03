@@ -20,7 +20,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Key } from "@phosphor-icons/react";
-import { api, errorText } from "../api";
+import { api, errorText, setActing } from "../api";
+import Blobatar from "./Blobatar";
 import ChooseACode from "./ChooseACode";
 import PinInput from "./PinInput";
 import { useSession } from "../session";
@@ -86,10 +87,45 @@ export default function TillLock({
   const [pin, setPin] = useState("");
   const [takingOver, setTakingOver] = useState(false);
   const [username, setUsername] = useState("");
+  /** CONFIRM, DON'T IDENTIFY.
+   *
+   *  The name is TAPPED and only then is a code asked for, which is the whole
+   *  design rather than a nicety:
+   *
+   *  A code that has to identify somebody has to be unique across a branch,
+   *  so somebody is told their four digits are taken and has to pick others.
+   *  A code that only has to CONFIRM a name already chosen need only be
+   *  unguessable for one person, and two colleagues may hold the same digits
+   *  without any ambiguity to resolve.
+   *
+   *  It also means the server checks against exactly one account, so the
+   *  five-failure lockout counts failures against the person being tried
+   *  rather than against the whole staff grid.
+   *
+   *  And it replaces typing a colleague's username, which is how a
+   *  pharmacist's username ends up on a sticky note beside the till. */
+  const [roster, setRoster] = useState<User[] | null>(null);
+  const [whoIsIt, setWhoIsIt] = useState<User | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [everywhere, setEverywhere] = useState(false);
+  /** NOBODY NAMED IS THE RESTING STATE, where a pharmacy asks for it.
+   *
+   *  The lock arms after five quiet minutes, which is right for a machine
+   *  somebody is sitting at. It is not right for a counter where the keyboard
+   *  changes hands between customers: four sales by three people inside five
+   *  minutes are all recorded against whoever answered the prompt first.
+   *
+   *  With this on, a till rests with nobody named and asks at the first thing
+   *  that writes. Reading is untouched - a price lookup, a patient's history
+   *  and a stock figure all answer with nobody there, which is the rule that
+   *  keeps a lock from being worked around.
+   *
+   *  Off by default and behind a setting on purpose. It is one more
+   *  interaction per hand-over, and whether that is worth it depends on the
+   *  shop: one branch should be able to try it before an estate does. */
+  const [everyWrite, setEveryWrite] = useState(false);
   /** THE PROMPT KNOWS WHO IT IS ASKING.
    *
    *  Three different people arrive at this dialog and only one of them should
@@ -133,7 +169,19 @@ export default function TillLock({
     api.get<{ value: string }>("/api/settings/till.lock_everywhere")
       .then((s) => setEverywhere(s.value === "1" || s.value === "true"))
       .catch(() => setEverywhere(false));
+    api.get<{ value: string }>("/api/settings/till.confirm_every_write")
+      .then((s) => setEveryWrite(s.value === "1" || s.value === "true"))
+      .catch(() => setEveryWrite(false));
   }, []);
+
+  /* Arriving at a shared counter leaves nobody named, rather than waiting for
+     five minutes of quiet to decide the same thing. Only where a code can
+     actually be entered: locking an account with no code set would shut
+     somebody out of their own session, which is the one failure this whole
+     component exists to avoid. */
+  useEffect(() => {
+    if (everyWrite && enabled && armHere) lockGate.lock();
+  }, [everyWrite, enabled, armHere]);
 
   useEffect(() => {
     if (!me?.is_demo) { setDemo(null); return; }
@@ -153,6 +201,33 @@ export default function TillLock({
       .catch(() => { if (live) setEnabled(false); });
     return () => { live = false; };
   }, [user?.id]);
+
+  /* Fetched when the grid is opened rather than on every lock: a prompt that
+     is usually answered by the person already named has no reason to ask the
+     server who else works here. */
+  useEffect(() => {
+    if (!takingOver || roster) return;
+    let live = true;
+    api.get<User[]>("/api/auth/roster")
+      .then((said) => {
+        if (!live) return;
+        /* THE ROSTER LEAVES OUT DEMO ACCOUNTS, CORRECTLY, AND THAT BREAKS
+           THIS ONE SCREEN.
+           `/api/auth/roster` filters `is_demo` because it was written for six
+           "assign this to a colleague" boxes, and a visitor on the
+           demonstration is not a colleague. But a visitor tapping this grid
+           would then be unable to find THEMSELVES, on a tenant built to be
+           looked around. So whoever is signed in is appended when the roster
+           does not already name them — which is also right for somebody whose
+           account was created a minute ago. */
+        const mine = me as unknown as User | null;
+        const named = mine && !said.some((u) => u.id === mine.id)
+          ? [...said, mine] : said;
+        setRoster(named);
+      })
+      .catch(() => { if (live) setRoster([]); });
+    return () => { live = false; };
+  }, [takingOver, roster, me]);
 
   const arm = useCallback(() => {
     window.clearTimeout(timer.current);
@@ -179,17 +254,30 @@ export default function TillLock({
     setBusy(true);
     setError("");
     try {
-      const res = await api.post<{ user: User; took_over: boolean }>(
-        "/api/auth/unlock",
-        { pin: code, username: takingOver ? username.trim() : "" },
-      );
+      const res = await api.post<{
+        user: User; took_over: boolean; actor_token?: string;
+      }>("/api/auth/unlock", {
+        pin: code,
+        user_id: takingOver && whoIsIt ? whoIsIt.id : 0,
+        // The older spelling, for a server that has not been upgraded yet.
+        username: takingOver && !whoIsIt ? username.trim() : "",
+      });
+      /* THE ORDER OF THESE TWO LINES IS THE WHOLE THING.
+         `unlock()` releases every request the gate has been holding, and they
+         go out immediately with whatever headers the API layer reads at that
+         moment. Naming the new person afterwards would send the held basket
+         — the one somebody just handed over mid-sale — under the PREVIOUS
+         person's name, and the record would be wrong for exactly the writes
+         this mechanism exists to attribute. */
+      if (res.actor_token) setActing(res.actor_token, res.user?.id);
       lockGate.unlock();
       setPin("");
       setTakingOver(false);
       setUsername("");
+      setWhoIsIt(null);
       if (res.took_over) onActorChange?.(res.user);
     } catch (e) {
-      setError(errorText(e, "That PIN was not accepted."));
+      setError(errorText(e, "That code was not accepted."));
       setPin("");
     } finally {
       setBusy(false);
@@ -224,7 +312,8 @@ export default function TillLock({
   if (making) {
     return (
       <ChooseACode
-        who={(takingOver ? username.trim() : "") || user?.username || ""}
+        who={(takingOver ? (whoIsIt?.username || username.trim()) : "")
+             || user?.username || ""}
         comingBackTo="the till"
         onBack={() => { setMaking(false); setError(""); }}
         onMade={(said, typed) => {
@@ -254,17 +343,62 @@ export default function TillLock({
           </div>
         </div>
 
-        {takingOver ? (
-          <label className="lock-field">
-            Who is taking over
-            <input
-              value={username}
-              autoFocus
-              autoComplete="off"
-              placeholder="username"
-              onChange={(e) => setUsername(e.target.value)}
-            />
-          </label>
+        {takingOver && !whoIsIt ? (
+          <div className="lock-roster">
+            <p className="muted small">Who is taking over?</p>
+            {roster === null ? (
+              /* The names are what this panel IS, so there is nothing to draw
+                 around them while they load. Scoped to the one spot the
+                 fetched values land. */
+              <div className="lock-names">
+                {[0, 1, 2, 3, 4, 5].map((i) => (
+                  <span key={i} className="lock-name skeleton" aria-hidden="true" />
+                ))}
+              </div>
+            ) : roster.length === 0 ? (
+              <p className="muted small">
+                The list of colleagues could not be loaded. Type a username
+                instead.
+              </p>
+            ) : (
+              <div className="lock-names">
+                {roster.map((who) => (
+                  <button
+                    key={who.id}
+                    type="button"
+                    className="lock-name"
+                    onClick={() => { setWhoIsIt(who); setError(""); setPin(""); }}
+                  >
+                    <Blobatar seed={who.avatar_seed} name={who.full_name}
+                              id={who.id} size={30} />
+                    <b>{who.full_name || who.username}</b>
+                    <span className="muted">{who.role}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {roster !== null && roster.length === 0 && (
+              <label className="lock-field">
+                Username
+                <input
+                  value={username}
+                  autoFocus
+                  autoComplete="off"
+                  placeholder="username"
+                  onChange={(e) => setUsername(e.target.value)}
+                />
+              </label>
+            )}
+          </div>
+        ) : takingOver && whoIsIt ? (
+          <p className="lock-who">
+            <b>{whoIsIt.full_name || whoIsIt.username}</b>
+            <span className="muted">{whoIsIt.role}</span>
+            <button type="button" className="ghost small"
+                    onClick={() => { setWhoIsIt(null); setPin(""); setError(""); }}>
+              Not me
+            </button>
+          </p>
         ) : (
           <p className="lock-who">
             <b>{user?.full_name ?? "Signed in"}</b>
@@ -287,20 +421,30 @@ export default function TillLock({
           </p>
         )}
 
-        <PinInput
-          value={pin}
-          onChange={(v) => { setPin(v); setError(""); }}
-          onComplete={unlock}
-          invalid={!!error}
-          disabled={busy}
-          checking={busy}
-        />
+        {/* Not asked until there is somebody to ask it of. Four empty boxes
+            above a grid of names is a prompt with two questions on it, and
+            the second one cannot be answered first. */}
+        {(!takingOver || whoIsIt || (roster !== null && roster.length === 0)) && (
+          <PinInput
+            value={pin}
+            onChange={(v) => { setPin(v); setError(""); }}
+            onComplete={unlock}
+            invalid={!!error}
+            disabled={busy}
+            checking={busy}
+          />
+        )}
 
         <div className="lock-actions">
           <button
             type="button"
             className="ghost small"
-            onClick={() => { setTakingOver((t) => !t); setPin(""); setError(""); }}
+            onClick={() => {
+              setTakingOver((t) => !t);
+              setWhoIsIt(null);
+              setPin("");
+              setError("");
+            }}
           >
             {takingOver ? "It is still me" : "Someone else is taking over"}
           </button>
@@ -333,9 +477,17 @@ export default function TillLock({
 
         <p className="muted small lock-note">
           {/* Said plainly, because an operator who does not know this will fight
-              the lock rather than use it. */}
-          The till locks after five quiet minutes. Unlocking does not start a new
-          session, and whatever happens next is recorded against whoever unlocked it.
+              the lock rather than use it. And said according to which rule is
+              actually in force: telling somebody it locks after five quiet
+              minutes while it is in fact asking on every sale is how a
+              correct explanation becomes a reason to distrust the screen. */}
+          {everyWrite
+            ? "This counter asks who is there before anything is written. "
+            : "The till locks after five quiet minutes. "}
+          Unlocking does not start a new
+          session, and whatever happens next is recorded against whoever unlocked
+          it &mdash; on their own permissions, not the ones this machine was
+          signed in with.
         </p>
       </div>
     </div>

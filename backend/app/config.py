@@ -182,7 +182,16 @@ class Settings:
 
     SMS_GATEWAY_URL: str = os.getenv("SMS_GATEWAY_URL", "")
 
-    TOKEN_TTL_HOURS: int = 12
+    #: How long a sign-in lasts, in hours.
+    #:
+    #: Env-overridable like every other setting in this file, which it was
+    #: not: it was the one literal here, so a pharmacy that wanted a shorter
+    #: session had no way to ask for one short of a rebuild. Twelve hours is
+    #: about a trading day, which is the right default for a till that is
+    #: signed in when the shop opens - it is not a security control, and was
+    #: never doing that job. Who is standing at the keyboard is answered by
+    #: the acting person (see services/at_the_counter.py), not by the clock.
+    TOKEN_TTL_HOURS: int = int(os.getenv("TOKEN_TTL_HOURS", "12"))
 
     @property
     def jurisdiction(self):
