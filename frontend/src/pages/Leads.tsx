@@ -239,7 +239,7 @@ export default function Leads() {
     <>
       <PageHead
         title="Leads"
-        sub="Scored and routed on capture, qualify, then convert into an account, contact and opportunity"
+        hint="Scored and routed on capture, qualify, then convert into an account, contact and opportunity"
         /* Drawn from the first frame with only the figure waiting. The chip
            used to be absent until the leads arrived and then shoved the title
            along, which is the one thing a placeholder exists to prevent. */

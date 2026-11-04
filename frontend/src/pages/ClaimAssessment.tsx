@@ -126,7 +126,7 @@ export default function ClaimAssessment() {
     <>
       <PageHead
         title="What was paid short"
-        sub="Where a funder paid less than was claimed, and the few reasons behind most of it"
+        hint="Where a funder paid less than was claimed, and the few reasons behind most of it"
         count={data ? data.total : undefined}
         also={
           <Select value={days} onChange={setDays} ariaLabel="Window"

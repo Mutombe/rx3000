@@ -177,7 +177,7 @@ export default function Reports() {
     <>
       <PageHead
         title="Analytics"
-        sub="Automated daily totals, VAT, stock valuation and patient tax statements"
+        hint="Automated daily totals, VAT, stock valuation and patient tax statements"
         also={
           <button className="btn secondary" onClick={printTab}
                   aria-label="Print this report" title="Print this report">

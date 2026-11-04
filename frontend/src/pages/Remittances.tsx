@@ -292,7 +292,7 @@ export default function Remittances() {
     <>
       <PageHead
         title="Remittances"
-        sub="What each scheme actually paid, and where the difference went"
+        hint="What each scheme actually paid, and where the difference went"
         /* Advices arrive two ways: a CSV somebody downloads and imports, and
            the switch, where the funder publishes them. The second has existed
            since the gateway was written and nothing called it, so every

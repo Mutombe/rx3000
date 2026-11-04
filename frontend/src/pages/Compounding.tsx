@@ -219,7 +219,7 @@ export default function Compounding() {
     <>
       <PageHead
         title="Compounding"
-        sub="The formula book: what goes into each preparation, what it costs, and making it up"
+        hint="The formula book: what goes into each preparation, what it costs, and making it up"
         /* The chip holds its place from the first frame and only the number in
            it waits, so the title does not shift sideways when the formula book
            lands. `list.items` is always an array, never null, which is also why

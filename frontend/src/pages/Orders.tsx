@@ -168,7 +168,7 @@ export default function Orders() {
       )}
       <PageHead
         title="Procurement"
-        sub="Purchase orders fully integrated with stock control"
+        hint="Purchase orders fully integrated with stock control"
         // What was ordered, what it cost and what has not arrived. A buyer
         // argues with a wholesaler from a sheet, not from a screen.
         take={<ExportButton dataset="orders" />}

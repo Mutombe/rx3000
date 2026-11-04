@@ -218,7 +218,7 @@ export default function Samples() {
     <>
       <PageHead
         title="Sample register"
-        sub="Medicine left by representatives. Not stock, and accountable all the same"
+        hint="Medicine left by representatives. Not stock, and accountable all the same"
         // The register an inspector asks to see, which is a document rather
         // than a screen.
         take={<ExportButton dataset="samples" />}

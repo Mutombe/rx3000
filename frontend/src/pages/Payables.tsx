@@ -330,7 +330,7 @@ export default function Payables() {
     <>
       <PageHead
         title="Creditors"
-        sub="What was billed, what arrived, and what is still owed"
+        hint="What was billed, what arrived, and what is still owed"
         count={<><Figure ready={!!ageing} w="9ch">{ageing && money(ageing.total)}</Figure>{" "}owed</>}
         /* THE WORK THIS PAGE LEADS TO.
            The bar carried Refresh and nothing else, on the screen a pharmacy

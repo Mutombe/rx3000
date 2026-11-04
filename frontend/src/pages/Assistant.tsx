@@ -40,7 +40,7 @@ export default function Assistant() {
     <>
       <PageHead
         title="RX-Assistant"
-        sub="Where things are in RX5000, how they are done, and what the codes mean. It can draw you the steps and take you there."
+        hint="Where things are in RX5000, how they are done, and what the codes mean. It can draw you the steps and take you there."
         // What has been asked before, which is where most answers already are.
         also={
           <button className="btn secondary" onClick={() => setHistory(true)}>

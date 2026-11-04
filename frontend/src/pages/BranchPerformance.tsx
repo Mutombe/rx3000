@@ -19,6 +19,7 @@ import { useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowClockwise } from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
 import Breadcrumbs from "../components/Breadcrumbs";
+import InfoHint from "../components/InfoHint";
 import { EntityLink } from "../components/Filters";
 import Select from "../components/Select";
 import { DetailSkeleton } from "../components/Skeleton";
@@ -57,8 +58,16 @@ function Fact({ label, value, hint, tone }: {
   );
 }
 
-function Section({ title, sub, link, children }: {
-  title: string; sub?: string;
+function Section({ title, sub, hint, link, children }: {
+  title: string;
+  /** A line that changes with what was loaded — "Over the last 30 days". It
+   *  stays on screen, because it is a fact about this reading rather than an
+   *  explanation of the section. */
+  sub?: string;
+  /** What the section IS, behind the icon rather than under the heading.
+   *  Same treatment as `Panel`, because it is the same thing: a sentence that
+   *  earns its place the first time and is furniture by the tenth. */
+  hint?: string;
   link?: { to: string; label: string };
   children: React.ReactNode;
 }) {
@@ -66,7 +75,7 @@ function Section({ title, sub, link, children }: {
     <section className="card">
       <div className="card-head">
         <div>
-          <h3>{title}</h3>
+          <h3>{title}{hint && <InfoHint label={`What "${title}" is`}>{hint}</InfoHint>}</h3>
           {sub && <span className="muted small">{sub}</span>}
         </div>
         {link && (
@@ -275,7 +284,7 @@ export default function BranchPerformance() {
 
       {data.not_measured?.length > 0 && (
         <Section title="What this page does not measure"
-                 sub="Said in words rather than shown as nought">
+                 hint="Said in words rather than shown as nought">
           <table className="dt">
             <tbody>
               {data.not_measured.map((m: any) => (

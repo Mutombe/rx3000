@@ -251,7 +251,7 @@ export default function CrmReports() {
     <>
       <PageHead
         title="Revenue Intelligence"
-        sub="Forecast, conversion economics, rep performance and campaign attribution"
+        hint="Forecast, conversion economics, rep performance and campaign attribution"
         // The forecast, in the spreadsheet a board paper is built from.
         take={<ExportButton dataset="deals" />}
         also={

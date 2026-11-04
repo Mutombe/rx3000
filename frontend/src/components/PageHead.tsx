@@ -28,14 +28,29 @@
 import { ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 
+import InfoHint from "./InfoHint";
+
 import { pathTone } from "../entityTone";
 
 export default function PageHead({
-  title, sub, count, eyebrow, bring, take, also, primary,
+  title, sub, hint, count, eyebrow, bring, take, also, primary,
 }: {
   title: ReactNode;
-  /** One line saying what this screen is for. */
+  /** One line saying what this screen is for, ON the screen.
+   *
+   *  Use this only where the line changes with what is loaded — "50 of 4,812",
+   *  "3 waiting since Tuesday". A standing explanation of what the page is
+   *  belongs in `hint`, where it is one hover away instead of two permanent
+   *  lines above the thing somebody came for. */
   sub?: ReactNode;
+  /** THE SAME SENTENCE, BEHIND THE ICON.
+   *
+   *  Forty-one list pages opened with a fixed paragraph describing the screen.
+   *  Each was worth writing and each is furniture by the tenth visit, which is
+   *  the complaint: "why do we have too many descriptional text... just put an
+   *  info icon in front of the title and when someone hovers or clicks, then
+   *  they may read." */
+  hint?: ReactNode;
   /** How many things are in the list. A number, or a phrase where the number
    *  needs qualifying ("50 of 4,812"). */
   count?: ReactNode;
@@ -111,6 +126,7 @@ export default function PageHead({
         {eyebrow ? <div className="page-eyebrow">{eyebrow}</div> : null}
         <h1>
           {title}
+          {hint ? <InfoHint label="What this page is">{hint}</InfoHint> : null}
           {count !== undefined && count !== null
             ? <span className="page-count">{count}</span> : null}
         </h1>

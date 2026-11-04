@@ -172,7 +172,7 @@ export default function ClaimRecovery() {
     <>
       <PageHead
         title="Claim recovery"
-        sub="What each funder has been claimed, what has actually arrived, and what is still to chase"
+        hint="What each funder has been claimed, what has actually arrived, and what is still to chase"
         /* The product's own Select, not a native one. A bare `<select>` is
            `width: 100%` in this stylesheet, so in the header's action group it
            took the whole row and pushed Export onto a second line — measured,

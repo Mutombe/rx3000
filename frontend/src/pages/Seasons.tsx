@@ -119,7 +119,7 @@ export default function Seasons() {
     <div className="page">
       <PageHead
         title="Basket and seasons"
-        sub="What a repeat patient is worth beyond the line, and what to have on the shelf before the month that sells it."
+        hint="What a repeat patient is worth beyond the line, and what to have on the shelf before the month that sells it."
         also={tab === "basket" ? (
           <Select value={String(days)} onChange={(v) => setDays(Number(v))}
             options={[30, 90, 180, 365].map((d) => ({

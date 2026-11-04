@@ -503,7 +503,7 @@ export default function Claiming() {
       {prompt}
       <PageHead
         title="Claiming"
-        sub="Group claims into batches, send them, record what came back, and set how a claim is priced"
+        hint="Group claims into batches, send them, record what came back, and set how a claim is priced"
         count={<Figure ready={!!batches} w="14ch">
           {batches && (open.length
             ? `${open.length} batch${open.length === 1 ? "" : "es"} open`

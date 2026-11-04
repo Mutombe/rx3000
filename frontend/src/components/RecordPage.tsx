@@ -11,6 +11,7 @@
  */
 import type { ReactNode } from "react";
 import Breadcrumbs, { Crumb } from "./Breadcrumbs";
+import InfoHint from "./InfoHint";
 import CopyNumber from "./CopyNumber";
 import JitValue, { type Editable } from "./JitValue";
 import type { Change } from "../editable";
@@ -195,8 +196,12 @@ export default function RecordPage({
 }
 
 /** A card with a heading and, when there is nothing in it, a reason. */
-export function Panel({ title, count, empty, children, aside, slim }: {
+export function Panel({ title, hint, count, empty, children, aside, slim }: {
   title: string;
+  /** What this section is, one hover away rather than a standing paragraph
+   *  under the heading. See components/InfoHint for what does NOT go here:
+   *  anything somebody needs in order not to make a mistake stays on screen. */
+  hint?: ReactNode;
   count?: number;
   /** Said when the panel has nothing — never left blank. */
   empty?: ReactNode;
@@ -216,8 +221,10 @@ export function Panel({ title, count, empty, children, aside, slim }: {
   return (
     <div className="card">
       <div className="card-head">
-        <h3>{title}{count !== undefined && count > 0 && (
-          <span className="badge muted">{count}</span>)}</h3>
+        <h3>{title}
+          {hint ? <InfoHint label={`What "${title}" is`}>{hint}</InfoHint> : null}
+          {count !== undefined && count > 0 && (
+            <span className="badge muted">{count}</span>)}</h3>
         {aside}
       </div>
       {bare

@@ -307,7 +307,7 @@ export default function Authorisations() {
     <>
       <PageHead
         title="Authorisations"
-        sub="What each funder has agreed to cover, what has been drawn against it, and what is left"
+        hint="What each funder has agreed to cover, what has been drawn against it, and what is left"
         primary={
           <button className="btn primary" onClick={() => setAsking(true)}>
             Request an authorisation

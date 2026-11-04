@@ -208,7 +208,7 @@ export default function LayBys() {
       {prompt}
       <PageHead
         title="Lay-bys"
-        sub="Goods held for a customer and paid off over time. The stock leaves the shelf when the lay-by is raised"
+        hint="Goods held for a customer and paid off over time. The stock leaves the shelf when the lay-by is raised"
         /* The word after the number is the tab the reader is standing on, so
            the chip can say what it is counting before it knows how many. */
         count={<><Figure ready={!!list} w="5ch">

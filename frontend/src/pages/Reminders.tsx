@@ -107,7 +107,7 @@ export default function Reminders() {
     <>
       <PageHead
         title="Patient Adherence"
-        sub="SMS and email for repeat prescriptions, birthdays and free-type messages"
+        hint="SMS and email for repeat prescriptions, birthdays and free-type messages"
         /* The glyph was a literal in the label. It is an icon now, and it turns
            while the jobs are actually running. */
         also={

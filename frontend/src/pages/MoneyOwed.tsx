@@ -200,7 +200,7 @@ export default function MoneyOwed() {
     <>
       <PageHead
         title="Money owed"
-        sub="Medicine that has gone out and has not been paid for in full"
+        hint="Medicine that has gone out and has not been paid for in full"
         // The debtors' list is worked from a sheet as often as from a screen:
         // it is what a morning of follow-up calls is read off, and it is
         // reconciled in a spreadsheet whatever the software offers.

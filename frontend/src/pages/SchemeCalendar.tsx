@@ -174,7 +174,7 @@ export default function SchemeCalendar() {
     <>
       <PageHead
         title="Claiming calendar"
-        sub="When each funder wants its claims, and when it settles"
+        hint="When each funder wants its claims, and when it settles"
         also={
           <button className="btn secondary" onClick={load}>
             <ArrowClockwise size={15} className={spinning ? "spin" : ""} />

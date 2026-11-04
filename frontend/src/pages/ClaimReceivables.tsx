@@ -108,7 +108,7 @@ export default function ClaimReceivables() {
     <>
       <PageHead
         title="What the funders owe"
-        sub="Claims receivable, by age, in the currency they were claimed in"
+        hint="Claims receivable, by age, in the currency they were claimed in"
         bring={
           <Select value={days} onChange={setDays}
                   options={WINDOWS.map(([value, label]) => ({ value, label }))} />

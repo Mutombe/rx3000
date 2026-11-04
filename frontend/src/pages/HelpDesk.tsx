@@ -281,7 +281,7 @@ export default function HelpDesk() {
     <>
       <PageHead
         title="Cases"
-        sub="Customer service tickets with SLA targets, threaded replies and CSAT"
+        hint="Customer service tickets with SLA targets, threaded replies and CSAT"
         // Drawn from the first frame and only the number pulses. Dropped
         // altogether when the read failed, on the same reasoning as the tiles
         // below: a chip that pulses for ever is a screen asking for patience

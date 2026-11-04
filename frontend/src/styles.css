@@ -4165,7 +4165,27 @@ img { -webkit-user-drag: none; user-select: none; }
 }
 .cf-title { margin: 0 0 var(--s2); font-size: var(--t-lg); }
 .cf-body { color: var(--ink-mid); margin-bottom: var(--s5); }
-.cf-actions { display: flex; justify-content: flex-end; gap: var(--s2); }
+/* THE GAP BELONGS TO THE BUTTON ROW, NOT TO WHATEVER HAPPENS TO PRECEDE IT.
+ *
+ * This had no top spacing of any kind. What looked like spacing was
+ * `.cf-body { margin-bottom: var(--s5) }` — so the dialog was correctly spaced
+ * only while the body was the last thing above the buttons. Add a field, and
+ * `.cf-field` has `margin: var(--s4) 0 0`: a top margin and no bottom one, so
+ * the input finished and the buttons started, touching it. 84 call sites in
+ * this product pass a `field`.
+ *
+ * That is the shape of the mistake, and it is worth naming because it is not
+ * about this dialog. Spacing hung on the PREVIOUS element is correct until
+ * somebody adds an element at the end, and then it is silently wrong
+ * everywhere at once, with nothing failing and nothing to grep for. Spacing
+ * hung on the element that needs it cannot be undone by what comes before.
+ *
+ * qa/a-button-row-owns-its-own-gap.mjs measures all three shapes of this
+ * dialog, because the fault is invisible until one of them is open. */
+.cf-actions {
+  display: flex; justify-content: flex-end; gap: var(--s2);
+  margin-top: var(--s5);
+}
 /* Cancel first in the DOM so it takes focus, but the confirming verb sits on
  * the right where the eye finishes reading. */
 .cf-actions .btn { min-width: 96px; }

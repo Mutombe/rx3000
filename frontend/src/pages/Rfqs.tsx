@@ -117,7 +117,7 @@ export default function Rfqs() {
     <>
       <PageHead
         title="Quotes"
-        sub="Ask several wholesalers, compare, then buy"
+        hint="Ask several wholesalers, compare, then buy"
         also={
           <button className="btn secondary" onClick={() => setAuto(true)}>
             <Robot size={14} /> Asking by itself

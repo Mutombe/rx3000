@@ -947,7 +947,7 @@ export default function Stock() {
     <>
       <PageHead
         title="Inventory"
-        sub="Products, quantities, movements and reorder levels"
+        hint="Products, quantities, movements and reorder levels"
         /* Which dataset leaves follows the tab, so the button is never a guess.
            The format is asked for rather than assumed: the counter machine has
            Excel open, and something else has to swallow a CSV. */

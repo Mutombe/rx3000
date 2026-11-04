@@ -96,7 +96,7 @@ export default function Scorecard() {
     <>
       <PageHead
         title="Branch scorecard"
-        sub="Which shop is working, and which is quietly not"
+        hint="Which shop is working, and which is quietly not"
         /* The period IS the subject on a comparison page rather than a filter
            over a list, so it sits with the actions rather than in a rail the
            page does not have. */

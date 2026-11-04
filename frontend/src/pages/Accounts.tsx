@@ -251,7 +251,7 @@ export default function Accounts() {
     <>
       <PageHead
         title="Accounts and Contacts"
-        sub="Corporate customers, clinics and the people behind them"
+        hint="Corporate customers, clinics and the people behind them"
         /* The chip is as much a fixture as the title beside it, so it is drawn
            at once and the figure inside it is what waits. Which noun it counts
            follows the open tab, which is ours to know, not the server's. */

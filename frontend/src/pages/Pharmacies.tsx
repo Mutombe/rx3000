@@ -215,7 +215,7 @@ export default function Pharmacies() {
     <>
       <PageHead
         title="Pharmacies"
-        sub="Every business on this deployment, and who belongs to which"
+        hint="Every business on this deployment, and who belongs to which"
         count={<><Figure ready={!list.loading} w="3ch">{!list.loading && rows.length}</Figure>{" "}on this deployment</>}
         also={
           <button className="btn secondary" onClick={load}>

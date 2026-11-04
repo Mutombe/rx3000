@@ -174,7 +174,7 @@ export default function Patients() {
     <>
       <PageHead
         title="Patients"
-        sub="Profiles, medical aid membership, allergies and loyalty"
+        hint="Profiles, medical aid membership, allergies and loyalty"
         // The chip is drawn from the first frame and only its number waits, so
         // the title does not shuffle sideways when the total lands.
         count={<><Figure ready={!!meta} w="6ch">{meta && meta.total.toLocaleString()}</Figure>{" "}on file</>}

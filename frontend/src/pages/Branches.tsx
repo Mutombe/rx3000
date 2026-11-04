@@ -438,7 +438,7 @@ export default function Branches() {
     <>
       <PageHead
         title="Branches"
-        sub="Each branch, who is accountable for it, what is on its shelves, and stock moving between them"
+        hint="Each branch, who is accountable for it, what is on its shelves, and stock moving between them"
         count={<><Figure ready={!list.loading} w="3ch">{!list.loading && branches.length}</Figure>{" "}branches</>}
         // Who is accountable for which premises, which is what a group is
         // asked for and what it cannot produce from a screen.

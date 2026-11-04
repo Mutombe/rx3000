@@ -378,7 +378,7 @@ export default function ClaimMatching() {
     <>
       <PageHead
         title="Payments to match"
-        sub="Money that has arrived and is against no claim, so the claim still reads as unpaid"
+        hint="Money that has arrived and is against no claim, so the claim still reads as unpaid"
         count={data ? data.total : undefined}
         take={
           /* THE ADVICE ARRIVES AS A PDF ON WHATSAPP. A pharmacy that can only

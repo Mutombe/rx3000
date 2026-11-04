@@ -199,7 +199,7 @@ export default function Suppliers() {
       )}
       <PageHead
         title="Suppliers"
-        sub="Who this pharmacy buys from, and how they are paid"
+        hint="Who this pharmacy buys from, and how they are paid"
         // Account numbers and terms, which is what a bookkeeper setting up
         // payments asks for and what a new branch is opened with.
         take={<ExportButton dataset="suppliers" />}

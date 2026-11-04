@@ -122,7 +122,7 @@ export default function StockCategories() {
     <>
       <PageHead
         title="Stock departments"
-        sub="How this pharmacy groups what it sells"
+        hint="How this pharmacy groups what it sells"
         /* The chip keeps its place from the first frame and only the number in
            it waits, so the title does not move when the departments land. */
         count={<><Figure ready={!list.loading} w="3ch">{!list.loading && rows.length}</Figure>{" "}departments</>}

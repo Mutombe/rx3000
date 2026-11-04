@@ -331,7 +331,7 @@ export default function ClaimsRouting() {
     <div className="page">
       <PageHead
         title="Claims routing"
-        sub="Which schemes reach a funder, and which are worked out in here and sent to nobody"
+        hint="Which schemes reach a funder, and which are worked out in here and sent to nobody"
         /* EVERY SCHEME THAT CANNOT CLAIM, not only the unlinked ones. A
            scheme linked to a fund it cannot claim from is in exactly the
            same position as one with no fund at all, and counting only the

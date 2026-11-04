@@ -164,7 +164,7 @@ export default function Scripts() {
     <div className="page">
       <PageHead
         title="Scripts"
-        sub="Every script on file, by its number. What is on it, what has gone out, and what has been altered since capture"
+        hint="Every script on file, by its number. What is on it, what has gone out, and what has been altered since capture"
         count={<><Figure ready={!!data} w="6ch">{data && data.total.toLocaleString()}</Figure>{" "}on file</>}
         /* WHAT A SCHEME OR AN INSPECTOR ASKS FOR.
            Never "show me your screen": a list of scripts over a period, with

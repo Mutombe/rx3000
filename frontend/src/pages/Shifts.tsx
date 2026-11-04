@@ -160,7 +160,7 @@ export default function Shifts() {
     <>
       <PageHead
         title="Cash Office"
-        sub="Opening float, takings by tender and end-of-shift cash-up"
+        hint="Opening float, takings by tender and end-of-shift cash-up"
         count={<Figure ready={shiftKnown} w="13ch">
           {shiftKnown && (current ? "A shift is open" : "No shift open")}
         </Figure>}
