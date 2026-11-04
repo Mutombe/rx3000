@@ -6781,3 +6781,102 @@ class FreetypeLabel(Base, TenantMixin):
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow,
                         onupdate=datetime.utcnow)
+
+
+class Notification(Base, TenantMixin):
+    """Something worth telling somebody, addressed to whoever it concerns.
+
+    THE FIRST THING IN THIS PRODUCT THAT CAN TELL A BRANCH ANYTHING
+
+    Until this, a shop found out that stock was on its way to it by looking -
+    opening the transfers screen and reading a list. That works exactly as
+    well as remembering to look, which is why deliveries sat uncounted for
+    days and the first anybody knew about a disagreement was a stocktake.
+
+    WHO IT IS ADDRESSED TO, AND WHY THREE WAYS
+
+    Exactly one of these is set:
+
+    * `to_branch_id` - everybody who works at this shop. "Stock is on its way
+      to you" is about the shop, not about a person; the right reader is
+      whoever is standing there when the van arrives.
+    * `to_capability` - whoever holds a named authority. "A difference needs
+      settling" goes to people who may settle one, which is a question the
+      permission table already answers and this must not duplicate.
+    * `to_user_id` - one named person.
+
+    ONE ROW PER EVENT, NOT ONE PER READER
+
+    The obvious design is to fan out: twenty staff at a branch, twenty rows.
+    It is simpler to query and it is wrong - the same event becomes twenty
+    facts that can drift apart, and a notification sent to a shop before a
+    new starter joins is one they can never see. So the row is the event, and
+    `NotificationSeen` carries who has read it.
+
+    `dedupe_key` IS WHAT KEEPS THE BELL WORTH LOOKING AT
+
+    A bell that is noisy on day one is a bell people switch off, and a bell
+    that has been switched off does not get switched back on. Events are one
+    row each and that is fine - a transfer arrives a few times a day. Running
+    totals are not: "14 products are below reorder level", recomputed nightly,
+    would be fourteen rows tonight and fourteen more tomorrow until the list
+    is unreadable.
+
+    So a producer of a standing fact sets a key - pharmacy, branch, kind and
+    period - and writing the same key UPDATES the row rather than inserting
+    beside it. One notification that says fourteen today and nine tomorrow.
+    """
+    __tablename__ = "notifications"
+
+    id = Column(Integer, primary_key=True)
+    #: transfer.incoming | transfer.disagreed | transfer.settled |
+    #: transfer.awaiting_approval | stock.low | stock.expiring
+    kind = Column(String(40), nullable=False, index=True)
+
+    to_branch_id = Column(Integer, ForeignKey("branches.id"), nullable=True,
+                          index=True)
+    to_user_id = Column(Integer, ForeignKey("users.id"), nullable=True,
+                        index=True)
+    #: A capability key from `services/permissions`. Resolved when the list is
+    #: read rather than when the row is written, so somebody granted the
+    #: authority this afternoon sees what was raised this morning.
+    to_capability = Column(String(60), nullable=True, index=True)
+
+    title = Column(String(140), nullable=False, default="")
+    body = Column(Text, default="")
+    #: What it is about, so the row can be a link rather than a dead end.
+    entity_type = Column(String(30), default="")
+    entity_id = Column(Integer, nullable=True)
+    #: ordinary | needs_attention. Not a number: three levels invite a fourth,
+    #: and nobody can say what level three means.
+    urgency = Column(String(16), default="ordinary")
+
+    #: See the note above. Null for an event, which is most of them.
+    dedupe_key = Column(String(120), nullable=True, index=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    #: Bumped when a deduped row is rewritten, so "14 became 9" surfaces again
+    #: rather than staying buried under everything newer.
+    updated_at = Column(DateTime, default=datetime.utcnow)
+
+    branch = relationship("Branch", foreign_keys=[to_branch_id])
+
+
+class NotificationSeen(Base, TenantMixin):
+    """One person has read one notification.
+
+    Separate from the notification for the reason in its docstring: the row is
+    the event and this is each reader's own relationship to it. A pharmacy
+    with twenty staff gets one notification and up to twenty of these, written
+    only by people who actually looked.
+    """
+    __tablename__ = "notification_seen"
+    __table_args__ = (
+        UniqueConstraint("notification_id", "user_id", name="uq_seen_once"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    notification_id = Column(Integer, ForeignKey("notifications.id"),
+                             nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False,
+                     index=True)
+    seen_at = Column(DateTime, default=datetime.utcnow)

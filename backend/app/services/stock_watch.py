@@ -340,11 +340,68 @@ def sweep(db: Session, *, today: date | None = None) -> dict:
     held = quarantine.sweep_expired(db, today=today)
 
     db.commit()
+    _tell_the_branches(db, today=today)
     total_new = sum(new.values())
     log.info("Stock watch: %s new finding(s), %s resolved, %s batch(es) held",
              total_new, closed, held)
     return {"new": new, "new_total": total_new, "resolved": closed,
             "quarantined": held}
+
+
+#: What a branch is told about, and the words for it. Deliberately short:
+#: `out_of_stock` and `empty_here` are left off the bell because they are
+#: BUYING decisions read on a screen somebody opens to do the buying, and a
+#: notification about one is a notification about a hundred.
+WORTH_TELLING = {
+    "expired": ("line(s) of expired stock are on the shelf",
+                "needs_attention"),
+    "expiring": ("line(s) are short dated", "ordinary"),
+    "below_reorder": ("line(s) are below their reorder level", "ordinary"),
+}
+
+
+def _tell_the_branches(db: Session, *, today: date) -> None:
+    """Turn what is STANDING into one notification per branch per kind.
+
+    NOT one per finding. The sweep runs nightly over every shelf in the
+    group; a branch with ninety short-dated lines would get ninety rows
+    tonight and ninety more tomorrow, and the bell would be dead by Friday.
+
+    So each (branch, kind, month) is a single row carrying the count, written
+    through `notifications.tell` with a `dedupe_key` - which rewrites the row
+    in place rather than adding beside it. One notification that says ninety
+    today and twelve next week.
+
+    It reads what is standing rather than what was raised tonight, because
+    the number somebody acts on is how many there ARE, not how many appeared
+    while they were asleep.
+    """
+    from . import notifications
+
+    try:
+        period = today.strftime("%Y-%m")
+        tally: dict[tuple[int, str], int] = {}
+        rows = (db.query(StockAlert)
+                .filter(StockAlert.status == "open",
+                        StockAlert.branch_id.isnot(None)).all())
+        for row in rows:
+            if row.kind not in WORTH_TELLING:
+                continue
+            tally[(row.branch_id, row.kind)] =                 tally.get((row.branch_id, row.kind), 0) + 1
+
+        for (branch_id, kind), how_many in tally.items():
+            says, urgency = WORTH_TELLING[kind]
+            notifications.tell(
+                db, kind=f"stock.{kind}", branch_id=branch_id,
+                title=f"{how_many} {says}",
+                body=("Counted on the shelves overnight. Opening the stock "
+                      "screen shows which, and what each is worth."),
+                entity_type="stock_alert", urgency=urgency,
+                dedupe_key=f"stock.{kind}:{branch_id}:{period}")
+    except Exception:                                          # noqa: BLE001
+        # A sweep that wrote its findings has done its job. Failing to ring a
+        # bell about them must not undo that.
+        log.exception("Stock watch could not write its notifications")
 
 
 def standing(db: Session, *, include_seen: bool = True, limit: int = 200) -> list[dict]:

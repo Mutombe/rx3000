@@ -946,6 +946,12 @@ WANTED_INDEXES: list[tuple[str, str, tuple[str, ...]]] = [
     ("branch_transfers", "ix_branch_transfers_status", ("status",)),
     ("branch_transfers", "ix_branch_transfers_despatched_at", ("despatched_at",)),
     ("branch_transfers", "ix_branch_transfers_note_id", ("note_id",)),
+    # The bell reads these on every poll, so both halves of the question it
+    # asks - what am I addressed in, and what have I already read - are
+    # indexed. Without the second one the unread count is a full scan of
+    # every notification anybody has ever read.
+    ('notifications', 'ix_notifications_dedupe_key', ('dedupe_key',)),
+    ('notification_seen', 'ix_notification_seen_user', ('user_id',)),
     ("remittance_lines", "ix_remittance_lines_open",
      ("status", "written_off", "patient_billed")),
     ("authorisations", "ix_authorisations_patient_id", ("patient_id",)),

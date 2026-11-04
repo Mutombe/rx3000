@@ -72,6 +72,7 @@ import { useRailWidth } from "../hooks/useRailWidth";
 import { useSession, WORKS_IN } from "../session";
 import { lockGate } from "../lockGate";
 import DemoBar from "./DemoBar";
+import NotificationBell from "./NotificationBell";
 import ScannerChip from "./ScannerChip";
 import ThemeToggle from "./ThemeToggle";
 import Tooltips from "./Tooltips";
@@ -1174,6 +1175,10 @@ export default function Layout({ children }: { children: ReactNode }) {
               sits with the other workstation facts rather than on five
               separate toolbars. */}
           <ScannerChip />
+          {/* Beside the profile and before the separator, because it is about
+              the person rather than about this machine - everything to the
+              left of it is a workstation fact. */}
+          <NotificationBell />
           <ThemeToggle />
           <span className="topbar-sep" aria-hidden="true" />
           <div className="topbar-right" ref={menuRef}>

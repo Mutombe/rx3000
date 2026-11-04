@@ -13909,7 +13909,7 @@ button.fin-ack { cursor: pointer; }
 .qp-note {
   display: flex; align-items: flex-start; gap: 6px;
   margin: var(--s3) 0 0; padding: var(--s2) var(--s3);
-  border-radius: var(--r-sm); background: var(--warn-soft, var(--surface-2));
+  border-radius: var(--r-sm); background: var(--warn-soft, var(--hover));
   color: var(--ink-soft); font-size: var(--t-sm); line-height: 1.45;
 }
 .qp-note > svg { flex: 0 0 auto; margin-top: 2px; color: var(--warn); }
@@ -18756,7 +18756,7 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
   margin-bottom: 6px;
   padding: 6px 8px;
   border-left: 3px solid var(--ok);
-  background: var(--surface-2);
+  background: var(--hover);
   border-radius: var(--r-sm);
   color: var(--ink);
 }
@@ -19436,3 +19436,168 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
      shape nobody can read a date out of. */
   .code-used-list li { flex-direction: column; gap: 2px; }
 }
+
+/* ---- the bell, and the panel under it ---------------------------------- *
+ *
+ * Built on `.me-menu`'s geometry on purpose: it sits beside the profile and
+ * opens the same way, so two panels that drop from the same corner should not
+ * be two different shapes. What differs is the row, which here is a stack of
+ * three lines rather than an icon and a label.
+ */
+.bell-wrap { position: relative; display: flex; }
+
+.bell {
+  position: relative; display: grid; place-items: center;
+  width: 34px; height: 34px; padding: 0;
+  background: transparent; border: 1px solid transparent;
+  border-radius: var(--r-md); color: var(--ink-soft); cursor: pointer;
+}
+.bell:hover { background: var(--hover); color: var(--ink); }
+.bell-live { color: var(--ink); }
+
+/* The indicator. A number rather than a dot: a bare dot says "something",
+   which makes opening it the only way to learn whether it was worth opening.
+   Positioned over the icon's top-right, and it is allowed to grow leftwards
+   so "20+" does not clip. */
+.bell-count {
+  position: absolute; top: 1px; right: 1px;
+  min-width: 16px; height: 16px; padding: 0 4px;
+  display: grid; place-items: center;
+  font-size: 10px; font-weight: 700; line-height: 1;
+  color: #fff; background: var(--danger);
+  border: 2px solid var(--surface); border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bell-panel {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 40;
+  width: 23rem; max-width: calc(100vw - 2rem);
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--r-md); box-shadow: var(--e2);
+  display: flex; flex-direction: column;
+}
+
+.bell-head, .bell-foot {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--s3); padding: var(--s3);
+}
+.bell-head { border-bottom: 1px solid var(--line-soft); }
+.bell-foot { border-top: 1px solid var(--line-soft); }
+.bell-foot button { margin-inline: auto; }
+
+/* Capped, and it scrolls. A panel that grows to sixty rows covers the page
+   behind it, which is the page somebody is in the middle of using. */
+.bell-list { max-height: 24rem; overflow-y: auto; padding: var(--s1); }
+
+.bell-row {
+  display: flex; flex-direction: column; align-items: flex-start;
+  gap: 2px; width: 100%; text-align: left;
+  padding: var(--s3); border: 0; border-radius: var(--r-sm);
+  background: transparent; cursor: pointer;
+}
+.bell-row:hover { background: var(--hover); }
+.bell-title {
+  font-size: var(--t-sm); font-weight: 600; color: var(--ink);
+  line-height: 1.35;
+}
+.bell-body {
+  font-size: var(--t-xs); color: var(--ink-soft); line-height: 1.4;
+}
+.bell-when { font-size: var(--t-xs); color: var(--ink-faint); }
+
+/* Unread is a left edge, not a background wash. A tinted row reads as
+   selected, and on a list where most rows are unread the tint becomes the
+   normal state and stops meaning anything. */
+.bell-unread { box-shadow: inset 2px 0 0 var(--accent); }
+.bell-unread .bell-title { font-weight: 700; }
+.bell-attention.bell-unread { box-shadow: inset 2px 0 0 var(--danger); }
+
+.bell-empty {
+  display: flex; flex-direction: column; align-items: center;
+  gap: var(--s2); padding: var(--s5) var(--s4); text-align: center;
+  color: var(--ink-soft);
+}
+.bell-empty p { margin: 0; font-size: var(--t-sm); font-weight: 600;
+                color: var(--ink); }
+.bell-empty small { font-size: var(--t-xs); line-height: 1.45;
+                    max-width: 17rem; }
+
+/* ---- the notifications page -------------------------------------------- *
+ *
+ * Grouped by day, because that is how people look for something they half
+ * remember. A row is a button: the whole row is the target, not a link buried
+ * in the title, since this is read on a till with a finger as often as a
+ * mouse.
+ */
+.note-day { margin-bottom: var(--s5); }
+.note-day-head {
+  margin: 0 0 var(--s2); font-size: var(--t-sm); font-weight: 650;
+  color: var(--ink-soft); text-transform: uppercase; letter-spacing: .05em;
+}
+
+.note-row {
+  display: flex; align-items: flex-start; gap: var(--s4);
+  width: 100%; text-align: left; padding: var(--s3) var(--s4);
+  background: transparent; border: 0;
+  border-bottom: 1px solid var(--line-soft); cursor: pointer;
+}
+.note-row:last-child { border-bottom: 0; }
+.note-row:hover { background: var(--hover); }
+.note-main { display: flex; flex-direction: column; gap: 2px; flex: 1;
+             min-width: 0; }
+.note-title { font-size: var(--t-sm); font-weight: 600; color: var(--ink);
+              line-height: 1.35; }
+.note-body { font-size: var(--t-xs); color: var(--ink-soft); line-height: 1.45; }
+.note-when { font-size: var(--t-xs); color: var(--ink-faint);
+             font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* As in the panel: unread is a left edge, not a tint. On a list where most
+   rows are unread a tint becomes the normal state and stops meaning
+   anything. */
+.note-unread { box-shadow: inset 3px 0 0 var(--accent); }
+.note-unread .note-title { font-weight: 700; }
+.note-attention.note-unread { box-shadow: inset 3px 0 0 var(--danger); }
+
+/* ---- the count sheet --------------------------------------------------- */
+
+/* The custody details off the paper note: driver, vehicle, order, station.
+   One strip rather than a panel, because nobody is reading them - they are
+   there to be checked against what is in somebody's hand. */
+.tn-meta {
+  display: flex; flex-wrap: wrap; gap: var(--s3) var(--s5);
+  padding: var(--s3) var(--s4); font-size: var(--t-sm);
+  color: var(--ink-soft);
+}
+.tn-meta b { color: var(--ink-faint); font-weight: 600; margin-right: .35em;
+             text-transform: uppercase; font-size: var(--t-xs);
+             letter-spacing: .04em; }
+
+/* The column somebody is actually here to fill in. Given a tint and a left
+   rule so the eye lands on it from the top of the table rather than being
+   led across four columns of the sender's figures first. */
+.count-col { background: var(--hover); box-shadow: inset 1px 0 0 var(--line-soft); }
+.count-cell { display: flex; flex-direction: column; align-items: flex-end;
+              gap: 2px; }
+
+/* Wide enough for four digits, and NO placeholder showing the sent figure.
+   A greyed-out "10" sitting in the box is read as the answer, and the point
+   of this screen is that the answer is not already known. */
+.count-input {
+  width: 5rem; padding: var(--s2) var(--s3); text-align: right;
+  font-size: var(--t-base); font-weight: 650; font-variant-numeric: tabular-nums;
+  color: var(--ink); background: var(--surface);
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+}
+.count-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* A line whose count differs. Amber, not red: nothing has gone wrong, two
+   people have written down different numbers and that is a question. */
+.row-differs { background: var(--warn-soft, var(--hover)); }
+.row-differs .count-input { border-color: var(--warn, var(--line)); }
+
+.sheet-foot {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--s5); padding: var(--s4); flex-wrap: wrap;
+}
+.sheet-foot p { margin: 0; font-size: var(--t-sm); line-height: 1.5;
+                max-width: 44rem; }

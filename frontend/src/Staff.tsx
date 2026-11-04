@@ -142,6 +142,8 @@ const Remittances = lazy(() => import("./pages/Remittances"));
 const Authorisations = lazy(() => import("./pages/Authorisations"));
 const Compounding = lazy(() => import("./pages/Compounding"));
 const Branches = lazy(() => import("./pages/Branches"));
+const CountTransferIn = lazy(() => import("./pages/CountTransferIn"));
+const Notifications = lazy(() => import("./pages/Notifications"));
 const Stock = lazy(() => import("./pages/Stock"));
 const System = lazy(() => import("./pages/System"));
 const ToFollows = lazy(() => import("./pages/ToFollows"));
@@ -292,6 +294,8 @@ export default function Staff() {
                 <Route path="/system" element={<System />} />
                 <Route path="/claims-held" element={<DeferredClaims />} />
                 <Route path="/scorecard" element={<Scorecard />} />
+                <Route path="/branches/transfers/:id" element={<CountTransferIn />} />
+                <Route path="/notifications" element={<Notifications />} />
                 <Route path="/branches/:id" element={<BranchDetail />} />
                 <Route path="/branches/:id/performance" element={<BranchPerformance />} />
                 {/* A shelf is a place somebody walks to, so it gets an

@@ -188,7 +188,46 @@ def raise_note(db: Session, *, from_branch_id: int, to_branch_id: int,
         note.despatched_by_id = None
     db.commit()
     db.refresh(note)
+    _tell_about(db, note, made)
     return note
+
+
+def _tell_about(db: Session, note: TransferNote, lines: list) -> None:
+    """Tell whoever needs to know that this note exists.
+
+    The receiving shop, because a delivery nobody is expecting is a delivery
+    that sits in a corner for three days - and the whole reason a count can
+    be recorded at all is somebody doing it while the van is still there.
+
+    Addressed to the BRANCH rather than to a person: whoever is standing by
+    the door when it arrives is the right reader, and naming somebody who is
+    off that day sends it to a screen nobody opens.
+
+    Failure here never fails the transfer. The stock has moved and the note
+    exists; not having been told is a worse morning, not a wrong record.
+    """
+    from . import notifications
+
+    try:
+        if note.status == "requested":
+            notifications.tell(
+                db, kind="transfer.awaiting_approval",
+                capability="stock.approve",
+                title=f"{note.reference} is waiting to be agreed",
+                body=(f"{note.from_branch.name} wants to send "
+                      f"{len(lines)} line(s) to {note.to_branch.name}. "
+                      f"Nothing has left the shelf yet."),
+                entity_type="transfer_note", entity_id=note.id,
+                urgency="needs_attention")
+            return
+        notifications.tell(
+            db, kind="transfer.incoming", branch_id=note.to_branch_id,
+            title=f"Stock on its way from {note.from_branch.name}",
+            body=(f"{note.reference}: {len(lines)} line(s). Count it in when "
+                  f"it arrives - what you count is what goes on the shelf."),
+            entity_type="transfer_note", entity_id=note.id)
+    except Exception:                                          # noqa: BLE001
+        pass
 
 
 def load(db: Session, note_id: int) -> TransferNote:
@@ -292,6 +331,9 @@ def count_in(db: Session, *, note_id: int, counts: dict[int, int],
         note.closed_at = datetime.utcnow()
     db.commit()
     db.refresh(note)
+
+    if disagreements:
+        _tell_about_disagreement(db, note, disagreements)
 
     return {
         "reference": note.reference,
@@ -470,3 +512,35 @@ def settle(db: Session, *, discrepancy_id: int, user: User,
     db.commit()
     db.refresh(row)
     return row
+
+
+def _tell_about_disagreement(db: Session, note: TransferNote,
+                             rows: list) -> None:
+    """Both shops, and whoever may settle it. Identical words to everybody.
+
+    The sending branch is told because they are the only people who can say
+    what they think happened, and because finding out at a stocktake is how
+    this becomes an argument rather than a question.
+
+    Nobody is named in any of it. The sentence states two numbers.
+    """
+    from . import notifications
+
+    how_many = len(rows)
+    says = (f"{note.reference}: {how_many} line(s) counted at "
+            f"{note.to_branch.name} do not match what "
+            f"{note.from_branch.name} recorded as sent.")
+    try:
+        for where in (note.from_branch_id, note.to_branch_id):
+            notifications.tell(
+                db, kind="transfer.disagreed", branch_id=where,
+                title=f"{how_many} line(s) on {note.reference} do not match",
+                body=says, entity_type="transfer_note", entity_id=note.id,
+                urgency="needs_attention")
+        notifications.tell(
+            db, kind="transfer.disagreed", capability="stock.settle_transfer",
+            title=f"{note.reference} has {how_many} line(s) to settle",
+            body=says, entity_type="transfer_note", entity_id=note.id,
+            urgency="needs_attention")
+    except Exception:                                          # noqa: BLE001
+        pass
