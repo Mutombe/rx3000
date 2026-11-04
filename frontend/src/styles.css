@@ -5595,16 +5595,26 @@ button.wl-stat:disabled:hover {
    interval, Expected and Counted are one comparison, and the table now fits
    without scrolling — so nothing truncates and the cashier's name is visible
    at the left edge, where somebody starts reading. */
-table.sh-history { min-width: 58rem; }
-/* THE NAME IS WHAT SOMEBODY READS FIRST, so it gets a floor rather than
-   whatever is left after six fixed columns have taken theirs. Without this it
-   was the flexible column in a table that did not fit, and it collapsed to
-   20px: half an avatar and no name at all. */
-.sh-history td:first-child, .sh-history th:first-child { min-width: 15rem; }
-.sh-run-col { width: 7.5rem; }  /* "Till 1 · run 1": 123px */
+/* SEVEN COLUMNS, SIZED FROM WHAT THEY HOLD.
+   Every table here is `table-layout: fixed` on purpose, so these widths are
+   law and their sum has to fit the card — 67.7rem at a 1440px window. They
+   add up to 66, which leaves the cashier's name the remainder and a floor of
+   its own. Each figure below is the widest real content plus the cell
+   padding, measured rather than guessed; the previous set was short by three
+   or four pixels on three columns at once, which is why "Till 3 · run 1" and
+   "not counted" both ended in an ellipsis. */
+table.sh-history { min-width: 65.5rem; }
+/* THE NAME IS WHAT SOMEBODY READS FIRST, so it is sized like every other
+   column rather than left to take whatever six fixed ones did not want —
+   which was 20px, half an avatar and no name at all.
+   A WIDTH, NOT A MIN-WIDTH: under `table-layout: fixed` a min-width on a cell
+   is ignored outright, so the floor that was here did nothing and the column
+   went on being the remainder. */
+.sh-history td:first-child, .sh-history th:first-child { width: 13rem; }
+.sh-run-col { width: 8rem; }    /* "Till 1 · run 1": 123px + padding */
 .sh-when    { width: 10rem; }   /* "17 Aug, 2026, 15:16": 149px */
-.sh-span    { width: 13rem; }   /* "01 Nov, 08:39 to 03 Nov, 08:44" */
-.sh-float   { width: 6rem; }    /* "not counted" must not clip */
+.sh-span    { width: 13rem; }   /* "01 Nov, 08:39 to 03 Nov, 08:44": 211px */
+.sh-float   { width: 7rem; }    /* "not counted": 97px + padding */
 .sh-money   { width: 6rem; }
 .sh-drawer  { width: 8.5rem; }  /* a figure over what it is measured against */
 .sh-var     { width: 7rem; }    /* carries a sign and sometimes a badge */
@@ -19907,8 +19917,22 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
    column, overlapping each other under a heading that means "when did this
    close". Two buttons, right-aligned, in the column every other table in
    the product puts them in. */
-/* "Count" and "X" side by side: 105px. */
-.sh-acts { width: 8rem; white-space: nowrap; }
+/* THE ACTIONS COLUMN IS SIZED BY `--actions-w`, NOT BY A WIDTH HERE.
+   `table:has(td.actions button + button)` sets it to 15.5rem for any table
+   with two buttons in a row — which is right for a table whose buttons are
+   "Edit" and "Deactivate", and 248px for the 130px "Count" and "X" need. A
+   `width` on this class loses to the rule that reads the variable, so the
+   column stayed 248px wide and pushed 68px of the table off the right edge
+   of the card. Set the variable instead, which is what it is for.
+
+   AND MATCH THAT RULE'S SHAPE, not just name the table:
+   `table:has(td.actions button + button)` is more specific than
+   `table.sh-history`, so the obvious one-liner lost silently and the column
+   went on being 248px. The second line is the same value for the rows that
+   carry a single button, which that `:has()` never matches. */
+table.sh-history:has(td.actions button + button) { --actions-w: 9rem; }
+table.sh-history { --actions-w: 9rem; }
+.sh-acts { white-space: nowrap; }
 td.sh-acts {
   display: table-cell; text-align: right;
 }
