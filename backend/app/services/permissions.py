@@ -251,6 +251,30 @@ ACCOUNTANT_WITHHELD = (
     "crm.work",
 )
 
+#: THE CAPABILITIES THAT REACH PAST THE PERSON'S OWN COUNTER.
+#:
+#: Not "the dangerous ones" - voiding a sale is dangerous and is not here.
+#: These are the ones whose holder can act on the pharmacy itself rather than
+#: on the work in front of them: change who may do what, stop a branch
+#: trading, or become somebody else.
+#:
+#: What it is used for is the length of their session, not whether they may do
+#: it. `auth.session_hours` gives whoever holds one of these a shorter session
+#: than everybody else, because the cost of a session left open on an
+#: unattended screen is whatever that session can reach, and these reach the
+#: furthest. It is a different question from `check`, which asks what somebody
+#: may do; this asks how long we are willing to assume they are still there.
+#:
+#: Read through `check` rather than off the role, so a pharmacy that moves one
+#: of these onto a supervisor on the role matrix shortens that supervisor's
+#: session too. A list keyed on roles would have gone stale the first time
+#: somebody delegated.
+GUARDED: tuple[str, ...] = (
+    "staff.manage",
+    "branch.freeze",
+    "hq.impersonate",
+)
+
 #: THE CAPABILITIES THAT CARRY A FIGURE, and therefore the only ones a
 #: ceiling or a daily allowance can ever bind on.
 #:

@@ -150,8 +150,7 @@ def confirm(db: Session, *, who: User, pin: str,
         raise NotConfirmed(str(exc)) from exc
     if terminal is not None:
         terminals.code_accepted(db, terminal)
-    return portal_tokens.issue(kind=KIND, subject_id=who.id,
-                               ttl=BACKSTOP_SECONDS)
+    return _mint(who)
 
 
 def vouched_already(who: User) -> str:
@@ -179,8 +178,52 @@ def vouched_already(who: User) -> str:
     IS the control, and a prompt that let one person be both would be the
     control removing itself. See `request_step_up`.
     """
-    return portal_tokens.issue(kind=KIND, subject_id=who.id,
-                               ttl=BACKSTOP_SECONDS)
+    return _mint(who)
+
+
+def _mint(who: User) -> str:
+    """The one place a confirmation token is made.
+
+    Three callers used to each build their own, which is three chances to
+    leave the stand-down counter off - and a token issued without it would
+    read back as nought and so outlive every stand-down that person had ever
+    made. One function instead.
+    """
+    return portal_tokens.issue(
+        kind=KIND, subject_id=who.id, ttl=BACKSTOP_SECONDS,
+        extra={"n": int(getattr(who, "actor_epoch", 0) or 0)})
+
+
+def stand_down(db: Session, who: User) -> int:
+    """This person is no longer at any till. Returns the new counter.
+
+    WHAT IT IS FOR
+
+    Signing out is a choice - somebody going home may simply close the lid,
+    and a till is meant to keep working for the next person either way. But
+    whichever they do, the system has to stop believing they are standing
+    there, and it has to stop believing it everywhere rather than only in the
+    browser that was told.
+
+    Clearing a header does the browser. This does the fact: every
+    confirmation naming this person, on this machine and on every other one,
+    stops verifying on its next use. It is the only revocation a signed token
+    can have.
+
+    WHAT IT DELIBERATELY DOES NOT TOUCH
+
+    Their password and their code both still work. This says "not standing
+    there now", not "no longer works here" - the second is
+    `active`, and confusing the two would mean going home disabled an
+    account.
+    """
+    with tenancy.unscoped():
+        row = db.get(User, who.id)
+        if row is None:
+            return 0
+        row.actor_epoch = int(getattr(row, "actor_epoch", 0) or 0) + 1
+        db.commit()
+        return int(row.actor_epoch)
 
 
 def slide(token: str) -> str:
@@ -191,8 +234,14 @@ def slide(token: str) -> str:
     that somebody serving a queue for half an hour is not asked again mid-sale
     by a clock rather than by having walked away.
     """
-    return portal_tokens.issue(kind=KIND, subject_id=portal_tokens.read(token, expect=KIND),
-                               ttl=BACKSTOP_SECONDS)
+    # The counter is carried through rather than re-read. Sliding is not a
+    # fresh confirmation: if this person has stood down since, the token being
+    # slid is already dead and `read_actor` is what says so. Re-reading the
+    # row here would quietly resurrect it.
+    body = portal_tokens.read_body(token, expect=KIND)
+    return portal_tokens.issue(kind=KIND, subject_id=int(body["s"]),
+                               ttl=BACKSTOP_SECONDS,
+                               extra={"n": int(body.get("n", 0) or 0)})
 
 
 def read_actor(db: Session, token: str, session_user: User) -> User:
@@ -210,16 +259,38 @@ def read_actor(db: Session, token: str, session_user: User) -> User:
       there, the claim is false whoever typed it.
     """
     try:
-        actor_id = portal_tokens.read(token, expect=KIND)
+        body = portal_tokens.read_body(token, expect=KIND)
     except portal_tokens.TokenError:
         # Deliberately not the token module's wording: that sentence is about
         # a link a patient was sent, and this is a till.
         raise NotConfirmed(
             "Whoever was named at this till is no longer confirmed. "
             "Enter a code again.")
+    actor_id = int(body["s"])
+    stood_down_at = int(body.get("n", 0) or 0)
+
+    def _still_standing(who: User) -> User:
+        """Refuse a token this person has since stood down from.
+
+        A signature cannot be withdrawn, so this is the whole of the early
+        revocation: the counter was signed in when the code was entered, and
+        if the row has moved on since, the person has said they are no longer
+        here. Every token naming them dies together, which is what makes
+        signing out on one machine mean anything on another.
+
+        A missing counter reads as nought, which is what every token already
+        in circulation when this shipped carries. So the upgrade invalidates
+        nobody mid-shift.
+        """
+        if stood_down_at < int(getattr(who, "actor_epoch", 0) or 0):
+            raise NotConfirmed(
+                f"{who.full_name or who.username} has signed out since that "
+                f"code was entered, so nothing more can be recorded against "
+                f"them here. Enter a code again.")
+        return who
 
     if actor_id == session_user.id:
-        return session_user
+        return _still_standing(session_user)
 
     # Unscoped for the same reason `get_current_user` is: the row is what says
     # which pharmacy it belongs to, so it cannot be found by filtering on one.
@@ -252,4 +323,4 @@ def read_actor(db: Session, token: str, session_user: User) -> User:
                 f"{actor.full_name or actor.username} does not work at this "
                 f"branch, so nothing can be recorded against them here.")
 
-    return actor
+    return _still_standing(actor)

@@ -11,7 +11,7 @@ from .config import settings
 from .database import get_db
 from . import branch_scope as _branch_scope
 from . import tenancy
-from .models import User
+from .models import Terminal, User
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -53,8 +53,72 @@ def find_by_username(db: Session, username: str) -> User | None:
         return db.query(User).filter(User.username == username).first()
 
 
-def create_token(user: User, db: Session | None = None) -> str:
-    ttl = timedelta(hours=settings.TOKEN_TTL_HOURS)
+def session_hours(user: User, db: Session | None = None) -> timedelta:
+    """How long this session should last, graded by what it can reach.
+
+    THREE ANSWERS, AND WHY THEY DIFFER
+
+    * **A till** gets days. It is the shop's own session - it holds no
+      capability at all, so an abandoned one can read a price and nothing
+      else, and the whole purpose of it is that nobody types a password on
+      that machine again after it is installed. It is not unlimited, and the
+      thing keeping it safe is not its length: it names its terminal and is
+      re-checked against that row on every request, so a machine withdrawn
+      from head office stops working within one request.
+
+    * **Somebody who can reach past their own counter** gets the shortest
+      session in the product. Changing who may do what, stopping a branch
+      trading, or signing in as somebody else are not counter work, and a
+      session left open on an unattended screen is worth exactly what it can
+      reach.
+
+    * **Everybody else** gets the standing twelve hours, which is about a
+      shift.
+
+    Asked through `permissions.check` rather than off the role, so a pharmacy
+    that moves one of the guarded capabilities onto a supervisor shortens that
+    supervisor's session too. A role list would have gone stale the first time
+    somebody delegated.
+
+    WITHOUT A SESSION it falls back to the role, which can only shorten and
+    never lengthen - the two callers with no `db` are the test helper and the
+    demo issuer, and erring short is the right direction to err.
+    """
+    from .services import permissions as _permissions
+    from .services import the_shop
+
+    if the_shop.is_the_shop(user):
+        return timedelta(days=settings.TOKEN_TTL_TILL_DAYS)
+
+    short = timedelta(hours=settings.TOKEN_TTL_GUARDED_HOURS)
+
+    # An administrator reaches everything whatever the matrix says: every
+    # `require_role` in the product lets `admin` through unconditionally, so
+    # asking the capability table about them would understate what they hold.
+    # Same for the platform administrator, who reaches every tenant.
+    if user.role == "admin" or getattr(user, "is_platform_admin", False):
+        return short
+
+    if db is None:
+        return timedelta(hours=settings.TOKEN_TTL_HOURS)
+
+    for capability in _permissions.GUARDED:
+        try:
+            if _permissions.check(db, user, capability)["allowed"]:
+                return short
+        except Exception:
+            # A session length is not worth failing a sign-in over. Falling
+            # through to the ordinary length is the behaviour this had before
+            # grading existed, so the worst case is the status quo rather than
+            # somebody locked out of their own pharmacy.
+            break
+
+    return timedelta(hours=settings.TOKEN_TTL_HOURS)
+
+
+def create_token(user: User, db: Session | None = None, *,
+                 terminal_id: int | None = None) -> str:
+    ttl = session_hours(user, db)
     # A demo token never outlives the demo. The row is still the authority — see
     # get_current_user, but issuing an eight-hour token for a four-hour account
     # would leave the last four hours of it looking valid right up to the point
@@ -98,6 +162,13 @@ def create_token(user: User, db: Session | None = None) -> str:
         # inside one customer's own group, between shops whose staff already
         # work for the same owner.
         "branches": branches,
+        # WHICH MACHINE THIS SESSION WAS ISSUED TO, for a till and nothing
+        # else. It is what makes the shop's own session revocable: closing the
+        # terminal from head office stops every session it ever handed out,
+        # within one request, without a revocation list and without shortening
+        # the expiry that is the whole point of it. See `get_current_user`,
+        # which refuses a till session whose terminal is no longer live.
+        "terminal_id": terminal_id,
         "exp": datetime.now(timezone.utc) + ttl,
     }
     return jwt.encode(payload, settings.SECRET_KEY, algorithm="HS256")
@@ -143,6 +214,44 @@ def get_current_user(
                     + ("Open the link the pharmacy sent you instead."
                        if user_types.of(user) == "patient"
                        else "Use the prescriber portal instead.")))
+    # A TILL'S SESSION IS ONLY GOOD WHILE THE MACHINE IS.
+    #
+    # The shop's own session lasts days so that nobody types a password on a
+    # counter again - see `services/the_shop`. What makes that defensible is
+    # not its length but this check: the token names the terminal it was
+    # issued to, and the row is read on every request, so withdrawing a
+    # machine from head office stops its session within one request.
+    #
+    # Without this the long expiry would be the only thing standing between a
+    # copied token and a working till, with no way to withdraw it short of
+    # rotating the signing key for the whole deployment.
+    #
+    # A till session with no terminal named at all is refused rather than
+    # tolerated. The only way to get one is to have minted it before this
+    # existed, and a session that cannot be withdrawn is exactly what this is
+    # for.
+    from .services import the_shop as _the_shop
+
+    if _the_shop.is_the_shop(user):
+        from .services import terminals as _terminals
+
+        named = payload.get("terminal_id")
+        if not named:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="This till needs to be set up again. Ask an "
+                       "administrator to enrol it.")
+        with tenancy.unscoped():
+            machine = db.get(Terminal, int(named))
+        if (machine is None or machine.status != "live"
+                or machine.pharmacy_id != user.pharmacy_id):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="This machine is no longer set up for this pharmacy. "
+                       "Sign in with a username and password, or ask an "
+                       "administrator to enrol it again.")
+        _terminals.seen(db, machine)
+
     # Checked here rather than only at login, so a demo ends four hours after it
     # started and not four hours after the last sign-in. The message is written
     # for the person reading it, because for a prospect this is the last thing
@@ -245,9 +354,23 @@ def acting_user(
     from .services import terminals as _terminals
 
     if not x_actor:
+        from .services import the_shop as _the_shop
+
+        # NOBODY IS NAMED, AND THERE ARE TWO WAYS TO BE NOBODY.
+        #
+        # On a person's session the fallback is that person: they signed in,
+        # so attributing their own work to them is right, and `"session"`
+        # records how sure we are.
+        #
+        # On the shop's own session there is no person at all - the machine is
+        # signed in, not anybody. Recording `"session"` there would make the
+        # trail say a member of staff called "Southerton till" did it, which
+        # is a fact about nobody. `"terminal"` says what actually happened:
+        # this was done on this machine and no one put their name to it.
         request.state.actor_id = user.id
         request.state.actor_name = user.full_name or user.username
-        request.state.actor_basis = "session"
+        request.state.actor_basis = ("terminal" if _the_shop.is_the_shop(user)
+                                     else "session")
         return user
 
     # A NAME IS ONLY GOOD WHERE THE CODE THAT MINTED IT WOULD BE.

@@ -120,8 +120,15 @@ def request_step_up(request: Request,
     till names somebody first and this prompt asks a second person, which is
     two codes and the correct number for an act that needs two people.
     """
-    # Nobody named: `acting_user` falls back to the session and says so.
-    unnamed = getattr(request.state, "actor_basis", "session") == "session"
+    # NOBODY NAMED, WHICH IS TWO BASES AND NOT ONE.
+    #
+    # `"session"` is a person who signed in and has not confirmed since;
+    # `"terminal"` is the shop's own session, where there is no person at all.
+    # Both mean "no one has put their name to this till", which is the
+    # condition the one-code path is for - and a till is the case it matters
+    # most for, because nobody is ever signed in on one.
+    unnamed = getattr(request.state, "actor_basis", "session") in (
+        "session", "terminal")
     protected = stepup.ACTIONS.get(action)
     tapped = None
     if (unnamed and pin and approver_id and approver_id != user.id

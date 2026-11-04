@@ -99,6 +99,26 @@ class User(Base, TenantMixin):
     #: confirmation and written when somebody dismisses the notice, and
     #: because it is a fact about a person rather than a preference.
     code_uses_seen_at = Column(DateTime, nullable=True)
+
+    #: HOW MANY TIMES THIS PERSON HAS STOOD DOWN. The revocation a signed
+    #: token cannot otherwise have.
+    #:
+    #: A confirmation at the counter is a signed token (`at_the_counter`), and
+    #: a signature cannot be withdrawn - which meant that until this existed,
+    #: somebody who named themselves at a till and then went home stayed the
+    #: recorded actor there until the backstop ran out. Twenty minutes is a
+    #: short window and it is still a window in which the trail names the
+    #: wrong person, on a machine they are not standing at.
+    #:
+    #: So the number is signed into the token and compared against this
+    #: column on every use. Signing out, or pressing "that is not me", bumps
+    #: it, and every token naming that person dies at once - on this machine
+    #: and on any other, which a cleared browser header cannot do.
+    #:
+    #: An integer rather than a timestamp on purpose: two stand-downs inside
+    #: one clock tick are two distinct events, and a token issued in the same
+    #: second as a stand-down must lose rather than tie.
+    actor_epoch = Column(Integer, nullable=False, default=0)
     # A demo account, and when it stops working.
     #
     # Kept on the user rather than only in the token because a token is a copy:

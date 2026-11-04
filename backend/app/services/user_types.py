@@ -50,6 +50,10 @@ TYPES: list[tuple[str, str, str, str, bool]] = [
      "Their own account, tied to a practice number",
      "Dispensing status for their own patients, and submitting scripts",
      False),
+    ("terminal", "A till the pharmacy has vouched for",
+     "The machine's own enrolment, typed once when it was installed",
+     "Reads on the shop floor and nothing else; every write asks for a code",
+     False),
 ]
 
 BY_KEY = {t[0]: t for t in TYPES}
@@ -93,15 +97,35 @@ def of(user: User) -> str:
     return "staff"
 
 
-def may_use_application(user: User) -> bool:
-    """Only staff reach the application.
+#: The kinds that reach the application at all.
+#:
+#: An allowlist rather than a test against one value, because there are now
+#: two and there may be a third. It stays a positive check for the original
+#: reason: a kind nobody has thought of yet must be refused rather than
+#: admitted by falling through a list of exclusions.
+REACHES_APPLICATION = frozenset({"staff", "terminal"})
 
-    Checked as a positive, "is this staff", rather than as "is this not a
-    patient". A user type nobody has thought of yet must be refused the
-    application rather than admitted to it by falling through a list of
-    exclusions.
+
+def may_use_application(user: User) -> bool:
+    """Which kinds reach the application.
+
+    Checked as a positive, "is this one of the kinds we have decided about",
+    rather than as "is this not a patient". A user type nobody has thought of
+    yet must be refused the application rather than admitted to it by falling
+    through a list of exclusions.
+
+    WHY A TILL IS IN HERE AND WHAT IT COSTS
+
+    `terminal` is the shop's own session - see `services/the_shop`. It reaches
+    the application because a counter has to be able to read before anybody
+    has named themselves, and it is safe to admit because it holds no
+    capability at all: its role appears in no capability's list and is not in
+    `auth.ROLES`, so every gated route refuses it.
+
+    That is not a promise made here; it is a property of the role, and
+    `qa/the-shop-session-holds-nothing.py` is what keeps it true.
     """
-    return of(user) == "staff"
+    return of(user) in REACHES_APPLICATION
 
 
 def pin_report(db: Session) -> dict:

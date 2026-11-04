@@ -18,7 +18,8 @@
  */
 import { useEffect, useState } from "react";
 import { CheckCircle, Desktop, Warning } from "@phosphor-icons/react";
-import { api, errorText, isDesktop, rememberTerminal, terminalToken } from "../api";
+import { api, errorText, isDesktop, rememberTerminal, setToken,
+         terminalToken } from "../api";
 import { invokeShell } from "../shellPrinter";
 
 interface Mine {
@@ -51,7 +52,8 @@ export default function EnrolThisMachine() {
     setBusy(true);
     setWrong("");
     try {
-      const got = await api.post<{ token: string; message: string }>(
+      const got = await api.post<{ token: string; message: string;
+                                   session?: string }>(
         "/api/terminals/claim",
         { code: code.trim().toUpperCase(), machine: navigator.userAgent.slice(0, 120) },
       );
@@ -60,6 +62,17 @@ export default function EnrolThisMachine() {
          enrolment rather than waiting for somebody to reopen the app. */
       const where = await invokeShell<string>("rx5000_enrol", { token: got.token });
       rememberTerminal(got.token);
+      /* AND THE MACHINE IS NOW WORKING, not merely enrolled.
+       *
+       * The enrolment answers with the shop's own session, and taking it here
+       * is what means nobody types a password on this counter. Without it the
+       * screen would say "this machine is now Till 2" and then send whoever
+       * set it up to a login page, which is the thing being removed.
+       *
+       * The session holds no capability at all and names this terminal, so it
+       * is worth exactly what the enrolment is worth - see `the_shop` on the
+       * server. Nobody is named at the till until somebody enters a code. */
+      if (got.session) setToken(got.session);
       setSaid(`${got.message} Kept in ${where}.`);
       setCode("");
       api.get<Mine>("/api/terminals/me").then(setMine).catch(() => {});

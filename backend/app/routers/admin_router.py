@@ -391,6 +391,8 @@ def audit_entry(entry_id: int, db: Session = Depends(get_db),
             "confirmed": "entered their own code",
             "named": "was named at the till while the line was down, so no "
                      "code could be checked",
+            "terminal": "did not name themselves; this is the machine's own "
+                        "session, so nobody put their name to it",
         }.get(row.actor_basis or "", "was named at the till")
         said = (f"{who}, at {row.username or 'a till'}'s session, sent "
                 f"{row.action} {row.path}, and they {how}")

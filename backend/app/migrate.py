@@ -176,6 +176,11 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         # Null means never, and the notice then shows the most recent few
         # rather than a career. See models.User.code_uses_seen_at.
         "code_uses_seen_at": "TIMESTAMP",
+        # Starts at nought for everybody, which is what every token already
+        # signed carries by omission - see `at_the_counter.read_actor`, which
+        # reads a missing counter as nought. So no backfill, and no live
+        # confirmation is invalidated by the upgrade.
+        "actor_epoch": "INTEGER DEFAULT 0",
         # The drawn avatar this person chose. See User.avatar_seed.
         "avatar_seed": "VARCHAR(64) DEFAULT ''",
         # Which door somebody arrives by. Staff, patient or prescriber.

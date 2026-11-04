@@ -87,6 +87,7 @@ export default function HeadOffice() {
   const [pins, setPins] = useState<PinReport | null>(null);
   const [types, setTypes] = useState<Directory | null>(null);
   const [loginsUnknown, setLoginsUnknown] = useState(false);
+  const { can } = useSession();
   const toast = useToast();
   const confirm = useConfirm();
   const ask = useAsk();
@@ -124,15 +125,29 @@ export default function HeadOffice() {
     // `types` being null is what draws the skeleton on the Who signs in tab, so
     // a failed read left it loading for ever.
     setLoginsUnknown(false);
-    api.get<PinReport>("/api/hq/pins")
-      .then(setPins).catch(() => setLoginsUnknown(true));
-    api.get<Directory>("/api/hq/user-types")
-      .then(setTypes).catch(() => setLoginsUnknown(true));
+    /* WHO SIGNS IN NEEDS A DIFFERENT AUTHORITY FROM THE REST OF THIS SCREEN.
+     *
+     * The estate is gated on `reports.money` and this tab on `staff.manage`,
+     * because it names every account that has no code - which is a list of
+     * whose work can be done without anybody being able to prove who did it.
+     * A manager who may see the figures is not automatically somebody who may
+     * read that.
+     *
+     * So it is not asked for rather than asked and refused. Firing the
+     * request anyway would put two 403s in the console on arrival and draw a
+     * panel saying the screen "could not be read", which blames the software
+     * for a rule working correctly. */
+    if (can("staff.manage")) {
+      api.get<PinReport>("/api/hq/pins")
+        .then(setPins).catch(() => setLoginsUnknown(true));
+      api.get<Directory>("/api/hq/user-types")
+        .then(setTypes).catch(() => setLoginsUnknown(true));
+    }
     api.get<Estate>(`/api/hq/overview?days=${days}`)
       .then(setEstate)
       .catch((e) => toast.error(errorText(e)))
       .finally(() => setLoading(false));
-  }, [days]);
+  }, [days, can]);
   useEffect(load, [load]);
 
   async function freeze(b: BranchRow) {
@@ -755,6 +770,20 @@ function BranchPeople({ branches }: { branches: BranchRow[] }) {
 function WhoSignsIn({ pins, types, unknown }: {
   pins: PinReport | null; types: Directory | null; unknown: boolean;
 }) {
+  const { can } = useSession();
+  /* Not refused and not broken: simply not theirs. Said before the `unknown`
+     branch below, because that one is about a read that failed and this is
+     about one that was never made. Telling somebody to reload would send them
+     round a loop that cannot end. */
+  if (!can("staff.manage")) {
+    return (
+      <div className="empty">
+        Who signs in is part of managing staff, so it needs <em>Add staff,
+        change roles, stop a login</em>. The rest of this screen does not.
+        An administrator can grant it against your name.
+      </div>
+    );
+  }
   if (!types && unknown) {
     return (
       <div className="empty">

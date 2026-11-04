@@ -12,7 +12,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
 from .. import auth as auth_module
-from ..auth import get_current_user, require_role
+from ..auth import get_current_user, requires, require_role
 from ..config import settings
 from .. import audit
 from ..database import get_db
@@ -36,8 +36,18 @@ def _guard(db: Session, user: User, capability: str):
 # ------------------------------------------------------------- the estate --
 
 @router.get("/overview")
-def overview(days: int = 1, db: Session = Depends(get_db)):
+def overview(days: int = 1, db: Session = Depends(get_db),
+             user: User = Depends(requires("reports.money"))):
     """Every branch, where it is, what it has taken, and whether it is stopped.
+
+    GATED, AND IT WAS NOT. This answered for anybody with a session at all,
+    which on a shared till is anybody who can reach the machine: every
+    branch's takings, read from a counter. `reports.money` is the capability
+    that already means "may see what the business made" and carries the right
+    audience - an administrator, a manager, the accountant.
+
+    Found by `qa/the-shop-session-holds-nothing.py`, which asked whether a
+    till could open head office and discovered that so could a cashier.
 
     Twelve branches in a list is a list. This is the same twelve as a business.
     """
@@ -45,8 +55,13 @@ def overview(days: int = 1, db: Session = Depends(get_db)):
 
 
 @router.get("/branches/{branch_id}/people")
-def branch_people(branch_id: int, db: Session = Depends(get_db)):
+def branch_people(branch_id: int, db: Session = Depends(get_db),
+                  user: User = Depends(requires("reports.money"))):
     """Who works here, and what each of them may do.
+
+    Gated with the overview it is read beside, and for the same reason: this
+    is the staffing of a shop somebody does not work in, and what each of
+    them may do is a map of where the authority in this group sits.
 
     A branch is its people. "Who can void a sale at Chinamano" had no answer
     anywhere — it was a role column read one user at a time.
@@ -273,6 +288,16 @@ def impersonate(user_id: int, reason: str = Body(..., embed=True),
 def capabilities():
     """Everything that can be granted, and which roles already have it.
 
+    DELIBERATELY UNGATED, unlike its neighbours. This is the product's own
+    catalogue - the same list for every pharmacy in the world, with no row
+    from this one in it. Knowing that `sale.void` exists and that managers
+    hold it by default tells a reader nothing about this shop, and the grant
+    form needs it before it can ask anybody anything.
+
+    It is the ONLY route here that stays open. `/user-types` reads like a
+    catalogue from its name and is this pharmacy's staff directory, so it is
+    gated; this one genuinely holds no row of anybody's.
+
     `bounded_by` says what a figure would MEAN for this capability, and is
     empty where one would mean nothing. The grant form asks for a ceiling
     only where it is set: `PermissionGrant` will store a figure against any
@@ -404,7 +429,7 @@ def revoke(permission_id: int, db: Session = Depends(get_db),
 def check(capability: str = Body(...), amount: float = Body(default=0.0),
           branch_id: int | None = Body(default=None),
           db: Session = Depends(get_db),
-          user: User = Depends(get_current_user)):
+          user: User = Depends(requires("staff.manage"))):
     """May I do this, here, now, for this much — asked by a screen before it
     offers a button somebody cannot press."""
     return permissions.check(db, user, capability,
@@ -414,19 +439,35 @@ def check(capability: str = Body(...), amount: float = Body(default=0.0),
 # ------------------------------------------------------- who can sign in ----
 
 @router.get("/user-types")
-def types(db: Session = Depends(get_db)):
+def types(db: Session = Depends(get_db),
+          user: User = Depends(requires("staff.manage"))):
     """Everybody who can reach anything, by the door they arrive through.
 
     Staff were listable and the other two were not, so "who can see this
     pharmacy's data" had no answer that included the patient holding a live
     portal link.
+
+    GATED WITH `/pins`, WHICH IT WAS NOT, and it was briefly mistaken for a
+    catalogue while the gating above was being written. It is not: it answers
+    with this pharmacy's whole directory - every account by name and
+    username, its role, and whether it has a code - plus how many patients
+    hold a live portal link. That is the same exposure `/pins` carries with
+    more of it, so it takes the same authority.
     """
     return user_types.directory(db)
 
 
 @router.get("/pins")
-def pins(db: Session = Depends(get_db)):
+def pins(db: Session = Depends(get_db),
+         user: User = Depends(requires("staff.manage"))):
     """Which staff can sign in their own name, and which cannot.
+
+    THE MOST IMPORTANT OF THESE TO HAVE GATED, and it was open to anybody
+    with a session. It names every account that has no code, which is a list
+    of exactly whose work can be done without anybody being able to prove who
+    did it - and it flags the ones who sign for controlled medicines. It is
+    the report a pharmacy fixes its gaps from and it is also the shortest
+    route to the gap worth using.
 
     A member of staff with no PIN is not a preference somebody expressed. It
     means every dispensing they check is recorded against whoever opened the

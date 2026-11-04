@@ -153,6 +153,56 @@ export function rememberTerminal(token: string) {
   (globalThis as any).__RX5000_TERMINAL__ = token;
 }
 
+/** Take the shop's own session on a machine the pharmacy has vouched for.
+ *
+ *  WHAT THIS IS FOR
+ *
+ *  A till does not belong to a person. The machine is enrolled once, by
+ *  somebody who could already sign in, and from then on it holds a session
+ *  belonging to the shop: it can read, it holds no capability at all, and
+ *  every write asks for a four-digit code. See `services/the_shop` on the
+ *  server for why the parent is the shop and not the administrator who
+ *  enrolled it.
+ *
+ *  So a till never shows a login page. It is called in three places:
+ *
+ *   * signing out, where the next person should find a working counter
+ *     rather than a password box;
+ *   * a 401, which on a till means a person's session ran out underneath the
+ *     machine - the till drops back to the shop rather than to the door;
+ *   * startup, if the stored session has gone.
+ *
+ *  Returns false on a browser, on a machine that was never enrolled, and on
+ *  one whose enrolment has been withdrawn from head office. All three should
+ *  end at a username and a password, which is what the caller does next.
+ *
+ *  Bare `fetch` rather than `request`, because `request` is what calls this
+ *  on a 401 and a 401 inside the 401 handler is a loop.
+ */
+export async function takeTheShopSession(): Promise<boolean> {
+  const machine = terminalToken();
+  if (!machine) return false;
+  try {
+    const res = await fetch(`${BASE}/api/terminals/session`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Terminal": machine },
+      body: "{}",
+    });
+    if (!res.ok) return false;
+    const got = await res.json();
+    if (typeof got?.session !== "string" || !got.session) return false;
+    // `setToken` clears the named person as part of its job, which is right
+    // here: the shop's session has nobody standing at it until somebody
+    // enters a code.
+    setToken(got.session);
+    return true;
+  } catch {
+    // Offline. A till with no session and no line cannot be helped from here;
+    // the caller sends it to the door, where the stored sentence explains.
+    return false;
+  }
+}
+
 /** The same base, for code that does not go through `request` — the portals
  *  deliberately use bare fetch so they carry none of the staff session logic. */
 export const apiBase = BASE;
@@ -533,6 +583,44 @@ async function request<T>(
     }
 
     const hadSession = !!getToken();
+
+    /* ON A TILL, A 401 IS NOT THE DOOR.
+     *
+     * A person's session ran out underneath a machine that belongs to the
+     * shop. Sending the counter to a login page for that is the friction this
+     * whole mechanism exists to remove: the machine is still vouched for, it
+     * can still read, and the next write will ask for a code anyway.
+     *
+     * Guarded against a loop with a short stamp, because the failure mode if
+     * the minted session were itself refused would be reload, 401, re-mint,
+     * reload - a till spinning rather than a till saying something. Twice in
+     * ten seconds gives up and goes to the door.
+     */
+    const RECENTLY = "rx5000_shop_session_taken";
+    let lastTried = 0;
+    try { lastTried = Number(sessionStorage.getItem(RECENTLY) || 0); } catch { /* private mode */ }
+    /* Signing out is excluded. `logout` calls `stand-down` first and takes the
+     * shop's session itself straight afterwards; if that call 401s because the
+     * session had already run out, falling back HERE would reload the page in
+     * the middle of somebody signing out. The destination would be right and
+     * the road to it would be a page flash nobody asked for. */
+    const signingOut = path.startsWith("/api/auth/stand-down");
+    if (!signingOut && terminalToken() && Date.now() - lastTried > 10_000) {
+      try { sessionStorage.setItem(RECENTLY, String(Date.now())); } catch { /* private mode */ }
+      if (await takeTheShopSession()) {
+        if (hadSession) {
+          try {
+            sessionStorage.setItem(
+              "rx5000_signed_out",
+              "That session has ended. The till is still ready to use, and "
+              + "will ask for a code at the next change.");
+          } catch { /* private mode */ }
+        }
+        window.location.reload();
+        throw new ApiError(401, "Taking the till's own session.");
+      }
+    }
+
     setToken(null);
     const onLogin = window.location.pathname.startsWith("/login");
     /* THE SERVER'S WORDING IS NOT USED HERE, DELIBERATELY.

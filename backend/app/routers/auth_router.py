@@ -990,3 +990,55 @@ def my_code_seen(db: Session = Depends(get_db),
         row.code_uses_seen_at = _dt.utcnow()
         db.commit()
     return {"ok": True, "since": row.code_uses_seen_at}
+
+
+@router.post("/stand-down")
+def stand_down(db: Session = Depends(get_db),
+               user: User = Depends(auth.acting_user)):
+    """Whoever is at this keyboard is leaving it.
+
+    SIGNING OUT IS A CHOICE AND THIS IS NOT THE SAME THING
+
+    Somebody going home may sign out or may simply close the lid, and both
+    have to be fine: a till is meant to keep working for the next person
+    either way. What cannot be optional is the system stopping believing they
+    are standing there.
+
+    So this is the half that is not a choice. The front end calls it when
+    somebody signs out, when the till lock drops a name, and when somebody
+    presses "that is not me" on the notice about their own code. It bumps
+    their stand-down counter, and every confirmation naming them stops
+    verifying on its next use - on this machine and on every other one, which
+    is the part clearing a browser header cannot do.
+
+    WHAT IT DOES NOT DO
+
+    It does not end the session, because on a till there is a session
+    underneath that belongs to the shop and should survive. It does not touch
+    their password or their code either: this says "not standing here now",
+    not "no longer works here".
+
+    `acting_user` rather than `get_current_user`, so on a shared till this
+    stands down the person who was named rather than the machine. Standing
+    down the shop's own session would mean nothing - it holds no
+    confirmations - and would leave the actual person still confirmed.
+    """
+    from ..services import at_the_counter, the_shop
+
+    if the_shop.is_the_shop(user):
+        # Nobody was named, so there is nothing to withdraw. Answered rather
+        # than refused: the till calls this on every sign-out, and an error
+        # for the ordinary case would be noise in the log for ever.
+        return {"stood_down": False, "epoch": 0,
+                "says": "Nobody was named at this till, so there was nothing "
+                        "to sign out of. The till is still ready to use."}
+
+    epoch = at_the_counter.stand_down(db, user)
+    return {
+        "stood_down": True,
+        "epoch": epoch,
+        "who": user.full_name or user.username,
+        "says": (f"{user.full_name or user.username} is no longer named at "
+                 f"any till. Nothing more will be recorded against them "
+                 f"until they enter their code again."),
+    }

@@ -54,23 +54,53 @@ def _sign(payload: bytes) -> str:
     return _b64(hmac.new(settings.SECRET_KEY.encode(), payload, hashlib.sha256).digest())
 
 
-def issue(*, kind: str, subject_id: int, ttl: int = DEFAULT_TTL) -> str:
+#: Keys this module owns. Anything in `extra` must stay out of their way, or a
+#: caller could overwrite the kind or the expiry it is being checked against.
+RESERVED = ("k", "s", "e")
+
+
+def issue(*, kind: str, subject_id: int, ttl: int = DEFAULT_TTL,
+          extra: dict | None = None) -> str:
     """Mint a link token for one subject.
 
     `kind` separates patient links from doctor links so that a patient token can
     never be replayed against a prescriber endpoint, even though both are signed
     by the same key.
+
+    `extra` carries additional signed facts about the subject. It exists for
+    one thing: a token that can be invalidated before it expires. A signature
+    cannot be withdrawn, so the only way to kill one early is to sign
+    something into it that the reader compares against a row - see
+    `at_the_counter`, which signs in the person's own stand-down counter and
+    refuses a token whose counter is behind the record.
+
+    The reserved keys are refused rather than ignored. Silently dropping an
+    `e` passed in `extra` would leave a caller believing it had set an expiry
+    it had not.
     """
     body = {"k": kind, "s": subject_id, "e": int(time.time()) + ttl}
+    for key, value in (extra or {}).items():
+        if key in RESERVED:
+            raise ValueError(f"{key!r} is this module's to set, not a caller's.")
+        body[key] = value
     payload = json.dumps(body, separators=(",", ":"), sort_keys=True).encode()
     return f"{_b64(payload)}.{_sign(payload)}"
 
 
 def read(token: str, *, expect: str) -> int:
-    """Verify a token and return the subject id it names.
+    """Verify a token and return the subject id it names."""
+    return int(read_body(token, expect=expect)["s"])
+
+
+def read_body(token: str, *, expect: str) -> dict:
+    """Verify a token and return everything it says.
 
     The signature is checked *before* the contents are trusted, and compared
     with a constant-time comparison so the check cannot be timed open.
+
+    `read` is the common case and stays the way every existing caller uses
+    it. This is for the one caller that signed something extra in and has to
+    read it back.
     """
     try:
         encoded, signature = token.split(".", 1)
@@ -88,4 +118,4 @@ def read(token: str, *, expect: str) -> int:
         raise TokenError("This link is not valid. Ask the pharmacy for a new one.")
     if body.get("e", 0) < time.time():
         raise TokenError("This link has expired. Ask the pharmacy to send a new one.")
-    return int(body["s"])
+    return body

@@ -63,7 +63,8 @@ import Blobatar from "./Blobatar";
 import BranchPicker from "./BranchPicker";
 import { routeTone } from "../entityTone";
 import { viewBranch, viewingBranch } from "../api";
-import { api, configureLocale, fmtDateTime, setToken } from "../api";
+import { api, configureLocale, fmtDateTime, setToken, takeTheShopSession,
+         terminalToken } from "../api";
 import { User } from "../types";
 import { readStored, writeStored } from "../storage";
 import { shortCount, useNavCounts } from "../hooks/useNavCounts";
@@ -491,7 +492,14 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // whose only possible outcome is a refusal is not a menu item.
       // The estate, and the controls above it: freezing a branch, acting
       // as somebody, and bounded authority.
-      { to: "/head-office", label: "Head office", icon: Buildings, groupWide: true },
+      // `needs`, per the note above about a menu item whose only possible
+      // outcome is a refusal. The screen's two opening requests - the estate
+      // overview and a branch's people - are gated on `reports.money`, so
+      // anybody without it arrived at a page that made two refused requests
+      // and then said it was not for them. They were ungated until the till
+      // work, which is why this item never needed it before.
+      { to: "/head-office", label: "Head office", icon: Buildings,
+        groupWide: true, needs: "reports.money" },
       { to: "/pharmacies", label: "Pharmacies", icon: Buildings, groupWide: true,
         platform: true },
     ],
@@ -852,7 +860,34 @@ export default function Layout({ children }: { children: ReactNode }) {
     };
   }, [menuOpen]);
 
-  function logout() {
+  /** Signing out. A choice on this machine, and not a choice on the server.
+   *
+   *  SOMEBODY GOING HOME MAY SIGN OUT OR MAY CLOSE THE LID, and both have to
+   *  be fine - a counter is meant to keep working for the next person either
+   *  way. What cannot be optional is the system stopping believing they are
+   *  standing there, so `stand-down` runs first and runs regardless: it bumps
+   *  their counter on the server, and every confirmation naming them stops
+   *  verifying on its next use, on this machine and on any other. Clearing
+   *  the header here would only convince this browser.
+   *
+   *  THEN, ON A TILL, THE MACHINE STAYS SIGNED IN AS THE SHOP. The enrolment
+   *  is what vouches for it, not the person who just left, so the next person
+   *  finds a working counter rather than a password box. On a browser or an
+   *  unenrolled machine there is nothing to fall back to, which is the
+   *  ordinary sign-out and the door.
+   */
+  async function logout() {
+    try {
+      await api.post("/api/auth/stand-down", {});
+    } catch {
+      /* Going home is not something to be refused. A failure here means the
+         counter was not bumped, and the twenty-minute backstop is what
+         catches it - which is the behaviour before any of this existed. */
+    }
+    if (terminalToken() && (await takeTheShopSession())) {
+      navigate("/");
+      return;
+    }
     setToken(null);
     navigate("/login");
   }
@@ -1179,7 +1214,11 @@ export default function Layout({ children }: { children: ReactNode }) {
                 </NavLink>
                 <div className="me-menu-sep" role="separator" />
                 <button role="menuitem" className="is-leave" onClick={logout}>
-                  <SignOut size={16} /> Sign out
+                  {/* On a till the machine stays working and only the person
+                      leaves, so "Sign out" would overstate it: nothing is
+                      being shut and nobody needs a password to carry on. */}
+                  <SignOut size={16} />{" "}
+                  {terminalToken() ? "Hand the till back" : "Sign out"}
                 </button>
               </div>
             )}

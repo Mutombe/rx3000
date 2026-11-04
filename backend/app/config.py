@@ -192,6 +192,23 @@ class Settings:
     #: never doing that job. Who is standing at the keyboard is answered by
     #: the acting person (see services/at_the_counter.py), not by the clock.
     TOKEN_TTL_HOURS: int = int(os.getenv("TOKEN_TTL_HOURS", "12"))
+    #: How long a session lasts for somebody who can reach past their own
+    #: counter - change who may do what, stop a branch trading, or sign in as
+    #: somebody else. Shorter than the ordinary one on purpose: the cost of a
+    #: forgotten session is proportional to what it holds, and these hold the
+    #: most. See `auth.session_hours`.
+    TOKEN_TTL_GUARDED_HOURS: int = int(os.getenv("TOKEN_TTL_GUARDED_HOURS", "4"))
+    #: How long the shop's own session lasts on an enrolled till.
+    #:
+    #: Long, because the whole point is that nobody types a password on a till
+    #: again after it is installed - but NOT unlimited. A token with no expiry
+    #: is a bearer that is valid for ever if it is ever copied, and the thing
+    #: that makes this one safe is not its length: it names its terminal and is
+    #: re-checked against that row on every request, so withdrawing the machine
+    #: from head office stops it within one request. The expiry is the backstop
+    #: behind that, and a till in daily use re-mints from its own enrolment
+    #: long before it is reached.
+    TOKEN_TTL_TILL_DAYS: int = int(os.getenv("TOKEN_TTL_TILL_DAYS", "30"))
 
     @property
     def jurisdiction(self):

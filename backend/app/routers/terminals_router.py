@@ -21,11 +21,12 @@ from fastapi import APIRouter, Body, Depends, Header, HTTPException
 from sqlalchemy.orm import Session
 
 from .. import audit
-from ..auth import requires
+from ..auth import create_token, requires
 from ..database import get_db
 from ..models import Branch, Terminal, User
 from ..services import branches as branch_svc
 from ..services import terminals
+from ..services import the_shop
 from ..tenancy import unscoped
 
 router = APIRouter(prefix="/api/terminals", tags=["terminals"])
@@ -181,9 +182,71 @@ def claim_terminal(code: str = Body(default=""), machine: str = Body(default="")
         row, token = terminals.claim(db, code=code, machine=machine)
         said = terminals.shape(row)
     said["token"] = token
+    # AND THE SHOP'S OWN SESSION, so the machine is working the moment it is
+    # enrolled. This is what removes the login page from a till: the password
+    # that set this up was typed once, by whoever showed the code, on the
+    # other screen. Nobody types one on this machine again.
+    #
+    # It is safe to hand out here for the same reason the enrolment is: the
+    # session holds no capability at all, and it names this terminal, so
+    # closing the machine from head office stops it. See `services/the_shop`.
+    with unscoped():
+        said["session"] = session_for(db, row)
     said["message"] = (f"This machine is now {row.name or 'enrolled'}"
                        + (f", till {row.till_no}" if row.till_no else "")
-                       + ". Four-digit codes will work on it.")
+                       + ". It is ready to use, and four-digit codes will "
+                         "work on it.")
+    return said
+
+
+def session_for(db: Session, row: Terminal) -> str:
+    """The shop's own bearer for an enrolled machine.
+
+    Called by the two routes that hand one out. Kept here rather than in the
+    service because minting a session is an authentication concern and
+    `services/terminals` is deliberately about the machine's claim alone.
+    """
+    return create_token(the_shop.for_terminal(db, row), db, terminal_id=row.id)
+
+
+@router.post("/session")
+def shop_session(db: Session = Depends(get_db),
+                 x_terminal: str = Header(default="")):
+    """A fresh session for the shop, on a machine that is already enrolled.
+
+    No account, because having the terminal token IS the claim this answers,
+    and a till with no session is precisely the state that cannot sign in.
+    Three jobs:
+
+    * **A machine enrolled before this existed** has a terminal token and no
+      shop session. This is how it gets one without being re-enrolled.
+    * **Somebody signs out at the end of their shift.** The till drops back to
+      the shop's own session rather than to a login page, so the next person
+      finds a working counter. See `logout` in the front end.
+    * **The session finally expires**, after the days in
+      `TOKEN_TTL_TILL_DAYS`. The till re-mints silently instead of asking
+      anybody for a password.
+
+    What it hands out is worth no more than the terminal token the caller
+    already has: a session with no capability, placed in one branch, named to
+    this machine and withdrawn with it.
+    """
+    if not x_terminal:
+        raise HTTPException(403, terminals.NOT_ENROLLED)
+    try:
+        with unscoped():
+            row = terminals.holder(db, x_terminal)
+            held = terminals.paused(row)
+            if held:
+                raise HTTPException(429, held)
+            token = session_for(db, row)
+            said = terminals.shape(row)
+    except terminals.NotEnrolled as exc:
+        raise HTTPException(403, str(exc)) from exc
+    said["session"] = token
+    said["message"] = (f"This machine is working as {said['name'] or 'a till'}"
+                       + ". Nobody is named at it yet, so it can look things "
+                         "up and will ask for a code at the first change.")
     return said
 
 
