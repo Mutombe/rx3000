@@ -48,6 +48,11 @@ def _shape_line(line) -> dict:
         "product": line.product.name if line.product else "",
         "stock_code": getattr(line.product, "stock_code", "") or "",
         "pack_size": getattr(line.product, "units_per_pack", 1) or 1,
+        # For the printed note's Cost/Retail/Nett columns. Null rather than
+        # nought where a product carries no price: the paper prints "no price
+        # recorded" for it, because a nought in a money column reads as free.
+        "cost": getattr(line.product, "cost_price", None),
+        "retail": getattr(line.product, "unit_price", None),
         "sent": sent,
         # Null rather than nought, and the screens say "not counted yet" for
         # it. Nought is a count: somebody looked and found none.
@@ -58,7 +63,26 @@ def _shape_line(line) -> dict:
     }
 
 
-def _shape(note: TransferNote, *, with_lines: bool = True) -> dict:
+def _name_of(db: Session, user_id: int | None) -> str:
+    """A person's name for the paper, or nothing.
+
+    Never "Unknown" and never a dash. A signature block with a blank above
+    the rule is a line waiting to be signed, which is correct; one with
+    "Unknown" printed on it is a document asserting something false.
+
+    Takes the request's own session rather than opening one. A fresh session
+    per name on a fourteen-line note is fourteen connections bought to print
+    three words, and it would read outside this request's transaction.
+    """
+    if not user_id:
+        return ""
+    with unscoped():
+        who = db.get(User, int(user_id))
+    return (who.full_name or who.username or "") if who else ""
+
+
+def _shape(note: TransferNote, db: Session, *,
+           with_lines: bool = True) -> dict:
     said = {
         "id": note.id,
         "reference": note.reference,
@@ -78,6 +102,11 @@ def _shape(note: TransferNote, *, with_lines: bool = True) -> dict:
         "counted_at": note.counted_at,
         "closed_at": note.closed_at,
         "authorised_by_id": note.authorised_by_id,
+        # Names, not ids: the signature block on the printed note prints
+        # these above the rule somebody signs over.
+        "raised_by": _name_of(db, note.raised_by_id),
+        "counted_by": _name_of(db, note.counted_by_id),
+        "despatched_by": _name_of(db, note.despatched_by_id),
     }
     if with_lines:
         said["lines"] = [_shape_line(ln) for ln in note.lines]
@@ -140,7 +169,7 @@ def raise_note(request: Request, body: dict = Body(...),
 
     waiting = note.status == "requested"
     return {
-        **_shape(note),
+        **_shape(note, db),
         "message": (
             f"{note.reference} raised. Nothing has left the shelf: it is "
             f"worth more than the figure this pharmacy set, so somebody has "
@@ -179,7 +208,7 @@ def list_notes(direction: str = "all", open_only: bool = True,
         if open_only:
             q = q.filter(TransferNote.status.in_(transfer_notes.OPEN_STATUSES))
         rows = q.order_by(TransferNote.id.desc()).limit(200).all()
-        return {"notes": [_shape(n) for n in rows]}
+        return {"notes": [_shape(n, db) for n in rows]}
 
 
 @router.get("/notes/{note_id}")
@@ -190,7 +219,7 @@ def one_note(note_id: int, db: Session = Depends(get_db),
             note = transfer_notes.load(db, note_id)
         except transfer_notes.TransferError as exc:
             raise HTTPException(404, str(exc)) from exc
-        return _shape(note)
+        return _shape(note, db)
 
 
 @router.post("/notes/{note_id}/count")

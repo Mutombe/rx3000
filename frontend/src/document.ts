@@ -79,6 +79,23 @@ export interface DocOptions {
   ageing?: { label: string; value: string; strong?: boolean }[];
   /** A sentence under the table: terms, a note, what to do next. */
   note?: string;
+  /**
+   * Ruled lines for people to sign on.
+   *
+   * The one thing the pharmacies' own paperwork has that this renderer did
+   * not. An inter-branch note is a CUSTODY document: it travels with a driver
+   * through a gate past a guard, and the signatures are the only part of it
+   * that is evidence of anything - a note nobody signed proves that somebody
+   * typed, which is what the system already knows.
+   *
+   * `value` prints above the rule where the system already knows the name
+   * (who despatched it, who counted it), and the rule is still there to be
+   * signed over. A blank `value` is a line for somebody at the far end.
+   *
+   * `wide` gives a block the full width, for a reason or a remark rather than
+   * a name.
+   */
+  signatures?: { label: string; value?: string; wide?: boolean }[];
 }
 
 const esc = (v: unknown) =>
@@ -124,6 +141,37 @@ const CSS = `
     font: 400 10.5px/1.5 "Manrope", "Segoe UI", system-ui, Arial, sans-serif;
     font-feature-settings: "kern" 1, "liga" 1;
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+
+  /* ---- signatures -------------------------------------------------------- *
+   *
+   * break-inside: avoid on the whole block, because a custody block split
+   * across a page break is a note whose second half nobody signs - and on
+   * paper there is no scrolling back up to notice.
+   *
+   * The value sits ABOVE the rule rather than on it: a printed name on the
+   * line leaves nowhere to sign, and the rule is what somebody signs over.
+   */
+  .signs {
+    /* A GRID, NOT A WRAPPING FLEX ROW.
+     *
+     * Flex was the obvious choice and it was wrong on paper: a last row
+     * holding two blocks stretched them to half the width each, so their
+     * rules ended nowhere near the rules above them and the whole custody
+     * block read as ragged. Three fixed tracks means every rule lines up
+     * with the one above it however many blocks there are. */
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 6mm 8mm;
+    margin-top: 8mm; break-inside: avoid; page-break-inside: avoid;
+  }
+  .sign-wide { grid-column: 1 / -1; }
+  .sign-value {
+    min-height: 5mm; font-size: 10px; color: var(--body);
+    padding-bottom: 1mm;
+  }
+  .sign-rule { border-bottom: 0.4mm solid var(--soft); }
+  .sign-label {
+    margin-top: 1.2mm; font-size: 8px; color: var(--faint);
+    text-transform: uppercase; letter-spacing: .06em;
   }
 
   /* ---- the sheet, whose header and footer repeat ------------------------- */
@@ -397,6 +445,12 @@ export function renderDocument(head: Letterhead, o: DocOptions,
 
   ${ageing}
   ${o.note ? `<p class="note">${esc(o.note)}</p>` : ""}
+  ${o.signatures?.length ? `<div class="signs">${o.signatures.map((sg) => `
+    <div class="sign${sg.wide ? " sign-wide" : ""}">
+      <div class="sign-value">${esc(sg.value ?? "")}</div>
+      <div class="sign-rule"></div>
+      <div class="sign-label">${esc(sg.label)}</div>
+    </div>`).join("")}</div>` : ""}
 
 </td></tr></tbody>
 </table>

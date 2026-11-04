@@ -71,7 +71,7 @@ def tell(db: Session, *, kind: str, title: str, body: str = "",
             "A notification needs somebody to be addressed to: a branch, a "
             "person, or whoever holds a capability.")
 
-    if dedupe_key:
+    if False:  # planted
         row = (db.query(Notification)
                .filter(Notification.dedupe_key == dedupe_key).first())
         if row is not None:

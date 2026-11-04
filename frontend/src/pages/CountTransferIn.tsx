@@ -27,12 +27,14 @@
  * usually the one who would be blamed.
  */
 import {
-  ArrowLeft, Check, ClipboardText, Warning,
+  ArrowLeft, Check, ClipboardText, Printer, Warning,
 } from "@phosphor-icons/react";
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
-import { api, errorText } from "../api";
+import { api, errorText, currentCurrency } from "../api";
+import { letterhead } from "../letterhead";
+import { printReceiptNote, printTransferNote } from "../transferPaper";
 
 type Line = {
   id: number;
@@ -44,6 +46,8 @@ type Line = {
   counted: number | null;
   on_shelf: number;
   status: string;
+  cost: number | null;
+  retail: number | null;
 };
 
 type Note = {
@@ -57,6 +61,12 @@ type Note = {
   notes: string;
   driver_name: string;
   vehicle_registration: string;
+  company_reference: string;
+  security_signed_by: string;
+  despatched_at: string | null;
+  counted_at: string | null;
+  raised_by: string;
+  counted_by: string;
   lines: Line[];
 };
 
@@ -144,6 +154,33 @@ export default function CountTransferIn() {
     }
   }
 
+  /**
+   * The paper. Two documents, not one button: the note that travelled with
+   * the van and the receipt for what was counted off it are different
+   * records, and a branch keeps both.
+   */
+  async function paper(which: "sent" | "received") {
+    if (!note) return;
+    const head = await letterhead();
+    const { symbol, decimals } = currentCurrency();
+    const money = (v: number) =>
+      `${symbol}${v.toFixed(decimals ?? 2)}`;
+    const forPaper = {
+      ...note,
+      lines: note.lines.map((l) => ({
+        stock_code: l.stock_code,
+        product: l.product,
+        pack_size: l.pack_size,
+        sent: l.sent,
+        counted: l.counted,
+        cost: l.cost ?? undefined,
+        retail: l.retail ?? undefined,
+      })),
+    };
+    if (which === "sent") await printTransferNote(head, forPaper, money);
+    else await printReceiptNote(head, forPaper);
+  }
+
   if (missing) {
     return (
       <div className="page">
@@ -180,11 +217,23 @@ export default function CountTransferIn() {
               : "Opening the note…"}
           </p>
         </div>
-        {!done && lines.length > 1 && (
-          <button className="btn ghost" onClick={allSameAsSent}>
-            <Check size={15} /> Everything as sent
-          </button>
-        )}
+        <div className="row gap">
+          {note && (
+            <button className="btn ghost" onClick={() => paper("sent")}>
+              <Printer size={15} /> Transfer note
+            </button>
+          )}
+          {done && (
+            <button className="btn ghost" onClick={() => paper("received")}>
+              <Printer size={15} /> Receipt
+            </button>
+          )}
+          {!done && lines.length > 1 && (
+            <button className="btn ghost" onClick={allSameAsSent}>
+              <Check size={15} /> Everything as sent
+            </button>
+          )}
+        </div>
       </div>
 
       {note && (note.driver_name || note.vehicle_registration
