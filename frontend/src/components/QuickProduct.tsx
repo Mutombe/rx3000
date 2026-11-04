@@ -29,6 +29,7 @@
  */
 import { FormEvent, useState } from "react";
 import { Plus, Warning } from "@phosphor-icons/react";
+import AlreadyInTheCatalogue from "./AlreadyInTheCatalogue";
 import { useToast } from "./Toast";
 
 /** What a person at a till can state as fact about a pack in their hand. */
@@ -85,9 +86,8 @@ export default function QuickProduct({
       <div className="modal is-narrow" onClick={(e) => e.stopPropagation()}>
         <h2>Add a front-shop line</h2>
         <p className="muted small">
-          For something sold off the shelf. A medicine needs a strength, a
-          schedule and a code a funder can read, so it is added on the stock
-          screen instead.
+          For something sold off the shelf. A medicine is added on the stock
+          screen, where its strength and schedule can be entered.
         </p>
         <form onSubmit={save}>
           <div className="field">
@@ -95,6 +95,13 @@ export default function QuickProduct({
             <input id="qp-name" value={name} autoFocus required maxLength={120}
                    placeholder="As it should read on a receipt"
                    onChange={(e) => setName(e.target.value)} />
+            {/* THE TILL IS WHERE DUPLICATES ACTUALLY COME FROM.
+                A cashier with a customer waiting types a name and presses
+                add; the line already exists under a slightly different
+                spelling, and now the shop has two. No `onOpen`: a cashier
+                mid-sale has nowhere to be sent and no business editing the
+                catalogue, so this tells them and they close it. */}
+            <AlreadyInTheCatalogue name={name} />
           </div>
           <div className="form-row">
             <div className="field">
@@ -117,23 +124,19 @@ export default function QuickProduct({
             <div className="field">
               <label>Barcode</label>
               <input className="mono" value={code} readOnly />
-              <span className="hint">
-                From the pack just scanned. The next one is recognised.
-              </span>
+              <span className="hint">The next scan of this pack is recognised.</span>
             </div>
           ) : (
             <p className="hint">
-              Nothing was scanned, so no barcode is attached. Scan the pack
-              onto this line from the inventory screen and the till will
-              recognise it next time.
+              No barcode attached — scan the pack onto this line later from
+              the stock screen.
             </p>
           )}
           <p className="qp-note">
             <Warning size={13} weight="fill" />
             <span>
-              This line will have no cost price, no department and no reorder
-              levels. It can be sold now; somebody has to finish it on the
-              stock screen before it is reordered or its margin means anything.
+              Sellable now, but with no cost price or department until
+              somebody finishes it on the stock screen.
             </span>
           </p>
           <div className="modal-actions">

@@ -19716,3 +19716,43 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
  * bottom of an ordinary card. Using either here would have looked right in
  * one place and wrong in the next. */
 .btn-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2); }
+
+/* ---- what is already in the catalogue under this name ------------------ *
+ *
+ * Sits under the name box, inside the field, so it reads as an answer to
+ * what is being typed rather than as a validation message about it. It never
+ * blocks: a different strength is a genuine second line, and a rule that
+ * refuses the name teaches people to add a space to get past it.
+ */
+.dupe {
+  margin-top: var(--s2); padding: var(--s2) var(--s3);
+  border: 1px solid var(--line); border-left: 3px solid var(--line-strong);
+  border-radius: var(--r-sm); background: var(--surface-sunk);
+  display: flex; flex-direction: column; gap: 4px;
+}
+/* An exact match is almost certainly the same line, so it is said in amber
+   rather than offered as one of a list to glance at. */
+.dupe-exact { border-left-color: var(--warn); background: var(--warn-soft); }
+
+.dupe-lead {
+  display: flex; align-items: center; gap: 6px; margin: 0;
+  font-size: var(--t-sm); line-height: 1.4; color: var(--ink);
+}
+.dupe-exact .dupe-lead { color: var(--warn); }
+.dupe-lead svg { flex: 0 0 auto; }
+
+.dupe-row {
+  display: flex; align-items: baseline; gap: var(--s3);
+  padding: 3px 0; font-size: var(--t-sm);
+}
+.dupe-what { flex: 1 1 auto; min-width: 0; display: flex;
+             flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.dupe-what .muted { font-size: var(--t-xs); }
+.dupe-held { font-size: var(--t-xs); color: var(--ink-soft);
+             white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dupe-row .linkish { white-space: nowrap; font-size: var(--t-xs); }
+
+.dupe-also, .dupe-foot {
+  margin: 0; font-size: var(--t-xs); color: var(--ink-soft); line-height: 1.45;
+}
+.dupe-foot { padding-top: 2px; }

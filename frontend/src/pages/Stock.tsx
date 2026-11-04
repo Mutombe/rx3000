@@ -18,6 +18,7 @@ import PageTabs, { TabDef, usePageTabs } from "../components/PageTabs";
 import ExportButton from "../components/ExportButton";
 import { Product, StockBatch, StockMovement, Supplier } from "../types";
 import { Paged } from "../components/Pagination";
+import AlreadyInTheCatalogue from "../components/AlreadyInTheCatalogue";
 import AttachBarcode from "../components/AttachBarcode";
 import { ScanBar, ScanResult, useWedgeScanner } from "../components/Scanner";
 import { useScanFeed } from "../components/ScannerHub";
@@ -1225,7 +1226,20 @@ export default function Stock() {
                 </div>
                 <span className="hint">{kindOf(form.category).hint}</span>
               </div>
-              <div className="field"><label>Name</label><input required value={form.name} onChange={set("name")} /></div>
+              <div className="field">
+                <label>Name</label>
+                <input required value={form.name} onChange={set("name")} />
+                {/* What the catalogue already holds under this name, as it is
+                    typed. It informs and never blocks - see the component.
+                    `openEdit` is handed straight over: it already loads a
+                    product into this very form, so "open this one" lands on
+                    the line being duplicated rather than somewhere else. */}
+                <AlreadyInTheCatalogue
+                  name={form.name}
+                  editingId={editing?.id ?? null}
+                  onOpen={openEdit}
+                />
+              </div>
               {kindOf(form.category).clinical && (
               <div className="form-row">
                 <div className="field"><label>Strength</label><input value={form.strength} onChange={set("strength")} /></div>
