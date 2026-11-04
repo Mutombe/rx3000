@@ -45,7 +45,7 @@
  *  impressions the sensor draws never leave this file at all.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Warning, X } from "@phosphor-icons/react";
+import { Check, Warning } from "@phosphor-icons/react";
 import type { Fingerprint as Print } from "../deviceAgent";
 import ModalClose from "./ModalClose";
 import { readerStatus, takePrint, type ReaderState } from "../reader";
@@ -315,10 +315,6 @@ export default function FingerprintEnrol({
         <ModalClose onClose={onClose} />
         <div className="fp-head">
           <h2>Enrol fingerprints</h2>
-          <button type="button" className="btn ghost sm" aria-label="Close"
-                  onClick={onClose}>
-            <X size={14} />
-          </button>
         </div>
         <p className="muted">
           {scheme} file {NEEDED} prints per member

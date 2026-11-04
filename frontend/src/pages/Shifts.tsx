@@ -3,7 +3,7 @@ import { useToast } from "../components/Toast";
 import ModalClose from "../components/ModalClose";
 import TillReading from "../components/TillReading";
 import RowLink, { RowActions } from "../components/RowLink";
-import { ListNumbers, Warning, X } from "@phosphor-icons/react";
+import { ListNumbers, Warning } from "@phosphor-icons/react";
 import PettyCash from "../components/PettyCash";
 import CashUp from "../components/CashUp";
 import OpenDrawer from "../components/OpenDrawer";
@@ -636,10 +636,6 @@ export default function Shifts() {
               <h2>
                 Count {counting.user?.full_name ?? "that"}&rsquo;s drawer
               </h2>
-              <button className="btn ghost sm" onClick={() => setCounting(null)}
-                      aria-label="Close">
-                <X size={14} />
-              </button>
             </div>
             <p className="muted">
               Opened {fmtDateTime(counting.opened_at)} and never counted. The

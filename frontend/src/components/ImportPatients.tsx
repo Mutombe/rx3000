@@ -15,7 +15,7 @@
  *  The second phase is one button, and it says how many it is about to make.
  */
 import { useState } from "react";
-import { UploadSimple, X } from "@phosphor-icons/react";
+import { UploadSimple } from "@phosphor-icons/react";
 import { api, errorText } from "../api";
 import { useOptimistic } from "../hooks/useOptimistic";
 import ModalClose from "./ModalClose";
@@ -89,9 +89,6 @@ export default function ImportPatients({ onClose, onDone }: {
         <ModalClose onClose={onClose} />
         <div className="imp-head">
           <h2>Bring in a patient list</h2>
-          <button className="btn ghost sm" onClick={onClose} aria-label="Close">
-            <X size={14} />
-          </button>
         </div>
 
         <p className="muted">

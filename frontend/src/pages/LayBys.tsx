@@ -363,6 +363,7 @@ export default function LayBys() {
       {raising && (
         <div className="modal-backdrop" onClick={() => setRaising(false)}>
           <form className="modal lb-modal" onClick={(e) => e.stopPropagation()} onSubmit={raise}>
+            <ModalClose onClose={() => setRaising(false)} />
             <h2>Raise a lay-by</h2>
 
             <label>
@@ -488,6 +489,7 @@ export default function LayBys() {
       {paying && (
         <div className="modal-backdrop" onClick={() => setPaying(null)}>
           <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={pay}>
+            <ModalClose onClose={() => setPaying(null)} />
             <h2>Payment on {paying.layby_number}</h2>
             <p className="muted">
               {paying.patient} owes {money(paying.balance)} of {money(paying.total)}.

@@ -32,7 +32,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowClockwise, CircleNotch, ShieldCheck, ShieldWarning }
   from "@phosphor-icons/react";
-import { api } from "../api";
+import { api, fmtDate, fmtDateTime } from "../api";
 import { useToast } from "./Toast";
 
 export type Standing = {
@@ -46,6 +46,21 @@ export type Standing = {
   fund_code: string;
   currency: string;
   benefits_said: string;
+  /** THE FUNDER'S OWN RECORD OF THE BENEFICIARY THAT WAS ASKED ABOUT.
+   *
+   *  Empty where nobody was asked or nobody answered. Every field is theirs
+   *  as it arrived, never this pharmacy's copy: the point of showing it is
+   *  that it can be read against the card in somebody's hand, and a panel
+   *  that quietly fell back to our own record would agree with itself and
+   *  prove nothing. */
+  member?: {
+    policy_number?: string; dependent_code?: string; is_principal?: boolean;
+    first_name?: string; last_name?: string; initials?: string; title?: string;
+    gender?: string; date_of_birth?: string;
+    id_number?: string; id_type?: string;
+    joined_on?: string; benefits_from?: string; terminated_on?: string;
+    suspended_from?: string; suspended_to?: string;
+  };
   biometric: Record<string, unknown>;
   /** WHICH OF NH263'S THREE CLAIM MODES THIS DISPENSING WILL USE, decided by
    *  the server from their own answer about this beneficiary rather than from
@@ -215,5 +230,73 @@ export function StandingDot({ asked }: { asked: Asked }) {
           onClick={(e) => { if (can) { e.stopPropagation(); again(); } }}>
       <Glyph state={standing.state} size={9} can={can} />
     </span>
+  );
+}
+
+/** The funder's own record of this beneficiary, as they returned it.
+ *
+ *  WHY A SCREEN FOR SOMETHING THE SOFTWARE ALREADY CHECKS. `is_the_same_person`
+ *  compares their name against ours on every lookup and the mark goes amber
+ *  when they disagree — but the check a counter actually performs is the other
+ *  way round: is the card in this person's hand theirs? That needs the funder's
+ *  record visible to the person holding the card, and until now every field of
+ *  it was read, used and discarded.
+ *
+ *  Nothing here is this pharmacy's copy. The whole value of it is that it can
+ *  disagree with our record, so a panel that filled a gap from our own patient
+ *  row would agree with itself and prove nothing.
+ *
+ *  WHAT IS DELIBERATELY NOT HERE: the other beneficiaries on the policy, and
+ *  this one's telephone number and email. The policy's roster appears only
+ *  when a wrong dependant code makes it the answer to something; contact
+ *  details came back because they come back, and a till that displays
+ *  somebody's number because it arrived is a record turning into a liability.
+ */
+export function MemberRecord({ asked }: { asked: Asked }) {
+  const { standing } = asked;
+  const them = standing?.member;
+  if (!standing || !them || !Object.values(them).some((v) => v !== "" && v != null))
+    return null;
+
+  const named = [them.title, them.first_name, them.last_name]
+    .map((s) => (s || "").trim()).filter(Boolean).join(" ");
+  const rows: [string, string][] = [
+    ["Name", named || "Their reply carried no name for this beneficiary."],
+    ["Date of birth", fmtDate(them.date_of_birth, "Not on their record")],
+    ["Identity number", (them.id_number || "").trim()
+      || "Not on their record"],
+    ["Dependant code", (them.dependent_code || "").trim()
+      ? `${them.dependent_code}${them.is_principal ? " · the member themselves" : ""}`
+      : "Their reply did not say which code this is."],
+    ["Membership", standing.standing || "They did not say."],
+    ["Fingerprint", String((standing.biometric as { said?: string })?.said
+      || "They did not say whether this member has enrolled one.")],
+  ];
+
+  return (
+    <section className="ms-record">
+      <h4>
+        What {standing.funder_name || "the funder"} hold
+        {standing.product_name ? ` · ${standing.product_name}` : ""}
+      </h4>
+      <dl>
+        {rows.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {/* THE CALL THIS CAME OUT OF, so that what is on this screen can be read
+          back against what came off the wire. It is the switch log's own
+          reference: Admin → Switch log, kind Fingerprint enrolment or
+          Eligibility, and this string in the Transaction column. */}
+      {standing.transaction_id && (
+        <p className="muted small">
+          Their answer of {fmtDateTime(standing.checked_at, "a moment ago")},
+          under {standing.transaction_id}.
+        </p>
+      )}
+    </section>
   );
 }

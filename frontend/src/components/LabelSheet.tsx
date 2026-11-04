@@ -105,7 +105,7 @@ export default function LabelSheet({
       <div className="modal-backdrop" role="presentation">
         <div className="modal">
         <ModalClose onClose={onClose} />
-      <ModalClose onClose={onClose} /><p className="muted">Preparing labels…</p></div>
+<p className="muted">Preparing labels…</p></div>
       </div>
     );
   }
@@ -114,6 +114,7 @@ export default function LabelSheet({
     return (
       <div className="modal-backdrop" onClick={onClose}>
         <div className="modal" onClick={(e) => e.stopPropagation()}>
+          <ModalClose onClose={onClose} />
           <h2>Nothing to print</h2>
           <p className="muted">
             This script has no dispensed items, so there are no labels for it yet.
@@ -186,6 +187,7 @@ export default function LabelSheet({
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal lbl-modal" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <h2>Reprint labels</h2>
         {(() => {
           const { printable: ready, refused: held } = splitPrintable(labels);

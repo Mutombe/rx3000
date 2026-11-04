@@ -1768,7 +1768,24 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
      It takes no height of its own: the negative bottom margin pulls the
      content back up under it, so adding this to 113 dialogs moves nothing. */
   position: sticky; top: 0; z-index: 4;
-  float: right; margin: -6px -6px -32px 0;
+  /* RIGHT-ALIGNED BY ITS OWN MARGIN, NEVER BY A FLOAT.
+     `float` is ignored outright inside a flex or grid container, and six of
+     this product's largest dialogs are flex columns — Pay & dispense, the
+     line editor, the line check, the lane panel, the patient history and the
+     patient card (see `.disp-finish, .disp-edit, .disp-check…` below). In
+     those the X stopped being a float and became the first item in the
+     column: top LEFT, full width, above the heading. The stylesheet read
+     correctly in both cases, which is why it survived a sweep of 113
+     dialogs and was found by someone opening one.
+
+     `margin-left: auto` right-aligns a fixed-width box in normal flow, as a
+     flex item on the cross axis, and as a grid item. One declaration, all
+     three layouts, nothing to remember when the next dialog is written.
+
+     It still takes no height of its own: the negative bottom margin pulls
+     the content back up under it, in flow and in a flex column alike. */
+  margin: -6px -6px -32px auto;
+  align-self: flex-end; justify-self: end;
   display: grid; place-items: center;
   width: 32px; height: 32px; padding: 0;
   background: transparent; border: 0; border-radius: var(--r-md);
@@ -20080,4 +20097,35 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
 .cu-others {
   grid-template-columns: repeat(auto-fill, minmax(10rem, 12rem));
   justify-content: start;
+}
+
+/* ========================================================================
+   THE FUNDER'S OWN RECORD OF A MEMBER.
+   Read against the card in somebody's hand, so it is a plain two-column
+   list and not a card: every row is one fact they stated, and the eye runs
+   down the labels rather than hunting a layout.
+   ======================================================================== */
+.ms-record { margin-bottom: var(--s4); }
+.ms-record > h4 {
+  margin: 0 0 var(--s2);
+  font-size: var(--t-xs); font-weight: 700; letter-spacing: .07em;
+  text-transform: uppercase; color: var(--ink-soft);
+}
+.ms-record dl { margin: 0; display: grid; gap: 1px; }
+.ms-record dl > div {
+  display: grid; grid-template-columns: 9rem minmax(0, 1fr);
+  gap: var(--s3); align-items: baseline;
+  padding: var(--s2) 0; border-bottom: 1px solid var(--line-soft, var(--line));
+}
+.ms-record dl > div:last-child { border-bottom: 0; }
+.ms-record dt { margin: 0; color: var(--ink-soft); font-size: var(--t-sm); }
+.ms-record dd { margin: 0; min-width: 0; }
+/* An identity number and a membership number are read character by character
+   against a card, which is the one thing a proportional face is bad at. */
+.ms-record dl > div:nth-child(3) dd, .ms-record dl > div:nth-child(4) dd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: var(--t-sm);
+}
+@media (max-width: 480px) {
+  .ms-record dl > div { grid-template-columns: 1fr; gap: 2px; }
 }

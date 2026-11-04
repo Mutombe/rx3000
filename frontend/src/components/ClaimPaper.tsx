@@ -21,7 +21,7 @@
  *  header that says so rather than an empty line.
  */
 import { useCallback, useEffect, useState } from "react";
-import { CaretRight, Check, FileArrowUp, LinkSimple, Paperclip, Warning, X }
+import { CaretRight, Check, FileArrowUp, LinkSimple, Paperclip, Warning }
   from "@phosphor-icons/react";
 
 import { api, errorText, fmtDateTime } from "../api";
@@ -269,9 +269,6 @@ export default function ClaimPaper({ claim, onClose, onChanged }: {
               {said && <span className="muted"> · {said}</span>}
             </p>
           </div>
-          <button className="icon-btn" onClick={onClose} aria-label="Close">
-            <X size={16} />
-          </button>
         </div>
 
         {failed && <div className="alert error">{failed}</div>}

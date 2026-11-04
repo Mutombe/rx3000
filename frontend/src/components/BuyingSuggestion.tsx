@@ -22,7 +22,7 @@
  *  takes the blame.
  */
 import { Fragment, useEffect, useState } from "react";
-import { Info, Warning, X } from "@phosphor-icons/react";
+import { Info, Warning } from "@phosphor-icons/react";
 
 import { api, errorText, money } from "../api";
 import { useOptimistic } from "../hooks/useOptimistic";
@@ -175,10 +175,6 @@ export default function BuyingSuggestion({ onClose, onRaised }: {
               raise the drafts.
             </p>
           </div>
-          <button type="button" className="icon-btn" onClick={onClose}
-                  aria-label="Close">
-            <X size={16} weight="bold" />
-          </button>
         </div>
 
         {failed && <div className="alert error">{failed}</div>}

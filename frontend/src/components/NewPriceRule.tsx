@@ -224,9 +224,6 @@ export default function NewPriceRule({ onClose, onSaved }: {
         <ModalClose onClose={onClose} />
         <div className="imp-head">
           <h2>Write a price rule</h2>
-          <button className="btn ghost sm" onClick={onClose} aria-label="Close">
-            <X size={14} />
-          </button>
         </div>
 
         <div className="form-grid">

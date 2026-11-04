@@ -21,7 +21,7 @@
  *  costs a glance.
  */
 import { useEffect, useState } from "react";
-import { DownloadSimple, Warning, X } from "@phosphor-icons/react";
+import { DownloadSimple, Warning } from "@phosphor-icons/react";
 
 import { api, errorText } from "../api";
 import ModalClose from "./ModalClose";
@@ -109,10 +109,6 @@ export default function OrderFile({ orderId, orderNumber, onClose }: {
               here.
             </p>
           </div>
-          <button type="button" className="icon-btn" onClick={onClose}
-                  aria-label="Close">
-            <X size={16} weight="bold" />
-          </button>
         </div>
 
         {failed && <div className="alert error">{failed}</div>}

@@ -112,6 +112,11 @@ def _blank(state: str, said: str, **extra) -> dict:
         "fund_code": "",
         "currency": "",
         "benefits_said": "",
+        # Nobody was asked, or they answered about nobody, so there is no
+        # record of theirs to show. Empty rather than absent: the panel asks
+        # whether there is one, and a missing key and an unanswered call are
+        # the same thing to it.
+        "member": {},
         "biometric": {},
         # NOTHING WAS ASKED, SO NOTHING IS CLAIMED ABOUT THE PRINT EITHER.
         # The branches below that DID reach a funder overwrite this with a
@@ -735,6 +740,27 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
         "fund_code": said_by_them.get("fund_code") or "",
         "currency": said_by_them.get("currency") or "",
         "benefits_said": benefits.get("said") or "",
+        # THE RECORD THEY HOLD, WHICH WAS READ AND THEN THROWN AWAY.
+        #
+        # Every one of these fields already came back in this reply and was
+        # parsed by `nexus_member._person`. Two things were done with them -
+        # the name was compared against the patient, and the dependant code
+        # was corrected - and then the screen was handed a coloured shield and
+        # a sentence. So the one check a counter actually performs, that the
+        # card belongs to the person holding it, was being done silently by
+        # software and could not be done at all by the person standing there.
+        #
+        # ONLY THE BENEFICIARY THAT WAS ASKED ABOUT. The rest of a family's
+        # birth dates and identity numbers are not what was asked for and not
+        # this pharmacy's to show; `policy` above stays the only exception and
+        # only when a wrong code makes the roster the answer.
+        #
+        # The contact details are not here either. They came back, nobody at a
+        # till needs them to check a card, and a screen that shows somebody's
+        # telephone number because it happened to arrive is how a record turns
+        # into a liability.
+        "member": {k: v for k, v in (said_by_them.get("member") or {}).items()
+                   if k not in ("phone", "email")},
         "biometric": said_by_them.get("biometric") or {},
         # WHICH OF THEIR THREE CLAIM MODES THIS MEMBER IS GOING TO USE.
         #

@@ -43,7 +43,13 @@ const KINDS: Record<string, string> = {
   eligibility: "Eligibility",
   authorisation: "Authorisation",
   reversal: "Reversal",
-  biometric: "Fingerprint",
+  // Their section 4 is two calls, not one, and naming both "Fingerprint"
+  // would put two different acts under one word on the same list: enrolling
+  // a member is done once in their life, verifying them happens on every
+  // claim, and a pharmacist reading this list needs to know which they are
+  // looking at.
+  biometric: "Fingerprint check",
+  enrolment: "Fingerprint enrolment",
 };
 
 /** The tone of a status, and the words for it.

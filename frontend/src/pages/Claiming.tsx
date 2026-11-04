@@ -728,6 +728,7 @@ export default function Claiming() {
       {settling && (
         <div className="modal-backdrop" onClick={() => setSettling(null)}>
           <form className="modal" onClick={(ev) => ev.stopPropagation()} onSubmit={settle}>
+            <ModalClose onClose={() => setSettling(null)} />
             <h2>Record payment for {settling.batch_number}</h2>
             <p className="muted">
               {officeName(settling.pay_office_id)} was claimed{" "}
@@ -967,7 +968,7 @@ export default function Claiming() {
       {addingEntry && openFormulary && (
         <div className="modal-backdrop" onClick={() => setAddingEntry(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
-          <ModalClose onClose={() => setSettling(null)} />
+          <ModalClose onClose={() => setAddingEntry(false)} />
             <h2>List a product on {openFormulary.name}</h2>
             <div className="field">
               <label>Which product</label>

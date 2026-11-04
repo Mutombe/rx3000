@@ -26,7 +26,7 @@
  *  the approval already lives on the invoice's own panel.
  */
 import { useState } from "react";
-import { Check, X } from "@phosphor-icons/react";
+import { Check } from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
 import { useOptimistic } from "../hooks/useOptimistic";
 import ModalClose from "./ModalClose";
@@ -96,9 +96,6 @@ export default function RecordTheBill({ against, onClose, onRecorded }: {
         <ModalClose onClose={onClose} />
         <div className="imp-head">
           <h2>Record {against.supplier}&rsquo;s bill</h2>
-          <button className="btn ghost sm" onClick={onClose} aria-label="Close">
-            <X size={14} />
-          </button>
         </div>
 
         <p className="muted">

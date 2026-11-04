@@ -60,9 +60,6 @@ export default function PatientPortalPreview(
             <h2>What {record.first_name} sees</h2>
             <span className="muted small">{record.note}</span>
           </div>
-          <button className="btn ghost sm" onClick={onClose}>
-            <X size={14} weight="bold" />
-          </button>
         </div>
 
         {record.code && (

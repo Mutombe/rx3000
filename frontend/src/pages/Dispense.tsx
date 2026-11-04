@@ -65,7 +65,7 @@ import LotPicker, { LotChoice, ROTATION } from "../components/LotPicker";
 import SchemeCodeField, { NoCodeMark, WhyMark, unclaimable, useSchemeCodes }
   from "../components/SchemeCode";
 import SetThePrice, { PriceAsked } from "../components/SetThePrice";
-import { StandingDot, StandingMark, useMemberStanding }
+import { MemberRecord, StandingDot, StandingMark, useMemberStanding }
   from "../components/MemberStanding";
 import Variants from "../components/Variants";
 import CounsellingPoints from "../components/CounsellingPoints";
@@ -96,7 +96,7 @@ import Select from "../components/Select";
 import IconButton from "../components/IconButton";
 import ClaudeIcon from "../components/ClaudeIcon";
 import BusyButton from "../components/BusyButton";
-import { ArrowLeft, ArrowRight, Barcode, CalendarBlank, CaretRight, Check, CircleNotch, ClockCounterClockwise, FileText, FirstAidKit, IdentificationCard, Info, LockOpen, MagnifyingGlass, Pause, PencilSimple, Pill, Plus, Printer, ShieldCheck, ShieldWarning, Signature, Stethoscope, Sticker, Tag, Trash, Truck, Warning, X } from "@phosphor-icons/react";
+import { ArrowRight, Barcode, CalendarBlank, CaretRight, Check, CircleNotch, ClockCounterClockwise, FileText, FirstAidKit, IdentificationCard, Info, LockOpen, MagnifyingGlass, Pause, PencilSimple, Pill, Plus, Printer, ShieldCheck, ShieldWarning, Signature, Stethoscope, Sticker, Tag, Trash, Truck, Warning, X } from "@phosphor-icons/react";
 import { EntityLink } from "../components/Filters";
 import PageHead from "../components/PageHead";
 import InsuranceStanding from "../components/InsuranceStanding";
@@ -6487,6 +6487,7 @@ ${d.action}`}
                      aria-label={stage === "settle" ? "Before you finish" : "Pay and dispense"}
                      onClick={(e) => { if (e.target === e.currentTarget) setFinishing(null); }}>
                   <div className={`modal disp-finish is-${stage}${needsCompliance ? " is-controlled" : ""}`}>
+                    <ModalClose onClose={() => setFinishing(null)} />
                     <h2>
                       {stage === "settle" ? "Before you finish" : "Pay & dispense"}
                       {hasSettle && (
@@ -7865,9 +7866,6 @@ ${d.action}`}
                           </p>
                         )}
                         <span className="finish-spacer" />
-                        <button type="button" className="btn secondary" onClick={() => setFinishing(null)}><ArrowLeft size={14} weight="bold" /> 
-                          Back to the script
-                        </button>
                         <button type="button" className="btn primary"
                                 disabled={!!held} onClick={proceedToPay}>
                           Proceed to payment <ArrowRight size={14} weight="bold" />
@@ -7895,9 +7893,6 @@ ${d.action}`}
                           </p>
                         )}
                         <span className="finish-spacer" />
-                        <button type="button" className="btn secondary" onClick={() => setFinishing(null)}><ArrowLeft size={14} weight="bold" /> 
-                          Back to the script
-                        </button>
                         {/* One press: dispense, and print what is lit above. And it
                             says how many, so what comes off the printers is never a
                             surprise. */}
@@ -8213,7 +8208,7 @@ ${d.action}`}
               <div className="modal-backdrop" role="dialog" aria-modal="true"
                    aria-labelledby="hold-title" onClick={() => setHolding(false)}>
                 <div className="modal disp-hold-modal" onClick={(e) => e.stopPropagation()}>
-                     <ModalClose onClose={() => setNewDoctor(null)} />
+                  <ModalClose onClose={() => setHolding(false)} />
                   <h2 id="hold-title">Hold {fromRx.number}</h2>
                   <p className="muted">
                     It stays on the worklist, marked, and can&rsquo;t be dispensed until a
@@ -8308,7 +8303,7 @@ ${d.action}`}
                    aria-label={laneOpen === "repeats" ? "Repeats due" : "Medical aid standing"}
                    onClick={(e) => { if (e.target === e.currentTarget) setLaneOpen(null); }}>
                 <div className="modal disp-lane-modal">
-                     <ModalClose onClose={() => setHolding(false)} />
+                  <ModalClose onClose={() => setLaneOpen(null)} />
                   <h2>
                     {laneOpen === "repeats" ? "Repeats due" : "Medical aid standing"}
                     <span className="disp-entry-of">{patient.first_name} {patient.last_name}</span>
@@ -8318,10 +8313,19 @@ ${d.action}`}
                                 alreadyOn={items.map((i) => i.product.id)}
                                 onAdd={addDueRepeat} />
                   ) : (
-                    <InsuranceStanding patientId={patient.id} skeleton
-                                       onAddCover={() => {
-                                         setLaneOpen(null); setEditPatient(true);
-                                       }} />
+                    <>
+                      {/* THEIR RECORD FIRST, OURS UNDER IT. Two different
+                          questions wear the same word: "standing" above is
+                          what the funder says about this membership, and the
+                          panel below it is whether that scheme pays us. The
+                          first is about the person at the counter and is the
+                          one the card in their hand can be checked against. */}
+                      <MemberRecord asked={asked} />
+                      <InsuranceStanding patientId={patient.id} skeleton
+                                         onAddCover={() => {
+                                           setLaneOpen(null); setEditPatient(true);
+                                         }} />
+                    </>
                   )}
                   <div className="disp-edit-actions">
                     <span className="finish-spacer" />

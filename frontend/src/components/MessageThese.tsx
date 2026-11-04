@@ -18,7 +18,7 @@
  *  them have no number is the kind of report that gets believed.
  */
 import { useState } from "react";
-import { PaperPlaneTilt, X } from "@phosphor-icons/react";
+import { PaperPlaneTilt } from "@phosphor-icons/react";
 import { api, errorText } from "../api";
 import { useOptimistic } from "../hooks/useOptimistic";
 import ModalClose from "./ModalClose";
@@ -96,9 +96,6 @@ export default function MessageThese({
           <h2>
             Message {reachable.length} {noun}{reachable.length === 1 ? "" : "s"}
           </h2>
-          <button className="btn ghost sm" onClick={onClose} aria-label="Close">
-            <X size={14} />
-          </button>
         </div>
 
         <p className="muted">

@@ -24,7 +24,7 @@
  *  again — which is the same as not asking.
  */
 import { useEffect, useState } from "react";
-import { CheckCircle, Warning, X } from "@phosphor-icons/react";
+import { CheckCircle, Warning } from "@phosphor-icons/react";
 
 import { api, errorText, money } from "../api";
 import ModalClose from "./ModalClose";
@@ -164,10 +164,6 @@ export default function SupplierCatalogue({ supplierId, supplierName, onClose }:
               carries their own catalogue number where we hold it.
             </p>
           </div>
-          <button type="button" className="icon-btn" onClick={onClose}
-                  aria-label="Close">
-            <X size={16} weight="bold" />
-          </button>
         </div>
 
         {held && (

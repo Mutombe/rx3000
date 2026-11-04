@@ -138,11 +138,20 @@ def for_sale(db: Session, sale, patient=None) -> list[dict]:
             found[call.transaction_id] = _row(call, "claim")
 
     # ---- the fingerprint, linked by the member and the clock -------------
+    #
+    # BOTH HALVES OF THEIR SECTION 4, not just the second one. "ENROL once
+    # per beneficiary, then for every claim event call VERIFY" - and this
+    # matched only the verify, so the enrolment that happened at this counter
+    # ninety seconds earlier, and which is the whole reason the verify had
+    # anything to match against, did not appear on the dispensing it belongs
+    # to. A member is enrolled once in their life and it is nearly always
+    # during the dispensing that first needed it, so that row is the one most
+    # worth having and was the one certain to be missing.
     member = str(getattr(patient, "medical_aid_number", "") or "").strip()
     when = sale.created_at or getattr(sale, "sale_date", None)
     if member and when is not None:
         for call in (db.query(GatewayTransaction)
-                     .filter(GatewayTransaction.kind == "biometric",
+                     .filter(GatewayTransaction.kind.in_(("biometric", "enrolment")),
                              GatewayTransaction.created_at >= when - WINDOW,
                              GatewayTransaction.created_at <= when + WINDOW,
                              GatewayTransaction.request_json.contains(member))

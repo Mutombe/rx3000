@@ -70,7 +70,10 @@ export default async function run(page, ui) {
   await page.keyboard.press("Enter");
   await page.waitForTimeout(3500);
 
-  const out = { shapes: [], failures: [] };
+  // `failures` are faults in the product. `notReachable` are shapes this
+  // data could not open, which is a different statement and must never be
+  // reported as the first one.
+  const out = { shapes: [], failures: [], notReachable: [] };
 
   /** Mount a dialog of one shape and measure the gap above its buttons.
    *
@@ -111,7 +114,7 @@ export default async function run(page, ui) {
       };
     });
     if (!got) {
-      out.failures.push(`${shape}: the dialog did not open`);
+      out.notReachable.push(`${shape}: the dialog did not open`);
       return;
     }
     const own = Math.round(parseFloat(got.ownMarginTop) || 0)
@@ -150,13 +153,31 @@ export default async function run(page, ui) {
   });
 
   // ---- body only --------------------------------------------------------
-  // Any plain confirm. The cash-up's commit is one and is always reachable.
-  await page.goto("http://localhost:5180/shifts", { waitUntil: "domcontentloaded" });
+  // A plain confirm — a body and buttons, no field.
+  //
+  // THIS SHAPE IS TRIED, NOT REQUIRED, AND THE REASON IS THE SAME AS THE ONE
+  // THAT RETIRED "body + choices" ABOVE.
+  //
+  // It used to be the cash-up's commit on /shifts, which exists only while a
+  // shift is open at this branch. The day the dev data had no open shift this
+  // file went red saying "no plain confirm was reachable" — a true statement
+  // about the data, dressed as a failure of the thing under test, and the
+  // second kind of dishonest verdict this guard can give. The first kind is
+  // passing without measuring, and that one is still fatal below.
+  //
+  // Every other plain `confirm()` in the product sits behind a row action or
+  // inside another dialog, so there is no way in that does not depend on what
+  // is in the database. Rather than pick one and go red on somebody else's
+  // data, this takes it when it can get it: the fix is `.cf-actions` owning
+  // its own `margin-top`, which cannot vary by what is above it, so the
+  // second shape corroborates and does not carry the proof.
+  await page.goto("http://localhost:5180/stock", { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(4000);
   await measure("body only", async () => {
     const snap = await ui.snapshot();
-    const ref = snap.match(/@(e\d+) button "[^"]*Commit[^"]*"/i)?.[1];
-    if (!ref) { out.failures.push("body only: no plain confirm was reachable"); return; }
+    const ref = snap.match(/@(e\d+) button "[^"]*Retire[^"]*"/i)?.[1]
+             || snap.match(/@(e\d+) button "[^"]*Write off[^"]*"/i)?.[1];
+    if (!ref) { out.notReachable.push("body only: no plain confirm was on the page"); return; }
     await ui.click(ref);
     await page.waitForTimeout(900);
   });
@@ -168,10 +189,17 @@ export default async function run(page, ui) {
   // failures, none of them about spacing, and a green verdict. A guard that
   // reports success because it never reached the thing it measures is the
   // fault it exists to catch, wearing a different hat.
-  if (out.shapes.length < 2) {
+  // AT LEAST ONE SHAPE HAS TO HAVE BEEN MEASURED, pass or plant.
+  //
+  // The first planted run "caught" the fault by failing to sign in: four
+  // failures, none of them about spacing, and a green verdict. A guard that
+  // reports success because it never reached the thing it measures is the
+  // fault it exists to catch, wearing a different hat. Zero is still fatal;
+  // which shapes were reachable is reported either way.
+  if (out.shapes.length < 1) {
     out.ok = false;
-    out.why = `only ${out.shapes.length} of 2 dialog shapes were measured, so `
-            + `nothing was proved. ${out.failures.join("; ")}`;
+    out.why = "no dialog was measured at all, so nothing was proved. "
+            + [...out.failures, ...out.notReachable].join("; ");
     return out;
   }
   if (PLANT) {

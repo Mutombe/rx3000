@@ -53,7 +53,7 @@
  *  lets the person carry on.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Warning, X } from "@phosphor-icons/react";
+import { Warning } from "@phosphor-icons/react";
 import type { Fingerprint as Print } from "../deviceAgent";
 import ModalClose from "./ModalClose";
 // THE SHELL FIRST, THE DEVICE AGENT SECOND, and this dialog does not care
@@ -231,10 +231,6 @@ export default function FingerprintCheck({
         <ModalClose onClose={onClose} />
         <div className="fp-head">
           <h2>Fingerprint</h2>
-          <button type="button" className="btn ghost sm" aria-label="Close"
-                  onClick={onClose}>
-            <X size={14} />
-          </button>
         </div>
         <p className="muted">
           {scheme} verifies by print{member ? ` · ${member}` : ""}

@@ -815,6 +815,7 @@ export default function Branches() {
       {moving && branches && (
         <div className="modal-backdrop" onClick={() => setMoving(false)}>
           <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={transfer}>
+            <ModalClose onClose={() => setMoving(false)} />
             <h2>Transfer stock</h2>
             <p className="muted">
               Leaves the sending branch now and arrives when the receiving branch

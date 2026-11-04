@@ -1,79 +1,101 @@
-# Medicine that came back, and one bill for one customer
+# The corner, properly this time
 
-## A supply that was returned
+## Every dialog closes from the top right, and only from there
 
-A pharmacy near a hospital sends supplies across on a telephone call, and
-sometimes the ward sends part of it back the same afternoon. Until now there
-was nothing to press. The reversal the system had deletes the dispensing and
-re-opens the script line, and it refuses outright once anybody has collected
-the bag — which is this case exactly, because the bag went to the ward.
+The last release put an X in the corner of all 113 dialogs. In ten of them it
+was not in the corner at all — it was at the **top left**, above the heading,
+in the widest dialogs in the system: Pay & dispense, the line editor, the line
+check that opens when you pick a medicine, the medical-aid panel, the patient
+card and the patient history.
 
-**A dispensing now has "It came back."** It asks why, shows what will happen
-before it happens, and then does all of it: the stock goes back to the batches
-it came from so it keeps its expiry dates, the bill is cancelled or credited
-depending on whether money had been taken, and the ledger carries the
-reversing entry.
+The reason is worth stating, because it is why it was not noticed. Those ten
+dialogs are laid out as a column, and the rule that pushed the X to the right
+is one that layout ignores outright. Every dialog had identical, correct
+markup; a rule two thousand lines away decided which ones worked. The X is now
+placed by a method that behaves the same in all three layouts this product
+uses, so there is nothing to remember the next time a dialog is written.
 
-The record says **supplied, then returned** — two facts, both kept. The
-dispensing is not deleted, because it happened: a named person dispensed it on
-a named day, and on a controlled item the register has already said so. The
-script line stays closed for the same reason. It was filled; what happened
-afterwards is a separate event, and it reads as one.
+Also settled in the same pass:
 
-The bag leaves the will-call shelf and the count on the rail, because there is
-no bag.
+**Pay & dispense had no way out.** The most-used dialog in the system was the
+one dialog that was never given a corner, and the two **Back to the script**
+buttons at the bottom are gone with it — that was the Cancel this design
+decision removed, written in words.
 
-## A bottle of water on the same receipt
+**Fourteen dialogs had two.** Enrol fingerprints, the till reading, the
+claim-paper picker and eleven others already carried their own small ✕. The
+sweep that added corners could not see them, because it looked for a button
+with a word in it and theirs had only an icon. One way out each now.
 
-A patient collecting a script with a shortfall to pay often has something else
-in their hand. Ringing that up separately makes one customer into two sales,
-two receipts, and on a card two bank charges the pharmacy carries.
+**Three X buttons did nothing when pressed.** On the hold-a-script dialog, the
+medical-aid panel and the formulary one, the corner had been wired to a
+different dialog's state. They closed nothing and gave no sign of it.
 
-The till has been able to add to a waiting bag for a while, and the only way
-in was the till's own waiting list. **Now there are three doors to it** — the
-dispensing history, the dispensing's own page, and the script — and each one
-shows the button only while that bill is still owed for.
+**Six more dialogs never got a corner at all** — transferring stock between
+branches, recording a claim payment, raising a lay-by, taking a payment on
+one, and both label dialogs.
 
-## Dialogs that were missing a gap
+This is now measured rather than reviewed. Every shape of dialog in the
+product is mounted and the corner's distance from the top right is checked, so
+a layout rule that moves it fails on the spot instead of being found by
+somebody opening a dialog.
 
-The buttons at the bottom of a dialog sat flush against the box above them
-wherever that dialog asked a question. The spacing was never the buttons' own;
-it belonged to the paragraph above, and the moment a field was added it
-disappeared. The button row now carries its own spacing, which is checked by
-measuring a real dialog rather than by reading the stylesheet.
+## The funder's record of the member, on the screen
 
-## Quieter screens
+When a patient is chosen, their medical aid is asked who the member is. Their
+answer carries the member's name, date of birth, identity number, dependant
+code, whether the membership is in force and whether a fingerprint is on
+record — and until now every field of it was read, used to colour a small
+shield, and discarded.
 
-Forty-one pages opened with a fixed paragraph explaining what the page was.
-Each was worth writing once and is furniture by the tenth visit. **The
-explanation is now behind a small ⓘ beside the heading** — hover it, or press
-it on a touchscreen, and it is there. Lines that count something about what
-you are actually looking at stay on the screen where they belong.
+**Open the medical aid panel on the dispensing screen and it is all there**,
+as the funder stated it, above the panel about whether that scheme pays its
+bills. The check a counter actually performs — is this card the person
+holding it? — needs the funder's record visible to the person holding it.
 
-## Dialogs close from the corner
+Only the beneficiary that was asked about: the rest of a family's birth dates
+and identity numbers are not what was asked for. Their telephone number and
+email came back too, and are not shown, because a till that displays somebody's
+number because it happened to arrive is a record turning into a liability.
 
-Every dialog in the system now has an **X in its top right corner**, where
-every other window on the machine keeps one, and the Cancel button beside the
-action is gone. The row at the bottom holds only the thing you opened the
-dialog to do, so there is one button to read instead of two and no deciding
-which one is the safe one.
+The reference of the call it came from is printed under it, so what is on the
+screen can be read back against what came off the wire.
 
-Forty-five of these dialogs previously had no visible way out at all — no
-Cancel, no Close, and for most of them not even a click on the background.
-The Escape key worked, and that was the whole of it.
+## Fingerprint enrolments appear where they happened
 
-## Dialogs stop holding the screen
+Every enrolment this pharmacy sends has always been recorded in full — what
+was sent, what came back, and how long it took. Neither place that reads those
+records could show them.
 
-Pressing the button in a dialog used to leave it on screen, spinning, until
-the server answered. On a slow link that is several seconds in which nothing
-else can be reached, because a dialog blocks the till behind it.
+**The switch log can now be filtered to them.** The list offered Claim,
+Eligibility, Authorisation, Reversal and Fingerprint, and the last of those is
+the fingerprint *check*. Enrolments were written, kept, and reachable only by
+scrolling through everything. The two are now named apart, because enrolling a
+member happens once in their life and checking them happens on every claim.
 
-**The dialog now closes the moment you press.** The work carries on behind
-it, and you carry on with the next customer. If it is refused, the dialog
-comes back with everything you typed still in it and says why — nothing is
-lost and nothing has to be entered twice.
+**A dispensing now lists the enrolment that preceded it.** It matched only the
+check, so the enrolment done at that counter ninety seconds earlier — the
+reason the check had anything to match against — did not appear on the
+dispensing it belongs to.
 
-A dozen dialogs deliberately stay put: the ones asking for an approval code,
-and the ones whose refusal is the answer you came for — an unbalanced
-journal entry, a barcode that already belongs to another product. Those are
-answers to read and correct where you are standing.
+## Enrolling somebody stops asking you to enrol them
+
+After taking six prints off a patient standing at the sensor and the funder
+confirming they were filed, the screen kept saying this member has no
+fingerprint enrolled, with the same button under it.
+
+Their membership lookup does not catch up for a few minutes. Both facts are
+the funder's, and **the one they gave in answer to what this pharmacy just
+did now outranks the one that has not caught up yet** — for three days, after
+which their lookup is the only authority again.
+
+A member the funder records as having no readable fingerprints is never
+overruled by this. That is a statement about the person, not about their
+vault.
+
+## One table can no longer take the system down
+
+A housekeeping step that runs at startup could fail on a duplicate record and
+stop the whole system from starting, with nothing on screen but a database
+error. It now does what it can, says in the log what it could not, and the
+system serves.

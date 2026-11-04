@@ -148,6 +148,47 @@ def last_verification(db: Session, *, member_number: str, suffix: str,
               .first())
 
 
+def enrolled_here(db: Session, *, member_number: str, suffix: str,
+                  funder_id: str, within_hours: int = 72) -> bool:
+    """Did this pharmacy enrol this beneficiary, and did the funder confirm it?
+
+    THEIR LOOKUP DOES NOT CATCH UP IMMEDIATELY, AND THE COUNTER CANNOT WAIT.
+
+    Observed with Generation Health on 4 November 2026: an enrolment they
+    answered 200 and filed, followed seconds later by a member lookup still
+    reporting `bioEnrolmentStatus` N. So the dispenser, who had just taken six
+    prints off a patient standing at the sensor, was shown "this funder has no
+    fingerprint enrolled for this member - enrol the member on the reader"
+    again, with the same button under it. There is nothing for them to do
+    about that and no way for them to tell it from a failure.
+
+    This is deliberately NOT the patient's own column. `Patient
+    .biometric_enrolment` is written from their lookup and would be reading
+    our own guess back to ourselves. What is read here is the switch log row
+    for the enrolment call: `status="ENROLLED"` on that row means the funder's
+    own answer to a POST this pharmacy made, with their reference on it. It is
+    their word, kept, and it outranks a lookup of theirs that disagrees with
+    it for the few minutes their vault takes to agree with itself.
+
+    Bounded to three days because it is a stopgap for a lag, not a second
+    record of who is enrolled. After that their lookup is the only authority
+    again - and by then it has always agreed.
+    """
+    from ..models import GatewayTransaction
+
+    if not member_number or not funder_id:
+        return False
+    since = datetime.utcnow() - timedelta(hours=within_hours)
+    return db.query(
+        db.query(GatewayTransaction)
+          .filter(GatewayTransaction.kind == "enrolment",
+                  GatewayTransaction.status == "ENROLLED",
+                  GatewayTransaction.funder_id == funder_id,
+                  GatewayTransaction.created_at >= since,
+                  GatewayTransaction.request_json.contains(member_number))
+          .exists()).scalar() or False
+
+
 def remember(db: Session, *, member_number: str, suffix: str, funder_id: str,
              fund_code: str = "", patient_id: int | None = None,
              transaction_id: str = "", match_score: float | None = None,
@@ -218,6 +259,19 @@ def decide(db: Session, *, funder, patient=None, member_number: str = "",
     """
     name = scheme_name or getattr(funder, "name", "") or "this funder"
     state = str((enrolment or {}).get("state") or "UNKNOWN").upper()
+
+    # THEIR CONFIRMATION OUTRANKS THEIR LOOKUP WHILE THE TWO DISAGREE.
+    #
+    # Both are theirs; one is newer and was an answer to a thing this pharmacy
+    # did. See `enrolled_here`. Only NOT_ENROLLED and UNKNOWN are overruled:
+    # NO_READABLE_PRINTS is a statement about the person rather than about
+    # their vault's contents, and overruling that would mean asking somebody
+    # for a print they cannot give.
+    if state in ("NOT_ENROLLED", "UNKNOWN") and funder is not None \
+            and enrolled_here(db, member_number=member_number,
+                              suffix=dependent_code,
+                              funder_id=getattr(funder, "funder_id", "") or ""):
+        state = "ENROLLED"
     # `window_hours` starts at nought rather than at the constant: the
     # branches below that reach a funder overwrite it with that funder's own
     # figure, and the ones that return before then - a child, no readable

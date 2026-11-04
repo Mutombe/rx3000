@@ -23,7 +23,7 @@
  *  counted, banked and reconciled separately.
  */
 import { useEffect, useState } from "react";
-import { Printer, X } from "@phosphor-icons/react";
+import { Printer } from "@phosphor-icons/react";
 
 import { api, errorText } from "../api";
 import ModalClose from "./ModalClose";
@@ -114,10 +114,6 @@ export default function TillReading({ shiftId, kind, onClose }: {
                       toast.ok(`The ${title} has gone to the printer.`);
                     }}>
               <Printer size={15} weight="bold" />
-            </button>
-            <button className="btn ghost small" onClick={onClose}
-                    aria-label="Close">
-              <X size={15} weight="bold" />
             </button>
           </div>
         </div>
