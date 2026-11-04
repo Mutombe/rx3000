@@ -26,11 +26,13 @@ import { Product } from "../types";
 import Select from "../components/Select";
 import IconButton from "../components/IconButton";
 import { EntityLink } from "../components/Filters";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import SectionNav from "../components/SectionNav";
 import { BRANCH_TABS } from "../branchTabs";
 import { useSearchParams } from "react-router-dom";
-import { ArrowsLeftRight, Check, PencilSimple, Plus, Prohibit, X } from "@phosphor-icons/react";
+import {
+  ArrowsLeftRight, Check, PencilSimple, Plus, Prohibit, Truck, X,
+} from "@phosphor-icons/react";
 import BusyButton from "../components/BusyButton";
 import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
@@ -75,6 +77,8 @@ interface BranchStock { branch_id: number; lines: StockLine[] }
 interface Transit {
   product_id: number;
   id: number; reference: string;
+  /** Null for a transfer raised before a transfer was a document. */
+  note_id: number | null;
   from_branch: string; to_branch: string;
   product: string; quantity: number;
   despatched_at: string | null; days_in_transit: number;
@@ -87,6 +91,7 @@ interface Asked {
 
 export default function Branches() {
   const toast = useToast();
+  const navigate = useNavigate();
   const confirm = useConfirm();
   /* Null until the answer is in. An empty array is "nothing is on a bus",
      which is a statement about this group's stock, and it is not one the page
@@ -341,6 +346,17 @@ export default function Branches() {
   }
 
   async function receive(t: Transit) {
+    // A LINE THAT BELONGS TO A NOTE IS COUNTED, NOT CONFIRMED.
+    //
+    // The dialog below is what this whole piece of work exists to replace:
+    // one button, and a request meaning "all of it", so somebody holding
+    // nine boxes could confirm ten or do nothing. It stays only for
+    // transfers raised before a transfer was a document, which have no
+    // manifest to count against and no second line to disagree with.
+    if (t.note_id) {
+      navigate(`/branches/transfers/${t.note_id}`);
+      return;
+    }
     const ok = await confirm({
       title: `Receive ${t.quantity} × ${t.product}?`,
       body: `Confirms it arrived at ${t.to_branch} and puts it on that `
@@ -435,12 +451,23 @@ export default function Branches() {
           </button>
         }
         primary={
-          <button className="btn primary" onClick={() => {
-            setMoving(true);
-            setFromId(branches?.find((b) => b.is_default)?.id ?? "");
-          }}><ArrowsLeftRight size={14} weight="bold" /> 
-            Transfer stock
-          </button>
+          <>
+            {/* The quick form stays as the secondary: one product run across
+                town is most of what happens, and making every one of those
+                open a page would be a worse product for the common case.
+                The note is primary because the expensive case - a van, many
+                products, a gate - is the one that was going wrong. */}
+            <button className="btn ghost" onClick={() => {
+              setMoving(true);
+              setFromId(branches?.find((b) => b.is_default)?.id ?? "");
+            }}><ArrowsLeftRight size={14} weight="bold" /> 
+              One product
+            </button>
+            <button className="btn primary"
+                    onClick={() => navigate("/branches/transfers/new")}>
+              <Truck size={14} weight="bold" /> Send a transfer note
+            </button>
+          </>
         }
       />
 

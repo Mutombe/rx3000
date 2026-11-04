@@ -44,6 +44,10 @@ type Note = {
 
 /** Where a notification's row takes you when it is pressed. */
 function pathFor(n: Note): string | null {
+  // A disagreement sends you to where it can be answered or settled; the
+  // count that raised it is already done, so the count sheet would be a
+  // read-only page with nothing to do on it.
+  if (n.kind === "transfer.disagreed") return "/branches/differences";
   if (n.entity_type === "transfer_note" && n.entity_id)
     return `/branches/transfers/${n.entity_id}`;
   if (n.entity_type === "stock_alert") return "/stock/alerts";

@@ -608,6 +608,12 @@ def in_transit(db: Session) -> list[dict]:
             .order_by(BranchTransfer.despatched_at.desc()).all())
     return [{
         "id": t.id, "reference": t.reference,
+        # Which note this line belongs to, where it belongs to one. The
+        # screen sends a line with a note to the count sheet and a line
+        # without one - every transfer raised before notes existed - to the
+        # old single-line confirm. Without this the page cannot tell them
+        # apart and would have to send everything to one or the other.
+        "note_id": t.note_id,
         "from_branch": t.from_branch.name if t.from_branch else "",
         "to_branch": t.to_branch.name if t.to_branch else "",
         "product_id": t.product_id,

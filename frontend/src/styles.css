@@ -19601,3 +19601,80 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
 }
 .sheet-foot p { margin: 0; font-size: var(--t-sm); line-height: 1.5;
                 max-width: 44rem; }
+
+/* ---- a difference between two branches --------------------------------- *
+ *
+ * Deliberately a card per row rather than a table. A table invites skimming
+ * down a column of numbers, and the thing somebody has to read here is a
+ * sentence: what one shop recorded, what the other counted, and what each of
+ * them has said about it.
+ */
+.diff { padding: var(--s4); margin-bottom: var(--s4); }
+.diff-head {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: var(--s5); margin-bottom: var(--s3);
+}
+.diff-head h2 { margin: 0 0 2px; font-size: var(--t-md); }
+
+/* The sentence the server built from the two numbers. Both branches read
+   this exact string; see the note at the top of TransferDifferences. */
+.diff-says { margin: 0; font-size: var(--t-sm); color: var(--ink-soft);
+             line-height: 1.5; max-width: 52rem; }
+
+.diff-figures { display: flex; flex-direction: column; align-items: flex-end;
+                gap: 2px; white-space: nowrap; }
+.diff-gap {
+  font-size: var(--t-lg, var(--t-md)); font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+/* Amber either way, never red. Nothing has gone wrong: two people wrote down
+   different numbers, which is a question rather than a fault. */
+.diff-gap.short, .diff-gap.over { color: var(--warn, var(--ink)); }
+
+.diff-meta {
+  display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5);
+  padding: var(--s3) 0; margin-bottom: var(--s2);
+  border-top: 1px solid var(--line-soft);
+  border-bottom: 1px solid var(--line-soft);
+  font-size: var(--t-sm); color: var(--ink-soft);
+}
+.diff-meta b { color: var(--ink-faint); font-weight: 600; margin-right: .35em;
+               text-transform: uppercase; font-size: var(--t-xs);
+               letter-spacing: .04em; }
+
+.diff-said {
+  margin: 0 0 var(--s2); font-size: var(--t-sm); line-height: 1.55;
+  max-width: 52rem;
+}
+.diff-said b { display: block; font-size: var(--t-xs); color: var(--ink-faint);
+               text-transform: uppercase; letter-spacing: .04em;
+               margin-bottom: 1px; }
+
+.diff-act { display: flex; flex-direction: column; gap: var(--s3);
+            margin-top: var(--s3); }
+.diff-act textarea {
+  width: 100%; margin-top: var(--s1); padding: var(--s2) var(--s3);
+  font: inherit; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--line); border-radius: var(--r-sm); resize: vertical;
+}
+.diff-carrier { display: flex; flex-direction: column; gap: var(--s2);
+                font-size: var(--t-sm); }
+.diff-carrier small { line-height: 1.45; max-width: 40rem; }
+
+.diff-row { display: flex; flex-direction: column; gap: var(--s2);
+            padding: var(--s3) var(--s4); }
+
+/* ---- the transfer note form -------------------------------------------- */
+.tn-form { padding: var(--s4); margin-bottom: var(--s4);
+           display: flex; flex-direction: column; gap: var(--s3); }
+.tn-form h2 { margin: 0; font-size: var(--t-md); }
+.tn-form > p { margin: 0; }
+
+/* A plain horizontal group of buttons.
+ *
+ * There was no generic one. `.actions` is a TABLE CELL class (`td.actions`,
+ * `th.actions`) despite reading like a layout utility, and `.modal-actions`
+ * is a sticky dialog footer with negative margins that would hang off the
+ * bottom of an ordinary card. Using either here would have looked right in
+ * one place and wrong in the next. */
+.btn-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2); }

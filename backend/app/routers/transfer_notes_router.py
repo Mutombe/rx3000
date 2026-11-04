@@ -290,6 +290,12 @@ def list_discrepancies(settled: bool = False, db: Session = Depends(get_db),
             "reference": r.note.reference if r.note else "",
             "from_branch": r.note.from_branch.name if r.note and r.note.from_branch else "",
             "to_branch": r.note.to_branch.name if r.note and r.note.to_branch else "",
+            # The ids as well as the names, because settling has to NAME the
+            # branch that carries the difference and a name is not something
+            # the server can turn back into a row reliably - two shops in a
+            # group can be called the same thing.
+            "from_branch_id": r.note.from_branch_id if r.note else None,
+            "to_branch_id": r.note.to_branch_id if r.note else None,
             "product": r.product.name if r.product else "",
             "sent": int(r.sent_quantity or 0),
             "counted": int(r.counted_quantity or 0),

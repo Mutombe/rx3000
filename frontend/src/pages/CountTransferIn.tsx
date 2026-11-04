@@ -217,7 +217,7 @@ export default function CountTransferIn() {
               : "Opening the note…"}
           </p>
         </div>
-        <div className="row gap">
+        <div className="btn-row">
           {note && (
             <button className="btn ghost" onClick={() => paper("sent")}>
               <Printer size={15} /> Transfer note

@@ -322,6 +322,13 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       { to: "/recall", label: "Recall", icon: Siren, needs: STOCK },
       { to: "/branches", label: "Branches", icon: Storefront,
         needs: STOCK_SIGNS },
+      // Its own entry rather than a tab inside Branches, because it is the
+      // one screen head office opens to ask a question ABOUT the branches
+      // rather than to manage one, and a difference nobody can find is a
+      // difference that ages into a stocktake.
+      { to: "/branches/differences", label: "Differences",
+        page: "Differences between branches", icon: Scales,
+        needs: "stock.count_in" },
       // The paper a branch trades on, and when it dies. Three of these
       // lapsing closes the shop.
       { to: "/compliance", label: "Licences", page: "Licences and compliance",
