@@ -1,91 +1,91 @@
-# A till belongs to the shop, not to whoever signed in that morning
+# Ten sent and nine arrived, and the system no longer takes a side
 
-## A counter does not ask for a password any more
+## Counting a transfer in
 
-Setting a till up has always ended with somebody typing a username and a long
-password into it — and then doing it again the next morning, and the morning
-after that, on a machine twelve people share.
+Receiving stock from another branch used to be one button. *"Receive 10 ×
+Stopayne?"* — confirm, and the system recorded that ten arrived.
 
-**Now the machine is signed in as the shop.** An administrator enrols it once,
-from *Settings — This till*, and from then on that counter is ready to use. No
-login page, no password on the shop floor, and nothing to re-type at eight
-o'clock.
+So somebody holding **nine** boxes had two choices, and both of them were bad.
+Confirm ten, and put a bottle on the shelf that is not there. Or leave it, and
+the transfer stays open for ever with one outstanding, sitting in the group's
+stock-in-transit figure until the next stocktake finds that branch short.
+Either way the person who noticed is the one who ends up explaining it.
 
-It holds nothing. The shop's session can look things up — a price, a product, a
-patient, a script — and it can do nothing else at all: **every change still
-asks for a four-digit code, and the authority for it comes from whoever enters
-that code.** The sensitive screens refuse it outright. That is what makes it
-safe to leave a counter signed in all day and all night.
+**Now you count it.** Receiving a transfer opens a sheet: every product on the
+note, one line each, with a box for what you actually counted. The box is
+blank — the system does not fill in what the other branch said and ask you to
+agree with it. Where everything did arrive, **"Everything as sent"** fills the
+sheet in one press.
 
-**Head office can take a machine back.** Withdraw a terminal and its session
-stops on the next thing it tries, from anywhere, without touching anybody
-else's. A till that is stolen or sold on is one click from being a machine that
-reads nothing.
+What you count is what goes on the shelf. You are never asked to accept stock
+you are not holding, and you never have to refuse stock you are.
 
-## Signing out is yours to choose, and it is honoured everywhere
+## When the two counts do not match
 
-Somebody going home can sign out or can simply close the lid, and both are
-fine — the counter keeps working for the next person either way.
+Nobody reports a shortage. You write down a number, and if it differs from
+what the sending branch recorded, **the system raises the difference itself**
+— from the arithmetic, with nobody's name on it.
 
-What is no longer optional is the system believing you have gone.
+Both branches see the same row, with the same sentence on it: what one shop
+recorded as sent, and what the other counted. Head office sees every one of
+them.
 
-**Signing out now ends every confirmation in your name, on every machine.** If
-you were named at two counters in the same hour, signing out at one ends both.
-Until this release a confirmation could not be withdrawn at all: it lasted its
-twenty minutes wherever it had been entered, which meant the record could go on
-naming somebody who had already left the building.
+The sending branch can say what they think happened. Somebody senior then
+decides which count stands and which branch carries the difference — by
+default the branch that sent it, because a distribution branch picking for a
+dozen shops should carry its own picking errors, though that can be moved with
+a reason. Settling corrects the stock figures once, with a record of why.
 
-Your password and your code are untouched by it. This says *not standing here
-now* — not *no longer works here*.
+**A note that has been counted has arrived.** It leaves the in-transit figure
+the moment somebody opens the boxes, whatever the counts said — so that figure
+now means what it says.
 
-On a till the menu reads **Hand the till back**, because that is what happens:
-you leave, the machine stays ready.
+## One note for a whole van
 
-## A session now lasts as long as what it can reach
+A transfer used to be one product. Fourteen products going to the same branch
+meant fourteen separate transfers, fourteen reference numbers and fourteen
+things to confirm at the other end.
 
-One length for everybody was the wrong answer at both ends.
+**Now there is a transfer note.** One document, however many products are on
+it, with the order number, the station, the driver's name and the vehicle
+registration — laid out like the inter-branch note your branches already use,
+down to the block at the foot for the driver and the gate to sign.
 
-- **A till** is signed in as the shop, holds nothing, and stays signed in.
-- **An ordinary account** keeps the same shift-length session it has always had.
-- **Anybody who can reach past their own counter** — change who may do what,
-  stop a branch trading, or sign in as somebody else — now gets a **four-hour**
-  session.
+Three things print: the **transfer note** that travels with the van, the
+**receipt** showing sent beside counted, and the **settlement** showing both
+sides' accounts above the decision.
 
-The last one is a deliberate trade. An administrator's session left open on an
-unattended screen is worth whatever an administrator can reach, which is
-everything, so it is the one that should ask again soonest. It is read from what
-somebody actually holds rather than from their job title, so delegating one of
-those authorities to a branch manager shortens that manager's session too.
+The quick one-product form is still there, for when somebody is running a box
+across town.
 
-On a till, a session running out no longer sends anybody to a login page. The
-counter drops back to the shop's own session and carries on reading.
+## A branch's stock is that branch's to send
 
-## Five head-office screens were readable by anybody signed in
+Anyone who could transfer stock could move **any** branch's stock, from
+anywhere, and book any branch's delivery in — and nothing on the screen looked
+wrong.
 
-Found while building the above, and worth stating plainly.
+Now you send from a shop you work in and count in what is addressed to it. When
+a van really is at the door and the right person is not in, somebody senior can
+authorise it on the spot with their own code, **and the note records who.**
+Head office can see every transfer that needed one.
 
-Five head-office endpoints checked only that a session existed, not what it was
-allowed to see. Anybody with any login — on any shared counter — could read
-them:
+## A bell, beside your name
 
-- **the estate overview**: every branch, and what each had taken;
-- **a branch's staff**, and what each of them may do;
-- **the whole staff directory**, with each account's role and whether it has a
-  code;
-- **the list of staff with no code**, which flags the ones who sign for
-  controlled medicines;
-- **the preview** of whether a given person may do a given thing, which is a
-  map of where this pharmacy's authority sits.
+New in the top bar: notifications, with a count of what you have not read.
 
-The two code lists are the ones that mattered most: they are the report a
-pharmacy closes its gaps from, and they were also the shortest route to finding
-a gap worth using.
+Stock on its way to your branch, counts that do not match, differences waiting
+to be settled, and what the overnight stock check found. It goes to the people
+it concerns — a shop hears about its own deliveries, and only people who can
+settle a difference are told there is one.
 
-**All five now require the authority they always should have.** The estate and
-a branch's people need *See margin, cost and profit figures*; the directory,
-the code report and the preview need *Add staff, change roles, stop a login*.
-The **Head office** menu item is gated to match, and so is the **Who signs in**
-tab inside it, so nobody is shown something whose only outcome is a refusal.
+It is built to stay quiet enough to be worth looking at. Standing facts are one
+notification that is kept up to date, not a new one every night: *"14 products
+are below reorder level"* becomes *"9"* tomorrow, in the same place. Opening
+the panel does not mark anything read — that is a press, so nothing you meant
+to come back to disappears because you glanced at it.
 
-Nothing else changed about who may do what. If your administrators and managers
-could use these screens yesterday, they can today.
+---
+
+*Earlier in 1.7.79: a till is signed in as the shop rather than as a person,
+every account has a sign-out, and sessions that reach sensitive screens expire
+sooner than ones that do not.*
