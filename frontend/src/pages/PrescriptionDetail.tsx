@@ -60,6 +60,14 @@ interface Alteration {
 interface Dispensed {
   id: number; dispensed_at: string; quantity: number; product: string;
   is_repeat: boolean; dispensed_by: string; sale_id: number | null;
+  /** The bill behind the handover, and whether it is still owed for.
+   *  Optional for an older server, which sent only the id. */
+  sale_number?: string;
+  sale_status?: string;
+  /** Supplied, and then sent back by whoever it went to. */
+  returned_quantity?: number;
+  reversed_at?: string | null;
+  reversal_reason?: string;
 }
 interface Trail {
   script_id: string;
@@ -340,12 +348,45 @@ export default function PrescriptionDetail() {
                           </span>
                         )}
                       </td>
-                      <td className="num">{x.quantity}</td>
+                      <td className="num">
+                        {x.quantity}
+                        {/* WHAT WENT OUT IS NOT WHAT IS STILL OUT.
+                            A ward that sent six of ten back leaves a row
+                            reading ten, which is true of the handover and
+                            wrong about the pharmacy. Both numbers, so the
+                            quantity keeps meaning what it says. */}
+                        {(x.returned_quantity ?? 0) > 0 && (
+                          <div className="muted small">
+                            {x.returned_quantity} back
+                          </div>
+                        )}
+                      </td>
                       <td className="muted">{x.dispensed_by || "none"}</td>
                       <td>
+                        {x.reversed_at && (
+                          <div className="badge warn"
+                               title={x.reversal_reason || undefined}>
+                            Supplied, then returned
+                          </div>
+                        )}
                         {x.sale_id && (
                           <Link to={`/sales/${x.sale_id}`} className="muted small">
                             the sale
+                          </Link>
+                        )}
+                        {/* THE SAME DOOR AS THE HISTORY LIST AND THE
+                            DISPENSING ITSELF. Somebody standing on a script
+                            with a patient in front of them should not have to
+                            find the till's own waiting list to put a bottle of
+                            water on the bill they are already looking at. */}
+                        {x.sale_id
+                          && ["pending", "held", "parked", "part_paid"]
+                               .includes(x.sale_status || "") && (
+                          <Link to={`/pos?add=${x.sale_id}`}
+                                className="muted small"
+                                style={{ marginLeft: 8 }}
+                                title={`Add something else to ${x.sale_number || "this bill"} at the till`}>
+                            add at the till
                           </Link>
                         )}
                       </td>

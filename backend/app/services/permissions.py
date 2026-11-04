@@ -48,6 +48,13 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
      ("admin", "manager")),
     ("sale.return", "Take part of a sale back over the counter",
      ("admin", "manager", "pharmacist", "cashier")),
+    # A WARD SENDING BACK WHAT IT OVER-ORDERED is not a customer returning a
+    # cough syrup, and it is not the claim-sent-in-error reversal either. The
+    # medicine left, a pharmacist signed for it, and a pharmacist is who takes
+    # it back in and decides whether it is still stock — so the pharmacist
+    # holds this, and the cashier does not: nothing about it happens at a till.
+    ("dispense.reverse", "Take back medicine that was supplied and returned",
+     ("admin", "manager", "pharmacist")),
     ("sale.discount", "Change a price at the till",
      ("admin", "manager")),
     ("stock.write_off", "Write off stock that is expired, damaged or recalled",
@@ -260,6 +267,7 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
 ACCOUNTANT_WITHHELD = (
     "sale.void", "sale.return", "sale.discount", "cash.petty", "cash.nosale",
     "dispense.prescription", "dispense.otc", "dispense.controlled",
+    "dispense.reverse",
     "script.manage",
     "stock.write_off", "stock.adjust", "stock.price", "stock.deactivate",
     "stock.create", "stock.transfer", "stock.receive", "stock.count",
@@ -318,6 +326,7 @@ GUARDED: tuple[str, ...] = (
 #: limit-that-binds.py` fails on exactly that.
 BOUNDED: dict[str, str] = {
     "sale.void": "the total of the sale being voided",
+    "dispense.reverse": "the value of the supply being taken back",
     "sale.return": "the refund going back over the counter",
     "stock.write_off": "the cost of the stock being written off",
     "stock.adjust": "the cost value of the correction",

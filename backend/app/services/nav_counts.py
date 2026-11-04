@@ -112,6 +112,10 @@ def for_nav(db: Session) -> dict[str, int]:
     batch["/will-call"] = (
         db.query(Dispensing).filter(
             Dispensing.collected_at.is_(None),
+            # A bag that was supplied and came back is not waiting on a shelf,
+            # so it is not a job and must not be counted as one. The badge and
+            # the list it opens have to agree; see services/willcall._base.
+            Dispensing.reversed_at.is_(None),
             Dispensing.dispensed_at <= datetime.utcnow() - timedelta(days=7)))
 
     # A SCHEME WHOSE CLAIMS REACH NOBODY IS SOMEBODY'S JOB TODAY.

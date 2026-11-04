@@ -1791,6 +1791,41 @@ class Dispensing(Base, TenantMixin):
     review_note = Column(Text, default="")
     reviewed_at = Column(DateTime, nullable=True)
 
+    # ---- supplied, and then came back ------------------------------------
+    #
+    # A pharmacy next to a hospital gets a call for supplies, sends them, and
+    # some of it comes back the same afternoon — the ward over-ordered, the
+    # patient was discharged, the consultant changed the order. Until now the
+    # only way to express that was to leave the dispensing standing and tidy
+    # up the stock by hand, which leaves three records disagreeing: the shelf
+    # says one thing, the dispensing register says another, and the money says
+    # a third.
+    #
+    # SUPPLIED THEN RETURNED, NOT NEVER SUPPLIED.
+    #
+    # The script line is NOT re-opened. The medicine did leave the pharmacy,
+    # it was dispensed against that line by a named person on a named day, and
+    # a controlled item's register has already said so. Re-opening the line
+    # would make the script claim it was never filled, which is false and, on
+    # a schedule 5, false in a register the inspector reads. What happened is
+    # that it was supplied and then returned, and that is two facts, both
+    # kept.
+    #
+    # Partial, because a ward returns eight of ten as readily as ten of ten.
+    #: How many units came back. Nought is a dispensing that stands.
+    returned_quantity = Column(Integer, default=0)
+    #: When it was reversed, and on whose word. `None` is "not reversed",
+    #: which is a different fact from "reversed nothing" and stays different.
+    reversed_at = Column(DateTime, nullable=True, index=True)
+    reversed_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    #: Said in words, because "why is this back" is the first question anybody
+    #: asks of one of these and the stock movement alone cannot answer it.
+    reversal_reason = Column(String(200), default="")
+    #: Whether it went back on the shelf. A ward returning a sealed box and a
+    #: ward returning one that sat in a corridor for six hours are different
+    #: events, and only one of them is stock.
+    reversal_restocked = Column(Boolean, default=True)
+
     prescription_item = relationship("PrescriptionItem", back_populates="dispensings")
     dispensed_by = relationship("User", foreign_keys=[dispensed_by_id])
     collected_by = relationship("User", foreign_keys=[collected_by_id])

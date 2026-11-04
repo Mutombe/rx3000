@@ -677,6 +677,14 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         # blob answers none of them. Backfilled by `_how_it_was_supplied`.
         "supply_type": "VARCHAR(12) DEFAULT ''",
         "payment_type": "VARCHAR(24) DEFAULT ''",
+        # Supplied and then returned — a ward sending back what it over-ordered.
+        # No backfill: every dispensing already on file was supplied and not
+        # returned, which is what these defaults say.
+        "returned_quantity": "INTEGER DEFAULT 0",
+        "reversed_at": "TIMESTAMP",
+        "reversed_by_id": "INTEGER",
+        "reversal_reason": "VARCHAR(200) DEFAULT ''",
+        "reversal_restocked": "BOOLEAN DEFAULT 1",
         "rating": "INTEGER DEFAULT 0",
         "review_note": "TEXT DEFAULT ''",
         "reviewed_at": "DATETIME",

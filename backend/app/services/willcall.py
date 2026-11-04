@@ -56,7 +56,15 @@ def _base(db: Session):
     return (db.query(Dispensing)
             .join(PrescriptionItem, Dispensing.prescription_item_id == PrescriptionItem.id)
             .join(Prescription, PrescriptionItem.prescription_id == Prescription.id)
-            .filter(Dispensing.collected_at.is_(None)))
+            .filter(Dispensing.collected_at.is_(None))
+            # AND NOT ONE THAT WENT OUT AND CAME BACK.
+            #
+            # A dispensing reversed in full is not on this shelf: the stock has
+            # been put back and there is no bag. It is uncollected in the
+            # literal sense and that is exactly the trap — the medicine was
+            # supplied and returned, so the row stays as a record and must not
+            # stay as a job. See services/dispensing_reversal.
+            .filter(Dispensing.reversed_at.is_(None)))
 
 
 def waiting_count(db: Session) -> int:

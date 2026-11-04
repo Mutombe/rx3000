@@ -16,7 +16,7 @@
 import { useCallback, useEffect, useState } from "react";
 import RepeatValue from "../components/RepeatValue";
 import { Link, useParams } from "react-router-dom";
-import { ArrowRight, ArrowSquareOut, Check, CheckCircle, Circle, HandArrowDown, Printer, Warning, XCircle } from "@phosphor-icons/react";
+import { ArrowRight, ArrowSquareOut, ArrowUUpLeft, Basket, Check, CheckCircle, Circle, HandArrowDown, Printer, Warning, XCircle } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, fmtDateTime, money } from "../api";
 import { EntityLink } from "../components/Filters";
 import RecordPage, { Panel } from "../components/RecordPage";
@@ -30,6 +30,20 @@ import Th from "../components/Th";
 import LabelSheet from "../components/LabelSheet";
 import FunderCalls, { FunderCall } from "../components/FunderCalls";
 import { useLabelPrinter } from "../hooks/useLabelPrinter";
+
+/** A bill the till can still add to. A settled sale cannot be changed: the
+ *  receipt has been handed over. The server refuses the same states in
+ *  `pos_router.add_to_sale`; this is only about which button to draw. */
+const STILL_OWED = ["pending", "held", "parked", "part_paid"];
+
+/** What the server says reversing this would do, before anything is written. */
+interface Preview {
+  returning: number;
+  outstanding: number;
+  sale_number: string;
+  refund: number;
+  notes: string[];
+}
 
 interface Detail {
   id: number; quantity: number; dispensed_at: string; is_repeat: boolean;
@@ -48,6 +62,14 @@ interface Detail {
   scan_verified?: boolean;
   scan_code?: string;
   collected_at: string | null; collected_name: string; collected_by: string;
+  /** Supplied, and then sent back. Kept apart from collection because
+   *  "nobody came for it" and "the ward returned it" are different facts
+   *  that both leave a bag off the shelf. Optional for an older server. */
+  returned_quantity?: number;
+  reversed_at?: string | null;
+  reversal_reason?: string;
+  reversal_restocked?: boolean;
+  reversed_by?: string;
   days_waiting: number | null;
   product: { id: number; name: string; form: string; schedule: number } | null;
   patient: { id: number | null; name: string; phone: string };
@@ -158,6 +180,72 @@ export default function DispensingDetail() {
       toast.error(errorText(e, "That could not be recorded."));
     }
   }
+  /** What this supply would do if it came back, and then doing it.
+   *
+   *  THE WARD THAT OVER-ORDERED.
+   *
+   *  A pharmacy next to a hospital sends supplies on a phone call and some of
+   *  it comes back the same afternoon. The only reversal that existed deletes
+   *  the dispensing and refuses outright once anybody has collected the bag —
+   *  which is this case exactly, because the bag went to the ward.
+   *
+   *  Read before it is done. This moves stock and money at once, so the
+   *  server is asked what would happen and the figures it returns are shown
+   *  before anything is written. Nothing here chooses an amount.
+   */
+  async function itCameBack() {
+    if (!d) return;
+    let preview: Preview;
+    try {
+      preview = await api.get<Preview>(`/api/dispensing/${d.id}/reversal`);
+    } catch (e) {
+      toast.error(errorText(e, "What this would do could not be worked out, "
+                               + "so nothing has been changed."));
+      return;
+    }
+    const { ok, value } = await ask({
+      title: "It came back",
+      body: (
+        <>
+          <p>
+            Putting <b>{preview.returning}</b> of {d.quantity}{" "}
+            {d.product?.name || "this medicine"} back
+            {preview.sale_number
+              ? <> and taking <b>{money(preview.refund)}</b> off{" "}
+                  {preview.sale_number}</>
+              : null}.
+          </p>
+          {/* Every consequence the server named, in its words. A refund on a
+              settled bill, and a controlled item that cannot go back on a
+              saleable shelf, are both said here before the button. */}
+          {(preview.notes ?? []).map((n) => (
+            <p key={n} className="muted">{n}</p>
+          ))}
+          <p className="muted">
+            The dispensing stays on file and records the return. The script
+            line is not re-opened: it was supplied, and then returned.
+          </p>
+        </>
+      ),
+      field: "Why is it coming back?",
+      placeholder: "Ward 4 over-ordered; boxes still sealed",
+      required: true,
+      maxLength: 200,
+      confirmLabel: "Take it back",
+    });
+    if (!ok) return;
+    try {
+      const said = await api.post<{ said: string }>(
+        `/api/dispensing/${d.id}/reversal`,
+        { quantity: preview.returning, reason: value, restock: true });
+      toast.ok(said.said || "Taken back.");
+      load();
+    } catch (e) {
+      toast.error(errorText(e, "It could not be taken back, and nothing has "
+                               + "been changed."));
+    }
+  }
+
   return (
     <RecordPage
       trail={[{ label: "Dispensing history", to: "/dispensing-history" },
@@ -180,6 +268,27 @@ export default function DispensingDetail() {
                         busyLabel="Recording…"><HandArrowDown size={14} weight="bold" /> 
               Hand it over
             </BusyButton>
+          )}
+          {/* ONE BILL FOR ONE CUSTOMER.
+              A patient collecting a script with a shortfall and a bottle of
+              water in their hand is one person in one queue; rung up
+              separately they are two sales, two receipts, and on a card two
+              bank charges the pharmacy carries. The till has been able to add
+              to a waiting bag for a while, and the only way in was the till's
+              own waiting list — so from a dispensing or a script there was no
+              way to reach it at all. */}
+          {d.sale && STILL_OWED.includes(d.sale.status) && (
+            <Link className="btn secondary" to={`/pos?add=${d.sale.id}`}>
+              <Basket size={14} weight="bold" /> Add items at the till
+            </Link>
+          )}
+          {/* A ward sending supplies back. Offered only where something is
+              left to send back, so a dispensing already returned in full does
+              not carry a button that can only refuse. */}
+          {(d.returned_quantity ?? 0) < d.quantity && (
+            <button className="btn secondary" onClick={itCameBack}>
+              <ArrowUUpLeft size={14} weight="bold" /> It came back
+            </button>
           )}
           {d.sale && (
             <Link className="btn secondary" to={`/sales/${d.sale.id}`}><ArrowRight size={14} weight="bold" /> 
@@ -232,6 +341,14 @@ export default function DispensingDetail() {
           tone: !d ? undefined
             : d.collected_at ? undefined
             : (d.days_waiting ?? 0) > 14 ? "bad" : "warn" },
+        ...(d?.reversed_at ? [{
+          label: "Came back",
+          value: `${d.returned_quantity ?? 0} of ${d.quantity}`,
+          hint: d.reversal_restocked === false
+            ? "returned, not put back on the shelf"
+            : `back in stock ${fmtDate(d.reversed_at)}`,
+          tone: "warn" as const,
+        }] : []),
         ...(d?.sale ? [{
           label: "Charged",
           value: money(d.sale.line_value || d.sale.total),
@@ -420,6 +537,17 @@ export default function DispensingDetail() {
                       </div>
                     )}
                   </>
+                ) : d.reversed_at ? (
+                  // NOT "still on the shelf", which is the sentence this used
+                  // to print for a bag that had been supplied to a ward and
+                  // sent back. Two different absences, said differently.
+                  <span className="muted">
+                    Supplied, then returned
+                    {d.reversed_by && ` · taken back by ${d.reversed_by}`}
+                    {d.reversal_reason && (
+                      <div className="muted small">{d.reversal_reason}</div>
+                    )}
+                  </span>
                 ) : <span className="muted">Still on the shelf</span>)}
               </Figure>
             </dd>

@@ -837,6 +837,18 @@ def dispensing_detail(dispensing_id: int, db: Session = Depends(get_db)):
         "collected_at": d.collected_at,
         "collected_name": d.collected_name or "",
         "collected_by": (d.collected_by.full_name if d.collected_by else ""),
+        # ---- supplied, and then returned ----------------------------------
+        #
+        # Kept apart from collection on purpose. "Nobody came for it" and "a
+        # ward sent it back" are different things that both leave a bag off
+        # the shelf, and a screen that folds them together cannot say which
+        # happened. See services/dispensing_reversal.
+        "returned_quantity": int(getattr(d, "returned_quantity", 0) or 0),
+        "reversed_at": getattr(d, "reversed_at", None),
+        "reversal_reason": getattr(d, "reversal_reason", "") or "",
+        "reversal_restocked": bool(getattr(d, "reversal_restocked", True)),
+        "reversed_by": ((getattr(db.get(User, d.reversed_by_id), "full_name", "") or "")
+                        if getattr(d, "reversed_by_id", None) else ""),
         "days_waiting": ((datetime.utcnow() - d.dispensed_at).days
                          if d.dispensed_at and not d.collected_at else None),
         # ---- what and for whom --------------------------------------------

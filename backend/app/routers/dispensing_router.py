@@ -7,7 +7,7 @@ Three distinct workflows:
 """
 from datetime import date, datetime, timedelta
 
-from fastapi import APIRouter, Body, Depends, Header, HTTPException
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Request
 from sqlalchemy import and_, func, or_, true
 from sqlalchemy.orm import Session, joinedload, selectinload
 
@@ -15,7 +15,7 @@ from .. import auth, helpers, schedule_policy, schemas
 from ..auth import get_current_user
 from .. import audit
 from ..database import get_db
-from ..services import (adjustments, directions, dispense_attempts, doses, fefo, interactions, pack_dates, paging, permissions, searching, supply_facts, willcall)
+from ..services import (adjustments, directions, dispense_attempts, dispensing_reversal, doses, fefo, interactions, pack_dates, paging, permissions, searching, supply_facts, willcall)
 from ..models import (
     Claim, Dispensing, OTCSale, Patient, Prescription, PrescriptionItem,
     Product, ProductDirection, Sale,
@@ -1047,6 +1047,86 @@ def will_call(limit: int = 200, band: str = "", db: Session = Depends(get_db)):
     back whole-shelf either way, because those are what the tiles report.
     """
     return willcall.waiting(db, limit=max(1, min(limit, 500)), band=band)
+
+
+@router.get("/{dispensing_id}/reversal")
+def plan_reversal(dispensing_id: int, quantity: int = 0,
+                  db: Session = Depends(get_db),
+                  _: User = Depends(get_current_user),
+                  __=Depends(auth.requires("dispense.reverse"))):
+    """What taking this supply back would do. Nothing is written.
+
+    Read before it is done, because this moves stock and money at once and
+    both are awkward to undo. The figures are the sale's own; nothing here
+    chooses one.
+    """
+    d = db.get(Dispensing, dispensing_id)
+    if not d:
+        raise HTTPException(status_code=404,
+                            detail="That dispensing no longer exists.")
+    try:
+        return dispensing_reversal.plan(db, d, quantity)
+    except dispensing_reversal.ReversalError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.said) from exc
+
+
+@router.post("/{dispensing_id}/reversal")
+def reverse_dispensing(dispensing_id: int, request: Request,
+                       quantity: int = Body(default=0),
+                       reason: str = Body(default=""),
+                       restock: bool = Body(default=True),
+                       db: Session = Depends(get_db),
+                       user: User = Depends(get_current_user),
+                       acting: User = Depends(auth.acting_user),
+                       _may=Depends(auth.requires("dispense.reverse"))):
+    """Medicine that was supplied and has come back.
+
+    THE WARD THAT OVER-ORDERED.
+
+    A pharmacy near a hospital sends supplies on a phone call, and some of it
+    comes back the same afternoon. Until now there was no way to say so: the
+    only reversal in the product deletes the dispensing and re-opens the
+    script, and it refuses outright once anybody has collected the bag — which
+    is exactly the case here, because the bag went to the ward.
+
+    So this one keeps the dispensing and records a return against it. The
+    medicine did leave, a named person dispensed it, and on a controlled item
+    the register has already said so; the honest record is "supplied, then
+    returned", not "never supplied".
+
+    The script line stays closed for the same reason. It was filled. What
+    happened afterwards is a second event, and it is kept as one.
+    """
+    d = db.get(Dispensing, dispensing_id)
+    if not d:
+        raise HTTPException(status_code=404,
+                            detail="That dispensing no longer exists.")
+    try:
+        # WEIGHED BEFORE IT IS DONE, and only on the real thing: the preview
+        # above is the same figures read, and charging a person's daily
+        # allowance for looking would mean somebody who checked twice could no
+        # longer act.
+        preview = dispensing_reversal.plan(db, d, quantity)
+        permissions.spend(db, request, acting, "dispense.reverse",
+                          amount=float(preview.get("refund") or 0.0),
+                          branch_id=getattr(d, "branch_id", None))
+        result = dispensing_reversal.apply(
+            db, d, quantity=quantity, reason=reason, restock=restock,
+            user_id=acting.id)
+    except dispensing_reversal.ReversalError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.said) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    # The middleware records the route and the status; it cannot see which
+    # dispensing, how many units or why, and that is the whole of what
+    # somebody asks this trail later.
+    audit.note(db, user,
+               f"Reversed dispensing {d.id}: {result.get('said', '')} "
+               f"{(reason or '').strip()[:80]}",
+               path=f"/api/dispensing/{d.id}/reversal", acting=acting)
+    db.commit()
+    return result
 
 
 @router.post("/will-call/{dispensing_id}/collect")

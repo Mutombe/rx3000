@@ -12,7 +12,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { useScheduleCodes } from "../schedules";
-import { ArrowClockwise, ArrowUUpLeft, CircleNotch, Paperclip,
+import { ArrowClockwise, ArrowUUpLeft, Basket, CircleNotch, Paperclip,
   PencilSimpleLine, Pill, Printer, Warning, X } from "@phosphor-icons/react";
 import { prefetchRoute, api, errorText, fmtDate, fmtDateTime, money,
   sentence } from "../api";
@@ -401,7 +401,7 @@ export default function DispensingHistory() {
     <>
       <PageHead
         title="Dispensing history"
-        sub="What has gone out, who checked it, whether it was paid for and whether it has been collected"
+        hint="What has gone out, who checked it, whether it was paid for and whether it has been collected"
         // The chip holds its place from the first frame; only the tally waits.
         count={<><Figure ready={!!data} w="6ch">{data && data.total.toLocaleString()}</Figure>{" "}dispensings</>}
         // THE FILE A SCHEME AUDIT IS ANSWERED FROM.
@@ -916,6 +916,24 @@ export default function DispensingHistory() {
                         : <span className="badge warn">On the shelf</span>}
                     </td>
                     <td className="actions">
+                      {/* THE WATER IN THEIR OTHER HAND.
+                          A patient picking up a script with a shortfall to
+                          pay often has something else to buy, and until now
+                          that was a second sale with a second receipt. This
+                          opens the till on the bag that is already waiting,
+                          so both go on one bill. Drawn only while the bill is
+                          still owed for: a settled sale cannot be added to,
+                          and the server refuses the same states. */}
+                      {r.sale_id
+                        && ["pending", "held", "parked", "part_paid"]
+                             .includes(r.sale_status || "") && (
+                        <Link className="btn small secondary"
+                              to={`/pos?add=${r.sale_id}`}
+                              aria-label={`Add items to ${r.sale_number || "this bill"}`}
+                              title={`Add something else to ${r.sale_number || "this bill"} at the till`}>
+                          <Basket size={13} />
+                        </Link>
+                      )}
                       {/* WHERE IT GOES IS ON THE BUTTON, not discovered after
                           pressing it. One sentence, and it is the difference
                           between a button somebody trusts and a button

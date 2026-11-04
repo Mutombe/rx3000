@@ -254,6 +254,20 @@ def detail(db: Session, rx: Prescription) -> dict:
                             .joinedload(PrescriptionItem.product))
                    .order_by(Dispensing.dispensed_at.desc()).all())
 
+    # THE STATE OF THE BILL, WHICH THE TRAIL DID NOT KNOW.
+    #
+    # A script line that has gone out is often still owed for, and the screen
+    # that shows the trail is where somebody stands when a patient asks to add
+    # a bottle of water to what they are already paying. Offering that needs
+    # the sale's status, because a settled bill cannot be added to — and a
+    # button that leads only to a refusal is worse than no button.
+    bills = {}
+    sale_ids = {d.sale_id for d in dispensings if d.sale_id}
+    if sale_ids:
+        from ..models import Sale
+        bills = {row.id: row for row in
+                 db.query(Sale).filter(Sale.id.in_(sale_ids)).all()}
+
     patient = rx.patient
     return {
         "id": rx.id,
@@ -294,5 +308,13 @@ def detail(db: Session, rx: Prescription) -> dict:
             "is_repeat": bool(d.is_repeat),
             "dispensed_by": d.dispensed_by.full_name if d.dispensed_by else "",
             "sale_id": d.sale_id,
+            "sale_number": getattr(bills.get(d.sale_id), "sale_number", "") or "",
+            "sale_status": getattr(bills.get(d.sale_id), "status", "") or "",
+            # Supplied, and then sent back. Said on the trail because the row
+            # otherwise reads as a plain handover, and the quantity on it is
+            # what went out rather than what the pharmacy still has out.
+            "returned_quantity": int(getattr(d, "returned_quantity", 0) or 0),
+            "reversed_at": getattr(d, "reversed_at", None),
+            "reversal_reason": getattr(d, "reversal_reason", "") or "",
         } for d in dispensings],
     }
