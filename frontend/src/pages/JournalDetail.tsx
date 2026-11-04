@@ -193,9 +193,6 @@ export default function JournalDetail() {
               />
             </label>
             <div className="modal-actions">
-              <button className="btn ghost" onClick={() => setReversing(false)}><X size={14} weight="bold" /> 
-                Cancel
-              </button>
               <button className="btn danger" onClick={reverse}><BookOpen size={14} weight="bold" /> 
                 Post the reversal
               </button>

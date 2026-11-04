@@ -1,5 +1,6 @@
 import { collectedOn, howItWasPaid, methodWords, patientOwesOn } from "../howPaid";
 import PaidBadge from "../components/PaidBadge";
+import ModalClose from "../components/ModalClose";
 import { useEffect, useRef, useState } from "react";
 import { useScheduleCodes } from "../schedules";
 import NoSale from "../components/NoSale";
@@ -1802,6 +1803,7 @@ export default function POS() {
                if (e.target === e.currentTarget) setOpeningDrawer(false);
              }}>
           <div className="modal od-modal">
+               <ModalClose onClose={() => setOpeningDrawer(false)} />
             <h2>Open the drawer</h2>
             <OpenDrawer
               compact
@@ -1813,10 +1815,6 @@ export default function POS() {
                    make before the till stopped them. */
                 if (cart.length) completeSale();
               }} />
-            <button type="button" className="btn secondary"
-                    onClick={() => setOpeningDrawer(false)}>
-              Not now
-            </button>
           </div>
         </div>
       )}

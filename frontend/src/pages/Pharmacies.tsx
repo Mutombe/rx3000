@@ -378,7 +378,6 @@ export default function Pharmacies() {
             </label>
 
             <div className="modal-actions">
-              <button className="btn ghost" onClick={() => setAdding(false)}><X size={14} weight="bold" /> Cancel</button>
               <BusyButton
                 disabled={form.name.trim().length < 2
                           || form.admin_username.trim().length < 3
@@ -457,7 +456,6 @@ export default function Pharmacies() {
             )}
 
             <div className="modal-actions">
-              <button className="btn ghost" onClick={() => setOpen(null)}><X size={14} weight="bold" /> Close</button>
             </div>
           </div>
         </div>

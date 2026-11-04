@@ -18,6 +18,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { api, errorText, fmtDate , sentence, money } from "../api";
+import ModalClose from "../components/ModalClose";
 import { useConfirm } from "../components/Confirm";
 import { Figure, GhostRows, TableSkeleton } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
@@ -691,10 +692,6 @@ export default function Branches() {
                             onClick={() => makeDefault(b)}>
                             Make default
                           </button>
-                          <button className="small ghost" disabled={busy === `close-${b.id}`}
-                            onClick={() => close(b)}>
-                            Close
-                          </button>
                         </>
                       )}
                     </td>
@@ -750,6 +747,7 @@ export default function Branches() {
       {editing && (
         <div className="modal-backdrop" onClick={() => setEditing(null)}>
           <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={save}>
+          <ModalClose onClose={() => setEditing(null)} />
             <h2>{editing.id ? editing.name : "New branch"}</h2>
             {!editing.id && (
               <p className="muted">
@@ -806,9 +804,6 @@ export default function Branches() {
                 onChange={(e) => setForm({ ...form, address: e.target.value })} />
             </label>
             <div className="modal-actions">
-              <button type="button" className="btn ghost" onClick={() => setEditing(null)}><X size={14} weight="bold" /> 
-                Cancel
-              </button>
               <button type="submit" className="btn primary" disabled={busy === "save"}>
                 {busy === "save" ? "Saving…" : "Save"}
               </button>
@@ -883,9 +878,6 @@ export default function Branches() {
             </div>
 
             <div className="modal-actions">
-              <button type="button" className="btn ghost" onClick={() => setMoving(false)}><X size={14} weight="bold" /> 
-                Cancel
-              </button>
               <button type="submit" className="btn primary"
                 disabled={busy === "transfer" || !product || fromId === "" || toId === ""}>
                 {busy === "transfer" ? "Sending…" : "Send it"}

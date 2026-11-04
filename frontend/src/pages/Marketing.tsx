@@ -302,7 +302,6 @@ export default function Marketing() {
               </tbody>
             </table>
             <div className="modal-actions">
-              <button className="secondary" onClick={() => setSentMessages(null)}>Close</button>
             </div>
           </div>
         </div>

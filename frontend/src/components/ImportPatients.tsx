@@ -17,6 +17,7 @@
 import { useState } from "react";
 import { UploadSimple, X } from "@phosphor-icons/react";
 import { api, errorText } from "../api";
+import { useOptimistic } from "../hooks/useOptimistic";
 import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import { EmptyRow } from "./Empty";
@@ -44,6 +45,7 @@ export default function ImportPatients({ onClose, onDone }: {
   const [name, setName] = useState("");
   const [reading, setReading] = useState(false);
   const toast = useToast();
+  const run = useOptimistic();
 
   async function read(file: File) {
     setName(file.name);
@@ -69,14 +71,16 @@ export default function ImportPatients({ onClose, onDone }: {
     const body = new FormData();
     body.append("file", file);
     body.append("apply", "true");
-    try {
-      const done = await api.post<Plan>("/api/patients/import", body);
-      toast.ok(`${done.new} patient${done.new === 1 ? "" : "s"} added.`);
-      onDone();
-      onClose();
-    } catch (e) {
-      toast.error(errorText(e, "Nothing was imported."));
-    }
+    run({
+      shut: onClose,
+      work: async () => {
+
+        const done = await api.post<Plan>("/api/patients/import", body);
+        toast.ok(`${done.new} patient${done.new === 1 ? "" : "s"} added.`);
+        onDone();
+      },
+      failed: "Nothing was imported.",
+    });
   }
 
   return (

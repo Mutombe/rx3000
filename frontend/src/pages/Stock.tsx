@@ -1374,7 +1374,6 @@ export default function Stock() {
               </div>
               )}
               <div className="modal-actions">
-                <button type="button" className="secondary" onClick={() => setShowForm(false)}>Cancel</button>
                 <button type="submit">Save product</button>
               </div>
             </form>
@@ -1420,7 +1419,6 @@ export default function Stock() {
               )}
               <div className="field"><label>Notes</label><input value={adjNotes} onChange={(e) => setAdjNotes(e.target.value)} placeholder="e.g. Breakage, stocktake variance" /></div>
               <div className="modal-actions">
-                <button type="button" className="secondary" onClick={() => setAdjusting(null)}>Cancel</button>
                 <button type="submit">Apply</button>
               </div>
             </form>

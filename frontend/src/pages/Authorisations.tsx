@@ -17,6 +17,7 @@
  */
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import SectionNav from "../components/SectionNav";
+import ModalClose from "../components/ModalClose";
 import { CLAIMING_TABS } from "../reconTabs";
 import { api, errorText, fmtDate, money } from "../api";
 import { usePatientSearch } from "../hooks/usePatientSearch";
@@ -436,10 +437,6 @@ export default function Authorisations() {
                             }}>
                               Draw
                             </button>
-                            <button className="small ghost" disabled={busy === `cancel-${a.id}`}
-                              onClick={() => cancel(a)}>
-                              Cancel
-                            </button>
                           </>
                         )}
                         {a.uses.length > 0 && (
@@ -548,6 +545,7 @@ export default function Authorisations() {
       {asking && (
         <div className="modal-backdrop" onClick={() => setAsking(false)}>
           <form className="modal lb-modal" onClick={(e) => e.stopPropagation()} onSubmit={request}>
+          <ModalClose onClose={() => setAsking(false)} />
             <h2>Request an authorisation</h2>
             <p className="muted">
               Sent to the funder for a decision. An approval comes back with a
@@ -661,9 +659,6 @@ export default function Authorisations() {
             </label>
 
             <div className="modal-actions">
-              <button type="button" className="btn ghost" onClick={() => setAsking(false)}><X size={14} weight="bold" /> 
-                Cancel
-              </button>
               <button type="submit" className="btn primary" disabled={busy === "request"}>
                 {busy === "request" ? "Asking…" : "Send the request"}
               </button>
@@ -675,6 +670,7 @@ export default function Authorisations() {
       {using && (
         <div className="modal-backdrop" onClick={() => setUsing(null)}>
           <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={draw}>
+          <ModalClose onClose={() => setUsing(null)} />
             <h2>Draw against {using.reference}</h2>
             <p className="muted">
               {using.quantity_remaining} of {using.quantity_authorised} left
@@ -698,7 +694,6 @@ export default function Authorisations() {
               </div>
             </div>
             <div className="modal-actions">
-              <button type="button" className="btn ghost" onClick={() => setUsing(null)}><X size={14} weight="bold" /> Cancel</button>
               <button type="submit" className="btn primary" disabled={busy === "use"}>
                 {busy === "use" ? "Recording…" : "Record the draw"}
               </button>

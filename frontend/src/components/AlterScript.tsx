@@ -32,6 +32,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CalendarBlank, MagnifyingGlass, PencilSimple, Warning, X } from "@phosphor-icons/react";
 
 import { api, errorText } from "../api";
+import { useOptimistic } from "../hooks/useOptimistic";
 import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import { CANCELLED, useStepUp } from "./StepUp";
@@ -97,6 +98,7 @@ export default function AlterScript({ onClose, onAltered, rxId }: {
 
   const { guarded, prompt } = useStepUp();
   const toast = useToast();
+  const run = useOptimistic();
   const searchRef = useRef<HTMLInputElement>(null);
 
   const line: Line | undefined = rx?.items?.find((i: Line) => i.id === itemId);
@@ -176,25 +178,27 @@ export default function AlterScript({ onClose, onAltered, rxId }: {
 
   async function save() {
     if (!rx || !itemId) return;
-    try {
-      const result = await guarded(
-        "script.alter",
-        (token) => api.post(`/api/prescriptions/${rx.id}/alter`, {
-          item_id: itemId,
-          quantity: quantity === "" ? null : Number(quantity),
-          dosage_instructions: dosage || null,
-          supply_days: supplyDays === "" ? null : Number(supplyDays),
-          reason: reason.trim(),
-        }, token),
-        `Alter ${rx.rx_number}`,
-      );
-      if (result === CANCELLED) return;
-      toast.ok(`${rx.rx_number} corrected.`);
-      onAltered?.();
-      onClose();
-    } catch (e) {
-      toast.error(errorText(e, "That correction could not be made."));
-    }
+    run({
+      shut: onClose,
+      work: async () => {
+
+        const result = await guarded(
+          "script.alter",
+          (token) => api.post(`/api/prescriptions/${rx.id}/alter`, {
+            item_id: itemId,
+            quantity: quantity === "" ? null : Number(quantity),
+            dosage_instructions: dosage || null,
+            supply_days: supplyDays === "" ? null : Number(supplyDays),
+            reason: reason.trim(),
+          }, token),
+          `Alter ${rx.rx_number}`,
+        );
+        if (result === CANCELLED) return;
+        toast.ok(`${rx.rx_number} corrected.`);
+        onAltered?.();
+      },
+      failed: "That correction could not be made.",
+    });
   }
 
   const lines: Line[] = (rx?.items ?? []).map((i: Line) => ({

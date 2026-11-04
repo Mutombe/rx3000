@@ -24,6 +24,7 @@
 import { useState } from "react";
 import { ArrowLeft, Key, Warning } from "@phosphor-icons/react";
 import { api } from "../api";
+import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import PinInput from "./PinInput";
 
@@ -82,6 +83,7 @@ export default function ChooseACode({
     <div className="modal-backdrop" onClick={(e) => e.stopPropagation()}>
       <form className="modal su-make" onClick={(e) => e.stopPropagation()}
             onSubmit={make}>
+        <ModalClose onClose={onBack} label="Go back to {comingBackTo}" />
         <h2><Key size={18} weight="fill" /> Choose a code</h2>
         <p className="muted">
           Four digits, typed instead of a password when something needs

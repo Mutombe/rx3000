@@ -20,6 +20,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Tag, Warning, X } from "@phosphor-icons/react";
 import { money } from "../api";
+import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import Checkbox from "./Checkbox";
 
@@ -107,6 +108,7 @@ export default function SetThePrice({
               e.preventDefault();
               if (valid && changed) onSet({ each: asked, keep, reason: reason.trim() });
             }}>
+                <ModalClose onClose={onCancel} />
         <h2 id="price-title"><Tag size={18} weight="fill" /> Set the price</h2>
         <p className="muted">
           {name} {strength}. The catalogue says {money(shelf)} each

@@ -34,6 +34,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 
 import { api, errorText } from "../api";
+import ModalClose from "./ModalClose";
 import { Product } from "../types";
 import { useToast } from "./Toast";
 import Select from "./Select";
@@ -184,6 +185,7 @@ export default function NewMedicine({ draft, onClose, onAdded, onRefused }: {
          onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <form className="modal modal-wide patient-form" onSubmit={save}
             onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <h2>New medicine</h2>
         <p className="muted med-sub">
           Enough to dispense it today. The rest of the record can be filled in

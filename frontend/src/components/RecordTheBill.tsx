@@ -28,6 +28,7 @@
 import { useState } from "react";
 import { Check, X } from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
+import { useOptimistic } from "../hooks/useOptimistic";
 import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import { useToast } from "./Toast";
@@ -53,6 +54,7 @@ export default function RecordTheBill({ against, onClose, onRecorded }: {
   const [due, setDue] = useState("");
   const [notes, setNotes] = useState("");
   const toast = useToast();
+  const run = useOptimistic();
 
   const billed = Number(total) || 0;
   const differs = Math.abs(billed - against.value) > 0.005;
@@ -62,29 +64,30 @@ export default function RecordTheBill({ against, onClose, onRecorded }: {
       toast.warn("The supplier's own invoice number is what this is filed under.");
       return;
     }
-    try {
-      const made = await api.post<{ match?: { matched: boolean; says?: string } }>(
-        "/api/payables/invoices", {
-          invoice_number: number.trim(),
-          supplier_id: against.supplier_id,
-          order_id: against.order_id,
-          total: billed,
-          vat_total: Number(vat) || 0,
-          invoice_date: dated || null,
-          due_date: due || null,
-          notes: notes.trim(),
-        });
-      // The match is the answer the pharmacy came for, so it is what the
-      // message says rather than "Saved".
-      toast.ok(made.match?.matched
-        ? `${number.trim()} recorded and it agrees with ${against.order_number}.`
-        : `${number.trim()} recorded. It does not agree with `
-          + `${against.order_number}, so it is waiting to be looked at.`);
-      onRecorded();
-      onClose();
-    } catch (e) {
-      toast.error(errorText(e, "That invoice could not be recorded."));
-    }
+    run({
+      shut: onClose,
+      work: async () => {
+        const made = await api.post<{ match?: { matched: boolean; says?: string } }>(
+          "/api/payables/invoices", {
+            invoice_number: number.trim(),
+            supplier_id: against.supplier_id,
+            order_id: against.order_id,
+            total: billed,
+            vat_total: Number(vat) || 0,
+            invoice_date: dated || null,
+            due_date: due || null,
+            notes: notes.trim(),
+          });
+        // The match is the answer the pharmacy came for, so it is what the
+        // message says rather than "Saved".
+        toast.ok(made.match?.matched
+          ? `${number.trim()} recorded and it agrees with ${against.order_number}.`
+          : `${number.trim()} recorded. It does not agree with `
+            + `${against.order_number}, so it is waiting to be looked at.`);
+        onRecorded();
+      },
+      failed: "That invoice could not be recorded.",
+    });
   }
 
   return (

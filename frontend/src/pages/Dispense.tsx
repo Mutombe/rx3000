@@ -5320,6 +5320,7 @@ export default function Dispense() {
                        aria-label={`Edit ${lineName(it.product)}`}
                        onClick={(e) => { if (e.target === e.currentTarget) setEditing(null); }}>
                     <div className="modal disp-edit">
+                         <ModalClose onClose={() => setEditing(null)} />
                       <h2>
                         {it.product.name} {it.product.strength}
                         <span className={`badge ${routeForSchedule(it.product.schedule) === "controlled" ? "danger" : "muted"}`}>
@@ -5733,9 +5734,6 @@ export default function Dispense() {
                         <button type="button" className="btn secondary ed-delete"
                                 onClick={() => removeLine(idx)}>
                           <Trash size={14} /> Delete line
-                        </button>
-                        <button type="button" className="btn primary" onClick={() => setEditing(null)}><Check size={14} weight="bold" /> 
-                          Done
                         </button>
                       </div>
                     </div>
@@ -7976,9 +7974,6 @@ ${d.action}`}
                     </p>
                   )}
                   <div className="modal-actions">
-                    <button type="button" className="btn ghost" onClick={() => setNewDoctor(null)}><X size={14} weight="bold" /> 
-                      Never mind
-                    </button>
                     <BusyButton className="btn primary" busyLabel="Saving…"
                                 disabled={newDoctor.name.trim().length < 2} onClick={saveDoctor}><Plus size={14} weight="bold" /> 
                       Add prescriber
@@ -8218,6 +8213,7 @@ ${d.action}`}
               <div className="modal-backdrop" role="dialog" aria-modal="true"
                    aria-labelledby="hold-title" onClick={() => setHolding(false)}>
                 <div className="modal disp-hold-modal" onClick={(e) => e.stopPropagation()}>
+                     <ModalClose onClose={() => setNewDoctor(null)} />
                   <h2 id="hold-title">Hold {fromRx.number}</h2>
                   <p className="muted">
                     It stays on the worklist, marked, and can&rsquo;t be dispensed until a
@@ -8240,9 +8236,6 @@ ${d.action}`}
                            placeholder="e.g. Calling Dr Moyo about the dose" />
                   </div>
                   <div className="modal-actions">
-                    <button type="button" className="btn ghost" onClick={() => setHolding(false)}><X size={14} weight="bold" /> 
-                      Cancel
-                    </button>
                     <BusyButton className="btn primary" busyLabel="Holding…"
                                 disabled={!holdReason} onClick={placeHold}><Pause size={14} weight="bold" /> 
                       Put on hold
@@ -8315,6 +8308,7 @@ ${d.action}`}
                    aria-label={laneOpen === "repeats" ? "Repeats due" : "Medical aid standing"}
                    onClick={(e) => { if (e.target === e.currentTarget) setLaneOpen(null); }}>
                 <div className="modal disp-lane-modal">
+                     <ModalClose onClose={() => setHolding(false)} />
                   <h2>
                     {laneOpen === "repeats" ? "Repeats due" : "Medical aid standing"}
                     <span className="disp-entry-of">{patient.first_name} {patient.last_name}</span>
@@ -8331,9 +8325,6 @@ ${d.action}`}
                   )}
                   <div className="disp-edit-actions">
                     <span className="finish-spacer" />
-                    <button type="button" className="btn primary" onClick={() => setLaneOpen(null)}><Check size={14} weight="bold" /> 
-                      Done
-                    </button>
                   </div>
                 </div>
               </div>

@@ -604,7 +604,6 @@ export default function Leads() {
                 Consented to marketing communication (POPIA)
               </Checkbox>
               <div className="modal-actions">
-                <button type="button" className="secondary" onClick={() => setShowForm(false)}>Cancel</button>
                 <button type="submit">Capture lead</button>
               </div>
             </form>
@@ -651,7 +650,6 @@ export default function Leads() {
                 </div>
               )}
               <div className="modal-actions">
-                <button type="button" className="secondary" onClick={() => setConverting(null)}>Cancel</button>
                 <button type="submit">Convert lead</button>
               </div>
             </form>

@@ -415,9 +415,6 @@ export default function Periods() {
               </span>
             </label>
             <div className="modal-actions">
-              <button className="btn ghost" onClick={() => setOpening(false)}><X size={14} weight="bold" /> 
-                Not now
-              </button>
               <BusyButton className="btn primary" onClick={openMonth}
                           disabled={!month} busyLabel="Opening it…"><ArrowSquareOut size={14} weight="bold" /> 
                 Open it
@@ -514,7 +511,6 @@ export default function Periods() {
 
             <div className="modal-actions">
               <IconButton action="print" onClick={printVat} />
-              <button className="btn primary" onClick={() => setVat(null)}><X size={14} weight="bold" /> Close</button>
             </div>
           </div>
         </div>

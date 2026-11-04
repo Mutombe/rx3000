@@ -18,6 +18,7 @@
  */
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { api, errorText, fmtDate, fmtDateTime, money } from "../api";
+import ModalClose from "../components/ModalClose";
 import { useConfirm } from "../components/Confirm";
 import { Figure, TableSkeleton } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
@@ -517,6 +518,7 @@ export default function Compounding() {
       {adding && (
         <div className="modal-backdrop" onClick={() => setAdding(false)}>
           <form className="modal lb-modal" onClick={(e) => e.stopPropagation()} onSubmit={create}>
+          <ModalClose onClose={() => setAdding(false)} />
             <h2>Add a formula</h2>
             <div className="form-row">
               <div className="field">
@@ -635,9 +637,6 @@ export default function Compounding() {
             </label>
 
             <div className="modal-actions">
-              <button type="button" className="btn ghost" onClick={() => setAdding(false)}><X size={14} weight="bold" /> 
-                Cancel
-              </button>
               <button type="submit" className="btn primary"
                 disabled={busy === "create" || lines.length === 0}>
                 {busy === "create" ? "Saving…" : "Add the formula"}

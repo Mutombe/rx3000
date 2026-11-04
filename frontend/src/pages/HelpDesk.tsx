@@ -505,7 +505,6 @@ export default function HelpDesk() {
             </form>
 
             <div className="modal-actions">
-              <button className="secondary" onClick={() => setSelected(null)}>Close</button>
             </div>
           </div>
         </div>
@@ -631,7 +630,6 @@ export default function HelpDesk() {
               )}
 
               <div className="modal-actions">
-                <button type="button" className="secondary" onClick={() => setShowNew(false)}>Cancel</button>
                 <button type="submit">Create ticket</button>
               </div>
             </form>

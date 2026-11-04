@@ -25,6 +25,7 @@ import { useEffect, useState } from "react";
 import { ArrowRight, Warning, X } from "@phosphor-icons/react";
 
 import { api, errorText, money } from "../api";
+import { useOptimistic } from "../hooks/useOptimistic";
 import ModalClose from "./ModalClose";
 import type { Product } from "../types";
 import BusyButton from "./BusyButton";
@@ -115,6 +116,7 @@ export default function AdjustStock({ product, onClose, onAdjusted, prescription
   const [reason, setReason] = useState<string>(REASONS[0].key);
   const [note, setNote] = useState("");
   const toast = useToast();
+  const run = useOptimistic();
   const { guarded, prompt } = useStepUp();
 
   useEffect(() => {
@@ -220,21 +222,22 @@ export default function AdjustStock({ product, onClose, onAdjusted, prescription
     const willAsk = (adjustThreshold ?? 0) > 0 && worth > (adjustThreshold ?? 0);
 
     if (willAsk) {
-      try {
-        const said = await guarded("stock.adjust", send,
-                                   `${name}, ${money(worth)} of stock`);
-        if (said === CANCELLED) return;          // they thought better of it
-        // The shelf this dialog is about. `quantity_on_hand` is every branch
-        // added up, and announcing it as "on this shelf" made a ten unit
-        // correction at one shop read as a jump to the whole group.
-        const real = Number((said as any)?.here
-                            ?? (said as any)?.quantity_on_hand ?? expected);
-        toast.ok(`${name}: ${was} to ${real} on this shelf.`);
-        onAdjusted(real, true);
-        onClose();
-      } catch (e) {
-        toast.error(errorText(e, "That adjustment could not be made."));
-      }
+      run({
+        shut: onClose,
+        work: async () => {
+          const said = await guarded("stock.adjust", send,
+                                     `${name}, ${money(worth)} of stock`);
+          if (said === CANCELLED) return;          // they thought better of it
+          // The shelf this dialog is about. `quantity_on_hand` is every branch
+          // added up, and announcing it as "on this shelf" made a ten unit
+          // correction at one shop read as a jump to the whole group.
+          const real = Number((said as any)?.here
+                              ?? (said as any)?.quantity_on_hand ?? expected);
+          toast.ok(`${name}: ${was} to ${real} on this shelf.`);
+          onAdjusted(real, true);
+        },
+        failed: "That adjustment could not be made.",
+      });
       return;
     }
 

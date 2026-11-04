@@ -392,7 +392,6 @@ export default function DriverDetail() {
               produces that is worth keeping.
             </p>
             <div className="modal-actions">
-              <button className="btn ghost" onClick={() => setHandingIn(false)}><X size={14} weight="bold" /> Cancel</button>
               <BusyButton className="btn primary" onClick={handIn} busyLabel="Recording…"><Check size={14} weight="bold" /> 
                 Record the hand-in
               </BusyButton>

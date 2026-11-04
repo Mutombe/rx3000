@@ -766,10 +766,6 @@ export default function SigInput({
                   </li>
                 </ul>
                 <div className="modal-actions">
-                  <button type="button" className="btn secondary"
-                          onClick={() => setPersonalising(false)}>
-                    Not now
-                  </button>
                   {/* THE WAY THROUGH TO THE REAL PAGE, which is where four
                       hundred codes can actually be read and filtered. */}
                   <Link to="/my-codes" className="btn"

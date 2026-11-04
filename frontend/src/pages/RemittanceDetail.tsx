@@ -340,9 +340,6 @@ export default function RemittanceDetail() {
                      autoFocus />
             </label>
             <div className="modal-actions">
-              <button className="btn ghost" onClick={() => setAsking(null)}><X size={14} weight="bold" /> 
-                Cancel
-              </button>
               <BusyButton
                 disabled={busy === asking.line.id}
                 onClick={() => resolve(asking.line, asking.action, why.trim())}

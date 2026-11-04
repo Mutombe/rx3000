@@ -1,5 +1,6 @@
 import { howItWasPaid } from "../howPaid";
 import PaidBadge from "../components/PaidBadge";
+import ModalClose from "../components/ModalClose";
 import { useCallback, useEffect, useState } from "react";
 import { Figure, GhostRows } from "../components/Skeleton";
 import BusyButton from "../components/BusyButton";
@@ -447,6 +448,7 @@ export default function PatientDetail() {
       {clinical && patient && (
         <div className="modal-backdrop" onClick={() => setClinical(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
+          <ModalClose onClose={() => setClinical(null)} />
             <h2>{patient.first_name} {patient.last_name}</h2>
             <p className="muted">
               Both of these are read by the system, not only by people. An
@@ -474,7 +476,6 @@ export default function PatientDetail() {
               />
             </label>
             <div className="modal-actions">
-              <button className="btn ghost" onClick={() => setClinical(null)}><X size={14} weight="bold" /> Cancel</button>
               <BusyButton onClick={saveClinical}>Save</BusyButton>
             </div>
           </div>

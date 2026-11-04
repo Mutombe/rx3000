@@ -363,8 +363,6 @@ export default function MyCodes() {
             </div>
 
             <div className="modal-actions">
-              <button type="button" className="btn secondary"
-                      onClick={() => setEditing(null)}>Leave it</button>
               <button type="button" className="btn"
                       disabled={saving || !words.trim()}
                       onClick={save}>

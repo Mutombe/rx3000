@@ -27,6 +27,7 @@ import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Check, Eye, HandArrowDown, PaperPlaneTilt, PencilSimple, Plus, Prohibit, SealCheck, X } from "@phosphor-icons/react";
 
 import { api, errorText, fmtDate, fmtDateTime, money , sentence} from "../api";
+import ModalClose from "../components/ModalClose";
 import BusyButton from "../components/BusyButton";
 import { EntityLink } from "../components/Filters";
 import RecordPage, { Panel } from "../components/RecordPage";
@@ -578,12 +579,10 @@ export default function RfqDetail() {
       {showDoc && row && (
         <div className="modal-backdrop" onClick={() => setShowDoc(false)}>
           <div className="modal od-preview" onClick={(e) => e.stopPropagation()}>
+          <ModalClose onClose={() => setShowDoc(false)} />
             <h2>What each wholesaler will get</h2>
             <pre className="od-doc">{row.document}</pre>
             <div className="modal-foot">
-              <button className="btn secondary" onClick={() => setShowDoc(false)}><X size={14} weight="bold" /> 
-                Close
-              </button>
             </div>
           </div>
         </div>

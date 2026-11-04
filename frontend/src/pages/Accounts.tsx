@@ -368,7 +368,6 @@ export default function Accounts() {
               <div className="field"><label>Address</label><input value={coForm.address} onChange={setCo("address")} /></div>
               <div className="field"><label>Notes</label><textarea rows={3} value={coForm.notes} onChange={setCo("notes")} /></div>
               <div className="modal-actions">
-                <button type="button" className="secondary" onClick={() => setShowCo(false)}>Cancel</button>
                 <button type="submit">Save account</button>
               </div>
             </form>
@@ -480,7 +479,6 @@ export default function Accounts() {
 
               <div className="field"><label>Notes</label><textarea rows={3} value={ctForm.notes} onChange={setCt("notes")} /></div>
               <div className="modal-actions">
-                <button type="button" className="secondary" onClick={() => setShowCt(false)}>Cancel</button>
                 <button type="submit">Save contact</button>
               </div>
             </form>

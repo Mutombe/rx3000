@@ -16,6 +16,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useScheduleCodes } from "../schedules";
+import { useOptimistic } from "../hooks/useOptimistic";
 import ModalClose from "./ModalClose";
 import { MagnifyingGlass, Trash, Warning, X } from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
@@ -82,6 +83,7 @@ export default function MixAtTheCounter(
 ) {
   const sched = useScheduleCodes();
   const toast = useToast();
+  const run = useOptimistic();
   const [name, setName] = useState("");
   const [lines, setLines] = useState<Line[]>([]);
   const [query, setQuery] = useState("");
@@ -307,30 +309,31 @@ export default function MixAtTheCounter(
               : "";
 
   async function makeItUp() {
-    try {
-      const made = await api.post<MadeUp>("/api/compounding/at-the-counter", {
-        name: name.trim(),
-        ingredients,
-        makes: Number(makes) || 1,
-        unit: unit.trim(),
-        shelf_life_days: Number(shelfLife) || 30,
-        directions: directions.trim(),
-        price: Number(price) || 0,
-        keep_formula: keep,
-        // The formula itself, so a kept one can be made up at another size
-        // without anybody working backwards from the weights first.
-        target: Number(target) || null,
-        target_unit: BASES[basis]?.[1] ?? "",
-        basis,
-        form,
-        route: going,
-      });
-      toast.ok(`${made.name} made up as ${made.reference}.`);
-      onMade(made);
-      onClose();
-    } catch (e) {
-      toast.error(errorText(e));
-    }
+    run({
+      shut: onClose,
+      work: async () => {
+
+        const made = await api.post<MadeUp>("/api/compounding/at-the-counter", {
+          name: name.trim(),
+          ingredients,
+          makes: Number(makes) || 1,
+          unit: unit.trim(),
+          shelf_life_days: Number(shelfLife) || 30,
+          directions: directions.trim(),
+          price: Number(price) || 0,
+          keep_formula: keep,
+          // The formula itself, so a kept one can be made up at another size
+          // without anybody working backwards from the weights first.
+          target: Number(target) || null,
+          target_unit: BASES[basis]?.[1] ?? "",
+          basis,
+          form,
+          route: going,
+        });
+        toast.ok(`${made.name} made up as ${made.reference}.`);
+        onMade(made);
+      },
+    });
   }
 
   return (

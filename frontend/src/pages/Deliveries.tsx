@@ -512,7 +512,6 @@ export default function Deliveries() {
               </>
             )}
             <div className="modal-actions">
-              <button className="btn ghost" onClick={() => setSigning(null)}><X size={14} weight="bold" /> Cancel</button>
               <button className="btn primary"
                 disabled={!receivedBy.trim() ||
                           (signing.requires_id_check && !idSeen.trim())}
@@ -567,7 +566,6 @@ export default function Deliveries() {
               </p>
             )}
             <div className="modal-actions">
-              <button className="btn ghost" onClick={() => setSending(null)}><X size={14} weight="bold" /> Cancel</button>
               <BusyButton className="btn primary" onClick={dispatch}
                 busyLabel="Sending…"><PaperPlaneTilt size={14} weight="bold" /> 
                 Send out
@@ -592,7 +590,6 @@ export default function Deliveries() {
                 placeholder="Nobody home, gate locked" />
             </label>
             <div className="modal-actions">
-              <button className="btn ghost" onClick={() => setFailing(null)}><X size={14} weight="bold" /> Cancel</button>
               <button className="btn danger" disabled={!reason.trim()} onClick={markFailed}><Check size={14} weight="bold" /> 
                 Record the failure
               </button>

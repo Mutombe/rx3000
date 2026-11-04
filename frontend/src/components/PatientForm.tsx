@@ -23,6 +23,8 @@
  */
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { api, errorText, fmtDate } from "../api";
+import ModalClose from "./ModalClose";
+import { useOptimistic } from "../hooks/useOptimistic";
 import BusyButton from "./BusyButton";
 import Checkbox from "./Checkbox";
 import Select from "./Select";
@@ -132,6 +134,7 @@ export default function PatientForm({
   const [aids, setAids] = useState<MedicalAid[]>([]);
   const [aidsUnknown, setAidsUnknown] = useState(false);
   const toast = useToast();
+  const run = useOptimistic();
   /** Who on file may already be this person — null until asked.
    *
    *  Registration used to save without looking, and with fourteen thousand
@@ -215,14 +218,16 @@ export default function PatientForm({
 
   /** It is them: carry on with the record that already exists. */
   async function useExisting(id: number) {
-    try {
-      const existing = await api.get<Patient>(`/api/patients/${id}`);
-      toast.ok(`Using ${existing.first_name} ${existing.last_name}`);
-      onSaved(existing);
-      onClose();
-    } catch (err) {
-      toast.error(errorText(err, "That record could not be opened."));
-    }
+    run({
+      shut: onClose,
+      work: async () => {
+
+        const existing = await api.get<Patient>(`/api/patients/${id}`);
+        toast.ok(`Using ${existing.first_name} ${existing.last_name}`);
+        onSaved(existing);
+      },
+      failed: "That record could not be opened.",
+    });
   }
 
   /** It is not them: register, and keep the match for a merge review. */
@@ -246,6 +251,7 @@ export default function PatientForm({
     <div className="modal-backdrop" onClick={onClose}>
       <form className="modal modal-wide patient-form" onClick={(e) => e.stopPropagation()}
             onSubmit={save}>
+        <ModalClose onClose={onClose} />
         <h2>{title ?? (editing ? "Edit patient" : "New patient")}</h2>
 
         {/* Who may already be this person. At the top, where the eye already

@@ -374,7 +374,6 @@ export default function StockCategories() {
               </div>
             </div>
             <div className="modal-actions">
-              <button className="btn ghost" onClick={() => setAdding(false)}><X size={14} weight="bold" /> Cancel</button>
               <BusyButton disabled={form.name.trim().length < 2} onClick={create}>
                 Add it
               </BusyButton>

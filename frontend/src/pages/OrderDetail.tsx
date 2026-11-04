@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Figure } from "../components/Skeleton";
+import ModalClose from "../components/ModalClose";
 import RecordPage from "../components/RecordPage";
 import { Link, useParams } from "react-router-dom";
 import { api, errorText, fmtDate, fmtDateTime, money } from "../api";
@@ -269,12 +270,10 @@ export default function OrderDetail() {
       {preview_ !== null && (
         <div className="modal-backdrop" onClick={() => setPreview(null)}>
           <div className="modal od-preview" onClick={(e) => e.stopPropagation()}>
+          <ModalClose onClose={() => setPreview(null)} />
             <h2>What the supplier will get</h2>
             <pre className="od-doc">{preview_}</pre>
             <div className="modal-foot">
-              <button className="btn secondary" onClick={() => setPreview(null)}><X size={14} weight="bold" /> 
-                Close
-              </button>
               <button className="btn secondary" onClick={() => window.print()}
                   aria-label="Print this order" title="Print this order"><Printer size={14} weight="bold" /></button>
             </div>

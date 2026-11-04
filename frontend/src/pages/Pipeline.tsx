@@ -370,7 +370,6 @@ export default function Pipeline() {
               <div className="field"><label>Notes</label>
                 <textarea rows={3} value={form.notes} onChange={set("notes")} /></div>
               <div className="modal-actions">
-                <button type="button" className="secondary" onClick={() => setShowForm(false)}>Cancel</button>
                 <button type="submit">Create deal</button>
               </div>
             </form>

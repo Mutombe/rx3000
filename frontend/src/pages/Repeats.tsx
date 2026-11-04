@@ -1053,9 +1053,6 @@ export default function Repeats() {
               The script this repeats has been sighted
             </Checkbox>
             <div className="modal-actions">
-              <button className="btn ghost" onClick={() => setSupplying(null)}><X size={14} weight="bold" /> 
-                Cancel
-              </button>
               <BusyButton
                 disabled={busy || !initials.trim() || !sighted}
                 onClick={dispenseRepeat}

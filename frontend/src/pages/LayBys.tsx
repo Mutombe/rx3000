@@ -308,10 +308,6 @@ export default function LayBys() {
                                   Hand over
                                 </button>
                               )}
-                              <button className="small ghost"
-                                onClick={() => cancel(l)}>
-                                Cancel
-                              </button>
                               </>)}
                             </>
                           )}
@@ -480,9 +476,6 @@ export default function LayBys() {
             )}
 
             <div className="modal-actions">
-              <button type="button" className="btn ghost" onClick={() => setRaising(false)}><X size={14} weight="bold" /> 
-                Cancel
-              </button>
               <button type="submit" className="btn primary"
                 disabled={busy === "raise" || !patient || lines.length === 0}>
                 {busy === "raise" ? "Raising…" : "Raise the lay-by"}
@@ -513,7 +506,6 @@ export default function LayBys() {
               />
             </label>
             <div className="modal-actions">
-              <button type="button" className="btn ghost" onClick={() => setPaying(null)}><X size={14} weight="bold" /> Cancel</button>
               <button type="submit" className="btn primary" disabled={busy === "pay"}>
                 {busy === "pay" ? "Saving…" : "Take the payment"}
               </button>

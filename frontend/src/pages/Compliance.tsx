@@ -395,9 +395,6 @@ export default function Compliance() {
                 busyLabel=""><Check size={14} weight="bold" /> 
                 Record a document
               </BusyButton>
-              <button className="btn ghost" onClick={() => { setOpen(null); setRegister(null); }}><X size={14} weight="bold" /> 
-                Close
-              </button>
             </div>
           </div>
 

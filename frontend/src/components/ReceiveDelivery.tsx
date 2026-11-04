@@ -237,7 +237,6 @@ export default function ReceiveDelivery({
             needs undoing.
           </p>
           <div className="modal-actions">
-            <button onClick={() => onDone(done)}>Close</button>
           </div>
         </div>
       </div>
@@ -247,6 +246,7 @@ export default function ReceiveDelivery({
   return (
     <div className="modal-backdrop" onClick={onCancel}>
       <div className="modal rd-modal" onClick={(e) => e.stopPropagation()}>
+      <ModalClose onClose={() => onDone(done)} />
         <h2>Receive {order.order_number}</h2>
         <p className="muted small">
           Book in what actually arrived. A short delivery leaves the order open

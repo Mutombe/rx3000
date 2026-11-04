@@ -161,10 +161,6 @@ export function AwaitingApproval({ award, onApprove, onSendBack }: {
             </span>
           </div>
           <div className="rfq-approval-acts">
-            <button className="btn secondary"
-                    onClick={() => { setSendingBack(false); setReason(""); }}><X size={14} weight="bold" /> 
-              Cancel
-            </button>
             <BusyButton className="btn danger" disabled={!reason.trim()}
                         onClick={() => onSendBack(reason)}
                         busyLabel="Sending back…"><PaperPlaneTilt size={14} weight="bold" /> 

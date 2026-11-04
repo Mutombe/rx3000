@@ -232,7 +232,6 @@ export default function Reminders() {
                 <textarea rows={4} value={body} onChange={(e) => setBody(e.target.value)} required />
               </div>
               <div className="modal-actions">
-                <button type="button" className="secondary" onClick={() => setShowCompose(false)}>Cancel</button>
                 <button type="submit" disabled={!patient || busy}>{busy ? "Sending…" : "Send now"}</button>
               </div>
             </form>

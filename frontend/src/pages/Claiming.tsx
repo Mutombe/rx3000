@@ -754,9 +754,6 @@ export default function Claiming() {
               </p>
             )}
             <div className="modal-actions">
-              <button type="button" className="btn ghost" onClick={() => setSettling(null)}><X size={14} weight="bold" /> 
-                Cancel
-              </button>
               <button type="submit" className="btn primary" disabled={busy.startsWith("settle")}>
                 {busy.startsWith("settle") ? "Saving…" : "Record it"}
               </button>
@@ -957,7 +954,6 @@ export default function Claiming() {
                      placeholder="optional" />
             </div>
             <div className="modal-actions">
-              <button className="btn ghost" onClick={() => setNewFormulary(null)}><X size={14} weight="bold" /> Cancel</button>
               <BusyButton
                 disabled={newFormulary.name.trim().length < 2 || !newFormulary.code.trim()}
                 onClick={createFormulary}>
@@ -971,6 +967,7 @@ export default function Claiming() {
       {addingEntry && openFormulary && (
         <div className="modal-backdrop" onClick={() => setAddingEntry(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
+          <ModalClose onClose={() => setSettling(null)} />
             <h2>List a product on {openFormulary.name}</h2>
             <div className="field">
               <label>Which product</label>
@@ -1031,7 +1028,6 @@ export default function Claiming() {
                      placeholder="e.g. chronic only, per the March memorandum" />
             </div>
             <div className="modal-actions">
-              <button className="btn ghost" onClick={() => setAddingEntry(false)}><X size={14} weight="bold" /> Cancel</button>
               <BusyButton disabled={!entryForm.product_id} onClick={saveEntry}>
                 File it
               </BusyButton>

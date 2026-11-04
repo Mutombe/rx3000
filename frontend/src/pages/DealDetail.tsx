@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useAsk } from "../components/Confirm";
+import ModalClose from "../components/ModalClose";
 import { printView } from "../printView";
 import { Figure, GhostRows } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
@@ -324,6 +325,7 @@ export default function DealDetail() {
         <div className="modal-backdrop" onClick={() => setEditing(false)}>
           <form className="modal" onClick={(e) => e.stopPropagation()}
                 onSubmit={saveDeal}>
+            <ModalClose onClose={() => setEditing(false)} />
             <h2>Correct {deal.title}</h2>
             <p className="muted">
               Moving it between stages is on the board. This is for the facts:
@@ -369,8 +371,6 @@ export default function DealDetail() {
               </span>
             </label>
             <div className="modal-actions">
-              <button type="button" className="btn ghost"
-                      onClick={() => setEditing(false)}><X size={14} weight="bold" /> Leave it</button>
               <BusyButton className="btn primary" onClick={saveDeal}
                           busyLabel="Saving…"><Check size={14} weight="bold" /> Save it</BusyButton>
             </div>

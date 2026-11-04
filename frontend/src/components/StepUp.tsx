@@ -26,6 +26,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Key, Warning, X } from "@phosphor-icons/react";
 import { api, setActing } from "../api";
+import ModalClose from "./ModalClose";
 import { useSession } from "../session";
 import BusyButton from "./BusyButton";
 import ChooseACode from "./ChooseACode";
@@ -314,6 +315,7 @@ export default function StepUp({ action, context = "", onGranted, onCancel }: Pr
     <div className="modal-backdrop" onClick={onCancel}>
       <form className="modal modal-narrow su" onClick={(e) => e.stopPropagation()}
             onSubmit={submit}>
+        <ModalClose onClose={onCancel} />
         <h2>{spec ? spec.name : "Authorisation required"}</h2>
 
         {madeFor && (
