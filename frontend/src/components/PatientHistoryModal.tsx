@@ -15,6 +15,7 @@
  */
 import { useEffect, useState } from "react";
 import { api, fmtDate } from "../api";
+import ModalClose from "./ModalClose";
 import type { Patient, Prescription } from "../types";
 import Th from "./Th";
 import RowLink from "./RowLink";
@@ -114,6 +115,7 @@ export default function PatientHistoryModal({ patient, onClose }: {
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={`History: ${name}`}
          onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="modal pt-modal pt-history">
+        <ModalClose onClose={onClose} />
         <h2>
           Prescription history
           <span className="disp-entry-of">{name} · ID {patient.id_number || "not on file"}</span>
@@ -255,7 +257,6 @@ export default function PatientHistoryModal({ patient, onClose }: {
 
         <div className="disp-edit-actions">
           <span className="finish-spacer" />
-          <button type="button" className="btn primary" onClick={onClose}><Check size={14} weight="bold" /> Done</button>
         </div>
       </div>
     </div>

@@ -24,6 +24,7 @@ import { useEffect, useState } from "react";
 import { DownloadSimple, Warning, X } from "@phosphor-icons/react";
 
 import { api, errorText } from "../api";
+import ModalClose from "./ModalClose";
 import { useDownloads } from "../downloads";
 import BusyButton from "./BusyButton";
 import Select from "./Select";
@@ -99,6 +100,7 @@ export default function OrderFile({ orderId, orderNumber, onClose }: {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal order-file" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <div className="buy-head">
           <div>
             <h2>{orderNumber} as a file</h2>
@@ -168,9 +170,6 @@ export default function OrderFile({ orderId, orderNumber, onClose }: {
         ) : !failed && <p className="muted pad">Writing it…</p>}
 
         <div className="modal-actions">
-          <button type="button" className="btn ghost" onClick={onClose}>
-            Close
-          </button>
           <BusyButton className="btn primary" busyLabel="Writing it…"
                       disabled={!shown || busy} onClick={take}>
             <DownloadSimple size={14} weight="bold" /> Take the file

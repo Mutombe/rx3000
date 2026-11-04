@@ -14,6 +14,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { useOptimisticList, rowClass } from "../hooks/useOptimisticList";
+import ModalClose from "../components/ModalClose";
 import { ArrowClockwise, Buildings, Warning, X } from "@phosphor-icons/react";
 import { api, errorText, fmtDate } from "../api";
 import BusyButton from "../components/BusyButton";
@@ -314,6 +315,7 @@ export default function Pharmacies() {
       {adding && (
         <div className="modal-backdrop" onClick={() => setAdding(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <ModalClose onClose={() => setAdding(false)} />
             <h2>New pharmacy</h2>
             <p className="muted">
               This creates the business, its first branch and its first
@@ -393,6 +395,7 @@ export default function Pharmacies() {
       {open && (
         <div className="modal-backdrop" onClick={() => setOpen(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <ModalClose onClose={() => setOpen(null)} />
             <h2>{open.name}</h2>
             <p className="muted">
               {people.length} {people.length === 1 ? "person" : "people"} belong here.

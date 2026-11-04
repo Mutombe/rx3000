@@ -30,6 +30,7 @@
 import { FormEvent, useState } from "react";
 import { Plus, Warning } from "@phosphor-icons/react";
 import AlreadyInTheCatalogue from "./AlreadyInTheCatalogue";
+import ModalClose from "./ModalClose";
 import { useToast } from "./Toast";
 
 /** What a person at a till can state as fact about a pack in their hand. */
@@ -84,6 +85,7 @@ export default function QuickProduct({
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal is-narrow" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <h2>Add a front-shop line</h2>
         <p className="muted small">
           For something sold off the shelf. A medicine is added on the stock
@@ -140,7 +142,6 @@ export default function QuickProduct({
             </span>
           </p>
           <div className="modal-actions">
-            <button type="button" className="secondary" onClick={onClose}>Cancel</button>
             <button type="submit">
               <Plus size={14} weight="bold" /> Add and sell
             </button>

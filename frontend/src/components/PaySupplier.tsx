@@ -19,6 +19,7 @@
  */
 import { useMemo, useState } from "react";
 import { api, errorText, fmtDate, money } from "../api";
+import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import Select from "./Select";
 import { ZIM_BANKS } from "./Tenders";
@@ -124,6 +125,7 @@ export default function PaySupplier({
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal modal-wide" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <h2>Pay {supplier}</h2>
         <p className="muted">
           {money(owed)} is owed across {invoices.length}{" "}
@@ -266,7 +268,6 @@ export default function PaySupplier({
         </div>
 
         <div className="modal-actions">
-          <button className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton disabled={paying <= 0.005 || overAllocated || incomplete}
                       onClick={pay}>
             Pay {paying > 0 ? money(paying) : ""}

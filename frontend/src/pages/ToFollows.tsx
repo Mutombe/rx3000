@@ -14,6 +14,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, fmtDate, fmtDateTime, prefetchRoute, errorText  , sentence} from "../api";
+import ModalClose from "../components/ModalClose";
 import { EntityLink , TableSearch, useSearch } from "../components/Filters";
 import { useToast } from "../components/Toast";
 import PageTabs, { TabDef, usePageTabs } from "../components/PageTabs";
@@ -471,6 +472,7 @@ export default function ToFollows() {
       {cancelling && (
         <div className="modal-backdrop" onClick={() => setCancelling(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <ModalClose onClose={() => setCancelling(null)} />
             <h2>Write off {cancelling.reference}</h2>
             <p className="muted">
               {cancelling.quantity_outstanding} × {cancelling.product_name} owed to{" "}

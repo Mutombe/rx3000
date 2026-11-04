@@ -1748,6 +1748,54 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
    left while the actions stay right. */
 .modal-actions > .modal-note { margin-right: auto; text-align: left; }
 
+/* THE X IN THE CORNER.
+   It sits against the dialog box rather than inside the sticky title, so it
+   stays put while a long body scrolls under it and does not move when a
+   dialog has no title at all. Above the title's own z-index, because that
+   header is sticky and would otherwise slide over it.
+
+   The hit target is 32px square while the glyph is 16, which is the whole
+   reason this is a button with padding rather than an icon with a click
+   handler: at icon size it is a control people miss and press twice. */
+.modal-shut {
+  /* STICKY, NOT ABSOLUTE, and the difference is not cosmetic.
+     `.modal` is the scroll container. An absolutely positioned child of a
+     scroll container scrolls with its content, so on a long dialog — a
+     payment with three tender lines, the count sheet — the way out would
+     scroll off the top and leave somebody looking for it. Sticky holds it
+     against the top of the scrollport for the whole scroll.
+
+     It takes no height of its own: the negative bottom margin pulls the
+     content back up under it, so adding this to 113 dialogs moves nothing. */
+  position: sticky; top: 0; z-index: 4;
+  float: right; margin: -6px -6px -32px 0;
+  display: grid; place-items: center;
+  width: 32px; height: 32px; padding: 0;
+  background: transparent; border: 0; border-radius: var(--r-md);
+  color: var(--ink-faint); cursor: pointer;
+}
+.modal-shut:hover { background: var(--hover); color: var(--ink); }
+.modal-shut:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 1px;
+}
+/* The title must not run under it. A dialog titled "Record payment for
+   INV261100003" is long enough to reach the corner on a narrow box. */
+.modal > h2 { padding-right: 3rem; }
+
+/* The same corner on the confirm dialog, which is a different box with the
+   same job. It has no sticky header, so the offsets are its own. */
+.cf-box { position: relative; }
+.cf-shut {
+  position: absolute; top: 10px; right: 10px; z-index: 2;
+  display: grid; place-items: center;
+  width: 32px; height: 32px; padding: 0;
+  background: transparent; border: 0; border-radius: var(--r-md);
+  color: var(--ink-faint); cursor: pointer;
+}
+.cf-shut:hover { background: var(--hover); color: var(--ink); }
+.cf-shut:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.cf-title { padding-right: 2.5rem; }
+
 /* Sizes, named for what goes in them rather than for pixels. */
 .modal-narrow { max-width: 26rem; }
 .modal-wide   { max-width: 44rem; }

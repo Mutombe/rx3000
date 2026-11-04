@@ -16,6 +16,7 @@
  */
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { api, errorText, fmtDate, money } from "../api";
+import ModalClose from "../components/ModalClose";
 import { usePatientSearch } from "../hooks/usePatientSearch";
 import { useConfirm } from "../components/Confirm";
 import { useStepUp, CANCELLED } from "../components/StepUp";
@@ -524,6 +525,7 @@ export default function LayBys() {
       {feeFor && (
         <div className="modal-backdrop">
           <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <ModalClose onClose={() => setFeeFor(null)} />
             <h2>Cancellation fee</h2>
             <p className="muted">
               {feeFor.patient} has paid {money(feeFor.paid)}. Whatever is not kept

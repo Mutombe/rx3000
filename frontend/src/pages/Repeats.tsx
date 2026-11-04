@@ -13,6 +13,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, fmtDate, money, prefetchRoute, errorText  , sentence} from "../api";
+import ModalClose from "../components/ModalClose";
 import Churn from "../components/Churn";
 import PageTabs, { TabDef, usePageTabs } from "../components/PageTabs";
 import { Bell, ChatCircleText, PencilSimpleLine, X } from "@phosphor-icons/react";
@@ -1030,6 +1031,7 @@ export default function Repeats() {
       {supplying && (
         <div className="modal-backdrop" onClick={() => setSupplying(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <ModalClose onClose={() => setSupplying(null)} />
             <h2>Dispense {supplying.product}?</h2>
             <p className="muted">
               {supplying.quantity} for <b>{supplying.patient_name}</b> against{" "}

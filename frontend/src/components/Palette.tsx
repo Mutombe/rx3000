@@ -30,6 +30,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Command, all, available, search, watch } from "../commands";
+import ModalClose from "./ModalClose";
 import { holdEscape } from "../escape";
 import { KeyCap } from "./KeyMap";
 
@@ -120,6 +121,7 @@ export default function Palette({ open, onClose }: {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal palette" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <input
           ref={box}
           className="pal-box"

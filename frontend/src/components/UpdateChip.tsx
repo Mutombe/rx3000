@@ -24,6 +24,7 @@
 import { useState } from "react";
 import { ArrowClockwise, Check, DownloadSimple, Warning } from "@phosphor-icons/react";
 import Markdown from "./Markdown";
+import ModalClose from "./ModalClose";
 import { inDesktopApp, useAppUpdate } from "../hooks/useAppUpdate";
 
 export default function UpdateChip() {
@@ -59,6 +60,7 @@ export default function UpdateChip() {
       {open && (
         <div className="modal-backdrop" onClick={() => setOpen(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <ModalClose onClose={() => setOpen(false)} />
             <h2>RX5000 {update.version}</h2>
 
             {update.notes ? (

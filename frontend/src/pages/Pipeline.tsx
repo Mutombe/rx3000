@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useAsk } from "../components/Confirm";
+import ModalClose from "../components/ModalClose";
 import { useToast } from "../components/Toast";
 import { useNavigate } from "react-router-dom";
 import { api, fmtDate, money, currentCurrency, errorText  } from "../api";
@@ -313,6 +314,7 @@ export default function Pipeline() {
       {showForm && (
         <div className="modal-backdrop" onClick={() => setShowForm(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <ModalClose onClose={() => setShowForm(false)} />
             <h2>New Deal</h2>
             <form onSubmit={save}>
               <div className="field"><label>Title</label>

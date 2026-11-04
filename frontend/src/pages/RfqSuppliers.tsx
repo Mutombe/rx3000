@@ -17,6 +17,7 @@
 import { useState } from "react";
 
 import { api, errorText, fmtDate, money } from "../api";
+import ModalClose from "../components/ModalClose";
 import BusyButton from "../components/BusyButton";
 import { EntityLink } from "../components/Filters";
 import { useToast } from "../components/Toast";
@@ -197,6 +198,7 @@ function RecordAnswer({ rfqId, invited, lines, onClose, onSaved }: {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal rfq-answer" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <h2>What {invited.supplier} said</h2>
         <p className="muted">
           Better entered by the wholesaler themselves, on the link in their
@@ -263,7 +265,6 @@ function RecordAnswer({ rfqId, invited, lines, onClose, onSaved }: {
         </div>
 
         <div className="modal-foot">
-          <button className="btn secondary" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <button className="btn secondary" onClick={() => save(true)}>
             They cannot supply any of it
           </button>

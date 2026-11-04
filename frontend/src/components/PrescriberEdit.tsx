@@ -25,6 +25,7 @@ import { useState } from "react";
 import { FloppyDisk, X } from "@phosphor-icons/react";
 
 import { api, errorText } from "../api";
+import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 
 export type Prescriber = {
@@ -77,6 +78,7 @@ export default function PrescriberEdit({ who, onClose, onSaved }: {
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" role="dialog" aria-label="Correct the prescriber"
            onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <h2>Correct the prescriber</h2>
         <p className="muted">
           What the funder adjudicates this claim against.
@@ -111,9 +113,6 @@ export default function PrescriberEdit({ who, onClose, onSaved }: {
           {failed && <p className="presc-failed">{failed}</p>}
         </div>
         <div className="modal-actions">
-          <button className="btn ghost" onClick={onClose}>
-            <X size={14} weight="bold" /> Cancel
-          </button>
           <BusyButton className="btn primary" busyLabel="Saving…" onClick={save}>
             <FloppyDisk size={14} weight="bold" /> Save the prescriber
           </BusyButton>

@@ -18,6 +18,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Archive, ArrowClockwise, Check, PencilSimple, Plus, Printer, X } from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
+import ModalClose from "./ModalClose";
 import { printDocument } from "../document";
 import { letterhead } from "../letterhead";
 import BusyButton from "./BusyButton";
@@ -446,6 +447,7 @@ function NewAccount({ sections, onClose, onSubmit }: {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <h2>New account</h2>
         <p className="muted">
           Add what this pharmacy actually spends and owns. A chart that cannot
@@ -502,7 +504,6 @@ function NewAccount({ sections, onClose, onSubmit }: {
         </div>
 
         <div className="modal-foot">
-          <button className="btn secondary" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className="btn primary" disabled={!ready} onClick={save}
                       busyLabel="Adding…"><Plus size={14} weight="bold" /> 
             Add account
@@ -568,6 +569,7 @@ function EditAccount({ account, sections, onClose, onSaved }: {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <h2>{account.code} · {account.name}</h2>
         <p className="muted">
           {account.protected
@@ -607,7 +609,6 @@ function EditAccount({ account, sections, onClose, onSaved }: {
         </div>
 
         <div className="modal-foot">
-          <button className="btn secondary" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           {!locked && account.active && (
             <BusyButton className="btn secondary" onClick={retire}
                         busyLabel="Retiring…"><Archive size={14} weight="bold" /> 

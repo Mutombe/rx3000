@@ -14,6 +14,7 @@
  */
 import { useEffect, useState } from "react";
 import { closeThenSave } from "../hooks/useOptimisticList";
+import ModalClose from "./ModalClose";
 import { api, errorText, money } from "../api";
 import BusyButton from "./BusyButton";
 import { useToast } from "./Toast";
@@ -84,6 +85,7 @@ export default function NewToFollow({ onClose, onPromised }: {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal modal-wide" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <h2>Owe something to a customer</h2>
         <p className="muted">
           For what was asked for and could not be handed over. This is the list
@@ -178,7 +180,6 @@ export default function NewToFollow({ onClose, onPromised }: {
         </div>
 
         <div className="modal-actions">
-          <button className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className="btn primary" disabled={!ready} onClick={save}
                       busyLabel="Recording…"><Check size={14} weight="bold" /> 
             Record it

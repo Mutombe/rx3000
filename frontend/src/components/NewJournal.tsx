@@ -17,6 +17,7 @@
 import { useMemo, useState } from "react";
 import { BookOpen, Plus, Trash, X } from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
+import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import Select from "./Select";
 import { useToast } from "./Toast";
@@ -91,6 +92,7 @@ export default function NewJournal({ accounts, onClose, onPosted }: {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal modal-full" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <h2>New journal entry</h2>
         <p className="muted">
           For what nothing else posts: a bank charge the statement showed, a
@@ -191,7 +193,6 @@ export default function NewJournal({ accounts, onClose, onPosted }: {
         </div>
 
         <div className="modal-actions">
-          <button className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className="btn primary" disabled={!ready} onClick={post}
                       busyLabel="Posting…"><BookOpen size={14} weight="bold" /> 
             Post {balanced ? money(debits) : ""}

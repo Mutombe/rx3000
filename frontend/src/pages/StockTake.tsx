@@ -348,10 +348,14 @@ export default function StockTake() {
             {left} line{left === 1 ? " has" : "s have"} not been counted yet.
             {" "}The lines you did not count keep their present figures, and
             {" "}this count is recorded as incomplete so the next person knows
-            {" "}what it covered.
+            {" "}what it covered. Shut this to carry on counting.
           </>,
+          // "Keep counting" used to be the second button here, and it is the
+          // one place in the product where leaving the dialog meant something
+          // worth naming. Shutting it still means exactly that — the count is
+          // untouched and the screen it returns to is the count — so the
+          // sentence says so instead of a button label.
           confirmLabel: "Post what was counted",
-          cancelLabel: "Keep counting",
           destructive: true,
         });
         if (!asPartial) return;

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "../components/Toast";
+import ModalClose from "../components/ModalClose";
 import DispensaryWorklist, { WorklistPanel } from "../components/DispensaryWorklist";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Said, api, errorText, fmtDate, fmtDateTime, fmtWhen, money } from "../api";
@@ -7933,6 +7934,7 @@ ${d.action}`}
               <div className="modal-backdrop" role="dialog" aria-modal="true"
                    aria-labelledby="new-doc-title" onClick={() => setNewDoctor(null)}>
                 <div className="modal disp-doctor-modal" onClick={(e) => e.stopPropagation()}>
+                  <ModalClose onClose={() => setNewDoctor(null)} />
                   <h2 id="new-doc-title">Add a prescriber</h2>
                   <p className="muted">
                     They go on file for this script and every one after it. The numbers can
@@ -8163,6 +8165,7 @@ ${d.action}`}
               <div className="modal-backdrop" role="dialog" aria-modal="true"
                    aria-labelledby="cancel-title" onClick={() => setCancelTarget(null)}>
                 <div className="modal disp-cancel-modal" onClick={(e) => e.stopPropagation()}>
+                  <ModalClose onClose={() => setCancelTarget(null)} />
                   <h2 id="cancel-title">Cancel {cancelTarget.number}</h2>
                   {/* Which script, in words. From the worklist it has not been
                       opened, and a row is one line of it. */}

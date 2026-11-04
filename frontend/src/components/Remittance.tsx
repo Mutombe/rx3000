@@ -9,6 +9,7 @@
  *  had ever shown it.
  */
 import { fmtDate, money } from "../api";
+import ModalClose from "./ModalClose";
 import { printDocument } from "../document";
 import { letterhead } from "../letterhead";
 import Th from "./Th";
@@ -64,6 +65,7 @@ export default function Remittance({ data, onClose }: {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal modal-wide print-area" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <h2>Remittance advice</h2>
         <p className="muted">
           Paid to <b>{data.supplier}</b> on {fmtDate(data.paid_on)}
@@ -105,7 +107,6 @@ export default function Remittance({ data, onClose }: {
         )}
 
         <div className="modal-actions no-print">
-          <button className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Close</button>
           <button className="btn secondary" onClick={print}
                   aria-label="Print this remittance" title="Print this remittance"><Printer size={14} weight="bold" /></button>
         </div>

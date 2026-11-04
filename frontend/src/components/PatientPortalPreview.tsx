@@ -15,6 +15,7 @@
 import { useEffect, useState } from "react";
 import { X } from "@phosphor-icons/react";
 import { letterhead } from "../letterhead";
+import ModalClose from "./ModalClose";
 import { PortalFoot, PortalHead, type Brand } from "../portal/PortalShell";
 // The portal's own stylesheet, so the preview is the patient's page rather
 // than its markup with none of its rules. Without this the phone frame held
@@ -53,6 +54,7 @@ export default function PatientPortalPreview(
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal wide preview-shell" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <div className="card-head">
           <div>
             <h2>What {record.first_name} sees</h2>

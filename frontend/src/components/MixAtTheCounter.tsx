@@ -16,6 +16,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useScheduleCodes } from "../schedules";
+import ModalClose from "./ModalClose";
 import { MagnifyingGlass, Trash, Warning, X } from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
 import BusyButton from "./BusyButton";
@@ -336,6 +337,7 @@ export default function MixAtTheCounter(
     <div className="modal-backdrop" role="dialog" aria-modal="true"
          aria-labelledby="mix-title" onClick={onClose}>
       <div className="modal mix-modal" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         {/* WHAT IT IS, TOP FAR RIGHT, worked out rather than asked for.
             It sits in the header because it is the heading of the thing:
             somebody reads it to check we understood them, and does not fill
@@ -713,7 +715,6 @@ export default function MixAtTheCounter(
           <p className="disp-blocked"><Warning size={14} weight="fill" /><span>{why}</span></p>
         )}
         <div className="modal-actions">
-          <button type="button" className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Never mind</button>
           <BusyButton className="btn primary" busyLabel="Making it up…"
                       disabled={!!why} onClick={makeItUp}>
             Make it up

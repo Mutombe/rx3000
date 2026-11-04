@@ -25,6 +25,7 @@
 import { useState } from "react";
 
 import { errorText, fmtDateTime, money } from "../api";
+import ModalClose from "../components/ModalClose";
 import BusyButton from "../components/BusyButton";
 import { EmptyRow } from "../components/Empty";
 import Th from "../components/Th";
@@ -198,6 +199,7 @@ export function WhyNotCheapest({ dearer, onClose, onSaid }: {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal rfq-why" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <h2>The cheapest quote did not win</h2>
         <p className="muted">
           On {dearer.length} line{dearer.length === 1 ? "" : "s"}, costing{" "}
@@ -253,7 +255,6 @@ export function WhyNotCheapest({ dearer, onClose, onSaid }: {
         </div>
 
         <div className="modal-foot">
-          <button className="btn secondary" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className="btn primary" disabled={!reason.trim()}
                       onClick={() => onSaid(reason)} busyLabel="Awarding…"><SealCheck size={14} weight="bold" /> 
             Award them anyway

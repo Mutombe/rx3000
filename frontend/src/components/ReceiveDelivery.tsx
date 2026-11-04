@@ -33,6 +33,7 @@
 import { useMemo, useState } from "react";
 
 import { api, errorText, money } from "../api";
+import ModalClose from "./ModalClose";
 import { useToast } from "./Toast";
 import { PurchaseOrder } from "../types";
 import { Trash } from "@phosphor-icons/react";
@@ -206,6 +207,7 @@ export default function ReceiveDelivery({
     return (
       <div className="modal-backdrop" onClick={() => onDone(done)}>
         <div className="modal rd-modal" onClick={(e) => e.stopPropagation()}>
+          <ModalClose onClose={onCancel} />
           <h2>Booked in, and worth querying</h2>
           <div className="sr-owed">
             <span className="sr-owed-n">{money(over)}</span>
@@ -397,7 +399,6 @@ export default function ReceiveDelivery({
         </div>
 
         <div className="modal-actions">
-          <button className="secondary" onClick={onCancel}>Cancel</button>
           <button onClick={submit} disabled={busy || !!problem || !lines.length}>
             {busy ? "Booking in…" : "Receive into stock"}
           </button>

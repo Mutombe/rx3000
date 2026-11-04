@@ -28,6 +28,7 @@
 import { useState } from "react";
 import { Check, X } from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
+import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import { useToast } from "./Toast";
 
@@ -89,6 +90,7 @@ export default function RecordTheBill({ against, onClose, onRecorded }: {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <div className="imp-head">
           <h2>Record {against.supplier}&rsquo;s bill</h2>
           <button className="btn ghost sm" onClick={onClose} aria-label="Close">
@@ -161,7 +163,6 @@ export default function RecordTheBill({ against, onClose, onRecorded }: {
         </label>
 
         <div className="modal-actions">
-          <button className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Not now</button>
           <BusyButton className="btn primary" onClick={save}
                       disabled={!number.trim()} busyLabel="Recording it…"><Check size={14} weight="bold" /> 
             Record it

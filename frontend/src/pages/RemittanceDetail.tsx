@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowCounterClockwise, FileText, PencilSimple, Warning, X } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, money } from "../api";
+import ModalClose from "../components/ModalClose";
 import BusyButton from "../components/BusyButton";
 import { EntityLink } from "../components/Filters";
 import RecordPage, { Panel } from "../components/RecordPage";
@@ -305,6 +306,7 @@ export default function RemittanceDetail() {
       {asking && (
         <div className="modal-backdrop" onClick={() => setAsking(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <ModalClose onClose={() => setAsking(null)} />
             <h2>
               {asking.action === "bill_patient" ? "Bill this to the patient"
                                                 : "Write this off"}

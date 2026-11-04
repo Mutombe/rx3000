@@ -11,6 +11,7 @@
  */
 import { useEffect, useState } from "react";
 import { useToast } from "../components/Toast";
+import ModalClose from "../components/ModalClose";
 import { api, fmtDate, fmtDateTime, money, errorText, sentence } from "../api";
 import { printDocument } from "../document";
 import { letterhead } from "../letterhead";
@@ -396,6 +397,7 @@ export default function Periods() {
       {opening && (
         <div className="modal-backdrop" onClick={() => setOpening(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <ModalClose onClose={() => setOpening(false)} />
             <h2>Open a month</h2>
             <p className="muted">
               A pharmacy that moved to this system part way through a year
@@ -428,6 +430,7 @@ export default function Periods() {
       {reopening && (
         <div className="modal-backdrop" onClick={() => setReopening(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <ModalClose onClose={() => setReopening(null)} />
             <h2>Reopen {reopening.name}</h2>
             <p className="muted">
               This month was signed off at {money(reopening.closing_sales)}. Reopening
@@ -465,6 +468,7 @@ export default function Periods() {
       {vat && (
         <div className="modal-backdrop" onClick={() => setVat(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <ModalClose onClose={() => setVat(null)} />
             <h2>VAT return for {vat.period_name}</h2>
             <p className="muted">
               {fmtDate(vat.from)} to {fmtDate(vat.to)}, at {(vat.vat_rate * 100).toFixed(0)}%.

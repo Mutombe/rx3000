@@ -27,6 +27,7 @@ import { useEffect, useState } from "react";
 import { CheckCircle, Warning, X } from "@phosphor-icons/react";
 
 import { api, errorText, money } from "../api";
+import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import Select from "./Select";
 import { useToast } from "./Toast";
@@ -154,6 +155,7 @@ export default function SupplierCatalogue({ supplierId, supplierName, onClose }:
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal sup-cat" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <div className="buy-head">
           <div>
             <h2>What {supplierName} calls our lines</h2>

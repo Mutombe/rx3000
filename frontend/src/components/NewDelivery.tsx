@@ -20,6 +20,7 @@
  */
 import { useEffect, useState } from "react";
 import { closeThenSave } from "../hooks/useOptimisticList";
+import ModalClose from "./ModalClose";
 import { api, errorText, fmtDate, money } from "../api";
 import BusyButton from "./BusyButton";
 import { useToast } from "./Toast";
@@ -99,6 +100,7 @@ export default function NewDelivery({ onClose, onRaised }: {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal modal-wide" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <h2>Raise a delivery</h2>
         <p className="muted">
           For the request that arrives by telephone: somebody who cannot come
@@ -191,7 +193,6 @@ export default function NewDelivery({ onClose, onRaised }: {
         </div>
 
         <div className="modal-actions">
-          <button className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className="btn primary" disabled={!ready} onClick={raise}
                       busyLabel="Raising…"><Plus size={14} weight="bold" /> 
             Raise the delivery

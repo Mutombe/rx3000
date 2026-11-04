@@ -15,6 +15,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "../api";
+import ModalClose from "./ModalClose";
 import { labelPreviewDoc, refusedSummary, splitPrintable } from "../print";
 import { asText } from "../escpos";
 import * as roll from "../shellPrinter";
@@ -102,7 +103,9 @@ export default function LabelSheet({
   if (!labels) {
     return (
       <div className="modal-backdrop" role="presentation">
-        <div className="modal"><p className="muted">Preparing labels…</p></div>
+        <div className="modal">
+        <ModalClose onClose={onClose} />
+      <ModalClose onClose={onClose} /><p className="muted">Preparing labels…</p></div>
       </div>
     );
   }
@@ -116,7 +119,6 @@ export default function LabelSheet({
             This script has no dispensed items, so there are no labels for it yet.
           </p>
           <div className="modal-actions">
-            <button className="btn primary" onClick={onClose}><X size={14} weight="bold" /> Close</button>
           </div>
         </div>
       </div>
@@ -345,7 +347,6 @@ export default function LabelSheet({
                 : "No printer is set for labels on this till. Choose one above, "
                   + "or nothing will print"}
           </span>
-          <button className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <IconButton action="print" onClick={send} disabled={sending} />
         </div>
       </div>

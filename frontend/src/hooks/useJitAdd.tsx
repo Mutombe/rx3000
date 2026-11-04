@@ -55,6 +55,7 @@ import { useCallback, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { api, errorText } from "../api";
+import ModalClose from "../components/ModalClose";
 import { useToast } from "../components/Toast";
 import type { Option } from "../components/Select";
 
@@ -208,6 +209,7 @@ export function useJitAdd<T>({
       <div className="modal modal-narrow jit-modal" role="dialog" aria-modal="true"
            aria-label={`Add ${article} ${noun}`}
            onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={cancel} />
         {/* An h2 because that is the dialog heading this product
             draws: sticky, bled to the edges, with the sentence
             under it belonging to the header. See styles.css. */}
@@ -246,9 +248,6 @@ export function useJitAdd<T>({
           </label>
         ))}
         <div className="modal-actions">
-          <button type="button" className="btn ghost" onClick={cancel}>
-            Cancel
-          </button>
           <button type="button" className="btn primary" onClick={make}>
             Add {noun}
           </button>

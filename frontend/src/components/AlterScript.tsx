@@ -32,6 +32,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CalendarBlank, MagnifyingGlass, PencilSimple, Warning, X } from "@phosphor-icons/react";
 
 import { api, errorText } from "../api";
+import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import { CANCELLED, useStepUp } from "./StepUp";
 import { useToast } from "./Toast";
@@ -213,6 +214,7 @@ export default function AlterScript({ onClose, onAltered, rxId }: {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal modal-wide alt-modal" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <h2>Alter a script</h2>
         <p className="muted">
           Corrects a captured script without voiding it, so it keeps its Rx
@@ -383,7 +385,6 @@ export default function AlterScript({ onClose, onAltered, rxId }: {
         </div>
 
         <div className="modal-actions">
-          <button className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className="btn primary" disabled={!ready} onClick={save}
                       busyLabel="Correcting…"><PencilSimple size={14} weight="bold" /> 
             Correct it

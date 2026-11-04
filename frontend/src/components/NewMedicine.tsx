@@ -262,7 +262,6 @@ export default function NewMedicine({ draft, onClose, onAdded, onRefused }: {
 
         <div className="modal-actions adj-actions">
           {problem && <span className="adj-problem">{problem}</span>}
-          <button type="button" className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <button type="submit" className="btn primary"
                   disabled={!!problem || busy}>
             {busy ? "Adding…"

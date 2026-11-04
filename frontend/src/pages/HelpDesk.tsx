@@ -1,5 +1,6 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { useToast } from "../components/Toast";
+import ModalClose from "../components/ModalClose";
 import { api, fmtDateTime, errorText  } from "../api";
 import { usePatientSearch } from "../hooks/usePatientSearch";
 import DraftEditor from "../components/DraftEditor";
@@ -427,6 +428,7 @@ export default function HelpDesk() {
       {selected && (
         <div className="modal-backdrop" onClick={() => setSelected(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 760 }}>
+            <ModalClose onClose={() => setSelected(null)} />
             <h2>{selected.subject}</h2>
             <div className="muted mono" style={{ marginTop: -10, marginBottom: 14 }}>
               {selected.ticket_number} · opened {fmtDateTime(selected.created_at)} · {slaBadge(selected)}
@@ -512,6 +514,7 @@ export default function HelpDesk() {
       {showNew && (
         <div className="modal-backdrop" onClick={() => setShowNew(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <ModalClose onClose={() => setShowNew(false)} />
             <h2>New ticket</h2>
             <form onSubmit={createTicket}>
               <div className="field"><label>Subject</label>

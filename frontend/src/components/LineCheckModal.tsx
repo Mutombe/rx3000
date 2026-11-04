@@ -20,6 +20,7 @@
  */
 import { Check, CircleNotch, PencilSimple, ShieldCheck, Warning } from "@phosphor-icons/react";
 import type { CoverageLine } from "../types";
+import ModalClose from "./ModalClose";
 import type { DoseFinding, Finding, Screen } from "./InteractionPanel";
 import type { useAiStream } from "../hooks/useAiStream";
 import AiOutput from "./AiOutput";
@@ -99,6 +100,7 @@ export default function LineCheckModal({
          aria-label={`Check. ${name}`}
          onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="modal disp-check">
+        <ModalClose onClose={onClose} />
         <h2>
           {name}
           <span className={`badge ${schedule >= 5 ? "danger" : "muted"}`}>{schedCode(schedule)}</span>
@@ -259,7 +261,6 @@ export default function LineCheckModal({
             <PencilSimple size={14} /> Edit this line
           </button>
           <span className="finish-spacer" />
-          <button type="button" className="btn primary" onClick={onClose}><Check size={14} weight="bold" /> Done</button>
         </div>
       </div>
     </div>

@@ -26,6 +26,7 @@ import { useEffect, useState } from "react";
 import { Printer, X } from "@phosphor-icons/react";
 
 import { api, errorText } from "../api";
+import ModalClose from "./ModalClose";
 import { useToast } from "./Toast";
 import { inCurrency } from "../money";
 
@@ -97,6 +98,7 @@ export default function TillReading({ shiftId, kind, onClose }: {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal tr-sheet" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={close} />
         <div className="imp-head">
           <h2>
             {title}

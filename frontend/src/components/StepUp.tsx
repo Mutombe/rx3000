@@ -498,9 +498,6 @@ export default function StepUp({ action, context = "", onGranted, onCancel }: Pr
         )}
 
         <div className="modal-actions">
-          <button type="button" className="btn ghost" onClick={onCancel}><X size={14} weight="bold" /> 
-            Cancel
-          </button>
           <BusyButton
             type="submit"
             className="btn primary"

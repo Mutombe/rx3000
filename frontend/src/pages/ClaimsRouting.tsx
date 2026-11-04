@@ -34,6 +34,7 @@ import { ArrowClockwise, CheckCircle, DownloadSimple, MagnifyingGlass,
   Warning, X } from "@phosphor-icons/react";
 
 import { api, errorText } from "../api";
+import ModalClose from "../components/ModalClose";
 import { EntityLink } from "../components/Filters";
 import BusyButton from "../components/BusyButton";
 import PageHead from "../components/PageHead";
@@ -166,6 +167,7 @@ function ChooseTheFund({ scheme, funds, routed, onClose, onChosen }: {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal modal-wide" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <h2>Which fund is {scheme.scheme}?</h2>
         <p className="muted">
           NH263 claim per fund, not per society, and the same scheme in two
@@ -228,9 +230,6 @@ function ChooseTheFund({ scheme, funds, routed, onClose, onChosen }: {
         )}
 
         <div className="modal-actions">
-          <button className="btn ghost" onClick={onClose}>
-            <X size={14} weight="bold" /> Cancel
-          </button>
           {/* A WRONG ONE CAN BE TAKEN OFF AGAIN. Found by using this screen:
               a fund could be put on a scheme and never removed, so a mistake
               made here needed the database opening — which is the exact

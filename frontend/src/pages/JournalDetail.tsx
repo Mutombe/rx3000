@@ -11,6 +11,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { api, fmtDate, fmtDateTime, money, errorText  , sentence} from "../api";
+import ModalClose from "../components/ModalClose";
 import RecordPage from "../components/RecordPage";
 import { EntityLink } from "../components/Filters";
 import { FormSkeleton, TableSkeleton } from "../components/Skeleton";
@@ -175,6 +176,7 @@ export default function JournalDetail() {
       {reversing && (
         <div className="modal-backdrop" onClick={() => setReversing(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <ModalClose onClose={() => setReversing(false)} />
             <h2>Reverse {entry.reference}</h2>
             <p className="muted">
               A posted entry is never edited or deleted. Reversing posts its mirror

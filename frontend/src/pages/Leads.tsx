@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useAsk } from "../components/Confirm";
+import ModalClose from "../components/ModalClose";
 import { useToast } from "../components/Toast";
 import { useNavigate } from "react-router-dom";
 import { api, fmtDate, fmtDateTime, money, errorText  } from "../api";
@@ -550,6 +551,7 @@ export default function Leads() {
         <div className="modal-backdrop"
              onClick={() => { setShowForm(false); setEditing(null); }}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <ModalClose onClose={() => setShowForm(false)} />
             <h2>{editing ? "Correct this lead" : "New lead"}</h2>
             {editing && (
               <p className="muted">
@@ -613,6 +615,7 @@ export default function Leads() {
       {converting && (
         <div className="modal-backdrop" onClick={() => setConverting(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 560 }}>
+            <ModalClose onClose={() => setConverting(null)} />
             <h2>Convert {converting.first_name} {converting.last_name}</h2>
             <p className="muted">
               Score {converting.score}/100 ({converting.rating}). Converting creates a contact, and

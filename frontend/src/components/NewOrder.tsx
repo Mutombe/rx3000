@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, Trash, X } from "@phosphor-icons/react";
 import { closeThenSave } from "../hooks/useOptimisticList";
+import ModalClose from "./ModalClose";
 import { api, errorText, money } from "../api";
 import BusyButton from "./BusyButton";
 import LookupInput, { LookupItem } from "./LookupInput";
@@ -129,6 +130,7 @@ export default function NewOrder({ onClose, onCreated }: {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal modal-full" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <h2>New purchase order</h2>
         <p className="muted">
           For what the reorder sweep does not catch: a medicine a patient has
@@ -237,7 +239,6 @@ export default function NewOrder({ onClose, onCreated }: {
         )}
 
         <div className="modal-actions">
-          <button className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className="btn primary" onClick={raise} disabled={!ready}
                       icon={Plus} busyLabel="Raising…"><Plus size={14} weight="bold" /> 
             Raise the order

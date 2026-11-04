@@ -19,6 +19,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { api, errorText } from "../api";
+import ModalClose from "../components/ModalClose";
 import BusyButton from "../components/BusyButton";
 import { useToast } from "../components/Toast";
 import Th from "../components/Th";
@@ -145,6 +146,7 @@ export default function RfqAuto({ onClose, onRaised }: {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal rfq-auto" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <h2>Asking around by itself</h2>
 
         {error && <div className="alert danger">{error}</div>}
@@ -224,7 +226,6 @@ export default function RfqAuto({ onClose, onRaised }: {
         )}
 
         <div className="modal-foot">
-          <button className="btn secondary" onClick={onClose}><X size={14} weight="bold" /> Close</button>
           {auto && auto.trigger !== "off" && (
             <BusyButton className="btn primary" onClick={raiseNow}
                         disabled={auto.waiting.length === 0}

@@ -18,6 +18,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, Info, X } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, money } from "../api";
+import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import Checkbox from "./Checkbox";
 import Select from "./Select";
@@ -352,6 +353,7 @@ function GrantForm({ userId, caps, branches, onClose, onSubmit }: {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal wide" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <h2>{f.allow ? "Grant an authority" : "Prevent something"}</h2>
         {chosen && (
           <p className="muted">
@@ -490,7 +492,6 @@ function GrantForm({ userId, caps, branches, onClose, onSubmit }: {
         </div>
 
         <div className="modal-actions">
-          <button className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className={`btn ${f.allow ? "primary" : "danger"}`}
             onClick={save} disabled={!f.capability || !f.reason.trim()}
             busyLabel="Saving…">

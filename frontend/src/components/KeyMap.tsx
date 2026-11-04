@@ -4,6 +4,7 @@
  *  cannot exist without appearing here, and cannot appear here without working.
  */
 import { Hotkey, useKeyMap } from "../hooks/useHotkeys";
+import ModalClose from "./ModalClose";
 
 export function KeyCap({ combo }: { combo: string }) {
   return (
@@ -55,6 +56,7 @@ export default function KeyMap({ keys, open, onClose }: {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal keymap" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 620 }}>
+        <ModalClose onClose={onClose} />
         <h2>Keyboard shortcuts</h2>
         <p className="muted">
           Function keys work while you are typing, so your hands never leave the keyboard.
@@ -71,7 +73,6 @@ export default function KeyMap({ keys, open, onClose }: {
           </div>
         ))}
         <div className="modal-actions">
-          <button className="secondary" onClick={onClose}>Close</button>
         </div>
       </div>
     </div>

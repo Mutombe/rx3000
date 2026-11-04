@@ -393,7 +393,6 @@ export default function PatientForm({
         </div>
 
         <div className="modal-actions">
-          <button type="button" className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           {matches && matches.length > 0 ? (
             // Registering past a match is allowed — namesakes exist — but it is
             // a stated choice, not the same button pressed a second time.

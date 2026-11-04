@@ -19,6 +19,7 @@
 import { useEffect, useState } from "react";
 
 import { api, errorText } from "../api";
+import ModalClose from "../components/ModalClose";
 import BusyButton from "../components/BusyButton";
 import { useToast } from "../components/Toast";
 import { X } from "@phosphor-icons/react";
@@ -95,6 +96,7 @@ export default function InviteSupplier({ rfqId, already, onClose, onInvited }: {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal rfq-invite" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <h2>Ask another supplier</h2>
         <p className="muted">
           They are added to the request. Nothing is sent until you send it.
@@ -148,7 +150,6 @@ export default function InviteSupplier({ rfqId, already, onClose, onInvited }: {
         </div>
 
         <div className="modal-foot">
-          <button className="btn secondary" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className="btn primary" onClick={invite}
                       disabled={chosen.size === 0} busyLabel="Adding…">
             Add {chosen.size || "no"} supplier(s)

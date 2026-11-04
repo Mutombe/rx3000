@@ -18,6 +18,7 @@
  */
 import { ReactNode, useMemo, useState } from "react";
 import { money } from "../api";
+import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import Tenders, { TenderLine, blankLine, inBase } from "./Tenders";
 import { HandArrowDown, X } from "@phosphor-icons/react";
@@ -102,6 +103,7 @@ export default function SettleSale({
   return (
     <div className="modal-backdrop" onClick={onCancel}>
       <div className="modal modal-wide" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onCancel} />
         <h2>{TITLE[method] ?? "Take payment"}</h2>
         <p className="muted">
           <span className="mono">{sale}</span> · <b>{money(owed)}</b> to collect
@@ -178,7 +180,6 @@ export default function SettleSale({
         )}
 
         <div className="modal-actions">
-          <button className="btn ghost" onClick={onCancel}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton
             className="btn primary"
             disabled={taken <= 0.005 || short > 0.005 || !!incomplete}

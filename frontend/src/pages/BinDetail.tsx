@@ -22,6 +22,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, ArrowsLeftRight, Eraser, PencilSimple, Printer, Trash, X } from "@phosphor-icons/react";
 
 import { api, errorText, money } from "../api";
+import ModalClose from "../components/ModalClose";
 import BusyButton from "../components/BusyButton";
 import { useConfirm } from "../components/Confirm";
 import { EntityLink } from "../components/Filters";
@@ -347,6 +348,7 @@ function MoveLines({ from, ids, onClose, onDone }: {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <h2>Move {ids.length} line(s) off {from}</h2>
         <p className="muted">
           The stock does not move and the counts do not change. What changes is
@@ -374,7 +376,6 @@ function MoveLines({ from, ids, onClose, onDone }: {
         </div>
 
         <div className="modal-foot">
-          <button className="btn secondary" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className="btn primary" onClick={go} disabled={!to.trim()}
                       busyLabel="Moving…"><ArrowsLeftRight size={14} weight="bold" /> 
             Move them
@@ -409,6 +410,7 @@ function RenameShelf({ bin, onClose, onDone }: {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <h2>Rename bin {bin}</h2>
         <p className="muted">
           Every line on this shelf follows the new name. Where that name is
@@ -421,7 +423,6 @@ function RenameShelf({ bin, onClose, onDone }: {
                  onChange={(e) => setTo(e.target.value)} />
         </div>
         <div className="modal-foot">
-          <button className="btn secondary" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className="btn primary" onClick={go}
                       disabled={!to.trim() || to.trim() === bin}
                       busyLabel="Renaming…"><PencilSimple size={14} weight="bold" /> 

@@ -12,6 +12,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import SectionNav from "../components/SectionNav";
+import ModalClose from "../components/ModalClose";
 import { CLAIMING_TABS } from "../reconTabs";
 import { ArrowClockwise, Warning, X } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, money } from "../api";
@@ -351,6 +352,7 @@ export default function SchemeCalendar() {
       {editing && (
         <div className="modal-backdrop" onClick={() => setEditing(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <ModalClose onClose={() => setEditing(null)} />
             <h2>{editing.name}</h2>
 
             {standing && standing.claims > 0 && (

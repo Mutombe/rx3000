@@ -14,6 +14,7 @@ import { Link } from "react-router-dom";
 import { Bell, PaperPlaneTilt, Plus, Robot, X } from "@phosphor-icons/react";
 
 import { api, errorText, fmtDate, money , sentence} from "../api";
+import ModalClose from "../components/ModalClose";
 import BusyButton from "../components/BusyButton";
 import { EntityLink } from "../components/Filters";
 import { Refreshable, TableSkeleton } from "../components/Skeleton";
@@ -394,6 +395,7 @@ function NewRfq({ onClose, onRaised }: { onClose: () => void; onRaised: () => vo
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal rfq-new" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <h2>Ask for prices</h2>
         <p className="muted">
           Everything at or below its reorder level is here to start with.
@@ -504,7 +506,6 @@ function NewRfq({ onClose, onRaised }: { onClose: () => void; onRaised: () => vo
         </div>
 
         <div className="modal-foot">
-          <button className="btn secondary" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className="btn primary" onClick={raise}
                       disabled={chosen.length === 0 || asking.size === 0}
                       busyLabel="Raising…">

@@ -10,6 +10,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { api, fmtDateTime, money, prefetchRoute, errorText  } from "../api";
+import ModalClose from "../components/ModalClose";
 import { EntityLink , TableSearch, useSearch } from "../components/Filters";
 import Select from "../components/Select";
 import { useJitAdd } from "../hooks/useJitAdd";
@@ -468,6 +469,7 @@ export default function Deliveries() {
       {signing && (
         <div className="modal-backdrop" onClick={() => setSigning(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <ModalClose onClose={() => setSigning(null)} />
             <h2>Sign for {signing.waybill_number}</h2>
             <p className="muted">
               Record who actually took it. A parcel signed for by nobody is a
@@ -525,6 +527,7 @@ export default function Deliveries() {
       {sending && (
         <div className="modal-backdrop" onClick={() => setSending(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <ModalClose onClose={() => setSending(null)} />
             <h2>Send out {sending.waybill_number}</h2>
             <p className="muted">
               To {sending.recipient} · {sending.address}
@@ -577,6 +580,7 @@ export default function Deliveries() {
       {failing && (
         <div className="modal-backdrop" onClick={() => setFailing(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <ModalClose onClose={() => setFailing(null)} />
             <h2>{failing.waybill_number} did not deliver</h2>
             <p className="muted">
               The medicine is still the pharmacy's and still owed to the patient.

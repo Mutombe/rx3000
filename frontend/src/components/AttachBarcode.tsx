@@ -31,6 +31,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Barcode, Check, MagnifyingGlass, Plus, Warning, X } from "@phosphor-icons/react";
 import { api, errorText, fmtDate } from "../api";
+import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import { useToast } from "./Toast";
 import { Product } from "../types";
@@ -107,6 +108,7 @@ export default function AttachBarcode({
     <div className="modal-backdrop" role="dialog" aria-modal="true"
          aria-labelledby="attach-title" onClick={onClose}>
       <div className="modal attach-modal" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         {/* THE CODE IS THE SUBJECT, so it is the thing you see first.
             It used to be a span inside the third line of a paragraph, which
             is where you put a detail, not where you put the one fact the
@@ -211,9 +213,6 @@ export default function AttachBarcode({
         )}
 
         <div className="modal-actions">
-          <button type="button" className="btn ghost" onClick={onClose}>
-            Cancel
-          </button>
           <BusyButton className="btn primary" busyLabel="Saving…"
                       disabled={!picked} onClick={attach}>
             <Check size={14} weight="bold" />{" "}

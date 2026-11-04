@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useToast } from "../components/Toast";
+import ModalClose from "../components/ModalClose";
 import { useConfirm } from "../components/Confirm";
 import { api, fmtDateTime, errorText  } from "../api";
 import DraftEditor from "../components/DraftEditor";
@@ -283,6 +284,7 @@ export default function Marketing() {
       {sentMessages && (
         <div className="modal-backdrop" onClick={() => setSentMessages(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <ModalClose onClose={() => setSentMessages(null)} />
             <h2>Delivered messages</h2>
             <table>
               <thead><tr><Th>Patient</Th><Th>Message</Th><Th>Status</Th></tr></thead>

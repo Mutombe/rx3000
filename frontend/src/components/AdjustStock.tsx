@@ -25,6 +25,7 @@ import { useEffect, useState } from "react";
 import { ArrowRight, Warning, X } from "@phosphor-icons/react";
 
 import { api, errorText, money } from "../api";
+import ModalClose from "./ModalClose";
 import type { Product } from "../types";
 import BusyButton from "./BusyButton";
 import { useToast } from "./Toast";
@@ -262,6 +263,7 @@ export default function AdjustStock({ product, onClose, onAdjusted, prescription
          onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       {prompt}
       <div className="modal adj-modal">
+        <ModalClose onClose={onClose} />
         <h2>{product.name} {product.strength}</h2>
         <p className="muted adj-sub">
           This branch holds <b>{here}</b>
@@ -386,7 +388,6 @@ export default function AdjustStock({ product, onClose, onAdjusted, prescription
           {/* Why the button is off, said beside it. On the button itself it
               read as a control that had been renamed to an apology. */}
           {problem && <span className="adj-problem">{problem}</span>}
-          <button className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className="btn primary" disabled={!!problem} onClick={save}
                       busyLabel="Correcting…">
             {delta > 0 ? `Add ${delta}` : delta < 0 ? `Remove ${-delta}`

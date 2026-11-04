@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useToast } from "../components/Toast";
+import ModalClose from "../components/ModalClose";
 import { api, fmtDate, errorText  , sentence } from "../api";
 import AiStreamBlock from "../components/AiStreamBlock";
 import DataTable, { Column, Truncate } from "../components/DataTable";
@@ -335,6 +336,7 @@ export default function Accounts() {
       {showCo && (
         <div className="modal-backdrop" onClick={() => setShowCo(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <ModalClose onClose={() => setShowCo(false)} />
             <h2>{editingCo ? "Edit account" : "New account"}</h2>
             <form onSubmit={saveCompany}>
               <div className="field"><label>Account name</label><input required value={coForm.name} onChange={setCo("name")} /></div>
@@ -377,6 +379,7 @@ export default function Accounts() {
       {showCt && (
         <div className="modal-backdrop" onClick={() => setShowCt(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <ModalClose onClose={() => setShowCt(false)} />
             <h2>New contact</h2>
             <form onSubmit={saveContact}>
               <div className="form-row">

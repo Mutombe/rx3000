@@ -34,6 +34,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowSquareOut, Check, PencilSimpleLine, Warning } from "@phosphor-icons/react";
 import { api, errorText, fmtDate } from "../api";
+import ModalClose from "./ModalClose";
 import { draftOf, payloadOf } from "./PatientForm";
 import Select from "./Select";
 import TermSelect from "./TermSelect";
@@ -280,6 +281,7 @@ export default function PatientCardModal({ patient, onClose, onEdit, onSaved }: 
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={`Patient: ${name}`}
          onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="modal pt-modal pt-card">
+        <ModalClose onClose={onClose} />
         <h2>
           {name}
           <span className="disp-entry-of">
@@ -365,7 +367,6 @@ export default function PatientCardModal({ patient, onClose, onEdit, onSaved }: 
                   onClick={() => navigate(`/patients/${patient.id}`)}>
             <ArrowSquareOut size={14} /> Open full record
           </button>
-          <button type="button" className="btn primary" onClick={onClose}><Check size={14} weight="bold" /> Done</button>
         </div>
       </div>
     </div>

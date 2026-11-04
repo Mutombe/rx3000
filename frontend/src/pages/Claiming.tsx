@@ -19,6 +19,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, errorText, fmtDate, money , sentence} from "../api";
+import ModalClose from "../components/ModalClose";
 import { useConfirm } from "../components/Confirm";
 import { useStepUp, CANCELLED } from "../components/StepUp";
 import { Figure, TableSkeleton } from "../components/Skeleton";
@@ -916,6 +917,7 @@ export default function Claiming() {
       {newFormulary && (
         <div className="modal-backdrop" onClick={() => setNewFormulary(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <ModalClose onClose={() => setNewFormulary(null)} />
             <h2>New formulary</h2>
             <div className="form-row">
               <div className="field">

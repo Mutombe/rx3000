@@ -23,6 +23,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Archive, ArrowCounterClockwise, Barcode, PencilSimple, Plus, Warning, X } from "@phosphor-icons/react";
 
 import { api, errorText } from "../api";
+import ModalClose from "../components/ModalClose";
 import { useConfirm } from "../components/Confirm";
 import Checkbox from "../components/Checkbox";
 import { EntityLink, FilterToggle } from "../components/Filters";
@@ -387,6 +388,7 @@ function SupplierForm({ supplier, onClose, onSaved }: {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <h2>{supplier ? supplier.name : "New supplier"}</h2>
         <p className="muted">
           Who they are, and where their money goes.
@@ -458,7 +460,6 @@ function SupplierForm({ supplier, onClose, onSaved }: {
         </div>
 
         <div className="modal-foot">
-          <button className="btn secondary" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className="btn primary" onClick={save}
                       disabled={form.name.trim().length < 2}
                       busyLabel="Saving…">

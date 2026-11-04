@@ -12,6 +12,7 @@
  */
 import { useState } from "react";
 import { api, errorText } from "../api";
+import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import Select from "./Select";
 import { useToast } from "./Toast";
@@ -89,6 +90,7 @@ export default function DriverForm(
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal wide" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <h2>{driver ? `Edit ${driver.full_name}` : "New driver"}</h2>
         <p className="muted">
           A driver does not need a login. Most do not have one. The runner on
@@ -171,7 +173,6 @@ export default function DriverForm(
         </div>
 
         <div className="modal-actions">
-          <button className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className="btn primary" onClick={save} disabled={!ready}
             busyLabel="Saving…">
             {driver ? "Save changes" : "Add driver"}

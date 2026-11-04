@@ -17,6 +17,7 @@
  */
 import { useEffect, useState } from "react";
 import { money } from "../api";
+import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import Tenders, { Scheme, TenderLine, blankLine, inBase } from "./Tenders";
 import { api, errorText } from "../api";
@@ -125,6 +126,7 @@ export default function PartPayment({
   return (
     <div className="modal-backdrop" onClick={onCancel}>
       <div className="modal modal-wide" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onCancel} />
         <h2>Take part of it</h2>
         <p className="muted">
           {patient} owes <b>{money(owed)}</b>. Whatever is not paid now stays
@@ -193,7 +195,6 @@ export default function PartPayment({
         )}
 
         <div className="modal-actions">
-          <button className="btn ghost" onClick={onCancel}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton
             disabled={nothing || tooMuch || !!incomplete}
             onClick={() => onConfirm({

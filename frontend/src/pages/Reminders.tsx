@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useToast } from "../components/Toast";
+import ModalClose from "../components/ModalClose";
 import RowLink, { RowActions } from "../components/RowLink";
 import { api, fmtDateTime, errorText, prefetchRoute } from "../api";
 import { usePatientSearch } from "../hooks/usePatientSearch";
@@ -185,6 +186,7 @@ export default function Reminders() {
       {showCompose && (
         <div className="modal-backdrop" onClick={() => setShowCompose(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <ModalClose onClose={() => setShowCompose(false)} />
             <h2>Compose message</h2>
             <form onSubmit={send}>
               <div className="field">

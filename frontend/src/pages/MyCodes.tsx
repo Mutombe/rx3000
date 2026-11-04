@@ -23,6 +23,7 @@ import { ArrowCounterClockwise, Eye, MagnifyingGlass, PencilSimple,
          Printer } from "@phosphor-icons/react";
 
 import { api, errorText } from "../api";
+import ModalClose from "../components/ModalClose";
 import RecordPage, { Panel } from "../components/RecordPage";
 import { TableSkeleton } from "../components/Skeleton";
 import Th from "../components/Th";
@@ -328,6 +329,7 @@ export default function MyCodes() {
       {editing && (
         <div className="modal-backdrop" onClick={() => setEditing(null)}>
           <div className="modal modal-narrow" onClick={(e) => e.stopPropagation()}>
+            <ModalClose onClose={() => setEditing(null)} />
             <h3><span className="mono">{editing.code}</span></h3>
             <p className="muted">
               Installed as &ldquo;{editing.standard}&rdquo;.

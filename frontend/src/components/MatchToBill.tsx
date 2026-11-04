@@ -20,6 +20,7 @@
 import { useEffect, useState } from "react";
 
 import { api, errorText, fmtDate, money } from "../api";
+import ModalClose from "./ModalClose";
 import { useToast } from "./Toast";
 
 /** A bill this delivery could be the goods for. */
@@ -68,6 +69,7 @@ export default function MatchToBill({ delivery, onClose, onMatched }: {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <h2>Which bill is {delivery.grv_number} on?</h2>
         <p className="muted small">
           {delivery.packs.toLocaleString()} pack
@@ -122,7 +124,6 @@ export default function MatchToBill({ delivery, onClose, onMatched }: {
               Take it off this bill
             </button>
           )}
-          <button className="secondary" onClick={onClose}>Close</button>
         </div>
       </div>
     </div>

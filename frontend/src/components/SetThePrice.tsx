@@ -197,7 +197,6 @@ export default function SetThePrice({
         </p>
 
         <div className="modal-actions">
-          <button type="button" className="btn ghost" onClick={onCancel}><X size={14} weight="bold" /> Never mind</button>
           <BusyButton type="submit" className="btn primary" busyLabel="Authorising…"
                       disabled={!valid || !changed}
                       onClick={() => {

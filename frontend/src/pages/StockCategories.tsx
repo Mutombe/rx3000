@@ -17,6 +17,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowClockwise, Eye, Plus, Warning, X } from "@phosphor-icons/react";
 import { api, money } from "../api";
+import ModalClose from "../components/ModalClose";
 import BusyButton from "../components/BusyButton";
 import Checkbox from "../components/Checkbox";
 import { EntityLink } from "../components/Filters";
@@ -350,6 +351,7 @@ export default function StockCategories() {
       {adding && (
         <div className="modal-backdrop" onClick={() => setAdding(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <ModalClose onClose={() => setAdding(false)} />
             <h2>New department</h2>
             <label className="field">
               Name

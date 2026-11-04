@@ -29,6 +29,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, CloudArrowUp, FileText, Trash, Warning, X } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, money , sentence} from "../api";
+import ModalClose from "../components/ModalClose";
 import BusyButton from "../components/BusyButton";
 import Select from "../components/Select";
 import { Figure, Refreshable, TableSkeleton } from "../components/Skeleton";
@@ -664,6 +665,7 @@ function RecordDocument({ branchId, kinds, starting, onClose, onSubmit }: {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal wide" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <h2>Record a document</h2>
         {chosen && <p className="muted">{chosen.why}</p>}
 
@@ -736,7 +738,6 @@ function RecordDocument({ branchId, kinds, starting, onClose, onSubmit }: {
         </div>
 
         <div className="modal-actions">
-          <button className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className="btn primary" onClick={save}
             disabled={!kind} busyLabel="Recording…"><Check size={14} weight="bold" /> 
             Record it

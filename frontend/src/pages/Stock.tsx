@@ -1,5 +1,6 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { useScheduleCodes } from "../schedules";
+import ModalClose from "../components/ModalClose";
 import { useToast } from "../components/Toast";
 import { useSession } from "../session";
 import { useConfirm } from "../components/Confirm";
@@ -1204,6 +1205,7 @@ export default function Stock() {
       {showForm && (
         <div className="modal-backdrop" onClick={() => setShowForm(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <ModalClose onClose={() => setShowForm(false)} />
             <h2>{editing ? "Edit Product" : "New Product"}</h2>
             <form onSubmit={save}>
               {/* ASKED FIRST, BECAUSE IT DECIDES WHAT ELSE IS ASKED.
@@ -1383,6 +1385,7 @@ export default function Stock() {
       {adjusting && (
         <div className="modal-backdrop" onClick={() => setAdjusting(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 440 }}>
+            <ModalClose onClose={() => setAdjusting(null)} />
             <h2>Adjust stock for {adjusting.name}</h2>
             {/* The shelf this adjustment will actually move. An adjustment is
                 drawn from one branch, so the group total was the wrong figure

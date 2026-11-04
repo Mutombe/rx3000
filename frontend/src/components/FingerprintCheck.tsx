@@ -55,6 +55,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Warning, X } from "@phosphor-icons/react";
 import type { Fingerprint as Print } from "../deviceAgent";
+import ModalClose from "./ModalClose";
 // THE SHELL FIRST, THE DEVICE AGENT SECOND, and this dialog does not care
 // which: `reader` answers for whichever path this build has. It used to ask
 // the agent directly, which is a separate program a pharmacy never installed -
@@ -227,6 +228,7 @@ export default function FingerprintCheck({
          aria-label="The member's fingerprint"
          onClick={(e) => { if (e.target === e.currentTarget && !waiting) onClose(); }}>
       <div className="modal fp-modal" style={{ maxWidth: 380 }}>
+        <ModalClose onClose={onClose} />
         <div className="fp-head">
           <h2>Fingerprint</h2>
           <button type="button" className="btn ghost sm" aria-label="Close"

@@ -40,7 +40,6 @@ export interface Ask {
   body?: ReactNode;
   /** The verb, not "OK": "Write off", "Retire", "Void the sale". */
   confirmLabel?: string;
-  cancelLabel?: string;
   /** Red button, focus parked on Cancel. */
   destructive?: boolean;
   /** Ask for a value as well as a yes. The label above the field. */
@@ -84,7 +83,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   const [ask, setAsk] = useState<Ask | null>(null);
   const [value, setValue] = useState("");
   const resolver = useRef<Resolver | null>(null);
-  const cancelRef = useRef<HTMLButtonElement>(null);
+  const shutRef = useRef<HTMLButtonElement>(null);
   const fieldRef = useRef<HTMLInputElement>(null);
 
   const request = useCallback((next: Ask) => {
@@ -106,10 +105,13 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     if (!ask) return;
     // The field where there is one — somebody asked a question is expected to
     // start typing, and a dialog that makes them click first is one they fight.
-    // Otherwise the safe option: on a destructive prompt that is Cancel, so the
-    // dispenser's habitual Enter does not confirm something irreversible.
+    //
+    // Otherwise the X, which is now what the safe option is. This used to park
+    // on Cancel for exactly this reason: a dispenser's habitual Enter must not
+    // confirm something irreversible. The button moved to the corner and got
+    // smaller; the reason it holds focus did not change.
     if (ask.field && !ask.choices) fieldRef.current?.focus();
-    else cancelRef.current?.focus();
+    else shutRef.current?.focus();
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") { e.preventDefault(); close(false); }
     }
@@ -130,6 +132,25 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
             // The backdrop closes; a click inside must not travel to it.
             onMouseDown={(e) => e.stopPropagation()}
           >
+            {/* THE CORNER, NOT A BUTTON IN THE ROW.
+                Shutting a dialog and doing what it asks are two different
+                kinds of act, and a row of two buttons presents them as two
+                equal choices — which is why "Cancel" had to be read every
+                time. In the corner it is where every other window on the
+                machine keeps it, and the row below holds only the thing
+                somebody opened the dialog to do.
+
+                It keeps a real accessible name. An X with no name is a
+                button a screen reader announces as "button". */}
+            <button
+              ref={shutRef}
+              type="button"
+              className="cf-shut"
+              aria-label="Close without doing it"
+              onClick={() => close(false)}
+            >
+              <X size={16} weight="bold" />
+            </button>
             <h3 className="cf-title">{ask.title}</h3>
             {ask.body && <div className="cf-body">{ask.body}</div>}
             {ask.choices && ask.choices.length > 0 ? (
@@ -172,9 +193,6 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
               </label>
             )}
             <div className="cf-actions">
-              <button ref={cancelRef} className="btn secondary" onClick={() => close(false)}><X size={14} weight="bold" /> 
-                {ask.cancelLabel ?? "Cancel"}
-              </button>
               <button
                 className={`btn ${ask.destructive ? "danger" : "primary"}`}
                 // A required answer cannot be skipped by pressing the button

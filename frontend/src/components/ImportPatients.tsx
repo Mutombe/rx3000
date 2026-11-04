@@ -17,6 +17,7 @@
 import { useState } from "react";
 import { UploadSimple, X } from "@phosphor-icons/react";
 import { api, errorText } from "../api";
+import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import { EmptyRow } from "./Empty";
 import { useToast } from "./Toast";
@@ -81,6 +82,7 @@ export default function ImportPatients({ onClose, onDone }: {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal imp" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <div className="imp-head">
           <h2>Bring in a patient list</h2>
           <button className="btn ghost sm" onClick={onClose} aria-label="Close">
@@ -164,7 +166,6 @@ export default function ImportPatients({ onClose, onDone }: {
             </div>
 
             <div className="modal-actions">
-              <button className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Not now</button>
               <BusyButton className="btn primary" onClick={write}
                           disabled={!plan.new} busyLabel="Adding them…">
                 Add {plan.new} patient{plan.new === 1 ? "" : "s"}

@@ -25,6 +25,7 @@ import { Fragment, useEffect, useState } from "react";
 import { Info, Warning, X } from "@phosphor-icons/react";
 
 import { api, errorText, money } from "../api";
+import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import { useToast } from "./Toast";
 
@@ -162,6 +163,7 @@ export default function BuyingSuggestion({ onClose, onRaised }: {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal buy-suggest" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <div className="buy-head">
           <div>
             <h2>What is worth buying</h2>
@@ -321,9 +323,6 @@ export default function BuyingSuggestion({ onClose, onRaised }: {
           <span className="muted">
             {count} line(s), {money(worth)}
           </span>
-          <button type="button" className="btn ghost" onClick={onClose}>
-            Not now
-          </button>
           <BusyButton className="btn primary" busyLabel="Raising them…"
                       disabled={!said || count === 0 || busy}
                       onClick={raise}>

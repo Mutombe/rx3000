@@ -15,6 +15,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Check, HandArrowDown, PencilSimple, Warning, X } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, fmtDateTime, money, prefetchRoute } from "../api";
+import ModalClose from "../components/ModalClose";
 import { EntityLink } from "../components/Filters";
 import RowLink from "../components/RowLink";
 import DriverRounds from "../components/DriverRounds";
@@ -372,6 +373,7 @@ export default function DriverDetail() {
       {handingIn && (
         <div className="modal-backdrop" onClick={() => setHandingIn(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <ModalClose onClose={() => setHandingIn(false)} />
             <h2>Hand in the round</h2>
             <p className="muted">
               {driver.full_name} is holding {money(driver.cash_holding)} from

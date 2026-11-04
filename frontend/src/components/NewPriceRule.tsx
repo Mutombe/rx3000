@@ -28,6 +28,7 @@ import { useCallback, useEffect, useState } from "react";
 import { X } from "@phosphor-icons/react";
 
 import { api, errorText } from "../api";
+import ModalClose from "./ModalClose";
 import { useJitAdd } from "../hooks/useJitAdd";
 import LookupInput, { LookupItem } from "./LookupInput";
 import Select from "./Select";
@@ -220,6 +221,7 @@ export default function NewPriceRule({ onClose, onSaved }: {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <div className="imp-head">
           <h2>Write a price rule</h2>
           <button className="btn ghost sm" onClick={onClose} aria-label="Close">
@@ -374,7 +376,6 @@ export default function NewPriceRule({ onClose, onSaved }: {
         )}
 
         <div className="modal-actions">
-          <button className="btn ghost" onClick={onClose}>Leave it</button>
           <button className="btn" disabled={!ready || saving}
                   onClick={() => save(false)}>
             {saving ? "Writing it" : "Write the rule"}

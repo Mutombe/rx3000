@@ -19,6 +19,7 @@
 import { useState } from "react";
 import { ChatText, Check, Copy, Envelope, Link as LinkIcon, Plus, WhatsappLogo } from "@phosphor-icons/react";
 import { api, errorText } from "../api";
+import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import { useToast } from "./Toast";
 
@@ -77,6 +78,7 @@ export default function SharePortalLink(
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <h2>Send {link.patient} their link and code</h2>
         <p className="muted">
           The link opens their prescriptions, what is ready and what is due,
@@ -157,7 +159,6 @@ export default function SharePortalLink(
         </p>
 
         <div className="modal-actions">
-          <button className="btn ghost" onClick={onClose}><Check size={14} weight="bold" /> Done</button>
         </div>
       </div>
     </div>

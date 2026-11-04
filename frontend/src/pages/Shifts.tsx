@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useToast } from "../components/Toast";
+import ModalClose from "../components/ModalClose";
 import TillReading from "../components/TillReading";
 import RowLink, { RowActions } from "../components/RowLink";
 import { ListNumbers, Warning, X } from "@phosphor-icons/react";
@@ -630,6 +631,7 @@ export default function Shifts() {
       {counting && (
         <div className="modal-backdrop" onClick={() => setCounting(null)}>
           <div className="modal modal-wide" onClick={(e) => e.stopPropagation()}>
+            <ModalClose onClose={close} />
             <div className="imp-head">
               <h2>
                 Count {counting.user?.full_name ?? "that"}&rsquo;s drawer

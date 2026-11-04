@@ -47,6 +47,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Warning, X } from "@phosphor-icons/react";
 import type { Fingerprint as Print } from "../deviceAgent";
+import ModalClose from "./ModalClose";
 import { readerStatus, takePrint, type ReaderState } from "../reader";
 import { api, errorText } from "../api";
 
@@ -311,6 +312,7 @@ export default function FingerprintEnrol({
            if (e.target === e.currentTarget && !waiting && !filing) onClose();
          }}>
       <div className="modal fp-modal" style={{ maxWidth: 380 }}>
+        <ModalClose onClose={onClose} />
         <div className="fp-head">
           <h2>Enrol fingerprints</h2>
           <button type="button" className="btn ghost sm" aria-label="Close"

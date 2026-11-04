@@ -25,6 +25,7 @@ import { CaretRight, Check, FileArrowUp, LinkSimple, Paperclip, Warning, X }
   from "@phosphor-icons/react";
 
 import { api, errorText, fmtDateTime } from "../api";
+import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import FileDrop from "./FileDrop";
 import { PaperFileRow, PaperThumb, usePaperFile } from "./PaperFile";
@@ -246,6 +247,7 @@ export default function ClaimPaper({ claim, onClose, onChanged }: {
            role="dialog" aria-modal="true"
            aria-label={`Paper on claim ${claim.claimNumber || claim.claimId}`}
            onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         {/* THE HEADER SAYS WHAT THIS DIALOG IS, AND THEN WHOSE CLAIM.
             It opened on a bare claim number in heading type with the patient
             under it in grey, which reads as a page that has lost its title:

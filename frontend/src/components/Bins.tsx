@@ -24,6 +24,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { api, errorText, money } from "../api";
+import ModalClose from "./ModalClose";
 import { Refreshable, TableSkeleton } from "./Skeleton";
 import { EntityLink } from "./Filters";
 import { useToast } from "./Toast";
@@ -432,6 +433,7 @@ function RenameBin({ bin, onClose, onDone }: {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <h2>Bin {bin}</h2>
         <p className="muted">
           Every line kept here moves, in whichever of its three places this
@@ -465,7 +467,6 @@ function RenameBin({ bin, onClose, onDone }: {
         </div>
 
         <div className="modal-foot">
-          <button className="btn secondary" onClick={onClose}><X size={14} weight="bold" /> Cancel</button>
           <BusyButton className="btn primary" onClick={go} disabled={!ready}
                       busyLabel="Moving…">
             {clear ? "Empty it" : "Move them"}

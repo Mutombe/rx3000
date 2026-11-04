@@ -69,6 +69,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { MagnifyingGlass, Warning, X } from "@phosphor-icons/react";
 import { api } from "../api";
+import ModalClose from "./ModalClose";
 import { Link } from "react-router-dom";
 
 interface Entry {
@@ -747,6 +748,7 @@ export default function SigInput({
                  onClick={() => setPersonalising(false)}>
               <div className="modal modal-narrow"
                    onClick={(e) => e.stopPropagation()}>
+                <ModalClose onClose={() => setPersonalising(false)} />
                 <h3>Make these codes yours</h3>
                 <p className="muted">
                   A code you change prints your wording for you, at this

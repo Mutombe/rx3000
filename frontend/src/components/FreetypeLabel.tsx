@@ -21,6 +21,7 @@ import { Buildings, FloppyDisk, MagnifyingGlass, Printer, Trash, X }
   from "@phosphor-icons/react";
 
 import { api, errorText } from "../api";
+import ModalClose from "./ModalClose";
 import { linesForTheRoll, typedLabelPreviewDoc } from "../print";
 import BusyButton from "./BusyButton";
 import { useToast } from "./Toast";
@@ -185,6 +186,7 @@ export default function FreetypeLabel(
     <div className="modal-backdrop" role="dialog" aria-modal="true"
          aria-labelledby="ft-title" onClick={onClose}>
       <div className="modal ft-modal" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <h2 id="ft-title">Type a label</h2>
         <p className="muted">
           For something already on the shelf, or handed over the counter and
@@ -322,9 +324,6 @@ export default function FreetypeLabel(
               <FloppyDisk size={14} /> Keep for next time
             </button>
           </div>
-          <button type="button" className="btn ghost" onClick={onClose}>
-            <X size={14} weight="bold" /> Never mind
-          </button>
           {/* HOW MANY, BESIDE PRINT. It sat at the far end of the row above,
               which is the one place on the dialog somebody about to press
               Print is not looking. */}

@@ -20,6 +20,7 @@
 import { useState } from "react";
 import { ArrowUDownLeft, ArrowUUpLeft, Eye, Warning, X } from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
+import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import Checkbox from "./Checkbox";
 import { useToast } from "./Toast";
@@ -87,6 +88,7 @@ export default function ReturnLines(
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal wide" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
         <h2>Return part of this sale</h2>
         <p className="muted">
           Say how many of each line are coming back. Everything coming back is a
