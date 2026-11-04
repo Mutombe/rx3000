@@ -20,6 +20,7 @@
 import { useState } from "react";
 import { PaperPlaneTilt, X } from "@phosphor-icons/react";
 import { api, errorText } from "../api";
+import { useOptimistic } from "../hooks/useOptimistic";
 import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import { useToast } from "./Toast";
@@ -39,6 +40,7 @@ export default function MessageThese({
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const toast = useToast();
+  const run = useOptimistic();
 
   const reachable = people.filter((p) => p.phone?.trim());
   const without = people.length - reachable.length;
@@ -48,6 +50,19 @@ export default function MessageThese({
       toast.warn("There is nothing to send yet.");
       return;
     }
+    run({
+      shut: onClose,
+      work: sendThem,
+      failed: "The messages were not sent.",
+    });
+  }
+
+  /** The sending itself, behind a dialog that has already gone.
+   *
+   *  It reports its own outcome rather than throwing, because a run where
+   *  thirty-eight went and two did not is not a failure — it is a result, and
+   *  the two names are the useful part of it. */
+  async function sendThem() {
     let sent = 0;
     const failed: string[] = [];
     for (const person of reachable) {
@@ -71,7 +86,6 @@ export default function MessageThese({
       toast.ok(`${sent} message${sent === 1 ? "" : "s"} sent.`);
     }
     onSent?.(sent);
-    onClose();
   }
 
   return (

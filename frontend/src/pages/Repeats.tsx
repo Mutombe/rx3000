@@ -13,6 +13,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, fmtDate, money, prefetchRoute, errorText  , sentence} from "../api";
+import { useOptimistic } from "../hooks/useOptimistic";
 import ModalClose from "../components/ModalClose";
 import Churn from "../components/Churn";
 import PageTabs, { TabDef, usePageTabs } from "../components/PageTabs";
@@ -101,6 +102,7 @@ export default function Repeats() {
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [loading, setLoading] = useState(true);
   const toast = useToast();
+  const run = useOptimistic();
   const navigate = useNavigate();
   const confirm = useConfirm();
   // What the dispensing record needs before it can be written: who checked it,
@@ -108,7 +110,6 @@ export default function Repeats() {
   const [supplying, setSupplying] = useState<DueItem | null>(null);
   const [initials, setInitials] = useState("");
   const [sighted, setSighted] = useState(false);
-  const [busy, setBusy] = useState(false);
 
   const [products, setProducts] = useState<any[]>([]);
   const [aids, setAids] = useState<any[]>([]);
@@ -197,8 +198,16 @@ export default function Repeats() {
   async function dispenseRepeat() {
     const item = supplying;
     if (!item) return;
-    setBusy(true);
-    try {
+    run({
+      shut: () => setSupplying(null),
+      // The initials and the sighted tick are this page's state, so putting
+      // the dialog back puts them back too. Worth saying out loud on this one
+      // in particular: a dispensing is medicine going over a counter, and
+      // somebody who has to type their initials a second time because the
+      // network dropped will type them carelessly.
+      restore: () => setSupplying(item),
+      failed: "That could not be dispensed.",
+      work: async () => {
       const sale = await api.post<{ id: number; total: number }>(
         `/api/prescriptions/${item.prescription_id}/dispense`, {
           item_ids: [item.item_id],
@@ -211,7 +220,6 @@ export default function Repeats() {
           pharmacist_initial: initials.trim(),
           compliance_notes: "",
         });
-      setSupplying(null);
       setInitials("");
       setSighted(false);
 
@@ -232,11 +240,8 @@ export default function Repeats() {
       }
       toast.ok(`${item.product} dispensed for ${item.patient_name}.`);
       load();
-    } catch (e) {
-      toast.error(errorText(e, "That could not be dispensed."));
-    } finally {
-      setBusy(false);
-    }
+      },
+    });
   }
 
   /** Tell the patient their repeat is due. */
@@ -1054,7 +1059,7 @@ export default function Repeats() {
             </Checkbox>
             <div className="modal-actions">
               <BusyButton
-                disabled={busy || !initials.trim() || !sighted}
+                disabled={!initials.trim() || !sighted}
                 onClick={dispenseRepeat}
               >
                 Dispense it

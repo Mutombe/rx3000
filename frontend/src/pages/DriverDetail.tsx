@@ -15,6 +15,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Check, HandArrowDown, PencilSimple, Warning, X } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, fmtDateTime, money, prefetchRoute } from "../api";
+import { useOptimistic } from "../hooks/useOptimistic";
 import ModalClose from "../components/ModalClose";
 import { EntityLink } from "../components/Filters";
 import RowLink from "../components/RowLink";
@@ -63,6 +64,7 @@ export default function DriverDetail() {
   const [handingIn, setHandingIn] = useState(false);
   const [counted, setCounted] = useState("");
   const toast = useToast();
+  const run = useOptimistic();
   const [handIns, setHandIns] = useState<HandIn[] | null>(null);
   const [handInsUnknown, setHandInsUnknown] = useState(false);
 
@@ -83,8 +85,18 @@ export default function DriverDetail() {
   }, [id]);
   useEffect(load, [load]);
 
-  async function handIn() {
-    try {
+  function handIn() {
+    run({
+      shut: () => setHandingIn(false),
+      // The counted figure is the whole point of a hand-over, so a refusal
+      // puts the dialog back rather than making somebody count again.
+      restore: () => setHandingIn(true),
+      work: handItIn,
+    });
+  }
+
+  /** The hand-in itself, behind a dialog that has already gone. */
+  async function handItIn() {
       const r = await api.post<{
         message: string;
         sales_settled: { sale_number: string; applied: number }[];
@@ -105,11 +117,8 @@ export default function DriverDetail() {
       // A collection that would not fit its sale is not a detail. Somebody has
       // the money and the books do not agree about it.
       (r.could_not_settle ?? []).forEach((why) => toast.error(why));
-      setHandingIn(false); setCounted("");
+      setCounted("");
       load();
-    } catch (e) {
-      toast.error(errorText(e));
-    }
   }
 
   if (loading && !driver) {

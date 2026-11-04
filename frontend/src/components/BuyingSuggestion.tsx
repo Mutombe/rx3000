@@ -25,6 +25,7 @@ import { Fragment, useEffect, useState } from "react";
 import { Info, Warning, X } from "@phosphor-icons/react";
 
 import { api, errorText, money } from "../api";
+import { useOptimistic } from "../hooks/useOptimistic";
 import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import { useToast } from "./Toast";
@@ -83,8 +84,8 @@ export default function BuyingSuggestion({ onClose, onRaised }: {
    *  with, so it has to be editable here rather than after the order exists. */
   const [amended, setAmended] = useState<Record<number, number>>({});
   const [open, setOpen] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false);
   const toast = useToast();
+  const run = useOptimistic();
 
   useEffect(() => {
     let live = true;
@@ -148,16 +149,18 @@ export default function BuyingSuggestion({ onClose, onRaised }: {
       toast.error("Nothing is chosen, so there is nothing to raise.");
       return;
     }
-    setBusy(true);
-    try {
-      const answer = await api.post<{ message: string }>(
-        "/api/orders/suggest", { lines });
-      onRaised(answer.message);
-    } catch (e) {
-      toast.error(errorText(e));
-    } finally {
-      setBusy(false);
-    }
+    // No `setBusy` any more: the busy state existed to show something was
+    // happening inside a dialog that stayed open, and the dialog no longer
+    // does. Raising a dozen orders takes as long as it takes, behind the
+    // list the orders will appear on.
+    run({
+      shut: onClose,
+      work: async () => {
+        const answer = await api.post<{ message: string }>(
+          "/api/orders/suggest", { lines });
+        onRaised(answer.message);
+      },
+    });
   }
 
   return (
@@ -324,7 +327,7 @@ export default function BuyingSuggestion({ onClose, onRaised }: {
             {count} line(s), {money(worth)}
           </span>
           <BusyButton className="btn primary" busyLabel="Raising them…"
-                      disabled={!said || count === 0 || busy}
+                      disabled={!said || count === 0}
                       onClick={raise}>
             Raise {count} draft line(s)
           </BusyButton>

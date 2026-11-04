@@ -19,6 +19,7 @@
  */
 import { useMemo, useState } from "react";
 import { api, errorText, fmtDate, money } from "../api";
+import { useOptimistic } from "../hooks/useOptimistic";
 import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import Select from "./Select";
@@ -62,6 +63,7 @@ export default function PaySupplier({
   const [amount, setAmount] = useState("");
   const [alloc, setAlloc] = useState<Record<number, string>>({});
   const toast = useToast();
+  const run = useOptimistic();
 
   const paying = Math.round((Number(amount) || 0) * 100) / 100;
   const allocated = useMemo(
@@ -94,8 +96,21 @@ export default function PaySupplier({
   const incomplete =
     (needsBank && !bank) || (method === "mobile_money" && !wallet);
 
-  async function pay() {
-    try {
+  function pay() {
+    run({
+      shut: onClose,
+      work: payThem,
+      failed: "That payment could not be recorded.",
+    });
+  }
+
+  /** The payment itself, behind a dialog that has already gone.
+   *
+   *  No restore: the allocations are this component's own state and it is
+   *  unmounted by `onClose`. A refusal says so and the payment is entered
+   *  again — which is the honest cost of not holding the whole screen for the
+   *  length of a round trip, and the refusals here are rare and loud. */
+  async function payThem() {
       const instrument = method === "mobile_money"
         ? [WALLETS.find((w) => w.id === wallet)?.name, phone]
         : [bank, method === "cheque" ? "cheque" : ""];
@@ -117,9 +132,6 @@ export default function PaySupplier({
           ? `${money(paying)} paid: ${money(onAccount)} of it sits on account.`
           : `${money(paying)} paid to ${supplier}.`);
       onPaid(r.remittance);
-    } catch (e) {
-      toast.error(errorText(e, "That payment could not be recorded."));
-    }
   }
 
   return (

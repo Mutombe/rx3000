@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useAsk } from "../components/Confirm";
+import { useOptimistic } from "../hooks/useOptimistic";
 import ModalClose from "../components/ModalClose";
 import { printView } from "../printView";
 import { Figure, GhostRows } from "../components/Skeleton";
@@ -55,6 +56,7 @@ export default function DealDetail() {
   const [taskSubject, setTaskSubject] = useState("");
   const [taskDue, setTaskDue] = useState("");
   const toast = useToast();
+  const run = useOptimistic();
 
   useEffect(() => {
     api.get<{ id: number; full_name: string }[]>("/api/auth/roster")
@@ -122,7 +124,13 @@ export default function DealDetail() {
    */
   async function saveDeal() {
     if (!deal) return;
-    try {
+    run({
+      shut: () => setEditing(false),
+      // The form is this page's state rather than the dialog's, so putting
+      // the dialog back puts every typed value back with it.
+      restore: () => setEditing(true),
+      failed: "That could not be saved.",
+      work: async () => {
       const updated = await api.put<Deal>(`/api/crm/deals/${deal.id}`, {
         title: form.title.trim() || deal.title,
         value: Number(form.value) || 0,
@@ -137,11 +145,9 @@ export default function DealDetail() {
         notes: deal.notes,
       });
       setDeal(updated);
-      setEditing(false);
       toast.ok(`${updated.title} saved.`);
-    } catch (e) {
-      toast.error(errorText(e, "That could not be saved."));
-    }
+      },
+    });
   }
 
   async function moveStage(stage: string) {

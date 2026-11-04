@@ -11,6 +11,7 @@
  */
 import { useEffect, useState } from "react";
 import { useToast } from "../components/Toast";
+import { useOptimistic } from "../hooks/useOptimistic";
 import ModalClose from "../components/ModalClose";
 import { api, fmtDate, fmtDateTime, money, errorText, sentence } from "../api";
 import { printDocument } from "../document";
@@ -65,6 +66,7 @@ export default function Periods() {
   const [loading, setLoading] = useState(true);
   const [current, setCurrent] = useState<Period | null>(null);
   const toast = useToast();
+  const run = useOptimistic();
   const [reopening, setReopening] = useState<Period | null>(null);
   const [opening, setOpening] = useState(false);
   const [month, setMonth] = useState("");
@@ -106,15 +108,20 @@ export default function Periods() {
       toast.warn("Choose the month to open.");
       return;
     }
-    try {
-      await api.post(`/api/periods/${code}/open`, {});
-      toast.ok(`${month} is open. Anything dated in it can be posted now.`);
-      setOpening(false);
-      setMonth("");
-      load();
-    } catch (e) {
-      toast.error(errorText(e, "That period could not be opened."));
-    }
+    run({
+      shut: () => setOpening(false),
+      // The month typed into the box is kept until it has actually been
+      // opened. Clearing it on the press would mean a refusal left somebody
+      // with an empty form and no idea which month they had asked for.
+      restore: () => setOpening(true),
+      work: async () => {
+        await api.post(`/api/periods/${code}/open`, {});
+        toast.ok(`${month} is open. Anything dated in it can be posted now.`);
+        setMonth("");
+        load();
+      },
+      failed: "That period could not be opened.",
+    });
   }
 
   async function act(period: Period, verb: "close" | "lock", body: unknown = {}) {
