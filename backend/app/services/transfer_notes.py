@@ -1,0 +1,472 @@
+"""A transfer is two claims, not one fact.
+
+WHAT THIS MODULE IS FOR
+
+`services/branches` moves stock between shops. This is the document that
+movement travels on, the count somebody makes at the far end, and what
+happens when the two disagree.
+
+THE FAULT IT EXISTS TO FIX
+
+The receiving screen could only confirm a whole transfer. So somebody holding
+nine boxes against a note for ten had exactly two options: confirm a figure
+they had not counted, or do nothing. Doing nothing left the transfer open for
+ever with one unit outstanding, that unit sat in the group's stock-in-transit
+figure, and weeks later the receiving branch came up short at stocktake and
+looked wrong.
+
+Both roads end with the honest person in trouble. That is how a control stops
+being used, and it is why the pharmacies were working around this one.
+
+THE RULE EVERYTHING HERE FOLLOWS FROM
+
+    The sender's claim and the receiver's count are two separate recorded
+    facts, and the system must never silently prefer one.
+
+So `quantity` is what the sending branch says left, `counted_quantity` is what
+somebody at the far end says arrived, and where they differ a
+`TransferDiscrepancy` is raised - by the system, from the arithmetic, not by
+one person against another. Nobody at the receiving end reports a shortage.
+They record a count, and the disagreement is the system's observation.
+
+AND "IN TRANSIT" MEANS SOMETHING AGAIN
+
+A note that has been counted has ARRIVED, whatever the counts said. It leaves
+the in-transit figure at the moment somebody looks in the boxes, so that
+figure goes back to meaning what it says: stock nobody has opened yet, rather
+than stock nobody has opened plus every disagreement nobody ever settled.
+"""
+from __future__ import annotations
+
+import json
+from datetime import datetime
+
+from sqlalchemy.orm import Session, joinedload
+
+from .. import branch_scope, concurrency, tenancy
+from ..models import (Branch, BranchTransfer, StockMovement, TransferNote,
+                      TransferDiscrepancy, User)
+
+#: The statuses a note moves through. See `TransferNote`.
+OPEN_STATUSES = ("requested", "despatched", "counted")
+
+
+class TransferError(Exception):
+    """Refused, with a sentence for the person holding the boxes."""
+
+
+# ------------------------------------------------------------ the guards --
+
+def may_reach(db: Session, user: User, branch_id: int) -> bool:
+    """Does this person work in this shop.
+
+    `None` from `branch_scope.for_user` means every branch, and is returned
+    for the three people its own docstring names: head office, anybody with
+    `all_branches`, and anybody nobody has placed yet. All three pass, and
+    that is what makes a distribution hub work with no special case in this
+    module - the person at 52 Chinamano who picks for twelve shops is simply
+    somebody whose branch scope is not one shop.
+    """
+    reach = branch_scope.for_user(db, user)
+    return reach is None or int(branch_id) in reach
+
+
+def refuse_unless_theirs(db: Session, user: User, branch_id: int, *,
+                         doing: str) -> None:
+    """Refuse an act on a shop this person does not work in, and say what to do.
+
+    THIS WAS NOT CHECKED AT ALL, ON EITHER SIDE.
+
+    `create_transfer` ran under `every_branch()` - correctly, because a
+    transfer is by definition work that crosses two shops - and nothing then
+    asked whether the caller had any business in the shop the stock was
+    leaving. Anybody holding `stock.transfer` could despatch any branch's
+    stock anywhere, and receive any branch's delivery, from anywhere, and
+    nothing about the screen looked wrong.
+
+    The refusal names the shop and says how to proceed, because the person
+    reading it is usually standing next to a van. A sentence that only says
+    no is one that gets answered by borrowing somebody's login.
+    """
+    if may_reach(db, user, branch_id):
+        return
+    with tenancy.unscoped():
+        shop = db.get(Branch, int(branch_id))
+    where = (shop.name if shop is not None else "that branch")
+    raise TransferError(
+        f"You are not placed at {where}, so you cannot {doing} there. "
+        f"Somebody who works at {where} can do it, or somebody senior can "
+        f"authorise it here and now - it will be recorded against the note.")
+
+
+# -------------------------------------------------------------- the note --
+
+def _next_reference(db: Session) -> str:
+    """One number per document, in the shape the old per-line one had.
+
+    Deliberately the same `IBT-` style sequence rather than reusing
+    `branches._next_reference`: a note and a line are different things and
+    sharing a sequence would make `TRF-20261104-0007` ambiguous about which
+    it named.
+    """
+    from ..helpers import next_number
+    return next_number(db, TransferNote, "IBT-", "reference",
+                       period="%Y%m%d-", width=4)
+
+
+def raise_note(db: Session, *, from_branch_id: int, to_branch_id: int,
+               lines: list[dict], user: User,
+               station_no: str = "", order_no: str = "", notes: str = "",
+               driver_name: str = "", vehicle_registration: str = "",
+               authorised_by_id: int | None = None) -> TransferNote:
+    """Send one or more products from one shop to another, on one document.
+
+    `lines` is `[{product_id, quantity}, ...]`. Each becomes a
+    `BranchTransfer` carrying this note's reference, through
+    `branches.despatch`, which is still the only thing that draws stock off a
+    shelf - the batch walk, the quarantine rule, the retired-product refusal
+    and the approval threshold all stay exactly where they were.
+
+    ALL OR NOTHING. A note that despatched eleven of its fourteen lines and
+    then failed on the twelfth would leave a van loaded against a document
+    that does not describe it. The caller's transaction is what makes that
+    true; this raises rather than swallowing, so nothing commits.
+    """
+    from . import branches as _branches
+
+    if int(from_branch_id) == int(to_branch_id):
+        raise TransferError(
+            "A transfer needs two different shops. This one names the same "
+            "shop at both ends.")
+    if not lines:
+        raise TransferError("Add at least one product before sending this.")
+
+    with tenancy.unscoped():
+        target = db.get(Branch, int(to_branch_id))
+    if target is None:
+        raise TransferError("That branch does not exist.")
+    if not target.active:
+        raise TransferError(
+            f"{target.name} is closed, so stock cannot be sent there.")
+
+    note = TransferNote(
+        reference=_next_reference(db),
+        from_branch_id=int(from_branch_id), to_branch_id=int(to_branch_id),
+        status="despatched", raised_by_id=user.id,
+        despatched_by_id=user.id, despatched_at=datetime.utcnow(),
+        station_no=(station_no or "")[:20], order_no=(order_no or "")[:40],
+        notes=notes or "", driver_name=(driver_name or "")[:80],
+        vehicle_registration=(vehicle_registration or "")[:20],
+        authorised_by_id=authorised_by_id)
+    db.add(note)
+    db.flush()                      # the lines need its id and its reference
+
+    made: list[BranchTransfer] = []
+    for line in lines:
+        quantity = int(line.get("quantity") or 0)
+        product_id = int(line.get("product_id") or 0)
+        if quantity <= 0:
+            raise TransferError(
+                "Every line needs a quantity of at least one. Remove the line "
+                "instead of sending nothing on it.")
+        try:
+            made.append(_branches.despatch(
+                db, from_branch_id=int(from_branch_id),
+                to_branch_id=int(to_branch_id), product_id=product_id,
+                quantity=quantity, user_id=user.id, notes="", note=note))
+        except _branches.BranchError as exc:
+            # Named by line, because a fourteen-line note refused with one
+            # sentence about "the quantity" sends somebody hunting.
+            raise TransferError(str(exc)) from exc
+
+    # A note every line of which is only REQUESTED has moved nothing, and
+    # saying "despatched" would get a van loaded against paperwork nobody has
+    # agreed to.
+    if made and all(line.status == "requested" for line in made):
+        note.status = "requested"
+        note.despatched_at = None
+        note.despatched_by_id = None
+    db.commit()
+    db.refresh(note)
+    return note
+
+
+def load(db: Session, note_id: int) -> TransferNote:
+    """One note with its lines, or a sentence saying it is not there."""
+    note = (db.query(TransferNote)
+            .options(joinedload(TransferNote.lines))
+            .filter(TransferNote.id == int(note_id)).first())
+    if note is None:
+        raise TransferError("That transfer note does not exist.")
+    return note
+
+
+# ------------------------------------------------------------ the count --
+
+def count_in(db: Session, *, note_id: int, counts: dict[int, int],
+             user: User, line_notes: dict[int, str] | None = None,
+             kinds: dict[int, str] | None = None) -> dict:
+    """Record what somebody counted, line by line, and book it in.
+
+    `counts` maps line id to the number counted. Every line on the note must
+    appear: a line left out is not a line counted as zero, and guessing which
+    one the caller meant is how a count becomes fiction.
+
+    WHAT HAPPENS TO A LINE THAT DISAGREES
+
+    The counted quantity is what goes on the shelf, because it is what is
+    physically there. The sent quantity stays on the line untouched, because
+    it is what the other shop said. A `TransferDiscrepancy` records that the
+    two differ, and the note stays open until somebody settles it.
+
+    Nothing here blames anybody and nothing here is phrased as a complaint.
+    The person at this end records a number. The disagreement is arithmetic.
+    """
+    from . import branches as _branches
+
+    concurrency.serialise(db, f"transfer-note-{int(note_id)}")
+    note = load(db, note_id)
+    if note.status == "requested":
+        raise TransferError(
+            "This has not been sent yet - it is still waiting to be agreed, "
+            "so there is nothing to count.")
+    if note.status in ("closed", "cancelled"):
+        raise TransferError(
+            f"This note is already {note.status}. A note is counted once.")
+    if note.status == "counted":
+        raise TransferError(
+            "This note has already been counted. Any difference on it is "
+            "settled rather than counted again.")
+
+    lines = list(note.lines)
+    missing = [ln.id for ln in lines if ln.id not in counts]
+    if missing:
+        raise TransferError(
+            f"{len(missing)} line(s) on this note have no count. Enter what "
+            f"arrived for every line, including nought where none of it did.")
+
+    disagreements: list[TransferDiscrepancy] = []
+    for line in lines:
+        counted = int(counts[line.id])
+        if counted < 0:
+            raise TransferError("A count cannot be less than nothing.")
+        sent = int(line.quantity or 0)
+        line.counted_quantity = counted
+
+        # What is physically there goes on the shelf. `branches.receive` is
+        # still the only door onto it, so the batch replay, the expiry dates
+        # and the movement row all stay where they were.
+        if counted > 0:
+            try:
+                _branches.receive(db, transfer_id=line.id, user_id=user.id,
+                                  quantity=min(counted, sent))
+            except _branches.BranchError as exc:
+                raise TransferError(str(exc)) from exc
+        if counted <= sent:
+            line.status = "received"
+        line.received_by_id = user.id
+        line.received_at = datetime.utcnow()
+
+        kind = (kinds or {}).get(line.id) or ""
+        if counted != sent:
+            kind = kind or ("over" if counted > sent else "short")
+        if counted != sent or kind in ("damaged", "wrong_item",
+                                       "expiry_mismatch"):
+            row = TransferDiscrepancy(
+                note_id=note.id, line_id=line.id, product_id=line.product_id,
+                sent_quantity=sent, counted_quantity=counted,
+                difference=counted - sent, kind=kind or "short",
+                status="open",
+                counted_note=((line_notes or {}).get(line.id) or "")[:2000])
+            db.add(row)
+            disagreements.append(row)
+
+    note.counted_by_id = user.id
+    note.counted_at = datetime.utcnow()
+    # COUNTED, NOT IN TRANSIT. The boxes have been opened. Whether the two
+    # shops agree about what was in them is a separate question with its own
+    # record, and leaving the note in transit until that question is answered
+    # is exactly the bug this module exists to remove.
+    note.status = "counted" if disagreements else "closed"
+    if not disagreements:
+        note.closed_at = datetime.utcnow()
+    db.commit()
+    db.refresh(note)
+
+    return {
+        "reference": note.reference,
+        "status": note.status,
+        "lines": len(lines),
+        "disagreements": len(disagreements),
+        "says": _counting_says(len(lines), disagreements),
+    }
+
+
+def _counting_says(line_count: int, disagreements: list) -> str:
+    """The sentence the person who just counted reads.
+
+    Written to be read by somebody who may have just recorded a number that
+    makes another shop look careless. It states what was recorded and what
+    happens next, names nobody, and does not use the words missing, shortage
+    or discrepancy - every one of which reads as an accusation to the person
+    who was honest enough to type the real figure.
+    """
+    if not disagreements:
+        return (f"All {line_count} line(s) counted and on the shelf. The "
+                f"count matched the note, so there is nothing outstanding.")
+    short = sum(1 for d in disagreements if d.difference < 0)
+    over = sum(1 for d in disagreements if d.difference > 0)
+    parts = []
+    if short:
+        parts.append(f"{short} where fewer arrived than the note says")
+    if over:
+        parts.append(f"{over} where more did")
+    other = len(disagreements) - short - over
+    if other:
+        parts.append(f"{other} noted for another reason")
+    return (f"Counted, and what you counted is on the shelf. "
+            f"{len(disagreements)} of {line_count} line(s) do not match the "
+            f"note - " + ", ".join(parts) + ". Both shops can see them, and "
+            "somebody senior settles them. Nothing further is needed from "
+            "you.")
+
+
+# ------------------------------------------------------------- settling --
+
+def answer(db: Session, *, discrepancy_id: int, user: User,
+           said: str) -> TransferDiscrepancy:
+    """The sending branch's account of a line that did not match.
+
+    Asked for as "what do you think happened", and recorded as an account
+    rather than as a defence. It settles nothing by itself: it is what the
+    person who settles reads before deciding, and on most lines it is the
+    only thing anybody knows - a picker remembers putting ten in the crate,
+    or remembers being interrupted.
+    """
+    row = db.get(TransferDiscrepancy, int(discrepancy_id))
+    if row is None:
+        raise TransferError("That line is not one with a difference on it.")
+    if row.status == "settled":
+        raise TransferError(
+            "This one has already been settled, so there is nothing further "
+            "to add to it.")
+    if not (said or "").strip():
+        raise TransferError("Say what you think happened before sending it.")
+    row.answered_by_id = user.id
+    row.answer = said.strip()[:2000]
+    row.answered_at = datetime.utcnow()
+    row.status = "answered"
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+def worth_of(db: Session, row: TransferDiscrepancy) -> float:
+    """What the difference on this line is worth, at cost.
+
+    Read by the permission check before the act, because
+    `stock.settle_transfer` is bounded: a pharmacy can say somebody may
+    settle differences up to twenty dollars and anything larger needs a
+    manager, exactly as it can for a void or a write-off.
+    """
+    from ..models import Product
+    from . import valuation
+
+    product = db.get(Product, row.product_id)
+    if product is None:
+        return 0.0
+    return abs(float(valuation.at_cost(product, abs(int(row.difference))) or 0.0))
+
+
+def settle(db: Session, *, discrepancy_id: int, user: User,
+           carried_by_branch_id: int | None = None,
+           settlement: str = "") -> TransferDiscrepancy:
+    """Decide which count stands and where the difference goes.
+
+    WHY THE BATCHES ARE USUALLY ALREADY RIGHT, WHICH IS SURPRISING
+
+    Branch stock is summed from `StockBatch.quantity_remaining`, so after a
+    short count the shelves already tell the truth: ten came off the sending
+    branch when it despatched, nine went onto the receiving branch when
+    somebody counted them, and the one that does not exist is already absent
+    from both. Nothing needs moving between shops.
+
+    What is stale is `Product.quantity_on_hand`, the GROUP total, which a
+    transfer deliberately does not touch - stock moving between two of your
+    own shops is not stock leaving the business. On a short it now is leaving
+    the business, so this is where the group total catches up, and the
+    movement row is what says which branch carries it.
+
+    An over is the other way about: the extra unit is physically on the
+    receiving branch's shelf and was never booked in, so it is booked in here.
+
+    WHERE IT LANDS
+
+    `carried_by_branch_id` defaults to the SENDING branch. A hub picking for
+    twelve shops should carry its own picking errors rather than pushing them
+    onto the shops that merely counted honestly. Whoever settles can name
+    another shop - stock lost on the road is not a picking error - and has to
+    say so, which is what `settlement` is.
+    """
+    from ..models import Product
+    from .. import helpers as _helpers
+
+    row = db.get(TransferDiscrepancy, int(discrepancy_id))
+    if row is None:
+        raise TransferError("That line is not one with a difference on it.")
+    if row.status == "settled":
+        raise TransferError("That difference has already been settled.")
+    if not (settlement or "").strip():
+        raise TransferError(
+            "Say what you decided and why. This is the record somebody reads "
+            "in six months when the stocktake is argued about.")
+
+    note = load(db, row.note_id)
+    carries = int(carried_by_branch_id or note.from_branch_id)
+    product = db.get(Product, row.product_id)
+    if product is None:
+        raise TransferError("That product no longer exists.")
+
+    movement: StockMovement | None = None
+    short_by = -int(row.difference)          # positive when fewer arrived
+    if short_by > 0:
+        movement = _helpers.move_stock(
+            db, product, -short_by, "transfer_loss", user.id,
+            reference=note.reference,
+            notes=(f"Settled on {note.reference}: {note.from_branch.name} "
+                   f"sent {row.sent_quantity}, {note.to_branch.name} counted "
+                   f"{row.counted_quantity}."))
+        movement.branch_id = carries
+    elif short_by < 0:
+        # More arrived than the note says. It is on the receiving branch's
+        # shelf whatever the paperwork claims, so it is booked in there.
+        batch = _helpers.receive_stock_batch(
+            db, product, -short_by, user.id,
+            batch_number=note.reference, reference=note.reference,
+            movement_type="transfer_in", branch_id=note.to_branch_id,
+            notes=(f"Settled on {note.reference}: {row.counted_quantity} "
+                   f"counted against {row.sent_quantity} sent."))
+        carries = note.to_branch_id
+        movement = (db.query(StockMovement)
+                    .filter(StockMovement.reference == note.reference)
+                    .order_by(StockMovement.id.desc()).first())
+
+    row.status = "settled"
+    row.settled_by_id = user.id
+    row.settled_at = datetime.utcnow()
+    row.settlement = settlement.strip()[:2000]
+    row.carried_by_branch_id = carries
+    db.flush()
+    if movement is not None:
+        row.movement_id = movement.id
+
+    # The note closes when nothing on it is open any more.
+    still_open = (db.query(TransferDiscrepancy)
+                  .filter(TransferDiscrepancy.note_id == note.id,
+                          TransferDiscrepancy.status != "settled").count())
+    if not still_open:
+        note.status = "closed"
+        note.closed_at = datetime.utcnow()
+    db.commit()
+    db.refresh(row)
+    return row

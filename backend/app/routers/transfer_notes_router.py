@@ -1,0 +1,336 @@
+"""Transfer notes: the document stock travels on, and the count at the far end.
+
+WHY THE BRANCH CHECKS ARE HERE AND WERE NOWHERE
+
+`branches_router.create_transfer` runs under `every_branch()`, correctly,
+because a transfer is by definition work that crosses two shops. What nothing
+ever did was ask whether the caller had any business in the shop the stock was
+leaving. So anybody holding `stock.transfer` could despatch any branch's stock
+to anywhere, and book any branch's delivery in, from anywhere - and nothing on
+the screen looked wrong.
+
+`transfer_notes.refuse_unless_theirs` is that check, and it is applied on both
+sides: you send from a shop you work in, and you count in a note addressed to
+a shop you work in.
+
+AND WHY IT CAN BE OVERRIDDEN
+
+Because the van is at the door. A control that stops a real delivery being
+unloaded is a control that gets worked around with somebody else's login,
+which is strictly worse than the thing it was guarding. So a refusal here is a
+428 carrying the step-up prompt: somebody senior authorises it on the spot
+with their own code, and the note records who. Head office can then list every
+transfer that needed one, which is the thing that was impossible before.
+"""
+from __future__ import annotations
+
+from fastapi import (APIRouter, Body, Depends, Header, HTTPException,
+                     Request)
+from sqlalchemy.orm import Session, joinedload
+
+from .. import branch_scope
+from ..auth import acting_user, requires
+from ..database import get_db
+from ..models import Branch, TransferDiscrepancy, TransferNote, User
+from ..services import permissions, transfer_notes
+from ..tenancy import unscoped
+from .periods_router import require_step_up
+
+router = APIRouter(prefix="/api/transfers", tags=["transfers"])
+
+
+def _shape_line(line) -> dict:
+    sent = int(line.quantity or 0)
+    counted = line.counted_quantity
+    return {
+        "id": line.id,
+        "product_id": line.product_id,
+        "product": line.product.name if line.product else "",
+        "stock_code": getattr(line.product, "stock_code", "") or "",
+        "pack_size": getattr(line.product, "units_per_pack", 1) or 1,
+        "sent": sent,
+        # Null rather than nought, and the screens say "not counted yet" for
+        # it. Nought is a count: somebody looked and found none.
+        "counted": None if counted is None else int(counted),
+        "on_shelf": int(line.quantity_received or 0),
+        "status": line.status,
+        "batches": line.drawn_lines(),
+    }
+
+
+def _shape(note: TransferNote, *, with_lines: bool = True) -> dict:
+    said = {
+        "id": note.id,
+        "reference": note.reference,
+        "status": note.status,
+        "from_branch_id": note.from_branch_id,
+        "from_branch": note.from_branch.name if note.from_branch else "",
+        "to_branch_id": note.to_branch_id,
+        "to_branch": note.to_branch.name if note.to_branch else "",
+        "station_no": note.station_no or "",
+        "order_no": note.order_no or "",
+        "notes": note.notes or "",
+        "driver_name": note.driver_name or "",
+        "vehicle_registration": note.vehicle_registration or "",
+        "company_reference": note.company_reference or "",
+        "security_signed_by": note.security_signed_by or "",
+        "despatched_at": note.despatched_at,
+        "counted_at": note.counted_at,
+        "closed_at": note.closed_at,
+        "authorised_by_id": note.authorised_by_id,
+    }
+    if with_lines:
+        said["lines"] = [_shape_line(ln) for ln in note.lines]
+    return said
+
+
+@router.post("/notes")
+def raise_note(request: Request, body: dict = Body(...),
+               db: Session = Depends(get_db),
+               user: User = Depends(requires("stock.transfer")),
+               x_step_up: str = Header(default="")):
+    """Send one or more products from one shop to another, on one document.
+
+    The branch check is here rather than in the service's own `despatch`,
+    because the override is a step-up and a service has no request to raise a
+    428 against.
+    """
+    from_branch_id = int(body.get("from_branch_id") or 0)
+    to_branch_id = int(body.get("to_branch_id") or 0)
+    lines = body.get("lines") or []
+
+    authorised_by = None
+    if not transfer_notes.may_reach(db, user, from_branch_id):
+        # 428 Precondition Required, carrying the step-up prompt, exactly as
+        # the protected acts do. Not 403: this is not "you may never", it is
+        # "not on your own".
+        from ..services import stepup
+        with unscoped():
+            shop = db.get(Branch, from_branch_id)
+        where = shop.name if shop is not None else "that branch"
+        if not x_step_up:
+            raise HTTPException(
+                status_code=428,
+                detail=(f"You are not placed at {where}, so sending its stock "
+                        f"needs somebody senior to authorise it. They can do "
+                        f"that here with their own code, and the note will "
+                        f"record them."),
+                headers={"X-Needs-Approval": "1"})
+        try:
+            grant = stepup.redeem(db, action_key="transfer.other_branch",
+                                  token=x_step_up, actor=user)
+        except Exception as exc:                               # noqa: BLE001
+            raise HTTPException(403, str(exc)) from exc
+        authorised_by = grant.approved_by_id
+        request.state.spend_capability = "transfer.other_branch"
+
+    try:
+        with branch_scope.every_branch():
+            note = transfer_notes.raise_note(
+                db, from_branch_id=from_branch_id, to_branch_id=to_branch_id,
+                lines=lines, user=user,
+                station_no=str(body.get("station_no") or ""),
+                order_no=str(body.get("order_no") or ""),
+                notes=str(body.get("notes") or ""),
+                driver_name=str(body.get("driver_name") or ""),
+                vehicle_registration=str(body.get("vehicle_registration") or ""),
+                authorised_by_id=authorised_by)
+    except transfer_notes.TransferError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+    waiting = note.status == "requested"
+    return {
+        **_shape(note),
+        "message": (
+            f"{note.reference} raised. Nothing has left the shelf: it is "
+            f"worth more than the figure this pharmacy set, so somebody has "
+            f"to agree it first."
+            if waiting else
+            f"{note.reference} is on its way to {note.to_branch.name}. It "
+            f"stays in transit until somebody there counts it in."),
+    }
+
+
+@router.get("/notes")
+def list_notes(direction: str = "all", open_only: bool = True,
+               db: Session = Depends(get_db),
+               user: User = Depends(acting_user)):
+    """Notes this person's shops are at one end of.
+
+    `direction` is `in`, `out` or `all`, read from where the person works
+    rather than from a branch they type - a list of transfers is only useful
+    if it is about the shop you are standing in.
+    """
+    reach = branch_scope.for_user(db, user)
+    with branch_scope.every_branch():
+        q = (db.query(TransferNote)
+             .options(joinedload(TransferNote.lines),
+                      joinedload(TransferNote.from_branch),
+                      joinedload(TransferNote.to_branch)))
+        if reach is not None:
+            ids = list(reach)
+            if direction == "in":
+                q = q.filter(TransferNote.to_branch_id.in_(ids))
+            elif direction == "out":
+                q = q.filter(TransferNote.from_branch_id.in_(ids))
+            else:
+                q = q.filter(TransferNote.to_branch_id.in_(ids)
+                             | TransferNote.from_branch_id.in_(ids))
+        if open_only:
+            q = q.filter(TransferNote.status.in_(transfer_notes.OPEN_STATUSES))
+        rows = q.order_by(TransferNote.id.desc()).limit(200).all()
+        return {"notes": [_shape(n) for n in rows]}
+
+
+@router.get("/notes/{note_id}")
+def one_note(note_id: int, db: Session = Depends(get_db),
+             user: User = Depends(acting_user)):
+    with branch_scope.every_branch():
+        try:
+            note = transfer_notes.load(db, note_id)
+        except transfer_notes.TransferError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        return _shape(note)
+
+
+@router.post("/notes/{note_id}/count")
+def count_note(note_id: int, body: dict = Body(...),
+               db: Session = Depends(get_db),
+               user: User = Depends(requires("stock.count_in"))):
+    """Record what arrived, line by line.
+
+    The body is `{"counts": {line_id: number}, "notes": {...}, "kinds": {...}}`.
+    Every line must carry a count; see `transfer_notes.count_in` for why a
+    line left out is not a line counted as nought.
+    """
+    with branch_scope.every_branch():
+        try:
+            note = transfer_notes.load(db, note_id)
+        except transfer_notes.TransferError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        try:
+            transfer_notes.refuse_unless_theirs(
+                db, user, note.to_branch_id, doing="count stock in")
+        except transfer_notes.TransferError as exc:
+            raise HTTPException(403, str(exc)) from exc
+
+        def _ints(raw) -> dict:
+            return {int(k): int(v) for k, v in (raw or {}).items()
+                    if str(v).strip() != ""}
+
+        def _strs(raw) -> dict:
+            return {int(k): str(v) for k, v in (raw or {}).items()}
+
+        try:
+            return transfer_notes.count_in(
+                db, note_id=note_id, counts=_ints(body.get("counts")),
+                user=user, line_notes=_strs(body.get("notes")),
+                kinds=_strs(body.get("kinds")))
+        except transfer_notes.TransferError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except (TypeError, ValueError):
+            raise HTTPException(
+                400, "Every count has to be a whole number. Enter nought "
+                     "where none of that line arrived.")
+
+
+@router.get("/discrepancies")
+def list_discrepancies(settled: bool = False, db: Session = Depends(get_db),
+                       user: User = Depends(acting_user)):
+    """Lines where the two counts disagree.
+
+    Both shops see the same rows with the same words, and head office sees
+    all of them. A difference that only one side can see is a difference the
+    other side finds out about at stocktake.
+    """
+    reach = branch_scope.for_user(db, user)
+    with branch_scope.every_branch():
+        q = (db.query(TransferDiscrepancy)
+             .options(joinedload(TransferDiscrepancy.note),
+                      joinedload(TransferDiscrepancy.product)))
+        if not settled:
+            q = q.filter(TransferDiscrepancy.status != "settled")
+        rows = q.order_by(TransferDiscrepancy.id.desc()).limit(300).all()
+        if reach is not None:
+            rows = [r for r in rows if r.note is not None
+                    and (r.note.from_branch_id in reach
+                         or r.note.to_branch_id in reach)]
+        return {"discrepancies": [{
+            "id": r.id,
+            "note_id": r.note_id,
+            "reference": r.note.reference if r.note else "",
+            "from_branch": r.note.from_branch.name if r.note and r.note.from_branch else "",
+            "to_branch": r.note.to_branch.name if r.note and r.note.to_branch else "",
+            "product": r.product.name if r.product else "",
+            "sent": int(r.sent_quantity or 0),
+            "counted": int(r.counted_quantity or 0),
+            "difference": int(r.difference or 0),
+            "kind": r.kind,
+            "status": r.status,
+            "counted_note": r.counted_note or "",
+            "answer": r.answer or "",
+            "settlement": r.settlement or "",
+            "raised_at": r.raised_at,
+            "worth": round(transfer_notes.worth_of(db, r), 2),
+            # One sentence, identical on both sides. See the wording note in
+            # `services/transfer_notes`.
+            "says": (f"{r.note.from_branch.name if r.note and r.note.from_branch else 'One shop'} "
+                     f"recorded {int(r.sent_quantity or 0)} sent and "
+                     f"{r.note.to_branch.name if r.note and r.note.to_branch else 'the other'} "
+                     f"counted {int(r.counted_quantity or 0)}."),
+        } for r in rows]}
+
+
+@router.post("/discrepancies/{discrepancy_id}/answer")
+def answer_discrepancy(discrepancy_id: int, body: dict = Body(...),
+                       db: Session = Depends(get_db),
+                       user: User = Depends(requires("stock.transfer"))):
+    """What the sending branch thinks happened. Settles nothing by itself."""
+    with branch_scope.every_branch():
+        try:
+            row = transfer_notes.answer(
+                db, discrepancy_id=discrepancy_id, user=user,
+                said=str(body.get("said") or ""))
+        except transfer_notes.TransferError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {"id": row.id, "status": row.status,
+                "message": "Recorded, and both shops can see it."}
+
+
+@router.post("/discrepancies/{discrepancy_id}/settle")
+def settle_discrepancy(discrepancy_id: int, request: Request,
+                       body: dict = Body(...),
+                       db: Session = Depends(get_db),
+                       user: User = Depends(acting_user)):
+    """Decide which count stands and where the difference goes.
+
+    Bounded, like the four other acts that carry a figure: a pharmacy can say
+    somebody may settle up to twenty dollars and that anything larger needs a
+    manager. `permissions.spend` weighs the ceiling and the daily allowance
+    and raises the house refusal with its own sentence.
+    """
+    with branch_scope.every_branch():
+        row = db.get(TransferDiscrepancy, int(discrepancy_id))
+        if row is None:
+            raise HTTPException(404, "That difference does not exist.")
+        permissions.spend(db, request, user, "stock.settle_transfer",
+                          amount=transfer_notes.worth_of(db, row))
+        try:
+            settled = transfer_notes.settle(
+                db, discrepancy_id=discrepancy_id, user=user,
+                carried_by_branch_id=(int(body["carried_by_branch_id"])
+                                      if body.get("carried_by_branch_id")
+                                      else None),
+                settlement=str(body.get("settlement") or ""))
+        except transfer_notes.TransferError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        with unscoped():
+            carries = db.get(Branch, settled.carried_by_branch_id)
+        return {
+            "id": settled.id, "status": settled.status,
+            "carried_by": carries.name if carries else "",
+            "message": (f"Settled. The difference of "
+                        f"{abs(int(settled.difference))} is carried by "
+                        f"{carries.name if carries else 'the sending branch'}, "
+                        f"and the stock figures now agree."),
+        }

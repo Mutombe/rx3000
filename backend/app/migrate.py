@@ -328,6 +328,16 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         "approved_by_id": "INTEGER",
         "approved_at": "TIMESTAMP",
         "quantity_received": "INTEGER DEFAULT 0",
+        # A transfer is now a LINE on a document rather than a document of its
+        # own. Nullable, and the backfill below gives every older row its own
+        # one-line note, which is honestly what each of them was.
+        "note_id": "INTEGER",
+        # What somebody SAID they counted, which is a different fact from
+        # `quantity_received`, which is what went on the shelf. See
+        # BranchTransfer.counted_quantity: on the line that matters they are
+        # the two halves of a disagreement, and one column cannot hold both.
+        # No default: null means nobody has counted yet, and 0 is a count.
+        "counted_quantity": "INTEGER",
     },
     "sales": {
         # Who actually took the money, as against who rang the sale up. A
@@ -935,6 +945,7 @@ WANTED_INDEXES: list[tuple[str, str, tuple[str, ...]]] = [
     ("sale_tenders", "ix_sale_tenders_shift_id", ("shift_id",)),
     ("branch_transfers", "ix_branch_transfers_status", ("status",)),
     ("branch_transfers", "ix_branch_transfers_despatched_at", ("despatched_at",)),
+    ("branch_transfers", "ix_branch_transfers_note_id", ("note_id",)),
     ("remittance_lines", "ix_remittance_lines_open",
      ("status", "written_off", "patient_billed")),
     ("authorisations", "ix_authorisations_patient_id", ("patient_id",)),
@@ -2533,6 +2544,9 @@ def run_migrations(engine: Engine) -> int:
         ("naming the session as the actor on older audit rows", "audit_logs",
          lambda conn, _f=_an_audit_row_without_an_actor_was_the_session:
              _f(conn, existing_tables)),
+        ("giving older transfers a note of their own", "branch_transfers",
+         lambda conn, _f=_every_transfer_was_its_own_note:
+             _f(conn, existing_tables)),
     ]:
         if needs not in existing_tables:
             continue
@@ -2694,6 +2708,73 @@ def _an_audit_row_without_an_actor_was_the_session(conn,
             "written before that could be recorded (%s). Those rows show the "
             "signed-in user instead, which is what they always meant; rows "
             "written from here on carry both.", exc)
+        return 0
+
+
+def _every_transfer_was_its_own_note(conn, existing_tables: set[str]) -> int:
+    """Give each transfer raised before notes existed a note of its own.
+
+    A transfer used to be one product and one quantity with its own
+    reference, so fourteen products travelling in one van were fourteen
+    unrelated rows. The document arrived later. Every one of those older rows
+    was, honestly, a one-line note - so each gets one, carrying its own
+    reference, branches, people and dates.
+
+    WHY NOT LEAVE THEM UNATTACHED
+
+    Every screen that reads a transfer now reads it through its note. A line
+    with no note would render with no branches, no dates and no document
+    number - a row of blanks where history used to be - and the alternative,
+    making every reader fall back to the line's own columns, is the same
+    condition handled in nine places instead of once.
+
+    GROUPED BY NOTHING, DELIBERATELY. It is tempting to gather rows that share
+    a despatch time and two branches into one note, on the grounds that they
+    probably did travel together. They probably did. "Probably" is not a thing
+    to write into a document number that a dispute will later be argued from,
+    and a note claiming fourteen lines left together when they did not is
+    worse than fourteen honest notes saying nobody recorded it that way.
+
+    ADVISORY, as every backfill here is. If it does not run, older transfers
+    keep their own columns and show up on the new screens as notes with
+    nothing on them; nothing is lost and the next boot tries again.
+    """
+    if not {"branch_transfers", "transfer_notes"} <= existing_tables:
+        return 0
+    try:
+        done = conn.execute(text(
+            "INSERT INTO transfer_notes "
+            "  (pharmacy_id, reference, from_branch_id, to_branch_id, status, "
+            "   notes, despatched_by_id, despatched_at, counted_by_id, "
+            "   counted_at, raised_by_id, created_at) "
+            "SELECT t.pharmacy_id, t.reference, t.from_branch_id, "
+            "       t.to_branch_id, "
+            "       CASE WHEN t.status = 'received' THEN 'closed' "
+            "            ELSE t.status END, "
+            "       t.notes, t.despatched_by_id, t.despatched_at, "
+            "       t.received_by_id, t.received_at, "
+            "       COALESCE(t.requested_by_id, t.despatched_by_id), "
+            "       t.despatched_at "
+            "  FROM branch_transfers t "
+            " WHERE t.note_id IS NULL"
+        )).rowcount or 0
+        if done:
+            # Matched back on the reference, which is unique per pharmacy and
+            # is the only thing the two rows are guaranteed to share.
+            conn.execute(text(
+                "UPDATE branch_transfers SET note_id = ("
+                "  SELECT n.id FROM transfer_notes n "
+                "   WHERE n.reference = branch_transfers.reference "
+                "     AND n.pharmacy_id = branch_transfers.pharmacy_id "
+                "   LIMIT 1) "
+                "WHERE note_id IS NULL"))
+            log.info("Gave %d older transfer(s) a note of their own", done)
+        return 1 if done else 0
+    except Exception as exc:                                   # noqa: BLE001
+        log.warning(
+            "Could not give older transfers a note of their own (%s). They "
+            "keep their own columns and will show on the transfer screens "
+            "without a document number until this runs.", exc)
         return 0
 
 

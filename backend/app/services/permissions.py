@@ -99,6 +99,19 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
     # Nothing about the screen would have looked wrong.
     ("stock.transfer", "Move stock from one branch to another",
      ("admin", "manager", "supervisor", "pharmacist", "assistant")),
+    # COUNTING A VAN IN IS NOT THE SAME ACT AS SENDING ONE OUT, and until now
+    # both were `stock.transfer`. That made "may receive deliveries from our
+    # other shops" and "may decide what leaves this shop" one question, so a
+    # pharmacy that wanted the first had to grant the second - and every
+    # branch that receives stock therefore holds the authority to send it
+    # anywhere.
+    #
+    # Broad by default, because whoever is standing by the door when the van
+    # arrives is who should be counting it. The control is not who may count;
+    # it is that the count is recorded as theirs and that a difference goes
+    # somewhere nobody can quietly close.
+    ("stock.count_in", "Count a transfer in from another branch",
+     ("admin", "manager", "supervisor", "pharmacist", "cashier")),
     # THE THREE THE ROLE TABLE NEEDED AND THIS LIST COULD NOT SAY.
     #
     # A pharmacy assistant books deliveries in and enters counts, and neither
@@ -135,6 +148,13 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
     ("stock.approve",
      "Approve an adjustment, transfer, variance or return, and release held stock",
      ("admin", "manager", "supervisor")),
+    # DECIDING WHOSE COUNT STANDS, which is a decision about money and about
+    # two colleagues in different shops. Narrow on purpose: the person who
+    # counted must not be the person who rules on their own count, or the
+    # second pair of eyes this whole mechanism is built on is one pair.
+    ("stock.settle_transfer",
+     "Settle a difference between what was sent and what arrived",
+     ("admin", "manager")),
     ("cash.reconcile", "Commit a cash-up and sign off a variance",
      ("admin", "manager", "accountant")),
     ("cash.petty", "Pay money out of the till", ("admin", "manager")),
@@ -243,7 +263,7 @@ ACCOUNTANT_WITHHELD = (
     "script.manage",
     "stock.write_off", "stock.adjust", "stock.price", "stock.deactivate",
     "stock.create", "stock.transfer", "stock.receive", "stock.count",
-    "stock.approve",
+    "stock.approve", "stock.count_in", "stock.settle_transfer",
     "staff.manage", "branch.freeze", "hq.impersonate",
     #   selling           crm.work. Who is being chased for an order is not
     #                     the same question as what the order became, which is
@@ -301,6 +321,7 @@ BOUNDED: dict[str, str] = {
     "sale.return": "the refund going back over the counter",
     "stock.write_off": "the cost of the stock being written off",
     "stock.adjust": "the cost value of the correction",
+    "stock.settle_transfer": "the cost of the difference being settled",
 }
 
 BY_KEY = {c[0]: c for c in CAPABILITIES}

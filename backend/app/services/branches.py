@@ -275,11 +275,19 @@ def _next_reference(db: Session) -> str:
 
 def despatch(db: Session, *, from_branch_id: int, to_branch_id: int,
              product_id: int, quantity: int, user_id: int | None,
-             notes: str = "") -> BranchTransfer:
+             notes: str = "", note=None) -> BranchTransfer:
     """Send stock from one branch to another.
 
     Removes it from the sending branch immediately, because it has physically
     left. It does not arrive anywhere until somebody receives it.
+
+    `note` is the document this line belongs to, where there is one. Passing
+    it makes the line take the note's reference instead of minting a fresh
+    one, which is the whole point: fourteen products in one van share one
+    document number rather than carrying fourteen. Without it this behaves
+    exactly as it did, which is what keeps every existing caller working -
+    the single-product form, the low-stock shortcut on the branches screen,
+    and the approval path below.
     """
     if from_branch_id == to_branch_id:
         raise BranchError("A transfer needs two different branches.")
@@ -327,7 +335,8 @@ def despatch(db: Session, *, from_branch_id: int, to_branch_id: int,
     worth = valuation.at_cost(product, quantity) if product else 0.0
     if threshold > 0 and worth > threshold:
         asked = BranchTransfer(
-            reference=_next_reference(db),
+            reference=note.reference if note is not None else _next_reference(db),
+            note_id=note.id if note is not None else None,
             from_branch_id=from_branch_id, to_branch_id=to_branch_id,
             product_id=product_id, quantity=quantity, drawn_json="[]",
             status="requested", notes=notes, requested_by_id=user_id)
@@ -367,7 +376,8 @@ def despatch(db: Session, *, from_branch_id: int, to_branch_id: int,
         })
 
     transfer = BranchTransfer(
-        reference=_next_reference(db),
+        reference=note.reference if note is not None else _next_reference(db),
+        note_id=note.id if note is not None else None,
         from_branch_id=from_branch_id, to_branch_id=to_branch_id,
         product_id=product_id, quantity=quantity, drawn_json=json.dumps(drawn),
         status="despatched", notes=notes, despatched_by_id=user_id,

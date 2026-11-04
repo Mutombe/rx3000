@@ -7,7 +7,8 @@ from ..auth import get_current_user, require_role
 from ..database import get_db
 from ..models import Branch, BranchTransfer, Product, User
 from ..branch_scope import every_branch
-from ..services import branches, permissions
+from ..services import branches
+from ..services import transfer_notes, permissions
 
 def _guard(db: Session, user: User, capability: str) -> None:
     """Refuse in the server's own words, so the screen can relay them."""
@@ -228,6 +229,22 @@ def transfer_holdings(product_id: int, db: Session = Depends(get_db)):
 def create_transfer(body: TransferIn, db: Session = Depends(get_db),
                     user: User = Depends(get_current_user)):
     _guard(db, user, "stock.transfer")
+    # A BRANCH'S STOCK IS THAT BRANCH'S TO SEND, and nothing checked.
+    #
+    # The `every_branch()` below is right - a transfer crosses two shops by
+    # definition - and it is also what hid this: once the branch filter is
+    # off, no question is asked about whether the caller has any business in
+    # the shop the stock is leaving. Anybody holding `stock.transfer` could
+    # empty any branch in the group from anywhere.
+    #
+    # Refused flatly here. The multi-line route in `transfer_notes_router`
+    # offers the senior override, because that is the screen somebody stands
+    # at with a van outside; this one is the quick single-product form.
+    try:
+        transfer_notes.refuse_unless_theirs(
+            db, user, body.from_branch_id, doing="send stock from")
+    except transfer_notes.TransferError as exc:
+        raise HTTPException(403, str(exc)) from exc
     try:
         # Unscoped, because a transfer is by definition work that crosses two
         # shops. Without this the batch query ran under the caller's own branch
@@ -307,6 +324,17 @@ def receive_transfer(transfer_id: int, body: dict = Body(default={}),
     case of the whole transfer turning up needs nothing new from the screen.
     """
     _guard(db, user, "stock.transfer")
+    # The same check on the receiving side: booking a delivery in at a shop
+    # you do not work in puts stock on somebody else's shelf, in their name.
+    with every_branch():
+        line = db.get(BranchTransfer, transfer_id)
+    if line is None:
+        raise HTTPException(404, "That transfer does not exist.")
+    try:
+        transfer_notes.refuse_unless_theirs(
+            db, user, line.to_branch_id, doing="book stock in")
+    except transfer_notes.TransferError as exc:
+        raise HTTPException(403, str(exc)) from exc
     asked = body.get("quantity")
     try:
         with every_branch():

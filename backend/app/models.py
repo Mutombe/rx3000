@@ -4942,6 +4942,188 @@ class ComplianceDocument(Base, TenantMixin):
         return (self.expires_on - date.today()).days
 
 
+class TransferNote(Base, TenantMixin):
+    """One movement of stock between two branches: the document, not the line.
+
+    WHY THIS EXISTS AT ALL
+
+    `BranchTransfer` holds one product and one quantity, and the reference is
+    minted per row. So a van carrying fourteen products produced fourteen
+    unrelated transfers, fourteen references and fourteen pieces of paper for
+    one journey - and nothing in the system could say that those fourteen
+    things travelled together, were signed for together, or went missing
+    together.
+
+    The pharmacies already had the right shape and we did not. Their IBT
+    credit note is one header - two branches, a document number, an assistant,
+    a station - with many stock lines under it, and a custody block at the
+    foot naming the driver, the vehicle and the security guard who checked it
+    out of the building. That document is what a dispute is actually argued
+    from, so this model is it rather than an idea of it.
+
+    WHAT `status` MEANS, AND THE ONE WORD THAT FIXES A REAL BUG
+
+        requested   raised, over the approval threshold, nothing has moved
+        despatched  it has left the sending branch and nobody has looked at it
+        counted     somebody at the receiving branch has counted it
+        closed      every line agreed, or every disagreement has been settled
+        cancelled   it never went
+
+    **"In transit" means `despatched` and deliberately not `counted`.**
+
+    Before this, receiving part of a transfer left the rest outstanding for
+    ever: send ten, book in nine, and one unit sat in the group's
+    stock-in-transit figure with nobody told and nothing to resolve. At the
+    next stocktake the receiving branch was short and looked wrong. The system
+    quietly accused the person who had been honest about the count.
+
+    A note that has been counted has ARRIVED, whatever the counts said. The
+    disagreement is a `TransferDiscrepancy` with an owner and an ending, and
+    the stock-in-transit figure goes back to meaning what it says: boxes
+    nobody has opened yet.
+    """
+    __tablename__ = "transfer_notes"
+
+    id = Column(Integer, primary_key=True)
+    reference = Column(String(30), nullable=False, index=True)
+    from_branch_id = Column(Integer, ForeignKey("branches.id"), nullable=False,
+                            index=True)
+    to_branch_id = Column(Integer, ForeignKey("branches.id"), nullable=False,
+                          index=True)
+    #: requested | despatched | counted | closed | cancelled
+    status = Column(String(12), default="despatched", nullable=False,
+                    index=True)
+
+    raised_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    #: The till or desk it was captured at, which their own note carries as
+    #: "Station No". Free text rather than a terminal id: a note is often
+    #: written up at a desk that is not an enrolled till, and refusing to
+    #: record the station because the machine is not enrolled would lose the
+    #: one fact that lets somebody find who captured it.
+    station_no = Column(String(20), default="")
+    #: Their "Order No": whatever the receiving branch asked for this against.
+    order_no = Column(String(40), default="")
+    notes = Column(Text, default="")
+
+    #: WHERE A SEND-BACK POINTS. Their form carries "Original Invoice Nr" and
+    #: "Reason For Send Back" on the same sheet, because sending stock back is
+    #: the same document travelling the other way rather than a new kind of
+    #: thing. Null on an ordinary note.
+    original_note_id = Column(Integer, ForeignKey("transfer_notes.id"),
+                              nullable=True)
+    send_back_reason = Column(Text, default="")
+
+    # ---- the custody block, straight off their paper ------------------
+    #
+    # Recorded rather than printed blank, because the question a dispute asks
+    # is "who had the box", and a signature on a sheet in a filing cabinet in
+    # another building cannot answer it. The printed note still carries ruled
+    # lines for the wet signatures; these are what the system knows.
+    driver_name = Column(String(80), default="")
+    vehicle_registration = Column(String(20), default="")
+    driver_signed = Column(Boolean, default=False)
+    security_signed_by = Column(String(80), default="")
+    security_signed_at = Column(DateTime, nullable=True)
+    company_reference = Column(String(40), default="")
+
+    #: WHO AUTHORISED IT FROM OUTSIDE THE BRANCH, where somebody despatched
+    #: stock from a shop they do not work in. Ordinarily null. The check is in
+    #: `branches.despatch`; this is the record of the override being used, so
+    #: that head office can list every one rather than discovering them.
+    authorised_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+
+    despatched_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    despatched_at = Column(DateTime, default=datetime.utcnow)
+    counted_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    counted_at = Column(DateTime, nullable=True)
+    closed_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    from_branch = relationship("Branch", foreign_keys=[from_branch_id])
+    to_branch = relationship("Branch", foreign_keys=[to_branch_id])
+    lines = relationship("BranchTransfer", back_populates="note")
+
+
+class TransferDiscrepancy(Base, TenantMixin):
+    """Two counts of one line disagree, and that disagreement is a record.
+
+    NOBODY FILES THIS AGAINST ANYBODY
+
+    It is raised by the system, from two numbers, the moment a count is
+    recorded. That is the whole design: the person at the receiving end is
+    asked to record what they counted, and nothing more. They do not report a
+    shortage, they do not accuse a colleague in another shop, and the row that
+    appears is not addressed to anybody's conduct.
+
+    This matters because of what was happening without it. The receiving
+    screen could only confirm the whole transfer, so somebody holding nine
+    boxes against a note for ten had two options: confirm a figure they had
+    not counted, or do nothing and let the difference surface weeks later as
+    their own shrinkage. Both of those end with the honest person in trouble,
+    which is how a control stops being used.
+
+    WHERE THE DIFFERENCE GOES
+
+    `carried_by_branch_id` is the decision, and it defaults to the SENDING
+    branch: a hub picking for twelve shops should carry its own picking errors
+    rather than pushing them onto the shops. Whoever settles can put it
+    somewhere else - stock genuinely lost on the road is not the sender's
+    picking error - and has to say so in `settlement`.
+
+    Settling is `stock.settle_transfer`, it is bounded like the four acts that
+    carry a figure, and it writes one explicit stock movement. Never a silent
+    adjustment: a difference that corrects itself invisibly is the bug this
+    table exists to remove, wearing a different hat.
+    """
+    __tablename__ = "transfer_discrepancies"
+
+    id = Column(Integer, primary_key=True)
+    note_id = Column(Integer, ForeignKey("transfer_notes.id"), nullable=False,
+                     index=True)
+    line_id = Column(Integer, ForeignKey("branch_transfers.id"),
+                     nullable=False, index=True)
+    product_id = Column(Integer, ForeignKey("products.id"), nullable=False)
+
+    sent_quantity = Column(Integer, nullable=False)
+    counted_quantity = Column(Integer, nullable=False)
+    #: counted minus sent. Negative is short, positive is over. Stored rather
+    #: than derived so a report can filter and sum on it without recomputing
+    #: a subtraction in six places.
+    difference = Column(Integer, nullable=False)
+
+    #: short | over | damaged | wrong_item | expiry_mismatch
+    #:
+    #: `short` and `over` are set from the arithmetic. The other three are
+    #: what the receiving branch can say about a line they counted in full -
+    #: ten arrived and two were broken is not a disagreement about the count.
+    kind = Column(String(16), default="short", nullable=False, index=True)
+    #: open | answered | settled
+    status = Column(String(10), default="open", nullable=False, index=True)
+
+    raised_at = Column(DateTime, default=datetime.utcnow)
+    #: What the receiving branch said about it when they counted.
+    counted_note = Column(Text, default="")
+
+    #: The sending branch's account of it. Asked for as "what do you think
+    #: happened", never as "explain yourself".
+    answered_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    answer = Column(Text, default="")
+    answered_at = Column(DateTime, nullable=True)
+
+    settled_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    settlement = Column(Text, default="")
+    settled_at = Column(DateTime, nullable=True)
+    carried_by_branch_id = Column(Integer, ForeignKey("branches.id"),
+                                  nullable=True)
+    #: The movement settling it wrote, so the row points at its own
+    #: consequence rather than leaving somebody to match it up by timestamp.
+    movement_id = Column(Integer, ForeignKey("stock_movements.id"),
+                         nullable=True)
+
+    note = relationship("TransferNote")
+    product = relationship("Product")
+
+
 class BranchTransfer(Base, TenantMixin):
     """Stock moving from one branch to another.
 
@@ -4954,6 +5136,11 @@ class BranchTransfer(Base, TenantMixin):
     __tablename__ = "branch_transfers"
 
     id = Column(Integer, primary_key=True)
+    #: WHICH DOCUMENT THIS LINE IS ON. Nullable only for the rows that existed
+    #: before notes did; the migration gives each of those its own one-line
+    #: note, because that is honestly what they were.
+    note_id = Column(Integer, ForeignKey("transfer_notes.id"), nullable=True,
+                     index=True)
     reference = Column(String(30), nullable=False, index=True)
     from_branch_id = Column(Integer, ForeignKey("branches.id"), nullable=False)
     to_branch_id = Column(Integer, ForeignKey("branches.id"), nullable=False)
@@ -4980,6 +5167,20 @@ class BranchTransfer(Base, TenantMixin):
     #: is the ordinary case, and a transfer that can only be received whole
     #: forces somebody to lie about one or the other.
     quantity_received = Column(Integer, default=0)
+    #: WHAT SOMEBODY SAID THEY COUNTED, which is not the same fact as what was
+    #: booked onto the shelf and must not share a column with it.
+    #:
+    #: `quantity_received` is stock: it moves shelves and it can only ever be
+    #: what physically arrived. This is testimony: a person stood in front of
+    #: the boxes and said how many there were. On an ordinary line the two are
+    #: equal and nothing is learned by having both. On the line that matters -
+    #: the one where the note says ten and the counter says nine - they are
+    #: the two halves of the disagreement, and collapsing them into one column
+    #: would destroy the evidence at exactly the moment it is needed.
+    #:
+    #: Null means nobody has counted this line yet, which is different from
+    #: counting it and finding nothing. Zero is a count.
+    counted_quantity = Column(Integer, nullable=True)
     #: Which batches actually left, as [{batch_number, expiry_date, quantity}].
     #:
     #: Written when the stock is despatched and replayed when it is received, so
@@ -5019,6 +5220,7 @@ class BranchTransfer(Base, TenantMixin):
     from_branch = relationship("Branch", foreign_keys=[from_branch_id])
     to_branch = relationship("Branch", foreign_keys=[to_branch_id])
     product = relationship("Product")
+    note = relationship("TransferNote", back_populates="lines")
 
 
 class PaymentInstrument(Base, TenantMixin):

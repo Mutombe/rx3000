@@ -65,6 +65,20 @@ def register(action: Action) -> Action:
 
 
 register(Action(
+    key="transfer.other_branch",
+    name="Send stock out of a shop you do not work in",
+    why=("A branch's stock is that branch's to send. Despatching from a shop "
+         "you are not placed at is how stock moves out of a building whose "
+         "staff never agreed to it, and the paperwork afterwards names "
+         "whoever was signed in rather than whoever decided. "
+         "It is not forbidden, because it genuinely happens: a van is at the "
+         "door, the person who should raise the note is not in, and refusing "
+         "outright is how a control gets worked around with somebody else's "
+         "login. So it is allowed with a second, senior person - and the "
+         "note records who that was."),
+    approvers=("admin", "manager"), self_approval=False))
+
+register(Action(
     key="sale.void", name="Void a sale",
     why="Voiding destroys a completed transaction and returns stock. It is the "
         "simplest way to take cash from a till and leave no trace, so it is the "
