@@ -49,3 +49,31 @@ Each was worth writing once and is furniture by the tenth visit. **The
 explanation is now behind a small ⓘ beside the heading** — hover it, or press
 it on a touchscreen, and it is there. Lines that count something about what
 you are actually looking at stay on the screen where they belong.
+
+## Dialogs close from the corner
+
+Every dialog in the system now has an **X in its top right corner**, where
+every other window on the machine keeps one, and the Cancel button beside the
+action is gone. The row at the bottom holds only the thing you opened the
+dialog to do, so there is one button to read instead of two and no deciding
+which one is the safe one.
+
+Forty-five of these dialogs previously had no visible way out at all — no
+Cancel, no Close, and for most of them not even a click on the background.
+The Escape key worked, and that was the whole of it.
+
+## Dialogs stop holding the screen
+
+Pressing the button in a dialog used to leave it on screen, spinning, until
+the server answered. On a slow link that is several seconds in which nothing
+else can be reached, because a dialog blocks the till behind it.
+
+**The dialog now closes the moment you press.** The work carries on behind
+it, and you carry on with the next customer. If it is refused, the dialog
+comes back with everything you typed still in it and says why — nothing is
+lost and nothing has to be entered twice.
+
+A dozen dialogs deliberately stay put: the ones asking for an approval code,
+and the ones whose refusal is the answer you came for — an unbalanced
+journal entry, a barcode that already belongs to another product. Those are
+answers to read and correct where you are standing.
