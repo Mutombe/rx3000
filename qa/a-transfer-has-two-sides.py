@@ -57,8 +57,9 @@ os.environ.setdefault("SECRET_KEY", "a-guard-key-nobody-ships")
 
 from app import auth, tenancy                                      # noqa: E402
 from app.database import Base, engine, job_session                 # noqa: E402
-from app.models import (Branch, Pharmacy, Product, StockBatch,     # noqa: E402
-                        TransferDiscrepancy, TransferNote, User)
+from app.models import (Branch, BranchTransfer, Pharmacy,          # noqa: E402
+                        Product, StockBatch, TransferDiscrepancy,
+                        TransferNote, User)
 from app.services import branches as branch_svc                    # noqa: E402
 from app.services import transfer_notes                            # noqa: E402
 
@@ -324,6 +325,83 @@ def an_uncounted_line_is_not_nought(client, db, central, lobengula, product,
     return said
 
 
+def a_note_can_hold_many_lines(client, db, central, lobengula, product,
+                               people) -> list[str]:
+    """THE CASE THIS GUARD DID NOT HAVE, AND THE BUG IT LET THROUGH.
+
+    Every note raised above has exactly one line, so every check passed while
+    a note with two lines failed outright: `branch_transfers` carries UNIQUE
+    (pharmacy_id, reference) from when a transfer WAS a line, and a note
+    gives all its lines the note's reference. The second line of every
+    multi-line note violated the constraint - which is every note worth
+    raising as a note, and the whole reason the note exists.
+
+    A one-line fixture is the most comfortable fixture to write and it tests
+    the case the feature was not built for.
+    """
+    said = []
+    head = {"Authorization": f"Bearer {_token(db, people['kundai'])}"}
+    with tenancy.unscoped():
+        second = Product(
+            pharmacy_id=db.get(Product, product).pharmacy_id,
+            name="Amoxicillin 500mg caps", stock_code="DAT0612",
+            category="medicine", units_per_pack=21, cost_price=UNIT_COST,
+            unit_price=UNIT_COST * 2, quantity_on_hand=120, reorder_level=5)
+        db.add(second)
+        db.commit()
+        db.add(StockBatch(pharmacy_id=second.pharmacy_id, product_id=second.id,
+                          branch_id=central, batch_number="B2",
+                          quantity_received=120, quantity_remaining=120,
+                          unit_cost=UNIT_COST))
+        db.commit()
+        second_id = second.id
+
+    made = client.post("/api/transfers/notes", headers=head, json={
+        "from_branch_id": central, "to_branch_id": lobengula,
+        "lines": [{"product_id": product, "quantity": 6},
+                  {"product_id": second_id, "quantity": 7},
+                  {"product_id": product, "quantity": 2}]})
+    if made.status_code != 200:
+        return [f"FAIL  a note with three lines was refused "
+                f"({made.status_code}: {made.text[:170]}). A van carrying "
+                f"several products is the whole reason a note exists"]
+    note = made.json()
+    if len(note["lines"]) != 3:
+        said.append(f"FAIL  three lines were sent and {len(note['lines'])} "
+                    f"were recorded")
+    else:
+        said.append("ok    a note holds many lines on one reference")
+
+    refs = [ln.get("reference") for ln in note["lines"]]
+    with tenancy.unscoped():
+        rows = (db.query(BranchTransfer)
+                .filter(BranchTransfer.note_id == note["id"]).all())
+        refs = [r.reference for r in rows]
+    if len(set(refs)) != len(refs):
+        said.append(f"FAIL  two lines of one note share a reference: {refs}. "
+                    f"branch_transfers has UNIQUE (pharmacy_id, reference)")
+    else:
+        said.append("ok    every line of a note has its own reference")
+    if not all(r.startswith(note["reference"]) for r in refs):
+        said.append(f"FAIL  a line's reference does not carry the note's, so "
+                    f"a line cannot be traced to the note people quote: "
+                    f"{refs}")
+    else:
+        said.append("ok    each line's reference carries the note's own")
+
+    # And it can be counted in, line by line, which is the point.
+    rudo = {"Authorization": f"Bearer {_token(db, people['rudo'])}"}
+    counts = {str(ln["id"]): ln["sent"] for ln in note["lines"]}
+    got = client.post(f"/api/transfers/notes/{note['id']}/count",
+                      headers=rudo, json={"counts": counts})
+    if got.status_code != 200:
+        said.append(f"FAIL  a three-line note could not be counted in "
+                    f"({got.status_code}: {got.text[:140]})")
+    else:
+        said.append("ok    a three-line note is counted in as one act")
+    return said
+
+
 def report() -> int:
     from fastapi.testclient import TestClient
 
@@ -342,6 +420,8 @@ def report() -> int:
     lines += settling_is_bounded()
     lines += an_uncounted_line_is_not_nought(client, db, central, lobengula,
                                              product, people)
+    lines += a_note_can_hold_many_lines(client, db, central, lobengula,
+                                        product, people)
 
     for line in lines:
         print(line)

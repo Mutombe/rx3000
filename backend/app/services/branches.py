@@ -273,6 +273,28 @@ def _next_reference(db: Session) -> str:
                        period="%Y%m%d-", width=4)
 
 
+def _line_reference(db: Session, note) -> str:
+    """A unique reference for one line of a note.
+
+    `branch_transfers` carries UNIQUE (pharmacy_id, reference), from when a
+    transfer WAS a line and its reference was its identity. A note shares one
+    reference across all its lines, so the second line of every multi-line
+    note violated that constraint - which is to say every note that was worth
+    raising as a note.
+
+    Keeping the constraint and suffixing the line is the smaller change: the
+    note holds the reference people quote, `note_id` is the grouping every
+    query uses, and a line reference still reads as what it is. Dropping the
+    constraint instead would mean nothing stops two unrelated transfers
+    sharing an identity, which is what it was put there to prevent.
+    """
+    if note is None:
+        return _next_reference(db)
+    taken = db.query(BranchTransfer).filter(
+        BranchTransfer.note_id == note.id).count()
+    return f"{note.reference}/{taken + 1}"
+
+
 def despatch(db: Session, *, from_branch_id: int, to_branch_id: int,
              product_id: int, quantity: int, user_id: int | None,
              notes: str = "", note=None) -> BranchTransfer:
@@ -335,7 +357,7 @@ def despatch(db: Session, *, from_branch_id: int, to_branch_id: int,
     worth = valuation.at_cost(product, quantity) if product else 0.0
     if threshold > 0 and worth > threshold:
         asked = BranchTransfer(
-            reference=note.reference if note is not None else _next_reference(db),
+            reference=_line_reference(db, note),
             note_id=note.id if note is not None else None,
             from_branch_id=from_branch_id, to_branch_id=to_branch_id,
             product_id=product_id, quantity=quantity, drawn_json="[]",
@@ -376,7 +398,7 @@ def despatch(db: Session, *, from_branch_id: int, to_branch_id: int,
         })
 
     transfer = BranchTransfer(
-        reference=note.reference if note is not None else _next_reference(db),
+        reference=_line_reference(db, note),
         note_id=note.id if note is not None else None,
         from_branch_id=from_branch_id, to_branch_id=to_branch_id,
         product_id=product_id, quantity=quantity, drawn_json=json.dumps(drawn),
