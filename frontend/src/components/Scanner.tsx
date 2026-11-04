@@ -824,12 +824,17 @@ export function ScanBar({
           // without this drawing a second, narrower panel beside it.
           if (onMiss) onMiss(result);
           else setMiss(result);
-          // The message, not the whole result. `errorText` treats anything it
-          // does not recognise as a defect: it logged "unhandled failure" with
-          // the scan object in it and then showed "That did not work" instead
-          // of the reason. A barcode that matches nothing is an ordinary
-          // moment at a till, not a bug.
-          if (result.message) toast.error(result.message);
+          // AND NOT A TOAST AS WELL.
+          //
+          // This used to raise the server's message - "Nothing is stocked
+          // under that code." - at the same moment as opening a panel whose
+          // own first line says the same thing. A red toast beside a dialog
+          // that already answers the question reads as a second, worse
+          // problem, and on a screen that also warns about the check digit
+          // the operator got three messages about one scan.
+          //
+          // The message is not lost: whatever handles the miss prints it.
+          // What is dropped is saying it twice in two tones at once.
         } else {
           setMiss(null);
         }

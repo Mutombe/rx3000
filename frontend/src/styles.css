@@ -14294,7 +14294,43 @@ button.fin-ack { cursor: pointer; }
 .lane-field .lane-scan:hover { color: var(--brand, #12306b); }
 
 /* Teaching the catalogue a pack it does not know. */
-.attach-modal { max-width: 32rem; display: flex; flex-direction: column; gap: var(--s2); }
+.attach-modal { max-width: 30rem; display: flex; flex-direction: column;
+                gap: var(--s3); }
+
+/* The code is the subject of this dialog, so it is read first and read as a
+   code. It used to be a span in the third line of a paragraph, which is
+   where a detail goes, not the one fact the whole dialog is about. */
+.attach-head { display: flex; align-items: flex-start; gap: var(--s3); }
+.attach-head h2 { margin: 0; font-size: var(--t-md); line-height: 1.25; }
+.attach-chip {
+  display: grid; place-items: center; flex: 0 0 auto;
+  width: 34px; height: 34px; border-radius: var(--r-sm);
+  background: var(--surface-sunk); color: var(--ink-soft);
+}
+.attach-code {
+  margin: 2px 0 0; font-size: var(--t-sm); font-weight: 600;
+  color: var(--ink-soft); letter-spacing: .02em;
+}
+.attach-lead { margin: 0; font-size: var(--t-sm); color: var(--ink-soft);
+               line-height: 1.5; }
+.attach-carried {
+  margin: 0; padding: var(--s2) var(--s3); font-size: var(--t-xs);
+  color: var(--ink-soft); background: var(--surface-sunk);
+  border-radius: var(--r-sm);
+}
+.attach-none { margin: 0; padding: var(--s3) 6px; font-size: var(--t-sm);
+               color: var(--ink-soft); }
+
+/* Amber and compact, and it only appears once a line is picked - which is
+   the moment it is about. A caution that is on screen from the start is one
+   nobody reads by the time it matters. */
+.attach-warn {
+  display: flex; align-items: flex-start; gap: 7px; margin: 0;
+  padding: var(--s2) var(--s3); border-radius: var(--r-sm);
+  font-size: var(--t-xs); line-height: 1.45;
+  color: var(--warn); background: var(--warn-soft);
+}
+.attach-warn svg { flex: 0 0 auto; margin-top: 2px; }
 .attach-modal .field { display: flex; flex-direction: column; gap: 2px; margin: 0; }
 .attach-modal .field > * { grid-column: 1 / -1; width: 100%; }
 .attach-modal .field > label { text-align: left; justify-self: start; margin: 0; }
@@ -14317,9 +14353,11 @@ button.fin-ack { cursor: pointer; }
 .attach-hits .product-pick:hover { background: var(--hover); }
 .attach-picked {
   display: flex; align-items: center; gap: 8px; margin: 0;
-  border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 8px;
-  background: var(--surface-sunk);
+  border: 1px solid var(--ok, var(--line)); border-radius: var(--r-sm);
+  padding: 9px 10px; background: var(--ok-soft, var(--surface-sunk));
+  font-size: var(--t-sm);
 }
+.attach-picked > svg { flex: 0 0 auto; color: var(--ok, var(--ink)); }
 .attach-picked > span { flex: 1 1 auto; min-width: 0; }
 
 /* The other answer: the medicine is not in the catalogue either.
@@ -14327,12 +14365,12 @@ button.fin-ack { cursor: pointer; }
    destination and not a third opinion about the two buttons below it. Dashed,
    so it reads as the thing you take when the list above came back empty. */
 .attach-new {
-  display: flex; align-items: center; gap: 8px;
-  width: 100%; height: auto; margin: 0; padding: 9px 10px;
+  display: flex; align-items: center; gap: 6px;
+  width: 100%; height: auto; margin: 0; padding: 9px 6px;
   text-align: left; white-space: normal; cursor: pointer;
-  background: transparent; color: var(--ink);
-  border: 1px dashed var(--line-strong); border-radius: var(--r-sm);
-  box-shadow: none;
+  font-size: var(--t-sm); font-weight: 600;
+  background: transparent; color: var(--accent);
+  border: 0; box-shadow: none;
 }
 .attach-new:where(:hover) { background: var(--hover); color: var(--ink); }
 .attach-new > span { flex: 1 1 auto; min-width: 0; font-size: var(--t-sm); }

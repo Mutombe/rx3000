@@ -107,11 +107,27 @@ export default function AttachBarcode({
     <div className="modal-backdrop" role="dialog" aria-modal="true"
          aria-labelledby="attach-title" onClick={onClose}>
       <div className="modal attach-modal" onClick={(e) => e.stopPropagation()}>
-        <h2 id="attach-title">Which medicine is this?</h2>
-        <p className="muted">
-          Nothing is stocked under <span className="mono">{code}</span> yet. Say what is in
-          your hand and the code is kept, so the next person who scans this pack is
-          answered instead of searching.
+        {/* THE CODE IS THE SUBJECT, so it is the thing you see first.
+            It used to be a span inside the third line of a paragraph, which
+            is where you put a detail, not where you put the one fact the
+            whole dialog is about. */}
+        <div className="attach-head">
+          <span className="attach-chip"><Barcode size={15} weight="bold" /></span>
+          <div>
+            <h2 id="attach-title">
+              {scope === "catalogue"
+                ? "Which product is this?"
+                : "Which medicine is this?"}
+            </h2>
+            {/* And not "medicine" on the stock screen, where the pack being
+                scanned is as likely to be nappies. */}
+            <p className="attach-code mono">{code}</p>
+          </div>
+        </div>
+
+        <p className="attach-lead">
+          Not in the catalogue under that code yet. Find it below and the code
+          is kept.
         </p>
 
         {(carried?.batch || carried?.expiry) && (
@@ -119,45 +135,40 @@ export default function AttachBarcode({
              the catalogue is behind, and it is the two fields the first
              goods receipt against this line would otherwise be typed by
              hand at the end of a delivery. */
-          <p className="muted small">
-            The code also carried
-            {carried.batch ? <> batch <span className="mono">{carried.batch}</span></> : null}
-            {carried.batch && carried.expiry ? " and" : null}
-            {/* Through `fmtDate`, like every other date in the product.
-                The code carries it as 2027-06-30 and that is the one shape
-                nobody in a pharmacy reads a date in. */}
-            {carried.expiry ? <> an expiry of <b>{fmtDate(carried.expiry)}</b></> : null}
-            , which is kept for whatever this becomes.
+          <p className="attach-carried">
+            Also read off the pack:
+            {carried.batch ? <> batch <b className="mono">{carried.batch}</b></> : null}
+            {carried.batch && carried.expiry ? "," : null}
+            {carried.expiry ? <> expiry <b>{fmtDate(carried.expiry)}</b></> : null}
           </p>
         )}
 
-        <div className="field">
-          <label htmlFor="attach-find">The medicine on the pack</label>
-          <div className="attach-find">
-            <MagnifyingGlass size={14} />
-            <input id="attach-find" ref={first} value={query}
-                   placeholder="Search by name…"
-                   onChange={(e) => { setQuery(e.target.value); setPicked(null); }} />
-          </div>
+        <div className="attach-find">
+          <MagnifyingGlass size={15} />
+          <input id="attach-find" ref={first} value={query}
+                 aria-label="Search for the product on the pack"
+                 placeholder={scope === "catalogue"
+                   ? "Type the product name"
+                   : "Type the medicine name"}
+                 onChange={(e) => { setQuery(e.target.value); setPicked(null); }} />
         </div>
 
         {picked ? (
-          <p className="attach-picked">
-            <Barcode size={16} />
+          <div className="attach-picked">
+            <Check size={16} weight="bold" />
             <span>
-              <b>{picked.name}</b> {picked.strength}
-              <span className="muted"> will answer to {code}</span>
+              <b>{picked.name}</b>{picked.strength ? ` ${picked.strength}` : ""}
             </span>
             <button type="button" className="linkish" onClick={() => setPicked(null)}>
-              Choose another
+              Change
             </button>
-          </p>
+          </div>
         ) : (
           <div className="attach-hits">
             {hits.map((p) => (
               <button key={p.id} type="button" className="product-pick"
                       onClick={() => setPicked(p)}>
-                <span><b>{p.name}</b> {p.strength}</span>
+                <span><b>{p.name}</b>{p.strength ? ` ${p.strength}` : ""}</span>
                 <span className="muted">
                   {p.here ?? p.quantity_on_hand ?? 0} in stock
                   {p.schedule ? ` · S${p.schedule}` : ""}
@@ -165,45 +176,60 @@ export default function AttachBarcode({
               </button>
             ))}
             {query.trim().length >= 2 && hits.length === 0 && (
-              <p className="muted small">
+              <p className="attach-none">
                 {scope === "catalogue"
-                  ? "Nothing in the catalogue matches that name."
-                  : "Nothing matches that name on this tab. The pack may belong "
-                    + "to another route, or the medicine may not be in the "
-                    + "catalogue at all."}
+                  ? "Nothing matches that name."
+                  : "Nothing matches on this tab. It may belong to another "
+                    + "route."}
               </p>
+            )}
+            {/* The second door, and quiet. It used to be a full-width block
+                with a bold heading sitting above the actions, where it drew
+                more eye than the button somebody is actually here to press -
+                and "it is new" is the rarer answer on a catalogue of sixteen
+                thousand lines. */}
+            {onNew && (
+              <button type="button" className="attach-new" onClick={onNew}>
+                <Plus size={13} weight="bold" /> Not here — add it as new
+              </button>
             )}
           </div>
         )}
 
-        <p className="fin-note is-warn">
-          <Warning size={13} weight="fill" />
-          <span>
-            Scan the pack in your hand, not a box on the shelf: the code is kept against
-            this medicine for everybody.
-          </span>
-        </p>
-
-        {onNew && (
-          <button type="button" className="attach-new" onClick={onNew}>
-            <Plus size={14} weight="bold" />
+        {/* Shown only once something is picked, which is the moment it is
+            about: the caution is against keeping the code on the wrong line,
+            and before anything is chosen there is no wrong line to warn
+            about. A warning that is always on screen is one nobody reads. */}
+        {picked && (
+          <p className="attach-warn">
+            <Warning size={13} weight="fill" />
             <span>
-              <b>None of these. It is new.</b>
-              <span className="muted">
-                {" "}Opens a product with {code} already on it
-              </span>
+              Scan the pack in your hand, not one off the shelf — this code
+              is kept against {picked.name} for everybody.
             </span>
-          </button>
+          </p>
         )}
 
         <div className="modal-actions">
-          <button type="button" className="btn ghost" onClick={onClose}><X size={14} weight="bold" /> Never mind</button>
-          <BusyButton className="btn primary" busyLabel="Keeping it…"
-                      disabled={!picked} onClick={attach}><Check size={14} weight="bold" /> 
-            Keep this code
+          <button type="button" className="btn ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <BusyButton className="btn primary" busyLabel="Saving…"
+                      disabled={!picked} onClick={attach}>
+            <Check size={14} weight="bold" />{" "}
+            {picked ? `Add code to ${shortName(picked.name)}` : "Add this code"}
           </BusyButton>
         </div>
       </div>
     </div>
   );
+}
+
+/** A name short enough to sit inside a button without wrapping it to two
+ *  lines. The button says what it will do to WHICH line, which is the thing
+ *  worth confirming, and a forty-character medicine name defeats that by
+ *  making the button unreadable. */
+function shortName(name: string): string {
+  const clean = (name || "").trim();
+  return clean.length > 22 ? clean.slice(0, 21).trimEnd() + "…" : clean;
 }
