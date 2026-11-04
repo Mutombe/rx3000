@@ -24,6 +24,7 @@ import { TableSearch, useSearch } from "./Filters";
 import Checkbox from "./Checkbox";
 import Select from "./Select";
 import Th from "./Th";
+import { HintedHeading } from "./InfoHint";
 
 interface Entry {
   id: number; amount: number; category: string; description: string;
@@ -129,17 +130,16 @@ export default function PettyCash() {
   return (
     <div className="card">
       {prompt}
-      <div className="cu-head">
-        <h3 style={{ margin: 0 }}>Petty cash</h3>
-        <button className="btn secondary small" onClick={() => setOpen((o) => !o)}>
-          {open ? "Close" : "Record a movement"}
-        </button>
-      </div>
-      <p className="muted">
-        Money that left or entered the drawer without a sale. Counted into what the
-        till should hold, so anything not recorded here shows up as a variance
-        somebody has to explain.
-      </p>
+      <HintedHeading
+        hint="Money that left or entered the drawer without a sale. Counted into what the till should hold, so anything not recorded here shows up as a variance somebody has to explain."
+        right={
+          <button className="btn secondary small" onClick={() => setOpen((o) => !o)}>
+            {open ? "Close" : "Record a movement"}
+          </button>
+        }
+      >
+        Petty cash
+      </HintedHeading>
 
       {open && (
         <form onSubmit={save} className="pc-form">
@@ -226,7 +226,13 @@ export default function PettyCash() {
           </div>
 
           {list.entries.length === 0 ? (
-            <div className="empty">Nothing recorded.</div>
+            /* SLIM, because this is the third card down a screen about
+               something else and "nothing has been taken out of the drawer"
+               is the ordinary answer, not a finding. Fourteen rems of white
+               space was being given to it every evening. */
+            <div className="empty is-slim">
+              Nothing has gone into or out of this drawer except sales.
+            </div>
           ) : (
             <div className="cu-scroll">
               <TableSearch value={q} onChange={setQ}

@@ -23,12 +23,44 @@ import { useConfirm } from "./Confirm";
 import Select from "./Select";
 import { Block } from "./Skeleton";
 import Th from "./Th";
+import InfoHint, { HintedHeading } from "./InfoHint";
 
 /** Placeholders for the two lists this sheet is sent: eight note and coin
  *  faces, three other instruments. Both are close to what every branch has, so
  *  the sheet settles rather than jumps when the real list lands. */
 const GHOST_TILES = [0, 1, 2, 3, 4, 5, 6, 7];
 const GHOST_TENDERS = [0, 1, 2];
+
+/** The key the server reconciles this row under.
+ *
+ *  `instrument:currency`, which the cash-up service has always accepted and
+ *  nothing ever sent. Sending the bare instrument code instead means every
+ *  currency row on that instrument is compared against the SAME typed figure:
+ *  a pharmacy taking EcoCash in both USD and ZiG had one count checked twice,
+ *  once against each, and the second one was a variance that was never real.
+ *
+ *  An instrument the till could not name has no code to key on, so it falls
+ *  back to its method, which the service apportions across that method's rows
+ *  in proportion to what it saw.
+ */
+function keyOf(r: { instrument: string; currency: string; method: string }) {
+  return r.instrument ? `${r.instrument}:${r.currency}` : r.method;
+}
+
+/** The instrument list, as rows, for an API too old to have recorded totals.
+ *
+ *  Nothing is filled in here because nothing is known. The sheet is the one it
+ *  always was rather than an empty panel, which is what matters: a till
+ *  running against last month's API still has to be cashed up tonight.
+ */
+function fallbackRows(setup: Setup | null): Recorded[] {
+  return (setup?.tenders ?? [])
+    .filter((t) => !t.is_cash_drawer && !t.is_delivery)
+    .map((t) => ({
+      instrument: t.instrument, label: t.label, method: t.method,
+      currency: "", unnamed: false, in_base: 0, amount: 0, count: 0,
+    }));
+}
 
 interface Tender {
   method: string; instrument: string; label: string;
@@ -37,6 +69,21 @@ interface Tender {
 interface Setup {
   currencies: string[]; currency: string;
   denominations: number[]; tenders: Tender[];
+}
+/** What the till already recorded on one non-cash tender.
+ *
+ *  One row per instrument AND currency, because that is the unit somebody
+ *  ticks off: an EcoCash USD statement and an EcoCash ZiG statement arrive
+ *  separately and on different days.
+ */
+interface Recorded {
+  instrument: string; label: string; method: string; currency: string;
+  unnamed: boolean;
+  /** The figure the count is judged against. */
+  in_base: number;
+  /** The figure the slip in their hand shows, before any conversion. */
+  amount: number;
+  count: number;
 }
 interface Line {
   method: string; instrument: string; label: string; currency: string;
@@ -149,6 +196,74 @@ export default function CashUp(
         "The note and coin list could not be loaded.")));
   }, [currency]);
 
+  /** What the till recorded on each non-cash tender, and whether it answered.
+   *
+   *  `null` is "not asked yet or could not be read", which is NOT the same as
+   *  "nothing was taken" and must not be drawn as zeroes somebody then
+   *  commits. */
+  const [recorded, setRecorded] = useState<Recorded[] | null>(null);
+  const [recordedUnknown, setRecordedUnknown] = useState(false);
+  /** The currency the reconciliation is done in. Named by the server rather
+   *  than assumed from the sheet's own selector, which chooses which drawer is
+   *  being counted and is a different question. */
+  const [base, setBase] = useState("");
+
+  /** THE AUTOFILL, AND WHY IT HAPPENS EXACTLY ONCE.
+   *
+   *  Refilling on every answer would reach into boxes somebody has already
+   *  corrected and put our figure back, which is the single worst thing a
+   *  prefill can do: they would commit a count they had changed and watched
+   *  change back. So a box is filled when it has never been touched, and
+   *  never again. */
+  const [prefilled, setPrefilled] = useState(false);
+
+  /** Whether the tenders nothing came in on are showing.
+   *
+   *  THE SHEET OFFERS ELEVEN INSTRUMENTS AND A TILL USES TWO.
+   *
+   *  Every instrument the pharmacy accepts gets a row, at zero if nobody used
+   *  it, and that is deliberate: a column that disappears on a quiet day is
+   *  how an instrument stops being checked at all, and a cash-up sheet is a
+   *  control document. But nine empty boxes above the two that matter is nine
+   *  chances to type a figure into the wrong one, and it buries the row the
+   *  statement in their hand is about.
+   *
+   *  So the quiet ones are folded, counted on the fold, and one press away.
+   *  Nothing is removed and nothing is hidden — the sentence on the fold says
+   *  exactly how many there are and what to do if one of them is wrong. */
+  const [showQuiet, setShowQuiet] = useState(false);
+
+  useEffect(() => {
+    setRecorded(null); setPrefilled(false); setRecordedUnknown(false);
+    let gone = false;
+    api.get<{ rows: Recorded[]; base_currency: string }>(`/api/shifts/${shiftId}/cashup/recorded`)
+      .then((r) => {
+        if (gone) return;
+        setRecorded(r.rows ?? []);
+        if (r.base_currency) setBase(r.base_currency);
+      })
+      // Said rather than swallowed, because the difference between "nothing
+      // came in on EcoCash" and "we could not find out" is the difference
+      // between a balanced sheet and a missing payment.
+      .catch(() => { if (!gone) setRecordedUnknown(true); });
+    return () => { gone = true; };
+  }, [shiftId]);
+
+  useEffect(() => {
+    if (!recorded || prefilled) return;
+    setOthers((o) => {
+      const next = { ...o };
+      recorded.forEach((r) => {
+        const k = keyOf(r);
+        // Two decimals, because this box sits beside a money column and
+        // "248.5" next to "248.50" reads as a different figure at a glance.
+        if (next[k] === undefined && r.in_base) next[k] = r.in_base.toFixed(2);
+      });
+      return next;
+    });
+    setPrefilled(true);
+  }, [recorded, prefilled]);
+
   // Shown as the operator counts, because it is their own arithmetic, not the
   // system's opinion. Seeing the drawer total build up is how a miscount gets
   // noticed before it is committed.
@@ -157,6 +272,24 @@ export default function CashUp(
       (sum, [face, n]) => sum + Number(face) * (Number(n) || 0), 0),
     [coins],
   );
+
+  /** The rows with money on them, then — if asked for — the rest.
+   *
+   *  Split rather than filtered: the quiet ones are still rendered, still
+   *  keyed the same way and still submitted, so opening the fold and typing
+   *  into one behaves exactly as it did when all eleven were on the sheet. */
+  const allRows = useMemo(
+    () => recorded ?? fallbackRows(setup), [recorded, setup]);
+  const busyRows = useMemo(
+    () => allRows.filter((r) => r.count || Math.abs(r.in_base) >= 0.005),
+    [allRows]);
+  const quietRows = useMemo(
+    () => allRows.filter((r) => !r.count && Math.abs(r.in_base) < 0.005),
+    [allRows]);
+  /* A shift that took nothing but cash has no busy rows at all, and a fold
+     over an empty sheet is a screen that looks broken. */
+  const quietOpen = showQuiet || busyRows.length === 0;
+  const tenderRows = quietOpen ? [...busyRows, ...quietRows] : busyRows;
 
   async function submit() {
     const ok = await confirm({
@@ -476,11 +609,9 @@ export default function CashUp(
     <div className="card">
       <div className="cu-head">
         <div>
-          <h3 style={{ margin: 0 }}>Count the drawer</h3>
-          <p className="muted" style={{ margin: "4px 0 0", maxWidth: "56ch" }}>
-            Count what is physically there. The expected figure appears after you
-            commit, so the count is yours rather than a copy of ours.
-          </p>
+          <HintedHeading hint="Count what is physically there. The expected figure appears after you commit, so the count is yours rather than a copy of ours.">
+            Count the drawer
+          </HintedHeading>
         </div>
         <div className="cu-ident">
           <label className="rr-param">
@@ -504,7 +635,19 @@ export default function CashUp(
         </div>
       </div>
 
-      <h4 className="cu-section">Notes and coins</h4>
+      <HintedHeading as="h4" className="cu-section" hint="Faces come from this currency's own set. Type how many of each you are holding; the line beside each face is your own arithmetic, echoed back.">
+        Notes and coins
+      </HintedHeading>
+      {/* ON THE SCREEN, NOT BEHIND THE ICON.
+          Somebody who has just watched the tenders below fill themselves in
+          will look at these empty boxes and wonder what went wrong, and
+          "nothing went wrong" is exactly the sort of thing that has to be
+          said where it cannot be missed. */}
+      <p className="cu-why muted">
+        Counted by hand — a till records how much cash it took, not which
+        notes, and a count checked against a figure you were shown first is
+        not a count.
+      </p>
       <div className="cu-denoms">
         {/* Which faces exist is the one thing here only the server knows, so the
             tiles are held at their real size until it says. */}
@@ -542,33 +685,91 @@ export default function CashUp(
         <span className="mono">{money(countedCash)}</span>
       </div>
 
-      <h4 className="cu-section">Other tenders</h4>
+      <HintedHeading as="h4" className="cu-section" hint="Filled in from what the till recorded on each tender, and editable. Check each one against the statement or totals slip in your hand and change whatever disagrees — a row you change is a row where the two do not match, which is the finding this sheet exists to produce.">
+        Other tenders
+        {recorded && recorded.length > 0 && !recordedUnknown && (
+          <span className="cu-filled">filled in from this shift</span>
+        )}
+      </HintedHeading>
+      {recordedUnknown && (
+        /* NOT ZEROES. An unanswered question drawn as 0.00 is a sheet that
+           balances by claiming nothing came in on any card all day. */
+        <p className="cu-why is-warn">
+          What the till recorded on these tenders could not be read, so nothing
+          has been filled in. Enter each from the statement or slip, or reload
+          before committing.
+        </p>
+      )}
       <div className="cu-others">
-        {/* The pharmacy's own instruments, from the same list the till offers.
-            Cash is counted by denomination above; anything a driver is holding
-            is not this drawer's to count and is left off entirely rather than
+        {/* One row per instrument AND currency, from what actually moved
+            through this till plus every standard instrument at zero. Cash is
+            counted by denomination above; anything a driver is holding is not
+            this drawer's to count and is left off entirely rather than
             offered to somebody being helpful. */}
-        {!setup && GHOST_TENDERS.map((i) => (
+        {!recorded && !recordedUnknown && GHOST_TENDERS.map((i) => (
           <label key={i} className="rr-param" aria-hidden="true">
             <span><Block w="12ch" h="1em" className="sk-val" /></span>
             <input disabled placeholder="0.00" />
           </label>
         ))}
-        {(setup?.tenders ?? []).filter((t) => !t.is_cash_drawer && !t.is_delivery)
-          .map((t) => (
-          <label key={t.instrument} className="rr-param">
-            <span>{t.label}</span>
-            <input
-              type="number"
-              step="0.01"
-              value={others[t.instrument] ?? ""}
-              onChange={(e) => setOthers(
-                (o) => ({ ...o, [t.instrument]: e.target.value }))}
-              placeholder="0.00"
-            />
-          </label>
-        ))}
+        {tenderRows.map((r) => {
+          const k = keyOf(r);
+          const typed = others[k] ?? "";
+          /* A ROW THEY HAVE CHANGED SAYS WHAT IT WAS.
+             Without this, correcting 119.00 to 109.00 leaves no trace of the
+             ten on the screen, and the person loses the one number that makes
+             their correction meaningful. */
+          const moved = r.in_base !== 0 || typed !== ""
+            ? Math.abs((Number(typed) || 0) - r.in_base) >= 0.005
+            : false;
+          /* The slip in their hand is in the tender's own currency. If that
+             is not the base currency, the box is holding a converted figure
+             and must say so, or they will "correct" it to the slip and create
+             a variance that is not one. */
+          const converted = !!r.currency && r.currency !== base
+            && Math.abs(r.amount - r.in_base) >= 0.005;
+          return (
+            <label key={k} className={`rr-param cu-other${moved ? " is-moved" : ""}`}>
+              <span>
+                {r.label}
+                {r.currency && r.currency !== base && (
+                  <span className="cu-ccy">{r.currency}</span>
+                )}
+                {r.unnamed && (
+                  <InfoHint label="Why this has no name">
+                    The till took money on an instrument it could not name, so
+                    it is grouped by family here. The money is counted and
+                    reconciled either way; naming it on the till stops this
+                    column reading as "Other".
+                  </InfoHint>
+                )}
+              </span>
+              <input
+                type="number"
+                step="0.01"
+                value={typed}
+                onChange={(e) => setOthers(
+                  (o) => ({ ...o, [k]: e.target.value }))}
+                placeholder="0.00"
+              />
+              <span className="cu-was">
+                {converted
+                  ? `${money(r.amount)} ${r.currency}, recorded as ${money(r.in_base)} ${base}`
+                  : moved ? `the till recorded ${money(r.in_base)}` : ""}
+              </span>
+            </label>
+          );
+        })}
       </div>
+      {quietRows.length > 0 && busyRows.length > 0 && (
+        <button type="button" className="cu-quiet"
+                onClick={() => setShowQuiet((q) => !q)}>
+          {showQuiet
+            ? `Hide the ${quietRows.length} tenders nothing came in on`
+            : `${quietRows.length} tenders took nothing on this shift — open
+               them if one of them did`}
+        </button>
+      )}
 
       <label className="rr-param" style={{ marginTop: "var(--s4)" }}>
         <span>Notes</span>

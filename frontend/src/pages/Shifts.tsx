@@ -2,10 +2,11 @@ import { FormEvent, useEffect, useState } from "react";
 import { useToast } from "../components/Toast";
 import TillReading from "../components/TillReading";
 import RowLink, { RowActions } from "../components/RowLink";
-import { ListNumbers, X } from "@phosphor-icons/react";
+import { ListNumbers, Warning, X } from "@phosphor-icons/react";
 import PettyCash from "../components/PettyCash";
 import CashUp from "../components/CashUp";
 import OpenDrawer from "../components/OpenDrawer";
+import InfoHint, { HintedHeading } from "../components/InfoHint";
 import { api, countedSaid, expectedSaid, fmtDateTime, floatSaid, money,
          errorText, prefetchRoute, varianceSaid } from "../api";
 import { Shift, ShiftTakings } from "../types";
@@ -30,6 +31,8 @@ interface StandingDrawer {
 }
 interface Standing {
   after_hours: number; drawers: StandingDrawer[]; says: string;
+  /** The explanation, which the banner keeps behind an icon. */
+  says_why?: string;
 }
 
 /** The words a teller uses, not the words the database uses. */
@@ -37,6 +40,43 @@ const METHOD_LABEL: Record<string, string> = {
   cash: "Cash", card: "Card / swipe", mobile_money: "Mobile money",
   medical_aid: "Medical aid", loyalty: "Loyalty points",
 };
+
+/** A run as one interval: "03 Nov, 08:44 to 08:45".
+ *
+ *  The closing time repeats only the part of the date that changed, because a
+ *  run almost always ends on the day it started and printing the date twice is
+ *  four columns of noise for the one case in fifty where it does not.
+ */
+function runSpan(s: Shift): React.ReactNode {
+  const opened = thisYearShort(fmtDateTime(s.opened_at));
+  if (!s.closed_at) {
+    return <>{opened} <span className="badge">still open</span></>;
+  }
+  const closed = thisYearShort(fmtDateTime(s.closed_at));
+  // Same day: "03 Nov, 08:44" and "03 Nov, 08:51" share everything up to the
+  // time, so only the time is said twice.
+  const cut = opened.lastIndexOf(", ");
+  if (cut > 0 && closed.slice(0, cut) === opened.slice(0, cut)) {
+    return <>{opened} to {closed.slice(cut + 2)}</>;
+  }
+  return <>{opened} to {closed}</>;
+}
+
+/** A date in the year we are in, without the year.
+ *
+ *  THE YEAR IS SIX CHARACTERS THIS COLUMN CANNOT AFFORD.
+ *
+ *  Printed on both ends of a run that crossed midnight it cost the column
+ *  twelve, which is what clipped "01 Nov, 2026, 08:39 to 03 Nov, ..." and
+ *  took the room the cashier's name needed. A shift history is read within
+ *  weeks of the shift, so the year is the one part of the date nobody is
+ *  reading it for — and a run from an earlier year keeps it, because there it
+ *  is the whole point.
+ */
+function thisYearShort(when: string): string {
+  const year = String(new Date().getFullYear());
+  return when.replace(`, ${year},`, ",");
+}
 
 export default function Shifts() {
   const [current, setCurrent] = useState<Shift | null>(null);
@@ -137,21 +177,56 @@ export default function Shifts() {
           month's trade presented as a shift. Said before the numbers rather
           than after them. */}
       {!!standing && standing.drawers.length > 0 && (
-        <p className="st-note is-bad">
-          {standing.says}
-          {/* Named individually only where the sentence could not: one drawer
-              is already described in it, and repeating the name underneath
-              reads as a second drawer. */}
-          {standing.drawers.length > 1 && standing.drawers.map((d) => (
-            <span key={d.id}>
-              {" "}
-              {d.user || "Somebody"}
-              {d.till_no ? `, till ${d.till_no}` : ""}
-              {d.run_number ? ` run ${d.run_number}` : ""}
-              {", open since "}{fmtDateTime(d.opened_at)}.
-            </span>
+        /* ONE LINE, and the paragraph that used to be here is behind the
+           icon. It said four true things, and a reader only needs the first
+           one to know not to trust the totals below; the other three are an
+           explanation they read once. */
+        <div className="st-note is-bad st-standing">
+          <Warning size={16} weight="fill" />
+          <span className="st-standing-says">
+            {standing.says}
+            {standing.says_why && <InfoHint label="Why this matters">
+              {standing.says_why}
+            </InfoHint>}
+          </span>
+          {/* ACTIONABLE, which it was not. The one thing to do about a
+              drawer open for 67 days is count it, and the button for that
+              was eleven columns to the right and far down the page. */}
+          {standing.drawers.length === 1 && (
+            <button className="btn sm" onClick={() => {
+              const d = standing.drawers[0];
+              setCounting(history.find((h) => h.id === d.id)
+                ?? ({ id: d.id, opened_at: d.opened_at,
+                      user: { full_name: d.user } } as any));
+            }}>
+              <ListNumbers size={14} weight="bold" /> Count it
+            </button>
+          )}
+        </div>
+      )}
+      {/* Several of them: each named on its own row, because one sentence
+          cannot carry four tills and the names are what somebody acts on. */}
+      {!!standing && standing.drawers.length > 1 && (
+        <div className="st-standing-list">
+          {standing.drawers.map((d) => (
+            <div className="st-standing-row" key={d.id}>
+              <span>
+                <b>{d.user || "Somebody"}</b>
+                {d.till_no ? ` · till ${d.till_no}` : ""}
+                {d.run_number ? ` · run ${d.run_number}` : ""}
+              </span>
+              <span className="muted">
+                open since {fmtDateTime(d.opened_at)}
+              </span>
+              <button className="btn ghost sm" onClick={() => setCounting(
+                history.find((h) => h.id === d.id)
+                ?? ({ id: d.id, opened_at: d.opened_at,
+                      user: { full_name: d.user } } as any))}>
+                Count it
+              </button>
+            </div>
           ))}
-        </p>
+        </div>
       )}
 
       {/* SCOPED LOADING, AND THE ORDER OF THE ARMS.
@@ -169,7 +244,10 @@ export default function Shifts() {
        * that is already open. */}
       {!shiftKnown || current ? (
         <>
-          <div className="grid cols-4">
+          {/* SIX TILES IN A FOUR-WIDE GRID put four on one row and two
+              on the next, which is the ragged shape this page was
+              criticised for. Its own grid, sized for six. */}
+          <div className="stat-six">
             <div className="card stat hero">
               {/* This was the expected drawer total, in the largest type on the
                   page, directly above the box you type your count into. The
@@ -235,12 +313,18 @@ export default function Shifts() {
             </div>
           </div>
 
+          {/* THE COUNT COMES FIRST, under the tiles.
+              It used to sit below two tables and the petty cash panel, so
+              somebody opening this screen to cash up scrolled past
+              everything they did not need to reach the one thing they came
+              for. The tables are what you read when the count does not
+              agree, which is afterwards. */}
+          {current && <CashUp shiftId={current.id} onCounted={load} />}
+
           <div className="card">
-            <h3>Takings by currency</h3>
-            <p className="muted">
-              Each currency has its own drawer. Cash is shown net of change,
-              because change leaves the drawer in whichever currency it was given.
-            </p>
+            <HintedHeading hint="Each currency has its own drawer. Cash is shown net of change, because change leaves the drawer in whichever currency it was given.">
+              Takings by currency
+            </HintedHeading>
             {takingsUnknown ? (
               <div className="empty">
                 <b>This shift&rsquo;s takings could not be read</b>
@@ -293,11 +377,9 @@ export default function Shifts() {
           {/* Read against the sheet they fill in by hand, which has a column
               per wallet and per bank rather than one for "mobile money". */}
           <div className="card">
-            <h3>What it came in on</h3>
-            <p className="muted">
-              EcoCash and Omari settle separately, and so do the banks behind
-              a swipe. This is the same split as the teller sheet.
-            </p>
+            <HintedHeading hint="EcoCash and Omari settle separately, and so do the banks behind a swipe. This is the same split as the teller sheet.">
+              What it came in on
+            </HintedHeading>
             {takingsUnknown ? (
               <div className="empty">
                 What the money came in on could not be read. Reload the page
@@ -360,11 +442,6 @@ export default function Shifts() {
             )}
           </div>
 
-          {/* The count itself needs a shift to count, so it waits for one
-              rather than being ghosted: there is no drawer to type into
-              until the till has said which one is open. */}
-          {current && <CashUp shiftId={current.id} onCounted={load} />}
-
         </>
       ) : (
         <div className="card">
@@ -383,14 +460,16 @@ export default function Shifts() {
       <PettyCash />
 
       <div className="card">
-        <h3>Shift history</h3>
+        <HintedHeading hint="Every run that has been opened on a till, and what the drawer came to. Open a row for its sales, its note and the full count. A run with no variance is not necessarily balanced: one whose float was never counted has nothing to be checked against.">
+          Shift history
+        </HintedHeading>
         <Refreshable
           loading={loading}
           hasData={history.length > 0}
-          skeleton={<TableSkeleton cols={11}
-            headers={["Cashier", "Run", "Opened", "Closed", "Float", "Expected",
-                      "Counted", "Variance", "Sales", "Notes", ""]}
-            widths={["14ch", "8ch", "12ch", "12ch", "8ch", "8ch", "8ch", "8ch", "8ch", "10ch", "7ch"]} />}
+          skeleton={<TableSkeleton cols={7}
+            headers={["Cashier", "Run", "When", "Float", "Drawer",
+                      "Variance", ""]}
+            widths={["14ch", "9ch", "18ch", "8ch", "11ch", "9ch", "9ch"]} />}
         >
         {/* Ten columns wanting 1,128px in a 1,002px card. Everything that
             knows its width says so; the cashier's name and the note take what
@@ -401,15 +480,13 @@ export default function Shifts() {
             <tr>
               <Th>Cashier</Th>
               <Th className="sh-run-col">Run</Th>
-              <Th className="sh-when">Opened</Th>
-              <Th className="sh-when">Closed</Th>
+              <Th className="sh-span">When</Th>
               <Th className="num sh-float">Float</Th>
-              <Th className="num sh-money">Expected</Th>
-              <Th className="num sh-money">Counted</Th>
+              {/* Counted over expected. Two columns said "not counted yet"
+                  twice, side by side, and both of them truncated. */}
+              <Th className="num sh-drawer">Drawer</Th>
               <Th className="num sh-var">Variance</Th>
-              <Th className="num sh-sales">Sales</Th>
-              <Th>Notes</Th>
-              <th className="actions" />
+              <th className="actions sh-acts" />
             </tr>
           </thead>
           <tbody>
@@ -428,49 +505,35 @@ export default function Shifts() {
                         .filter(Boolean).join(" · ")
                     : "none"}
                 </td>
-                <td>{fmtDateTime(s.opened_at)}</td>
-                <td>
-                  {s.closed_at ? fmtDateTime(s.closed_at) : (
-                    /* A SHIFT LEFT OPEN, AND THE ONLY SCREEN THAT COULD SAY SO.
-                       Reconciliation counts these and calls them "run(s) closed
-                       without the drawer being counted", and its card points
-                       here. Here they were an inert badge. Counting one is a
-                       shift that ended without anybody counting the money:
-                       somebody went home, the till rolled over, the count was
-                       never taken. The endpoint has always accepted any shift
-                       id and `CashUp` has always taken one as a prop; this
-                       screen simply never passed anything but its own. */
-                    <span className="row-actions">
-                      <span className="badge">Open</span>
-                      <button className="btn secondary sm" onClick={(e) => {
-                        e.preventDefault(); e.stopPropagation(); setCounting(s);
-                      }}><ListNumbers size={14} weight="bold" /> 
-                        Count it
-                      </button>
-                      {/* A READING BEFORE A CLOSE. A supervisor takes an X
-                          before relieving a cashier, or when the drawer looks
-                          wrong and nobody wants to close the shift to find
-                          out. Everything it needs has been on `Shift` since
-                          cash-up went in; there was simply no page for it. */}
-                      <button className="btn ghost sm"
-                              title="What has gone through this till so far"
-                              onClick={(e) => {
-                                e.preventDefault(); e.stopPropagation();
-                                setReading({ id: s.id, kind: "x" });
-                              }}>X read</button>
-                    </span>
-                  )}
-                </td>
+                {/* ONE INTERVAL, NOT TWO DATES.
+                    A run has a start and an end, and printing them as two
+                    independent columns cost 20rem of a table that had 62 and
+                    made the reader subtract one from the other to see how
+                    long the drawer was open. The closing time repeats only
+                    the part that changed. */}
+                <td className="sh-span">{runSpan(s)}</td>
                 <td className="num">{floatSaid(s.opening_float)}</td>
-                <td className="num">
-                  {s.expected_cash === null || s.expected_cash === undefined
-                    ? <span className="muted">{expectedSaid(s.expected_cash, s.opening_float)}</span>
-                    : money(s.expected_cash)}
-                </td>
-                <td className="num">
-                  {s.counted_cash === null || s.counted_cash === undefined
-                    ? <span className="muted">{countedSaid(s.counted_cash)}</span>
-                    : money(s.counted_cash)}
+                {/* COUNTED OVER EXPECTED, which is the comparison anybody
+                    reading this row is making in their head. Separately they
+                    were two 6rem columns that both said "not counted yet" and
+                    both truncated to "not count...". */}
+                <td className="num sh-drawer">
+                  {s.counted_cash === null || s.counted_cash === undefined ? (
+                    /* ONE SENTENCE FOR ONE ABSENCE. Stacking "not counted
+                       yet" over "cannot be checked" said the same fact twice
+                       and left the reader looking for the difference between
+                       them. */
+                    <span className="muted">not counted</span>
+                  ) : (
+                    <>
+                      <span className="sh-counted">{money(s.counted_cash)}</span>
+                      <span className="sh-against muted">
+                        {s.expected_cash === null || s.expected_cash === undefined
+                          ? expectedSaid(s.expected_cash, s.opening_float)
+                          : `of ${money(s.expected_cash)}`}
+                      </span>
+                    </>
+                  )}
                 </td>
                 <td className="num">
                   {s.status === "closed" && (
@@ -485,22 +548,50 @@ export default function Shifts() {
                         </span>
                   )}
                 </td>
-                <td className="num">{s.sales_count}</td>
-                <td className="muted">{s.notes}</td>
-                <td className="actions">
-                  {/* THE Z READ: the figure the cash in the bag was checked
-                      against, and the one that goes in the book. Readable on
-                      an open shift too, because a cashier wants to see what
-                      the close will say before committing to it — and the
-                      sheet says in words that nothing is final until the
-                      drawer is counted, rather than printing a variance
-                      against an uncounted one. */}
-                  <button className="btn ghost sm"
-                          title="The close: what this till owes the safe"
-                          onClick={(e) => {
-                            e.preventDefault(); e.stopPropagation();
-                            setReading({ id: s.id, kind: "z" });
-                          }}>Z read</button>
+                {/* The sales count and the shift's note were two more
+                    columns in a table that already did not fit, and the note
+                    was the one being clipped to nothing. Both are on the
+                    shift's own page, which this row opens. */}
+                {/* EVERY CONTROL FOR THE ROW, IN ONE PLACE AND ONE ORDER.
+                    An open run and a closed one get a different pair, so a
+                    column is never half empty and never crowded: the act
+                    worth doing first is the solid button, the reading behind
+                    it is quiet. */}
+                <td className="actions sh-acts">
+                  {s.closed_at ? (
+                    /* THE Z READ: the figure the cash in the bag was checked
+                       against, and the one that goes in the book. */
+                    <button className="btn ghost sm"
+                            title="The close: what this till owes the safe"
+                            onClick={(e) => {
+                              e.preventDefault(); e.stopPropagation();
+                              setReading({ id: s.id, kind: "z" });
+                            }}>Z read</button>
+                  ) : (
+                    <>
+                      {/* Counting one of these is a shift that ended without
+                          anybody counting the money: somebody went home, the
+                          till rolled over, the count was never taken. */}
+                      <button className="btn secondary sm"
+                              title="Count this drawer now"
+                              onClick={(e) => {
+                                e.preventDefault(); e.stopPropagation();
+                                setCounting(s);
+                              }}>
+                        <ListNumbers size={14} weight="bold" /> Count
+                      </button>
+                      {/* A READING BEFORE A CLOSE. A supervisor takes an X
+                          before relieving a cashier, or when the drawer looks
+                          wrong and nobody wants to close the shift to find
+                          out. */}
+                      <button className="btn ghost sm"
+                              title="What has gone through this till so far"
+                              onClick={(e) => {
+                                e.preventDefault(); e.stopPropagation();
+                                setReading({ id: s.id, kind: "x" });
+                              }}>X</button>
+                    </>
+                  )}
                 </td>
               </RowLink>
             ))}

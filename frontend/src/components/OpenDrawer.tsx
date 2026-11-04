@@ -31,6 +31,7 @@ import { api, errorText } from "../api";
 import { readStored, writeStored } from "../storage";
 import { useToast } from "./Toast";
 import type { Shift } from "../types";
+import { HintedHeading } from "./InfoHint";
 
 /** THE TILL REMEMBERS WHICH TILL IT IS.
  *
@@ -105,11 +106,14 @@ export default function OpenDrawer(
 
   return (
     <form onSubmit={open} className="open-drawer">
+      {/* THE REASON, BEHIND THE ICON, AND THE HEADING SAID OUT LOUD.
+          This panel had no heading at all — it opened with its own
+          justification, which is the one sentence somebody reads once and
+          then scrolls past every morning for a year. */}
       {!compact && (
-        <p className="muted">
-          A drawer has to be open before money can be taken, so that what you
-          take belongs to your count and not to somebody else's.
-        </p>
+        <HintedHeading hint="A drawer has to be open before money can be taken, so that what you take belongs to your count and not to somebody else's.">
+          Open a drawer
+        </HintedHeading>
       )}
 
       <fieldset className="field od-float">

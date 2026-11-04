@@ -388,27 +388,56 @@ def standing_drawers(db: Session = Depends(get_db),
         "after_hours": STANDING_FOR_HOURS,
         "drawers": drawers,
         "says": _standing_says(drawers),
+        # The explanation, for the screen to put behind an icon.
+        "says_why": _standing_why(drawers),
     }
 
 
 def _standing_says(drawers: list[dict]) -> str:
-    """What a manager is told, in the words they would use about it."""
+    """What a manager is told, in one line.
+
+    THIS USED TO BE A PARAGRAPH, and a red one across the top of the screen.
+    Four sentences: what happened, why it matters, what follows from that,
+    and who is allowed to fix it. All true, and all of it read once - after
+    which it is a wall of red above the figures somebody came to look at.
+
+    A banner gets one line. It has to carry the fact and the consequence,
+    because a reader who takes nothing else must still not trust the totals
+    below. The rest - how a run works, who may count it - is an explanation,
+    and `says_why` holds it for the screen to put behind an icon.
+    """
     if not drawers:
         return "Every drawer that is open was opened today."
     if len(drawers) == 1:
         one = drawers[0]
-        who = one["user"] or "somebody"
+        who = one["user"] or "Somebody"
         where = f" on till {one['till_no']}" if one["till_no"] else ""
-        return (f"{who} has had a drawer open{where} for {one['days']:g} days. "
-                f"Every sale taken at that till since is keyed to that one "
-                f"run, so it has to be counted before the figures mean "
-                f"anything. Only the person who has it, or a manager, can "
-                f"count it.")
+        return (f"{who} has had a drawer open{where} for {one['days']:g} days, "
+                f"so the takings below are that whole period rather than a "
+                f"shift.")
     worst = max(d["days"] for d in drawers)
-    return (f"{len(drawers)} drawers are still open from earlier days, the "
-            f"oldest for {worst:g} days. Every sale taken at those tills "
-            f"since is keyed to those runs, so they have to be counted "
-            f"before the figures mean anything.")
+    return (f"{len(drawers)} drawers have been open since earlier days, the "
+            f"oldest for {worst:g} days, so the takings below span all of "
+            f"them.")
+
+
+def _standing_why(drawers: list[dict]) -> str:
+    """The part of it that is an explanation rather than a warning.
+
+    Kept apart from `says` so the screen can hold it behind an icon. It is
+    the same words as before; what changed is that nobody has to read them to
+    get to the numbers.
+    """
+    if not drawers:
+        return ""
+    many = len(drawers) > 1
+    return (
+        f"Every sale taken at {'those tills' if many else 'that till'} since "
+        f"{'those drawers were' if many else 'the drawer was'} opened is "
+        f"keyed to {'those runs' if many else 'that one run'}, so the figures "
+        f"on this screen are the total for the whole period and not for one "
+        f"evening. Counting the drawer closes the run and starts a fresh one. "
+        f"Only the person who has it, or a manager, can count it.")
 
 
 # ------------------------------------------------------------------ cash-up
@@ -431,6 +460,84 @@ class CountIn(BaseModel):
     notes: str = ""
     till_no: str = ""
     draw_no: str = ""
+
+
+@router.get("/{shift_id}/cashup/recorded")
+def cashup_recorded(shift_id: int, db: Session = Depends(get_db),
+                    _: User = Depends(get_current_user)):
+    """What the till already recorded on each non-cash tender, to count against.
+
+    THE PART OF A CASH-UP THAT IS TRANSCRIPTION, NOT COUNTING.
+
+    A cash-up sheet has two halves and they are different jobs. The drawer is
+    counted: somebody puts their hands on the money. The other tenders are
+    reconciled: somebody reads a figure off an EcoCash statement or a card
+    terminal's totals slip and checks it against what the till thinks it took.
+    That second half was being typed in from zero, every evening, on every
+    instrument, out of records the system already holds exactly — which is
+    transcription with an opportunity for a typing error and nothing else.
+
+    So the recorded figure is sent for those rows, the sheet fills them in, and
+    the person cashing up corrects whatever disagrees with the slip in front of
+    them. The correction is the whole point: a row they change is a row where
+    the statement and the till disagree, which is a finding.
+
+    WHY THIS CANNOT DO THE SAME FOR CASH, AND WHY THAT IS NOT AN OVERSIGHT.
+
+    Two reasons, and either alone would be enough.
+
+    The first is that the figure does not exist. A tender row records how much
+    cash came in, not which notes — there is no denomination breakdown behind
+    it, because the till is told "forty dollars", not "two twenties". Filling
+    the note and coin boxes would mean dividing a total into a plausible mix of
+    faces and presenting an invention as a record.
+
+    The second is that it would end the blind count. The expected cash figure
+    is deliberately not obtainable before a count is committed — not withheld
+    by the screen, not obtainable — because a count that is checked against a
+    number you were just shown is not a count. Prefilling the drawer is the
+    same disclosure wearing a different hat.
+
+    So this route is restricted to rows that are not in the drawer, here rather
+    than in the browser. A control that depends on a client choosing not to use
+    what it was handed is not a control.
+    """
+    shift = db.get(Shift, shift_id)
+    if not shift:
+        raise HTTPException(status_code=404, detail="Shift not found")
+
+    from ..services import cashup as cashup_svc
+
+    rows = [
+        {
+            "instrument": r["instrument"],
+            "label": r["label"],
+            "method": r["method"],
+            "currency": r["currency"],
+            "unnamed": r["unnamed"],
+            # What the sheet compares against. `reconcile` subtracts a counted
+            # figure from `in_base`, so the figure offered has to be the one it
+            # will be judged by, or the autofill manufactures a variance of its
+            # own on every row in a second currency.
+            "in_base": round(r["in_base"], 2),
+            # And what the slip in their hand actually says, which is the
+            # figure in the tender's own currency. Shown beside the box so a
+            # converted figure is never mistaken for the statement's.
+            "amount": round(r["amount"], 2),
+            "count": r["count"],
+        }
+        for r in cashup_svc.instrument_totals(db, shift)
+        # THE WHOLE CONTROL, IN ONE LINE.
+        if not r["counted_in_drawer"] and not r["is_delivery"]
+    ]
+    return {
+        "shift_id": shift.id,
+        "base_currency": currency.base_code(),
+        # Unfiltered, including the ones at zero. A cash-up sheet keeps a
+        # column nobody used today, because a column that disappears on a quiet
+        # day is how an instrument stops being checked at all.
+        "rows": rows,
+    }
 
 
 @router.get("/cashup/denominations")

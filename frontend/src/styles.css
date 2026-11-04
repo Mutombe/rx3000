@@ -4374,7 +4374,13 @@ img { -webkit-user-drag: none; user-select: none; }
   color: var(--ink); font-size: var(--t-md);
 }
 .st-note {
-  margin: var(--s4) 0 0; padding: var(--s3);
+  /* A BOTTOM MARGIN, which this never had.
+     `var(--s4) 0 0` put space above the banner and none below it, so a
+     warning about the figures sat welded to the first row of them: the
+     sentence and the number it was warning about had no gap between them at
+     all, and the banner read as the top of the table rather than as a
+     caution about it. */
+  margin: var(--s4) 0 var(--s4); padding: var(--s3);
   border-radius: var(--r-sm); font-size: var(--t-md);
 }
 .st-note.is-ok { background: var(--ok-soft); color: var(--ok); border: 1px solid var(--ok-line); }
@@ -5583,13 +5589,32 @@ button.wl-stat:disabled:hover {
    shortened cell and better than one that simply stops, and right now all ten
    of them stop. The honest fix is a column fewer; that is a decision about the
    screen rather than about its alignment, and it is left to be taken. */
-table.sh-history { min-width: 72rem; }
-.sh-run-col { width: 8rem; }    /* "Till 1 · run 1": 123px */
+/* NINE COLUMNS IN A CARD THAT FITS NINE.
+   The note above described a 72rem table in a 62rem card and left the
+   decision to be taken; it is taken in Shifts.tsx. Opened and Closed are one
+   interval, Expected and Counted are one comparison, and the table now fits
+   without scrolling — so nothing truncates and the cashier's name is visible
+   at the left edge, where somebody starts reading. */
+table.sh-history { min-width: 58rem; }
+/* THE NAME IS WHAT SOMEBODY READS FIRST, so it gets a floor rather than
+   whatever is left after six fixed columns have taken theirs. Without this it
+   was the flexible column in a table that did not fit, and it collapsed to
+   20px: half an avatar and no name at all. */
+.sh-history td:first-child, .sh-history th:first-child { min-width: 15rem; }
+.sh-run-col { width: 7.5rem; }  /* "Till 1 · run 1": 123px */
 .sh-when    { width: 10rem; }   /* "17 Aug, 2026, 15:16": 149px */
-.sh-float   { width: 5.5rem; }
+.sh-span    { width: 13rem; }   /* "01 Nov, 08:39 to 03 Nov, 08:44" */
+.sh-float   { width: 6rem; }    /* "not counted" must not clip */
 .sh-money   { width: 6rem; }
+.sh-drawer  { width: 8.5rem; }  /* a figure over what it is measured against */
 .sh-var     { width: 7rem; }    /* carries a sign and sometimes a badge */
-.sh-sales   { width: 5rem; }
+.sh-sales   { width: 4.5rem; }
+
+/* The counted figure reads as the number; what it is measured against sits
+   under it, quieter, because it is context rather than a second reading. */
+td.sh-drawer { line-height: 1.25; }
+.sh-counted { display: block; }
+.sh-against { display: block; font-size: var(--t-xs); }
 /* The purchase orders list. The three trimmed here were over-served by the
    shared classes — 176px for a date wanting 151, 120 for a value wanting 91 —
    and every pixel they were holding belongs to the supplier's name. */
@@ -19436,7 +19461,7 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
 .code-used {
   padding: var(--s3) var(--s8);
   background: var(--info-soft);
-  color: var(--text);
+  color: var(--ink);
   border-bottom: 1px solid var(--line);
   font-size: var(--t-base);
 }
@@ -19756,3 +19781,211 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
   margin: 0; font-size: var(--t-xs); color: var(--ink-soft); line-height: 1.45;
 }
 .dupe-foot { padding-top: 2px; }
+
+/* ---- an explanation behind an icon ------------------------------------- *
+ *
+ * See components/InfoHint for why. The icon is baseline-aligned with the
+ * heading's text rather than its box, so it does not ride high on an h3 and
+ * low on an h4.
+ */
+.ih { position: relative; display: inline-flex; vertical-align: baseline;
+      margin-left: 6px; }
+.ih-btn {
+  display: grid; place-items: center; width: 20px; height: 20px; padding: 0;
+  background: transparent; border: 0; border-radius: 50%; cursor: pointer;
+  color: var(--ink-faint);
+}
+.ih-btn:hover, .ih-btn[aria-expanded="true"] {
+  color: var(--accent); background: var(--hover);
+}
+.ih-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Left-aligned to the icon and allowed to run right, because these sit at the
+   start of a heading where there is always room that way. Above the card it
+   belongs to, so it is not clipped by a table that scrolls. */
+.ih-panel {
+  position: absolute; top: calc(100% + 6px); left: -8px; z-index: 60;
+  display: flex; align-items: flex-start; gap: var(--s2);
+  width: max-content; max-width: 30rem; padding: var(--s3);
+  font-size: var(--t-sm); font-weight: 400; line-height: 1.55;
+  color: var(--ink-soft); text-transform: none; letter-spacing: normal;
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--r-md); box-shadow: var(--e2);
+}
+.ih-text { flex: 1 1 auto; min-width: 0; }
+.ih-text p { margin: 0 0 var(--s2); }
+.ih-text p:last-child { margin-bottom: 0; }
+.ih-shut {
+  flex: 0 0 auto; display: grid; place-items: center;
+  width: 18px; height: 18px; padding: 0; margin: -2px -2px 0 0;
+  background: transparent; border: 0; border-radius: 4px;
+  color: var(--ink-faint); cursor: pointer;
+}
+.ih-shut:hover { background: var(--hover); color: var(--ink); }
+
+@media (max-width: 600px) {
+  /* On a phone the panel cannot run right from an icon near the edge, so it
+     stops being a popover and becomes a block under the heading. */
+  .ih-panel { left: auto; right: -8px; max-width: calc(100vw - 3rem); }
+}
+
+/* The heading row itself. */
+.hh {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: var(--s4); margin-bottom: var(--s3);
+}
+.hh-title { margin: 0; display: flex; align-items: center; }
+.hh-right { flex: 0 0 auto; display: flex; align-items: center;
+            gap: var(--s2); }
+
+
+/* ======================================================================
+   THE CASH OFFICE
+   ====================================================================== */
+
+/* THE STANDING-DRAWER BANNER: one line, an icon, and the thing to do.
+   It was a paragraph of four sentences running the full width of the page,
+   so the one fact that matters — the takings below are not a shift — was
+   the first clause of a block somebody skims. Now the fact is the line, the
+   explanation is behind the icon, and the button is the act. */
+.st-standing {
+  display: flex; align-items: center; gap: var(--s3);
+}
+.st-standing > svg { flex: 0 0 auto; }
+.st-standing-says { flex: 1 1 auto; min-width: 0; }
+/* `.btn` in here must not stretch to the banner's height. */
+.st-standing > .btn { flex: 0 0 auto; }
+
+/* Several of them, each named and each actionable. A row per drawer, because
+   four tills in one sentence is a sentence nobody finishes. */
+.st-standing-list {
+  display: flex; flex-direction: column; gap: 1px;
+  margin: calc(var(--s4) * -1 + 1px) 0 var(--s4);
+  border: 1px solid var(--line); border-top: 0;
+  border-radius: 0 0 var(--r-sm) var(--r-sm); overflow: hidden;
+}
+.st-standing-row {
+  display: grid; grid-template-columns: 1fr auto auto;
+  align-items: center; gap: var(--s3);
+  padding: var(--s2) var(--s3); background: var(--surface);
+  font-size: var(--t-sm);
+}
+.st-standing-row + .st-standing-row { border-top: 1px solid var(--line); }
+@media (max-width: 720px) {
+  .st-standing { flex-wrap: wrap; }
+  .st-standing-row { grid-template-columns: 1fr auto; }
+  .st-standing-row > .muted { grid-column: 1; }
+}
+
+/* SIX TILES, ONE ROW.
+   `grid cols-4` holding six children put four on the first row and two on
+   the second, left-aligned under the first two — a ragged shape that reads
+   as a layout accident rather than a set of six figures about one drawer.
+   Six equal tracks at desktop; then 3 + 3; then 2 + 2 + 2. Every fallback
+   divides six exactly, so it is never ragged at any width. */
+.stat-six {
+  display: grid; gap: var(--s3);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  margin-bottom: var(--s4);
+}
+.stat-six > .card.stat { min-width: 0; }
+/* The tile that carries the biggest number keeps its weight without taking
+   a second track, which would put five in the remaining five and defeat the
+   whole arrangement. */
+.stat-six > .card.stat.hero .value { font-size: var(--t-xl); }
+/* A six-up row of tiles needs about 150px each before the labels wrap into
+   three lines, which is where the figures stop being readable at a glance. */
+@media (max-width: 1180px) {
+  .stat-six { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .stat-six { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* THE HISTORY ROW'S CONTROLS, IN THE ACTIONS COLUMN WHERE THEY BELONG.
+   A badge and two buttons used to be crammed into the 10rem "Closed"
+   column, overlapping each other under a heading that means "when did this
+   close". Two buttons, right-aligned, in the column every other table in
+   the product puts them in. */
+/* "Count" and "X" side by side: 105px. */
+.sh-acts { width: 8rem; white-space: nowrap; }
+td.sh-acts {
+  display: table-cell; text-align: right;
+}
+td.sh-acts > .btn { vertical-align: middle; }
+td.sh-acts > .btn + .btn { margin-left: var(--s1); }
+
+/* THE AUTOFILLED TENDER ROWS.
+   Three things have to be visible at once: the figure, that it came from the
+   till rather than from them, and what it was if they have changed it. */
+.cu-filled {
+  margin-left: var(--s2); padding: 1px 6px;
+  border-radius: 999px; background: var(--hover);
+  font-size: var(--t-xs); font-weight: 500; color: var(--ink-soft);
+  text-transform: none; letter-spacing: 0;
+}
+.cu-other { position: relative; }
+.cu-ccy {
+  margin-left: 5px; padding: 0 4px; border-radius: 3px;
+  background: var(--hover); font-size: var(--t-xs); color: var(--ink-soft);
+}
+.cu-was {
+  display: block; min-height: 1em; margin-top: 2px;
+  font-size: var(--t-xs); color: var(--ink-soft);
+}
+/* A row they have corrected is marked, because the corrections ARE the
+   output of this half of the sheet: they are the rows where the statement
+   and the till disagree. */
+.cu-other.is-moved > input {
+  border-color: var(--warn);
+  box-shadow: inset 2px 0 0 var(--warn);
+}
+
+/* Said on the screen rather than behind an icon: somebody watching the
+   tenders fill themselves in needs to know why the drawer did not. */
+.cu-why {
+  margin: 0 0 var(--s3); max-width: 64ch; font-size: var(--t-sm);
+}
+.cu-why.is-warn {
+  padding: var(--s2) var(--s3); border-radius: var(--r-sm);
+  background: var(--warn-soft);
+  color: var(--ink);
+}
+
+/* THE FOLD OVER THE TENDERS NOTHING CAME IN ON.
+   A sentence, not a chevron: "9 tenders took nothing on this shift" says what
+   is behind it and how many, which is what decides whether anybody opens it.
+   A bare arrow says only that something is hidden on a sheet somebody is
+   about to sign. */
+.cu-quiet {
+  display: block; width: 100%; margin-top: var(--s3);
+  padding: var(--s2) var(--s3);
+  border: 1px dashed var(--line); border-radius: var(--r-sm);
+  background: none; color: var(--ink-soft);
+  font: inherit; font-size: var(--t-sm); text-align: left; cursor: pointer;
+}
+.cu-quiet:hover { background: var(--hover); color: var(--ink); }
+/* A tender row carries a label, a currency and a line underneath saying what
+   the till recorded, so 150px wraps all three into a column of fragments. */
+.cu-others { grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); }
+
+/* A section label used as a HintedHeading keeps its own margins; `.hh` owns
+   the gap below, so the label's bottom margin would double it. */
+.hh > .hh-title.cu-section { margin: 0; }
+.hh:has(> .cu-section) { margin-bottom: var(--s2); margin-top: var(--s5); }
+
+/* THE COUNT'S HEADER ROW.
+   A one-line heading beside three stacked fields left a column of nothing
+   under the heading. Centred, the two sides sit against each other instead of
+   hanging from the same top edge. */
+.cu-head { align-items: center; }
+.cu-head .hh { margin-bottom: 0; }
+
+/* TENDER BOXES THAT STAY THE SAME SIZE.
+   A 1fr track stretches three boxes across the full card, so a six-character
+   figure gets a 260px box and the row reads as a form somebody abandoned.
+   Capped, and packed from the left. */
+.cu-others {
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 12rem));
+  justify-content: start;
+}

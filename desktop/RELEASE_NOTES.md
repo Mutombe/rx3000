@@ -84,6 +84,41 @@ are below reorder level"* becomes *"9"* tomorrow, in the same place. Opening
 the panel does not mark anything read — that is a press, so nothing you meant
 to come back to disappears because you glanced at it.
 
+## The cash office, read at a glance
+
+The six figures across the top of the Cash Office now sit on one row, the same
+width, instead of four and then two.
+
+**The count comes first.** Counting the drawer used to be below two tables and
+the petty cash panel, so somebody opening the screen to cash up scrolled past
+everything they did not need to reach the one thing they came for. It is now
+directly under those six figures.
+
+**The other tenders are filled in for you.** Swipe, EcoCash, Omari and the rest
+arrive with what the till recorded on each, and you correct whatever disagrees
+with the statement or slip in your hand — which is the finding worth having,
+rather than typing four figures in from zero every evening. A figure you change
+says what it was. Tenders that took nothing today are folded away and counted
+on the fold, so they are still there for the one that did.
+
+The notes and coins are still counted by hand, and still counted blind. A till
+records how much cash it took, not which notes it was handed, and a count
+checked against a figure you were shown first is not a count.
+
+**Fewer words, same words.** Each heading on the screen now carries a small
+information mark: the sentence that used to sit under it is one hover or one
+press away, and the screen is the figures.
+
+**The shift history fits.** Eleven columns in a card that holds nine meant the
+cashier's name was squeezed off the left edge and every cell ended in an
+ellipsis. Opened and closed are one interval, counted and expected are one
+comparison, and the buttons that were piled into the "closed" column are in the
+actions column at the end of the row. Sales and the shift note are on the
+shift's own page, which the row opens.
+
+A drawer left open for days is still said at the top of the screen — now in one
+line, with the button to count it beside it.
+
 ---
 
 *Earlier in 1.7.79: a till is signed in as the shop rather than as a person,
