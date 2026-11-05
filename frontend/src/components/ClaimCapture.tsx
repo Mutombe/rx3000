@@ -285,9 +285,16 @@ const ICON = {
 };
 
 export default function ClaimCapture({ capture, onClear, dropped = [],
-                                       onDrop }: {
+                                       onDrop, onDispenseAgain }: {
   capture: Capture;
   onClear: () => void;
+  /** Put the same medicines on a fresh script, which is the counter's answer
+   *  to a claim refused over one code. It stands here, beside Clear now,
+   *  rather than on the console's bar: the bar carries what to do about THIS
+   *  claim - amend it, reverse it, print it - and this is the one act that
+   *  abandons it and starts another. Absent on a server or a caller that
+   *  cannot do it, so the sentence reads the same as it always did. */
+  onDispenseAgain?: () => void;
   /** Which medicines are being left off, and the tick that changes it. Held
    *  by the console rather than here, because the button that acts on them
    *  now stands on the console's own bar beside Print claim: one action, one
@@ -830,6 +837,14 @@ export default function ClaimCapture({ capture, onClear, dropped = [],
         <span>
           New script, or Esc, clears this and starts the next one.
         </span>
+        {!!onDispenseAgain && !!capture.prescription_id && (
+          <button type="button" className="linkish" onClick={onDispenseAgain}
+                  title={"The same medicines and quantities on a new script "
+                         + "with a number of its own, so a refused code can be "
+                         + "corrected and sent as a fresh dispensing"}>
+            Put these on a new script
+          </button>
+        )}
         <button type="button" className="linkish" onClick={onClear}>Clear now</button>
       </p>
     </div>

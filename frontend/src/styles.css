@@ -11990,7 +11990,11 @@ table.dt.sub th { font-size: var(--t-xs); }
    width it was taking is what pushed Print claim off the end of the bar. The
    buttons now start where it did. */
 .cap-clear {
-  display: flex; align-items: center; gap: 6px; margin: 0;
+  /* WRAPS, BECAUSE THERE ARE TWO WAYS OUT OF A RESULT NOW. The sentence plus
+     "Put these on a new script" plus "Clear now" is wider than a phone, and a
+     nowrap row would push the second button off the edge of the panel where
+     nobody would ever find it. */
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 0;
   font-size: var(--t-sm); color: var(--ink-soft);
 }
 

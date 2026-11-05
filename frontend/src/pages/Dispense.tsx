@@ -1455,6 +1455,90 @@ export default function Dispense() {
     refreshNextNumber();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
+
+  /** THE SAME MEDICINES, ON A SCRIPT OF THEIR OWN.
+   *
+   *  Asked for from the counter in these words: "take all the items and
+   *  capture again but with a new rx number, because i'm tired of starting
+   *  again when my capture fails with just one code". A funder that does not
+   *  recognise one code refuses the whole claim, so six good dispensings came
+   *  back refused for the seventh's sake and had to be typed in again by hand.
+   *
+   *  NOT RECAPTURE, WHICH ALREADY EXISTS AND IS A DIFFERENT ACT. Recapture
+   *  puts THIS dispensing back to the funder - the same medicines, the same
+   *  quantities, the same day - which is exactly the shape a funder reads as a
+   *  duplicate, and BonVie said so on CLM261100020. This builds a fresh script
+   *  instead: new number, new sale, so the one bad code can be corrected first
+   *  and the claim goes as the new dispensing it honestly is.
+   *
+   *  The patient stays. The `?like=` copier clears them deliberately, because
+   *  it exists to copy somebody else's script onto this counter; here the
+   *  patient is the whole point, and asking for them again would be the busy
+   *  work this button exists to remove.
+   */
+  async function dispenseTheseAgain() {
+    const rxId = capture?.prescription_id;
+    if (!rxId) {
+      toast.warn("That claim has no script behind it to copy from.");
+      return;
+    }
+    const was = capture;
+    try {
+      const rx = await api.get<any>(`/api/prescriptions/${rxId}`);
+      const copied = (rx.items ?? [])
+        .filter((i: any) => !i.not_dispensed && i.product)
+        .map((i: any) => ({
+          product: i.product,
+          quantity: i.quantity ?? 1,
+          dosage_instructions: i.dosage_instructions ?? "",
+          repeats_allowed: i.repeats_allowed ?? 0,
+          repeat_interval_days: i.repeat_interval_days ?? 30,
+          auto_refill: !!i.auto_refill,
+          icd10_code: i.icd10_code || DEFAULT_DIAGNOSIS,
+          // DELIBERATELY NO item_id. Those lines belong to the script that has
+          // already been dispensed. Carrying it would have the new script
+          // claim to be dispensing the old one's items, and the worklist would
+          // come down twice for one supply.
+        }));
+      if (!copied.length) {
+        toast.warn("There is nothing on that script to put on a new one.");
+        return;
+      }
+      // The patient only needs fetching where this result was opened without
+      // one on screen - from the claims list rather than straight off a
+      // dispensing. Where they are already here, they are already right.
+      if (!patient && was.patient_id) {
+        try {
+          setPatient(await api.get<Patient>(`/api/patients/${was.patient_id}`));
+          setPatientQ("");
+        } catch {
+          // Not fatal: the basket is the hard part and the name can be
+          // retyped. Saying nothing would be worse than a script with no
+          // patient on it, which the screen already refuses to dispense.
+          toast.warn("The medicines came across; choose who it is for.");
+        }
+      }
+      setCapture(null); setCapturePaper(false);
+      setDoneSale(null); setDoneRxId(null);
+      setCapDropped([]); setFromRx(null); setQuoting(false);
+      // The checks and any hold belonged to the script that has gone. Line
+      // checks are keyed by position, so carrying them would hang the old
+      // first line's clinical check on the new first line - a tick nobody
+      // earned, on a supply nobody has looked at yet. The compliance
+      // affirmations are already clear: finishing a dispensing resets them,
+      // and a new supply is entitled to be sighted and counselled again.
+      setLineChecks({}); setHold(null);
+      aiCheck.reset();
+      setItems(copied);
+      if (rx.doctor_id) setDoctorId(rx.doctor_id);
+      refreshNextNumber();
+      toast.ok(`${copied.length} medicine${copied.length === 1 ? "" : "s"} on a `
+               + "new script. Correct what the funder refused, then dispense.");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (e) {
+      toast.error(errorText(e, "Those medicines could not be copied."));
+    }
+  }
   /** The queued script this screen was opened from, if any.
    *
    *  Without it, picking a line off the worklist loaded only the patient and
@@ -5761,6 +5845,7 @@ export default function Dispense() {
                      console's bar, so the list of what is being left off
                      lives up here with the button that sends it. */
                   dropped={capDropped}
+                  onDispenseAgain={dispenseTheseAgain}
                   onDrop={(n) => setCapDropped((on) => (on.includes(n)
                     ? on.filter((x) => x !== n) : [...on, n]))} />
               ) : (
