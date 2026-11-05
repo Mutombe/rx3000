@@ -13,19 +13,23 @@ a wrongly-claimed handover is actually read.
 is the same act: the same endpoint, the same question, the same reason required
 on the record and sent to the funder.
 
-## Neither page decides for itself
+## A refusal you can read twice
 
-The server answers whether a reversal can go, from the act itself, and returns
-its own sentence where it cannot. So a button is never offered on a claim the
-reversal would refuse, and never withheld from one it would have taken back.
-Where it cannot go, the reason is printed in its place — settled, paid at the
-till, already reversed, never sent — instead of an empty space somebody hunts
-through.
+The button is offered on every claim — red where the reversal will go, plain
+where it will not, with the reason on it. Press it where it cannot go and the
+attempt is made and **refused by the server**, and the server's own sentence
+stands in red at the top of the page until you leave it.
+
+That is deliberate. Drawing no button where a reversal would refuse is correct
+and useless: there is nothing to press, nothing to read, and "no button" cannot
+be told apart from "not built". The refusal is a real answer from the reversal
+endpoint, not a message the screen wrote about a control it had hidden, and it
+does not fade the way a notice does.
 
 ## Two claims that should never have offered it
 
-Checking the new flag against the live estate found the old rule was wrong in
-two ways, and the console's button carried both.
+Checking the new answer against live claims found the old rule was wrong in two
+ways, and the console's button carried both.
 
 A claim **held here and never sent** was offered for reversal. All sixty-seven
 of them: a duplicate warning, or a code the funder would not recognise, stops a

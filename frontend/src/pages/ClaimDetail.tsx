@@ -107,6 +107,13 @@ export default function ClaimDetail() {
   const [attaching, setAttaching] = useState(false);
   const toast = useToast();
   const askFor = useAsk();
+  /** A refusal that stays on the page until something else happens.
+   *
+   *  A toast was not enough. Refusing a reversal is a result somebody has to
+   *  EVIDENCE - the funder's conformance tests ask for a rejected claim to be
+   *  refused and for the refusal to be shown - and a message that fades after
+   *  four seconds cannot be photographed or read twice. */
+  const [refusal, setRefusal] = useState("");
 
   const loadClaim = useCallback(() => {
     api.get<Data>(`/api/claims/${id}`)
@@ -129,6 +136,14 @@ export default function ClaimDetail() {
    *  that drift. */
   async function reverse() {
     if (!d) return;
+    setRefusal("");
+    /* THE BUTTON IS OFFERED EVEN WHERE IT WILL REFUSE, AND THAT IS DELIBERATE.
+       Drawing no button on a rejected claim is correct and useless: there is
+       nothing to press, nothing to read and nothing to photograph, and "no
+       button" is indistinguishable from "not built". So the attempt goes to
+       the server, is refused there, and the server's own sentence stands on
+       the page. The refusal is real - a 400 from the reversal endpoint - not
+       a message this screen wrote about a button it had disabled. */
     const answer = await askFor({
       title: `Reverse this claim with ${d.scheme.name || "the scheme"}?`,
       body: `${d.scheme.name || "The scheme"} is told to take the claim back. `
@@ -149,7 +164,9 @@ export default function ClaimDetail() {
       toast.ok(`${said.sale_number} reversed. ${said.said}`);
       loadClaim();
     } catch (e) {
-      toast.error(errorText(e, "That claim could not be reversed."));
+      const said = errorText(e, "That claim could not be reversed.");
+      setRefusal(said);
+      toast.error(said);
     }
   }
 
@@ -181,20 +198,24 @@ export default function ClaimDetail() {
       subtitle={d && <>{d.scheme.name} · <EntityLink kind="patient" id={d.patient.id}><Person name={d.patient.name} /></EntityLink></>}
       loading={!d && !error}
       error={error}
-      /* WHY IT CANNOT IS SAID, NOT HIDDEN. A claim that is settled, paid at
-         the till or already reversed has a reason, and a page that simply
-         draws no button leaves somebody looking for one. The server's own
-         sentence is printed in its place. */
-      actions={d?.reversal && (d.reversal.may ? (
-        <BusyButton className="btn danger" busyLabel="Reversing…"
-                    title={"Take this claim back off the funder and put the "
-                           + "script back on the console"}
+      /* OFFERED EITHER WAY, AND THE REASON IS CARRIED ON IT.
+         A page that draws no button where a reversal would refuse leaves
+         somebody hunting for one, and leaves them nothing to read or
+         photograph when a funder's conformance test asks for the refusal. So
+         the button stands on every claim: red where it will go, plain where
+         it will not, with the server's sentence as its tooltip and as a
+         standing alert once it has been pressed. */
+      actions={d && (
+        <BusyButton className={`btn ${d.reversal?.may ? "danger" : "secondary"}`}
+                    busyLabel="Reversing…"
+                    title={d.reversal && !d.reversal.may
+                      ? d.reversal.why_not
+                      : "Take this claim back off the funder and put the "
+                        + "script back on the console"}
                     onClick={reverse}>
           <ArrowUUpLeft size={14} weight="bold" /> Reverse claim
         </BusyButton>
-      ) : (
-        <span className="muted small">{d.reversal.why_not}</span>
-      ))}
+      )}
       facts={[
         /* Every claim is priced the same four ways, so the four words are the
            form and are drawn at once. Only the amounts beside them pulse. */
@@ -213,6 +234,18 @@ export default function ClaimDetail() {
           hint: "levy and any shortfall" },
       ]}
     >
+      {/* THE REFUSAL, WHERE SOMEBODY CAN READ IT TWICE.
+          First on the page, above the funder's own words, because it is about
+          something that has just been attempted rather than about the claim's
+          history. It stays until the page is left: this is the evidence a
+          conformance test asks for, and a toast that fades in four seconds
+          cannot be photographed. */}
+      {refusal && (
+        <div className="alert error" role="alert">
+          <b>This claim was not reversed</b>{": "}{refusal}
+        </div>
+      )}
+
       {/* The gate that stood here withheld all three card headings, the
           fourteen labels under the first two and the head of the lines table
           until the claim came back. Every claim is priced the same way and

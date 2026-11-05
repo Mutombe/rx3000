@@ -153,6 +153,8 @@ export default function DispensingDetail() {
 
   const toast = useToast();
   const ask = useAsk();
+  /** A refusal that stays until the page is left. See `reverseClaim`. */
+  const [refusal, setRefusal] = useState("");
   /** Hand the bag over from the will-call shelf.
    *
    *  This page says a bag has been sitting there for eleven days and had no
@@ -306,10 +308,16 @@ export default function DispensingDetail() {
       const said = await api.post<{ sale_number: string; said: string }>(
         `/api/claiming/capture/${claim.id}/reverse`, { reason: value });
       toast.ok(`${said.sale_number} reversed. ${said.said}`);
+      setRefusal("");
       load();
     } catch (e) {
-      toast.error(errorText(e, "That claim could not be reversed, and nothing "
-                               + "has been changed."));
+      // STANDS ON THE PAGE, NOT ONLY IN A TOAST. The refusal of a reversal is
+      // a result to be evidenced rather than acknowledged, and a message that
+      // fades cannot be photographed or read twice.
+      const why = errorText(e, "That claim could not be reversed, and nothing "
+                               + "has been changed.");
+      setRefusal(why);
+      toast.error(why);
     }
   }
 
@@ -366,11 +374,15 @@ export default function DispensingDetail() {
               Named by its number, not "Reverse claim", because "It came back"
               sits beside it and the two acts are different: that one returns
               medicine and leaves the claim standing. */}
-          {d.claim?.reversal.may && (
-            <BusyButton className="btn danger" busyLabel="Reversing…"
-                        title={"Take this claim back off the funder and put "
-                               + "the script back on the console"}
-                        onClick={reverseClaim}>
+          {d.claim && (
+            <BusyButton
+              className={`btn ${d.claim.reversal.may ? "danger" : "secondary"}`}
+              busyLabel="Reversing…"
+              title={d.claim.reversal.may
+                ? "Take this claim back off the funder and put the script "
+                  + "back on the console"
+                : d.claim.reversal.why_not}
+              onClick={reverseClaim}>
               <ArrowUUpLeft size={14} weight="bold" />{" "}
               Reverse {d.claim.number || "the claim"}
             </BusyButton>
@@ -452,6 +464,15 @@ export default function DispensingDetail() {
           tone: incomplete ? "bad" : undefined },
       ]}
     >
+      {/* THE REFUSAL, WHERE IT CAN BE READ TWICE AND PHOTOGRAPHED. First on
+          the page because it is about what has just been attempted, and it
+          stays until the page is left. */}
+      {refusal && (
+        <div className="alert error" role="alert">
+          <b>This claim was not reversed</b>{": "}{refusal}
+        </div>
+      )}
+
       {/* The gate that stood here withheld both card headings, the nine
           labels under them, the wording of every compliance check and the
           head of the sibling table until the dispensing came back. A handover
