@@ -31,6 +31,7 @@ import PatientPortalPreview from "../components/PatientPortalPreview";
 import RepeatValue from "../components/RepeatValue";
 import Person from "../components/Person";
 import Th from "../components/Th";
+import InfoHint from "../components/InfoHint";
 type Tab = "scripts" | "history" | "sales" | "contact" | "tax" | "consent";
 
 interface HistoryLine {
@@ -139,7 +140,7 @@ export default function PatientDetail() {
     return (
       <div className="page">
         <div className="alert error">This patient&rsquo;s record could not be read.</div>
-        <p className="muted pad">
+        <p data-said className="muted pad">
           Nothing on this screen is a statement about them. Check the connection
           and open the record again.
         </p>
@@ -449,14 +450,15 @@ export default function PatientDetail() {
         <div className="modal-backdrop" onClick={() => setClinical(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
           <ModalClose onClose={() => setClinical(null)} />
-            <h2>{patient.first_name} {patient.last_name}</h2>
-            <p className="muted">
-              Both of these are read by the system, not only by people. An
-              allergy here stops a dispensing of anything that matches it, and a
-              chronic condition moves this patient's repeats up the queue. So
-              they are picked from a list rather than typed, and a spelling
-              cannot quietly switch the check off.
-            </p>
+            <h2>{patient.first_name} {patient.last_name}
+              <InfoHint>
+                Both of these are read by the system, not only by people. An
+                allergy here stops a dispensing of anything that matches it,
+                and a chronic condition moves this patient's repeats up the
+                queue. So they are picked from a list rather than typed, and a
+                spelling cannot quietly switch the check off.
+              </InfoHint>
+            </h2>
             <label className="field">
               Allergies
               <TermSelect

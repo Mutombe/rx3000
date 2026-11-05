@@ -40,6 +40,7 @@ import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
 import BulkAction from "../components/BulkAction";
+import InfoHint from "../components/InfoHint";
 
 /** A verdict, in the badge tone it deserves. Only two of the four are alarms:
  *  a shop that may not trade, and one that cannot prove it may. */
@@ -490,12 +491,13 @@ export default function Branches() {
           reported nothing wrong. */}
       {asked.length > 0 && (
         <div className="card">
-          <h3>Waiting to be agreed</h3>
-          <p className="muted">
-            Worth more than this pharmacy moves without asking, so nothing has
-            left the shelf yet. Agreeing sends it; refusing costs nothing,
-            because nothing has moved.
-          </p>
+          <h3>Waiting to be agreed
+            <InfoHint>
+              Worth more than this pharmacy moves without asking, so nothing
+              has left the shelf yet. Agreeing sends it; refusing costs
+              nothing, because nothing has moved.
+            </InfoHint>
+          </h3>
           <div className="cu-scroll">
             <table>
               <thead>
@@ -549,10 +551,12 @@ export default function Branches() {
           transfers landed. The frame stands from the first frame now, the
           rows pulse, and "nothing is out" waits for the answer that says so. */}
       <div className="card">
-        <h3>In transit</h3>
-        <p className="muted">
-          Sent and not yet confirmed as arrived. Stock here is on neither shelf.
-        </p>
+        <h3>In transit
+          <InfoHint>
+            Sent and not yet confirmed as arrived. Stock here is on neither
+            shelf.
+          </InfoHint>
+        </h3>
         {transit !== null && transit.length === 0 ? (
           <div className="empty">Nothing is out between branches.</div>
         ) : (
@@ -816,11 +820,13 @@ export default function Branches() {
         <div className="modal-backdrop" onClick={() => setMoving(false)}>
           <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={transfer}>
             <ModalClose onClose={() => setMoving(false)} />
-            <h2>Transfer stock</h2>
-            <p className="muted">
-              Leaves the sending branch now and arrives when the receiving branch
-              confirms it. Until then it is in transit and on neither shelf.
-            </p>
+            <h2>Transfer stock
+              <InfoHint>
+                Leaves the sending branch now and arrives when the receiving
+                branch confirms it. Until then it is in transit and on neither
+                shelf.
+              </InfoHint>
+            </h2>
             <div className="form-row">
               <div className="field">
                 <label>From</label>

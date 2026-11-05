@@ -25,6 +25,7 @@ import PageHead from "../components/PageHead";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
 import { useSession } from "../session";
+import InfoHint from "../components/InfoHint";
 
 interface Pharmacy {
   id: number; name: string; trading_name: string; registration_no: string;
@@ -316,12 +317,13 @@ export default function Pharmacies() {
         <div className="modal-backdrop" onClick={() => setAdding(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <ModalClose onClose={() => setAdding(false)} />
-            <h2>New pharmacy</h2>
-            <p className="muted">
-              This creates the business, its first branch and its first
-              administrator together. A pharmacy with no branch cannot hold
-              stock and one with no user cannot be signed into.
-            </p>
+            <h2>New pharmacy
+              <InfoHint>
+                This creates the business, its first branch and its first
+                administrator together. A pharmacy with no branch cannot hold
+                stock and one with no user cannot be signed into.
+              </InfoHint>
+            </h2>
             <label className="field">
               Pharmacy name
               <input value={form.name} autoFocus
@@ -353,11 +355,13 @@ export default function Pharmacies() {
               </div>
             </div>
 
-            <h3>Their first administrator</h3>
-            <p className="muted small">
-              Sign-in names are shared across every pharmacy on this system, so
-              this one has to be unique here. Not only within their pharmacy.
-            </p>
+            <h3>Their first administrator
+              <InfoHint>
+                Sign-in names are shared across every pharmacy on this system,
+                so this one has to be unique here. Not only within their
+                pharmacy.
+              </InfoHint>
+            </h3>
             <div className="form-row">
               <div className="field">
                 <label>Full name</label>
@@ -433,13 +437,14 @@ export default function Pharmacies() {
 
             {loose.length > 0 && (
               <>
-                <h3>Move somebody here</h3>
-                <p className="muted small">
-                  Their existing work stays where it happened. The sales they
-                  rang up belong to the pharmacy they were rung up in, and
-                  moving those too would take one pharmacy&rsquo;s records into
-                  another&rsquo;s books.
-                </p>
+                <h3>Move somebody here
+                  <InfoHint>
+                    Their existing work stays where it happened. The sales
+                    they rang up belong to the pharmacy they were rung up in,
+                    and moving those too would take one pharmacy&rsquo;s
+                    records into another&rsquo;s books.
+                  </InfoHint>
+                </h3>
                 <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                   <Select
                     value={moving}

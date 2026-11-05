@@ -58,6 +58,7 @@ import { api, errorText } from "../api";
 import ModalClose from "../components/ModalClose";
 import { useToast } from "../components/Toast";
 import type { Option } from "../components/Select";
+import InfoHint from "../components/InfoHint";
 
 /** One thing asked for in the modal. The first is prefilled with what was
  *  typed into the search box, because that is what the person already said. */
@@ -213,11 +214,12 @@ export function useJitAdd<T>({
         {/* An h2 because that is the dialog heading this product
             draws: sticky, bled to the edges, with the sentence
             under it belonging to the header. See styles.css. */}
-        <h2>Add {article} {noun}</h2>
-        <p className="muted small">
-          Only what the record cannot be written without. The rest is on its
-          own screen whenever you get to it.
-        </p>
+        <h2>Add {article} {noun}
+          <InfoHint>
+            Only what the record cannot be written without. The rest is on its
+            own screen whenever you get to it.
+          </InfoHint>
+        </h2>
         {failed && <div className="alert error">{failed}</div>}
         {fields.map((f, at) => (
           <label className="field" key={f.key}>

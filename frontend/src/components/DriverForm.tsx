@@ -17,6 +17,7 @@ import BusyButton from "./BusyButton";
 import Select from "./Select";
 import { useToast } from "./Toast";
 import type { Driver } from "../pages/Drivers";
+import InfoHint from "./InfoHint";
 import { X } from "@phosphor-icons/react";
 
 const VEHICLES = [
@@ -91,11 +92,12 @@ export default function DriverForm(
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal wide" onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
-        <h2>{driver ? `Edit ${driver.full_name}` : "New driver"}</h2>
-        <p className="muted">
-          A driver does not need a login. Most do not have one. The runner on
-          the motorbike never touches the dispensing system.
-        </p>
+        <h2>{driver ? `Edit ${driver.full_name}` : "New driver"}
+          <InfoHint>
+            A driver does not need a login. Most do not have one. The runner
+            on the motorbike never touches the dispensing system.
+          </InfoHint>
+        </h2>
 
         <div className="form-row">
           <div className="field span-6">

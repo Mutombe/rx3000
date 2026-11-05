@@ -22,6 +22,7 @@ import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import { EmptyRow } from "./Empty";
 import { useToast } from "./Toast";
+import InfoHint from "./InfoHint";
 
 interface Line {
   row: number; what: string; who: string; why: string;
@@ -88,14 +89,15 @@ export default function ImportPatients({ onClose, onDone }: {
       <div className="modal imp" onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
         <div className="imp-head">
-          <h2>Bring in a patient list</h2>
+          <h2>Bring in a patient list
+            <InfoHint>
+              An Excel file or a CSV. The columns can be named whatever the
+              other system called them: surname, DOB, member number and the
+              rest are all recognised. Nothing is written until you say so.
+            </InfoHint>
+          </h2>
         </div>
 
-        <p className="muted">
-          An Excel file or a CSV. The columns can be named whatever the other
-          system called them: surname, DOB, member number and the rest are all
-          recognised. Nothing is written until you say so.
-        </p>
 
         <label className="imp-drop">
           <UploadSimple size={20} />

@@ -37,6 +37,7 @@ import { apiBase, getToken } from "../api";
 import * as catalogue from "../offline/catalogue";
 import * as queue from "../offline/queue";
 import BusyButton from "./BusyButton";
+import InfoHint from "./InfoHint";
 
 interface Connection {
   online: boolean;
@@ -287,8 +288,16 @@ export function RequiresConnection({
 
   return (
     <div className="card conn-blocked">
-      <h3>{what} is unavailable offline</h3>
-      <p>
+      <h3>{what} is unavailable offline
+        <InfoHint label="Why this cannot wait for the connection">
+          Dispensing stays unavailable offline by design, even once offline
+          selling is supported. The three checks below cannot be made without
+          the server, and none of them can safely be deferred.
+        </InfoHint>
+      </h3>
+      {/* This one introduces the list under it. A sentence that hands over to
+          what comes next is not an aside. */}
+      <p data-said>
         The server cannot be reached, so this screen cannot check the things it
         has to check before medicine leaves the counter:
       </p>
@@ -307,11 +316,6 @@ export function RequiresConnection({
           legal record, and a gap in it is a regulatory problem.
         </li>
       </ul>
-      <p className="muted">
-        Dispensing stays unavailable offline by design, even once offline
-        selling is supported. The three checks above cannot be made without the
-        server, and none of them can safely be deferred.
-      </p>
       <div className="conn-actions">
         <button className="small" onClick={recheck}>Check again</button>
       </div>

@@ -21,6 +21,7 @@ import BusyButton from "./BusyButton";
 import { EntityLink , TableSearch, useSearch } from "./Filters";
 import { useToast } from "./Toast";
 import Th from "./Th";
+import InfoHint from "./InfoHint";
 
 interface Plan {
   applied: boolean; considered: number; placed: number;
@@ -197,11 +198,11 @@ export default function TagProducts({ onDone }: { onDone?: () => void }) {
           <h4 className="cu-section">
             What the rules would not place: {left.showing.toLocaleString()} of{" "}
             {left.total.toLocaleString()}
+            <InfoHint>
+              Worth first, because that is the order in which finishing the
+              job pays. Open a line to file it.
+            </InfoHint>
           </h4>
-          <p className="muted small">
-            Worth first, because that is the order in which finishing the job
-            pays. Open a line to file it.
-          </p>
           <div className="dt-scroll">
             <TableSearch value={q} onChange={setQ}
                          placeholder="Find a product or a code…"

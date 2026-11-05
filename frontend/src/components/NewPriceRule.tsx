@@ -361,7 +361,7 @@ export default function NewPriceRule({ onClose, onSaved }: {
           <div className="alert error">
             <b>This would sell below cost.</b>
             <p>{underCost}</p>
-            <p className="muted">
+            <p data-said className="muted">
               A loss leader is a real decision. If that is what this is, say so
               and it will be recorded as deliberate.
             </p>

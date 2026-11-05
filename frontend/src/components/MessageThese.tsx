@@ -24,6 +24,7 @@ import { useOptimistic } from "../hooks/useOptimistic";
 import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import { useToast } from "./Toast";
+import InfoHint from "./InfoHint";
 
 export interface Recipient { id: number; name: string; phone: string }
 
@@ -95,13 +96,13 @@ export default function MessageThese({
         <div className="imp-head">
           <h2>
             Message {reachable.length} {noun}{reachable.length === 1 ? "" : "s"}
+            <InfoHint>
+              One SMS each, to the number on their profile. It goes out as it
+              is written, so it is worth reading once more before sending.
+            </InfoHint>
           </h2>
         </div>
 
-        <p className="muted">
-          One SMS each, to the number on their profile. It goes out as it is
-          written, so it is worth reading once more before sending.
-        </p>
         {without > 0 && (
           <p className="muted">
             {without} of the {people.length} you picked have no number on file

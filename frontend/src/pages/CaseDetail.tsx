@@ -88,7 +88,7 @@ export default function CaseDetail() {
         {/* A page that could not load says so in place. A toast over a
             blank screen tells nobody what they were looking at. */}
         <div className="alert error">{error}</div>
-        <p className="muted pad">
+        <p data-said className="muted pad">
           Nothing was loaded for this record. Check the connection and try again.
         </p>
       </div>

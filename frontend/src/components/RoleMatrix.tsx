@@ -111,17 +111,18 @@ export default function RoleMatrix() {
   return (
     <Panel
       title="What each role may do"
+      hint={<>
+        The default for everybody in a role. Individual arrangements &mdash; a
+        limit, a set of hours, an end date, or a refusal for one person &mdash;
+        are set on that person&rsquo;s record and still take precedence over
+        this.
+      </>}
       aside={changed > 0 ? (
         <span className="badge muted">
           {changed} changed from standard
         </span>
       ) : undefined}
     >
-      <p className="hint">
-        The default for everybody in a role. Individual arrangements. A limit,
-        a set of hours, an end date, or a refusal for one person. Are set on
-        that person's record and still take precedence over this.
-      </p>
       <div className="dt-scroll">
         <table className="dt matrix">
           <caption className="sr-only">

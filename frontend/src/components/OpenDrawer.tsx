@@ -138,7 +138,7 @@ export default function OpenDrawer(
              drawer still opens; what changes is that the count tonight reports
              what it can and admits what it cannot, instead of printing a
              variance measured against nothing. */
-          <p className="muted small od-note">
+          <p data-said className="muted small od-note">
             The drawer opens either way. Tonight's cash-up will report what you
             counted and say the variance could not be checked, because there is
             nothing recorded to check it against.

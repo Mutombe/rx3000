@@ -28,6 +28,7 @@ import { useConfirm } from "./Confirm";
 import { useToast } from "./Toast";
 import { GhostRows } from "./Skeleton";
 import Th from "./Th";
+import InfoHint from "./InfoHint";
 
 interface Held {
   branch_id: number; branch: string; code: string; on_hand: number;
@@ -161,11 +162,12 @@ export default function EstateStock() {
   return (
     <div className="es">
       <section className="card">
-        <h3 className="card-title"><Package size={18} /> Move stock between branches</h3>
-        <p className="muted small es-say">
-          Find the medicine, and every shop that holds any of it is listed with
-          what is on its shelf. Nothing moves until you send it.
-        </p>
+        <h3 className="card-title"><Package size={18} /> Move stock between branches
+          <InfoHint>
+            Find the medicine, and every shop that holds any of it is listed
+            with what is on its shelf. Nothing moves until you send it.
+          </InfoHint>
+        </h3>
 
         <div className="es-find">
           <input
@@ -289,11 +291,13 @@ export default function EstateStock() {
       </section>
 
       <section className="card">
-        <h3 className="card-title"><Truck size={18} /> On the road</h3>
-        <p className="muted small es-say">
-          Off one shelf and not yet on the other. While a transfer sits here the
-          group total on the product record counts it, and neither branch does.
-        </p>
+        <h3 className="card-title"><Truck size={18} /> On the road
+          <InfoHint>
+            Off one shelf and not yet on the other. While a transfer sits here
+            the group total on the product record counts it, and neither
+            branch does.
+          </InfoHint>
+        </h3>
         {/* The heading, the sentence under it and the seven column heads below
             are written here, so they are drawn straight away and only the
             consignments pulse. "Nothing is in transit" stays the last arm of
@@ -302,7 +306,7 @@ export default function EstateStock() {
         {transitUnknown ? (
           <div className="empty">
             <b>What is in transit could not be read.</b>
-            <p>
+            <p data-said>
               Nothing here says every transfer has been booked in at the other
               end. Reload before deciding a consignment arrived.
             </p>

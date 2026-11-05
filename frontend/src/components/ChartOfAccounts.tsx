@@ -30,6 +30,7 @@ import { EmptyRow } from "./Empty";
 import { useToast } from "./Toast";
 import { useOptimisticList, rowClass } from "../hooks/useOptimisticList";
 import Th from "./Th";
+import InfoHint from "./InfoHint";
 
 interface Row {
   code: string; name: string; type: string; section: string;
@@ -448,12 +449,13 @@ function NewAccount({ sections, onClose, onSubmit }: {
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
-        <h2>New account</h2>
-        <p className="muted">
-          Add what this pharmacy actually spends and owns. A chart that cannot
-          be extended is one where everything unclassifiable ends up in
-          "sundry".
-        </p>
+        <h2>New account
+          <InfoHint>
+            Add what this pharmacy actually spends and owns. A chart that
+            cannot be extended is one where everything unclassifiable ends up
+            in "sundry".
+          </InfoHint>
+        </h2>
 
         <div className="form-row">
           <div className="field span-4">

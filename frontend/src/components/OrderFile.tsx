@@ -29,6 +29,7 @@ import { useDownloads } from "../downloads";
 import BusyButton from "./BusyButton";
 import Select from "./Select";
 import { useToast } from "./Toast";
+import InfoHint from "./InfoHint";
 
 interface Format {
   handle: string;
@@ -103,11 +104,21 @@ export default function OrderFile({ orderId, orderNumber, onClose }: {
         <ModalClose onClose={onClose} />
         <div className="buy-head">
           <div>
-            <h2>{orderNumber} as a file</h2>
-            <p className="muted">
-              What the wholesaler's system will read. Nothing is sent from
-              here.
-            </p>
+            <h2>{orderNumber} as a file
+              <InfoHint>
+                <p>
+                  What the wholesaler's system will read. Nothing is sent from
+                  here.
+                </p>
+                <p>
+                  A file keyed on their code is usually refused in full when
+                  that column is blank, and their error report names their
+                  line numbers rather than our medicines. Record the codes on
+                  the supplier, or send the spreadsheet, which an order desk
+                  keys by hand.
+                </p>
+              </InfoHint>
+            </h2>
           </div>
         </div>
 
@@ -127,12 +138,6 @@ export default function OrderFile({ orderId, orderNumber, onClose }: {
           <div className="buy-aside is-warn">
             <b><Warning size={14} weight="fill" /> {missing.length} line(s)
               have no catalogue number for this supplier</b>
-            <p className="muted">
-              A file keyed on their code is usually refused in full when that
-              column is blank, and their error report names their line numbers
-              rather than our medicines. Record the codes on the supplier, or
-              send the spreadsheet, which an order desk keys by hand.
-            </p>
             <ul className="buy-aside-list">
               {missing.map((line) => (
                 <li key={line.product}>{line.product} — {line.quantity}</li>

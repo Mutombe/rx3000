@@ -340,7 +340,7 @@ export default function ToFollows() {
       <PageTabs tabs={TABS} tab={tab} setTab={setTab} />
 
       {tab === "ready" && !ready.length && (
-        <p className="muted pad">
+        <p data-said className="muted pad">
           Nothing owed is currently in stock. This list fills itself when a delivery
           arrives.
         </p>

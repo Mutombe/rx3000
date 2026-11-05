@@ -21,6 +21,7 @@ import { CheckCircle, Desktop, Warning } from "@phosphor-icons/react";
 import { api, errorText, isDesktop, rememberTerminal, setToken,
          terminalToken } from "../api";
 import { invokeShell } from "../shellPrinter";
+import InfoHint from "../components/InfoHint";
 
 interface Mine {
   enrolled: boolean;
@@ -89,37 +90,41 @@ export default function EnrolThisMachine() {
     <div className="page enrol-page">
       <header className="page-head">
         <div>
-          <h1>Set this machine up</h1>
+          {/* The explanation hung in a card of its own, under a heading that
+              said "Why this exists" and nothing else. A card whose entire
+              content is a paragraph about the page is the page explaining
+              itself out loud; it belongs on the title, one press away. */}
+          <h1>
+            Set this machine up
+            <InfoHint label="Why this exists">
+              A counter is signed in when the shop opens and worked by whoever
+              is free, and a four-digit code is what says who is standing at
+              it. Four digits are only safe because they are worth nothing away
+              from the counter they belong to &mdash; so the pharmacy vouches
+              for each machine once, here, and the same four digits typed
+              anywhere else are refused. This grants nothing on its own:
+              somebody&rsquo;s own code is still needed, and so are their own
+              permissions.
+            </InfoHint>
+          </h1>
           <div className="sub">
             So a four-digit code works here, and only here.
           </div>
         </div>
       </header>
 
-      <section className="card">
-        <h3>Why this exists</h3>
-        <p className="muted">
-          A counter is signed in when the shop opens and worked by whoever is
-          free, and a four-digit code is what says who is standing at it. Four
-          digits are only safe because they are worth nothing away from the
-          counter they belong to &mdash; so the pharmacy vouches for each
-          machine once, here, and the same four digits typed anywhere else are
-          refused. This grants nothing on its own: somebody&rsquo;s own code is
-          still needed, and so are their own permissions.
-        </p>
-      </section>
-
       {!isDesktop ? (
         <section className="card">
-          <h3><Warning size={18} /> A browser cannot be set up this way</h3>
-          <p>
-            The enrolment is kept in a file beside the installed application,
-            and a web page has nowhere to keep it that could not also be
-            written by anything else. That is deliberate rather than a
-            limitation: if a page could write it, the claim would be worth
-            nothing.
-          </p>
-          <p className="muted">
+          <h3><Warning size={18} /> A browser cannot be set up this way
+            <InfoHint label="Why a browser cannot">
+              The enrolment is kept in a file beside the installed
+              application, and a web page has nowhere to keep it that could
+              not also be written by anything else. That is deliberate rather
+              than a limitation: if a page could write it, the claim would be
+              worth nothing.
+            </InfoHint>
+          </h3>
+          <p className="muted" data-said>
             Sign in with a username and a password here. Codes are for the
             tills in the shop, and each of those is set up from the
             installed application on the machine itself.
@@ -127,23 +132,25 @@ export default function EnrolThisMachine() {
         </section>
       ) : mine?.enrolled ? (
         <section className="card">
-          <h3><CheckCircle size={18} /> Already set up</h3>
+          <h3><CheckCircle size={18} /> Already set up
+            <InfoHint label="How to move this machine">
+              To move this machine to a different shop or till, an
+              administrator withdraws it on the This Till screen and sets it
+              up again.
+            </InfoHint>
+          </h3>
           <p>{mine.message}</p>
-          <p className="muted">
-            Nothing more is needed. To move this machine to a different shop or
-            till, an administrator withdraws it on the This Till screen and
-            sets it up again.
-          </p>
         </section>
       ) : (
         <section className="card">
-          <h3><Desktop size={18} /> Type the code from the other screen</h3>
-          <p className="muted">
-            An administrator asks for a code on the This Till screen of a
-            machine that is already signed in. It changes every few seconds, so
-            read it as you type.
-          </p>
-          <div className="field-row" style={{ alignItems: "flex-end" }}>
+          <h3><Desktop size={18} /> Type the code from the other screen
+            <InfoHint>
+              An administrator asks for a code on the This Till screen of a
+              machine that is already signed in. It changes every few seconds,
+              so read it as you type.
+            </InfoHint>
+          </h3>
+          <div className="field-row on-one-line">
             <label className="field">
               <span>Code</span>
               <input

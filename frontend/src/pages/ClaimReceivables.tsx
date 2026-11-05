@@ -264,7 +264,7 @@ export default function ClaimReceivables() {
       {data && data.books.length === 0 && (
         <div className="card">
           <h2>Nothing is outstanding</h2>
-          <p className="muted">
+          <p className="muted" data-said>
             Every claim raised in this window has been settled, or there are
             none yet. Widen the window above to look further back.
           </p>

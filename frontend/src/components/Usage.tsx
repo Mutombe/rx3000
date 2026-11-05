@@ -104,7 +104,7 @@ export default function Usage({ productId }: { productId: number }) {
       ) : !everything ? (
         <div className="empty">
           <b>Nothing has moved in this window</b>
-          <p>
+          <p data-said>
             No units have gone out, come in or been adjusted. A line that does
             not move is worth as much attention as one that runs out.
           </p>

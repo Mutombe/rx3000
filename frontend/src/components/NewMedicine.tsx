@@ -38,6 +38,7 @@ import ModalClose from "./ModalClose";
 import { Product } from "../types";
 import { useToast } from "./Toast";
 import Select from "./Select";
+import InfoHint from "./InfoHint";
 import { X } from "@phosphor-icons/react";
 
 /** The classifications a dispenser picks from, in the words on the label.
@@ -186,11 +187,12 @@ export default function NewMedicine({ draft, onClose, onAdded, onRefused }: {
       <form className="modal modal-wide patient-form" onSubmit={save}
             onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
-        <h2>New medicine</h2>
-        <p className="muted med-sub">
-          Enough to dispense it today. The rest of the record can be filled in
-          from the product page afterwards.
-        </p>
+        <h2>New medicine
+          <InfoHint>
+            Enough to dispense it today. The rest of the record can be filled
+            in from the product page afterwards.
+          </InfoHint>
+        </h2>
 
         <div className="form-row">
           <div className="field span-6">
@@ -232,12 +234,13 @@ export default function NewMedicine({ draft, onClose, onAdded, onRefused }: {
           </div>
         </div>
 
-        <h3 className="med-legend">What arrived</h3>
-        <p className="muted small med-sub">
-          Optional. Left empty the medicine is added to the catalogue with
-          nothing on the shelf, which is right for something you are ordering
-          rather than holding.
-        </p>
+        <h3 className="med-legend">What arrived
+          <InfoHint>
+            Optional. Left empty the medicine is added to the catalogue with
+            nothing on the shelf, which is right for something you are
+            ordering rather than holding.
+          </InfoHint>
+        </h3>
         <div className="form-row">
           <div className="field span-3">
             <label>How many</label>

@@ -31,6 +31,7 @@ import Select from "../components/Select";
 import { CANCELLED, useStepUp } from "../components/StepUp";
 import { useToast } from "../components/Toast";
 import { api, errorText } from "../api";
+import InfoHint from "../components/InfoHint";
 
 type Branch = { id: number; name: string; active: boolean };
 type Product = { id: number; name: string; stock_code?: string };
@@ -140,11 +141,14 @@ export default function RaiseTransferNote() {
           wait on the server. */}
       <div className="page-head">
         <div>
-          <h1><Truck size={22} /> Send stock to another branch</h1>
-          <p className="muted">
-            One note, however many products are going. It leaves the sending
-            shelf now and arrives when somebody at the other end counts it in.
-          </p>
+          <h1>
+            <Truck size={22} /> Send stock to another branch
+            <InfoHint label="What this page is">
+              One note, however many products are going. It leaves the sending
+              shelf now and arrives when somebody at the other end counts it
+              in.
+            </InfoHint>
+          </h1>
         </div>
         <button className="btn ghost" onClick={() => navigate("/branches")}>
           <ArrowLeft size={15} /> Branches
@@ -243,11 +247,12 @@ export default function RaiseTransferNote() {
           them: a note raised at a counter with no van involved should not be
           blocked on a vehicle registration that does not exist. */}
       <div className="card tn-form">
-        <h2>Who is carrying it</h2>
-        <p className="muted">
-          All optional. These print on the note for the gate and the driver to
-          sign.
-        </p>
+        <h2>Who is carrying it
+          <InfoHint>
+            All optional. These print on the note for the gate and the driver
+            to sign.
+          </InfoHint>
+        </h2>
         <div className="form-row">
           <div className="field">
             <label>Order no</label>

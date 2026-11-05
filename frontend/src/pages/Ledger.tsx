@@ -360,7 +360,7 @@ export default function Ledger() {
           {reconFailed.map((name) => (
             <div key={name} className="card card-flag">
               <h3>{name}</h3>
-              <p className="alert warn small">
+              <p data-said className="alert warn small">
                 This one could not be reconciled, so nothing here says the
                 control account and the subledger agree. Reload the page.
               </p>

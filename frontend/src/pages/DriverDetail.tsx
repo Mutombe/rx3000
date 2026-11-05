@@ -26,6 +26,7 @@ import { useToast } from "../components/Toast";
 import DriverForm from "../components/DriverForm";
 import type { Driver } from "./Drivers";
 import Th from "../components/Th";
+import InfoHint from "../components/InfoHint";
 
 /** One hand-in: a round of deliveries turned into money in a till. */
 interface HandIn {
@@ -262,14 +263,14 @@ export default function DriverDetail() {
                               headers={["When", "Deliveries", "Amount", "Into till"]} />
           : handInsUnknown ? (
             <div className="empty">
-              <p>
+              <p data-said>
                 What this driver has handed in could not be read. Nothing here
                 says they have brought nothing back.
               </p>
             </div>
           ) : handIns.length === 0 ? (
             <div className="empty">
-              <p>
+              <p data-said>
                 Nothing has been handed in yet. Money collected at a door sits
                 on this driver&rsquo;s account until they bring it to a till.
               </p>
@@ -383,7 +384,13 @@ export default function DriverDetail() {
         <div className="modal-backdrop" onClick={() => setHandingIn(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <ModalClose onClose={() => setHandingIn(false)} />
-            <h2>Hand in the round</h2>
+            <h2>Hand in the round
+              <InfoHint>
+                Count it rather than accepting the figure. If the two differ,
+                the difference is recorded. That is the only fact a hand-over
+                produces that is worth keeping.
+              </InfoHint>
+            </h2>
             <p className="muted">
               {driver.full_name} is holding {money(driver.cash_holding)} from
               deliveries already made. It lands in your open till and the
@@ -395,11 +402,6 @@ export default function DriverDetail() {
                 onChange={(e) => setCounted(e.target.value)}
                 placeholder={String(driver.cash_holding.toFixed(2))} />
             </label>
-            <p className="muted small">
-              Count it rather than accepting the figure. If the two differ, the
-              difference is recorded. That is the only fact a hand-over
-              produces that is worth keeping.
-            </p>
             <div className="modal-actions">
               <BusyButton className="btn primary" onClick={handIn} busyLabel="Recording…"><Check size={14} weight="bold" /> 
                 Record the hand-in

@@ -29,7 +29,26 @@
  *  first time and is furniture by the tenth.
  */
 import { Info, X } from "@phosphor-icons/react";
-import { useEffect, useRef, useState } from "react";
+import { isValidElement, useEffect, useRef, useState } from "react";
+
+/** The words inside a hint, whatever it is made of.
+ *
+ *  A hint carrying a single `<b>` stopped being a string and so lost its
+ *  hover, which is the half of this that a desk actually uses. The text is
+ *  read out of the markup instead of being asked for a second time: a hint
+ *  written once and described again for the tooltip is two sentences that
+ *  drift apart. */
+function words(node: React.ReactNode): string {
+  if (node === null || node === undefined || typeof node === "boolean") return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(words).join("");
+  if (isValidElement(node)) return words((node.props as any)?.children);
+  return "";
+}
+
+/** Longer than this and a tooltip is a wall that follows the pointer, so the
+ *  press is the only sensible way to read it. */
+const TOO_LONG_TO_HOVER = 420;
 
 export default function InfoHint({
   children, label = "What this is",
@@ -42,11 +61,10 @@ export default function InfoHint({
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
 
-  // `data-tip` takes a string, so a text-only hint hovers and a marked-up one
-  // falls back to the press. Measured from the children rather than asked for
-  // twice: a hint written once and described again for the tooltip is two
-  // sentences that drift apart.
-  const plain = typeof children === "string" ? children : undefined;
+  // `data-tip` takes a string, so the hint's own words are read back out of
+  // whatever it is made of. See `words` above.
+  const said = words(children).replace(/\s+/g, " ").trim();
+  const plain = said && said.length <= TOO_LONG_TO_HOVER ? said : undefined;
 
   useEffect(() => {
     if (!open) return;

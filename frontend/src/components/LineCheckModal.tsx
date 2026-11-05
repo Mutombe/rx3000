@@ -27,6 +27,7 @@ import AiOutput from "./AiOutput";
 import AiPhase from "./AiPhase";
 import ClaudeIcon from "./ClaudeIcon";
 import { useScheduleCodes } from "../schedules";
+import InfoHint from "./InfoHint";
 
 /** What a screen says about one line, matched on the exact label the server
  *  builds — `"{name} {strength}"` — because two products whose names share a
@@ -228,11 +229,13 @@ export default function LineCheckModal({
             )}
 
             <section className="chk-sec">
-              <h4>Second opinion</h4>
-              <p className="chk-coverage">
-                Reads the whole script against this patient's history, allergies and
-                chronic conditions. Advisory. It does not hold the dispense.
-              </p>
+              <h4>Second opinion
+                <InfoHint>
+                  Reads the whole script against this patient's history,
+                  allergies and chronic conditions. Advisory. It does not hold
+                  the dispense.
+                </InfoHint>
+              </h4>
               {(ai.streaming || ai.text) && (
                 <div className="ai-block">
                   <AiPhase phase={ai.phase} />

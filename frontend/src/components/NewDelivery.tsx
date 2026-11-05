@@ -24,6 +24,7 @@ import ModalClose from "./ModalClose";
 import { api, errorText, fmtDate, money } from "../api";
 import BusyButton from "./BusyButton";
 import { useToast } from "./Toast";
+import InfoHint from "./InfoHint";
 import { PencilSimple, Plus, X } from "@phosphor-icons/react";
 
 interface Sale {
@@ -101,12 +102,13 @@ export default function NewDelivery({ onClose, onRaised }: {
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal modal-wide" onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
-        <h2>Raise a delivery</h2>
-        <p className="muted">
-          For the request that arrives by telephone: somebody who cannot come
-          in, a relative asking for it to be sent, an account customer who
-          always has it delivered.
-        </p>
+        <h2>Raise a delivery
+          <InfoHint>
+            For the request that arrives by telephone: somebody who cannot
+            come in, a relative asking for it to be sent, an account customer
+            who always has it delivered.
+          </InfoHint>
+        </h2>
 
         <div className="field">
           <label>Who is it for</label>

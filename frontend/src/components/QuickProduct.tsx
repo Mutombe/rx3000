@@ -32,6 +32,7 @@ import { Plus, Warning } from "@phosphor-icons/react";
 import AlreadyInTheCatalogue from "./AlreadyInTheCatalogue";
 import ModalClose from "./ModalClose";
 import { useToast } from "./Toast";
+import InfoHint from "./InfoHint";
 
 /** What a person at a till can state as fact about a pack in their hand. */
 export interface QuickDraft { name: string; price: number; pack: string; }
@@ -86,11 +87,12 @@ export default function QuickProduct({
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal is-narrow" onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
-        <h2>Add a front-shop line</h2>
-        <p className="muted small">
-          For something sold off the shelf. A medicine is added on the stock
-          screen, where its strength and schedule can be entered.
-        </p>
+        <h2>Add a front-shop line
+          <InfoHint>
+            For something sold off the shelf. A medicine is added on the stock
+            screen, where its strength and schedule can be entered.
+          </InfoHint>
+        </h2>
         <form onSubmit={save}>
           <div className="field">
             <label htmlFor="qp-name">What is it?</label>
@@ -129,7 +131,7 @@ export default function QuickProduct({
               <span className="hint">The next scan of this pack is recognised.</span>
             </div>
           ) : (
-            <p className="hint">
+            <p data-said className="hint">
               No barcode attached — scan the pack onto this line later from
               the stock screen.
             </p>

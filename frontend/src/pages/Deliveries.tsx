@@ -31,6 +31,7 @@ import Th from "../components/Th";
 import { useRowWork } from "../hooks/useRowWork";
 import Track, { waybillStages } from "../components/Track";
 import ExportButton from "../components/ExportButton";
+import InfoHint from "../components/InfoHint";
 
 interface Waybill {
   id: number; waybill_number: string; status: string;
@@ -470,11 +471,12 @@ export default function Deliveries() {
         <div className="modal-backdrop" onClick={() => setSigning(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <ModalClose onClose={() => setSigning(null)} />
-            <h2>Sign for {signing.waybill_number}</h2>
-            <p className="muted">
-              Record who actually took it. A parcel signed for by nobody is a
-              missing parcel with a tick against it.
-            </p>
+            <h2>Sign for {signing.waybill_number}
+              <InfoHint>
+                Record who actually took it. A parcel signed for by nobody is
+                a missing parcel with a tick against it.
+              </InfoHint>
+            </h2>
             {signing.requires_id_check && (
               <p className="alert warn">
                 This delivery contains a controlled substance. The recipient's
@@ -560,7 +562,7 @@ export default function Deliveries() {
               />
             </label>
             {!drivers.length && (
-              <p className="muted small">
+              <p data-said className="muted small">
                 No drivers are set up. A delivery can still go out unassigned,
                 but nothing then records who had it.
               </p>
@@ -579,11 +581,12 @@ export default function Deliveries() {
         <div className="modal-backdrop" onClick={() => setFailing(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <ModalClose onClose={() => setFailing(null)} />
-            <h2>{failing.waybill_number} did not deliver</h2>
-            <p className="muted">
-              The medicine is still the pharmacy's and still owed to the patient.
-              Say what happened so somebody can try again.
-            </p>
+            <h2>{failing.waybill_number} did not deliver
+              <InfoHint>
+                The medicine is still the pharmacy's and still owed to the
+                patient. Say what happened so somebody can try again.
+              </InfoHint>
+            </h2>
             <label>
               What happened
               <input value={reason} autoFocus onChange={(e) => setReason(e.target.value)}

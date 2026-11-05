@@ -361,7 +361,7 @@ export default function Reports() {
               </div>
             ))}
             {patientsFailed && (
-              <p className="hint is-warn">
+              <p data-said className="hint is-warn">
                 That lookup could not be run, so this says nothing about whether
                 they are on file. Type the name again.
               </p>

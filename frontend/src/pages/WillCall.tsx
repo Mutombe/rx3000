@@ -266,7 +266,7 @@ export default function WillCall() {
         title: `Tell ${reachable.length} ${reachable.length === 1 ? "person" : "people"} their medicine is ready?`,
         body: (
           <>
-            <p>
+            <p data-said>
               Each of them gets one message saying what is bagged for them and
               asking them to come in. It goes to the number on their profile.
             </p>

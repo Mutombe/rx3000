@@ -26,6 +26,7 @@ import PageHead from "../components/PageHead";
 import Th from "../components/Th";
 import { EmptyRow } from "../components/Empty";
 import { useRowPicker } from "../hooks/useRowPicker";
+import InfoHint from "../components/InfoHint";
 
 interface Scheme {
   id: number; name: string; scheme_code: string; currency_code: string;
@@ -353,7 +354,12 @@ export default function SchemeCalendar() {
         <div className="modal-backdrop" onClick={() => setEditing(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <ModalClose onClose={() => setEditing(null)} />
-            <h2>{editing.name}</h2>
+            <h2>{editing.name}
+              <InfoHint label="What these terms are">
+                What was agreed with this funder. A day of the month for each,
+                or terms in days where the memorandum is written that way.
+              </InfoHint>
+            </h2>
 
             {standing && standing.claims > 0 && (
               // Facts before terms. Setting a credit limit for a funder that
@@ -395,10 +401,6 @@ export default function SchemeCalendar() {
               </div>
             )}
 
-            <p className="muted">
-              What was agreed with this funder. A day of the month for each,
-              or terms in days where the memorandum is written that way.
-            </p>
             <label className="field">
               Claims must be in by (day of the month)
               <input type="number" min="0" max="31" value={form.cutoff}

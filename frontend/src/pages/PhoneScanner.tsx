@@ -346,7 +346,7 @@ export default function PhoneScanner() {
       <div className="ph-wrap">
         <div className="ph-card">
           <h1>This phone cannot be used as a scanner</h1>
-          <p className="muted">
+          <p className="muted" data-said>
             The camera is not available to this browser. On a phone that
             usually means the page is not on a secure connection, or the
             browser was refused access to the camera.

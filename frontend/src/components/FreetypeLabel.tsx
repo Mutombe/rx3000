@@ -25,6 +25,7 @@ import ModalClose from "./ModalClose";
 import { linesForTheRoll, typedLabelPreviewDoc } from "../print";
 import BusyButton from "./BusyButton";
 import { useToast } from "./Toast";
+import InfoHint from "./InfoHint";
 
 /** What fits on the roll these print on. */
 const LINES = 16;
@@ -187,12 +188,13 @@ export default function FreetypeLabel(
          aria-labelledby="ft-title" onClick={onClose}>
       <div className="modal ft-modal" onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
-        <h2 id="ft-title">Type a label</h2>
-        <p className="muted">
-          For something already on the shelf, or handed over the counter and
-          paid at the till. Nothing is dispensed and nothing is claimed: this
-          prints a sticker and that is all it does.
-        </p>
+        <h2 id="ft-title">Type a label
+          <InfoHint>
+            For something already on the shelf, or handed over the counter and
+            paid at the till. Nothing is dispensed and nothing is claimed:
+            this prints a sticker and that is all it does.
+          </InfoHint>
+        </h2>
 
         <div className="ft-body">
           {/* KEPT LABELS, on the left and always visible. The list is the
@@ -289,7 +291,7 @@ export default function FreetypeLabel(
           <div className="ft-sticker">
             <h5>What will print</h5>
             {sticker.length === 0 ? (
-              <p className="muted ft-blank">
+              <p data-said className="muted ft-blank">
                 Nothing typed yet. Whatever goes in the lines beside this shows
                 here as it will come off the roll, with the first line bold.
               </p>

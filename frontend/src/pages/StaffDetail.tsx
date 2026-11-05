@@ -71,7 +71,7 @@ export default function StaffDetail() {
             checked and the {d.shift_count} till(s) they cashed up. Those are
             the record of who did them.
           </p>
-          <p className="muted">
+          <p data-said className="muted">
             They are retired, never deleted. Deleting the row would not remove
             the work; it would remove the ability to say who did it.
           </p>

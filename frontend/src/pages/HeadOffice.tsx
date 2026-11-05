@@ -44,6 +44,7 @@ import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
 import BulkAction from "../components/BulkAction";
+import InfoHint from "../components/InfoHint";
 
 interface BranchRow {
   branch_id: number; branch: string; code: string; city: string;
@@ -155,11 +156,11 @@ export default function HeadOffice() {
       title: `Stop ${b.branch} trading?`,
       body: (
         <>
-          <p>
+          <p data-said>
             Nobody there will be able to take a sale, dispense, move stock or
             cash up until it is released.
           </p>
-          <p className="muted">
+          <p data-said className="muted">
             Reading stays open. A branch that cannot check an allergy works
             around the freeze on paper, where head office cannot see it at all.
           </p>
@@ -604,7 +605,7 @@ function BranchPeople({ branches }: { branches: BranchRow[] }) {
             row written while it lasts records both names, so the trail says
             you did it as them rather than saying they did it.
           </p>
-          <p className="muted">
+          <p data-said className="muted">
             Their password is not needed and is never shown. Come back with the
             button in the bar at the top, which stays there for as long as this
             lasts.
@@ -844,7 +845,14 @@ function WhoSignsIn({ pins, types, unknown }: {
 
       {pins && (
         <>
-          <h4 className="cu-section">Signing in their own name</h4>
+          <h4 className="cu-section">Signing in their own name
+            <InfoHint>
+              A PIN is set by the person themselves, in their own profile.
+              Head office cannot set it for them, because a PIN somebody else
+              chose is a PIN two people know, and the whole point is that it
+              identifies one.
+            </InfoHint>
+          </h4>
           <div className={`alert ${pins.without_pin.length ? "warn" : ""}`}>
             <Warning size={16} weight="fill" /> <span>{pins.says}</span>
           </div>
@@ -877,12 +885,6 @@ function WhoSignsIn({ pins, types, unknown }: {
               </table>
             </div>
           )}
-          <p className="hint">
-            A PIN is set by the person themselves, in their own profile. Head
-            office cannot set it for them, because a PIN somebody else chose is
-            a PIN two people know, and the whole point is that it identifies
-            one.
-          </p>
         </>
       )}
     </>

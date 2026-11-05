@@ -129,7 +129,7 @@ export default function MoneyOwed() {
            + `${reachable.length === 1 ? "person" : "people"} of ${money(owed)}?`,
       body: (
         <>
-          <p>
+          <p data-said>
             Each of them gets one message with their own balance and the sale it
             belongs to, asking them to settle it. It goes to the number on their
             profile.
@@ -307,7 +307,7 @@ export default function MoneyOwed() {
           /* A skeleton that never resolves is the one failure nobody reports,
              because it looks like patience is all it needs. The alert above
              has already said what went wrong, so this simply stops pulsing. */
-          <p className="muted small">
+          <p data-said className="muted small">
             Nothing can be listed here until what is owed can be read again.
           </p>
         ) : !data ? (

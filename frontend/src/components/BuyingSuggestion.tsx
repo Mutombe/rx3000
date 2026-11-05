@@ -29,6 +29,7 @@ import { useOptimistic } from "../hooks/useOptimistic";
 import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import { useToast } from "./Toast";
+import InfoHint from "./InfoHint";
 
 interface Line {
   product_id: number;
@@ -169,11 +170,12 @@ export default function BuyingSuggestion({ onClose, onRaised }: {
         <ModalClose onClose={onClose} />
         <div className="buy-head">
           <div>
-            <h2>What is worth buying</h2>
-            <p className="muted">
-              Nothing has been ordered. Drop a line or change a quantity, then
-              raise the drafts.
-            </p>
+            <h2>What is worth buying
+              <InfoHint>
+                Nothing has been ordered. Drop a line or change a quantity,
+                then raise the drafts.
+              </InfoHint>
+            </h2>
           </div>
         </div>
 

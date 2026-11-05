@@ -5,6 +5,7 @@
  */
 import { Hotkey, useKeyMap } from "../hooks/useHotkeys";
 import ModalClose from "./ModalClose";
+import InfoHint from "./InfoHint";
 
 export function KeyCap({ combo }: { combo: string }) {
   return (
@@ -57,10 +58,12 @@ export default function KeyMap({ keys, open, onClose }: {
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal keymap" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 620 }}>
         <ModalClose onClose={onClose} />
-        <h2>Keyboard shortcuts</h2>
-        <p className="muted">
-          Function keys work while you are typing, so your hands never leave the keyboard.
-        </p>
+        <h2>Keyboard shortcuts
+          <InfoHint>
+            Function keys work while you are typing, so your hands never leave
+            the keyboard.
+          </InfoHint>
+        </h2>
         {groups.map((g) => (
           <div key={g.name} className="keymap-group">
             <h4>{g.name}</h4>

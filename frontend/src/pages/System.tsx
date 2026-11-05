@@ -20,6 +20,7 @@ import TerminalsPanel from "../components/TerminalsPanel";
 import ReaderCheck from "../components/ReaderCheck";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
+import InfoHint from "../components/InfoHint";
 
 interface Licence {
   state: string; licensed_to: string; expires_on: string | null;
@@ -134,7 +135,15 @@ export default function System() {
           facts and this is where somebody comes to tell them apart. */}
       {isDesktop && (
         <section className="card">
-          <h3>Updates</h3>
+          <h3>Updates
+            <InfoHint>
+              This till checks on start and every four hours. The line below is
+              how you know the check ran rather than failed quietly &mdash;
+              &ldquo;checked, nothing newer&rdquo; and &ldquo;cannot
+              check&rdquo; are different facts and this is where they are told
+              apart.
+            </InfoHint>
+          </h3>
           {update.result === "failed" ? (
             <>
               <p className="alert error">
@@ -151,9 +160,7 @@ export default function System() {
             </p>
           ) : update.result === "current" ? (
             <p className="muted">
-              Up to date{update.installed ? ` on ${update.installed}` : ""}. This
-              till checks on start and every four hours, and this line is how you
-              know the check ran rather than failed quietly.
+              Up to date{update.installed ? ` on ${update.installed}` : ""}.
             </p>
           ) : (
             <p className="muted">Checking…</p>
@@ -178,7 +185,13 @@ export default function System() {
 
       {/* Backups first: the only thing here that ends a business if neglected. */}
       <section className="card">
-        <h3>Backups</h3>
+        <h3>Backups
+          <InfoHint>
+            Every backup is opened, integrity-checked and its row counts
+            compared against the live database before it is kept. One that
+            fails is deleted rather than left to be relied on.
+          </InfoHint>
+        </h3>
         {/* An unread answer is not a bad one. This line took its tone from a
             field that is undefined until the request lands, so every visit
             opened on a red box announcing nothing. */}
@@ -195,10 +208,11 @@ export default function System() {
             {busy ? "Taking and verifying…" : "Back up now"}
           </button>
         </div>
+        {/* What is kept and where is a FACT ABOUT THIS MACHINE and changes
+            with it, so it stays on the screen. Why it can be trusted is the
+            same sentence every time, and that is on the heading. */}
         <p className="muted small">
-          Every backup is opened, integrity-checked and its row counts compared
-          against the live database before it is kept. One that fails is deleted
-          rather than left to be relied on. Holding{" "}
+          Holding{" "}
           <Figure ready={!!backups} w="2ch">{backups?.status.keep}</Figure> in{" "}
           <Figure ready={!!backups} w="24ch">{backups?.status.directory}</Figure>.
         </p>
@@ -256,7 +270,13 @@ export default function System() {
       </section>
 
       <section className="card">
-        <h3>Licence</h3>
+        <h3>Licence
+          <InfoHint>
+            A licence matter never stops this till dispensing. Refusing to
+            open a till over an invoice puts patients between a vendor and its
+            billing, which is not where they belong.
+          </InfoHint>
+        </h3>
         {lic && (
           <>
             <p className={`alert ${LICENCE_TONE[lic.state] ?? ""}`}>
@@ -269,11 +289,6 @@ export default function System() {
               {lic.expires_on && (<><dt>Expires</dt><dd>{lic.expires_on}</dd></>)}
               {lic.tills_licensed && (<><dt>Tills</dt><dd className="num">{lic.tills_licensed}</dd></>)}
             </dl>
-            <p className="muted small">
-              A licence matter never stops this till dispensing. Refusing to open
-              a till over an invoice puts patients between a vendor and its
-              billing, which is not where they belong.
-            </p>
           </>
         )}
       </section>
@@ -303,7 +318,7 @@ export default function System() {
           ) : null}
         </div>
         {integrationsUnknown ? (
-          <p className="muted">
+          <p data-said className="muted">
             Whether this pharmacy is ready to trade could not be read, which is
             not the same answer as no. Reload the page.
           </p>

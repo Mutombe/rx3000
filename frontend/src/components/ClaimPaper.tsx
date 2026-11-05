@@ -33,6 +33,7 @@ import Person from "./Person";
 import Select from "./Select";
 import { Block } from "./Skeleton";
 import { useToast } from "./Toast";
+import InfoHint from "./InfoHint";
 
 export type PaperLink = {
   id: number;
@@ -280,7 +281,12 @@ export default function ClaimPaper({ claim, onClose, onChanged }: {
 
         <div className="cp-grid">
           <section className="cp-side">
-            <h4>Add the paper</h4>
+            <h4>Add the paper
+              <InfoHint>
+                Photographed on an earlier visit. A repeat is linked to the
+                same page rather than photographed again.
+              </InfoHint>
+            </h4>
             <FileDrop
               key={slot}
               raw
@@ -333,10 +339,6 @@ export default function ClaimPaper({ claim, onClose, onChanged }: {
 
                 {spareOpen && (
                   <>
-                    <p className="muted small">
-                      Photographed on an earlier visit. A repeat is linked to
-                      the same page rather than photographed again.
-                    </p>
                     {spare.length > SEARCHABLE_AT && (
                       <input className="cp-spare-find" value={hunt}
                              onChange={(e) => setHunt(e.target.value)}

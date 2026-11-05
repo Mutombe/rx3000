@@ -31,6 +31,7 @@ import Select from "./Select";
 import TermSelect from "./TermSelect";
 import { MedicalAid, Patient } from "../types";
 import { useToast } from "./Toast";
+import InfoHint from "./InfoHint";
 import { X } from "@phosphor-icons/react";
 
 export const EMPTY_PATIENT = {
@@ -265,11 +266,11 @@ export default function PatientForm({
               {matches.length === 1
                 ? "This may be someone already on file"
                 : `These ${matches.length} may already be on file`}
+              <InfoHint>
+                A second record splits one person's allergies, repeats and
+                claims. If it's them, use their record.
+              </InfoHint>
             </h3>
-            <p className="muted">
-              A second record splits one person's allergies, repeats and claims.
-              If it's them, use their record.
-            </p>
             <ul className="dup-list">
               {matches.map((m) => (
                 <li key={m.id} className={`dup-item is-${m.strength}`}>
@@ -348,14 +349,14 @@ export default function PatientForm({
                         ...aids.map((a) => ({ value: String(a.id), label: a.name }))]}
             />
             {aidsUnknown && (
-              <p className="hint is-warn">
+              <p data-said className="hint is-warn">
                 The schemes on file could not be read, so this list is empty for
                 a reason that has nothing to do with this patient. Save the rest
                 and set the scheme once the list comes back.
               </p>
             )}
             {!aidsUnknown && aids.length === 0 && (
-              <p className="hint">
+              <p data-said className="hint">
                 No schemes are on file yet. Add them under Medical Aids and this
                 list fills itself.
               </p>
@@ -367,12 +368,13 @@ export default function PatientForm({
             <input value={form.dependent_code} onChange={set("dependent_code")} /></div>
         </div>
 
-        <h4 className="form-section">Caregiver</h4>
-        <p className="muted small">
-          Left blank for a patient who manages their own medicine. Filled in,
-          this is who gets the reminder, signs for a delivery and takes the
-          follow-up call.
-        </p>
+        <h4 className="form-section">Caregiver
+          <InfoHint>
+            Left blank for a patient who manages their own medicine. Filled
+            in, this is who gets the reminder, signs for a delivery and takes
+            the follow-up call.
+          </InfoHint>
+        </h4>
         <div className="form-row">
           <div className="field span-4"><label>Name</label>
             <input value={form.caregiver_name} onChange={set("caregiver_name")} /></div>

@@ -207,7 +207,7 @@ export default function PaymentInstruments() {
         </table>
       </div>
 
-      <p className="muted small">
+      <p data-said className="muted small">
         Retiring one keeps it on every payment already taken on it. The code is
         what says what those payments came in on.
       </p>

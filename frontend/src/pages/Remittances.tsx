@@ -35,6 +35,7 @@ import PageHead from "../components/PageHead";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
 import BulkAction from "../components/BulkAction";
+import InfoHint from "../components/InfoHint";
 type Tab = "outstanding" | "advices" | "import";
 
 interface Line {
@@ -496,12 +497,13 @@ export default function Remittances() {
       {tab === "import" && (
         <>
           <div className="card">
-            <h3>Import an advice</h3>
-            <p className="muted">
-              Paste the spreadsheet the scheme sent. The columns it needs are the
-              claim reference, what was claimed and what was paid; a reason code
-              where the scheme gives one.
-            </p>
+            <h3>Import an advice
+              <InfoHint>
+                Paste the spreadsheet the scheme sent. The columns it needs
+                are the claim reference, what was claimed and what was paid; a
+                reason code where the scheme gives one.
+              </InfoHint>
+            </h3>
             <form onSubmit={importCsv}>
               <div className="form-row">
                 <div className="field">
@@ -542,11 +544,13 @@ export default function Remittances() {
           </div>
 
           <div className="card">
-            <h3>Reason codes</h3>
-            <p className="muted">
-              What each code means once it has been normalised. Schemes word the
-              same refusal differently; these are what they are recorded as.
-            </p>
+            <h3>Reason codes
+              <InfoHint>
+                What each code means once it has been normalised. Schemes word
+                the same refusal differently; these are what they are recorded
+                as.
+              </InfoHint>
+            </h3>
             <table>
               <tbody>
                 {reasons.map((r) => (

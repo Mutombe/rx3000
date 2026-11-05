@@ -116,7 +116,7 @@ export default function RecordPage({
       <>
         <Breadcrumbs trail={trail} />
         <div className="alert error">{error}</div>
-        <p className="muted">
+        <p data-said className="muted">
           Nothing was loaded for this record. It may have been deleted, or the
           connection dropped on the way.
         </p>

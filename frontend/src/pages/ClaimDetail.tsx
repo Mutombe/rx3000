@@ -425,7 +425,7 @@ export default function ClaimDetail() {
         {paper === null && <p className="muted">Reading…</p>}
         {paper !== null && here.length === 0 && (
           <div className="empty">
-            <p>
+            <p data-said>
               Nothing is filed against this claim. A funder querying it would
               be told the prescription is in a box in the storeroom.
             </p>

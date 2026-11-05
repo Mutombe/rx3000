@@ -1,62 +1,54 @@
-# Things that stand beside each other now line up
+# The software stopped explaining itself out loud
 
-## The X in the corner of every dialog
+## What changed
 
-It was never level with the title beside it. Measured across the product, the
-close button's centre sat **eleven pixels above** the centre of the title's
-first line, its glyph stood twenty-seven pixels from the edge while the title
-stood twenty-four from the other one, and the header's own bleed to the top of
-the dialog had been quietly swallowed — leaving a nineteen-pixel strip of blank
-above the rule under every heading.
+Nearly every panel in this product opened with a heading and then a paragraph
+underneath it describing what the heading had already named. Each of those
+sentences was worth writing. Together, always on, they are the reason a screen
+read as a novel — and somebody who does a cash-up every evening has read
+"count what is physically there" four hundred times.
 
-Each of those came from a rule that read perfectly sensibly on its own. The
-dialog's title and the corner that shuts it were positioned by two different
-sets of hand-tuned numbers, written hundreds of lines apart, and nothing
-anywhere said they were meant to agree.
+**The sentence stays. It stops being always-on.** The heading now carries a
+small info mark; the explanation is one hover or one press away. A hundred and
+forty-six of them have moved, across every screen in the product.
 
-They now share one set of numbers. The corner's position is worked out from the
-title's own leading rather than chosen by eye, so the two centres are the same
-point by construction — in all 113 dialogs, in the confirm box, and on a phone,
-where the band is narrower and the corner follows it.
+## The till screen, which is where this was pointed out
 
-## The markers beside a medicine
+Three panels on it opened with a paragraph and a fourth closed with one. Worse,
+**the six printer settings each carried a sentence under their name** — twelve
+lines of reading wrapped around six dropdowns, saying the same thing on every
+visit. Each setting is one line now, and what it is sits behind the name.
 
-On a claim result, three small marks sit on the line beside each medicine: its
-code, what the funder decided, and **Why**. They were 13, 19 and **38** pixels
-tall, with square, rounded and fully round corners between them, sitting on
-three different heights.
+## What did NOT move, and why that matters more
 
-The 38 was the worst of it. *Why* is a button, and a button in this product is
-at least 38 pixels so it can be pressed — right for a control in a row of
-controls, wrong for a marker on a line of text, where it was setting the height
-of every row in the table.
+A sweep that hides the wrong sentence is worse than no sweep. Three kinds of
+writing stayed exactly where they were:
 
-One height, matched to the medicine's own name. One set of corners. One line.
+- **An empty state.** "No backup has ever been taken" is not a description of
+  the panel, it is the whole content of it. There is nothing else in the card
+  to be in the way of.
+- **A warning, a consequence, or anything you need in order not to make a
+  mistake.** "This cannot be undone." "Nobody at that branch will be able to
+  take a sale until it is released." "Enter the date printed on the pack you
+  are handing over." None of those may ever be a hover.
+- **Anything carrying a figure, a name or a date**, because that is the answer
+  somebody came for and it changes.
 
-## The row that sets up a till
+Sixty-seven sentences were marked as one of these on purpose, in the markup,
+where the next person can read the claim and argue with it.
 
-Three boxes and a button, every one of them the same height, and the button sat
-sixteen pixels below the boxes beside it. A field carries a margin underneath
-for when fields are stacked; in a row, that margin was still there, and a row
-lines its contents up by the outside of that margin rather than by the control
-you can see. The margin belongs to the row now, not to the field.
+## The patient, driver and prescriber portals keep their words
 
-## The paper behind a claim
+The entire case for hiding an explanation is that it is furniture *by the tenth
+visit*. Somebody who opens their own record twice a year never reaches the
+tenth visit, so there is no furniture to clear. The portals, the welcome page
+and the training index are unchanged.
 
-The dialog opened on three stacked lines in the top left and a close button with
-nothing to be level with. It now has a proper header: **what the dialog is and
-which claim, on the left; the patient, their medical aid and the date, far
-right**, on one line with a rule under it.
+## And it is a rule now
 
-What it is reading is drawn as the shape of what is coming — the page, its name,
-what it is and where the funder has got to with it — instead of the word
-"Reading" in grey. The same for each scan as it loads: the thumbnail is the
-thumbnail's shape, not a label in the middle of an empty box.
-
-## And it is a rule now, not a tidy-up
-
-None of the three faults above was visible in any single rule, which is why all
-of them lasted. There is now a check that opens each shape, measures it in
-pixels at two widths, and fails if a corner is not centred on its title, if
-markers sharing a line disagree about their height or their corners, or if the
-controls in a row do not share one top edge.
+There is a check that reads every screen in the product and fails when a panel
+has gone back to explaining itself: a heading with a standing paragraph under
+it, a paragraph closing a card, or one standing anywhere else in a panel. It
+knows the difference between a sentence that is the same every time and one
+that only appears in some states, which is the difference between furniture and
+an answer.

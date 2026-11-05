@@ -288,7 +288,7 @@ export default function AssistantChat({ compact = false }: { compact?: boolean }
       <div className="ax-thread" ref={thread} onScroll={onScroll}>
         {turns.length === 0 && (
           <div className="ax-open">
-            <p className="ax-open-say">
+            <p data-said className="ax-open-say">
               Ask where something is, how it is done, what a code means, or what
               your own figures say. I can show you the steps and take you there.
             </p>

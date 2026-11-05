@@ -13,7 +13,7 @@
  *  the feature asked for, and only one of those is true.
  */
 import { useCallback, useEffect, useState } from "react";
-import { ArrowClockwise, ArrowSquareOut, Info, Warning } from "@phosphor-icons/react";
+import { ArrowClockwise, ArrowSquareOut, Warning } from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
 import { EntityLink } from "../components/Filters";
 import Select from "../components/Select";
@@ -21,6 +21,7 @@ import { Block, Figure, GhostRows } from "../components/Skeleton";
 import { rateTone } from "../tone";
 import { Link } from "react-router-dom";
 import PageHead from "../components/PageHead";
+import InfoHint from "../components/InfoHint";
 
 interface Money { count: number; amount: number }
 interface Branch {
@@ -322,13 +323,15 @@ export default function Scorecard() {
           are no gaps, which is a thing that can only be known afterwards. */}
       {(!data || data.not_measured.length > 0) && (
             <div className="card">
-              <h3><Info size={15} /> What this screen does not measure</h3>
-              <p className="muted">
-                These would each show a confident nought if the screen pretended
-                to know them, and a nought here reads as &ldquo;we did none of
-                it&rdquo; rather than &ldquo;nobody is recording it&rdquo;. They
-                are listed so the gap is a decision rather than a surprise.
-              </p>
+              <h3>What this screen does not measure
+                <InfoHint>
+                  These would each show a confident nought if the screen
+                  pretended to know them, and a nought here reads as &ldquo;we
+                  did none of it&rdquo; rather than &ldquo;nobody is recording
+                  it&rdquo;. They are listed so the gap is a decision rather
+                  than a surprise.
+                </InfoHint>
+              </h3>
               <table className="dt">
                 {!data ? (
                   <GhostRows cols={2} rows={3} widths={["12ch", "70%"]} />

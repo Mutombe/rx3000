@@ -32,6 +32,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useToast } from "../components/Toast";
 import { api, errorText, money } from "../api";
 import { useSession } from "../session";
+import InfoHint from "../components/InfoHint";
 
 type Difference = {
   id: number;
@@ -132,11 +133,13 @@ export default function TransferDifferences() {
     <div className="page">
       <div className="page-head">
         <div>
-          <h1><Scales size={22} /> Differences between branches</h1>
-          <p className="muted">
-            Lines where what one shop recorded as sent and what the other
-            counted do not match. Both shops see every row here.
-          </p>
+          <h1>
+            <Scales size={22} /> Differences between branches
+            <InfoHint label="What this page is">
+              Lines where what one shop recorded as sent and what the other
+              counted do not match. Both shops see every row here.
+            </InfoHint>
+          </h1>
         </div>
         <button
           className={`btn ghost${showSettled ? " is-on" : ""}`}

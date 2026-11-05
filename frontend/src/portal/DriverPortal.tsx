@@ -28,6 +28,7 @@ import { Block } from "../components/Skeleton";
 import { PortalApp, PortalBy, PortalDoor, PortalGone,
   PortalMark, PortalNav, PortalNone, useBrand, usePortalPass } from "./PortalShell";
 import SignaturePad from "./SignaturePad";
+import InfoHint from "../components/InfoHint";
 import "./portal.css";
 
 interface Drop {
@@ -247,11 +248,12 @@ export default function DriverPortal() {
               <h2>
                 Done today
                 <span className="pp-sec-n">{done}</span>
+                <InfoHint>
+                  Each one is signed for at the door and stamped with the
+                  time.
+                </InfoHint>
               </h2>
               <div className="pp-sec-body">
-                <p className="pp-muted" style={{ marginTop: 0 }}>
-                  Each one is signed for at the door and stamped with the time.
-                </p>
               </div>
             </section>
           )}

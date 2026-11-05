@@ -34,6 +34,7 @@ import { api, errorText } from "../api";
 import BusyButton from "./BusyButton";
 import Select from "./Select";
 import { useToast } from "./Toast";
+import InfoHint from "./InfoHint";
 
 interface Field {
   source: string;
@@ -171,7 +172,14 @@ export default function WholesalerFormats() {
   if (draft) {
     return (
       <div className="card wf-build">
-        <h3>{draft.id ? `Editing ${draft.name}` : "A new wholesaler's file"}</h3>
+        <h3>{draft.id ? `Editing ${draft.name}` : "A new wholesaler's file"}
+          <InfoHint>
+            Leave "between fields" empty for a fixed width file, and give
+            every column a width instead. Leave "quote with" empty and nothing
+            is quoted, which is what a fixed width or tab separated file
+            wants.
+          </InfoHint>
+        </h3>
 
         <div className="wf-head">
           <label>Wholesaler
@@ -199,11 +207,6 @@ export default function WholesalerFormats() {
             A heading row
           </label>
         </div>
-        <p className="muted small">
-          Leave "between fields" empty for a fixed width file, and give every
-          column a width instead. Leave "quote with" empty and nothing is
-          quoted, which is what a fixed width or tab separated file wants.
-        </p>
 
         <table className="dt wf-table">
           <thead>
@@ -322,12 +325,13 @@ export default function WholesalerFormats() {
 
   return (
     <div className="card">
-      <h3>Wholesaler files</h3>
-      <p className="muted">
-        How each wholesaler wants an order written. Adding one is a few
-        minutes with their sample file in front of you, not a new version of
-        the software.
-      </p>
+      <h3>Wholesaler files
+        <InfoHint>
+          How each wholesaler wants an order written. Adding one is a few
+          minutes with their sample file in front of you, not a new version of
+          the software.
+        </InfoHint>
+      </h3>
 
       <table className="dt">
         <thead>

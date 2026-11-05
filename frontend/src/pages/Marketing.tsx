@@ -165,7 +165,7 @@ export default function Marketing() {
             </div>
           )}
           {previewUnknown && (
-            <p className="hint is-warn">
+            <p data-said className="hint is-warn">
               A sample of who this reaches could not be read, so nobody has
               checked this segment yet. The count beside it still stands.
             </p>

@@ -17,6 +17,7 @@ import Select from "../components/Select";
 import { ArrowLeft, CalendarBlank, Check, CheckSquare, PencilSimpleLine, PhoneCall, Printer, X } from "@phosphor-icons/react";
 import BusyButton from "../components/BusyButton";
 import Th from "../components/Th";
+import InfoHint from "../components/InfoHint";
 
 type Tab = "lines" | "quotes" | "activity";
 
@@ -332,11 +333,12 @@ export default function DealDetail() {
           <form className="modal" onClick={(e) => e.stopPropagation()}
                 onSubmit={saveDeal}>
             <ModalClose onClose={() => setEditing(false)} />
-            <h2>Correct {deal.title}</h2>
-            <p className="muted">
-              Moving it between stages is on the board. This is for the facts:
-              what it is worth, when it is expected, and whose it is.
-            </p>
+            <h2>Correct {deal.title}
+              <InfoHint>
+                Moving it between stages is on the board. This is for the
+                facts: what it is worth, when it is expected, and whose it is.
+              </InfoHint>
+            </h2>
             <label className="field">
               What it is called
               <input value={form.title} required maxLength={160}

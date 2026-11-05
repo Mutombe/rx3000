@@ -18,6 +18,7 @@ import { useToast } from "./Toast";
 import { TableSearch, useSearch } from "./Filters";
 import { Figure, GhostRows } from "./Skeleton";
 import Th from "./Th";
+import InfoHint from "./InfoHint";
 
 /** What comes back from `/api/ledger/bank-reconciliation`.
  *
@@ -79,17 +80,18 @@ export default function BankReconcile() {
     <>
       <div className="card">
         <div className="card-head">
-          <h3>Reconcile the bank</h3>
+          <h3>Reconcile the bank
+            <InfoHint>
+              Paste the statement your bank exported, or open the file. Money
+              in and out may be two columns or one signed one. Both are read,
+              because asking a pharmacy to reformat a file their own bank
+              generated is not a reconciliation procedure.
+            </InfoHint>
+          </h3>
           <span className="muted small">
             Nothing is posted. This produces a list of things to chase.
           </span>
         </div>
-        <p className="muted">
-          Paste the statement your bank exported, or open the file. Money in
-          and out may be two columns or one signed one. Both are read,
-          because asking a pharmacy to reformat a file their own bank
-          generated is not a reconciliation procedure.
-        </p>
         <div className="field">
           <label>Statement file</label>
           <input type="file" accept=".csv,text/csv,text/plain"

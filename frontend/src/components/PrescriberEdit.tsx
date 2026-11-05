@@ -27,6 +27,7 @@ import { FloppyDisk, X } from "@phosphor-icons/react";
 import { api, errorText } from "../api";
 import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
+import InfoHint from "./InfoHint";
 
 export type Prescriber = {
   id: number;
@@ -79,10 +80,14 @@ export default function PrescriberEdit({ who, onClose, onSaved }: {
       <div className="modal" role="dialog" aria-label="Correct the prescriber"
            onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
-        <h2>Correct the prescriber</h2>
-        <p className="muted">
-          What the funder adjudicates this claim against.
-        </p>
+        <h2>Correct the prescriber
+          <InfoHint>
+            What the funder adjudicates this claim against.
+          </InfoHint>
+          <InfoHint>
+            The prescriber's own number, not the pharmacy's.
+          </InfoHint>
+        </h2>
         <div className="presc-fields">
           {/* THE NUMBER FIRST, because it is the one the funder refused and
               the only reason this dialog is open. The name is above it in
@@ -94,9 +99,6 @@ export default function PrescriberEdit({ who, onClose, onSaved }: {
                    onChange={(e) => setAhfoz(e.target.value)}
                    placeholder="The number their register knows them by" />
           </label>
-          <p className="muted presc-hint">
-            The prescriber's own number, not the pharmacy's.
-          </p>
           <label className="field">
             <span>Name</span>
             <input value={name} onChange={(e) => setName(e.target.value)} />

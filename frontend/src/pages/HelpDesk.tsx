@@ -302,7 +302,7 @@ export default function HelpDesk() {
       />
 
       {statsUnknown && (
-        <p className="hint is-warn">
+        <p data-said className="hint is-warn">
           How many cases are open, and how many have missed their reply time,
           could not be read. The list below is still the real list.
         </p>
@@ -565,7 +565,7 @@ export default function HelpDesk() {
                       </div>
                     ))}
                     {patientsFailed && (
-                      <p className="hint is-warn">
+                      <p data-said className="hint is-warn">
                         That search could not be run, so this says nothing about
                         whether the patient is on file. File the case and link
                         them later.
@@ -598,7 +598,7 @@ export default function HelpDesk() {
                   ])}
                 />
                 {crmUnknown && (
-                  <p className="hint is-warn">
+                  <p data-said className="hint is-warn">
                     The accounts could not be read, so this list is empty for a
                     reason that has nothing to do with who you deal with. File
                     the case and set the account once it comes back.

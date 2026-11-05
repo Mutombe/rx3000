@@ -21,6 +21,7 @@ import Person from "./Person";
 import Th from "./Th";
 import { EmptyRow } from "./Empty";
 import Pager from "./Pager";
+import InfoHint from "./InfoHint";
 
 interface Row {
   id: number;
@@ -78,10 +79,12 @@ export default function ProductDispensings({ productId }: { productId: number })
 
   return (
     <>
-      <p className="muted small">
-        Every time this medicine was handed over, newest first. The same record
-        the dispensing history screen shows, asked about one line.
-      </p>
+      <h3>Every time it was handed over
+        <InfoHint>
+          Newest first. The same record the dispensing history screen shows,
+          asked about one line.
+        </InfoHint>
+      </h3>
 
       {/* SCOPED LOADING.
           The old skeleton carried the right headings but stood in place of the

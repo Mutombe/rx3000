@@ -28,6 +28,7 @@ import { Highlights } from "../components/record";
 import RecordPage from "../components/RecordPage";
 import { Figure, TableSkeleton } from "../components/Skeleton";
 import { inCurrency } from "../money";
+import InfoHint from "../components/InfoHint";
 
 interface Book {
   currency: string;
@@ -240,11 +241,12 @@ export default function SchemeDetail() {
           one funder and adding them makes a number that means nothing. */}
       {data && data.books.length > 1 && (
         <div className="card">
-          <h2>The other books</h2>
-          <p className="muted">
-            Kept apart, because a debt in one currency and a debt in another are
-            two debts and adding them makes a figure that means nothing.
-          </p>
+          <h2>The other books
+            <InfoHint>
+              Kept apart, because a debt in one currency and a debt in another
+              are two debts and adding them makes a figure that means nothing.
+            </InfoHint>
+          </h2>
           <table className="dt">
             <thead>
               <tr>
@@ -327,7 +329,7 @@ export default function SchemeDetail() {
       {data && data.findings.length === 0 && data.short_payments === 0 && (
         <div className="card">
           <h2>What they pay short on</h2>
-          <p className="muted">
+          <p className="muted" data-said>
             Nothing. Every line they have settled came back at what was asked
             for it.
           </p>
@@ -338,12 +340,13 @@ export default function SchemeDetail() {
           costs a whole cycle, and this was answered from somebody's memory. */}
       {data && (
         <div className="card">
-          <h2>Their calendar, and their terms</h2>
-          <p className="muted">
-            Everything here is changed by double-clicking it. The terms apply
-            to claims raised from then on, never to ones already sent — a levy
-            corrected today does not rewrite last month's claims.
-          </p>
+          <h2>Their calendar, and their terms
+            <InfoHint>
+              Everything here is changed by double-clicking it. The terms
+              apply to claims raised from then on, never to ones already sent
+              — a levy corrected today does not rewrite last month's claims.
+            </InfoHint>
+          </h2>
           <dl className="kv">
             <dt>Claims must be in by</dt>
             <dd>

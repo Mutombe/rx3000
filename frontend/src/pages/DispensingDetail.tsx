@@ -237,7 +237,7 @@ export default function DispensingDetail() {
           {(preview.notes ?? []).map((n) => (
             <p key={n} className="muted">{n}</p>
           ))}
-          <p className="muted">
+          <p data-said className="muted">
             The dispensing stays on file and records the return. The script
             line is not re-opened: it was supplied, and then returned.
           </p>

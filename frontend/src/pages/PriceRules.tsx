@@ -35,6 +35,7 @@ import { Figure, TableSkeleton } from "../components/Skeleton";
 import { Highlights } from "../components/record";
 import Th from "../components/Th";
 import { useToast } from "../components/Toast";
+import InfoHint from "../components/InfoHint";
 
 interface Rule {
   id: number;
@@ -195,7 +196,9 @@ export default function PriceRules() {
       {rules && rules.total === 0 && (
         <div className="card">
           <h2>No price rule has been written yet</h2>
-          <p className="muted">
+          {/* An empty state: the sentence IS the card. There is nothing else
+              in it to read, so there is nothing for it to be in the way of. */}
+          <p className="muted" data-said>
             Every customer pays the shelf price, and a discount at the counter
             is a price override on an authorisation code — which is right for a
             one-off and wrong for an agreement that applies every time. Write
@@ -273,7 +276,12 @@ export default function PriceRules() {
       {groups && (
         <div className="card">
           <div className="card-head">
-            <h2><Users size={16} weight="bold" /> Customer groups</h2>
+            <h2><Users size={16} weight="bold" /> Customer groups
+              <InfoHint>
+                The group is what the pharmacy negotiated with, so the terms
+                change once and apply to everybody in it.
+              </InfoHint>
+            </h2>
             {newGroup === null ? (
               <button className="btn secondary small"
                       onClick={() => setNewGroup("")}>
@@ -297,13 +305,9 @@ export default function PriceRules() {
               </span>
             )}
           </div>
-          <p className="muted">
-            The group is what the pharmacy negotiated with, so the terms change
-            once and apply to everybody in it.
-          </p>
 
           {groups.groups.length === 0 && (
-            <p className="muted">
+            <p data-said className="muted">
               None yet. A group is how a pensioner or staff discount stops
               depending on a cashier remembering it.
             </p>

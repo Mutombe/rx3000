@@ -22,6 +22,7 @@ import BusyButton from "./BusyButton";
 import Select from "./Select";
 import { useToast } from "./Toast";
 import Th from "./Th";
+import InfoHint from "./InfoHint";
 
 interface Account { code: string; name: string; type: string }
 interface Line { account_code: string; debit: string; credit: string; description: string }
@@ -93,12 +94,13 @@ export default function NewJournal({ accounts, onClose, onPosted }: {
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal modal-full" onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
-        <h2>New journal entry</h2>
-        <p className="muted">
-          For what nothing else posts: a bank charge the statement showed, a
-          correction, a write-off. Sales, deliveries and supplier payments post
-          themselves and should not be entered here.
-        </p>
+        <h2>New journal entry
+          <InfoHint>
+            For what nothing else posts: a bank charge the statement showed, a
+            correction, a write-off. Sales, deliveries and supplier payments
+            post themselves and should not be entered here.
+          </InfoHint>
+        </h2>
 
         <div className="form-row">
           <div className="field span-3">

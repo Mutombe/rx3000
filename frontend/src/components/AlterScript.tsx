@@ -37,6 +37,7 @@ import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import { CANCELLED, useStepUp } from "./StepUp";
 import { useToast } from "./Toast";
+import InfoHint from "./InfoHint";
 
 interface Line {
   id: number; product_id: number; quantity: number;
@@ -219,13 +220,14 @@ export default function AlterScript({ onClose, onAltered, rxId }: {
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal modal-wide alt-modal" onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
-        <h2>Alter a script</h2>
-        <p className="muted">
-          Corrects a captured script without voiding it, so it keeps its Rx
-          number and its place in the register. Anything already dispensed
-          cannot be changed. That line records something that physically
-          happened.
-        </p>
+        <h2>Alter a script
+          <InfoHint>
+            Corrects a captured script without voiding it, so it keeps its Rx
+            number and its place in the register. Anything already dispensed
+            cannot be changed. That line records something that physically
+            happened.
+          </InfoHint>
+        </h2>
 
         <div className={`alt-split${only ? " alt-one" : ""}`}>
           {/* FIND IT. Live, and showing the most recent before a key is
@@ -289,7 +291,7 @@ export default function AlterScript({ onClose, onAltered, rxId }: {
                 <div className="empty alt-empty">
                   <b>That script could not be opened</b>
                   <p>{failed}</p>
-                  <p className="muted">
+                  <p data-said className="muted">
                     Nothing has been changed. Close this and try it again from
                     the script's own page.
                   </p>

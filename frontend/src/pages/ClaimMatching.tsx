@@ -774,7 +774,7 @@ export default function ClaimMatching() {
                 <CardListSkeleton rows={3} lines={1} head={false} />
               )}
               {candidates?.length === 0 && (
-                <p className="muted">
+                <p data-said className="muted">
                   No claim here looks like this payment. It may be for a claim
                   outside the window, or for a branch this one cannot see — the
                   advice itself is the place to check next.

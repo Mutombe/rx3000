@@ -32,6 +32,7 @@ import BusyButton from "./BusyButton";
 import Checkbox from "./Checkbox";
 import Th from "./Th";
 import { EmptyRow } from "./Empty";
+import InfoHint from "./InfoHint";
 import { ArrowLeft, ArrowsLeftRight, HandArrowDown, PencilSimple, Trash, X } from "@phosphor-icons/react";
 
 interface Bin {
@@ -434,11 +435,13 @@ function RenameBin({ bin, onClose, onDone }: {
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
-        <h2>Bin {bin}</h2>
-        <p className="muted">
-          Every line kept here moves, in whichever of its three places this
-          shelf is. If the new name already exists the two shelves become one.
-        </p>
+        <h2>Bin {bin}
+          <InfoHint>
+            Every line kept here moves, in whichever of its three places this
+            shelf is. If the new name already exists the two shelves become
+            one.
+          </InfoHint>
+        </h2>
 
         <div className="field">
           <label htmlFor="bin-to">New name</label>

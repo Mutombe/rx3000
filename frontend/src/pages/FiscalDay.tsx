@@ -212,7 +212,15 @@ export default function FiscalDay() {
           </table>
         </Panel>
 
-        <Panel title="How it is taxed">
+        <Panel title="How it is taxed"
+               /* Stated rather than guessed at. Zero-rated and exempt are
+                  different things in a return, and nothing on a receipt says
+                  which one a VAT-free line is. */
+               hint={<>
+                 Receipts carrying no VAT are reported as charged nothing, not
+                 as zero-rated or exempt: those are different in a return and
+                 nothing on the receipt distinguishes them.
+               </>}>
           <table className="dt">
             <thead>
               <tr>
@@ -238,14 +246,6 @@ export default function FiscalDay() {
               </tbody>
             )}
           </table>
-          {/* Stated rather than guessed at. Zero-rated and exempt are
-              different things in a return, and nothing on a receipt says
-              which one a VAT-free line is. */}
-          <p className="muted small">
-            Receipts carrying no VAT are reported as charged nothing, not as
-            zero-rated or exempt: those are different in a return and
-            nothing on the receipt distinguishes them.
-          </p>
         </Panel>
       </div>
 

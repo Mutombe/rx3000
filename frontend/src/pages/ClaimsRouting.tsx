@@ -444,7 +444,7 @@ export default function ClaimsRouting() {
             {stuck.length === 0 ? (
               <div className="empty">
                 <b>Every scheme on file reaches a funder.</b>
-                <p>
+                <p data-said>
                   Nothing here is being adjudicated in this software. A claim
                   that comes back refused came back refused from the funder.
                 </p>
@@ -584,7 +584,7 @@ export default function ClaimsRouting() {
             {going.length === 0 ? (
               <div className="empty">
                 <b>No scheme reaches a funder yet.</b>
-                <p>
+                <p data-said>
                   Nothing dispensed in this pharmacy has been filed with
                   anybody. Load NH263's register, then point each scheme at the
                   fund its patients are actually on.

@@ -132,7 +132,7 @@ export default function AlreadyInTheCatalogue({
           )}
         </>
       )}
-      <p className="dupe-foot">
+      <p data-said className="dupe-foot">
         A different strength or pack size is a separate line — carry on. The
         same thing twice is what splits a stocktake.
       </p>

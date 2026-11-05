@@ -23,6 +23,7 @@ import PageHead from "../components/PageHead";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
 import BulkAction from "../components/BulkAction";
+import InfoHint from "../components/InfoHint";
 
 const RULE_TYPES = [
   ["lead_assignment", "Lead assignment"],
@@ -276,7 +277,7 @@ export default function Admin() {
       title: "Stop showing this notice?",
       body: <>
         <b>{n.body}</b>
-        <p className="muted">
+        <p data-said className="muted">
           It stays on the record, retired rather than deleted, so it can still
           be read if anyone asks why it was shown. Dispensers will not see it
           again.
@@ -582,11 +583,13 @@ export default function Admin() {
       {tab === "automation" && (
         <>
           <div className="card">
-            <h3>Automation rules</h3>
-            <p className="muted">
-              Rules run automatically when a lead or ticket is created, or when a deal changes stage.
-              They are evaluated in order. The first match wins for assignment; scoring rules all apply.
-            </p>
+            <h3>Automation rules
+              <InfoHint>
+                Rules run automatically when a lead or ticket is created, or
+                when a deal changes stage. They are evaluated in order. The
+                first match wins for assignment; scoring rules all apply.
+              </InfoHint>
+            </h3>
             <div className="toolbar" style={{ marginTop: 12 }}>
               <button className="secondary" onClick={runEscalations}>Run SLA escalation pass now</button>
               <span className="muted">Also runs automatically with the reminder jobs</span>
@@ -748,12 +751,14 @@ export default function Admin() {
               price. They sit in the search and ring up as free, and the
               invoices already know what each one sold for. */}
           <div className="card">
-            <h3>Price items from sales history</h3>
-            <p className="muted">
-              For items that arrived with no price. Each is offered the price it last sold
-              for, so nothing is guessed. Nothing is written until you apply it, and an item
-              somebody has priced by hand is left alone.
-            </p>
+            <h3>Price items from sales history
+              <InfoHint>
+                For items that arrived with no price. Each is offered the
+                price it last sold for, so nothing is guessed. Nothing is
+                written until you apply it, and an item somebody has priced by
+                hand is left alone.
+              </InfoHint>
+            </h3>
             <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
               <button className="secondary" disabled={historyBusy}
                       onClick={async () => {
@@ -872,11 +877,14 @@ export default function Admin() {
                 // Said explicitly, because it is the one thing about this import
                 // that is not obvious: a published ceiling is not a price to
                 // charge. Aliasing SEP to the selling price is exactly the
-                // mistake this file used to make.
-                <p className="muted small">
+                // mistake this file used to make. It is NOT behind an icon,
+                // because it only appears when the file actually carried those
+                // columns - a sentence that is sometimes there is a state.
+                <p className="muted small" data-said>
                   SEP and MMAP are recorded as published figures. They do not
-                  change what the pharmacy charges, see the “Prices above the
-                  published maximum” report for anything now over its ceiling.
+                  change what the pharmacy charges, see the &ldquo;Prices above
+                  the published maximum&rdquo; report for anything now over its
+                  ceiling.
                 </p>
               )}
               <table>
@@ -937,11 +945,14 @@ export default function Admin() {
 
       {tab === "scripts" && (
         <div className="card">
-          <p className="muted small">
-            Prescriptions sent in by doctors through the prescriber portal. Nothing
-            here can be dispensed until a pharmacist accepts it, the prescriber
-            cannot see your stock, the funder rules, or the patient at the counter.
-          </p>
+          <h3>Scripts sent in from the portal
+            <InfoHint>
+              Prescriptions sent in by doctors through the prescriber portal.
+              Nothing here can be dispensed until a pharmacist accepts it: the
+              prescriber cannot see your stock, the funder rules, or the
+              patient at the counter.
+            </InfoHint>
+          </h3>
           <table>
             <thead>
               <tr>
@@ -998,10 +1009,13 @@ export default function Admin() {
               options={[{ value: "", label: "All kinds" }, { value: "claim", label: "Claim" }, { value: "eligibility", label: "Eligibility" }, { value: "authorisation", label: "Authorisation" }, { value: "reversal", label: "Reversal" }, { value: "biometric", label: "Fingerprint check" }, { value: "enrolment", label: "Fingerprint enrolment" }, { value: "document", label: "Document filed" }]}
             />
           </div>
-          <p className="muted small">
-            Every request this pharmacy sent to a switch, and what came back. When a
-            claim is queried weeks later this is the evidence that settled it.
-          </p>
+          <h3>Everything sent to a switch
+            <InfoHint>
+              Every request this pharmacy sent to a switch, and what came back.
+              When a claim is queried weeks later this is the evidence that
+              settled it.
+            </InfoHint>
+          </h3>
           <table>
             <thead>
               <tr>
@@ -1148,11 +1162,13 @@ export default function Admin() {
               </BusyButton>
             </div>
           )}
-          <p className="muted small">
-            Notices raised at the counter. The warnings a dispenser sees against a
-            patient, a product or a funder. Expired ones are kept, because why a
-            warning was shown last month is a question that gets asked.
-          </p>
+          <h3>Notices raised at the counter
+            <InfoHint>
+              The warnings a dispenser sees against a patient, a product or a
+              funder. Expired ones are kept, because why a warning was shown
+              last month is a question that gets asked.
+            </InfoHint>
+          </h3>
           <table>
             <thead>
               <tr>

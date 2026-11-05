@@ -22,6 +22,7 @@ import { api, errorText } from "../api";
 import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import { useToast } from "./Toast";
+import InfoHint from "./InfoHint";
 
 export interface PortalLink {
   token: string; path: string; code: string;
@@ -79,7 +80,13 @@ export default function SharePortalLink(
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
-        <h2>Send {link.patient} their link and code</h2>
+        <h2>Send {link.patient} their link and code
+          <InfoHint>
+            A new code stops the old one working immediately, which is what
+            you want when a patient has lost their phone. It also signs them
+            out of the app, so only issue one when they ask.
+          </InfoHint>
+        </h2>
         <p className="muted">
           The link opens their prescriptions, what is ready and what is due,
           and is good for {link.expires_in_days} days. The code also signs
@@ -103,11 +110,6 @@ export default function SharePortalLink(
             </button>
           </div>
         </div>
-        <p className="hint">
-          A new code stops the old one working immediately, which is what you
-          want when a patient has lost their phone. It also signs them out of
-          the app, so only issue one when they ask.
-        </p>
 
         <label className="check">
           <input type="checkbox" checked={withCode}

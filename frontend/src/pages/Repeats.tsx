@@ -37,6 +37,7 @@ import Person from "../components/Person";
 import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
+import InfoHint from "../components/InfoHint";
 
 interface DueItem {
   prescription_id: number; rx_number: string; item_id: number;
@@ -604,7 +605,7 @@ export default function Repeats() {
             </div>
 
             {!perf && valueUnknown ? (
-              <p className="hint is-warn">
+              <p data-said className="hint is-warn">
                 What the repeat book is worth could not be read. Nothing here is
                 a figure about this pharmacy. Change the period or reload the
                 page to ask again.
@@ -752,7 +753,15 @@ export default function Repeats() {
             <div className="card">
               <div className="card-head">
                 <div>
-                  <h3>How many repeats we are filling, week by week</h3>
+                  <h3>How many repeats we are filling, week by week
+                    <InfoHint>
+                      This is what was filled, not what fell due. A repeat's
+                      due date moves forward every time it is handed over, so
+                      the book does not remember what was outstanding in July.
+                      How much of the book is being kept is the capture rate
+                      above, which is worked out line by line.
+                    </InfoHint>
+                  </h3>
                   <span className="muted small">
                     What actually went out, counted and priced. A week is the
                     unit a pharmacy orders in and staffs to.
@@ -798,13 +807,6 @@ export default function Repeats() {
                   })}
                 </tbody>
               </table>
-              <p className="muted small">
-                This is what was filled, not what fell due. A repeat's due date
-                moves forward every time it is handed over, so the book does not
-                remember what was outstanding in July. How much of the book is
-                being kept is the capture rate above, which is worked out line
-                by line.
-              </p>
             </div>
           )}
 
@@ -923,11 +925,12 @@ export default function Repeats() {
       {tab === "price" && (
         <div className="qp">
           <div className="card qp-ask">
-            <h3>What will it cost?</h3>
-            <p className="muted small">
-              For a patient asking before they collect. Pick the medicine, say
-              how many, and choose their scheme.
-            </p>
+            <h3>What will it cost?
+              <InfoHint>
+                For a patient asking before they collect. Pick the medicine,
+                say how many, and choose their scheme.
+              </InfoHint>
+            </h3>
 
             <label className="field-label" htmlFor="qp-medicine">Medicine</label>
             <input id="qp-medicine" className="st-control" value={q} autoFocus

@@ -45,6 +45,7 @@ import RowLink from "../components/RowLink";
 import { Figure, TableSkeleton } from "../components/Skeleton";
 import Th from "../components/Th";
 import { useToast } from "../components/Toast";
+import InfoHint from "../components/InfoHint";
 
 interface SchemeRow {
   scheme_id: number;
@@ -288,7 +289,7 @@ export default function ClaimRecovery() {
 
       {data?.books.length === 0 && (
         <div className="card">
-          <p className="muted">
+          <p data-said className="muted">
             Nothing has been claimed in this window. That is not the same as
             nothing being owed — widen the window above to see further back.
           </p>
@@ -389,7 +390,21 @@ export default function ClaimRecovery() {
           {book.rows.length > 0 && (
             <div className="cr-part">
               <div className="cr-part-head">
-                <h4>Claimed against paid, by scheme</h4>
+                <h4>Claimed against paid, by scheme
+                  {/* SAID, BECAUSE A SCALE NOBODY IS TOLD ABOUT IS A LIE.
+                      A square root keeps the order and the gaps while leaving
+                      the small schemes readable - on this book the largest is
+                      twenty times the tenth, and linear draws the tenth as a
+                      sliver nobody can compare to the sliver under it. But it
+                      understates how much bigger the big one is, and a reader
+                      who assumes linear misreads it. The figures are in the
+                      table underneath for anyone who needs the ratio rather
+                      than the shape. */}
+                  <InfoHint>
+                    Bar lengths use a square-root scale, so one large scheme
+                    does not flatten the rest. The figures below are exact.
+                  </InfoHint>
+                </h4>
                 <span className="cr-shape">
                   <span className="muted">
                     {book.rows.length} of {book.schemes} schemes
@@ -480,18 +495,6 @@ export default function ClaimRecovery() {
                   </ul>
                 </div>
               )}
-              {/* SAID, BECAUSE A SCALE NOBODY IS TOLD ABOUT IS A LIE.
-                  A square root keeps the order and the gaps while leaving the
-                  small schemes readable — on this book the largest is twenty
-                  times the tenth, and linear draws the tenth as a sliver
-                  nobody can compare to the sliver under it. But it understates
-                  how much bigger the big one is, and a reader who assumes
-                  linear misreads it. The figures are in the table underneath
-                  for anyone who needs the ratio rather than the shape. */}
-              <p className="cr-scale muted">
-                Bar lengths use a square-root scale, so one large scheme does
-                not flatten the rest. The figures below are exact.
-              </p>
             </div>
           )}
 

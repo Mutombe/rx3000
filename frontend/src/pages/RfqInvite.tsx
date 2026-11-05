@@ -22,6 +22,7 @@ import { api, errorText } from "../api";
 import ModalClose from "../components/ModalClose";
 import BusyButton from "../components/BusyButton";
 import { useToast } from "../components/Toast";
+import InfoHint from "../components/InfoHint";
 import { X } from "@phosphor-icons/react";
 
 interface Suggested {
@@ -97,10 +98,11 @@ export default function InviteSupplier({ rfqId, already, onClose, onInvited }: {
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal rfq-invite" onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
-        <h2>Ask another supplier</h2>
-        <p className="muted">
-          They are added to the request. Nothing is sent until you send it.
-        </p>
+        <h2>Ask another supplier
+          <InfoHint>
+            They are added to the request. Nothing is sent until you send it.
+          </InfoHint>
+        </h2>
 
         {newOnes.length > 0 && (
           <>

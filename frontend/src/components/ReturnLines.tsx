@@ -27,6 +27,7 @@ import { useToast } from "./Toast";
 import { SaleItem } from "../types";
 import Th from "./Th";
 import { EmptyRow } from "./Empty";
+import InfoHint from "./InfoHint";
 
 interface PlanLine {
   sale_item_id: number; product_id: number; description: string;
@@ -89,12 +90,13 @@ export default function ReturnLines(
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal wide" onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
-        <h2>Return part of this sale</h2>
-        <p className="muted">
-          Say how many of each line are coming back. Everything coming back is a
-          reversal of the whole sale and has its own route. Void it, or issue a
-          credit note if the receipt has been filed.
-        </p>
+        <h2>Return part of this sale
+          <InfoHint>
+            Say how many of each line are coming back. Everything coming back
+            is a reversal of the whole sale and has its own route. Void it, or
+            issue a credit note if the receipt has been filed.
+          </InfoHint>
+        </h2>
 
         <div className="dt-scroll">
           <table className="dt">

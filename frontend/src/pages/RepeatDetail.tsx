@@ -85,7 +85,7 @@ export default function RepeatDetail() {
             <b>{money(r.value_per_fill)}</b>. This is repeat {r.used + 1} of{" "}
             {r.allowed}.
           </p>
-          <p className="muted">
+          <p data-said className="muted">
             Your initials go on the record as the person who checked it.
           </p>
         </>

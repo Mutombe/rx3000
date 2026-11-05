@@ -21,6 +21,7 @@ import PinInput from "../components/PinInput";
 import Blobatar, { choicesFor, defaultSeed } from "../components/Blobatar";
 import { useSession } from "../session";
 import PageHead from "../components/PageHead";
+import InfoHint from "../components/InfoHint";
 
 interface Me {
   id: number; username: string; full_name: string;
@@ -315,7 +316,13 @@ export default function Profile() {
       </section>
 
       <section className="card">
-        <h3 className="card-title"><Key size={18} /> Password</h3>
+        <h3 className="card-title"><Key size={18} /> Password
+          <InfoHint>
+            At least 8 characters. You must enter the current password,
+            otherwise an unattended till would be a password reset for anyone
+            who walked up to it.
+          </InfoHint>
+        </h3>
         <form className="stack" onSubmit={changePassword}>
           <div className="field-row">
             <label>
@@ -337,24 +344,21 @@ export default function Profile() {
                 onChange={(e) => setPw({ ...pw, confirm: e.target.value })} />
             </label>
           </div>
-          <p className="muted small">
-            At least 8 characters. You must enter the current password, otherwise an
-            unattended till would be a password reset for anyone who walked up to it.
-          </p>
           <div><button className="btn secondary"><PencilSimple size={14} weight="bold" /> Change password</button></div>
         </form>
       </section>
 
       <section className="card">
-        <h3 className="card-title"><Password size={18} /> Till PIN</h3>
+        <h3 className="card-title"><Password size={18} /> Till PIN
+          <InfoHint>
+            Four digits, for the authorisation prompts and for unlocking a
+            till that has gone quiet. It never signs you in: the password
+            starts a session, the PIN says who is standing at a machine that
+            is already signed in. On a shared counter that is the only honest
+            way to record who did what.
+          </InfoHint>
+        </h3>
         <form className="stack" onSubmit={changePin}>
-          <p className="muted">
-            Four digits, for the authorisation prompts and for unlocking a till
-            that has gone quiet. It never signs you in: the password starts a
-            session, the PIN says who is standing at a machine that is already
-            signed in. On a shared counter that is the only honest way to record
-            who did what.
-          </p>
           <div className="pin-setup">
             {/* Replacing a code costs the code. The password on its own used to
                 be enough, which meant anybody who learned a password could take
@@ -465,11 +469,12 @@ export default function Profile() {
           you type, and because the only way to know it is right is to look at
           a document, which is what the preview is for. */}
       <section className="card">
-        <h3 className="card-title"><ImageIcon size={18} /> Brand</h3>
-        <p className="muted small" style={{ marginTop: -4 }}>
-          The mark and the details above print on every statement, remittance,
-          claim schedule and report this pharmacy produces.
-        </p>
+        <h3 className="card-title"><ImageIcon size={18} /> Brand
+          <InfoHint>
+            The mark and the details above print on every statement,
+            remittance, claim schedule and report this pharmacy produces.
+          </InfoHint>
+        </h3>
 
         <div className="brand-row">
           <div className="brand-mark">

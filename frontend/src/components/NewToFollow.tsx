@@ -18,6 +18,7 @@ import ModalClose from "./ModalClose";
 import { api, errorText, money } from "../api";
 import BusyButton from "./BusyButton";
 import { useToast } from "./Toast";
+import InfoHint from "./InfoHint";
 import { Check, PencilSimple, X } from "@phosphor-icons/react";
 
 export default function NewToFollow({ onClose, onPromised }: {
@@ -86,11 +87,12 @@ export default function NewToFollow({ onClose, onPromised }: {
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal modal-wide" onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
-        <h2>Owe something to a customer</h2>
-        <p className="muted">
-          For what was asked for and could not be handed over. This is the list
-          somebody works through when the delivery lands.
-        </p>
+        <h2>Owe something to a customer
+          <InfoHint>
+            For what was asked for and could not be handed over. This is the
+            list somebody works through when the delivery lands.
+          </InfoHint>
+        </h2>
 
         <div className="field">
           <label>What is owed</label>

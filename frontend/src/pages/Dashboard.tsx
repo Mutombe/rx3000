@@ -28,6 +28,7 @@ import { Block, Figure, GhostRows } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
+import InfoHint from "../components/InfoHint";
 
 interface Trend {
   change: number | null;
@@ -229,7 +230,13 @@ export default function Dashboard() {
             <div className="card">
               <div className="card-head">
                 <div>
-                  <h3>The repeat book, and what happened to it</h3>
+                  <h3>The repeat book, and what happened to it
+                    <InfoHint>
+                      A repeat that was not filled leaves no record anywhere.
+                      The patient simply goes elsewhere next month. This is
+                      the one place it appears.
+                    </InfoHint>
+                  </h3>
                   <span className="muted small">
                     <Figure ready={!!data} w="8ch">
                       {data && money(data.repeats.due_value)}
@@ -253,11 +260,6 @@ export default function Dashboard() {
                 }))}
               />
               )}
-              <p className="muted small">
-                A repeat that was not filled leaves no record anywhere. The
-                patient simply goes elsewhere next month. This is the one
-                place it appears.
-              </p>
             </div>
           </div>
 
@@ -364,7 +366,7 @@ export default function Dashboard() {
             {data && data.actions.length === 0 ? (
               <div className="empty">
                 <b>Nothing is waiting</b>
-                <p>
+                <p data-said>
                   No repeat is overdue, nothing is short on the shelf, and
                   every sale has been settled. That is what this page looks
                   like on a good morning.

@@ -2117,7 +2117,7 @@ export default function POS() {
           {pendingUnknown && !pendingLoading && (
             <div className="empty">
               <b>This list could not be read</b>
-              <p>
+              <p data-said>
                 Nothing here says every invoice has been settled. Reload the
                 page before telling anybody their sale is paid for.
               </p>
@@ -2452,7 +2452,7 @@ export default function POS() {
               </div>
             )}
             {scanFailed && (
-              <p className="hint is-warn">
+              <p data-said className="hint is-warn">
                 That lookup could not be run, so this says nothing about whether
                 the shop stocks it. Scan again.
               </p>
@@ -2611,7 +2611,7 @@ export default function POS() {
                   </div>
                 ))}
                 {patientsFailed && (
-                  <p className="hint is-warn">
+                  <p data-said className="hint is-warn">
                     That lookup could not be run, so this says nothing about
                     whether they are on file. Type the name again.
                   </p>
@@ -2798,7 +2798,7 @@ export default function POS() {
             {shortOnShelf.length > 0 && session.can("stock.adjust") && (
               <section className="till-packs">
                 <h4>The figure says less than this</h4>
-                <p className="muted small">
+                <p className="muted small" data-said>
                   The sale will be declined on these lines. If the stock is on
                   the shelf in front of you, put the figure right and carry on.
                 </p>
@@ -2828,7 +2828,7 @@ export default function POS() {
             {packNeeded.length > 0 && (
               <section className="till-packs">
                 <h4>Expiry from the pack</h4>
-                <p className="muted small">
+                <p className="muted small" data-said>
                   This stock was counted in without an expiry date. Type the date printed
                   on the box you are selling. It is kept against the stock, so nobody is
                   asked for it again.

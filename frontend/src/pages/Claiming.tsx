@@ -37,6 +37,7 @@ import { TabStrip } from "../components/PageTabs";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
 import Proportions from "../components/Proportions";
+import InfoHint from "../components/InfoHint";
 
 /** How much each column of this screen's tables holds.
  *
@@ -1039,11 +1040,13 @@ export default function Claiming() {
 
       {tab === "models" && (
         <div className="card">
-          <h3>Fee models</h3>
-          <p className="muted">
-            How a claim is priced: what the fee is based on, the bands that apply,
-            and whether the charge is capped at the published reference price.
-          </p>
+          <h3>Fee models
+            <InfoHint>
+              How a claim is priced: what the fee is based on, the bands that
+              apply, and whether the charge is capped at the published
+              reference price.
+            </InfoHint>
+          </h3>
           {!models ? (
             <TableSkeleton cols={TIERS.length}
                            headers={["Up to", "Percentage", "Fixed fee",

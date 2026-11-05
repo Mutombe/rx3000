@@ -17,6 +17,7 @@ import { EntityLink } from "../components/Filters";
 import { FormSkeleton, TableSkeleton } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 import Th from "../components/Th";
+import InfoHint from "../components/InfoHint";
 import { ArrowUDownLeft, BookOpen, X } from "@phosphor-icons/react";
 
 interface Line {
@@ -177,12 +178,13 @@ export default function JournalDetail() {
         <div className="modal-backdrop" onClick={() => setReversing(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <ModalClose onClose={() => setReversing(false)} />
-            <h2>Reverse {entry.reference}</h2>
-            <p className="muted">
-              A posted entry is never edited or deleted. Reversing posts its mirror
-              with today's date, so the correction is visible as a correction rather
-              than history being rewritten.
-            </p>
+            <h2>Reverse {entry.reference}
+              <InfoHint>
+                A posted entry is never edited or deleted. Reversing posts its
+                mirror with today's date, so the correction is visible as a
+                correction rather than history being rewritten.
+              </InfoHint>
+            </h2>
             <label>
               Reason
               <input

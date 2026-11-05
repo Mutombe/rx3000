@@ -23,6 +23,7 @@ import Select from "./Select";
 import { useJitAdd } from "../hooks/useJitAdd";
 import { useToast } from "./Toast";
 import Th from "./Th";
+import InfoHint from "./InfoHint";
 
 interface Supplier { id: number; name: string }
 interface Line {
@@ -131,11 +132,13 @@ export default function NewOrder({ onClose, onCreated }: {
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal modal-full" onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
-        <h2>New purchase order</h2>
-        <p className="muted">
-          For what the reorder sweep does not catch: a medicine a patient has
-          asked for, a line that ran out today, a price a rep has quoted.
-        </p>
+        <h2>New purchase order
+          <InfoHint>
+            For what the reorder sweep does not catch: a medicine a patient
+            has asked for, a line that ran out today, a price a rep has
+            quoted.
+          </InfoHint>
+        </h2>
 
         <div className="form-row">
           <div className="field span-5">

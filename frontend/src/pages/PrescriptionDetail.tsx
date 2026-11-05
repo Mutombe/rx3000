@@ -317,7 +317,7 @@ export default function PrescriptionDetail() {
           the same thing, and this page said nothing about the difference. */}
       {trailUnknown ? (
         <Panel title="What has gone out">
-          <p className="muted pad">
+          <p data-said className="muted pad">
             What has been dispensed against this script could not be read.
             Do not read this as a script nothing has gone out on. Reload
             the page before supplying it.

@@ -26,6 +26,7 @@ import { EmptyRow } from "../components/Empty";
 import { ArrowCounterClockwise, ArrowSquareOut, Lock, X } from "@phosphor-icons/react";
 import { useRowPicker } from "../hooks/useRowPicker";
 import BulkAction from "../components/BulkAction";
+import InfoHint from "../components/InfoHint";
 
 interface VatReturn {
   period_code: string; period_name: string; period_status: string;
@@ -405,13 +406,14 @@ export default function Periods() {
         <div className="modal-backdrop" onClick={() => setOpening(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <ModalClose onClose={() => setOpening(false)} />
-            <h2>Open a month</h2>
-            <p className="muted">
-              A pharmacy that moved to this system part way through a year
-              needs its earlier months to exist, so the figures from before
-              have somewhere to live. Opening one creates it if it has never
-              existed and reopens it if it was closed.
-            </p>
+            <h2>Open a month
+              <InfoHint>
+                A pharmacy that moved to this system part way through a year
+                needs its earlier months to exist, so the figures from before
+                have somewhere to live. Opening one creates it if it has never
+                existed and reopens it if it was closed.
+              </InfoHint>
+            </h2>
             <label className="field">
               Which month
               <input type="month" value={month}
@@ -473,7 +475,13 @@ export default function Periods() {
         <div className="modal-backdrop" onClick={() => setVat(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <ModalClose onClose={() => setVat(null)} />
-            <h2>VAT return for {vat.period_name}</h2>
+            <h2>VAT return for {vat.period_name}
+              <InfoHint>
+                From the posted income accounts, so it ties to the ledger
+                rather than to the till. The VAT figure under Analytics counts
+                till sales instead and will differ while anything is unposted.
+              </InfoHint>
+            </h2>
             <p className="muted">
               {fmtDate(vat.from)} to {fmtDate(vat.to)}, at {(vat.vat_rate * 100).toFixed(0)}%.
             </p>
@@ -484,11 +492,6 @@ export default function Periods() {
                 accounts a revenue authority will ask to see, so it is the one to
                 file, and a screen that showed two VAT totals without saying which
                 is which invites the wrong one to be filed. */}
-            <p className="muted small">
-              From the posted income accounts, so it ties to the ledger rather than
-              to the till. The VAT figure under Analytics counts till sales instead
-              and will differ while anything is unposted.
-            </p>
 
             {/* The server's own warning, verbatim. A return filed from a period
                 that can still receive postings will not match the accounts when

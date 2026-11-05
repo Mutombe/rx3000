@@ -20,6 +20,7 @@ import ProductBarcodes from "../components/ProductBarcodes";
 import AdjustStock from "../components/AdjustStock";
 import Usage from "../components/Usage";
 import Th from "../components/Th";
+import InfoHint from "../components/InfoHint";
 import { ListNumbers, PencilSimple } from "@phosphor-icons/react";
 
 type Tab = "batches" | "movements" | "usage" | "dispensings" | "pricing" | "buying";
@@ -136,7 +137,7 @@ export default function ProductDetail() {
         {/* A page that could not load says so in place. A toast over a
             blank screen tells nobody what they were looking at. */}
         <div className="alert error">{error}</div>
-        <p className="muted pad">
+        <p data-said className="muted pad">
           Nothing was loaded for this record. Check the connection and try again.
         </p>
       </div>
@@ -596,12 +597,17 @@ export default function ProductDetail() {
 
       {tab === "pricing" && (
         <>
-          <p className="muted small">
-            Cost and selling on one timeline, because the margin between them
-            can only be read that way. A figure that did not move leaves no
-            row, so saving the product screen after correcting a spelling does
-            not bury the decisions that matter.
-          </p>
+          {/* The tab names this panel on the rail above; the panel itself had
+              no heading at all, so its explanation had nothing to hang on and
+              four lines of it opened the tab instead. */}
+          <h3>What it has cost and sold for
+            <InfoHint>
+              Cost and selling on one timeline, because the margin between them
+              can only be read that way. A figure that did not move leaves no
+              row, so saving the product screen after correcting a spelling
+              does not bury the decisions that matter.
+            </InfoHint>
+          </h3>
           <DataTable
             columns={priceCols}
             loading={!data}
@@ -672,10 +678,13 @@ export default function ProductDetail() {
               </div>
             </section>
           )}
-          <p className="muted small">
-            Ordered newest first rather than by arrival, because an order that
-            has not arrived is the interesting one when a shelf is empty.
-          </p>
+          <h3>What has been ordered
+            <InfoHint>
+              Ordered newest first rather than by arrival, because an order
+              that has not arrived is the interesting one when a shelf is
+              empty.
+            </InfoHint>
+          </h3>
           <DataTable
             columns={buyCols}
             loading={!data}

@@ -188,7 +188,7 @@ export default function DeferredClaims() {
           has asked for yet, and telling a pharmacy there are none while the
           request is still out is the one wrong answer this screen can give. */}
       {!loading && !rows.length ? (
-        <p className="muted pad">
+        <p data-said className="muted pad">
           Nothing held. Claims land here when the switch is unreachable or a member's
           card is not present. The medicine goes out, and the claim waits.
         </p>

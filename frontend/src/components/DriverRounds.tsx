@@ -103,7 +103,7 @@ export default function DriverRounds({ driverId }: { driverId: number }) {
       </header>
 
       {history && history.days.length === 0 && (
-        <p className="rounds-empty">
+        <p data-said className="rounds-empty">
           No rounds recorded. Positions appear once a driver records a round
           from the staff app.
         </p>

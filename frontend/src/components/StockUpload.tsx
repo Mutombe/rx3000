@@ -25,6 +25,7 @@ import { FilterToggle } from "./Filters";
 import { useToast } from "./Toast";
 import Th from "./Th";
 import { EmptyRow } from "./Empty";
+import InfoHint from "./InfoHint";
 
 interface Line {
   row: number; key: string; name: string; action: string; reason: string;
@@ -273,12 +274,12 @@ export default function StockUpload({ onDone }: { onDone?: () => void }) {
                 {result.questions.length} figure
                 {result.questions.length === 1 ? "" : "s"} in this file
                 {result.questions.length === 1 ? " does" : " do"} not look right
+                <InfoHint>
+                  Loaded exactly as sent, where the row loads at all. Nothing
+                  here is changed for you: a price corrected quietly is a
+                  price that comes back on the next upload.
+                </InfoHint>
               </h4>
-              <p className="muted small">
-                Loaded exactly as sent, where the row loads at all. Nothing here
-                is changed for you: a price corrected quietly is a price that
-                comes back on the next upload.
-              </p>
               <ul>
                 {result.questions.map((q) => (
                   <li key={q.row}>

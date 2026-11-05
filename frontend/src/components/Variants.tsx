@@ -68,7 +68,7 @@ export default function Variants({ productId, skeleton = false }: {
 
   if (!data.known) {
     return (
-      <p className="vr-none">
+      <p data-said className="vr-none">
         No active ingredient recorded, so alternatives cannot be worked out.
       </p>
     );

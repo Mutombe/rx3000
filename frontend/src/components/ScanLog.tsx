@@ -267,7 +267,7 @@ export default function ScanLog({ onNew }: {
       ) : failed && !events ? (
         <div className="empty">
           <b>The scanning history could not be read</b>
-          <p>Nothing has been ruled out; the list simply did not come back.</p>
+          <p data-said>Nothing has been ruled out; the list simply did not come back.</p>
         </div>
       ) : events && events.total === 0 ? (
         <div className="empty">

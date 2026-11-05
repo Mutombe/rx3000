@@ -93,7 +93,7 @@ export default function BinsUnassigned() {
                   ask={{
                     title: `Where do these ${picked.length} go?`,
                     body: <>
-                      <p>
+                      <p data-said>
                         The stock does not move. What changes is that somebody
                         can now be sent to fetch it.
                       </p>

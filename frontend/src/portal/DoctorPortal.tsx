@@ -12,6 +12,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { apiBase, sentence } from "../api";
+import InfoHint from "../components/InfoHint";
 import PortalShell, { PortalDoor, PortalGone, PortalLoading, useBrand,
   usePortalPass } from "./PortalShell";
 import "./portal.css";
@@ -172,7 +173,12 @@ export default function DoctorPortal() {
       {sent && <p className="pp-ok">{sent}</p>}
 
       <section className="pp-card">
-        <h2>Send a prescription</h2>
+        <h2>Send a prescription
+          <InfoHint>
+            The pharmacist reviews every script before it is dispensed. They
+            can substitute a product they stock.
+          </InfoHint>
+        </h2>
         {!session ? (
           <>
             <p className="pp-muted">{overview.note}</p>
@@ -240,10 +246,6 @@ export default function DoctorPortal() {
               <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />
             </label>
             <button disabled={busy}>{busy ? "Sending…" : "Send to pharmacy"}</button>
-            <p className="pp-fine">
-              The pharmacist reviews every script before it is dispensed. They can
-              substitute a product they stock.
-            </p>
           </form>
         )}
       </section>

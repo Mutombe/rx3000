@@ -116,7 +116,7 @@ export default function LabelSheet({
         <div className="modal" onClick={(e) => e.stopPropagation()}>
           <ModalClose onClose={onClose} />
           <h2>Nothing to print</h2>
-          <p className="muted">
+          <p className="muted" data-said>
             This script has no dispensed items, so there are no labels for it yet.
           </p>
           <div className="modal-actions">
@@ -321,7 +321,7 @@ export default function LabelSheet({
             read: on a till that prints labels every few minutes, the control
             simply vanishing is the least helpful thing this dialog can do. */}
         {roll.canPrintDirect() && printersUnknown && (
-          <p className="muted small">
+          <p data-said className="muted small">
             The printers on this machine could not be listed, so there is
             nothing to choose from. Printing still works through the dialog.
           </p>

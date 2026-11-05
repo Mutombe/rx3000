@@ -27,6 +27,7 @@ import { api } from "../api";
 import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import PinInput from "./PinInput";
+import InfoHint from "./InfoHint";
 
 /** Kept beside the dialog that reads it, so "is the code finished" is one fact
  *  rather than a 4 typed in several files that can drift apart. */
@@ -84,12 +85,17 @@ export default function ChooseACode({
       <form className="modal su-make" onClick={(e) => e.stopPropagation()}
             onSubmit={make}>
         <ModalClose onClose={onBack} label="Go back to {comingBackTo}" />
-        <h2><Key size={18} weight="fill" /> Choose a code</h2>
-        <p className="muted">
-          Four digits, typed instead of a password when something needs
-          approving. It signs one action; it never signs anybody in, so it
-          cannot open a session anywhere.
-        </p>
+        <h2><Key size={18} weight="fill" /> Choose a code
+          <InfoHint>
+            Four digits, typed instead of a password when something needs
+            approving. It signs one action; it never signs anybody in, so it
+            cannot open a session anywhere.
+          </InfoHint>
+          <InfoHint>
+            Not 1234, 0000, or four of the same digit. Those are the first
+            three anybody tries. Five wrong attempts locks it for ten minutes.
+          </InfoHint>
+        </h2>
         <p className="muted small">
           You will come straight back to {comingBackTo}, with everything still
           filled in.
@@ -127,10 +133,6 @@ export default function ChooseACode({
                     onChange={(v) => { setAgainPin(v); setError(""); }} />
         </div>
 
-        <p className="muted small">
-          Not 1234, 0000, or four of the same digit. Those are the first three
-          anybody tries. Five wrong attempts locks it for ten minutes.
-        </p>
 
         <div className="modal-actions">
           <button type="button" className="btn ghost" onClick={onBack}>

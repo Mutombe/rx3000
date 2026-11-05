@@ -113,7 +113,7 @@ export default function YourCodeWasUsed() {
           </li>
         ))}
       </ul>
-      <p className="code-used-foot">
+      <p data-said className="code-used-foot">
         If you did not do one of these, say so now. Your code can be changed
         on the same screen you set it.
       </p>

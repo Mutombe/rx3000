@@ -40,6 +40,7 @@ import { Block, Figure, TableSkeleton } from "../components/Skeleton";
 import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
+import InfoHint from "../components/InfoHint";
 import { PencilSimple } from "@phosphor-icons/react";
 
 interface Scope { category: string; bin: string }
@@ -448,12 +449,13 @@ export default function StockTake() {
           sentence that asserts an absence. */}
       {!loading && !take ? (
         <div className="card">
-          <h3>Start a count</h3>
-          <p className="muted">
-            Leave both boxes empty to count everything. A scope keeps a count to
-            one part of the shop, which is how a pharmacy counts without closing:
-            a shelf at a time, on a quiet afternoon.
-          </p>
+          <h3>Start a count
+            <InfoHint>
+              Leave both boxes empty to count everything. A scope keeps a
+              count to one part of the shop, which is how a pharmacy counts
+              without closing: a shelf at a time, on a quiet afternoon.
+            </InfoHint>
+          </h3>
           <div className="form-row">
             <div className="field">
               <label>Department</label>
@@ -476,7 +478,7 @@ export default function StockTake() {
             </div>
           </div>
           {scopeUnknown && (
-            <p className="hint is-warn">
+            <p data-said className="hint is-warn">
               The departments and shelves could not be read, so both boxes are
               empty for a reason that has nothing to do with this shop. Opening
               now counts everything. Reload the page to narrow it.
@@ -677,12 +679,13 @@ export default function StockTake() {
           </div>
 
           <div className="card">
-            <h3>Count a product</h3>
+            <h3>Count a product
+              <InfoHint>
+                What the system expected appears once you have entered a
+                count, not before.
+              </InfoHint>
+            </h3>
             {/* No quantities in these results, deliberately. */}
-            <p className="muted small">
-              What the system expected appears once you have entered a count, not
-              before.
-            </p>
 
             {picked ? (
               <form onSubmit={recordCount}>
@@ -756,13 +759,13 @@ export default function StockTake() {
                   </ul>
                 )}
                 {searchFailed && (
-                  <p className="hint is-warn">
+                  <p data-said className="hint is-warn">
                     That search could not be run, so this is not an answer about
                     the catalogue. Type it again, or reload the page.
                   </p>
                 )}
                 {!searchFailed && answered === query && results.length === 0 && (
-                  <p className="hint">
+                  <p data-said className="hint">
                     Nothing in the catalogue matches that. Try fewer letters, or
                     the brand name.
                   </p>

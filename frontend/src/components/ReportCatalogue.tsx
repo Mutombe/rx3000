@@ -16,6 +16,7 @@ import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import ReportRunner, { ReportDef } from "./ReportRunner";
 import { Block, Figure } from "./Skeleton";
+import InfoHint from "./InfoHint";
 
 /** Six stand-in rows while the catalogue is fetched. Six is about what fits
  *  above the fold, so the list does not grow into the reader as it lands. */
@@ -75,10 +76,10 @@ export default function ReportCatalogue() {
         <div>
           <h3 style={{ margin: 0 }}>
             <Figure ready={!!reports} w="3ch">{count}</Figure> reports
+            <InfoHint>
+              Every one exports to Excel and CSV, and prints.
+            </InfoHint>
           </h3>
-          <p className="muted" style={{ margin: "4px 0 0" }}>
-            Every one exports to Excel and CSV, and prints.
-          </p>
         </div>
         <input
           className="rc-search"

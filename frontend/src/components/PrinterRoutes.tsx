@@ -27,6 +27,7 @@ import { errorText } from "../api";
 import { usePharmacy } from "../hooks/usePharmacy";
 import * as roll from "../shellPrinter";
 import { useToast } from "./Toast";
+import InfoHint from "./InfoHint";
 
 /** One sticker with every field filled in, so a till can prove its printer and
  *  its paper size without dispensing a real medicine to do it. Deliberately
@@ -128,25 +129,37 @@ export default function PrinterRoutes() {
   if (!roll.canPrintDirect()) {
     return (
       <section className="card">
-        <h3>Printers</h3>
-        <p className="muted">
-          A browser cannot choose a printer. It always opens the print
-          dialogue. Install the desktop application on this till and the labels
-          come off the roll the moment a script is dispensed, with nothing to
-          click.
-        </p>
+        <h3>Printers
+          <InfoHint>
+            A browser cannot choose a printer. It always opens the print
+            dialogue. Install the desktop application on this till and the
+            labels come off the roll the moment a script is dispensed, with
+            nothing to click.
+          </InfoHint>
+        </h3>
       </section>
     );
   }
 
   return (
     <section className="card">
-      <h3>Printers</h3>
-      <p className="muted">
-        Set once. Everything printed from the dispensary then goes straight to
-        the right printer with no dialogue. Which is the point, because a
-        dialogue at the counter is a question asked in front of a patient.
-      </p>
+      <h3>Printers
+        <InfoHint>
+          <p>
+            Set once. Everything printed from the dispensary then goes straight
+            to the right printer with no dialogue. Which is the point, because
+            a dialogue at the counter is a question asked in front of a
+            patient.
+          </p>
+          <p>
+            The claim copy is A4 and goes through its printer&rsquo;s own
+            driver. The labels go the way the setting below says, which for all
+            but a receipt roll is also the driver. That is why they are set
+            separately: a roll cannot render a page, and a laser cannot
+            interpret the bytes a roll speaks.
+          </p>
+        </InfoHint>
+      </h3>
 
       {/* WHAT THE MACHINE WORKED OUT, said plainly.
           Nothing here has to be filled in: where Windows can say which
@@ -172,9 +185,14 @@ export default function PrinterRoutes() {
         <div className="printer-routes">
           {roll.DOC_KINDS.map((d) => (
             <label key={d.kind}>
+              {/* ONE LINE PER DOCUMENT, NOT TWO.
+                  Six names each carrying a sentence underneath turned a panel
+                  of six settings into twelve lines of reading, and the
+                  sentence says the same thing on every visit. What the row is
+                  is the name; what it means is one hover away. */}
               <span className="pr-name">
                 {d.name}
-                <small>{d.hint}</small>
+                <InfoHint label={`What ${d.name.toLowerCase()} is`}>{d.hint}</InfoHint>
               </span>
               <select
                 value={routes[d.kind] ?? ""}
@@ -212,14 +230,14 @@ export default function PrinterRoutes() {
           <label>
             <span className="pr-name">
               The label printer speaks
-              <small>
+              <InfoHint label="What the label printer speaks means">
                 {spoken
                   ? `Windows calls this printer ${labelDriver || labelRoll}, `
                     + `so the label is sent as ${spoken}. Nothing to set.`
                   : "Worked out from the printer's own driver, which is what "
                     + "names its language. Change it only if a test label "
                     + "comes out blank or as rubbish."}
-              </small>
+              </InfoHint>
             </span>
             <select value={mode} onChange={(e) => {
               const next = e.target.value as roll.LabelMode;
@@ -239,10 +257,10 @@ export default function PrinterRoutes() {
             <label>
               <span className="pr-name">
                 Sticker size
-                <small>
+                <InfoHint label="What sticker size is">
                   Millimetres, as loaded. The label is drawn to this, so it is
                   the one measurement that has to match the paper.
-                </small>
+                </InfoHint>
               </span>
               <span className="pr-size">
                 <input type="number" min={20} max={210} value={paper.wide}
@@ -262,21 +280,13 @@ export default function PrinterRoutes() {
                     onClick={testLabel}>
               {testing ? "Printing…" : "Print a test label"}
             </button>
-            <span className="muted small">
-              Prints one sticker with every field filled in, so the size and the
-              printer can be proved without dispensing anything.
-            </span>
+            <InfoHint label="What a test label proves">
+              Prints one sticker with every field filled in, so the size and
+              the printer can be proved without dispensing anything.
+            </InfoHint>
           </div>
         </div>
       )}
-
-      <p className="muted small">
-        The claim copy is A4 and goes through its printer&rsquo;s own driver.
-        The labels go the way the setting above says, which for all but a
-        receipt roll is also the driver. That is why they are set separately: a
-        roll cannot render a page, and a laser cannot interpret the bytes a
-        roll speaks.
-      </p>
     </section>
   );
 }

@@ -35,6 +35,7 @@ import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import { useToast } from "./Toast";
 import { Product } from "../types";
+import InfoHint from "./InfoHint";
 
 export default function AttachBarcode({
   code, route, scope = "dispensing", carried, onClose, onAttached, onNew,
@@ -120,6 +121,10 @@ export default function AttachBarcode({
               {scope === "catalogue"
                 ? "Which product is this?"
                 : "Which medicine is this?"}
+              <InfoHint>
+                Not in the catalogue under that code yet. Find it below and
+                the code is kept.
+              </InfoHint>
             </h2>
             {/* And not "medicine" on the stock screen, where the pack being
                 scanned is as likely to be nappies. */}
@@ -127,10 +132,6 @@ export default function AttachBarcode({
           </div>
         </div>
 
-        <p className="attach-lead">
-          Not in the catalogue under that code yet. Find it below and the code
-          is kept.
-        </p>
 
         {(carried?.batch || carried?.expiry) && (
           /* Not decoration. It tells the operator the scan worked and only

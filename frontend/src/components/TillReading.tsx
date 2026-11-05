@@ -146,7 +146,7 @@ export default function TillReading({ shiftId, kind, onClose }: {
             </dl>
 
             {data.books.length === 0 ? (
-              <p className="muted">
+              <p data-said className="muted">
                 Nothing went through this till during the shift, so there is no
                 reading to take.
               </p>

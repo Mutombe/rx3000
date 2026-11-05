@@ -31,6 +31,7 @@ import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import Select from "./Select";
 import { useToast } from "./Toast";
+import InfoHint from "./InfoHint";
 
 interface Row {
   row: number;
@@ -158,11 +159,12 @@ export default function SupplierCatalogue({ supplierId, supplierName, onClose }:
         <ModalClose onClose={onClose} />
         <div className="buy-head">
           <div>
-            <h2>What {supplierName} calls our lines</h2>
-            <p className="muted">
-              Their price list, read against what we stock. An order to them
-              carries their own catalogue number where we hold it.
-            </p>
+            <h2>What {supplierName} calls our lines
+              <InfoHint>
+                Their price list, read against what we stock. An order to them
+                carries their own catalogue number where we hold it.
+              </InfoHint>
+            </h2>
           </div>
         </div>
 

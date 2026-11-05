@@ -83,7 +83,7 @@ export default function BatchDetail() {
             <b>{money(d.value_on_hand)}</b> at cost. The stock leaves the shelf
             and the loss is recorded against it.
           </p>
-          <p className="muted">
+          <p data-said className="muted">
             This cannot be undone. It is the right answer for expired or
             damaged stock and the wrong one for a miscount, which is a stock
             take.

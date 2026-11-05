@@ -22,6 +22,7 @@ import BusyButton from "../components/BusyButton";
 import { EntityLink } from "../components/Filters";
 import { useToast } from "../components/Toast";
 import Th from "../components/Th";
+import InfoHint from "../components/InfoHint";
 import { Check, Copy, X } from "@phosphor-icons/react";
 
 export interface QuoteAnswer {
@@ -199,11 +200,12 @@ function RecordAnswer({ rfqId, invited, lines, onClose, onSaved }: {
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal rfq-answer" onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
-        <h2>What {invited.supplier} said</h2>
-        <p className="muted">
-          Better entered by the wholesaler themselves, on the link in their
-          email. This is for one who rang back.
-        </p>
+        <h2>What {invited.supplier} said
+          <InfoHint>
+            Better entered by the wholesaler themselves, on the link in their
+            email. This is for one who rang back.
+          </InfoHint>
+        </h2>
 
         <div className="table-wrap">
           <table className="dt">

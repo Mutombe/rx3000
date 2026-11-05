@@ -175,7 +175,7 @@ export default function RfqAuto({ onClose, onRaised }: {
                   What would go on the next request
                 </label>
                 {auto.waiting.length === 0 ? (
-                  <p className="muted small">
+                  <p data-said className="muted small">
                     Nothing is waiting. Everything that has run out is either
                     already on order or already out for quotation.
                   </p>

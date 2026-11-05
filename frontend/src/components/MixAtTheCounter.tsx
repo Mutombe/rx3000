@@ -25,6 +25,7 @@ import Checkbox from "./Checkbox";
 import SigInput from "./SigInput";
 import { useToast } from "./Toast";
 import { Product } from "../types";
+import InfoHint from "./InfoHint";
 import { Combination, because, guessPreparation, settles }
   from "../preparationName";
 import { BASES, Ingredient, overridden, strengthOf, workOut }
@@ -348,12 +349,14 @@ export default function MixAtTheCounter(
             the ingredients want the room. */}
         <div className="mix-top">
           <div className="mix-titles">
-            <h2 id="mix-title">Mix at the counter</h2>
-            <p className="muted">
-              Made up now, from stock. It takes a batch number and an expiry of
-              its own, and the schedule of its strongest ingredient. So it is
-              dispensed, labelled and recalled like anything else on the shelf.
-            </p>
+            <h2 id="mix-title">Mix at the counter
+              <InfoHint>
+                Made up now, from stock. It takes a batch number and an expiry
+                of its own, and the schedule of its strongest ingredient. So
+                it is dispensed, labelled and recalled like anything else on
+                the shelf.
+              </InfoHint>
+            </h2>
           </div>
 
           <button type="button"

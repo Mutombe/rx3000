@@ -31,6 +31,7 @@ import { Figure, GhostRows } from "../components/Skeleton";
 import { Units } from "./BinsUnassigned";
 import { useToast } from "../components/Toast";
 import Th from "../components/Th";
+import InfoHint from "../components/InfoHint";
 
 interface Line {
   product_id: number;
@@ -349,11 +350,12 @@ function MoveLines({ from, ids, onClose, onDone }: {
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
-        <h2>Move {ids.length} line(s) off {from}</h2>
-        <p className="muted">
-          The stock does not move and the counts do not change. What changes is
-          where somebody is sent to fetch it.
-        </p>
+        <h2>Move {ids.length} line(s) off {from}
+          <InfoHint>
+            The stock does not move and the counts do not change. What changes
+            is where somebody is sent to fetch it.
+          </InfoHint>
+        </h2>
 
         <div className="field">
           <label htmlFor="bin-to">The shelf they go to</label>
@@ -411,12 +413,13 @@ function RenameShelf({ bin, onClose, onDone }: {
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
-        <h2>Rename bin {bin}</h2>
-        <p className="muted">
-          Every line on this shelf follows the new name. Where that name is
-          already in use the two shelves become one, which is how two spellings
-          of the same place get put right.
-        </p>
+        <h2>Rename bin {bin}
+          <InfoHint>
+            Every line on this shelf follows the new name. Where that name is
+            already in use the two shelves become one, which is how two
+            spellings of the same place get put right.
+          </InfoHint>
+        </h2>
         <div className="field">
           <label htmlFor="bin-new">The new name</label>
           <input id="bin-new" value={to} autoFocus maxLength={20}

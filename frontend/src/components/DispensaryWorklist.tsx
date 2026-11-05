@@ -561,7 +561,7 @@ export default function DispensaryWorklist({
       {panel === "drafts" && (
         <div className="wl-list">
           {draftsUnknown && (
-            <p className="wl-empty">
+            <p data-said className="wl-empty">
               What was left half-captured could not be read, so this is not a
               statement that every script was finished.
             </p>

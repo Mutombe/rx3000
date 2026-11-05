@@ -267,7 +267,7 @@ export default function ScannerChip() {
             </>
           ) : (
             <>
-              <p className="muted small">
+              <p data-said className="muted small">
                 Point the phone's camera at this. It opens the scanner already
                 paired to this counter.
               </p>

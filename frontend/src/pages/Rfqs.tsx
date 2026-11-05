@@ -24,6 +24,7 @@ import RfqAuto from "./RfqAuto";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
 import { useDebounced } from "../hooks/useDebounced";
+import InfoHint from "../components/InfoHint";
 
 interface RfqRow {
   id: number;
@@ -396,12 +397,13 @@ function NewRfq({ onClose, onRaised }: { onClose: () => void; onRaised: () => vo
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal rfq-new" onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
-        <h2>Ask for prices</h2>
-        <p className="muted">
-          Everything at or below its reorder level is here to start with.
-          Search for anything else you want a price on, and set a quantity to
-          nought to leave a line out.
-        </p>
+        <h2>Ask for prices
+          <InfoHint>
+            Everything at or below its reorder level is here to start with.
+            Search for anything else you want a price on, and set a quantity
+            to nought to leave a line out.
+          </InfoHint>
+        </h2>
 
         <div className="rfq-new-grid">
           <div>
@@ -413,7 +415,7 @@ function NewRfq({ onClose, onRaised }: { onClose: () => void; onRaised: () => vo
               {searching && <span className="muted small">Looking…</span>}
             </div>
             {searchFailed && (
-              <p className="hint is-warn">
+              <p data-said className="hint is-warn">
                 The catalogue could not be searched, so this is not an answer
                 about what you stock. Try again before deciding it is not
                 there.
@@ -434,7 +436,7 @@ function NewRfq({ onClose, onRaised }: { onClose: () => void; onRaised: () => vo
             )}
             <div className="rfq-new-list">
               {lowUnknown && (
-                <p className="hint is-warn">
+                <p data-said className="hint is-warn">
                   What is low could not be read, so this is not an answer about
                   your shelves. Reload the page before deciding not to order.
                 </p>
@@ -457,13 +459,13 @@ function NewRfq({ onClose, onRaised }: { onClose: () => void; onRaised: () => vo
             <label className="field-label">Who to ask</label>
             <div className="rfq-new-list">
               {suppliersUnknown && (
-                <p className="hint is-warn">
+                <p data-said className="hint is-warn">
                   The suppliers could not be read. This is not the list of who
                   you deal with. Reload the page.
                 </p>
               )}
               {!suppliersUnknown && suppliers.length === 0 && (
-                <p className="muted small">
+                <p data-said className="muted small">
                   No suppliers are on file yet. Add them under Suppliers and
                   they appear here to tick.
                 </p>

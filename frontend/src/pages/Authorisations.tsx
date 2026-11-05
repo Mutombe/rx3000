@@ -31,6 +31,7 @@ import { useDebounced } from "../hooks/useDebounced";
 import { Patient, Product } from "../types";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
+import InfoHint from "../components/InfoHint";
 import { PencilSimple, X } from "@phosphor-icons/react";
 
 interface Use {
@@ -546,12 +547,13 @@ export default function Authorisations() {
         <div className="modal-backdrop" onClick={() => setAsking(false)}>
           <form className="modal lb-modal" onClick={(e) => e.stopPropagation()} onSubmit={request}>
           <ModalClose onClose={() => setAsking(false)} />
-            <h2>Request an authorisation</h2>
-            <p className="muted">
-              Sent to the funder for a decision. An approval comes back with a
-              quantity, an amount and dates it is valid between, all of which the
-              claim is later checked against.
-            </p>
+            <h2>Request an authorisation
+              <InfoHint>
+                Sent to the funder for a decision. An approval comes back with
+                a quantity, an amount and dates it is valid between, all of
+                which the claim is later checked against.
+              </InfoHint>
+            </h2>
 
             <div className="form-row">
               <div className="field">
@@ -589,7 +591,7 @@ export default function Authorisations() {
               </ul>
             )}
             {patientsFailed && (
-              <p className="hint is-warn">
+              <p data-said className="hint is-warn">
                 That lookup could not be run, so this says nothing about whether
                 they are on file. Type the name again.
               </p>

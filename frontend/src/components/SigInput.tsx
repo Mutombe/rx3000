@@ -70,6 +70,7 @@ import { createPortal } from "react-dom";
 import { MagnifyingGlass, Warning, X } from "@phosphor-icons/react";
 import { api } from "../api";
 import ModalClose from "./ModalClose";
+import InfoHint from "./InfoHint";
 import { Link } from "react-router-dom";
 
 interface Entry {
@@ -645,7 +646,7 @@ export default function SigInput({
           failure. Everything else this component hides when compact is a
           convenience; this is the one thing that is not. */}
       {bookUnknown && (
-        <p className="sig-note">
+        <p data-said className="sig-note">
           The abbreviation book could not be read, so nothing typed here will be
           expanded. Write the directions out in full.
         </p>
@@ -749,13 +750,14 @@ export default function SigInput({
               <div className="modal modal-narrow"
                    onClick={(e) => e.stopPropagation()}>
                 <ModalClose onClose={() => setPersonalising(false)} />
-                <h3>Make these codes yours</h3>
-                <p className="muted">
-                  A code you change prints your wording for you, at this
-                  counter, and for nobody else. It stays until you put it
-                  back, and putting it back restores exactly what was
-                  installed.
-                </p>
+                <h3>Make these codes yours
+                  <InfoHint>
+                    A code you change prints your wording for you, at this
+                    counter, and for nobody else. It stays until you put it
+                    back, and putting it back restores exactly what was
+                    installed.
+                  </InfoHint>
+                </h3>
                 <ul className="sig-personal-what">
                   <li>Change what any code prints.</li>
                   <li>Stop a code you never use being offered at all.</li>

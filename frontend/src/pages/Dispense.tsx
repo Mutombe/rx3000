@@ -115,6 +115,7 @@ import { patientOwesOn } from "../howPaid";
 import { BEFORE_THE_CLAIM, DRAFT_SCRIPT, PATIENT_BEFORE_CLAIM } from "../terms";
 import { routeForSchedule, scheduleCode, useScheduleCodes } from "../schedules";
 import DriverForm from "../components/DriverForm";
+import InfoHint from "../components/InfoHint";
 
 
 /** The label the server screens a line under — and so the one its findings
@@ -4588,7 +4589,7 @@ export default function Dispense() {
             fault: whoever administers this pharmacy can add one on the role
             matrix, or grant it to you by name.
           </p>
-          <p className="muted">
+          <p data-said className="muted">
             If you came here to serve somebody at the counter, the till is on
             the Point of Sale screen.
           </p>
@@ -5785,7 +5786,7 @@ export default function Dispense() {
                                 <Warning size={14} weight="fill" /> {dose.detail}
                               </p>
                             ) : (
-                              <p className="chk-coverage">No dose finding on the directions as written.</p>
+                              <p data-said className="chk-coverage">No dose finding on the directions as written.</p>
                             )}
                             <button type="button" className="btn secondary small"
                                     onClick={() => { setEditing(null); runLineCheck(it); setChecking(it.product.id); }}>
@@ -6630,12 +6631,13 @@ ${d.action}`}
                             ordinary list and nobody is asked anything. */}
                         {items.length > 0 && (
                           <section className="fin-group" id="finish-lots">
-                            <h4>Which lot is going out</h4>
-                            <p className="fin-note">
-                              First expiry first out, unless somebody says
-                              otherwise. Taking a lot out of turn needs a
-                              reason and a supervisor.
-                            </p>
+                            <h4>Which lot is going out
+                              <InfoHint>
+                                First expiry first out, unless somebody says
+                                otherwise. Taking a lot out of turn needs a
+                                reason and a supervisor.
+                              </InfoHint>
+                            </h4>
                             <ul className="fin-list">
                               {items.filter((it) => it.item_id).map((it) => (
                                 <li key={it.item_id} className="fin-item">
@@ -6658,10 +6660,15 @@ ${d.action}`}
                         {expiryNeeded.length > 0 && (
                           <section className="fin-group" id="finish-expiry">
                             <h4>Expiry from the pack</h4>
-                            <p className="fin-note">
-                              This stock came in with no expiry date recorded. Enter the date
-                              printed on the pack you are handing over. It is saved to the
-                              stock, and printed on the label.
+                            {/* NOT behind an icon. This is what to type and
+                                where to read it off, in front of somebody
+                                holding the box. Getting it wrong is a wrong
+                                expiry on a real pack. */}
+                            <p className="fin-note" data-said>
+                              This stock came in with no expiry date recorded.
+                              Enter the date printed on the pack you are
+                              handing over. It is saved to the stock, and
+                              printed on the label.
                             </p>
                             <ul className="fin-list">
                               {expiryNeeded.map((l) => {
@@ -6813,7 +6820,7 @@ ${d.action}`}
                                       <span className="badge">Scheme</span>
                                       <span className="badge muted">Not checked</span>
                                     </div>
-                                    <p>
+                                    <p data-said>
                                       What the scheme covers could not be read, so nothing here
                                       has been checked against their formulary. Dispensing is
                                       allowed; a line they do not cover will come back as a
@@ -6837,7 +6844,7 @@ ${d.action}`}
                                       <span className="badge">Doses</span>
                                       <span className="badge muted">Not checked</span>
                                     </div>
-                                    <p>
+                                    <p data-said>
                                       The doses could not be checked against the maximums this
                                       system holds, so nothing here has been read as safe. Check
                                       the directions yourself before dispensing.
@@ -6854,7 +6861,7 @@ ${d.action}`}
                                       <span className="badge">Scheme</span>
                                       <span className="badge muted">Authorisation</span>
                                     </div>
-                                    <p>
+                                    <p data-said>
                                       One or more lines need an authorisation number from the scheme
                                       before the claim will be paid.
                                     </p>
@@ -8013,11 +8020,13 @@ ${d.action}`}
                    aria-labelledby="new-doc-title" onClick={() => setNewDoctor(null)}>
                 <div className="modal disp-doctor-modal" onClick={(e) => e.stopPropagation()}>
                   <ModalClose onClose={() => setNewDoctor(null)} />
-                  <h2 id="new-doc-title">Add a prescriber</h2>
-                  <p className="muted">
-                    They go on file for this script and every one after it. The numbers can
-                    be filled in later from the prescriber&rsquo;s own page.
-                  </p>
+                  <h2 id="new-doc-title">Add a prescriber
+                    <InfoHint>
+                      They go on file for this script and every one after it.
+                      The numbers can be filled in later from the
+                      prescriber&rsquo;s own page.
+                    </InfoHint>
+                  </h2>
                   <div className="field">
                     <label htmlFor="new-doc-name">Name</label>
                     <input id="new-doc-name" value={newDoctor.name} maxLength={120} autoFocus
@@ -8241,7 +8250,14 @@ ${d.action}`}
                    aria-labelledby="cancel-title" onClick={() => setCancelTarget(null)}>
                 <div className="modal disp-cancel-modal" onClick={(e) => e.stopPropagation()}>
                   <ModalClose onClose={() => setCancelTarget(null)} />
-                  <h2 id="cancel-title">Cancel {cancelTarget.number}</h2>
+                  <h2 id="cancel-title">Cancel {cancelTarget.number}
+                    <InfoHint>
+                      It comes off the worklist and can&rsquo;t be dispensed.
+                      Nothing on it has gone out, so no stock, sale or claim
+                      is touched. The reason is kept on the script&rsquo;s
+                      history.
+                    </InfoHint>
+                  </h2>
                   {/* Which script, in words. From the worklist it has not been
                       opened, and a row is one line of it. */}
                   {(cancelTarget.patient || cancelTarget.lines) && (
@@ -8253,11 +8269,6 @@ ${d.action}`}
                       )}
                     </p>
                   )}
-                  <p className="muted">
-                    It comes off the worklist and can&rsquo;t be dispensed. Nothing on it has
-                    gone out, so no stock, sale or claim is touched. The reason is kept on
-                    the script&rsquo;s history.
-                  </p>
                   <div className="cancel-reasons" role="group" aria-label="Common reasons">
                     {["Captured twice by mistake", "Patient no longer wants it",
                       "Prescriber changed the script"].map((r) => (
@@ -8294,11 +8305,12 @@ ${d.action}`}
                    aria-labelledby="hold-title" onClick={() => setHolding(false)}>
                 <div className="modal disp-hold-modal" onClick={(e) => e.stopPropagation()}>
                   <ModalClose onClose={() => setHolding(false)} />
-                  <h2 id="hold-title">Hold {fromRx.number}</h2>
-                  <p className="muted">
-                    It stays on the worklist, marked, and can&rsquo;t be dispensed until a
-                    pharmacist or a manager releases it.
-                  </p>
+                  <h2 id="hold-title">Hold {fromRx.number}
+                    <InfoHint>
+                      It stays on the worklist, marked, and can&rsquo;t be
+                      dispensed until a pharmacist or a manager releases it.
+                    </InfoHint>
+                  </h2>
                   <div className="hold-reasons" role="radiogroup" aria-label="Why it is being held">
                     {holdReasons.map((r) => (
                       <button key={r.code} type="button" role="radio"

@@ -29,6 +29,7 @@ import RowLink from "../components/RowLink";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
+import InfoHint from "../components/InfoHint";
 import { ArrowRight } from "@phosphor-icons/react";
 
 interface FiscalReceipt {
@@ -279,9 +280,11 @@ export default function Fiscal() {
           </>
         ) : (
           <>
-            <p className="muted">
-              No day is open. Sales cannot be fiscalised until one is, so this is
-              the first thing to do when the pharmacy opens.
+            {/* Not behind an icon: the comment above says why. Whether a day
+                is open is the one thing this card is read for. */}
+            <p className="muted" data-said>
+              No day is open. Sales cannot be fiscalised until one is, so this
+              is the first thing to do when the pharmacy opens.
             </p>
             <div className="cu-actions">
               <button
@@ -296,7 +299,14 @@ export default function Fiscal() {
       </div>
 
       <div className="card">
-        <h3>Receipts waiting or refused</h3>
+        <h3>Receipts waiting or refused
+          <InfoHint>
+            Queued receipts are sales made while the authority was
+            unreachable. Trading continues and they file when it returns.
+            Rejected ones were refused and need looking at; they do not clear
+            themselves.
+          </InfoHint>
+        </h3>
         {problems === 0 ? (
           <p className="st-note is-ok">
             Every receipt has been filed and accepted.
@@ -317,11 +327,6 @@ export default function Fiscal() {
                 </span>
               </div>
             </div>
-            <p className="muted small">
-              Queued receipts are sales made while the authority was unreachable.
-              Trading continues and they file when it returns. Rejected ones were
-              refused and need looking at; they do not clear themselves.
-            </p>
             <div className="cu-actions">
               <button
                 className="btn secondary" disabled={busy === "flush"}

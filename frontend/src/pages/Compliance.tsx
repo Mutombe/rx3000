@@ -44,6 +44,7 @@ import ExportButton from "../components/ExportButton";
 import { EmptyRow } from "../components/Empty";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
+import InfoHint from "../components/InfoHint";
 
 interface Doc {
   id: number | null; kind: string; name: string; expected_issuer: string;
@@ -535,12 +536,13 @@ export default function Compliance() {
 
           {register && register.history.length > 0 && (
             <>
-              <h4 className="cu-section">Superseded</h4>
-              <p className="muted small">
-                Kept, never deleted. Last year's certificate is the proof the
-                branch was licensed last year, which is what an audit asks
-                about.
-              </p>
+              <h4 className="cu-section">Superseded
+                <InfoHint>
+                  Kept, never deleted. Last year's certificate is the proof
+                  the branch was licensed last year, which is what an audit
+                  asks about.
+                </InfoHint>
+              </h4>
               <div className="dt-scroll">
                 <table className="dt dt-wide">
                   <thead>

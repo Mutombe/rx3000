@@ -230,14 +230,14 @@ export default function ReportChart({
 
   if (!labelCol || (!measures.length && agg !== "count")) {
     return (
-      <p className="muted rc-none">
+      <p data-said className="muted rc-none">
         This report has no numeric column, so there is nothing to plot. The table
         is the whole of it.
       </p>
     );
   }
   if (!model || !model.cats.length) {
-    return <p className="muted rc-none">No rows matched, so there is nothing to plot.</p>;
+    return <p data-said className="muted rc-none">No rows matched, so there is nothing to plot.</p>;
   }
 
   /* Clamped on every render rather than at each interaction: a breakdown change

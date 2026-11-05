@@ -23,6 +23,7 @@ import { money } from "../api";
 import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import Checkbox from "./Checkbox";
+import InfoHint from "./InfoHint";
 
 export interface PriceAsked {
   /** Per unit, what the line will charge. */
@@ -109,7 +110,12 @@ export default function SetThePrice({
               if (valid && changed) onSet({ each: asked, keep, reason: reason.trim() });
             }}>
                 <ModalClose onClose={onCancel} />
-        <h2 id="price-title"><Tag size={18} weight="fill" /> Set the price</h2>
+        <h2 id="price-title"><Tag size={18} weight="fill" /> Set the price
+          <InfoHint>
+            Setting a price needs your code, and is recorded against you
+            either way.
+          </InfoHint>
+        </h2>
         <p className="muted">
           {name} {strength}. The catalogue says {money(shelf)} each
           {cost > 0 && <>, and it costs {money(cost)} to buy</>}.
@@ -136,7 +142,7 @@ export default function SetThePrice({
           </div>
         </div>
         {cost <= 0 && (
-          <p className="fin-note">
+          <p data-said className="fin-note">
             Nothing is recorded for what this costs to buy, so a margin cannot be
             worked out. The price can still be set.
           </p>
@@ -194,9 +200,6 @@ export default function SetThePrice({
                  onChange={(e) => setReason(e.target.value)} />
         </div>
 
-        <p className="muted small">
-          Setting a price needs your code, and is recorded against you either way.
-        </p>
 
         <div className="modal-actions">
           <BusyButton type="submit" className="btn primary" busyLabel="Authorising…"

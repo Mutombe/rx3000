@@ -300,7 +300,7 @@ export default function CashUp(
             You are recording <b>{money(countedCash)}</b> in the drawer
             {Object.keys(others).length > 0 && " plus the other tenders you entered"}.
           </p>
-          <p>
+          <p data-said>
             The expected figure appears once you commit, and the count cannot be
             entered again afterwards. That is what makes it worth anything.
           </p>
@@ -643,7 +643,7 @@ export default function CashUp(
           will look at these empty boxes and wonder what went wrong, and
           "nothing went wrong" is exactly the sort of thing that has to be
           said where it cannot be missed. */}
-      <p className="cu-why muted">
+      <p data-said className="cu-why muted">
         Counted by hand — a till records how much cash it took, not which
         notes, and a count checked against a figure you were shown first is
         not a count.
@@ -694,7 +694,7 @@ export default function CashUp(
       {recordedUnknown && (
         /* NOT ZEROES. An unanswered question drawn as 0.00 is a sheet that
            balances by claiming nothing came in on any card all day. */
-        <p className="cu-why is-warn">
+        <p data-said className="cu-why is-warn">
           What the till recorded on these tenders could not be read, so nothing
           has been filled in. Enter each from the statement or slip, or reload
           before committing.

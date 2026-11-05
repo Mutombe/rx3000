@@ -151,7 +151,7 @@ export default function InsuranceStanding({ patientId, compact = false, variant 
           <Info size={16} weight="fill" />
           <b>No medical aid on file</b>
         </div>
-        <p className="ins-why">
+        <p data-said className="ins-why">
           This patient is recorded as paying for themselves. If they have a card
           at the counter, put it on the record and the claim can be raised on
           this script.

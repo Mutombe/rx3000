@@ -27,6 +27,7 @@ import PinInput from "./PinInput";
 import { useSession } from "../session";
 import type { User } from "../types";
 import { lockGate } from "../lockGate";
+import InfoHint from "./InfoHint";
 
 /** Long enough not to interrupt a slow transaction, short enough that a till
  *  left alone while somebody walks to the dispensary is not readable. */
@@ -337,8 +338,12 @@ export default function TillLock({
           <span className="lock-dot" aria-hidden="true" />
           <div>
             <h2>Till locked</h2>
-            <p className="muted">
-              Nothing has been lost. The basket and any open script are still here.
+            {/* NOT behind an icon. Somebody looking at a locked till wants to
+                be told nothing has gone, and a reassurance you have to press
+                for is not one. */}
+            <p className="muted" data-said>
+              Nothing has been lost. The basket and any open script are still
+              here.
             </p>
           </div>
         </div>
@@ -356,7 +361,7 @@ export default function TillLock({
                 ))}
               </div>
             ) : roster.length === 0 ? (
-              <p className="muted small">
+              <p data-said className="muted small">
                 The list of colleagues could not be loaded. Type a username
                 instead.
               </p>

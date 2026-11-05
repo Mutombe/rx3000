@@ -16,6 +16,7 @@ import { Desktop, Prohibit } from "@phosphor-icons/react";
 import { api, errorText } from "../api";
 import { useToast } from "./Toast";
 import { Figure, GhostRows } from "./Skeleton";
+import InfoHint from "./InfoHint";
 
 interface Row {
   id: number;
@@ -114,14 +115,15 @@ export default function TerminalsPanel() {
 
   return (
     <section className="card">
-      <h3><Desktop size={18} /> Machines that accept codes</h3>
-      <p className="muted">
-        A four-digit code is only worth anything at the counter it belongs to.
-        Vouch for each till once and the same code typed on a laptop, a phone
-        or a browser is refused. Enrolling the first machine is what switches
-        that on &mdash; every other machine here then asks for a password until
-        it is enrolled too.
-      </p>
+      <h3><Desktop size={18} /> Machines that accept codes
+        <InfoHint>
+          A four-digit code is only worth anything at the counter it belongs
+          to. Vouch for each till once and the same code typed on a laptop, a
+          phone or a browser is refused. Enrolling the first machine is what
+          switches that on &mdash; every other machine here then asks for a
+          password until it is enrolled too.
+        </InfoHint>
+      </h3>
 
       {/* THE SENTENCE AND THE TABLE ARE DRAWN AT ONCE; only the cells that
           are waiting on the server are skeletons. A heading that appears a

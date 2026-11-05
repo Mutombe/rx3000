@@ -10632,8 +10632,11 @@ table.dt.sub th { font-size: var(--t-xs); }
   display: grid; gap: var(--s2) var(--s3); align-items: center;
   grid-template-columns: minmax(11rem, 1.1fr) minmax(10rem, 1fr) minmax(9rem, .9fr);
 }
-.printer-routes .pr-name { display: flex; flex-direction: column; gap: 1px; }
-.printer-routes .pr-name small { color: var(--ink-soft); font-size: var(--t-sm); line-height: 1.35; }
+/* ONE LINE PER DOCUMENT. This was a column: the name, and under it a sentence
+   saying what that document is. Six of them turned six settings into twelve
+   lines of reading, and the sentence is the same on every visit. It is behind
+   the name's own icon now, so the name and its dropdown sit on one line. */
+.printer-routes .pr-name { display: flex; align-items: center; }
 .printer-routes .pr-going { font-size: var(--t-base); color: var(--ink-soft); }
 .printer-routes .pr-going em { opacity: .8; }
 @media (max-width: 640px) {
@@ -15111,6 +15114,7 @@ button.fin-ack { cursor: pointer; }
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 18rem);
   gap: var(--s3); align-items: center;
 }
+.printer-paper .pr-name { display: flex; align-items: center; }
 .pr-size { display: flex; align-items: center; gap: var(--s2); }
 .pr-size input { width: 5rem; text-align: right; font-variant-numeric: tabular-nums; }
 .pr-test {
@@ -20103,6 +20107,21 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
      stops being a popover and becomes a block under the heading. */
   .ih-panel { left: auto; right: -8px; max-width: calc(100vw - 3rem); }
 }
+
+/* ---- the paragraph that is NOT an explanation --------------------------- *
+ *
+ * The counterpart to the icon above, and a claim somebody makes on purpose:
+ * this paragraph is what the panel has to SAY, not a description of it. An
+ * empty state wears it — there is nothing else in the card to read — and so
+ * does a consequence that belongs in front of the person rather than one
+ * press away. `qa/a-panel-does-not-explain-itself-out-loud.mjs` passes over
+ * it, which is exactly why it has to be written and not assumed: it is
+ * greppable, and the next person can argue with it.
+ *
+ * It carries NO APPEARANCE OF ITS OWN, and so has no rule here. Whatever tone
+ * the paragraph already had is the right one; this says something about the
+ * sentence, not about how it looks.
+ */
 
 /* The heading row itself. */
 .hh {

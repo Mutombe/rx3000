@@ -36,6 +36,7 @@ import { api, errorText, money } from "../api";
 import ModalClose from "./ModalClose";
 import { useToast } from "./Toast";
 import { PurchaseOrder } from "../types";
+import InfoHint from "./InfoHint";
 import { Trash } from "@phosphor-icons/react";
 
 interface Lot {
@@ -208,7 +209,12 @@ export default function ReceiveDelivery({
       <div className="modal-backdrop" onClick={() => onDone(done)}>
         <div className="modal rd-modal" onClick={(e) => e.stopPropagation()}>
           <ModalClose onClose={onCancel} />
-          <h2>Booked in, and worth querying</h2>
+          <h2>Booked in, and worth querying
+            <InfoHint>
+              The stock is on the shelf and the order is updated. Nothing here
+              needs undoing.
+            </InfoHint>
+          </h2>
           <div className="sr-owed">
             <span className="sr-owed-n">{money(over)}</span>
             <span>
@@ -232,10 +238,6 @@ export default function ReceiveDelivery({
               </li>
             ))}
           </ul>
-          <p className="muted small">
-            The stock is on the shelf and the order is updated. Nothing here
-            needs undoing.
-          </p>
           <div className="modal-actions">
           </div>
         </div>
@@ -247,11 +249,12 @@ export default function ReceiveDelivery({
     <div className="modal-backdrop" onClick={onCancel}>
       <div className="modal rd-modal" onClick={(e) => e.stopPropagation()}>
       <ModalClose onClose={() => onDone(done)} />
-        <h2>Receive {order.order_number}</h2>
-        <p className="muted small">
-          Book in what actually arrived. A short delivery leaves the order open
-          so the rest can be booked against it when it comes.
-        </p>
+        <h2>Receive {order.order_number}
+          <InfoHint>
+            Book in what actually arrived. A short delivery leaves the order
+            open so the rest can be booked against it when it comes.
+          </InfoHint>
+        </h2>
 
         {/* The paperwork in somebody's hand, captured at the only moment it is. */}
         <div className="form-row rd-paper">

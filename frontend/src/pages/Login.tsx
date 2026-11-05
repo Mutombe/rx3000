@@ -135,7 +135,7 @@ export default function Login() {
           <span className="brand-lockup" role="img"
                 aria-label="RX5000, pharmacy operating system" />
         </div>
-        <p className="tag">Pharmacy management, dispensing and point of sale</p>
+        <p data-said className="tag">Pharmacy management, dispensing and point of sale</p>
 
         {/* Everything between the wordmark and the footer lives in here, and it
             is centred in whatever room is left over. All three panels share one
