@@ -1,22 +1,44 @@
-# One bad code no longer costs you the whole script
+# Reverse claim, from the three places a claim is read
 
-## Put these on a new script
+## It was on one screen, and that screen does not last
 
-A funder that does not recognise one of your codes refuses the **whole claim**,
-not that line. Six medicines it had no argument with come back refused for the
-seventh's sake — and until now the only way forward was to type all six in
-again by hand.
+Taking a claim back off a funder was only possible on the capture result in the
+dispensing console — which is on screen until the dispenser presses New script,
+and gone for ever after that. Open the claim by its number, which is how a
+funder writes about one, and there was nothing on the page that could undo it.
+The same on a dispensing's own record, where the funder's calls are printed and
+a wrongly-claimed handover is actually read.
 
-The claim result now carries **Put these on a new script**, beside Clear now.
-It takes every medicine and quantity off the refused dispensing, puts them on a
-fresh script with a number of its own, and keeps the patient. Correct the one
-code the funder named and dispense; nothing else needs retyping.
+**Reverse claim now stands on the claim's page and on the dispensing's**, and it
+is the same act: the same endpoint, the same question, the same reason required
+on the record and sent to the funder.
 
-It is deliberately not Recapture, which stands on the console's bar and does
-something different: Recapture sends *this* dispensing back to the funder —
-same medicines, same quantities, same day — which is the exact shape a funder
-reads as a duplicate. The new button abandons the refused claim and starts
-another, so what goes to the funder is a new dispensing, honestly described.
+## Neither page decides for itself
 
-The row it sits on now wraps, so on a phone the second way out of a result
-does not slide off the edge of the panel.
+The server answers whether a reversal can go, from the act itself, and returns
+its own sentence where it cannot. So a button is never offered on a claim the
+reversal would refuse, and never withheld from one it would have taken back.
+Where it cannot go, the reason is printed in its place — settled, paid at the
+till, already reversed, never sent — instead of an empty space somebody hunts
+through.
+
+## Two claims that should never have offered it
+
+Checking the new flag against the live estate found the old rule was wrong in
+two ways, and the console's button carried both.
+
+A claim **held here and never sent** was offered for reversal. All sixty-seven
+of them: a duplicate warning, or a code the funder would not recognise, stops a
+claim before it is submitted, and there is no transaction at the switch to take
+back. Pressing it told a funder to reverse a claim they had never been sent.
+
+A sale **already paid at the till** was offered it too, and failed at the press.
+That one is a refund, which the sale's own screen does, and it keeps the money
+right.
+
+## And the two acts are named apart
+
+On a dispensing, *Reverse CLM…* sits beside *It came back*, which returns
+medicine and leaves the claim standing. Both now say what they do in full, and
+where a claim covers more than one medicine the question says so — because
+reversing it brings all of them back, not the line you were looking at.

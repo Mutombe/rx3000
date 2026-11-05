@@ -205,6 +205,11 @@ def claim(claim_id: int, db: Session = Depends(get_db)):
         "submitted_at": row.submitted_at, "settled_at": row.settled_at,
         "submit_attempts": row.submit_attempts or 0,
         "created_at": row.created_at,
+        # WHETHER IT CAN STILL BE TAKEN BACK, decided by the act rather than
+        # by this page. Reverse claim lived only on the capture result, so a
+        # claim opened by number - which is how a funder writes about one -
+        # had no way to reverse it at all.
+        "reversal": claim_capture.reversal_standing(db, row),
         "lines": [{"product_id": i.product_id,
                    "product": (f"{i.product.name} {i.product.strength or ''}".strip()
                                if getattr(i, "product", None) else ""),
@@ -799,6 +804,11 @@ def dispensing_detail(dispensing_id: int, db: Session = Depends(get_db)):
             "interval_days": item.repeat_interval_days or 0,
         }
 
+    # Imported here rather than at the top of the module: claim_capture reaches
+    # the switch adapters, and a detail page is not a reason for every import
+    # of this router to pull those in.
+    from ..services import claim_capture, claims_engine
+
     return {
         "id": d.id,
         "quantity": d.quantity,
@@ -871,6 +881,30 @@ def dispensing_detail(dispensing_id: int, db: Session = Depends(get_db)):
                  if sale else None),
         "repeat": repeat,
         "siblings": siblings,
+        # ---- the claim this handover was billed under ---------------------
+        #
+        # THE RECORD OF A CLAIM AND THE WAY TO UNDO IT WERE IN DIFFERENT
+        # BUILDINGS. The funder's calls are printed below, so this page is
+        # where a dispensing that claimed wrongly is read - and it had no way
+        # to take the claim back. Reverse claim lived on the capture result
+        # only, which is on screen for as long as the dispenser does not press
+        # New script, and gone for ever after that.
+        #
+        # The claim is the SALE's, not this line's: one claim covers every
+        # medicine on the script, and reversing it takes all of them back. The
+        # screen says so rather than letting the button read as "reverse this
+        # one line".
+        "claim": ({"id": sale.claim.id,
+                   "number": sale.claim.claim_number or "",
+                   "status": sale.claim.status or "",
+                   "currency": sale.claim.currency_code or "",
+                   "claimed": round(sale.claim.amount_claimed or 0.0, 2),
+                   "approved": round(sale.claim.amount_approved or 0.0, 2),
+                   "reversed_at": sale.claim.reversed_at,
+                   "reversal_reason": sale.claim.reversal_reason or "",
+                   "covers": len(claims_engine.claimable_lines(sale)),
+                   "reversal": claim_capture.reversal_standing(db, sale.claim)}
+                  if sale is not None and sale.claim is not None else None),
         # ---- what the funder was asked, and what they said ----------------
         #
         # THE EVIDENCE BELONGS WHERE THE QUESTION IS ASKED. A dispensing that

@@ -638,6 +638,28 @@ def may_reverse(claim: Claim | None) -> bool:
     return bool(claim) and claim.status in REVERSIBLE
 
 
+def is_at_the_funder(claim: Claim | None) -> bool:
+    """Whether a funder has actually been sent this claim.
+
+    NOT THE SAME QUESTION AS `may_reverse`, AND CONFLATING THEM OFFERS TO
+    REVERSE A CLAIM NOBODY HAS SEEN. `deferred` is this product's word for two
+    different things: a claim the funder pended, and one this pharmacy held
+    before sending - a duplicate warning, a code the funder would not know.
+    Every one of the 67 deferred claims on the live estate is the second kind,
+    with no `submitted_at` and no transaction at the switch, and Reverse claim
+    was offered on all of them: CLM261100009 would have told BonVie to take
+    back a claim they were never sent.
+
+    `may_reverse` keeps the broader list on purpose, because a void and a
+    credit note DO have to cancel a held claim - locally, which is all
+    `reverse_claim` does. This is the narrower question the funder call needs.
+    """
+    if claim is None:
+        return False
+    return bool(claim.submitted_at
+                or (claim.capture_transaction_id or "").strip())
+
+
 def reverse_claim(db: Session, claim: Claim) -> Claim:
     claim.status = "reversed"
     claim.response_message += " | Claim reversed."

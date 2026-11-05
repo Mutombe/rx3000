@@ -6,8 +6,11 @@
  *  columns and a memory of the scheme's rules.
  */
 import { useCallback, useEffect, useState } from "react";
-import { Paperclip } from "@phosphor-icons/react";
+import { ArrowUUpLeft, Paperclip } from "@phosphor-icons/react";
 import { api, errorText, fmtDateTime, money } from "../api";
+import BusyButton from "../components/BusyButton";
+import { useAsk } from "../components/Confirm";
+import { useToast } from "../components/Toast";
 /* THE PAPER THE CLAIM WAS BUILT FROM. This page is where somebody lands when
    a funder writes about a claim by number, and it was the one place with
    nothing to say about the prescription behind it — the question the letter
@@ -66,6 +69,13 @@ interface Data {
   submitted_at: string | null; settled_at: string | null;
   submit_attempts: number; created_at: string;
   lines: Line[];
+  /** Whether Reverse claim can go, and the sentence to show where it cannot.
+   *
+   *  Decided by the server, from the act itself, so this page cannot offer a
+   *  reversal the POST would refuse — or withhold one it would have allowed.
+   *  Optional for a server that predates it, in which case the button is
+   *  simply absent and the page reads as it always did. */
+  reversal?: { may: boolean; why_not: string };
 }
 
 const TONE: Record<string, string> = {
@@ -95,6 +105,53 @@ export default function ClaimDetail() {
    *  somebody is looking for, and leaving it out says there was never one. */
   const [paper, setPaper] = useState<PaperDocument[] | null>(null);
   const [attaching, setAttaching] = useState(false);
+  const toast = useToast();
+  const askFor = useAsk();
+
+  const loadClaim = useCallback(() => {
+    api.get<Data>(`/api/claims/${id}`)
+      .then(setD)
+      .catch((e) => setError(errorText(e, "That claim could not be opened.")));
+    api.get<Trail>(`/api/claiming/claims/${id}/trail`)
+      .then(setTrail)
+      .catch(() => { /* the claim is the page; the trail sits beside it */ });
+  }, [id]);
+
+  /** TAKE THE CLAIM BACK OFF THE FUNDER, FROM THE PAGE THE CLAIM IS ON.
+   *
+   *  This existed only on the capture result in the dispensing console, which
+   *  is on screen until the dispenser presses New script and gone for ever
+   *  afterwards. A funder writes about a claim by number, somebody opens it
+   *  here, and there was nothing on this page that could undo it.
+   *
+   *  Deliberately the same endpoint, the same question and the same words as
+   *  the console's button. Two reversals written twice would be two reversals
+   *  that drift. */
+  async function reverse() {
+    if (!d) return;
+    const answer = await askFor({
+      title: `Reverse this claim with ${d.scheme.name || "the scheme"}?`,
+      body: `${d.scheme.name || "The scheme"} is told to take the claim back. `
+        + `${d.sale_number || "The sale"} is withdrawn, the medicine goes back `
+        + "to the batches it came from, and the script returns to the "
+        + "dispensing console to be corrected and sent again.",
+      field: "Why it is being reversed",
+      placeholder: "Wrong member, wrong quantity, patient declined the shortfall…",
+      required: true,
+      maxLength: 200,
+      confirmLabel: "Reverse it",
+      destructive: true,
+    });
+    if (!answer.ok) return;
+    try {
+      const said = await api.post<{ sale_number: string; said: string }>(
+        `/api/claiming/capture/${d.id}/reverse`, { reason: answer.value });
+      toast.ok(`${said.sale_number} reversed. ${said.said}`);
+      loadClaim();
+    } catch (e) {
+      toast.error(errorText(e, "That claim could not be reversed."));
+    }
+  }
 
   const loadPaper = useCallback(() => {
     api.get<{ documents: PaperDocument[] }>(
@@ -108,13 +165,8 @@ export default function ClaimDetail() {
     setTrail(null);
     setPaper(null);
     loadPaper();
-    api.get<Data>(`/api/claims/${id}`)
-      .then(setD)
-      .catch((e) => setError(errorText(e, "That claim could not be opened.")));
-    api.get<Trail>(`/api/claiming/claims/${id}/trail`)
-      .then(setTrail)
-      .catch(() => { /* the claim is the page; the trail sits beside it */ });
-  }, [id, loadPaper]);
+    loadClaim();
+  }, [id, loadPaper, loadClaim]);
 
   const here = (paper || []).filter((x) => !x.link?.removed_at);
   const gone = (paper || []).filter((x) => x.link?.removed_at);
@@ -129,6 +181,20 @@ export default function ClaimDetail() {
       subtitle={d && <>{d.scheme.name} · <EntityLink kind="patient" id={d.patient.id}><Person name={d.patient.name} /></EntityLink></>}
       loading={!d && !error}
       error={error}
+      /* WHY IT CANNOT IS SAID, NOT HIDDEN. A claim that is settled, paid at
+         the till or already reversed has a reason, and a page that simply
+         draws no button leaves somebody looking for one. The server's own
+         sentence is printed in its place. */
+      actions={d?.reversal && (d.reversal.may ? (
+        <BusyButton className="btn danger" busyLabel="Reversing…"
+                    title={"Take this claim back off the funder and put the "
+                           + "script back on the console"}
+                    onClick={reverse}>
+          <ArrowUUpLeft size={14} weight="bold" /> Reverse claim
+        </BusyButton>
+      ) : (
+        <span className="muted small">{d.reversal.why_not}</span>
+      ))}
       facts={[
         /* Every claim is priced the same four ways, so the four words are the
            form and are drawn at once. Only the amounts beside them pulse. */

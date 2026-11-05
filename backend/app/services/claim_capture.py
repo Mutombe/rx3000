@@ -71,6 +71,46 @@ class CaptureError(Exception):
         self.status = status
 
 
+def reversal_standing(db: Session, claim: Claim | None) -> dict:
+    """Whether Reverse claim can go, and the sentence to show where it cannot.
+
+    ASKED OF THE ACT ITSELF, NOT OF A COPY OF ITS RULES. Three screens offer
+    this now - the capture result, the claim's own page and the dispensing's -
+    and the counter found the first of those was the only one that had it. A
+    second list of conditions written on each page would eventually disagree
+    with the one the POST enforces, and both ways of disagreeing are bad: a
+    button that is offered and then fails, or no button on a claim the
+    reversal would have taken back without complaint. So the checks that
+    would refuse it are run here, in the same order, and their own words come
+    back for the screen to print.
+    """
+    if claim is None:
+        return {"may": False,
+                "why_not": "Nothing was claimed on this dispensing, so there "
+                           "is nothing to take back off a funder."}
+    if claim.reversed_at or (claim.status or "") == "reversed":
+        return {"may": False, "why_not": "This claim has already been reversed."}
+    if not claims_engine.may_reverse(claim):
+        return {"may": False,
+                "why_not": f"A claim that is {claim.status or 'in this state'} "
+                           "is not at the funder, so there is nothing to take "
+                           "back."}
+    if not claims_engine.is_at_the_funder(claim):
+        return {"may": False,
+                "why_not": "This claim is still held here and was never sent, "
+                           "so there is nothing for the funder to take back. "
+                           "Send it or cancel the dispensing instead."}
+    if claim.sale is None:
+        return {"may": False,
+                "why_not": "The sale behind this claim is missing, so the "
+                           "dispensing cannot be taken back with it."}
+    try:
+        _refuse_if_settled(db, claim.sale)
+    except CaptureError as stop:
+        return {"may": False, "why_not": str(stop)}
+    return {"may": True, "why_not": ""}
+
+
 # ---------------------------------------------------------------------------
 # Reading one
 # ---------------------------------------------------------------------------
@@ -222,7 +262,12 @@ def result(db: Session, claim: Claim) -> dict:
         "seen_before": (claim_switch.seen_before(db, sale, patient,
                                                  not_claim=claim.id)
                         if sale is not None and patient is not None else ""),
-        "may_reverse": claims_engine.may_reverse(claim) and not claim.reversed_at,
+        # THE SAME ANSWER THE OTHER TWO SCREENS GET, and the same one the POST
+        # enforces. This read `may_reverse(claim) and not reversed_at`, which
+        # is three of the five conditions: it offered the button on a claim
+        # held here and never sent, and on a sale already paid at the till,
+        # and both failed at the press.
+        "may_reverse": reversal_standing(db, claim)["may"],
         # WHICH OF THEIR MESSAGES WOULD CORRECT THIS ONE: "send" for a claim
         # nobody is holding, "amend" for one a funder has accepted in whole or
         # in part, "none" where neither applies. The screen draws a different
@@ -648,6 +693,14 @@ def reverse(db: Session, claim: Claim, *, reason: str, user) -> dict:
         raise CaptureError(
             f"A claim that is {claim.status or 'in this state'} is not at the "
             "funder, so there is nothing to take back.")
+    # AND HELD IS NOT SENT. See `claims_engine.is_at_the_funder`: a claim this
+    # pharmacy held before submitting has no transaction at the switch, and
+    # telling the funder to reverse it names a claim they have never had.
+    if not claims_engine.is_at_the_funder(claim):
+        raise CaptureError(
+            "This claim is still held here and was never sent, so there is "
+            "nothing for the funder to take back. Send it or cancel the "
+            "dispensing instead.")
 
     sale = claim.sale
     if sale is None:

@@ -78,6 +78,20 @@ interface Detail {
   directions: string; icd10_code: string;
   sale: { id: number; number: string; status: string;
           total: number; line_value: number } | null;
+  /** The claim this handover was billed under, and whether it can still be
+   *  taken back off the funder.
+   *
+   *  THE CLAIM IS THE SALE'S, NOT THIS LINE'S. One claim covers every
+   *  medicine on the script, so reversing it takes all of them back - which
+   *  is why `covers` is carried and said out loud beside the button. Optional
+   *  for an older server. */
+  claim?: {
+    id: number; number: string; status: string; currency: string;
+    claimed: number; approved: number;
+    reversed_at: string | null; reversal_reason: string;
+    covers: number;
+    reversal: { may: boolean; why_not: string };
+  } | null;
   repeat: { item_id: number; allowed: number; used: number; left: number;
             next_due: string | null; interval_days: number } | null;
   siblings: { id: number; product: string; quantity: number;
@@ -246,6 +260,59 @@ export default function DispensingDetail() {
     }
   }
 
+  /** TAKE THE CLAIM BACK OFF THE FUNDER, FROM THE HANDOVER'S OWN RECORD.
+   *
+   *  "It came back" above is a different act and the two are easy to confuse,
+   *  which is why both say what they do in full: a return puts medicine back
+   *  on the shelf and leaves the claim where it is, and this withdraws the
+   *  claim and the sale with it.
+   *
+   *  It is also not this line. The claim covers the whole script, so the
+   *  question names how many medicines go back, and the sentence says the
+   *  script returns to the console - because it does, all of it.
+   *
+   *  Same endpoint and same words as the console's own button. A reversal
+   *  written out a second time is a reversal that drifts from the first. */
+  async function reverseClaim() {
+    const claim = d?.claim;
+    if (!d || !claim) return;
+    const { ok, value } = await ask({
+      title: `Reverse ${claim.number || "this claim"}?`,
+      body: (
+        <>
+          <p>
+            The funder is told to take the claim back.{" "}
+            {d.sale ? <><b>{d.sale.number}</b> is withdrawn</> : "The sale is withdrawn"},
+            the medicine goes back to the batches it came from, and the script
+            returns to the dispensing console to be corrected and sent again.
+          </p>
+          {claim.covers > 1 && (
+            <p className="muted">
+              This claim covers {claim.covers} medicines, not just{" "}
+              {d.product?.name || "this one"}. All of them come back.
+            </p>
+          )}
+        </>
+      ),
+      field: "Why it is being reversed",
+      placeholder: "Wrong member, wrong quantity, patient declined the shortfall…",
+      required: true,
+      maxLength: 200,
+      confirmLabel: "Reverse it",
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      const said = await api.post<{ sale_number: string; said: string }>(
+        `/api/claiming/capture/${claim.id}/reverse`, { reason: value });
+      toast.ok(`${said.sale_number} reversed. ${said.said}`);
+      load();
+    } catch (e) {
+      toast.error(errorText(e, "That claim could not be reversed, and nothing "
+                               + "has been changed."));
+    }
+  }
+
   return (
     <RecordPage
       trail={[{ label: "Dispensing history", to: "/dispensing-history" },
@@ -289,6 +356,24 @@ export default function DispensingDetail() {
             <button className="btn secondary" onClick={itCameBack}>
               <ArrowUUpLeft size={14} weight="bold" /> It came back
             </button>
+          )}
+          {/* THE CLAIM, UNDONE WHERE THE HANDOVER IS READ. This was on the
+              capture result and nowhere else, and that result is on screen
+              only until the dispenser presses New script. After that the one
+              page that holds the claim's own evidence - the funder's calls are
+              printed below - had no way to take the claim back.
+
+              Named by its number, not "Reverse claim", because "It came back"
+              sits beside it and the two acts are different: that one returns
+              medicine and leaves the claim standing. */}
+          {d.claim?.reversal.may && (
+            <BusyButton className="btn danger" busyLabel="Reversing…"
+                        title={"Take this claim back off the funder and put "
+                               + "the script back on the console"}
+                        onClick={reverseClaim}>
+              <ArrowUUpLeft size={14} weight="bold" />{" "}
+              Reverse {d.claim.number || "the claim"}
+            </BusyButton>
           )}
           {d.sale && (
             <Link className="btn secondary" to={`/sales/${d.sale.id}`}><ArrowRight size={14} weight="bold" /> 
@@ -485,6 +570,36 @@ export default function DispensingDetail() {
                       : d.sale.status === "void" ? "bad" : "warn"}`}>
                     {d.sale.status}
                   </span>
+                </dd>
+              </>
+            )}
+            {/* THE CLAIM, AND WHY IT CANNOT BE TAKEN BACK WHERE IT CANNOT.
+                A page that simply draws no Reverse claim button leaves
+                somebody hunting for one. Where the act would refuse, the
+                server's own sentence stands here instead - settled, paid at
+                the till, already reversed, or never sent. */}
+            {d?.claim && (
+              <>
+                <dt>Claim</dt>
+                <dd>
+                  <EntityLink kind="claim" id={d.claim.id}>
+                    {d.claim.number || `#${d.claim.id}`}
+                  </EntityLink>{" "}
+                  <span className={`badge ${
+                    d.claim.status === "approved" ? "ok"
+                      : d.claim.status === "rejected" ? "bad"
+                        : d.claim.status === "reversed" ? "bad" : "warn"}`}>
+                    {d.claim.status}
+                  </span>
+                  {d.claim.reversed_at && d.claim.reversal_reason && (
+                    <div className="muted small">
+                      Reversed {fmtDateTime(d.claim.reversed_at)}:{" "}
+                      {d.claim.reversal_reason}
+                    </div>
+                  )}
+                  {!d.claim.reversal.may && !d.claim.reversed_at && (
+                    <div className="muted small">{d.claim.reversal.why_not}</div>
+                  )}
                 </dd>
               </>
             )}
