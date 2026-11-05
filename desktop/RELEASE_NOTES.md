@@ -1,36 +1,62 @@
-# Document uploads appear in the switch log
+# Things that stand beside each other now line up
 
-## They were never written down
+## The X in the corner of every dialog
 
-Every other call to a funder leaves a row in the switch log — a claim, a member
-lookup, a fingerprint check, an enrolment, a reversal. **A document upload left
-none.** It posted to the funder and recorded nothing, so the one place a
-pharmacy looks to answer "what did we send them and what did they say" had no
-trace of the prescription that went up within the hour. The evidence existed
-only on the upload queue, which reads as a queue.
+It was never level with the title beside it. Measured across the product, the
+close button's centre sat **eleven pixels above** the centre of the title's
+first line, its glyph stood twenty-seven pixels from the edge while the title
+stood twenty-four from the other one, and the header's own bleed to the top of
+the dialog had been quietly swallowed — leaving a nineteen-pixel strip of blank
+above the rule under every heading.
 
-**One row per attempt now**, whatever became of it: stored, not stored, refused
-in the funder's own words with their code, or failed before it reached anybody.
-Each row carries the claim number, the funder's transaction number, the file
-name, its format, its type, its size and its SHA-256 — and their storage key
-where they confirmed one.
+Each of those came from a rule that read perfectly sensibly on its own. The
+dialog's title and the corner that shuts it were positioned by two different
+sets of hand-tuned numbers, written hundreds of lines apart, and nothing
+anywhere said they were meant to agree.
 
-The file itself is deliberately not kept on the row. The digest is what answers
-"you say you sent the prescription, prove it", and a megabyte of PDF per upload
-would fill the column to say the same thing.
+They now share one set of numbers. The corner's position is worked out from the
+title's own leading rather than chosen by eye, so the two centres are the same
+point by construction — in all 113 dialogs, in the confirm box, and on a phone,
+where the band is narrower and the corner follows it.
 
-## A file in the wrong format is an attempt too
+## The markers beside a medicine
 
-The format is read from the file's own bytes, not from its name, so a PNG saved
-as `prescription.pdf` is turned back here before any call is made — NH263 take
-PDF and JPEG and nothing else. That refusal used to exist only on the upload
-queue, so on the switch log the attempt had simply never happened.
+On a claim result, three small marks sit on the line beside each medicine: its
+code, what the funder decided, and **Why**. They were 13, 19 and **38** pixels
+tall, with square, rounded and fully round corners between them, sitting on
+three different heights.
 
-It is a row now, marked **not sent** rather than refused, because nothing
-reached a wire: there is no HTTP status and no answer from anybody. The
-distinction is the point. A funder refusing a document and this software
-refusing it on their behalf are different events, and a pharmacist is entitled
-to see which one happened.
+The 38 was the worst of it. *Why* is a button, and a button in this product is
+at least 38 pixels so it can be pressed — right for a control in a row of
+controls, wrong for a marker on a line of text, where it was setting the height
+of every row in the table.
 
-**Document filed** is a kind you can filter the log by, and uploads now show in
-the funder calls listed on the dispensing they belong to, beside the claim.
+One height, matched to the medicine's own name. One set of corners. One line.
+
+## The row that sets up a till
+
+Three boxes and a button, every one of them the same height, and the button sat
+sixteen pixels below the boxes beside it. A field carries a margin underneath
+for when fields are stacked; in a row, that margin was still there, and a row
+lines its contents up by the outside of that margin rather than by the control
+you can see. The margin belongs to the row now, not to the field.
+
+## The paper behind a claim
+
+The dialog opened on three stacked lines in the top left and a close button with
+nothing to be level with. It now has a proper header: **what the dialog is and
+which claim, on the left; the patient, their medical aid and the date, far
+right**, on one line with a rule under it.
+
+What it is reading is drawn as the shape of what is coming — the page, its name,
+what it is and where the funder has got to with it — instead of the word
+"Reading" in grey. The same for each scan as it loads: the thumbnail is the
+thumbnail's shape, not a label in the middle of an empty box.
+
+## And it is a rule now, not a tidy-up
+
+None of the three faults above was visible in any single rule, which is why all
+of them lasted. There is now a check that opens each shape, measures it in
+pixels at two widths, and fails if a corner is not centred on its title, if
+markers sharing a line disagree about their height or their corners, or if the
+controls in a row do not share one top edge.

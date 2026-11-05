@@ -36,6 +36,7 @@ import { ArrowSquareOut, DownloadSimple, FilePdf, FileText, Image as ImageIcon }
 import { api, errorText } from "../api";
 import { useDownloads } from "../downloads";
 import { canPrintDirect, openSaved, saveToDownloads } from "../shellPrinter";
+import { Block } from "./Skeleton";
 import { useToast } from "./Toast";
 
 export type FiledFile = {
@@ -240,8 +241,7 @@ export function PaperThumb({ file, onOpen }:
   }, [file.id, drawable]);
 
   const Icon = pdf ? FilePdf : picture ? ImageIcon : FileText;
-  const what = state === "loading" ? "Loading…"
-    : state === "failed" ? "Will not open here"
+  const what = state === "failed" ? "Will not open here"
     : tooBig ? "Too large to show"
     : pdf ? "A PDF"
     : picture ? "A photograph"
@@ -264,7 +264,15 @@ export function PaperThumb({ file, onOpen }:
         <embed className="pf-thumb-pdf" type="application/pdf"
                src={`${url}#toolbar=0&navpanes=0&scrollbar=0&view=FitH`} />
       )}
-      {!drawn && (
+      {/* THE PAGE ARRIVING, DRAWN AS THE PAGE. It said "Loading…" in grey
+          type in the middle of a 132x164 box, which is a label where a
+          picture is about to be - and the box then filled edge to edge and
+          the words vanished. The ghost is the same box, so the only thing
+          that changes when the scan arrives is what is in it. */}
+      {!drawn && state === "loading" && (
+        <Block w="100%" h="100%" round="sm" className="pf-thumb-ghost" />
+      )}
+      {!drawn && state !== "loading" && (
         <span className="pf-thumb-kind"><Icon size={20} />{what}</span>
       )}
     </button>

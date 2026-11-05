@@ -31,6 +31,7 @@ import FileDrop from "./FileDrop";
 import { PaperFileRow, PaperThumb, usePaperFile } from "./PaperFile";
 import Person from "./Person";
 import Select from "./Select";
+import { Block } from "./Skeleton";
 import { useToast } from "./Toast";
 
 export type PaperLink = {
@@ -248,28 +249,32 @@ export default function ClaimPaper({ claim, onClose, onChanged }: {
            aria-label={`Paper on claim ${claim.claimNumber || claim.claimId}`}
            onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
-        {/* THE HEADER SAYS WHAT THIS DIALOG IS, AND THEN WHOSE CLAIM.
-            It opened on a bare claim number in heading type with the patient
-            under it in grey, which reads as a page that has lost its title:
-            nothing on it said "the paper behind a claim", the mark beside the
-            patient's name was the only colour, and the close button floated
-            level with the number rather than with the dialog. An eyebrow
-            naming the dialog, the number as the title, and the facts on one
-            quiet line under it - the same shape every other panel in this
-            product uses. */}
-        <div className="cp-head">
-          <div className="cp-head-what">
-            <span className="cp-eyebrow">
-              <Paperclip size={13} weight="bold" /> The paper behind this claim
-            </span>
-            <h3>{claim.claimNumber || `Claim ${claim.claimId}`}</h3>
-            <p className="cp-head-who">
-              <Person name={claim.patient || ""}
-                      absent="No patient on the claim" />
-              {said && <span className="muted"> · {said}</span>}
-            </p>
-          </div>
-        </div>
+        {/* THE HEADER IS ONE BAND WITH TWO SIDES, AND IT IS THE DIALOG'S OWN
+            TITLE RATHER THAN A PANEL ABOVE IT.
+            It was three stacked lines in the top left - eyebrow, claim number,
+            then the patient and the scheme in grey - inside a <div> of its
+            own, so it had none of the header band every other dialog in this
+            product has: no bleed to the edges, no rule across the full width,
+            and a close button that had nothing to be level with.
+
+            What the dialog IS goes left, whose claim it is goes right, and
+            both sit on one line: the left is the name of the thing and its
+            reference, the right is the three facts that identify it. Nothing
+            is centred, nothing is stacked, and the corner control is level
+            with both because the band is the same band as everywhere else. */}
+        <h2 className="cp-head">
+          <span className="cp-eyebrow">
+            <Paperclip size={13} weight="bold" /> The paper behind this claim
+          </span>
+          <span className="cp-no">
+            {claim.claimNumber || `Claim ${claim.claimId}`}
+          </span>
+          <span className="cp-head-who">
+            <Person name={claim.patient || ""}
+                    absent="No patient on the claim" />
+            {said && <span className="muted">{said}</span>}
+          </span>
+        </h2>
 
         {failed && <div className="alert error">{failed}</div>}
 
@@ -374,7 +379,28 @@ export default function ClaimPaper({ claim, onClose, onChanged }: {
 
           <section className="cp-main">
             <h4>On this claim</h4>
-            {documents === null && <p className="muted">Reading…</p>}
+            {/* THE SHAPE OF THE ANSWER, NOT THE WORD "READING".
+                A sentence in grey is a placeholder: it says something is
+                coming. These are the cards that are coming - the page, then
+                its name, what it is, and where the funder has got to with it -
+                so when they arrive nothing on this side of the dialog moves. */}
+            {documents === null && (
+              <div aria-busy="true">
+                {[0, 1].map((i) => (
+                  <article key={i} className="cp-doc cp-doc-ghost">
+                    <span className="pf-thumb cp-thumb-ghost"><Block w="100%" h="100%" /></span>
+                    <div className="cp-doc-body">
+                      <div className="cp-doc-head">
+                        <Block w="52%" h={15} />
+                        <Block w={74} h={26} round="md" />
+                      </div>
+                      <Block w="68%" h={12} />
+                      <Block w="40%" h={12} />
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
             {documents !== null && here.length === 0 && (
               <div className="empty small">
                 <b>Nothing is filed against this claim.</b>

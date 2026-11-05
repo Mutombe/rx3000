@@ -339,6 +339,48 @@
   --r-2xl: 20px;                /* dialogs and sheets — the largest surface */
   --r-pill: 999px;              /* dots, tracks, avatars: no size to signal */
 
+  /* THE DIALOG HEADER BAND, DECLARED ONCE SO TWO THINGS CANNOT DRIFT APART.
+   * A dialog's title and the X that shuts it are written in two different
+   * rules, hundreds of lines apart, and they were positioned by two different
+   * sets of hand-tuned numbers. Measured: the X sat ELEVEN PIXELS above the
+   * centre of the title's first line in all 113 modals and SEVEN above it in
+   * every confirm box, its glyph stood on a 27px gutter against the title's
+   * 24, and the title's own bleed to the top edge had been swallowed by the
+   * X's negative margin, leaving a nineteen pixel strip of blank above the
+   * header rule.
+   *
+   * None of it was visible in any one of those rules, which is why it lasted.
+   * So the band is one set of numbers, here, and everything that has to look
+   * level with a title derives its position from them. A shell with a
+   * different box - the confirm dialog - restates the two numbers that differ
+   * and inherits the arithmetic. Change the title's leading and the corner
+   * follows; nothing is ever nudged by eye.
+   */
+  --modal-pad: var(--s6);       /* the dialog's own gutter */
+  --modal-head-top: var(--s5);  /* above the title, inside the band */
+  --modal-head-line: 26px;      /* the title's first line box */
+  --modal-shut: 32px;           /* the corner control's hit target */
+  --modal-shut-glyph: 16px;     /* the X drawn inside it */
+  /* Where the title's first line is centred, measured from the top of the
+   * band. Everything that must look level with a title reads this one.
+   *
+   * IT HAS TO BE RESTATED WHEREVER ITS INPUTS CHANGE, and that is not an
+   * oversight. A custom property's `var()`s are substituted at computed-value
+   * time ON THE ELEMENT THAT DECLARES IT, and children inherit the answer,
+   * not the formula - so this resolves to 20px + 26px/2 here and stays 33px
+   * in a shell that sets `--modal-head-top: 0`. It read correctly and
+   * silently gave the confirm dialog's X the wrong number by twenty pixels.
+   * There are two such shells and each repeats this line. */
+  --modal-head-mid: calc(var(--modal-head-top) + var(--modal-head-line) / 2);
+
+  /* A MARKER THAT SITS ON A LINE OF TEXT IS THIS TALL, EVERYWHERE.
+   * A code, a verdict, a "Why", a count: whatever stands beside a name in a
+   * table cell. One height, so several of them on one line read as a set
+   * rather than as three separate accidents, and so none of them is taller
+   * than the row and quietly sets its height. 18px covers a 17px line of
+   * table text with a pixel of air above and below the fill. */
+  --mark-h: 18px;
+
   /* Concentric insets: a child inside a parent with this much padding.
    * inner = outer - padding, floored at --r-xs so it never goes square. */
   --r-in-lg-s3: 4px;            /* --r-lg (12) inside --s3 (12) padding */
@@ -1711,7 +1753,7 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
      It is cheap to put back and it would silently do this again, so the reason
      is written here rather than in a commit nobody will read. */
   border: 1px solid var(--line-soft, #fff);
-  border-radius: var(--r-2xl); padding: var(--s6); width: 100%; max-width: 660px;
+  border-radius: var(--r-2xl); padding: var(--modal-pad); width: 100%; max-width: 660px;
   max-height: min(90vh, 52rem); overflow-y: auto; overscroll-behavior: contain;
   /* Nothing inside a dialog may push it sideways. A modal with a horizontal
      scrollbar is a modal with content already off the edge of it. */
@@ -1722,24 +1764,36 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
 
 /* Bled to the edges with a negative margin so the rule under the title runs the
    full width of the dialog, and stuck to the top of the scrollport. */
+/* A DIALOG WITH A BLEEDING TITLE OWNS NO TOP PADDING: THE TITLE PROVIDES IT.
+   It used to, and the title then had to climb back out of it with a negative
+   margin — which put that margin next to the X's negative margin, where sibling
+   margins collapse to the MOST negative of the two. The X's -32px won, the
+   title's -24px bleed was discarded, and the header rule ended up nineteen
+   pixels down the dialog instead of against its top edge. Taking the padding
+   off removes the negative margin, and with it the collapse. */
+.modal:has(> h2) { padding-top: 0; }
 .modal > h2 {
-  position: sticky; top: calc(var(--s6) * -1); z-index: 3;
-  margin: calc(var(--s6) * -1) calc(var(--s6) * -1) var(--s4);
-  padding: var(--s5) var(--s6) var(--s3);
+  position: sticky; top: 0; z-index: 3;
+  margin: 0 calc(var(--modal-pad) * -1) var(--s4);
+  padding: var(--modal-head-top) var(--modal-pad) var(--s3);
+  /* The title must not run under the corner control. Derived rather than
+     chosen: the dialog's own gutter, the glyph, and air between the two. */
+  padding-right: calc(var(--modal-pad) + var(--modal-shut-glyph) + var(--s2));
   background: var(--surface);
   border-bottom: 1px solid var(--line);
   border-radius: var(--r-2xl) var(--r-2xl) 0 0;
-  font-size: var(--t-lg); letter-spacing: -0.01em;
+  font-size: var(--t-lg); line-height: var(--modal-head-line);
+  letter-spacing: -0.01em;
 }
 /* The sentence under the title belongs to the header, not to the body: it is
    what the dialog is for, and it should not scroll away from its own heading. */
 .modal > h2 + p.muted { margin-top: calc(var(--s4) * -1 + 2px); margin-bottom: var(--s4); }
 
 .modal-actions {
-  position: sticky; bottom: calc(var(--s6) * -1); z-index: 3;
+  position: sticky; bottom: calc(var(--modal-pad) * -1); z-index: 3;
   display: flex; justify-content: flex-end; align-items: center; gap: 8px;
-  margin: var(--s5) calc(var(--s6) * -1) calc(var(--s6) * -1);
-  padding: var(--s3) var(--s6);
+  margin: var(--s5) calc(var(--modal-pad) * -1) calc(var(--modal-pad) * -1);
+  padding: var(--s3) var(--modal-pad);
   background: var(--surface);
   border-top: 1px solid var(--line);
   border-radius: 0 0 var(--r-2xl) var(--r-2xl);
@@ -1783,11 +1837,34 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
      three layouts, nothing to remember when the next dialog is written.
 
      It still takes no height of its own: the negative bottom margin pulls
-     the content back up under it, in flow and in a flex column alike. */
-  margin: -6px -6px -32px auto;
+     the content back up under it, in flow and in a flex column alike.
+
+     CENTRED ON THE TITLE'S FIRST LINE, BY ARITHMETIC AND NOT BY EYE.
+     `margin: -6px -6px -32px auto` was the old answer and it was wrong in
+     every dialog: measured against Pay & dispense, the X's centre came out
+     ELEVEN PIXELS above the centre of the title beside it. Nothing in either
+     rule said so, and six is a plausible-looking number, which is how it
+     lasted. Now the top margin is the title's own first-line middle less half
+     the hit target, so the two centres are the same point by construction and
+     stay that way if the heading's size or leading ever changes.
+
+     THE FOOTPRINT IS CANCELLED EXACTLY: top + height + bottom sums to zero,
+     so whatever follows sits where it would if the X were not there and keeps
+     its own margins. The old -32px bottom was larger than its own box and
+     swallowed the title's bleed to the top edge along with it.
+
+     THE GLYPH SITS ON THE SAME GUTTER AS THE TITLE. The hit target is twice
+     the glyph, so the box has to hang half that difference off the edge for
+     the X itself to be as far from the dialog's border as the first letter of
+     the title is from the other one. It was -6px, which put the glyph 27px in
+     against the title's 24 - not enough to name, enough to feel. */
+  margin-top: calc(var(--modal-head-mid) - var(--modal-shut) / 2);
+  margin-bottom: calc((var(--modal-head-mid) + var(--modal-shut) / 2) * -1);
+  margin-right: calc((var(--modal-shut-glyph) - var(--modal-shut)) / 2);
+  margin-left: auto;
   align-self: flex-end; justify-self: end;
   display: grid; place-items: center;
-  width: 32px; height: 32px; padding: 0;
+  width: var(--modal-shut); height: var(--modal-shut); padding: 0;
   background: transparent; border: 0; border-radius: var(--r-md);
   color: var(--ink-faint); cursor: pointer;
 }
@@ -1795,15 +1872,33 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
 .modal-shut:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 1px;
 }
-/* The title must not run under it. A dialog titled "Record payment for
-   INV261100003" is long enough to reach the corner on a narrow box. */
-.modal > h2 { padding-right: 3rem; }
+/* A DIALOG WITH NO TITLE HAS NOTHING TO BE LEVEL WITH, SO IT SQUARES UP TO
+   THE BOX INSTEAD. There is no first line to centre on: what follows the
+   corner might be a paragraph, a form, a picture or a table, each with its own
+   leading and its own margin, and chasing it would mean a different answer in
+   every dialog. The corner takes the corner - its top edge on the top of the
+   content box, its right edge on the gutter - and that is the same answer
+   every time. */
+.modal:not(:has(> h2)) { --modal-head-mid: calc(var(--modal-shut) / 2); }
 
-/* The same corner on the confirm dialog, which is a different box with the
-   same job. It has no sticky header, so the offsets are its own. */
-.cf-box { position: relative; }
+/* THE SAME CORNER ON THE CONFIRM DIALOG, AND NOW THE SAME ARITHMETIC.
+   A different box with the same job: a smaller gutter, and a title that
+   starts at the top of the content rather than inside a bled header. Those
+   are the only two numbers it restates; where its X goes follows from them,
+   as it does for every other dialog. It had `top: 10px; right: 10px`, which
+   put the X seven pixels above the centre of the title beside it. */
+.cf-box {
+  position: relative;
+  --modal-pad: var(--s5);
+  --modal-head-top: 0px;
+  /* Restated because its inputs changed - see the note at `--modal-head-mid`. */
+  --modal-head-mid: calc(var(--modal-head-top) + var(--modal-head-line) / 2);
+}
 .cf-shut {
-  position: absolute; top: 10px; right: 10px; z-index: 2;
+  position: absolute; z-index: 2;
+  top: calc(var(--modal-pad) + var(--modal-head-mid) - var(--modal-shut) / 2);
+  right: calc(var(--modal-pad)
+              - (var(--modal-shut) - var(--modal-shut-glyph)) / 2);
   display: grid; place-items: center;
   width: 32px; height: 32px; padding: 0;
   background: transparent; border: 0; border-radius: var(--r-md);
@@ -1811,7 +1906,11 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
 }
 .cf-shut:hover { background: var(--hover); color: var(--ink); }
 .cf-shut:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.cf-title { padding-right: 2.5rem; }
+/* The title must not run under the corner: the gutter, the glyph, and air. */
+.cf-title {
+  padding-right: calc(var(--modal-pad) + var(--modal-shut-glyph) + var(--s2));
+  line-height: var(--modal-head-line);
+}
 
 /* Sizes, named for what goes in them rather than for pixels. */
 .modal-narrow { max-width: 26rem; }
@@ -1821,16 +1920,17 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
 @media (max-width: 640px) {
   /* On a phone the dialog is the screen. A centred card with margins wastes
      the only room there is, and the actions matter more than the corners. */
-  .modal { max-width: none; max-height: 100vh; border-radius: 0; padding: var(--s4); }
-  .modal > h2 {
-    margin: calc(var(--s4) * -1) calc(var(--s4) * -1) var(--s3);
-    padding: var(--s4); border-radius: 0; top: calc(var(--s4) * -1);
+  /* THE BAND NARROWS BY CHANGING ITS NUMBERS, NOT ITS RULES. The corner's
+     position is derived from these two, so it moves with them and there is
+     nothing here to keep in step by hand. */
+  .modal {
+    --modal-pad: var(--s4); --modal-head-top: var(--s4);
+    /* Restated because its inputs changed - see `--modal-head-mid`. */
+    --modal-head-mid: calc(var(--modal-head-top) + var(--modal-head-line) / 2);
+    max-width: none; max-height: 100vh; border-radius: 0;
   }
-  .modal-actions {
-    margin: var(--s4) calc(var(--s4) * -1) calc(var(--s4) * -1);
-    padding: var(--s3) var(--s4); border-radius: 0;
-    bottom: calc(var(--s4) * -1);
-  }
+  .modal > h2 { margin-bottom: var(--s3); border-radius: 0; }
+  .modal-actions { border-radius: 0; }
   .modal-actions .btn { flex: 1; justify-content: center; }
 }
 
@@ -3776,6 +3876,22 @@ input:disabled, select:disabled, textarea:disabled {
 /* ---- profile forms ---- */
 .stack { display: grid; gap: var(--s4); }
 .field-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--s4); }
+/* A ROW OWNS ITS OWN SPACING, AND A FIELD INSIDE IT HAS NONE OF ITS OWN.
+   `.field` carries `margin-bottom: var(--s4)` for the stacked case, where it
+   is right. In a row it is 16px of phantom below every field that the grid's
+   own gap had already provided - and because a flex or grid item is aligned
+   by its MARGIN box, a row asked to line its controls up at the bottom put
+   the inputs sixteen pixels above the button standing beside them. Measured
+   on the till's "Set up another machine" row: inputs at y=116, button at 132,
+   every box the same 38px tall and the row still crooked. */
+.field-row > .field, .field-grid > .field { margin-bottom: 0; }
+/* A BARE CONTROL IN A ROW OF FIELDS STANDS ON THE SAME LINE AS THEM.
+   A field is a label with a control under it; a button in the same row has no
+   label above it, so by default it floats up to where the labels are and the
+   row reads as two rows of controls at two heights. Aligning to the end edge
+   puts every control on one bottom line - and since they are all one height,
+   on one top line too. */
+.field-row.on-one-line { align-items: end; }
 .field-row > label, .field-grid > label { display: grid; gap: var(--s1); font-size: var(--t-sm); color: var(--ink-soft); }
 .field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--s4); }
 
@@ -11905,19 +12021,44 @@ table.dt.sub th { font-size: var(--t-xs); }
 .cap-lines tr.is-unanswered > td:first-child {
   box-shadow: inset 2px 0 0 var(--line);
 }
+/* MARKERS ON A LINE OF TEXT ALL SIT THE SAME WAY, AND THAT IS THE RULE.
+   Three of them share one line beside a medicine's name - the code, the
+   verdict, and the "Why". Measured, they were 13px, 19px and THIRTY-EIGHT
+   pixels tall, with corners of 0, 6px and fully round, centred on three
+   different heights 11px apart. Each rule was reasonable where it was
+   written; nothing anywhere said they were neighbours.
+
+   So the geometry is declared once, for all of them: one height, matched to
+   the medicine's own line; one radius; and one way of sitting on that line.
+   What each marker still chooses for itself is its colour and its words.
+
+   `min-height: 0` is not tidying. The "Why" is a <button>, and a button in
+   this product carries a 38px minimum so it can be pressed - correct for a
+   control in a row of controls, ruinous for a marker on a line of text. It
+   was setting the height of every row in the table. */
+.cap-nappi, .cap-line-verdict, .cap-line-why {
+  display: inline-flex; align-items: center; gap: 3px;
+  box-sizing: border-box; vertical-align: middle;
+  height: var(--mark-h); min-height: 0;
+  margin: 0 0 0 6px; padding: 0;
+  border: 0; border-radius: var(--r-sm);
+  font-size: var(--t-xs); line-height: 1; white-space: nowrap;
+}
+/* A marker with a fill behind it needs air inside it; one without does not,
+   and 5px of padding on bare text is 5px of nothing. */
+.cap-line-verdict, .cap-line-why { padding: 0 5px; }
 /* The verdict, beside the medicine it belongs to. Small, because the figures
    in the columns are the evidence and this is the summary of them. */
 .cap-line-verdict {
-  margin-left: 6px; padding: 1px 5px; border-radius: var(--r-sm);
-  font: 600 var(--t-xs)/1.5 inherit; background: var(--surface-2, var(--surface));
-  color: var(--ink-soft); white-space: nowrap;
+  font-weight: 600; background: var(--surface-2, var(--surface));
+  color: var(--ink-soft);
 }
 .cap-line-verdict.is-refused { color: var(--danger); }
 .cap-line-verdict.is-short,
 .cap-line-verdict.is-pended { color: var(--warn); }
 .cap-line-verdict.is-unanswered { color: var(--ink-soft); }
 .cap-nappi {
-  margin-left: 6px; font: 500 var(--t-xs)/1 var(--mono, ui-monospace, monospace);
+  font-family: var(--mono, ui-monospace, monospace); font-weight: 500;
   color: var(--ink-soft);
 }
 /* The funder's word about one line, under the medicine it is about rather
@@ -13772,8 +13913,11 @@ button.fin-ack { cursor: pointer; }
   white-space: nowrap;
 }
 .dd-mark.is-done { color: var(--ok); }
-.dd-mark.is-missing { color: var(--bad); }
-.dd-mark.is-missing em { color: var(--bad); }
+/* `--bad` has never existed. CSS drops a declaration that reads an undefined
+   custom property without a word, so a dose the patient did not get has been
+   drawn in the same ink as one they did since the day this was written. */
+.dd-mark.is-missing { color: var(--danger); }
+.dd-mark.is-missing em { color: var(--danger); }
 .dd-mark.is-unrecorded { color: var(--ink-faint); }
 .dd-mark.is-unrecorded > span { color: var(--ink-soft); }
 @media (max-width: 1100px) { .dd-marks { grid-template-columns: 1fr; } }
@@ -18707,22 +18851,37 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
    names it, the number is the title, and the facts sit on one quiet line
    under both - with a rule under the lot, because a dialog this wide needs
    its head separated from its body. */
+/* ONE BAND, TWO SIDES, ONE LINE. The dialog's own name and the claim's
+   reference on the left; the three facts that say whose claim it is on the
+   right. `min-height` is the band's line box, so the band is exactly as tall
+   as a title whatever is in it - which is what lets the corner control be
+   level with it, since the X derives its position from that same number. */
 .cp-head {
-  display: flex; align-items: flex-start; justify-content: space-between;
-  gap: var(--s3); margin-bottom: var(--s4);
-  padding-bottom: var(--s3); border-bottom: 1px solid var(--line);
+  display: flex; align-items: center; flex-wrap: wrap;
+  gap: var(--s2) var(--s3); min-height: var(--modal-head-line);
 }
-.cp-head-what { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .cp-eyebrow {
-  display: inline-flex; align-items: center; gap: 5px;
+  display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto;
   font: 600 var(--t-xs)/1.4 inherit; letter-spacing: .04em;
   text-transform: uppercase; color: var(--ink-soft);
 }
-.cp-head h3 { margin: 0; }
-.cp-head p { margin: 0; }
+/* The reference, in title type. It is the heading of this dialog; the eyebrow
+   in front of it says what kind of thing it is the heading of. */
+.cp-no { font-size: var(--t-lg); letter-spacing: -0.01em; }
+/* FAR RIGHT, AND RIGHT-ALIGNED TO THE EDGE IT ENDS ON. `margin-left: auto`
+   rather than `space-between`, so the eyebrow and the reference stay together
+   on the left instead of being pushed apart by the gap between them. */
 .cp-head-who {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 4px;
-  font-size: var(--t-sm); min-width: 0;
+  margin-left: auto; min-width: 0;
+  display: inline-flex; align-items: center; flex-wrap: wrap;
+  justify-content: flex-end; gap: 2px 6px;
+  font-size: var(--t-sm); font-weight: 400; letter-spacing: 0;
+  text-align: right;
+}
+/* The separator is drawn, not typed, so it cannot end up with the gap on one
+   side of it and nothing on the other. */
+.cp-head-who > .muted::before {
+  content: "·"; margin-right: 6px; color: var(--ink-faint);
 }
 
 .cp-grid {
@@ -18795,6 +18954,19 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
   padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius-sm);
   background: var(--surface-sunk);
 }
+/* THE GHOST OF A CARD IS THE CARD. It takes the real thumbnail's box and the
+   real body's rhythm, so the cards do not jump when they arrive - which is
+   the only thing that makes a skeleton worth drawing rather than a word. */
+.cp-doc-ghost { pointer-events: none; }
+.cp-thumb-ghost { cursor: default; display: block; overflow: hidden; }
+/* A GHOST ON THE GREY IT IS MADE OF IS NOT A GHOST, IT IS AN EMPTY CARD.
+   `.sk` is filled with `--surface-sunk` and a `.cp-doc` IS a sunk card, so
+   the bars inside one came out invisible - the dialog drew two blank boxes
+   while it read. On a sunk surface the ghost takes the rule colour instead.
+   The thumbnail's own box is white, so it would have read - but a page ghosted
+   in one grey beside its details ghosted in another is two skeletons on one
+   card, so they take the same fill. */
+.cp-doc-ghost .sk { background: var(--line); }
 .cp-doc-body { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .cp-doc-head {
   display: flex; align-items: center; justify-content: space-between;
@@ -18839,6 +19011,9 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
   width: 100%; height: 100%; display: block; border: 0;
   pointer-events: none; background: var(--surface);
 }
+/* The ghost fills the thumbnail's box exactly; the box is already rounded and
+   clipped, so the ghost inside it must not be rounded again. */
+.pf-thumb-ghost { width: 100%; height: 100%; border-radius: 0; }
 .pf-thumb-kind {
   display: flex; flex-direction: column; align-items: center; gap: 4px;
   padding: 4px; text-align: center;
@@ -19236,13 +19411,14 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
    sentence itself: eight lines each carrying a sentence is a wall, and the
    one that matters cannot be found in it. */
 /* The marker is beside a medicine name, not a control in its own right, so
-   it is sized to the line of text it sits on. It stood three pixels taller
-   than the row needed and set the height of every row in the table. */
+   it is sized to the line of text it sits on - see the one geometry every
+   marker on that line now shares, up at `.cap-nappi, .cap-line-verdict,
+   .cap-line-why`. It had its own: a fully round pill with its own top margin,
+   38px tall because a button in this product has a 38px minimum, which set
+   the height of every row in the table and sat 9px below the name it belonged
+   to. Only its colour and its hand belong here now. */
 .cap-line-why {
-  display: inline-flex; align-items: center; gap: 3px;
-  margin-top: 2px; padding: 0 6px 0 4px; border: 0;
-  border-radius: var(--r-pill); cursor: pointer;
-  font-size: var(--t-xs); font-weight: 600; line-height: 1.45;
+  cursor: pointer; font-weight: 600;
   background: var(--warn-soft); color: var(--warn);
 }
 .cap-line-why:hover { filter: brightness(0.94); }
@@ -19253,7 +19429,7 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
   padding: 3px; border: 0; background: none; border-radius: var(--r-sm);
   color: var(--ink-soft); cursor: pointer; line-height: 0;
 }
-.cap-drop:hover { color: var(--bad); background: var(--hover); }
+.cap-drop:hover { color: var(--danger); background: var(--hover); }
 .cap-drop[aria-pressed="true"] { color: var(--ok); }
 .cap-lines tr.is-dropped > td { opacity: 0.5; text-decoration: line-through; }
 .cap-lines tr.is-dropped > td:last-child { text-decoration: none; opacity: 1; }
@@ -19262,7 +19438,7 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
 .presc-fields { display: grid; gap: var(--s3); margin-top: var(--s3); }
 .presc-hint { margin: -6px 0 0; font-size: var(--t-xs); }
 .presc-failed {
-  margin: 0; font-size: var(--t-sm); color: var(--bad);
+  margin: 0; font-size: var(--t-sm); color: var(--danger);
 }
 
 /* THE FUNDER'S POINTS ON A CLAIM'S OWN PAGE.

@@ -186,7 +186,11 @@ export default function TerminalsPanel() {
           </button>
         </div>
       ) : (
-        <div className="field-row" style={{ alignItems: "flex-end" }}>
+        <div className="field-row on-one-line">
+          {/* `on-one-line`, because the last thing in this row is a button
+              with no label over it. See the rule in the stylesheet: it is
+              what puts the three inputs and the button on one line instead
+              of two. */}
           <label className="field">
             <span>What this machine is called</span>
             <input value={name} onChange={(e) => setName(e.target.value)}
