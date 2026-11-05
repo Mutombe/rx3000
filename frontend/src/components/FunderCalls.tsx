@@ -50,6 +50,10 @@ const KINDS: Record<string, string> = {
   // looking at.
   biometric: "Fingerprint check",
   enrolment: "Fingerprint enrolment",
+  // Their section 7. Named for the act rather than for their acronym:
+  // a pharmacist reading this list is looking for the prescription
+  // that had to go up within the hour, not for "DDF".
+  document: "Document filed",
 };
 
 /** The tone of a status, and the words for it.

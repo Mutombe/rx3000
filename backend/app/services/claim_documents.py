@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from datetime import datetime, timedelta
 
 from sqlalchemy.orm import Session
@@ -241,22 +242,92 @@ def deliver(db: Session, row: SwitchDocument, *, now: datetime | None = None) ->
         "created_at": row.created_at,
     }
 
+    # WHAT THE SWITCH LOG IS SHOWN, AND WHY IT IS NOT THE FILE.
+    #
+    # Every other call to a funder leaves a row in the switch log - a claim, a
+    # lookup, a fingerprint, an enrolment, a reversal - and this one did not,
+    # so a pharmacy asked why uploads were missing from it and was right to.
+    # They were never written. The evidence lived only on the SwitchDocument
+    # row, which is a queue and reads as one.
+    #
+    # The bytes are deliberately absent. The log keeps the shape of the call
+    # and the digest that identifies the file; a megabyte of PDF per row would
+    # fill the column and still answer nothing a digest does not. The digest IS
+    # the answer to "you say you sent the prescription, prove it".
+    asked = {
+        "claim_number": row.claim_number,
+        "transaction_number": row.transaction_id or "",
+        "funder_code": row.funder_code or "",
+        "provider_number": row.provider_number or "",
+        "member": {"policy_number": row.member_number or "",
+                   "dependent_code": row.dependant_suffix or ""},
+        "document": {"file_name": row.file_name or "",
+                     "mime_type": row.mime_type or "",
+                     "document_type": row.document_type or "",
+                     "bytes": len(row.content or b""),
+                     "sha256": row.sha256 or ""},
+        "attempt": row.attempts,
+        "due_at": row.due_at,
+    }
+    started = time.monotonic()
+
+    def _logged(status: str, response: dict, *, error_code: str = "",
+                http_status: int = 0) -> None:
+        """One row per attempt, whatever became of it.
+
+        Committed here rather than left to the caller: a refusal is the
+        attempt's only trace, and `_note` leaves the queue row dirty for the
+        sweep's own commit. An upload nobody can see is the fault this is
+        fixing, and losing the row on the failure path would reproduce it for
+        exactly the attempts worth reading.
+
+        ITS OWN TRANSACTION ID, AND NOT THE CLAIM'S. `transaction_id` is
+        unique on that table and the claim's own row already holds the number
+        this document quotes - writing the same value would collide on the
+        first upload of every claim, and where it did not collide it would
+        overwrite the claim in `funder_calls.for_sale`, which keys what it
+        found by transaction id. The claim's number is kept as the funder
+        reference, which is what links the two for anybody reading.
+        """
+        outcome = (response.get("outcomes") or [{}])[0] \
+            if isinstance(response, dict) else {}
+        try:
+            gateway.record(
+                db, transaction_id=f"DOC-{row.id}-{row.attempts}"[:40],
+                kind="document", funder_id=row.funder_code or "",
+                switch_id=row.switch_id or "", status=status,
+                error_code=error_code, http_status=http_status,
+                request=asked, response=response, started=started,
+                switch_ref=str(outcome.get("storage_key") or "")[:60],
+                funder_ref=(row.transaction_id or row.claim_number or "")[:60])
+        except Exception:                                      # noqa: BLE001
+            # The log is evidence, not the act. A failure to write it must not
+            # turn a stored document into a failed one.
+            log.exception("The switch log row for document %s could not be "
+                          "written", row.id)
+
     try:
         answer = adapter.upload_documents(claim, [document])
     except gateway.GatewayError as exc:
+        _logged("REFUSED", {"code": exc.code, "said": exc.detail},
+                error_code=exc.code,
+                http_status=int(getattr(exc, "http_status", 0) or 0))
         _note(db, row, exc.detail)
         return False
     except Exception as exc:                                   # noqa: BLE001
         # A fault in this software must not stop the sweep: the next row may be
         # a different claim with its own hour running.
         log.exception("The upload for claim %s raised", row.claim_number)
+        _logged("FAILED", {"said": f"The upload failed unexpectedly: {exc}"})
         _note(db, row, f"The upload failed unexpectedly: {exc}")
         return False
 
     if not answer.get("ok"):
+        _logged("NOT_STORED", answer)
         _note(db, row, answer.get("said")
               or "The switch did not say the document was stored.")
         return False
+    _logged("STORED", answer)
 
     outcome = (answer.get("outcomes") or [{}])[0]
     theirs = (outcome.get("sha256") or "").lower()
