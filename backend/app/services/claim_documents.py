@@ -142,6 +142,40 @@ def owe(db: Session, *, switch_id: str, claim_number: str, file_name: str,
     # the middle of settling a sale must not commit the sale. The row still has
     # an id, so the caller can report where the obligation stands.
     db.commit() if commit else db.flush()
+
+    if row.state == "unsendable":
+        # A DOCUMENT REFUSED HERE IS STILL A DOCUMENT THAT DID NOT REACH THEM.
+        #
+        # The queue row records it, and the queue is not where anybody looks to
+        # answer "what passed between us and the funder". Asked from the
+        # counter while running their document tests: a file in the wrong
+        # format is turned back by this software before any call is made, so
+        # there was no row at all and the attempt was invisible on the one
+        # screen built to show attempts.
+        #
+        # NOT_SENT, and that is the honest word: nothing reached a wire, so
+        # there is no HTTP status and no answer from anybody. Reported as an
+        # error it would read as the funder's refusal, which it is not - we
+        # refused it on their behalf, against their published formats, and a
+        # pharmacist is entitled to see which of the two happened.
+        try:
+            gateway.record(
+                db, transaction_id=f"DOC-{row.id}-0"[:40],
+                kind="document", funder_id=row.funder_code or "",
+                switch_id=row.switch_id or "", status="NOT_SENT",
+                error_code="VALIDATION_FAILED", http_status=0,
+                request={"claim_number": row.claim_number,
+                         "transaction_number": row.transaction_id or "",
+                         "document": {"file_name": file_name or "",
+                                      "bytes": len(content or b""),
+                                      "document_type": row.document_type or ""},
+                         "due_at": row.due_at},
+                response={"said": row.last_error,
+                          "refused_by": "this software, before any call"},
+                started=time.monotonic(), commit=commit)
+        except Exception:                                      # noqa: BLE001
+            log.exception("The switch log row for the refused document on "
+                          "claim %s could not be written", claim_number)
     return row
 
 
