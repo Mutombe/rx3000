@@ -20,6 +20,7 @@ import { useDownloads } from "../downloads";
 import BusyButton from "./BusyButton";
 import { Figure } from "./Skeleton";
 import { useToast } from "./Toast";
+import DateField from "./DateField";
 
 interface Unmapped { code: string; name: string }
 interface Summary {
@@ -107,12 +108,12 @@ export default function PastelExport({ onFixMapping }: {
         <div className="st-controls">
           <label className="st-control">
             <span>From</span>
-            <input type="date" value={start}
+            <DateField value={start}
                    onChange={(e) => setStart(e.target.value)} />
           </label>
           <label className="st-control">
             <span>To</span>
-            <input type="date" value={end}
+            <DateField value={end}
                    onChange={(e) => setEnd(e.target.value)} />
           </label>
         </div>

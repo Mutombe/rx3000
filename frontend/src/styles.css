@@ -306,6 +306,14 @@
   --s1: 4px;   --s2: 8px;   --s3: 12px;  --s4: 16px;
   --s5: 20px;  --s6: 24px;  --s8: 32px;  --s10: 40px;  --s12: 48px;
 
+  /* A STACKED FIELD'S VERTICAL RHYTHM, which the patient-adding modal set and
+     which everything else now follows. `--field-gap` is label to control;
+     `--field-step` is the air before the next field. Four dialogs had written
+     2px for the first of these, which is too small a difference to name and
+     too large a one to look like the same product. */
+  --field-gap: 4px;
+  --field-step: var(--s4);
+
   /* ---- radius scale ------------------------------------------------------
    *
    * A corner is not decoration; it tells the eye how big a thing is and
@@ -431,9 +439,9 @@
   --m-ease: cubic-bezier(.2, .7, .3, 1);
 
   /* ---- control sizing: every interactive element lands on one of these ---- */
-  --control-sm: 30px;
-  --control: 38px;
-  --control-lg: 44px;
+  --control-sm: 32px;
+  --control: 40px;
+  --control-lg: 48px;
 
   /* ---- type ---- */
   --font-body: "Inter", system-ui, -apple-system, sans-serif;
@@ -1600,7 +1608,7 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
              select, textarea, .sel-trigger, .rc-search):first-of-type {
   margin-top: var(--s2);
 }
-.field { margin-bottom: var(--s4); min-width: 0; }
+.field { margin-bottom: var(--field-step); min-width: 0; }
 .field .hint { font-size: var(--t-xs); color: var(--ink-soft); margin-top: var(--s1); }
 .field .err { font-size: var(--t-xs); color: var(--danger); margin-top: var(--s1); }
 /* A hint that is telling you the field is not showing you the truth: the list
@@ -2343,17 +2351,32 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
    to fit and the labels clip instead of scrolling. */
 .pill-tabs button { flex: 0 0 auto; white-space: nowrap; }
 
-/* The fade that says there is more. Wrapped around the strip rather than on
-   it, because a background gradient on a scrolling box scrolls with it. */
+/* THE FADE THAT SAYS THERE IS MORE, AT WHICHEVER END HAS MORE.
+ *
+ * A gradient PAINTED OVER the strip has to be the colour of whatever is
+ * behind it, and this strip sits on the page on one screen and in a card on
+ * another. It was `--surface-sunk`, so on the Control Panel - whose thirteen
+ * tabs fit in no window - the fade was the wrong grey and read as nothing at
+ * all, while "Price file import" sat sliced down the middle at the left edge.
+ *
+ * A mask fades the TABS THEMSELVES to transparent, so it is right on every
+ * background by construction. The mask is laid against the element's own box
+ * rather than its scrolled contents, so it stays at the edges while the tabs
+ * travel under it.
+ *
+ * One at each end, because a strip scrolls both ways and only one of them was
+ * ever being reported. */
 .pill-tabs-wrap { position: relative; min-width: 0; }
-.pill-tabs-wrap::after {
-  content: ""; position: absolute; top: 0; bottom: var(--s5); right: 0;
-  width: 34px; pointer-events: none; opacity: 0;
-  transition: opacity var(--m-hover) var(--m-ease);
-  background: linear-gradient(to right, transparent, var(--surface-sunk));
-  border-radius: 0 var(--r-md) var(--r-md) 0;
+.pill-tabs-wrap.more > .pill-tabs {
+  mask-image: linear-gradient(to right, #000 calc(100% - 34px), transparent);
 }
-.pill-tabs-wrap.more::after { opacity: 1; }
+.pill-tabs-wrap.less > .pill-tabs {
+  mask-image: linear-gradient(to right, transparent, #000 34px);
+}
+.pill-tabs-wrap.less.more > .pill-tabs {
+  mask-image: linear-gradient(to right, transparent, #000 34px,
+                              #000 calc(100% - 34px), transparent);
+}
 .pill-tabs button {
   background: transparent; color: var(--ink-soft);
   border: 1px solid transparent; border-radius: var(--r-sm);
@@ -3101,6 +3124,103 @@ td.actions > * + * { margin-left: var(--s2); }
 .sel-option-hint { display: block; font-size: var(--t-xs); color: var(--ink-faint); }
 .sel-tick { color: var(--accent); font-size: var(--t-xs); flex-shrink: 0; }
 .sel-empty { padding: var(--s4) var(--s3); font-size: var(--t-sm); color: var(--ink-faint); text-align: center; }
+
+/* AIR UNDER A TABLE, BEFORE WHATEVER COMES NEXT.
+   A button written straight after `</table>` sits on the table's bottom rule
+   and reads as another row. Photographed on the wholesaler file list, where
+   "Describe a wholesaler's file" was touching the line under "Spreadsheet". */
+table + .btn, table + button, table + .toolbar, table + .filter-bar {
+  margin-top: var(--s4);
+}
+
+/* ---------- the date field, which is a dropdown with a grid in it ---------- */
+/* Shares the folding select's trigger geometry deliberately: a date sitting
+   next to a dropdown in the same row must be the same object to the eye. */
+.df {
+  position: relative; display: flex; align-items: center;
+  width: 100%; height: var(--control); padding: 0 var(--s2) 0 var(--s3);
+  background: var(--surface); color: var(--ink);
+  border: 1px solid var(--line-strong); border-radius: var(--r-md);
+  transition: border-color var(--m) var(--m-ease), box-shadow var(--m) var(--m-ease);
+}
+.df:focus-within, .df.open {
+  border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring);
+}
+.df.invalid { border-color: var(--danger); }
+.df:has(> .df-text:disabled) {
+  opacity: 0.5; background: var(--surface-sunk); cursor: not-allowed;
+}
+/* The text box inside carries none of its own chrome: the wrapper is the
+   control, so a date and a plain input line up to the pixel. */
+.df > .df-text {
+  flex: 1; min-width: 0; height: 100%;
+  padding: 0; border: 0; outline: 0; background: transparent;
+  color: inherit; font-size: var(--t-base); font-variant-numeric: tabular-nums;
+}
+.df > .df-text::placeholder { color: var(--ink-faint); }
+.df-clear, .df-open {
+  display: flex; align-items: center; justify-content: center;
+  flex: 0 0 auto; width: 22px; height: 22px;
+  color: var(--ink-faint); border-radius: var(--r-sm); cursor: pointer;
+}
+.df-clear:hover, .df-open:hover { color: var(--ink); background: var(--hover); }
+.df.open .df-open { color: var(--accent); }
+
+.df-panel {
+  position: fixed; z-index: 400; width: 252px; padding: var(--s2);
+  background: var(--surface); border: 1px solid var(--line-strong);
+  border-radius: var(--r-md); box-shadow: var(--e3);
+  animation: sel-in 0.1s ease-out;
+}
+.df-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 var(--s1) var(--s2);
+}
+.df-month { font-size: var(--t-sm); font-weight: 600; color: var(--ink); }
+.df-step {
+  display: flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; border-radius: var(--r-sm);
+  color: var(--ink-mid); cursor: pointer;
+}
+.df-step:hover { background: var(--hover); color: var(--ink); }
+.df-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px; }
+.df-dow {
+  display: flex; align-items: center; justify-content: center;
+  height: 22px; font-size: var(--t-xs); font-weight: 600;
+  color: var(--ink-faint); text-transform: uppercase; letter-spacing: 0.04em;
+}
+.df-day {
+  position: relative;
+  display: flex; align-items: center; justify-content: center;
+  height: 32px; border-radius: var(--r-sm);
+  font-size: var(--t-sm); font-variant-numeric: tabular-nums;
+  color: var(--ink-mid); cursor: pointer;
+}
+.df-day:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
+/* A day from the month either side is still reachable - it is dimmed, not
+   disabled, because clicking 1 Dec from the November grid is what people do. */
+.df-day.is-other { color: var(--ink-faint); opacity: 0.55; }
+.df-day.is-today { font-weight: 700; color: var(--ink); }
+.df-day.is-today::after {
+  content: ""; position: absolute; width: 3px; height: 3px;
+  border-radius: 50%; background: var(--accent);
+  transform: translateY(11px);
+}
+.df-day.is-chosen,
+.df-day.is-chosen:hover { background: var(--accent); color: var(--accent-ink); }
+.df-day.is-chosen::after { background: var(--accent-ink); }
+.df-day:disabled { opacity: 0.25; cursor: not-allowed; }
+.df-foot {
+  display: flex; gap: var(--s2); justify-content: flex-end;
+  padding-top: var(--s2); margin-top: var(--s2);
+  border-top: 1px solid var(--line);
+}
+.df-quick {
+  font-size: var(--t-sm); color: var(--accent); cursor: pointer;
+  padding: var(--s1) var(--s2); border-radius: var(--r-sm);
+}
+.df-quick:hover { background: var(--hover); }
+.df-quick:disabled { color: var(--ink-faint); cursor: not-allowed; }
 .req { color: var(--danger); }
 
 .filter-dim { display: inline-block; min-width: 156px; }
@@ -7272,6 +7392,8 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
  * the whole profile page sideways and looked, on a desktop, like three enormous
  * empty fields. The password field is a direct child of its label; a PIN box
  * sits inside `.pin`, so `>` separates them exactly. */
+/* Taller than the base ON PURPOSE: a PIN is typed once, in big digits, by
+   somebody being asked to choose it. The standard is a MINIMUM. */
 .pin-setup .lock-field > input[type="password"] { min-width: 14rem; height: 54px; }
 
 /* On a phone the three fields stack. Side by side they cannot fit, and
@@ -7425,7 +7547,7 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
 .gs { position: relative; flex: 1 1 20rem; min-width: 0; max-width: 34rem; }
 .gs-field {
   display: flex; align-items: center; gap: var(--s2);
-  height: 34px; padding: 0 var(--s2);
+  height: var(--control); padding: 0 var(--s2);
   border: 1px solid var(--line); border-radius: var(--r-sm);
   background: var(--surface-sunk); color: var(--ink-soft);
 }
@@ -8704,11 +8826,10 @@ table.dt.sub th { font-size: var(--t-xs); }
 /* The chapter filter under the ICD-10 search. Sits below the results rather
    than beside the input: it is the second thing somebody reaches for, only
    once typing a name has not found it. */
-.dx-chapter {
-  width: 100%; margin-top: 6px; font-size: var(--t-sm);
-  padding: 6px 8px; border-radius: var(--radius-sm);
-  border: 1px solid var(--line); background: var(--surface); color: var(--ink);
-}
+/* Now a wrapper around the product's own dropdown rather than a native
+   select, so it carries POSITION and nothing else. Leaving the border and
+   padding here drew a second box around the trigger's own. */
+.dx-chapter { width: 100%; margin-top: 6px; }
 
 /* ------------------------------------------------- optimistic rows
    A row that is on screen before the server has agreed to it. It has to read
@@ -9694,6 +9815,28 @@ table.dt.sub th { font-size: var(--t-xs); }
 .filter-bar > :first-child, .dt-filters > :first-child, .toolbar > :first-child {
   border-left: none;
 }
+/* AND A SEGMENT WITH NO BOX OF ITS OWN STILL NEEDS ITS OWN PADDING.
+ *
+ * The rail's whole claim is that each segment sits clear of the hairlines
+ * either side of it. That was true of the things that carry padding already -
+ * an input, a dropdown trigger, a button with its own margin - and false of
+ * everything else, which is a tick, a word, or a file drop. On the price file
+ * import, "Update cost prices" and the box of "Update selling prices" were
+ * touching across the rule between them.
+ *
+ * Buttons are left out: they have a box of their own and the rule above gives
+ * them margin instead, because padding on a button makes the button wider
+ * rather than moving it off the line. */
+:is(.filter-bar, .dt-filters, .toolbar)
+  > :is(span, label, p, em, small, .fd, .cbx) {
+  padding-inline: var(--s3);
+}
+/* The ends of the rail are already held off by its own `padding-inline`, so a
+   segment there would otherwise sit 24px in while its neighbours sit 12. */
+:is(.filter-bar, .dt-filters, .toolbar)
+  > :is(span, label, p, em, small, .fd, .cbx):first-child { padding-left: 0; }
+:is(.filter-bar, .dt-filters, .toolbar)
+  > :is(span, label, p, em, small, .fd, .cbx):last-child { padding-right: 0; }
 /* Controls inside the rail are part of the rail. They keep their size and
    their behaviour and give up their own box, which is the whole difference
    between a rail and a row of boxes. */
@@ -9810,9 +9953,56 @@ table.dt.sub th { font-size: var(--t-xs); }
  * That is what was asked for in the first place. The hairline travels with the
  * control, the way it does on suppliers, so the group still reads as one
  * segment rather than a button adrift. */
+/* `:not(:first-child)` because A RAIL WITH ONE THING IN IT HAS NO TWO ENDS.
+   The fingerprint panel's rail holds a single "Test the reader" button, and
+   the rule carried it to the far right of a 1,240px bar with nothing at all
+   to its left - a button that looked abandoned rather than placed. */
 :is(.filter-bar, .dt-filters, .toolbar):not(
-    :has(input[type="search"], .filter-search, .dt-count)) > :last-child {
+    :has(input[type="search"], .filter-search, .dt-count))
+  > :last-child:not(:first-child) {
   margin-left: auto;
+}
+/* THE TWO EXCEPTIONS BELOW REPEAT THE RAIL CLASS ON PURPOSE.
+ *
+ * The rule above is worth (0,2,1): `:is()` contributes the rail class and the
+ * `:not()` contributes `input[type="search"]`. An exception written the
+ * obvious way is worth (0,1,1) and loses silently - which is exactly what
+ * happened on the first attempt, and the screen looked unchanged. Naming the
+ * rail class twice is how an exception reaches the same weight. */
+/* EXCEPT THAT A SENTENCE IS NOT A SEGMENT.
+ *
+ * The far edge belongs to a control or an action. A span that explains the
+ * button beside it belongs BESIDE the button beside it: carried to the other
+ * end of a 1,560px bar, "Also runs automatically with the reminder jobs" stops
+ * being a note about the button and becomes a label for the empty space.
+ * Photographed twice, on the automation rules and on the fingerprint reader.
+ *
+ * The count is excluded above by the rail-level `:not(:has(.dt-count))`, so
+ * the one span that IS meant to sit at the far edge keeps doing it. */
+:is(.filter-bar, .dt-filters, .toolbar):is(.filter-bar, .dt-filters, .toolbar)
+  > :last-child:is(span, p, small, em) {
+  margin-left: 0;
+}
+/* AND A DROP ZONE'S OPTIONS ARE NOT NARROWINGS.
+ *
+ * A rail holding a file drop is not a filter rail at all - it is one act
+ * spelled across several segments. "Drop a price file here", "Update cost
+ * prices" and "Update selling prices" are three parts of the same import, and
+ * splitting them to the two ends of the bar made the second look like it
+ * belonged to the file and the third like it belonged to nothing. */
+:is(.filter-bar, .dt-filters, .toolbar):has(> .fd):is(.filter-bar, .dt-filters, .toolbar)
+  > :last-child {
+  margin-left: 0;
+}
+/* A TEXT BOX IN A RAIL TAKES THE ROOM, LIKE A SEARCH DOES.
+ *
+ * Only `type="search"` was told to grow, so the Backups note sat at its
+ * default 341px in a 1,560px rail with the button a long way off at the far
+ * edge, and the two read as unrelated. Nothing else in a rail wants the width:
+ * a dropdown is sized to its content, a tick is the size of its words. */
+:is(.filter-bar, .dt-filters, .toolbar)
+  > input:is([type="text"], [type="url"], [type="email"], :not([type])) {
+  flex: 1 1 18rem; min-width: 12rem;
 }
 /* A dropdown sized to its own content rather than stretched by the flex row —
    "Any schedule" and "Last 7 days" are different widths and should look it. */
@@ -10829,8 +11019,8 @@ table.dt.sub th { font-size: var(--t-xs); }
    on a till with a keyboard. */
 .disp-dense input,
 .disp-dense select,
-.disp-dense .sel-trigger { height: 30px; font-size: var(--t-md); }
-.disp-dense textarea { min-height: 30px; font-size: var(--t-md); }
+.disp-dense .sel-trigger { height: var(--control-sm); font-size: var(--t-md); }
+.disp-dense textarea { min-height: var(--control-sm); font-size: var(--t-md); }
 .disp-dense .form-row { gap: 0 var(--s3); margin: 0; }
 .disp-dense .form-row > .field { margin-bottom: var(--s2); }
 
@@ -12831,7 +13021,7 @@ button.fin-ack { cursor: pointer; }
    replaced, with the way to change it in the same icon slot. */
 .disp-dense .lane-field.is-picked {
   display: flex; align-items: center; gap: var(--s2);
-  height: 30px; min-height: 0; padding: 0 2px 0 12px;
+  height: var(--control-sm); min-height: 0; padding: 0 2px 0 12px;
   grid-template-columns: none;
   border: 1px solid var(--line-strong); border-radius: var(--r-md);
   background: var(--surface);
@@ -12877,7 +13067,7 @@ button.fin-ack { cursor: pointer; }
 .disp-dense .rx-item-name .badge { flex: 0 0 auto; }
 .cell-input,
 .disp-dense .rx-item-sig.is-editing .sig-row input {
-  width: 100%; height: 28px; padding: 0 8px;
+  width: 100%; height: var(--control-sm); padding: 0 8px;
   border: 1px solid var(--accent); border-radius: var(--r-sm);
   background: var(--surface); color: var(--ink); font-size: var(--t-md);
   box-shadow: 0 0 0 3px var(--accent-soft, rgba(0, 0, 0, .08));
@@ -12920,7 +13110,7 @@ button.fin-ack { cursor: pointer; }
 
 .sc-field { display: inline-flex; align-items: center; }
 .sc-input {
-  width: 7.5rem; height: 26px; padding: 0 6px;
+  width: 7.5rem; height: var(--control-sm); padding: 0 6px;
   font-variant-numeric: tabular-nums; font-size: var(--t-base);
   border: 1px solid var(--line-strong); border-radius: var(--r-sm);
   background: var(--surface); color: var(--ink);
@@ -13506,7 +13696,7 @@ button.fin-ack { cursor: pointer; }
    ======================================================================== */
 .disp-dense .card.sec-go.disp-bar { padding: 4px var(--s3); min-height: 0; }
 .disp-dense .disp-bar .btn { height: 30px; padding: 0 12px; font-size: var(--t-base); }
-.disp-dense .disp-bar .disp-commit-row > .field input { height: 28px; }
+.disp-dense .disp-bar .disp-commit-row > .field input { height: var(--control-sm); }
 .disp-dense .disp-bar .disp-chip { height: 22px; }
 .disp-dense .disp-bar .disp-kbd { padding: 0 2px; }
 
@@ -13674,7 +13864,7 @@ button.fin-ack { cursor: pointer; }
 }
 .disp-dense .disp-bar .disp-commit-row { gap: 2px; }
 .disp-dense .disp-bar .disp-commit-row > .field { margin-right: 6px; }
-.disp-dense .disp-bar .disp-commit-row > .field input { height: 26px; background: var(--surface); }
+.disp-dense .disp-bar .disp-commit-row > .field input { background: var(--surface); }
 
 .disp-dense .keybar .keybar-item { height: 26px; border-radius: var(--r-sm); }
 .disp-dense .keybar .keybar-item:hover:not(:disabled) {
@@ -13692,7 +13882,6 @@ button.fin-ack { cursor: pointer; }
 .disp-status > .disp-say { height: auto; min-height: 0; margin: 0; }
 .disp-dense .card.sec-go.disp-bar { padding: 2px 2px 2px 8px; }
 .disp-dense .disp-bar .btn { height: 26px; }
-.disp-dense .disp-bar .disp-commit-row > .field input { height: 24px; }
 .disp-dense .disp-bar .disp-chip { height: 20px; }
 
 /* ========================================================================
@@ -13726,8 +13915,8 @@ button.fin-ack { cursor: pointer; }
    ======================================================================== */
 .disp-initials, .finish-initials { flex: 0 0 auto; width: 10.5rem; margin: 0; }
 .disp-initials > input, .finish-initials > input { text-transform: uppercase; }
-.disp-dense .disp-bar .disp-initials > input { height: 26px; }
-.finish-foot .finish-initials > input { height: 30px; }
+.disp-dense .disp-bar .disp-initials > input { height: var(--control-sm); }
+.finish-foot .finish-initials > input { height: var(--control-sm); }
 /* Once signed it reads as a signature: the initials, not a word in a box. */
 .lane-field.is-signed > input {
   font-family: var(--font-mono, ui-monospace, monospace);
@@ -14059,12 +14248,12 @@ button.fin-ack { cursor: pointer; }
 .fin-seg button { padding-inline: 6px; }
 .fin-aid { display: flex; flex-direction: column; gap: var(--s2); align-items: stretch; }
 .fin-aid-card { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 4.2rem; gap: var(--s2); }
-.fin-aid-card .field { margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.fin-aid-card .field { margin: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--field-gap); }
 .fin-aid-card .field > label { font-size: var(--t-sm); color: var(--ink-3, var(--ink-soft)); }
 .fin-aid-card .field { display: flex !important; flex-direction: column; justify-content: flex-end; }
 .fin-aid-card .field > * { grid-column: 1 / -1; width: 100%; text-align: left; }
 .fin-aid-card .field > label { margin: 0; line-height: 1.2; }
-.fin-aid-card .field input, .fin-aid-card .sel-trigger { height: 34px; min-height: 34px; box-sizing: border-box; }
+.fin-aid-card .field input, .fin-aid-card .sel-trigger { height: var(--control); min-height: var(--control); box-sizing: border-box; }
 .fin-aid-row { display: flex; gap: var(--s2); align-items: stretch; }
 /* HOW MANY THERE ARE IS IN THE MARKUP, NOT HERE.
    This was `1fr 1fr` for two buttons. A third — "Not this time", which took
@@ -14196,10 +14385,16 @@ button.fin-ack { cursor: pointer; }
 /* A prescriber written down at the counter: the two numbers side by side, as
    they sit on the script in front of whoever is typing. */
 .disp-doctor-modal { max-width: 32rem; }
-.disp-doctor-modal .field { display: flex; flex-direction: column; gap: 2px; }
+.disp-doctor-modal .field { display: flex; flex-direction: column; gap: var(--field-gap); }
 .disp-doctor-modal .field > * { grid-column: 1 / -1; width: 100%; }
 .disp-doctor-modal .field > label { text-align: left; justify-self: start; margin: 0; }
-.disp-doctor-nums { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
+/* The practice number and the AHFoZ number, side by side. Spaced like a
+   patient-form row rather than like a split control: eight pixels between
+   two separate questions is not a gap, it is a seam. */
+.disp-doctor-nums {
+  display: grid; grid-template-columns: 1fr 1fr;
+  gap: var(--s3) var(--s4); margin-bottom: var(--field-step);
+}
 .disp-doctor-nums .field { margin: 0; }
 .pick-none { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
 
@@ -14294,10 +14489,9 @@ button.fin-ack { cursor: pointer; }
   font-weight: 400; margin: 0;
 }
 .mix-target-inline input {
-  width: 5.5rem; height: 32px; text-align: right;
+  width: 5.5rem; height: var(--control-sm); text-align: right;
 }
-.mix-modal input, .mix-modal select { height: 44px; }
-.mix-modal .field { display: flex; flex-direction: column; gap: var(--s1);
+.mix-modal .field { display: flex; flex-direction: column; gap: var(--field-gap);
                     margin: 0; }
 .mix-modal .field > * { grid-column: 1 / -1; width: 100%; }
 .mix-modal .field > label { text-align: left; justify-self: start; margin: 0; }
@@ -14602,14 +14796,14 @@ button.fin-ack { cursor: pointer; }
   color: var(--warn); background: var(--warn-soft);
 }
 .attach-warn svg { flex: 0 0 auto; margin-top: 2px; }
-.attach-modal .field { display: flex; flex-direction: column; gap: 2px; margin: 0; }
+.attach-modal .field { display: flex; flex-direction: column; gap: var(--field-gap); margin: 0; }
 .attach-modal .field > * { grid-column: 1 / -1; width: 100%; }
 .attach-modal .field > label { text-align: left; justify-self: start; margin: 0; }
 .attach-find {
   display: flex; align-items: center; gap: 6px;
   border: 1px solid var(--line); border-radius: var(--r-sm); padding: 0 8px;
 }
-.attach-find input { flex: 1 1 auto; border: 0; outline: 0; background: transparent; height: 34px; }
+.attach-find input { flex: 1 1 auto; border: 0; outline: 0; background: transparent; height: var(--control); }
 .attach-hits { display: flex; flex-direction: column; max-height: 13rem; overflow-y: auto; overflow-x: clip; }
 /* The rows are buttons here and divs elsewhere, and the button rules centred
    their content and let the name collapse: the medicine being chosen did not
@@ -14736,7 +14930,7 @@ button.fin-ack { cursor: pointer; }
 .till-name { min-width: 0; gap: var(--s2); }
 .till-name .cell-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .till-hint { color: var(--ink-soft); font-style: italic; font-size: var(--t-base); }
-.till-basket .cell-input.is-num { width: 100%; height: 26px; }
+.till-basket .cell-input.is-num { width: 100%; height: var(--control-sm); }
 
 /* What the columns add up to, as the table's own last row. */
 .till-foot {
@@ -14790,12 +14984,12 @@ button.fin-ack { cursor: pointer; }
   display: inline-flex; align-items: center; gap: 4px;
   font-size: var(--t-sm); color: var(--bad, var(--ink-mid));
 }
-.till-packs input[type="date"] {
-  width: 148px; flex: none; height: 30px; font-size: var(--t-base);
+.till-packs .df {
+  width: 148px; flex: none; height: var(--control-sm); font-size: var(--t-base);
 }
 @media (max-width: 520px) {
   .till-packs li { flex-wrap: wrap; }
-  .till-packs input[type="date"] { width: 100%; }
+  .till-packs .df { width: 100%; }
 }
 
 @media (max-width: 1100px) {
@@ -14827,10 +15021,10 @@ button.fin-ack { cursor: pointer; }
   display: inline-flex; align-items: center; gap: 4px;
   font-size: var(--t-sm); color: var(--bad, var(--ink-mid));
 }
-.otc-pack input[type="date"] { width: 150px; flex: none; height: 32px; }
+.otc-pack .df { width: 150px; flex: none; height: var(--control-sm); }
 @media (max-width: 560px) {
   .otc-pack { flex-wrap: wrap; }
-  .otc-pack input[type="date"] { width: 100%; }
+  .otc-pack .df { width: 100%; }
 }
 
 /* THE DANGEROUS-DRUGS REGISTER.
@@ -14924,7 +15118,7 @@ button.fin-ack { cursor: pointer; }
 .ed-money { cursor: text; border-radius: var(--r-sm); }
 .ed-money:hover { background: var(--surface-sunk); box-shadow: inset 0 0 0 1px var(--line); }
 .ed-money-input {
-  width: 100%; height: 22px; padding: 0 4px;
+  width: 100%; height: var(--control-sm); padding: 0 4px;
   font: inherit; font-variant-numeric: tabular-nums; text-align: right;
 }
 
@@ -14956,7 +15150,7 @@ button.fin-ack { cursor: pointer; }
   /* A search box people type a script number into, not a filter chip. It was
      36px, which reads as a control squeezed in above the list rather than the
      way into it. */
-  padding: 0 var(--s3); height: 44px;
+  padding: 0 var(--s3); height: var(--control);
   border: 1px solid var(--line-strong); border-radius: var(--r-md);
   background: var(--surface); color: var(--ink-mid);
 }
@@ -15117,8 +15311,12 @@ button.fin-ack { cursor: pointer; }
 .printer-paper .pr-name { display: flex; align-items: center; }
 .pr-size { display: flex; align-items: center; gap: var(--s2); }
 .pr-size input { width: 5rem; text-align: right; font-variant-numeric: tabular-nums; }
+/* The test button and the mark that explains it. No gap of its own: an info
+   mark already carries 6px off whatever it belongs to, and adding the row's
+   12px on top put the mark 18px away, far enough that it read as a second
+   control rather than as a note about the first. */
 .pr-test {
-  display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap;
+  display: flex; align-items: center; gap: 0; flex-wrap: wrap;
   margin-top: var(--s2);
 }
 @media (max-width: 720px) {
@@ -15183,7 +15381,7 @@ button.fin-ack { cursor: pointer; }
   width: fit-content;
 }
 .adj-count-in {
-  height: 24px; padding: 0 var(--s3); border: 0; background: none;
+  height: var(--control-sm); padding: 0 var(--s3); border: 0; background: none;
   border-radius: calc(var(--r-sm) - 2px);
   font-size: var(--t-xs); font-weight: 600; color: var(--ink-soft);
   text-transform: lowercase;
@@ -15210,6 +15408,8 @@ button.fin-ack { cursor: pointer; }
   text-transform: uppercase; color: var(--ink-mid);
 }
 .adj-modal input.adj-count {
+  /* Above the base on purpose: the one figure the whole dialog is for,
+     typed while somebody is looking at a shelf. The standard is a MINIMUM. */
   width: 7.5rem; height: 56px; padding: 0 var(--s3);
   font-size: var(--t-2xl); font-weight: 700; text-align: center;
   font-variant-numeric: tabular-nums;
@@ -15285,7 +15485,7 @@ button.fin-ack { cursor: pointer; }
 }
 /* And the same height whether it was opened from a product page or from the
    counter, where every control is squeezed to 30px. */
-.adj-modal .adj-pack .field > input { width: 100%; min-width: 0; height: 38px; }
+.adj-modal .adj-pack .field > input { width: 100%; min-width: 0; height: var(--control); }
 .adj-block > .hint {
   font-size: var(--t-sm); line-height: 1.45; color: var(--ink-mid);
   display: flex; align-items: flex-start; gap: 4px;
@@ -15823,7 +16023,7 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 .ax-ask textarea {
   flex: 1 1 auto; min-width: 0; resize: none; overflow-y: auto; overflow-x: clip;
   border: 0; background: none; box-shadow: none; outline: none;
-  padding: 6px 2px; margin: 0; height: auto; min-height: 34px;
+  padding: 6px 2px; margin: 0; height: auto; min-height: var(--control);
   font: inherit; font-size: var(--t-sm); line-height: 1.45; color: var(--ax-ink);
 }
 .ax-ask textarea::placeholder { color: var(--ax-dim); opacity: .75; }
@@ -15895,7 +16095,7 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
    ======================================================================== */
 .patient-form .field {
   display: grid; grid-template-columns: minmax(0, 1fr);
-  align-items: start; gap: 4px; margin-bottom: 0;
+  align-items: start; gap: var(--field-gap); margin-bottom: 0;
 }
 /* Placement beats the column template: without putting the children back into
    one column the label stays pinned left of an input sitting in a column that
@@ -15908,7 +16108,7 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 }
 .patient-form .field > input,
 .patient-form .field > select,
-.patient-form .field > .sel-trigger { width: 100%; height: 38px; }
+.patient-form .field > .sel-trigger { width: 100%; height: var(--control); }
 
 /* Twelve columns, and the rows are allowed to breathe. */
 .patient-form .form-row {
@@ -15923,7 +16123,7 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 .patient-form .field.span-3 { grid-column: span 3; }
 .patient-form .field.span-4 { grid-column: span 4; }
 .patient-form .field.span-6 { grid-column: span 6; }
-.patient-form > .field { margin-bottom: var(--s4); }
+.patient-form > .field { margin-bottom: var(--field-step); }
 
 /* The section heading, and the sentence under it. */
 .patient-form h3 { margin-top: var(--s5); }
@@ -16788,8 +16988,8 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 .ph-typed-inline label {
   display: flex; align-items: center; gap: 6px;
 }
-.ph-typed-row input { min-height: 48px; }
-.ph-typed-row .btn { min-height: 48px; padding-inline: 20px; }
+.ph-typed-row input { min-height: var(--control-lg); }
+.ph-typed-row .btn { min-height: var(--control-lg); padding-inline: 20px; }
 
 /* The by-hand field takes ordinary type, not the pairing code's treatment.
    A six character code earns wide tracking and centring; a thirteen digit
@@ -16965,8 +17165,10 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 }
 .bins-card-edit:hover { color: var(--ink); }
 /* Which of the three places a move sets. Narrow: it sits in a row with the
-   bin name and the reason, and a wide select pushes them onto two lines. */
-.bins-move-slot { width: 13ch; }
+   bin name and the reason, and a wide one pushes them onto two lines. Wider
+   than the native select needed, because the trigger carries a caret of its
+   own inside the box rather than hanging it off the right edge. */
+.bins-move-slot { width: 17ch; flex: none; }
 
 /* The stock reports picker in the Inventory header. Sized and heighted
    explicitly so it sits on the line with the buttons beside it rather than
@@ -18517,7 +18719,7 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
    is the tallest this dialog ever gets, and five pixels a row is eighty
    pixels of screen at the only size that matters. */
 .ft-line input {
-  flex: 1; min-width: 0; height: 26px;
+  flex: 1; min-width: 0; height: var(--control-sm);
   font-family: var(--font-mono, monospace); font-size: var(--t-sm);
 }
 /* The first line prints bold, so it looks bold here.
@@ -18543,7 +18745,6 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
    still reads at 23 pixels, and the alternative is either a dialog that
    scrolls or an explanation taken off the screen. */
 @media (max-height: 760px) {
-  .ft-line input { height: 23px; }
 }
 
 /* On a narrower screen the sticker drops under the typing rather than being
@@ -18936,7 +19137,7 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
   max-height: 268px; overflow-y: auto; overscroll-behavior: contain;
   padding-right: 2px;
 }
-.cp-side .field { display: flex; flex-direction: column; gap: 4px; }
+.cp-side .field { display: flex; flex-direction: column; gap: var(--field-gap); }
 .cp-side .field > span { font-size: var(--t-sm); color: var(--ink-soft); }
 
 .cp-list { list-style: none; margin: 0; padding: 0; display: flex;
@@ -19645,7 +19846,7 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
 
 .cd-type { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
 .cd-type label { color: var(--ink-soft); font-size: var(--t-xs); }
-.cd-type input { width: 9ch; min-height: 32px; }
+.cd-type input { width: 9ch; min-height: var(--control-sm); }
 
 @media (max-width: 720px) {
   .cd-row { grid-template-columns: 1fr; }
@@ -19653,7 +19854,7 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
      and the figures underneath are what it is checked against. */
   .cd-offers { order: -1; }
   .cd-take { min-height: 44px; }
-  .cd-type input { min-height: 44px; }
+  .cd-type input { min-height: var(--control); }
 }
 
 /* ---------- no drawer is open on this till ----------

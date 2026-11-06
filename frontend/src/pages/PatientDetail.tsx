@@ -32,6 +32,7 @@ import RepeatValue from "../components/RepeatValue";
 import Person from "../components/Person";
 import Th from "../components/Th";
 import InfoHint from "../components/InfoHint";
+import DateField from "../components/DateField";
 type Tab = "scripts" | "history" | "sales" | "contact" | "tax" | "consent";
 
 interface HistoryLine {
@@ -763,7 +764,7 @@ export default function PatientDetail() {
               </div>
               <div className="field">
                 <label>Come back to it on</label>
-                <input type="date" value={logForm.due_at}
+                <DateField value={logForm.due_at}
                        onChange={(e) => setLogForm({ ...logForm, due_at: e.target.value })} />
                 <span className="field-hint">
                   {logForm.due_at

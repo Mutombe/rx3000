@@ -30,6 +30,7 @@ import { Combination, because, guessPreparation, settles }
   from "../preparationName";
 import { BASES, Ingredient, overridden, strengthOf, workOut }
   from "../formulation";
+import Select from "./Select";
 
 interface Line {
   product: Product;
@@ -399,12 +400,16 @@ export default function MixAtTheCounter(
           <div className="mix-fix">
             <div className="field">
               <label htmlFor="mix-form">What is being made</label>
-              <select id="mix-form" value={form}
-                      onChange={(e) => {
-                        const picked = forms.find(
-                          (f) => f.name === e.target.value);
+              <Select id="mix-form" value={form} searchable
+                      placeholder="not said"
+                      options={[
+                        { value: "", label: "not said" },
+                        ...forms.map((f) => ({ value: f.name, label: f.name })),
+                      ]}
+                      onChange={(v) => {
+                        const picked = forms.find((f) => f.name === v);
                         setTouched(true);
-                        setForm(e.target.value);
+                        setForm(v);
                         // The basis follows the form, and stays changeable for
                         // the preparation that is genuinely unusual.
                         if (picked) setBasis(picked.basis);
@@ -415,43 +420,38 @@ export default function MixAtTheCounter(
                         // and that route is the one that refuses the whole
                         // preparation, so the stale half decided the answer.
                         setRoute(picked?.usual_route ?? "");
-                      }}>
-                <option value="">not said</option>
-                {forms.map((f) => (
-                  <option key={f.name} value={f.name}>{f.name}</option>
-                ))}
-              </select>
+                      }} />
             </div>
             <div className="field">
               <label htmlFor="mix-route">Goes</label>
-              <select id="mix-route" value={going} disabled={!chosen}
-                      onChange={(e) => {
+              <Select id="mix-route" value={going} disabled={!chosen}
+                      placeholder={chosen ? "Select…" : "say what it is first"}
+                      onChange={(v) => {
                         setTouched(true);
-                        setRoute(e.target.value);
-                      }}>
-                {(chosen?.routes ?? []).map((r) => {
-                  const w = ways.find((x) => x.name === r);
-                  return (
-                    <option key={r} value={r}>
-                      {w ? w.says : r}{w?.sterile ? " (must be sterile)" : ""}
-                    </option>
-                  );
-                })}
-                {!chosen && <option value="">say what it is first</option>}
-              </select>
+                        setRoute(v);
+                      }}
+                      options={(chosen?.routes ?? []).map((r) => {
+                        const w = ways.find((x) => x.name === r);
+                        return {
+                          value: r,
+                          label: w ? w.says : r,
+                          hint: w?.sterile ? "must be sterile" : undefined,
+                        };
+                      })} />
             </div>
             <div className="field">
               <label htmlFor="mix-basis">Strengths are</label>
-              <select id="mix-basis" value={basis}
-                      onChange={(e) => {
+              <Select id="mix-basis" value={basis}
+                      placeholder="by weight or volume, not said"
+                      onChange={(v) => {
                         setTouched(true);
-                        setBasis(e.target.value);
-                      }}>
-                <option value="">by weight or volume, not said</option>
-                {Object.entries(BASES).map(([key, [, , what]]) => (
-                  <option key={key} value={key}>{key} — {what}</option>
-                ))}
-              </select>
+                        setBasis(v);
+                      }}
+                      options={[
+                        { value: "", label: "by weight or volume, not said" },
+                        ...Object.entries(BASES).map(([key, [, , what]]) => ({
+                          value: key, label: key, hint: what })),
+                      ]} />
             </div>
             {touched && guessed && (
               <button type="button" className="btn ghost small mix-reread"

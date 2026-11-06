@@ -32,6 +32,7 @@ import { Units } from "./BinsUnassigned";
 import { useToast } from "../components/Toast";
 import Th from "../components/Th";
 import InfoHint from "../components/InfoHint";
+import Select from "../components/Select";
 
 interface Line {
   product_id: number;
@@ -369,12 +370,13 @@ function MoveLines({ from, ids, onClose, onDone }: {
           {/* A line kept in the dispensary and the back store has two, and
               moving it without saying which is how the back store location
               gets quietly overwritten. */}
-          <select id="bin-slot" className="st-control" value={slot}
-                  onChange={(e) => setSlot(Number(e.target.value))}>
-            <option value={1}>Its main shelf</option>
-            <option value={2}>Its second shelf</option>
-            <option value={3}>Its third shelf</option>
-          </select>
+          <Select id="bin-slot" value={String(slot)}
+                  onChange={(v) => setSlot(Number(v))}
+                  options={[
+                    { value: "1", label: "Its main shelf" },
+                    { value: "2", label: "Its second shelf" },
+                    { value: "3", label: "Its third shelf" },
+                  ]} />
         </div>
 
         <div className="modal-foot">

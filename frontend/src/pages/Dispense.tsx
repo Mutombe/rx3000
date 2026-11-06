@@ -116,6 +116,7 @@ import { BEFORE_THE_CLAIM, DRAFT_SCRIPT, PATIENT_BEFORE_CLAIM } from "../terms";
 import { routeForSchedule, scheduleCode, useScheduleCodes } from "../schedules";
 import DriverForm from "../components/DriverForm";
 import InfoHint from "../components/InfoHint";
+import DateField from "../components/DateField";
 
 
 /** The label the server screens a line under — and so the one its findings
@@ -6692,8 +6693,8 @@ ${d.action}`}
                                       )}
                                     </div>
                                     <div className="fin-item-act">
-                                      <input type="date" id={`pack-expiry-${l.product_id}`}
-                                             aria-label={`Expiry printed on the pack of ${l.name}`}
+                                      <DateField id={`pack-expiry-${l.product_id}`}
+                                             ariaLabel={`Expiry printed on the pack of ${l.name}`}
                                              value={value}
                                              onChange={(e) => setPackExpiry((cur) => ({
                                                ...cur, [l.product_id]: e.target.value }))} />

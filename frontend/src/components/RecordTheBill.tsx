@@ -32,6 +32,7 @@ import { useOptimistic } from "../hooks/useOptimistic";
 import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import { useToast } from "./Toast";
+import DateField from "./DateField";
 
 export interface AwaitingBill {
   order_id: number;
@@ -142,12 +143,12 @@ export default function RecordTheBill({ against, onClose, onRecorded }: {
           </label>
           <label className="field">
             Their invoice date
-            <input type="date" value={dated}
+            <DateField value={dated}
                    onChange={(e) => setDated(e.target.value)} />
           </label>
           <label className="field">
             Due
-            <input type="date" value={due}
+            <DateField value={due}
                    onChange={(e) => setDue(e.target.value)} />
             <span className="field-hint">
               What ages it on this screen. Left blank it is due on their terms.

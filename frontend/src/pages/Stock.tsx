@@ -33,6 +33,7 @@ import BusyButton from "../components/BusyButton";
 import Person from "../components/Person";
 import PageHead from "../components/PageHead";
 import { packsMatter, perPackOf, saidLong, saidShort } from "../packs";
+import DateField from "../components/DateField";
 
 type Tab = "products" | "watch" | "bins" | "quarantine" | "deliveries" | "returns" | "batches" | "movements" | "scans" | "reconcile" | "upload";
 
@@ -1414,7 +1415,7 @@ export default function Stock() {
               {(adjType === "receive" || adjType === "return") && adjusting.category !== "airtime" && (
                 <div className="form-row">
                   <div className="field"><label>Batch number</label><input value={adjBatch} onChange={(e) => setAdjBatch(e.target.value)} placeholder="auto if blank" /></div>
-                  <div className="field"><label>Expiry date</label><input type="date" value={adjExpiry} onChange={(e) => setAdjExpiry(e.target.value)} /></div>
+                  <div className="field"><label>Expiry date</label><DateField value={adjExpiry} onChange={(e) => setAdjExpiry(e.target.value)} /></div>
                 </div>
               )}
               <div className="field"><label>Notes</label><input value={adjNotes} onChange={(e) => setAdjNotes(e.target.value)} placeholder="e.g. Breakage, stocktake variance" /></div>

@@ -23,6 +23,7 @@ import Select from "./Select";
 import { useToast } from "./Toast";
 import Th from "./Th";
 import InfoHint from "./InfoHint";
+import DateField from "./DateField";
 
 interface Account { code: string; name: string; type: string }
 interface Line { account_code: string; debit: string; credit: string; description: string }
@@ -105,7 +106,7 @@ export default function NewJournal({ accounts, onClose, onPosted }: {
         <div className="form-row">
           <div className="field span-3">
             <label>Date</label>
-            <input type="date" value={entryDate}
+            <DateField value={entryDate}
                    onChange={(e) => setEntryDate(e.target.value)} />
           </div>
           <div className="field span-9">

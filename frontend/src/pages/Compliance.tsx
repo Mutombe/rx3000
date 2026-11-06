@@ -45,6 +45,7 @@ import { EmptyRow } from "../components/Empty";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
 import InfoHint from "../components/InfoHint";
+import DateField from "../components/DateField";
 
 interface Doc {
   id: number | null; kind: string; name: string; expected_issuer: string;
@@ -696,12 +697,12 @@ function RecordDocument({ branchId, kinds, starting, onClose, onSubmit }: {
           </div>
           <div className="field span-3">
             <label>Issued on</label>
-            <input type="date" value={issued}
+            <DateField value={issued}
               onChange={(e) => onIssued(e.target.value)} />
           </div>
           <div className="field span-3">
             <label>Expires</label>
-            <input type="date" value={expires}
+            <DateField value={expires}
               onChange={(e) => setExpires(e.target.value)} />
             <span className="hint">
               {chosen?.renewal_months

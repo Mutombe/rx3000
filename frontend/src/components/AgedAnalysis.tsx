@@ -24,6 +24,7 @@ import { printDocument } from "../document";
 import { letterhead } from "../letterhead";
 import { Block, Figure, GhostRows } from "./Skeleton";
 import Th from "./Th";
+import DateField from "./DateField";
 
 interface Party {
   party_type: string; party_id: number | null; name: string;
@@ -123,7 +124,7 @@ export default function AgedAnalysis() {
         </div>
         <label className="st-control">
           <span>As at</span>
-          <input type="date" value={asof} onChange={(e) => setAsof(e.target.value)} />
+          <DateField value={asof} onChange={(e) => setAsof(e.target.value)} />
         </label>
         {active && <span className="muted">{active.blurb}</span>}
         <button className="btn secondary small" onClick={print} disabled={!data}

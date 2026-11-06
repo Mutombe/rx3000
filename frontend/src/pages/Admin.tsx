@@ -24,6 +24,7 @@ import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
 import BulkAction from "../components/BulkAction";
 import InfoHint from "../components/InfoHint";
+import DateField from "../components/DateField";
 
 const RULE_TYPES = [
   ["lead_assignment", "Lead assignment"],
@@ -628,7 +629,20 @@ export default function Admin() {
           </div>
 
           <div className="card">
-            <h3>New rule</h3>
+            <h3>New rule
+              <InfoHint>
+                <p>
+                  A rule watches for one thing happening - a lead arriving, a
+                  deal reaching a stage, a ticket going unanswered - and does
+                  one thing about it. Nothing runs until it is switched on.
+                </p>
+                <p>
+                  Rules are tried in the order they are listed. For assigning
+                  work the first match wins, so a catch-all belongs last;
+                  scoring rules all apply, and their points add up.
+                </p>
+              </InfoHint>
+            </h3>
             <div className="form-row">
               <div className="field"><label>Name</label>
                 <input value={newRule.name} onChange={(e) => setNewRule({ ...newRule, name: e.target.value })} /></div>
@@ -672,7 +686,14 @@ export default function Admin() {
       {tab === "templates" && (
         <>
           <div className="card">
-            <h3>Message templates</h3>
+            <h3>Message templates
+              <InfoHint>
+                What the pharmacy sends when it sends the same thing often: a
+                collection reminder, a statement, a reply to an enquiry. The
+                category decides where a template is offered, and the channel
+                decides whether it goes by message or by email.
+              </InfoHint>
+            </h3>
             <table>
               <thead><tr><Th>Name</Th><Th>Category</Th><Th>Channel</Th><Th>Content</Th><th className="actions" /></tr></thead>
               <tbody>
@@ -701,7 +722,14 @@ export default function Admin() {
           </div>
 
           <div className="card">
-            <h3>New template</h3>
+            <h3>New template
+              <InfoHint>
+                The subject is used by email and ignored by text. Anything in
+                the body that should change per person is filled in where the
+                template is used, so write it with the ordinary wording and
+                leave the names out.
+              </InfoHint>
+            </h3>
             <div className="form-row">
               <div className="field"><label>Name</label>
                 <input value={newTemplate.name} onChange={(e) => setNewTemplate({ ...newTemplate, name: e.target.value })} /></div>
@@ -822,14 +850,10 @@ export default function Admin() {
                     that ends without saying it has ended reads as the whole
                     list, and somebody setting prices off it would believe
                     they had seen everything. */}
-                {fromHistory && fromHistory.lines.length > 25 && (
-                  <p className="muted small">
-                    The 25 most recent of {fromHistory.lines.length.toLocaleString()}.
-                  </p>
-                )}
                 {fromHistory.lines.length > 25 && (
-                  <p className="muted small">
-                    The 25 most-sold are shown; {fromHistory.would_price} would be priced in all.
+                  <p className="muted small" data-said>
+                    The 25 most-sold of {fromHistory.lines.length.toLocaleString()};{" "}
+                    {fromHistory.would_price} would be priced in all.
                   </p>
                 )}
               </>
@@ -837,14 +861,23 @@ export default function Admin() {
           </div>
 
           <div className="card">
-            <h3>Import supplier price file</h3>
-            <p className="muted">
-              Upload or paste a CSV. Products are matched on AHFoZ code, then barcode, then name.
-              Recognised columns: <span className="mono">ahfoz</span> (or <span className="mono">nappi</span>),{" "}
-              <span className="mono">barcode</span>,{" "}
-              <span className="mono">name/description</span>, <span className="mono">cost/trade_price</span>,{" "}
-              <span className="mono">price/selling_price/sep</span>.
-            </p>
+            <h3>Import supplier price file
+              <InfoHint>
+                <p>
+                  Upload or paste a CSV. Products are matched on AHFoZ code
+                  first, then barcode, then name, so a file with codes in it
+                  lands on the right lines whatever it calls them.
+                </p>
+                <p>
+                  Columns it recognises: <span className="mono">ahfoz</span>{" "}
+                  (or <span className="mono">nappi</span>),{" "}
+                  <span className="mono">barcode</span>,{" "}
+                  <span className="mono">name/description</span>,{" "}
+                  <span className="mono">cost/trade_price</span>,{" "}
+                  <span className="mono">price/selling_price/sep</span>.
+                </p>
+              </InfoHint>
+            </h3>
             <div className="toolbar" style={{ marginTop: 14 }}>
               <FileDrop
                 accept=".csv,text/csv"
@@ -1141,7 +1174,7 @@ export default function Admin() {
                 </div>
                 <div className="field span-3">
                   <label>Until <span className="muted">optional</span></label>
-                  <input type="date" value={notice.expires_on}
+                  <DateField value={notice.expires_on}
                          onChange={(e) => setNotice((n) => ({ ...n, expires_on: e.target.value }))} />
                 </div>
               </div>
@@ -1306,12 +1339,12 @@ export default function Admin() {
               onChange={(e) => setAuditPath(e.target.value)} />
             <label className="st-control">
               <span>From</span>
-              <input type="date" value={auditFrom}
+              <DateField value={auditFrom}
                      onChange={(e) => setAuditFrom(e.target.value)} />
             </label>
             <label className="st-control">
               <span>To</span>
-              <input type="date" value={auditTo}
+              <DateField value={auditTo}
                      onChange={(e) => setAuditTo(e.target.value)} />
             </label>
             {/* Filters, so they are shaped like the controls beside them

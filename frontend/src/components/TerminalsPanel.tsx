@@ -17,6 +17,7 @@ import { api, errorText } from "../api";
 import { useToast } from "./Toast";
 import { Figure, GhostRows } from "./Skeleton";
 import InfoHint from "./InfoHint";
+import Select from "./Select";
 
 interface Row {
   id: number;
@@ -200,12 +201,13 @@ export default function TerminalsPanel() {
           </label>
           <label className="field">
             <span>Which shop</span>
-            <select value={branchId} onChange={(e) => setBranchId(e.target.value)}>
-              <option value="">the shop I am standing in</option>
-              {branches.map((b) => (
-                <option key={b.id} value={b.id}>{b.name}</option>
-              ))}
-            </select>
+            <Select value={branchId} onChange={setBranchId}
+                    ariaLabel="Which shop this machine stands in"
+                    options={[
+                      { value: "", label: "the shop I am standing in" },
+                      ...branches.map((b) => ({
+                        value: String(b.id), label: b.name })),
+                    ]} />
           </label>
           <label className="field">
             <span>Till, if it is one</span>

@@ -24,6 +24,8 @@ import { letterhead } from "../letterhead";
 import { EmptyRow } from "./Empty";
 import { TableSkeleton } from "./Skeleton";
 import Checkbox from "./Checkbox";
+import DateField from "./DateField";
+import Select from "./Select";
 
 interface Line {
   code: string; name: string; amount: number; subledger?: string; computed?: boolean;
@@ -204,17 +206,18 @@ export default function Statements({ kind }: { kind: "income" | "balance" }) {
       <div className="st-controls">
         <label className="st-control">
           <span>{kind === "income" ? "Up to" : "As at"}</span>
-          <input type="date" value={upto} onChange={(e) => setUpto(e.target.value)} />
+          <DateField value={upto} onChange={(e) => setUpto(e.target.value)} />
         </label>
         {kind === "income" && branches.length > 1 && (
           <label className="st-control">
             <span>Shop</span>
-            <select value={branch} onChange={(e) => setBranch(e.target.value)}>
-              <option value="">The whole pharmacy</option>
-              {branches.map((b) => (
-                <option key={b.id} value={b.id}>{b.name}</option>
-              ))}
-            </select>
+            <Select value={branch} onChange={setBranch}
+                    ariaLabel="Which shop this statement covers"
+                    options={[
+                      { value: "", label: "The whole pharmacy" },
+                      ...branches.map((b) => ({
+                        value: String(b.id), label: b.name })),
+                    ]} />
           </label>
         )}
         <div className="st-control st-check">

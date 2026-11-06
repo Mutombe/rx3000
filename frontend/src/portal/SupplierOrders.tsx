@@ -29,6 +29,7 @@ import { useParams } from "react-router-dom";
 import { apiBase } from "../api";
 import PortalShell, { PortalDoor, PortalGone, PortalLoading, useBrand,
   usePortalPass } from "./PortalShell";
+import DateField from "../components/DateField";
 import "./portal.css";
 
 interface Line {
@@ -306,7 +307,7 @@ function OrderCard({ token, order, open, onToggle, onSaved, headers }: {
               <div className="so-foot">
                 <label>
                   When will it arrive
-                  <input type="date" value={promised}
+                  <DateField value={promised}
                          onChange={(e) => { setPromised(e.target.value); setSaid(""); }} />
                 </label>
                 <label>

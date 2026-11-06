@@ -12,6 +12,7 @@ import { Plus, XCircle } from "@phosphor-icons/react";
 import { Block, Figure } from "../components/Skeleton";
 import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
+import DateField from "../components/DateField";
 
 /** Days since a date, used to flag deals going stale in a stage. */
 function ageDays(iso: string) {
@@ -363,7 +364,7 @@ export default function Pipeline() {
                   />
                 </div>
                 <div className="field"><label>Expected close</label>
-                  <input type="date" value={form.expected_close_date} onChange={set("expected_close_date")} /></div>
+                  <DateField value={form.expected_close_date} onChange={set("expected_close_date")} /></div>
               </div>
               <div className="field"><label>Source</label>
                 <input value={form.source} onChange={set("source")} placeholder="referral, tender, website…" /></div>

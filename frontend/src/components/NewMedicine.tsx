@@ -40,6 +40,7 @@ import { useToast } from "./Toast";
 import Select from "./Select";
 import InfoHint from "./InfoHint";
 import { X } from "@phosphor-icons/react";
+import DateField from "./DateField";
 
 /** The classifications a dispenser picks from, in the words on the label.
  *
@@ -260,7 +261,7 @@ export default function NewMedicine({ draft, onClose, onAdded, onRefused }: {
           </div>
           <div className="field span-3">
             <label>Expiry</label>
-            <input type="date" value={expiry}
+            <DateField value={expiry}
                    onChange={(e) => setExpiry(e.target.value)} />
           </div>
         </div>

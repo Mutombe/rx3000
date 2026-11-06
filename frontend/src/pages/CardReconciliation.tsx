@@ -8,6 +8,7 @@ import PageTabs, { TabDef, usePageTabs } from "../components/PageTabs";
 import { CardReconciliationReport, ReconMatch, ReconStatementLine, ReconUnbanked } from "../types";
 import { TableSkeleton } from "../components/Skeleton";
 import PageHead from "../components/PageHead";
+import DateField from "../components/DateField";
 
 type Tab = "matched" | "mismatched" | "missing_system" | "missing_statement";
 
@@ -118,9 +119,9 @@ export default function CardReconciliation() {
         </div>
         <div className="form-row">
           <div className="field" style={{ maxWidth: 190 }}><label>From</label>
-            <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></div>
+            <DateField value={from} onChange={(e) => setFrom(e.target.value)} /></div>
           <div className="field" style={{ maxWidth: 190 }}><label>To</label>
-            <input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></div>
+            <DateField value={to} onChange={(e) => setTo(e.target.value)} /></div>
         </div>
         <div className="field">
           <label>CSV content</label>

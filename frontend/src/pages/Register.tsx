@@ -17,6 +17,7 @@ import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
 import { CANCELLED, useStepUp } from "../components/StepUp";
+import DateField from "../components/DateField";
 
 /** One label or script printed a second time. */
 interface Reprint {
@@ -220,10 +221,10 @@ export default function Register() {
               and left "to" pointing at nothing. `.filter-range` is the wrapper
               the shared filter bar already uses for this. */}
           <span className="filter-range">
-            <input type="date" value={dateFrom}
+            <DateField value={dateFrom}
                    onChange={(e) => setDateFrom(e.target.value)} />
             <span className="muted reg-to">to</span>
-            <input type="date" value={dateTo}
+            <DateField value={dateTo}
                    onChange={(e) => setDateTo(e.target.value)} />
           </span>
         </div>

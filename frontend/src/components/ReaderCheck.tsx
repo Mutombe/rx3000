@@ -28,6 +28,7 @@ import { readerLicence, readerStatus, setReaderLicence, takePrint, via,
          type ReaderState } from "../reader";
 import { errorText } from "../api";
 import { useToast } from "./Toast";
+import InfoHint from "./InfoHint";
 
 /** What a till needs installed for a print to be possible.
  *
@@ -98,6 +99,22 @@ export default function ReaderCheck() {
     <section className="card">
       <h3>
         Fingerprint reader
+        <InfoHint>
+          <p>
+            A member's print is what a funder accepts instead of a card, so
+            this till needs a reader it can reach. What is below says whether
+            it can.
+          </p>
+          <p>
+            {reader?.min_quality
+              ? `A print below ${reader.min_quality}% quality is refused here `
+                + "rather than sent and rejected weeks later."
+              : "A poor print is refused here rather than sent and rejected "
+                + "weeks later."}{" "}
+            Nothing is stored: a print is taken, sent with the claim it proves,
+            and dropped.
+          </p>
+        </InfoHint>
         <button type="button" className="linkish fpr-again" onClick={look}
                 aria-label="Look again" title="Look again">
           <ArrowsClockwise size={13} />
@@ -118,33 +135,25 @@ export default function ReaderCheck() {
                 + (reader.device_id ? ` · ${reader.device_id}` : "")
               : reader.message
                 || `${reader.driver} is configured and the reader did not answer.`}
+        {/* WHERE IT IS BEING READ FROM. A figure that changes, so it is not
+            folded into the heading's explanation - but it is the answer to a
+            question nobody asks twice, so it is not standing on the screen
+            either. */}
+        {reader && (
+          <InfoHint label="How this till reaches the reader">
+            {reader.via === "shell"
+              ? reader.url
+                ? `Read directly from SecuGen's service, at ${
+                    reader.url.replace(/^https?:\/\//, "")}.`
+                : "Read directly from SecuGen's service on this machine."
+              : reader.url
+                ? "Read through the device agent beside this browser, which "
+                  + `found SecuGen's service at ${
+                      reader.url.replace(/^https?:\/\//, "")}.`
+                : "Read through the device agent beside this browser."}
+          </InfoHint>
+        )}
       </p>
-
-      {reader && (
-        <p className="muted small">
-          {reader.via === "shell"
-            ? reader.url
-              ? `Read directly from SecuGen's service, at ${
-                  reader.url.replace(/^https?:\/\//, "")}.`
-              : "Read directly from SecuGen's service on this machine."
-            : reader.url
-              ? `Read through the device agent beside this browser, which `
-                + `found SecuGen's service at ${
-                  reader.url.replace(/^https?:\/\//, "")}.`
-              : "Read through the device agent beside this browser."}
-        </p>
-      )}
-
-      {ready && (
-        <p className="muted small">
-          {reader?.min_quality
-            ? `A print below ${reader.min_quality}% quality is refused here `
-              + "rather than sent and rejected weeks later. "
-            : ""}
-          Nothing is stored: a print is taken, sent with the claim it proves,
-          and dropped.
-        </p>
-      )}
 
       <div className="dt-filters">
         <button type="button" className="btn secondary" onClick={test}
@@ -197,7 +206,11 @@ export default function ReaderCheck() {
                   }}>
             Save
           </button>
-          <p className="muted small">
+          {/* STAYS ON THE SCREEN. A licence that runs out makes a working
+              reader look broken on a day nobody changed anything, which is
+              the sort of thing somebody has to read without going looking
+              for it. */}
+          <p className="muted small" data-said>
             {reader?.licensed
               ? "A key is saved on this till and goes with every scan."
               : "No key on this till. SecuGen's service captures for sixty days "

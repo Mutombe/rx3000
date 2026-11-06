@@ -6,6 +6,7 @@ import Select from "./Select";
 import { toneClass } from "../entityTone";
 import { entityHref, type EntityKind } from "../entityRoutes";
 import { Figure } from "./Skeleton";
+import DateField from "./DateField";
 
 export interface FilterState {
   q: string;
@@ -117,9 +118,9 @@ export function FilterBar({ value, onChange, placeholder, showDates, dimensions,
       />
       {showDates && (
         <span className="filter-range">
-          <input type="date" value={value.from} onChange={(e) => set({ from: e.target.value })} title="From" />
+          <DateField value={value.from} onChange={(e) => set({ from: e.target.value })} title="From" />
           <span className="muted">to</span>
-          <input type="date" value={value.to} onChange={(e) => set({ to: e.target.value })} title="To" />
+          <DateField value={value.to} onChange={(e) => set({ to: e.target.value })} title="To" />
         </span>
       )}
       {dimensions?.map((d) => (

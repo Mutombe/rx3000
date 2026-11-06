@@ -25,6 +25,7 @@ import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
 import Proportions from "../components/Proportions";
+import DateField from "../components/DateField";
 
 /** The columns, and how much each of them holds.
  *
@@ -287,7 +288,7 @@ export default function Samples() {
             </label>
             <label className="field">
               Expiry
-              <input type="date" value={form.expiry_date}
+              <DateField value={form.expiry_date}
                      onChange={(e) => setForm({ ...form, expiry_date: e.target.value })} />
               <span className="field-hint">
                 Asked for, not required: it is often only on the blister inside.

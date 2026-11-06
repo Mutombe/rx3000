@@ -17,6 +17,7 @@ import { useEffect, useState } from "react";
 import { api, errorText, money } from "../api";
 import { EmptyRow } from "./Empty";
 import { TableSkeleton } from "./Skeleton";
+import DateField from "./DateField";
 
 interface Line { label: string; amount: number; note?: string }
 interface Section { key: string; heading: string; total: number; lines: Line[] }
@@ -47,7 +48,7 @@ export default function CashFlow() {
       <div className="st-controls">
         <label className="st-control">
           <span>Up to</span>
-          <input type="date" value={upto} onChange={(e) => setUpto(e.target.value)} />
+          <DateField value={upto} onChange={(e) => setUpto(e.target.value)} />
         </label>
         {data && (
           <span className="muted">

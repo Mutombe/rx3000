@@ -33,6 +33,7 @@ import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
 import { useRowWork } from "../hooks/useRowWork";
 import { ArrowLeft, ArrowRight, PencilSimple, Plus, X } from "@phosphor-icons/react";
+import DateField from "../components/DateField";
 
 type Status = "open" | "completed" | "cancelled";
 
@@ -461,7 +462,7 @@ export default function LayBys() {
               </div>
               <div className="field">
                 <label>Due by <span className="muted">(optional)</span></label>
-                <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+                <DateField value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
               </div>
             </div>
 

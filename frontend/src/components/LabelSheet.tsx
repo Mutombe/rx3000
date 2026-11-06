@@ -25,6 +25,7 @@ import type { Label } from "../types";
 import { useToast } from "./Toast";
 import IconButton from "./IconButton";
 import { X } from "@phosphor-icons/react";
+import Select from "./Select";
 
 export default function LabelSheet({
   rxId, onClose,
@@ -272,25 +273,26 @@ export default function LabelSheet({
         {roll.canPrintDirect() && printers.length > 0 && (
           <label className="lbl-copies">
             Label printer
-            <select
+            <Select
               value={picked}
-              onChange={(e) => {
-                setPicked(e.target.value);
-                roll.choosePrinter(e.target.value, roll.printerWidth());
+              ariaLabel="Which printer the labels go to"
+              onChange={(v) => {
+                setPicked(v);
+                roll.choosePrinter(v, roll.printerWidth());
               }}
-            >
-              {/* Empty is no longer "ask me": where Windows can say which
-                  printer is the label roll, the labels go to it with nothing
-                  set. Said as what will happen rather than as a blank. */}
-              <option value="">
-                {roll.adoptedPrinter()
-                  ? `Whichever Windows says is the roll (${roll.adoptedPrinter()})`
-                  : "Ask me each time (print dialog)"}
-              </option>
-              {printers.map((name) => (
-                <option key={name} value={name}>{name}</option>
-              ))}
-            </select>
+              options={[
+                /* Empty is no longer "ask me": where Windows can say which
+                   printer is the label roll, the labels go to it with nothing
+                   set. Said as what will happen rather than as a blank. */
+                {
+                  value: "",
+                  label: roll.adoptedPrinter()
+                    ? `Whichever Windows says is the roll (${roll.adoptedPrinter()})`
+                    : "Ask me each time (print dialog)",
+                },
+                ...printers.map((name) => ({ value: name, label: name })),
+              ]}
+            />
           </label>
         )}
 
@@ -305,15 +307,18 @@ export default function LabelSheet({
         {roll.canPrintDirect() && (
           <label className="lbl-copies">
             Roll width
-            <select
+            <Select
               value={String(roll.printerWidth())}
-              onChange={(e) => roll.choosePrinter(roll.chosenPrinter(),
-                                                  Number(e.target.value))}
-            >
-              <option value="32">58mm paper (32 characters)</option>
-              <option value="48">80mm paper (48 characters)</option>
-              <option value="42">80mm paper, wide margins (42)</option>
-            </select>
+              ariaLabel="How wide the roll in this printer is"
+              onChange={(v) => roll.choosePrinter(roll.chosenPrinter(),
+                                                  Number(v))}
+              options={[
+                { value: "32", label: "58mm paper", hint: "32 characters" },
+                { value: "48", label: "80mm paper", hint: "48 characters" },
+                { value: "42", label: "80mm paper, wide margins",
+                  hint: "42 characters" },
+              ]}
+            />
           </label>
         )}
         {/* The picker hides itself when the list is empty, which is right for

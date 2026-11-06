@@ -22,6 +22,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { DiagnosisCode } from "../types";
+import Select from "./Select";
 
 interface Chapter { range: string; title: string }
 
@@ -202,15 +203,16 @@ export default function DiagnosisPicker({ value, onChange, autoFocus }: {
           {/* Browsing by body system, which is how somebody who does not
               already know the code finds one. */}
           {open && chapters.length > 0 && (
-            <select className="dx-chapter" value={chapter}
-                    onChange={(e) => setChapter(e.target.value)}>
-              <option value="">Any body system</option>
-              {chapters.map((c) => (
-                <option key={c.range} value={c.range}>
-                  {c.title} ({c.range})
-                </option>
-              ))}
-            </select>
+            <div className="dx-chapter">
+              <Select value={chapter} onChange={setChapter} searchable
+                      placeholder="Any body system"
+                      ariaLabel="Narrow the list to one body system"
+                      options={[
+                        { value: "", label: "Any body system" },
+                        ...chapters.map((c) => ({
+                          value: c.range, label: c.title, hint: c.range })),
+                      ]} />
+            </div>
           )}
         </>
       )}

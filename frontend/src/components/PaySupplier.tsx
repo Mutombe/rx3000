@@ -28,6 +28,7 @@ import { WALLETS, walletForNumber } from "./MobileMoney";
 import { useToast } from "./Toast";
 import Th from "./Th";
 import { UserPlus, X } from "@phosphor-icons/react";
+import DateField from "./DateField";
 
 export interface PayableInvoice {
   invoice_id: number; invoice_number: string; invoice_date: string;
@@ -153,7 +154,7 @@ export default function PaySupplier({
           </div>
           <div className="field">
             <label>Paid on</label>
-            <input type="date" value={paidOn}
+            <DateField value={paidOn}
                    onChange={(e) => setPaidOn(e.target.value)} />
           </div>
           <div className="field">

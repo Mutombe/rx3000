@@ -976,6 +976,9 @@ export default function DispensingHistory() {
               </tbody>
             </table>
             </div>
+            {data && data.total === 0 && (
+              <div className="empty">Nothing was dispensed in this period</div>
+            )}
             {data && <Pagination meta={data} onPage={setPage} noun="dispensings" />}
             {/* The bar the ticks act through. It was missing, and a tick with
                 nowhere to act is worse than no tick at all: the operator does

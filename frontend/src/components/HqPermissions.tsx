@@ -28,6 +28,7 @@ import { EmptyRow } from "./Empty";
 import { useToast } from "./Toast";
 import { useOptimisticList, rowClass } from "../hooks/useOptimisticList";
 import Th from "./Th";
+import DateField from "./DateField";
 
 interface Capability {
   capability: string; name: string; roles: string[];
@@ -476,7 +477,7 @@ function GrantForm({ userId, caps, branches, onClose, onSubmit }: {
 
           <div className="field span-6">
             <label>Until <span className="muted">optional</span></label>
-            <input type="date" value={f.expires_on}
+            <DateField value={f.expires_on}
               onChange={(e) => setF((x) => ({ ...x, expires_on: e.target.value }))} />
             <span className="hint">A locum's authority should die with the locum.</span>
           </div>

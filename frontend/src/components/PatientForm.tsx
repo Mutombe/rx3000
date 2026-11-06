@@ -33,6 +33,7 @@ import { MedicalAid, Patient } from "../types";
 import { useToast } from "./Toast";
 import InfoHint from "./InfoHint";
 import { X } from "@phosphor-icons/react";
+import DateField from "./DateField";
 
 export const EMPTY_PATIENT = {
   first_name: "", last_name: "", id_number: "", date_of_birth: "",
@@ -310,7 +311,7 @@ export default function PatientForm({
           <div className="field span-6"><label>ID number</label>
             <input value={form.id_number} onChange={set("id_number")} /></div>
           <div className="field span-6"><label>Date of birth</label>
-            <input type="date" value={form.date_of_birth} onChange={set("date_of_birth")} /></div>
+            <DateField value={form.date_of_birth} onChange={set("date_of_birth")} /></div>
         </div>
         <div className="form-row">
           <div className="field span-6"><label>Phone</label>

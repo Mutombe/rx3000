@@ -25,6 +25,7 @@ import PageHead from "../components/PageHead";
 import Th from "../components/Th";
 import { useDebounced } from "../hooks/useDebounced";
 import InfoHint from "../components/InfoHint";
+import DateField from "../components/DateField";
 
 interface RfqRow {
   id: number;
@@ -499,7 +500,7 @@ function NewRfq({ onClose, onRaised }: { onClose: () => void; onRaised: () => vo
           </div>
           <div className="field span-5">
             <label htmlFor="rfq-closes">Reply by</label>
-            <input id="rfq-closes" type="date" value={closes}
+            <DateField id="rfq-closes" value={closes}
                    onChange={(e) => setCloses(e.target.value)} />
             <span className="hint">
               A request with no closing date is one nobody ever compares.

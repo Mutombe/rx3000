@@ -18,6 +18,7 @@ import { ArrowLeft, CalendarBlank, Check, CheckSquare, PencilSimpleLine, PhoneCa
 import BusyButton from "../components/BusyButton";
 import Th from "../components/Th";
 import InfoHint from "../components/InfoHint";
+import DateField from "../components/DateField";
 
 type Tab = "lines" | "quotes" | "activity";
 
@@ -352,7 +353,7 @@ export default function DealDetail() {
               </label>
               <label className="field">
                 Expected close
-                <input type="date" value={form.expected_close_date}
+                <DateField value={form.expected_close_date}
                        onChange={(e) => setForm({
                          ...form, expected_close_date: e.target.value })} />
                 <span className="field-hint">
@@ -549,7 +550,7 @@ export default function DealDetail() {
                   <input value={taskSubject} onChange={(e) => setTaskSubject(e.target.value)}
                     placeholder="e.g. Send revised pricing" /></div>
                 <div className="field" style={{ maxWidth: 170 }}><label>Due</label>
-                  <input type="date" value={taskDue} onChange={(e) => setTaskDue(e.target.value)} /></div>
+                  <DateField value={taskDue} onChange={(e) => setTaskDue(e.target.value)} /></div>
               </div>
               <button className="secondary small" type="submit">Add task</button>
             </form>

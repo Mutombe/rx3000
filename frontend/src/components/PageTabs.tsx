@@ -49,16 +49,23 @@ export function TabStrip({ children }: { children: ReactNode }) {
   const strip = useRef<HTMLDivElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
 
-  /** Show the fade only while something is actually off the end.
+  /** Show each fade only while something is actually off that end.
    *
    *  A permanent fade is a lie on the screens whose tabs fit, and on a wide
-   *  monitor where Inventory's ten fit too. */
+   *  monitor where Inventory's ten fit too.
+   *
+   *  BOTH ENDS, because the strip scrolls both ways and only one of them was
+   *  being reported. On the Control Panel's thirteen tabs, choosing one near
+   *  the end carried the strip right and left "Price file import" sliced in
+   *  half at the left edge with no fade over it - which reads as a broken
+   *  layout rather than as more to see. */
   const mark = useCallback(() => {
     const el = strip.current;
     const box = wrap.current;
     if (!el || !box) return;
-    const more = el.scrollWidth - el.clientWidth - el.scrollLeft > 2;
-    box.classList.toggle("more", more);
+    box.classList.toggle("more",
+      el.scrollWidth - el.clientWidth - el.scrollLeft > 2);
+    box.classList.toggle("less", el.scrollLeft > 2);
   }, []);
 
   /** Put the chosen tab fully inside the visible strip.

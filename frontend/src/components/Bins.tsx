@@ -34,6 +34,7 @@ import Th from "./Th";
 import { EmptyRow } from "./Empty";
 import InfoHint from "./InfoHint";
 import { ArrowLeft, ArrowsLeftRight, HandArrowDown, PencilSimple, Trash, X } from "@phosphor-icons/react";
+import Select from "./Select";
 
 interface Bin {
   bin: string;
@@ -199,13 +200,16 @@ export default function Bins() {
             <input value={target} onChange={(e) => setTarget(e.target.value)}
                    placeholder="Move to bin" maxLength={20}
                    className="bins-move-bin" />
-            <select className="bins-move-slot" value={slot}
-                    aria-label="Which of the three places this sets"
-                    onChange={(e) => setSlot(Number(e.target.value))}>
-              <option value={1}>Main shelf</option>
-              <option value={2}>Second place</option>
-              <option value={3}>Third place</option>
-            </select>
+            <div className="bins-move-slot">
+              <Select value={String(slot)}
+                      ariaLabel="Which of the three places this sets"
+                      onChange={(v) => setSlot(Number(v))}
+                      options={[
+                        { value: "1", label: "Main shelf" },
+                        { value: "2", label: "Second place" },
+                        { value: "3", label: "Third place" },
+                      ]} />
+            </div>
             <input value={why} onChange={(e) => setWhy(e.target.value)}
                    placeholder="Why, if there is a reason" maxLength={200}
                    className="bins-move-why" />

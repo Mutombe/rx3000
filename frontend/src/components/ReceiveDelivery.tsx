@@ -38,6 +38,8 @@ import { useToast } from "./Toast";
 import { PurchaseOrder } from "../types";
 import InfoHint from "./InfoHint";
 import { Trash } from "@phosphor-icons/react";
+import DateField from "./DateField";
+import Select from "./Select";
 
 interface Lot {
   batch_number: string;
@@ -319,7 +321,7 @@ export default function ReceiveDelivery({
                 </div>
                 <div className="field">
                   <label>Expiry</label>
-                  <input type="date" value={lot.expiry_date}
+                  <DateField value={lot.expiry_date}
                          onChange={(e) => edit(idx, (line) => ({
                            ...line,
                            lots: line.lots.map((x, i) =>
@@ -337,15 +339,17 @@ export default function ReceiveDelivery({
                 </div>
                 <div className="field rd-cond">
                   <label>Condition</label>
-                  <select value={lot.condition}
-                          onChange={(e) => edit(idx, (line) => ({
+                  <Select value={lot.condition}
+                          ariaLabel="What condition this lot arrived in"
+                          onChange={(v) => edit(idx, (line) => ({
                             ...line,
                             lots: line.lots.map((x, i) =>
-                              i === li ? { ...x, condition: e.target.value as "good" | "damaged" } : x),
-                          }))}>
-                    <option value="good">Good</option>
-                    <option value="damaged">Damaged</option>
-                  </select>
+                              i === li ? { ...x, condition: v as "good" | "damaged" } : x),
+                          }))}
+                          options={[
+                            { value: "good", label: "Good" },
+                            { value: "damaged", label: "Damaged" },
+                          ]} />
                 </div>
                 {l.lots.length > 1 && (
                   <button type="button" className="btn small ghost rd-drop"

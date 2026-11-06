@@ -246,6 +246,9 @@ export default function Marketing() {
           </tbody>
               {pick.bar}
       </table>
+            {campaignMeta && campaignMeta.total === 0 && !loading && (
+              <div className="empty">No campaigns have been run yet</div>
+            )}
             {campaignMeta && <Pagination meta={campaignMeta} onPage={setCampaignPage} noun="campaigns" />}
         {loading && campaigns.length === 0 && (
           <TableSkeleton cols={9} />

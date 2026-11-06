@@ -33,6 +33,7 @@ import { useToast } from "./Toast";
 import { useStepUp, CANCELLED } from "./StepUp";
 import { useCan } from "../session";
 import { inPacks, packsMatter, perPackOf, saidLong } from "../packs";
+import DateField from "./DateField";
 
 /** Why a count is being corrected. The reason is what makes an adjustment an
  *  adjustment rather than an unexplained change, and a list beats free text.
@@ -353,7 +354,7 @@ export default function AdjustStock({ product, onClose, onAdjusted, prescription
               </div>
               <div className="field">
                 <label>Expiry</label>
-                <input type="date" value={expiry}
+                <DateField value={expiry}
                        onChange={(e) => setExpiry(e.target.value)} />
               </div>
             </div>

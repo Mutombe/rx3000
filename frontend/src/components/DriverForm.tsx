@@ -19,6 +19,7 @@ import { useToast } from "./Toast";
 import type { Driver } from "../pages/Drivers";
 import InfoHint from "./InfoHint";
 import { X } from "@phosphor-icons/react";
+import DateField from "./DateField";
 
 const VEHICLES = [
   { value: "motorbike", label: "Motorbike" },
@@ -140,7 +141,7 @@ export default function DriverForm(
           </div>
           <div className="field span-4">
             <label>Licence expires</label>
-            <input type="date" value={form.licence_expiry ?? ""}
+            <DateField value={form.licence_expiry ?? ""}
               onChange={(e) => set("licence_expiry")(e.target.value)} />
             <span className="hint">
               A delivery cannot be dispatched to a driver whose licence has

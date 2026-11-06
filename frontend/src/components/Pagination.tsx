@@ -107,6 +107,16 @@ export default function Pagination({
   // One page of results needs no controls, but it still needs the count — that
   // is what confirms nothing is hidden.
   const single = meta.pages <= 1;
+
+  /* AN EMPTY LIST HAS ALREADY SAID SO.
+   *
+   * Every table in this product draws its own empty state - "No counter
+   * notices", "No sales yet" - in the middle of the space the rows would have
+   * filled. The pager then printed "No notices" underneath it, so Counter
+   * notices showed the same fact twice, forty rows apart, in two different
+   * voices. The table's own line is the better of the two: it is where
+   * somebody is already looking, and it is the one written for that screen. */
+  if (meta.total === 0) return null;
   /* Enough English for the nouns this product counts: sale, record, patient,
      delivery, query, dispensing, claim, box. Anything already plural is left
      alone, so a caller that passes "records" still reads properly. */

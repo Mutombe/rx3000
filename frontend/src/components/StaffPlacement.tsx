@@ -26,6 +26,8 @@ import { closeThenSave } from "../hooks/useOptimisticList";
 import { EmptyRow } from "./Empty";
 import Th from "./Th";
 import { Check, Plus, X } from "@phosphor-icons/react";
+import DateField from "./DateField";
+import Select from "./Select";
 
 interface BranchRow { id: number; name: string; code: string }
 
@@ -270,12 +272,14 @@ export default function StaffPlacement({ userId, name, onChanged }: {
             <form className="form-row" onSubmit={(e) => { e.preventDefault(); move(); }}>
               <label className="field">
                 Move to
-                <select value={target} onChange={(e) => setTarget(e.target.value)}>
-                  <option value="">No branch (sees every shop)</option>
-                  {others.map((b) => (
-                    <option key={b.id} value={b.id}>{b.name}</option>
-                  ))}
-                </select>
+                <Select value={target} onChange={setTarget}
+                        ariaLabel="Which shop this person moves to"
+                        options={[
+                          { value: "", label: "No branch",
+                            hint: "sees every shop" },
+                          ...others.map((b) => ({
+                            value: String(b.id), label: b.name })),
+                        ]} />
               </label>
               <label className="field span-4">
                 Why
@@ -295,19 +299,18 @@ export default function StaffPlacement({ userId, name, onChanged }: {
             <form className="form-row" onSubmit={(e) => { e.preventDefault(); cover(); }}>
               <label className="field">
                 Also covers
-                <select value={target} onChange={(e) => setTarget(e.target.value)}>
-                  <option value="">Choose a branch…</option>
-                  {others.map((b) => (
-                    <option key={b.id} value={b.id}>{b.name}</option>
-                  ))}
-                </select>
+                <Select value={target} onChange={setTarget}
+                        placeholder="Choose a branch…"
+                        ariaLabel="Which other shop this person also covers"
+                        options={others.map((b) => ({
+                          value: String(b.id), label: b.name }))} />
               </label>
               <label className="field">
                 Until
                 {/* Blank is a standing arrangement. A locum's cover should
                     carry its own end date, because authority that ends when
                     somebody remembers to remove it does not end. */}
-                <input type="date" value={until}
+                <DateField value={until}
                        onChange={(e) => setUntil(e.target.value)} />
               </label>
               <label className="field span-4">

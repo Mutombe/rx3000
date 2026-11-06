@@ -15,6 +15,7 @@ import { TableSkeleton } from "../components/Skeleton";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
+import DateField from "../components/DateField";
 
 type Tab = "all" | "daily" | "vat" | "valuation" | "tax";
 
@@ -193,10 +194,10 @@ export default function Reports() {
               the second date at the far edge and leave "to" pointing at
               nothing. The sentence after it is the thing that goes right. */}
           <span className="filter-range">
-            <input type="date" value={dateFrom}
+            <DateField value={dateFrom}
                    onChange={(e) => setDateFrom(e.target.value)} />
             <span className="muted">to</span>
-            <input type="date" value={dateTo}
+            <DateField value={dateTo}
                    onChange={(e) => setDateTo(e.target.value)} />
           </span>
           <span className="muted">Leave both blank for the last 30 days</span>
@@ -344,6 +345,9 @@ export default function Reports() {
                 ))}
               </tbody>
             </table>
+            {valuationRows.meta.total === 0 && (
+              <div className="empty">Nothing on hand to value</div>
+            )}
             <Pagination meta={valuationRows.meta} onPage={valuationRows.setPage} noun="lines" />
           </div>
         </>

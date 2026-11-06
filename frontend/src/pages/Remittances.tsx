@@ -36,6 +36,7 @@ import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
 import BulkAction from "../components/BulkAction";
 import InfoHint from "../components/InfoHint";
+import DateField from "../components/DateField";
 type Tab = "outstanding" | "advices" | "import";
 
 interface Line {
@@ -525,7 +526,7 @@ export default function Remittances() {
                 </div>
                 <div className="field">
                   <label>Paid on</label>
-                  <input type="date" value={payDate} onChange={(e) => setPayDate(e.target.value)} />
+                  <DateField value={payDate} onChange={(e) => setPayDate(e.target.value)} />
                 </div>
               </div>
               <div className="field">

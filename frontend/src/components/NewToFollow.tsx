@@ -20,6 +20,7 @@ import BusyButton from "./BusyButton";
 import { useToast } from "./Toast";
 import InfoHint from "./InfoHint";
 import { Check, PencilSimple, X } from "@phosphor-icons/react";
+import DateField from "./DateField";
 
 export default function NewToFollow({ onClose, onPromised }: {
   onClose: () => void;
@@ -131,7 +132,7 @@ export default function NewToFollow({ onClose, onPromised }: {
           </div>
           <div className="field span-4">
             <label>Promised for</label>
-            <input type="date" value={promisedFor}
+            <DateField value={promisedFor}
                    onChange={(e) => setPromisedFor(e.target.value)} />
             <span className="field-hint">
               {promisedFor

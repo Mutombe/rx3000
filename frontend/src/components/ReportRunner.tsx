@@ -31,6 +31,7 @@ import {
 } from "@phosphor-icons/react";
 import ReportChart from "./ReportChart";
 import BusyButton from "./BusyButton";
+import DateField from "./DateField";
 
 export interface ParamDef {
   key: string; label: string; kind: string;
@@ -334,9 +335,8 @@ export default function ReportRunner({
             <label key={p.key} className="rr-param">
               <span>{p.label}</span>
               {p.kind === "date" ? (
-                <input
-                  type="date"
-                  value={values[p.key] ?? ""}
+                <DateField
+value={values[p.key] ?? ""}
                   onChange={(e) => { setValues((v) => ({ ...v, [p.key]: e.target.value })); setPage(1); }}
                 />
               ) : p.kind === "select" ? (

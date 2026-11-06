@@ -496,6 +496,9 @@ export default function WillCall() {
                 </tbody>
               </table>
             </div>
+            {page.meta.total === 0 && (
+              <div className="empty">Nothing is waiting to be collected</div>
+            )}
             <Pagination meta={page.meta} onPage={page.setPage} />
             {/* The bar the ticks act through. It was missing, and a tick with
                 nowhere to act is worse than no tick at all: somebody picks out

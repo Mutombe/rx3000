@@ -327,6 +327,9 @@ export default function Ledger() {
               </tbody>
             </table>
           </div>
+          {jMeta && jMeta.total === 0 && (
+            <div className="empty">No journal entries for this period</div>
+          )}
           {jMeta && (
             <Pagination
               meta={jMeta}

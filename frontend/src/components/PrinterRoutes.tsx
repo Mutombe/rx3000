@@ -28,6 +28,7 @@ import { usePharmacy } from "../hooks/usePharmacy";
 import * as roll from "../shellPrinter";
 import { useToast } from "./Toast";
 import InfoHint from "./InfoHint";
+import Select from "./Select";
 
 /** One sticker with every field filled in, so a till can prove its printer and
  *  its paper size without dispensing a real medicine to do it. Deliberately
@@ -194,22 +195,25 @@ export default function PrinterRoutes() {
                 {d.name}
                 <InfoHint label={`What ${d.name.toLowerCase()} is`}>{d.hint}</InfoHint>
               </span>
-              <select
+              <Select
                 value={routes[d.kind] ?? ""}
-                onChange={(e) => set(d.kind, e.target.value)}
-              >
-                {/* The empty option is not "none", it is "follow the roll".
-                    Said in words, because a blank select reads as unfinished
-                    and invites somebody to fill in all four. */}
-                <option value="">
-                  {d.kind !== "label"
-                    ? "Same as the dispensing label"
-                    : worked
-                      ? `Whichever Windows says is the roll (${worked})`
-                      : "not chosen."}
-                </option>
-                {printers.map((p) => <option key={p} value={p}>{p}</option>)}
-              </select>
+                ariaLabel={`Which printer the ${d.name.toLowerCase()} goes to`}
+                onChange={(v) => set(d.kind, v)}
+                options={[
+                  /* The empty option is not "none", it is "follow the roll".
+                     Said in words, because a blank one reads as unfinished and
+                     invites somebody to fill in all four. */
+                  {
+                    value: "",
+                    label: d.kind !== "label"
+                      ? "Same as the dispensing label"
+                      : worked
+                        ? `Whichever Windows says is the roll (${worked})`
+                        : "not chosen.",
+                  },
+                  ...printers.map((p) => ({ value: p, label: p })),
+                ]}
+              />
               <span className="pr-going">
                 {roll.printerFor(d.kind)
                   ? <>goes to <b>{roll.printerFor(d.kind)}</b></>
@@ -239,18 +243,26 @@ export default function PrinterRoutes() {
                     + "comes out blank or as rubbish."}
               </InfoHint>
             </span>
-            <select value={mode} onChange={(e) => {
-              const next = e.target.value as roll.LabelMode;
-              roll.setLabelMode(next); setMode(next);
-            }}>
-              <option value="auto">Whatever it says it speaks{spoken ? ` (${spoken})` : ""}</option>
-              <option value="zpl">ZPL (Zebra and compatible)</option>
-              {/* No longer a PDF, and so no longer anything to install. The
-                  label is drawn onto the printer through its driver, which is
-                  what every Windows application does. */}
-              <option value="page">Its own Windows driver (any printer Windows can see)</option>
-              <option value="raw">Raw ESC/POS bytes (thermal receipt rolls)</option>
-            </select>
+            <Select
+              value={mode}
+              ariaLabel="What language the label printer is sent"
+              onChange={(v) => {
+                const next = v as roll.LabelMode;
+                roll.setLabelMode(next); setMode(next);
+              }}
+              options={[
+                { value: "auto", label: "Whatever it says it speaks",
+                  hint: spoken || undefined },
+                { value: "zpl", label: "ZPL", hint: "Zebra and compatible" },
+                /* No longer a PDF, and so no longer anything to install. The
+                   label is drawn onto the printer through its driver, which is
+                   what every Windows application does. */
+                { value: "page", label: "Its own Windows driver",
+                  hint: "any printer Windows can see" },
+                { value: "raw", label: "Raw ESC/POS bytes",
+                  hint: "thermal receipt rolls" },
+              ]}
+            />
           </label>
 
           {mode !== "raw" && (

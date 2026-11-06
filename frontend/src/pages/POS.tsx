@@ -47,6 +47,7 @@ import SettleSale from "../components/SettleSale";
 import { useDoing } from "../components/Doing";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
+import DateField from "../components/DateField";
 
 type Tab = "till" | "pending" | "history";
 
@@ -2852,8 +2853,8 @@ export default function POS() {
                             </span>
                           )}
                         </div>
-                        <input type="date" id={`till-pack-${l.product_id}`}
-                          aria-label={`Expiry printed on the pack of ${l.name}`}
+                        <DateField id={`till-pack-${l.product_id}`}
+                          ariaLabel={`Expiry printed on the pack of ${l.name}`}
                           value={value}
                           onChange={(e) => setPackExpiry((cur) => ({
                             ...cur, [l.product_id]: e.target.value }))} />

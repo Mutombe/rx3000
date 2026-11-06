@@ -33,6 +33,7 @@ import { useJitAdd } from "../hooks/useJitAdd";
 import LookupInput, { LookupItem } from "./LookupInput";
 import Select from "./Select";
 import { useToast } from "./Toast";
+import DateField from "./DateField";
 
 /** What a rule can do, said the way somebody describes the agreement. */
 const HOWS = [
@@ -337,13 +338,13 @@ export default function NewPriceRule({ onClose, onSaved }: {
 
           <label htmlFor="pr-from">
             Starts
-            <input id="pr-from" type="date" value={startsOn}
+            <DateField id="pr-from" value={startsOn}
                    onChange={(e) => setStartsOn(e.target.value)} />
             <span className="muted small">Leave blank to start at once.</span>
           </label>
           <label htmlFor="pr-to">
             Ends
-            <input id="pr-to" type="date" value={endsOn}
+            <DateField id="pr-to" value={endsOn}
                    onChange={(e) => setEndsOn(e.target.value)} />
             <span className="muted small">
               Leave blank to run until it is switched off.

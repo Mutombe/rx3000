@@ -17,6 +17,7 @@ import { api, errorText  } from "../api";
 import { ScanBar, ScanResult } from "./Scanner";
 import { useScanFeed } from "./ScannerHub";
 import { useToast } from "./Toast";
+import DateField from "./DateField";
 
 interface Props {
   orderId: number;
@@ -189,9 +190,8 @@ export default function ReceiveByScan({ orderId, orderNumber, onReceived }: Prop
             </label>
             <label>
               <span>Expiry</span>
-              <input
-                type="date"
-                value={pending.expiry}
+              <DateField
+value={pending.expiry}
                 onChange={(e) => setPending({ ...pending, expiry: e.target.value, fromPack: false })}
               />
             </label>
