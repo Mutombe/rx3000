@@ -21,6 +21,7 @@ import { useMemo } from "react";
 import { Plus, Trash } from "@phosphor-icons/react";
 import { money } from "../api";
 import Select from "./Select";
+import Choice from "./Choice";
 import { WALLETS, walletForNumber } from "./MobileMoney";
 
 export interface TenderLine {
@@ -168,8 +169,15 @@ export default function Tenders({
 
         return (
           <div className="tender-line" key={i}>
+            {/* HOW IT WAS PAID AND IN WHAT ARE LAID OUT, NOT FOLDED AWAY.
+                Both are short lists answered on every single payment, and a
+                dropdown costs two actions each: four actions, a few hundred
+                times a day, with somebody waiting at the counter. `Choice`
+                hands back to the dropdown on its own once a list passes four,
+                so a pharmacy trading in nine currencies does not get nine
+                keys across a 330px column. */}
             <div className="tender-row">
-              <Select
+              <Choice
                 value={line.method}
                 onChange={(v) => set(i, {
                   method: v,
@@ -180,13 +188,24 @@ export default function Tenders({
                 })}
                 options={METHODS}
                 ariaLabel="How it was paid"
+                className="tender-method"
               />
-              <Select
+              {lines.length > 1 && (
+                <button
+                  className="btn ghost small tender-drop"
+                  aria-label="Remove this payment"
+                  onClick={() => onChange(lines.filter((_, n) => n !== i))}
+                >
+                  <Trash size={14} />
+                </button>
+              )}
+              <Choice
                 value={line.currency_code}
                 onChange={(v) => set(i, { currency_code: v })}
                 options={codes.map((c) => ({ value: c, label: c }))}
                 ariaLabel="Currency"
                 disabled={line.method === "medical_aid"}
+                className="tender-ccy"
               />
               <input
                 type="number" min="0" step="0.01" className="tender-amount"
@@ -195,14 +214,6 @@ export default function Tenders({
                 placeholder="0.00"
                 aria-label="Amount"
               />
-              {lines.length > 1 && (
-                <button
-                  className="btn ghost small" aria-label="Remove this payment"
-                  onClick={() => onChange(lines.filter((_, n) => n !== i))}
-                >
-                  <Trash size={14} />
-                </button>
-              )}
             </div>
 
             {/* What the instrument needs before it can be reconciled later. */}
@@ -240,28 +251,50 @@ export default function Tenders({
               </div>
             )}
 
+            {/* WHAT IS OFF THE CRITICAL PATH, AND WHY THIS ONE AND NOT THE
+                WALLET BELOW.
+                A card payment is reconciled against the terminal's own batch
+                at the end of the day: the bank, the last four and the
+                authorisation code off the slip are a help when a charge is
+                disputed weeks later, and no part of them is needed to take
+                the money. Three boxes standing open on every card sale is
+                three boxes a cashier tabs past with a queue behind them, so
+                they are one press away instead.
+                The wallet below is NOT treated this way and must not be. It
+                cannot be worked out afterwards from anything the till holds,
+                and a split sale recorded as "mobile money 20.00" with no
+                wallet on it is unreconcilable at cash-up - which is the fault
+                those fields were added to fix. Hiding them would put it back.
+                `open` when any of the three already has something in it, so a
+                sale reopened from the recovery file does not look empty. */}
             {line.method === "card" && (
-              <div className="tender-row tender-detail">
-                <Select
-                  value={line.scheme ?? ""}
-                  onChange={(v) => set(i, { scheme: v })}
-                  options={[{ value: "", label: "Which card or bank?" },
-                            ...CARD_SCHEMES.map((c) => ({ value: c, label: c }))]}
-                  ariaLabel="Card scheme"
-                />
-                <input
-                  value={line.last4 ?? ""} maxLength={4}
-                  onChange={(e) => set(i, { last4: e.target.value.replace(/\D/g, "") })}
-                  placeholder="Last 4"
-                  aria-label="Last four digits"
-                />
-                <input
-                  value={line.auth ?? ""}
-                  onChange={(e) => set(i, { auth: e.target.value })}
-                  placeholder="Auth code from the slip"
-                  aria-label="Authorisation code"
-                />
-              </div>
+              <details
+                className="tender-slip"
+                open={Boolean(line.scheme || line.last4 || line.auth)}
+              >
+                <summary>Card slip details</summary>
+                <div className="tender-row tender-detail">
+                  <Select
+                    value={line.scheme ?? ""}
+                    onChange={(v) => set(i, { scheme: v })}
+                    options={[{ value: "", label: "Which card or bank?" },
+                              ...CARD_SCHEMES.map((c) => ({ value: c, label: c }))]}
+                    ariaLabel="Card scheme"
+                  />
+                  <input
+                    value={line.last4 ?? ""} maxLength={4}
+                    onChange={(e) => set(i, { last4: e.target.value.replace(/\D/g, "") })}
+                    placeholder="Last 4"
+                    aria-label="Last four digits"
+                  />
+                  <input
+                    value={line.auth ?? ""}
+                    onChange={(e) => set(i, { auth: e.target.value })}
+                    placeholder="Auth code from the slip"
+                    aria-label="Authorisation code"
+                  />
+                </div>
+              </details>
             )}
 
             {line.method === "medical_aid" && (

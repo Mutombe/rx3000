@@ -1540,6 +1540,54 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 button:disabled:hover { background: var(--accent); }
 
+/* ---------- A BUTTON THAT IS NOT A BUTTON ----------
+ *
+ * The rule above paints EVERY <button> with the accent fill, at --control
+ * height, with --s4 either side. That is right for an action and wrong for
+ * the things listed here: a day in a calendar, a month arrow, a clear ×, a
+ * word that behaves like a link, a card you can press.
+ *
+ * Those classes each set a text colour and no background, which only means
+ * anything on a transparent one. Until this rule they were painting that ink
+ * straight onto the accent block, and the measurements were these:
+ *
+ *     .df-day     ink rgb(107,105,117) on fill rgb(27,27,34)   grey on black
+ *     .df-quick   ink rgb(27, 27, 34)  on fill rgb(27,27,34)   INVISIBLE
+ *     .df-step    ink rgb(60, 59, 71)  on fill rgb(27,27,34)   invisible
+ *
+ * So the whole calendar was a grid of forty-two black tiles with a number
+ * somewhere inside each, and "Today" was a black bar with nothing on it. It
+ * shipped that way because the panel was never opened in front of anybody -
+ * the component was read, not looked at.
+ *
+ * It is one rule rather than twelve corrections so that the next chrome-less
+ * button is one word, and `qa/a-button-that-is-not-a-button-says-so.mjs`
+ * refuses a new class that sets ink without a fill.
+ *
+ * It sits HERE, above the component blocks, on purpose: each component still
+ * sets its own height, padding and colour afterwards and wins.
+ */
+.df-day, .df-step, .df-clear, .df-open, .df-quick,
+.bins-card-edit, .gr-peek, .rc-pick, .sr-owed-act, .term-add,
+.fin-verify-said, .lane-scan {
+  background: none;
+  border-color: transparent;
+  height: auto;
+  padding: 0;
+  font-size: inherit;
+  font-weight: 400;
+  color: inherit;
+}
+/* `button:disabled:hover` above is (0,2,1) and outranks any single class, so
+   a barred day in the calendar was repainted accent the moment the pointer
+   crossed it. Answered at matching weight, after it. */
+.df-day:disabled:hover, .df-step:disabled:hover, .df-clear:disabled:hover,
+.df-open:disabled:hover, .df-quick:disabled:hover,
+.bins-card-edit:disabled:hover, .gr-peek:disabled:hover,
+.rc-pick:disabled:hover, .sr-owed-act:disabled:hover,
+.term-add:disabled:hover, .fin-verify-said:disabled:hover,
+.lane-scan:disabled:hover { background: none; }
+
 /* Every variant matches `.btn` as well as `button`.
    The base rule above has always been `button, .btn`, and every variant below
    was `button.x` alone, so an anchor styled `.btn secondary` picked up the
@@ -2624,6 +2672,32 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
 }
 .seg button:hover { background: var(--surface); color: var(--ink); }
 .seg button.on { background: var(--surface); color: var(--ink); border-color: var(--line); box-shadow: var(--e1); }
+
+/* ---------- a short list laid out instead of folded away ----------
+ * `.choice` is `.seg` doing a dropdown's job (components/Choice.tsx), so it
+ * has to answer to the field it stands in rather than to the tab strip the
+ * segmented control was written for:
+ *
+ *   - IT IS THE HEIGHT OF A FIELD. 2px of padding and a 1px border either
+ *     side, so the keys are --control less 8 and the whole thing measures
+ *     --control. A 32px key row beside a 40px amount box is the same
+ *     mismatch this release went through the product to remove.
+ *   - IT WRAPS. A dropdown in a 330px column is 330px wide whatever is in it;
+ *     four keys are not, and `.seg` never had to think about it because a tab
+ *     strip scrolls.
+ *   - IT FILLS ITS CELL, so a method row and a currency row start at the same
+ *     left edge as the box under them.
+ */
+.choice {
+  display: flex; flex-wrap: wrap;
+  height: auto; min-height: var(--control);
+}
+/* The keys share the row rather than sitting at their own text widths, so a
+   two-key choice is two halves and a three-key choice is three thirds. A row
+   of keys at ragged widths with a gap after the last one reads as a group
+   that ran out rather than a set of equals. */
+.choice button { height: calc(var(--control) - 8px); flex: 1 1 auto; }
+.choice:has(> button:disabled) { opacity: 0.55; }
 
 .bulk-bar {
   display: flex; align-items: center; gap: 8px; margin-bottom: 8px;
@@ -5404,8 +5478,12 @@ button.wl-stat:disabled:hover {
    The effect reads before the control. A settings screen that leads with the
    field name teaches nothing about what the field does. */
 .gs-list { display: flex; flex-direction: column; }
+/* `center`, not `flex-start`: the row was two lines tall - a label with a
+   paragraph under it - and the control was lined up with the label's first
+   line. The paragraph is behind the label's info mark now, so the row is one
+   line and its two halves sit on the same one. */
 .gs-row {
-  display: flex; gap: var(--s4); align-items: flex-start; justify-content: space-between;
+  display: flex; gap: var(--s4); align-items: center; justify-content: space-between;
   padding: var(--s3) 0; border-bottom: 1px solid var(--line-soft);
 }
 .gs-row:last-child { border-bottom: 0; }
@@ -5418,24 +5496,29 @@ button.wl-stat:disabled:hover {
      3.85:1, and this is 10px uppercase. */
   background: var(--accent-soft); color: var(--ink-soft); font-weight: 500;
 }
-.gs-effect {
-  margin: 2px 0 0; font-size: var(--t-base); color: var(--ink-soft);
-  line-height: 1.5; max-width: 62ch;
+/* THIRTY SAVE BUTTONS IN ONE COLUMN.
+   The control side was `flex: 0 0 auto`, so its width came from whatever was
+   in it: a 130px figure, a 260px name, a dropdown sized to "Yes". Thirty rows
+   of that is thirty Save buttons at thirty different distances from the right
+   edge, on a screen whose whole job is to be scanned down. A fixed track for
+   the control puts every one of them on the same line. */
+.gs-control {
+  display: grid; grid-template-columns: 190px auto;
+  align-items: center; gap: var(--s2); flex: 0 0 auto;
 }
-.gs-control { display: flex; align-items: center; gap: var(--s2); flex: 0 0 auto; }
 .gs-input { display: flex; align-items: center; gap: var(--s1); }
 /* A figure needs a narrow box; a name needs to be readable. At 130px the
    pharmacy's own trading name displayed as "Rx3000 Demo P", so the one field
    whose whole purpose is to be checked was the one that could not be. */
-.gs-input input { width: 130px; }
-.gs-input input[type="text"] { width: 260px; }
-.gs-unit { font-size: var(--t-sm); color: var(--ink-faint); }
-.gs-control select { width: 90px; }
+/* The box fills the track above rather than setting its own width, so a
+   figure, a name and a Yes/No all end at the same place. */
+.gs-input { min-width: 0; }
+.gs-input input { width: 100%; min-width: 0; }
+.gs-unit { font-size: var(--t-sm); color: var(--ink-faint); flex: 0 0 auto; }
 @media (max-width: 700px) {
-  .gs-row { flex-direction: column; gap: var(--s2); }
-  .gs-control { align-self: stretch; }
+  .gs-row { flex-direction: column; align-items: stretch; gap: var(--s2); }
+  .gs-control { align-self: stretch; grid-template-columns: 1fr auto; }
   .gs-input { flex: 1 1 auto; }
-  .gs-input input { width: 100%; }
 }
 
 /* ------------------------------------------------------------------ labels
@@ -8754,16 +8837,60 @@ table.dt.sub th { font-size: var(--t-xs); }
 .tender-line:focus-within {
   border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft, rgba(0,0,0,0.05));
 }
+/* TWO LINES, THE SAME TWO LINES, AT EVERY WIDTH.
+ *
+ * This was four columns that collapsed to a different two-line arrangement
+ * below 26rem, and the till's payment column is 330px, so what a cashier
+ * actually saw was the fallback: the method beside the amount on one line,
+ * the currency beside the bin on the next. Photographed. The currency sat in
+ * a stretched column with the bin a long way off at the right, the amount sat
+ * above a gap, and nothing in the block lined up with anything else in it.
+ *
+ * It is one arrangement now and it is symmetrical: each line is one control
+ * flush left and one thing flush right. The wide modal gets the same shape,
+ * because the same block looking like two different controls depending on
+ * which screen opened it is the fault underneath half of these.
+ */
 .tender-row {
   display: grid;
-  /* method | currency | amount | remove. The amount is fixed and right-aligned
-     so the figures in a stack of payments line up under each other. */
-  grid-template-columns: minmax(7rem, 1.4fr) minmax(5rem, 0.7fr) 8rem auto;
+  /* THE METHOD TAKES THE WHOLE LINE, which is measured and not a preference.
+     With the method and the bin sharing a line, the bin's column was sized by
+     the amount box under it - 8rem - so the method got 172px of the till's
+     308px row and "Mobile money" wrapped onto a second line inside its own
+     box. Three keys need about 220. Given the line it has 308. */
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "method method method"
+    "ccy    amount drop";
   gap: var(--s2); align-items: center;
 }
 .tender-row > * { min-width: 0; }
-.tender-amount { text-align: right; font-variant-numeric: tabular-nums; }
+.tender-method { grid-area: method; }
+.tender-ccy { grid-area: ccy; justify-self: start; }
+/* `max-width`, because the amount column is `1fr` and a settle dialog is
+   700px wide: without it the box for a figure measured 504px, which reads as
+   a text field somebody is meant to write a sentence in. It still fills the
+   column in the till, where the column is 112. */
+.tender-amount {
+  grid-area: amount; width: 100%; min-width: 6rem; max-width: 10rem;
+  justify-self: end;
+  text-align: right; font-variant-numeric: tabular-nums;
+}
+/* A payment is removed from the far end of its own line, with the gap plus
+   this margin between it and the figure somebody has just typed. A bin
+   against an amount box is a mis-tap that deletes a line at a counter. */
+.tender-drop { grid-area: drop; justify-self: end; margin-left: var(--s2); }
 .tender-row .btn.small { flex: 0 0 auto; }
+
+/* The card slip, which is not needed to take the money. See the note in
+   Tenders.tsx for why this one folds away and the wallet does not. */
+.tender-slip { margin-top: var(--s3); }
+.tender-slip > summary {
+  cursor: pointer; font-size: var(--t-sm); color: var(--ink-soft);
+  padding: var(--s1) 0; list-style-position: inside;
+}
+.tender-slip > summary:hover { color: var(--ink); }
+.tender-slip > .tender-detail { margin-top: var(--s2); padding-top: var(--s2); }
 
 /* The detail that makes a line reconcilable: which wallet, which bank, whose
    card. Indented under the amount it belongs to, and set in a quieter register
@@ -8782,16 +8909,11 @@ table.dt.sub th { font-size: var(--t-xs); }
 .tender-conv { margin-top: var(--s2); }
 
 @container tenders (max-width: 26rem) {
-  /* Two rows rather than four squeezed columns: what and how much on top,
-     currency and the bin beneath.
-
-     26rem, because the four-column grid's own minimums — 7rem for the method,
-     5rem for the currency, 8rem for the amount, plus the gaps and the bin —
-     come to just over 21rem, and a row that only just fits is a row that
-     overflows the moment a scrollbar appears beside it. */
-  .tender-row { grid-template-columns: minmax(0, 1fr) 8rem; }
-  .tender-row > *:nth-child(2) { grid-row: 2; }
-  .tender-row .btn.small { grid-row: 2; justify-self: end; }
+  /* THE ROW NO LONGER CHANGES SHAPE HERE, and that is the point: it is two
+     lines at every width, so there is nothing left to rearrange. What is left
+     is the detail grid, whose 11rem columns do not fit in a 330px payment
+     column and have to become one. */
+  .tender-detail { grid-template-columns: minmax(0, 1fr); }
 }
 .tender-total {
   display: flex; justify-content: space-between; align-items: center;
@@ -9966,7 +10088,16 @@ table.dt.sub th { font-size: var(--t-xs); }
    The fingerprint panel's rail holds a single "Test the reader" button, and
    the rule carried it to the far right of a 1,240px bar with nothing at all
    to its left - a button that looked abandoned rather than placed. */
-:is(.filter-bar, .dt-filters, .toolbar):not(
+/* `:has(> :nth-child(3))` because A RAIL THAT HAS STOOD DOWN HAS NO FAR EDGE.
+   See "A RAIL WITH NOTHING TO ARRANGE IS NOT A RAIL" below: a rail holding
+   fewer than three things, or holding a file drop, draws no box, so carrying
+   its last segment to a far edge places it against nothing. Written here, on
+   the rule itself, rather than as an exception underneath it - this selector
+   is worth (0,4,1) and an override has to reach past the element in that
+   `input[type="search"]` to beat it, which the first attempt did not do. It
+   came to (0,4,0), lost, and "Update selling prices" was flung to the far
+   right of the price import exactly as before. */
+:is(.filter-bar, .dt-filters, .toolbar):has(> :nth-child(3)):not(:has(> .fd)):not(
     :has(input[type="search"], .filter-search, .dt-count))
   > :last-child:not(:first-child) {
   margin-left: auto;
@@ -10021,6 +10152,108 @@ table.dt.sub th { font-size: var(--t-xs); }
    left, and centred against the controls it joins. */
 .reg-to { padding: 0 var(--s3); border-left: none; }
 .filter-bar .btn { flex: 0 0 auto; height: var(--control); }
+
+/* ========================================================================
+ * A RAIL WITH NOTHING TO ARRANGE IS NOT A RAIL
+ *
+ * The rail's border earns its place by dividing things into segments. It was
+ * being drawn whatever was inside it, and what was inside it was usually one
+ * thing: measured across thirty-six screens, FOURTEEN OF THE TWENTY RAILS IN
+ * THE PRODUCT HELD ONE OR TWO SEGMENTS.
+ *
+ *     /patients        1244px  [a search box]
+ *     /authorisations  1244px  [a search box]
+ *     /deliveries      1278px  [a search box, "0"]
+ *     /admin?tab=notices 1244px  ["Active only", "Raise a notice"]
+ *     /admin?tab=backups 1244px  ["Back up now", "Runs nightly at 23:30"]
+ *
+ * A 1,244-pixel bordered box around one tick, photographed on the counter
+ * notices. The instinct when that looks wrong is to nudge what is inside it;
+ * the answer is that the box should not be there. A rail holding one thing
+ * has nothing to divide, and a border round it is a second box around a box.
+ *
+ * SO: fewer than three segments, or a file drop anywhere in it, and the rail
+ * stands down - no border, no ground, no hairlines, no end padding - and
+ * becomes what it always was, a row. A file drop is in the list because it
+ * draws a dashed box of its own and one act spelled across three segments is
+ * not three narrowings.
+ *
+ * AND WHAT IS INSIDE GETS ITS OWN BOX BACK. This is the half that cannot be
+ * forgotten: a control in a rail gives up its border because the rail is
+ * drawing one. Take the rail's border away without giving the control its
+ * own and the search box becomes letters floating on the page, which is
+ * worse than the box that was complained about.
+ *
+ * ON SPECIFICITY, which is how this went wrong before. The condition is
+ * `:is(:not(:has(> :nth-child(3))), :has(> .fd))`, worth (0,1,0). Each rule
+ * below must outrank the one it answers:
+ *
+ *     the rail itself     (0,1,0)  <- answered at (0,2,0)
+ *     the hairlines       (0,1,0)  <- answered at (0,2,0)
+ *     segment padding     (0,2,0)  <- answered at (0,3,0)
+ *     the stripped boxes  (0,2,0)  <- answered at (0,3,0)
+ *     the button margin   (0,3,0)  <- answered at (0,4,0)
+ *     the focus outline   (0,3,0)  <- answered at (0,4,0)
+ *
+ * THE FAR-EDGE MARGIN IS NOT IN THAT LIST, and that is the lesson from the
+ * first attempt. `> :last-child:not(:first-child) { margin-left: auto }` is
+ * worth (0,4,1) - one class for the rail, one class AND ONE ELEMENT for the
+ * `input[type="search"]` inside its `:not(:has(…))`, and one each for
+ * `:last-child` and `:not(:first-child)`. The override written for it came to
+ * (0,4,0), lost on that single element, and "Update selling prices" stayed
+ * flung to the far right of a price import that had just lost its border.
+ * It is answered on the rule itself instead, up where that rule is written.
+ *
+ * A reader who "tidies" a repeated class out of these selectors puts the
+ * border back and will not see it happen.
+ * ======================================================================== */
+:is(.filter-bar, .dt-filters, .toolbar):is(:not(:has(> :nth-child(3))), :has(> .fd)) {
+  border: none;
+  background: none;
+  border-radius: 0;
+  padding-inline: 0;
+  min-height: 0;
+  gap: var(--s3);
+}
+/* No hairlines: there are no segments to divide. */
+:is(.filter-bar, .dt-filters, .toolbar):is(:not(:has(> :nth-child(3))), :has(> .fd))
+  > * {
+  border-left: none;
+}
+/* No segment padding either - the gap above does that work now, and padding
+   on top of it reads as one item sitting oddly far from the next. */
+:is(.filter-bar, .dt-filters, .toolbar):is(:not(:has(> :nth-child(3))), :has(> .fd))
+  > :is(span, label, p, em, small, .fd, .cbx) {
+  padding-inline: 0;
+}
+/* (0,4,0): `> .btn:first-child` above is (0,3,0) and a tie decided by source
+   order is a tie somebody loses by moving a block. */
+:is(.filter-bar, .dt-filters, .toolbar):is(:not(:has(> :nth-child(3))), :has(> .fd)):is(.filter-bar, .dt-filters, .toolbar)
+  > .btn {
+  margin: 0;
+}
+/* THE HALF THAT CANNOT BE FORGOTTEN: the control draws its own box again,
+   with the same geometry it has everywhere else in the product. */
+:is(.filter-bar, .dt-filters, .toolbar):is(:not(:has(> :nth-child(3))), :has(> .fd))
+  :is(input, .sel-trigger, .df) {
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  border-radius: var(--r-md);
+}
+:is(.filter-bar, .dt-filters, .toolbar):is(:not(:has(> :nth-child(3))), :has(> .fd))
+  :is(input, .sel-trigger, .df):focus-within {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+/* A tick and a radio are not boxes and must not be given one by the rule
+   above, which names `input` on purpose for the text boxes. */
+:is(.filter-bar, .dt-filters, .toolbar):is(:not(:has(> :nth-child(3))), :has(> .fd))
+  input:is([type="checkbox"], [type="radio"]) {
+  border-radius: var(--r-sm);
+  background: none;
+}
+
 @media (max-width: 720px) {
   /* On a phone the search takes its own line and the rest sit under it, rather
      than every control shrinking to the width of its own text. */

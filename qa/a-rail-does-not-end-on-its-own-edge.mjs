@@ -67,6 +67,17 @@ const READ = () => {
     if (!kids.length) continue;
     const r = rail.getBoundingClientRect();
     const cs = getComputedStyle(rail);
+    /* A RAIL THAT HAS STOOD DOWN HAS NO BORDER TO BE PRINTED ON.
+       Fewer than three segments, or a file drop in it, and the rail draws no
+       box at all - see "A RAIL WITH NOTHING TO ARRANGE IS NOT A RAIL" in
+       styles.css, and the guard beside this one. Measured against a border
+       that is not there, every one of those reads as a word sitting 0px from
+       the edge, which is how this reported ten faults the moment the boxes
+       came off. There is no edge. The gap it is asking about is the page's
+       own margin, and that is not this file's question. */
+    if (parseFloat(cs.borderLeftWidth) === 0
+        || cs.borderLeftStyle === "none"
+        || cs.borderLeftColor === "rgba(0, 0, 0, 0)") continue;
     // From the BORDER. See the note at the top of this file.
     const edge = {
       left: r.left + parseFloat(cs.borderLeftWidth),
@@ -133,8 +144,14 @@ for (const w of [1440, 1600, 1920]) {
 }
 
 // THE CHECK IS NOT VACUOUS. Take the rail's end padding away and it must say so.
+//
+// ON DISPENSING HISTORY, not on repeats, which is where this used to plant.
+// Repeats holds two segments, so its rail now stands down and draws no box,
+// and the skip above - correctly - passes over it. Planting on a rail that is
+// no longer a rail tested nothing and reported it as a failure. Dispensing
+// history carries eight segments and keeps its border.
 await page.setViewportSize({ width: 1600, height: 950 });
-await page.goto(`${BASE}/repeats`, { waitUntil: "domcontentloaded" });
+await page.goto(`${BASE}/dispensing-history`, { waitUntil: "domcontentloaded" });
 await page.waitForTimeout(2400);
 await page.addStyleTag({ content:
   ".filter-bar, .dt-filters, .toolbar { padding-inline: 0 !important; }" });

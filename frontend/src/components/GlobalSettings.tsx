@@ -17,6 +17,7 @@ import { useStepUp, CANCELLED } from "./StepUp";
 import { Block } from "./Skeleton";
 import { useToast } from "./Toast";
 import Select from "./Select";
+import InfoHint from "./InfoHint";
 import { Check } from "@phosphor-icons/react";
 
 interface Row {
@@ -95,12 +96,25 @@ export default function GlobalSettings() {
         <div className="gs-main">
           <label className="gs-label" htmlFor={row.key}>
             {row.label}
+            {/* THE EFFECT IS BEHIND THE MARK, NOT UNDER THE LABEL.
+                This screen declares thirty settings in seven groups, and every
+                one of them carried its paragraph on the screen at all times:
+                903 words, measured, with the longest at 102 and five of them
+                over forty. That is a page and a half of standing prose between
+                somebody and the four figures they came to change, and the one
+                sentence that matters to them is buried in the middle of it
+                rather than standing out.
+                The cost is real and is taken deliberately: the words were
+                written so that nobody sets a deposit to zero without reading
+                what happens, and behind a mark they can be skipped. They are
+                one press away on the row itself, which is where somebody about
+                to change a figure is already looking. */}
             {/* A value somebody chose reads differently from one that merely
                 matches the default. That is the difference between reviewed
                 and never looked at. */}
             {!row.is_set && <span className="gs-flag">not set</span>}
+            <InfoHint label={`What ${row.label} does`}>{row.effect}</InfoHint>
           </label>
-          <p className="gs-effect">{row.effect}</p>
         </div>
 
         <div className="gs-control">
@@ -141,8 +155,8 @@ export default function GlobalSettings() {
 
       {/* SCOPED LOADING.
           A grey two-column table used to stand in for the whole screen, which
-          resembled nothing that came after it: settings are rows of a label, a
-          sentence of effect and a control, not cells. So the shape of a setting
+          resembled nothing that came after it: settings are rows of a label
+          and a control, not cells. So the shape of a setting
           is drawn instead, with its box and its Save button already there at the
           size they will be, and only the words a server declares are ghosted.
 
@@ -157,7 +171,6 @@ export default function GlobalSettings() {
               <div key={i} className="gs-row">
                 <div className="gs-main">
                   <span className="gs-label"><Block w="20ch" h="1em" className="sk-val" /></span>
-                  <p className="gs-effect"><Block w="46ch" h="1em" className="sk-val" /></p>
                 </div>
                 <div className="gs-control">
                   <div className="gs-input">

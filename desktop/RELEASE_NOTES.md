@@ -1,97 +1,78 @@
-# One control, one height, and a calendar this product drew
+# The calendar you can read, and boxes that stopped being drawn
 
-## Every box you type into is the same height
+## The date picker was unreadable, and had been since it shipped
 
-There were **eleven** of them: 23, 24, 26, 28, 30, 32, 34, 38, 44, 48, 54 and
-56 pixels, scattered across searches, forms, dialogs and table cells. Each was
-reasonable where it was written, and the set of them is why a screen could feel
-like three different applications stacked on top of each other.
+Every `<button>` in this product is painted with the accent fill unless its
+own styling says otherwise. The calendar's did not say otherwise. So each of
+its forty-two day cells, both month arrows and the "Today" key were solid
+blocks with their own text colour printed on top of them. Measured on the
+running screen:
 
-There are three now — a small one, the standard, and a large one — and the
-standard is the field in the patient-adding dialog, which is where this was
-pointed out. Everything else was moved onto it. Two controls stand taller on
-purpose and say why in the code: the four-digit code at a locked till, and the
-counted figure in a stock adjustment.
+- the day numbers, **2.3:1** — grey on near-black;
+- the month arrows, **1.3:1** — invisible;
+- "Today", **1:1** — the same colour as the thing it was drawn on. The word
+  was there and could not be seen.
 
-A check now reads the whole stylesheet and fails if a control drifts off the
-three.
+Every part of it now reads at **10.8:1 or better**, in both the light and the
+dark theme. A check reads the stylesheet and refuses any button that sets its
+own text colour without saying what it is being read against, so this class of
+fault cannot return quietly. Eleven other buttons were found the same way and
+corrected.
 
-## The calendar is ours
+## A box drawn around one thing is not drawn any more
 
-`<input type="date">` is three different controls. Chrome draws a grey
-dd/mm/yyyy with a tiny glyph; Firefox draws another; the installed app draws a
-third in Windows' own colours, ignoring everything else on the screen. There
-were **forty-six** of them — every expiry off a pack, every date of birth,
-every invoice due date.
+The bordered strip above a list divides controls into segments. It had been
+drawing itself whatever was inside it, and what was usually inside it was one
+thing. Measured across thirty-six screens: **fourteen of the twenty strips in
+the product held one or two segments.**
 
-They are one control now: a field you can still type into, with a calendar
-behind it that opens where there is room for it, flips above the field when
-there is not, knows today, and will not offer a date outside the range the
-screen allows. Dates are still typed the way people type them — `3/4/26`,
-`03-04-2026`, or the ISO spelling back again.
+- a 1,244-pixel border around a single **"Active only"** tick;
+- a 1,244-pixel border around one **search box**, on patients and on
+  authorisations;
+- **"Back up now"** and the sentence explaining it, framed like a filter bar.
 
-## And so are the last fifteen dropdowns
+Those strips are rows now, with no border and no background — and what sits
+in them has its own box back, which is the half that matters: a search box
+inside a strip gives up its border because the strip is drawing one, so taking
+the strip's border away without returning it would have left letters floating
+on the page.
 
-Fifteen native `<select>` lists were still drawing the operating system's own
-menu beside dropdowns that had been built precisely so they would not. They
-now search when the list is long, show a second line under an option where one
-helps, and look the same on every machine.
+The price file import gets the same treatment, and its three parts — the drop
+zone, "Update cost prices" and "Update selling prices" — now sit together
+instead of being flung to opposite ends of the screen.
 
-Neither a native dropdown nor a native calendar can come back: a check reads
-every screen and refuses both.
+## The settings screen was nine hundred words long
 
-## Rails stopped flinging things at the far wall
+Thirty settings, each with its paragraph on the screen at all times: **903
+words**, the longest one 102. A page and a half of standing prose between
+somebody and the four figures they came in to change.
 
-A rail — the bordered strip above a list — carries its last segment to the
-right edge, which is right for a date range on the left and a tick on the
-right. It was doing it to things that are not that:
+Every one of those paragraphs is behind the info mark on its own label now,
+one press away on the row itself. The rows are a single line each, and the
+control and its Save button sit in one column down the screen rather than at
+thirty different distances from the right edge.
 
-- **A sentence that explains the button beside it**, carried to the other end
-  of a 1,560-pixel bar, where it stopped being a note about the button and
-  became a label for the empty space. Twice: on the automation rules and on the
-  fingerprint reader.
-- **A drop zone and its two options**, split into two groups so the second tick
-  looked like it belonged to nothing.
-- **One lone button**, sent to the far right of a bar with nothing at all to
-  its left.
+## Taking money at the till is fewer actions
 
-A sentence now stays beside what it explains, a file drop keeps its options,
-and a rail with one thing in it has no two ends to place it at. A text box in a
-rail also takes the room now, the way a search always did — which is what the
-Backups note should have been doing all along.
+The payment panel asked for the method and the currency through two
+dropdowns. Both are short lists, both are answered on every single payment,
+and a dropdown costs two actions to answer: open, then pick.
 
-## Small things that were photographed
+They are laid out and tapped once now. The list decides for itself — more than
+four options and it goes back to being a dropdown, so a pharmacy trading in
+nine currencies does not get nine keys across a payment column.
 
-- **The tab strip was cutting a word in half** at whichever end it had
-  scrolled from, with nothing to say it had. Both ends now fade, and the fade
-  works on every background because it fades the tabs themselves rather than
-  painting over them.
-- **Ticks and words in a rail were touching across the hairline between them.**
-  Every segment now sits clear of the rules either side of it, which is what
-  the rail always claimed.
-- **A button written straight after a table** sat on the table's bottom rule
-  and read as another row.
-- **The info mark beside "Print a test label"** sat far enough away to read as
-  a second control.
+**The card slip details have come off the critical path.** The bank, the last
+four digits and the authorisation code are for a charge disputed weeks later;
+none of them is needed to take the money, and three boxes standing open on
+every card sale is three boxes a cashier tabs past with a queue behind them.
+They fold away, and open on their own if a sale already carries them.
 
-## Two screens said the same thing twice
+The wallet on a mobile money payment is deliberately **not** treated this way.
+It cannot be worked out afterwards from anything the till holds, and a payment
+recorded as "mobile money 20.00" with no wallet on it cannot be reconciled at
+cash-up.
 
-Counter notices printed "No counter notices" in the middle of the table and
-"No notices" in the pager below it. The pager now stands down on an empty
-list — and five lists that had been leaning on it got a sentence of their own,
-because a table with no rows and no words is worse than either.
-
-Price items from sales history was printing the same count twice, four lines
-apart, in two sentences that disagreed about which twenty-five were shown.
-
-## The Control Panel explains itself behind the icon
-
-The fingerprint reader opened with three paragraphs; the supplier price import
-with an eighty-word one. Those are behind the heading's info mark now, with the
-state — "Ready · secugen", where it is read from — still on the screen. New
-rule, Message templates and New template had no explanation at all and now
-have one, in the same place.
-
-The licence warning stays where it is, marked in the markup as deliberate: a
-key that runs out makes a working reader look broken on a day nobody changed
-anything, and that is not something to go looking for.
+Each payment is two straight lines now — the method across the top, then the
+currency, the amount and the way to remove it — at the till and in the wider
+dialogs alike.

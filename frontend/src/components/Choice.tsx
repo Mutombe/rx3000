@@ -1,0 +1,95 @@
+/** A short list of options, shown as a row of keys rather than a dropdown.
+ *
+ *  WHY THIS EXISTS
+ *
+ *  A dropdown costs two actions to answer: open it, then pick. That is the
+ *  right trade when the list is long, because the alternative is a wall of
+ *  options nobody reads. It is the wrong trade when the list is three things,
+ *  and it is badly wrong at a till, where the same three things are answered
+ *  a few hundred times a day with somebody standing at the counter.
+ *
+ *  So: three or four options are laid out and tapped once. More than that and
+ *  this hands straight back to `Select`, which searches, groups and scrolls.
+ *  The switch is here rather than at each call site so that a currency list
+ *  that grows from two to nine does the right thing on its own, instead of
+ *  turning into nine buttons across a 330px panel because the screen that
+ *  chose the segmented control was written when there were two.
+ *
+ *  THE PROPS ARE `Select`'S PROPS. `onChange` is handed a bare string, the
+ *  same as Select, so swapping one for the other at a call site is the import
+ *  line and nothing else.
+ */
+import Select from "./Select";
+
+export interface ChoiceOption {
+  value: string;
+  label: string;
+  /** A second line under the label. Shown by `Select`; a key row has no room
+   *  for it, which is itself a reason to hand over to Select when a list
+   *  leans on hints. */
+  hint?: string;
+  disabled?: boolean;
+}
+
+/** More than this and a row of keys is a wall, so the dropdown is better.
+ *  Four rather than five: four keys of real words - "Mobile money", "Medical
+ *  aid" - already wrap to two lines in the till's own payment column. */
+export const TOO_MANY_TO_LAY_OUT = 4;
+
+export default function Choice({
+  value, onChange, options, id, disabled, ariaLabel, placeholder, className = "",
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  options: ChoiceOption[];
+  id?: string;
+  disabled?: boolean;
+  ariaLabel?: string;
+  /** Only reaches `Select`: a key row shows every option, so there is no
+   *  empty state for a placeholder to describe. */
+  placeholder?: string;
+  className?: string;
+}) {
+  /* An option carrying a hint has something to say that a key cannot show,
+     and an empty-valued option ("Which wallet?") is a placeholder rather than
+     an answer. Either one means this wants to be a dropdown. */
+  const hinted = options.some((o) => o.hint);
+  const prompts = options.some((o) => o.value === "");
+
+  if (options.length > TOO_MANY_TO_LAY_OUT || hinted || prompts) {
+    return (
+      <Select
+        value={value}
+        onChange={onChange}
+        options={options}
+        id={id}
+        disabled={disabled}
+        ariaLabel={ariaLabel}
+        placeholder={placeholder}
+      />
+    );
+  }
+
+  return (
+    <div
+      className={`seg choice ${className}`.trim()}
+      role="radiogroup"
+      aria-label={ariaLabel}
+      id={id}
+    >
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          role="radio"
+          aria-checked={o.value === value}
+          className={o.value === value ? "on" : ""}
+          disabled={disabled || o.disabled}
+          onClick={() => onChange(o.value)}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
