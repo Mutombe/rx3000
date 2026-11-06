@@ -12132,6 +12132,31 @@ table.dt.sub th { font-size: var(--t-xs); }
   text-transform: uppercase; color: var(--ink-soft);
 }
 .disp-dense .disp-grid > .rx-item-cols > .rx-item-actions { justify-content: center; }
+/* A COLUMN'S NAME IS A COLUMN NAME, WHATEVER THE CELL UNDER IT IS.
+ *
+ * The header strip and the rows are the same markup wearing the same classes
+ * - that is what keeps the columns aligned - so the header's Qty and Amount
+ * spans were picking up `.rx-item-qty` and `.rx-item-money`, which set
+ * `font-size: var(--t-md)` for the FIGURES. The strip sets --t-xs on itself
+ * and a child's own rule beats inheritance, so two of the six names rendered
+ * at 14px among four at 10.5, and 600 weight among four at 700.
+ *
+ * It was reported as a padding fault, and it was one by the time anybody saw
+ * it: an oversized word in a sized column has nowhere to sit. Measured on the
+ * dispensing screen, room to the left of each name inside its own cell:
+ *
+ *     MEDICINE  10.5px   8px        AMOUNT  14px   1px
+ *     QTY       14px     5px        MARGIN  10.5px  13px
+ *     DIRECTIONS 10.5px  9px        ACTION  10.5px  28px
+ *
+ * "AMOUNT" was one pixel off the rule beside it. Nothing about the padding
+ * was wrong; the word was too big for the space the padding had left.
+ *
+ * (0,3,0) against the (0,2,0) of the rules it answers. */
+.disp-dense .disp-grid > .rx-item-cols > * {
+  font-size: var(--t-xs);
+  font-weight: 700;
+}
 
 .disp-dense .rx-item-waiting .rx-item-head { cursor: default; min-height: 32px; }
 .disp-dense .rx-item-waiting .rx-item-head:hover { background: none; }
