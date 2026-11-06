@@ -2856,7 +2856,11 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
 }
 .dt-filters label + label { margin-left: var(--s3); }
 .filter-range { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-sm); }
+/* The cap is on the FIELD now, not on the box inside it. A date is a wrapper
+   around its own text box, so capping the inner one left the wrapper free to
+   take whatever the row would give it. */
 .filter-range input { max-width: 150px; }
+.filter-range > .df { width: 150px; flex: none; }
 
 .dt-scroll { overflow-x: auto; overflow-y: hidden; }
 .dt { width: 100%; border-collapse: collapse; }
@@ -9840,15 +9844,20 @@ table.dt.sub th { font-size: var(--t-xs); }
 /* Controls inside the rail are part of the rail. They keep their size and
    their behaviour and give up their own box, which is the whole difference
    between a rail and a row of boxes. */
-.filter-bar :is(input, .sel-trigger),
-.dt-filters :is(input, .sel-trigger),
-.toolbar :is(input, .sel-trigger) {
+.filter-bar :is(input, .sel-trigger, .df),
+.dt-filters :is(input, .sel-trigger, .df),
+.toolbar :is(input, .sel-trigger, .df) {
   border: none; background: transparent; border-radius: 0;
   box-shadow: none;
 }
-.filter-bar :is(input, .sel-trigger):focus-visible,
-.dt-filters :is(input, .sel-trigger):focus-visible,
-.toolbar :is(input, .sel-trigger):focus-visible {
+/* A date in a rail gives up its focus ring too, or it draws a box inside a
+   rail that is already drawing one. The rail's own ring below covers it. */
+.filter-bar .df:focus-within,
+.dt-filters .df:focus-within,
+.toolbar .df:focus-within { box-shadow: none; }
+.filter-bar :is(input, .sel-trigger, .df):focus-within,
+.dt-filters :is(input, .sel-trigger, .df):focus-within,
+.toolbar :is(input, .sel-trigger, .df):focus-within {
   outline: 2px solid var(--accent-ring); outline-offset: -2px;
 }
 /* A FOCUS RING FOLLOWS THE SHAPE THE READER CAN SEE.
