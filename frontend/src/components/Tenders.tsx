@@ -216,10 +216,21 @@ export default function Tenders({
               />
             </div>
 
-            {/* What the instrument needs before it can be reconciled later. */}
+            {/* WHICH WALLET IS LAID OUT, THE NUMBER IS NOT.
+                Three wallets, answered on every mobile payment, so they are
+                keys in a row like the method above them rather than a
+                dropdown costing two actions. They stay on the screen: a
+                wallet cannot be worked out afterwards from anything the till
+                holds, and "mobile money 20.00" with no wallet on it is
+                unreconcilable at cash-up.
+                The number CAN wait. It is read off the customer's phone or
+                the confirmation message, it is not needed to take the money,
+                and a box standing open on every mobile payment is a box a
+                cashier tabs past with a queue behind them. Same treatment as
+                the card slip, and open already if the line carries one. */}
             {line.method === "mobile_money" && (
-              <div className="tender-row tender-detail">
-                <Select
+              <div className="tender-detail tender-detail-wallet">
+                <Choice
                   value={line.wallet ?? ""}
                   onChange={(v) => {
                     const w = WALLETS.find((x) => x.id === v);
@@ -229,30 +240,36 @@ export default function Tenders({
                         ? w.currencies[0] : line.currency_code,
                     });
                   }}
-                  options={[{ value: "", label: "Which wallet?" },
-                            ...WALLETS.map((w) => ({ value: w.id, label: w.name,
-                                                     hint: w.network }))]}
-                  ariaLabel="Wallet"
+                  options={WALLETS.map((w) => ({ value: w.id, label: w.name }))}
+                  ariaLabel="Which wallet"
+                  className="tender-wallet"
                 />
-                <input
-                  value={line.phone ?? ""}
-                  onChange={(e) => set(i, { phone: e.target.value })}
-                  placeholder="Paying from (07…)"
-                  aria-label="Wallet number"
-                />
-                {suggested && suggested.id !== line.wallet && (
-                  <button className="btn ghost small"
-                          onClick={() => set(i, { wallet: suggested.id })}>
-                    {/* Offered, never forced: dual-SIM is ordinary here and a
-                        number's prefix is a hint, not a fact. */}
-                    That is {suggested.name}?
-                  </button>
-                )}
+                <details
+                  className="tender-slip"
+                  open={Boolean(line.phone)}
+                >
+                  <summary>Paying from</summary>
+                  <div className="tender-detail">
+                    <input
+                      value={line.phone ?? ""}
+                      onChange={(e) => set(i, { phone: e.target.value })}
+                      placeholder="07…"
+                      aria-label="Wallet number"
+                    />
+                    {suggested && suggested.id !== line.wallet && (
+                      <button className="btn ghost small"
+                              onClick={() => set(i, { wallet: suggested.id })}>
+                        {/* Offered, never forced: dual-SIM is ordinary here
+                            and a number's prefix is a hint, not a fact. */}
+                        That is {suggested.name}?
+                      </button>
+                    )}
+                  </div>
+                </details>
               </div>
             )}
 
-            {/* WHAT IS OFF THE CRITICAL PATH, AND WHY THIS ONE AND NOT THE
-                WALLET BELOW.
+            {/* WHAT IS OFF THE CRITICAL PATH.
                 A card payment is reconciled against the terminal's own batch
                 at the end of the day: the bank, the last four and the
                 authorisation code off the slip are a help when a charge is
@@ -260,20 +277,21 @@ export default function Tenders({
                 the money. Three boxes standing open on every card sale is
                 three boxes a cashier tabs past with a queue behind them, so
                 they are one press away instead.
-                The wallet below is NOT treated this way and must not be. It
-                cannot be worked out afterwards from anything the till holds,
-                and a split sale recorded as "mobile money 20.00" with no
-                wallet on it is unreconcilable at cash-up - which is the fault
-                those fields were added to fix. Hiding them would put it back.
-                `open` when any of the three already has something in it, so a
-                sale reopened from the recovery file does not look empty. */}
+                THE TEST IS WHETHER IT CAN BE RECOVERED LATER, which is what
+                separates these from the wallet above. The slip's details are
+                in the terminal's batch and on the paper in the customer's
+                hand. The wallet is in neither, so it stays laid out while the
+                number beside it - read off a phone, and on the confirmation
+                message either way - folds away like these do.
+                `open` when any of them already has something in it, so a sale
+                reopened from the recovery file does not look empty. */}
             {line.method === "card" && (
               <details
                 className="tender-slip"
                 open={Boolean(line.scheme || line.last4 || line.auth)}
               >
                 <summary>Card slip details</summary>
-                <div className="tender-row tender-detail">
+                <div className="tender-detail">
                   <Select
                     value={line.scheme ?? ""}
                     onChange={(v) => set(i, { scheme: v })}
@@ -302,7 +320,7 @@ export default function Tenders({
                 {/* Which funder. "Medical aid 40.00" names no scheme, and a
                     claim that cannot say who it is against is a claim nobody
                     can chase: the same fault as a card line with no bank. */}
-                <div className="tender-row tender-detail">
+                <div className="tender-detail">
                   {scheme ? (
                     <span className="tender-scheme">
                       <b>{scheme.name}</b>
@@ -345,7 +363,7 @@ export default function Tenders({
                     Holding the claim is the only answer that neither turns the
                     patient away nor loses the money, and the server has done
                     it all along with nothing on any screen to ask for it. */}
-                <div className="tender-row tender-detail">
+                <div className="tender-detail">
                   <label className="cbx">
                     <input
                       type="checkbox"

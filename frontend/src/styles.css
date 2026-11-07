@@ -8895,14 +8895,33 @@ table.dt.sub th { font-size: var(--t-xs); }
 /* The detail that makes a line reconcilable: which wallet, which bank, whose
    card. Indented under the amount it belongs to, and set in a quieter register
    so the amount stays the thing the eye lands on. */
+/* THE DETAIL ROWS DO NOT WEAR `.tender-row` ANY MORE, and that is a fix and
+   not a tidy-up. `.tender-row` grew named `grid-template-areas` when the
+   payment line became two straight lines; `.tender-detail` overrode the
+   COLUMNS and not the areas, so the card slip's three fields were placed
+   into a template meant for a method, a currency and an amount. The "Which
+   card or bank?" dropdown landed outside it and did not appear on the screen
+   at all - photographed, with only "Last 4" and a clipped "Auth code from
+   th…" where three fields should have been. */
 .tender-detail {
   /* 11rem rather than 9: a scheme reference, a wallet name and an auth code all
      have real words in them, and a column sized to the shortest of them
      truncates the placeholder before anybody has typed anything. */
   display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  grid-template-areas: none;
   gap: var(--s2); align-items: center;
   margin-top: var(--s3); padding-top: var(--s3);
   border-top: 1px dashed var(--line);
+}
+/* `.tender-row > *` used to do this for them. */
+.tender-detail > * { min-width: 0; }
+/* The wallet keys and the fold under them are one block, not a grid of two:
+   the keys take the width and "Paying from" sits beneath. */
+.tender-detail-wallet {
+  display: block;
+}
+.tender-detail-wallet > .tender-slip > .tender-detail {
+  border-top: 0; margin-top: var(--s2); padding-top: 0;
 }
 .tender-detail .cbx,
 .tender-detail .muted { grid-column: 1 / -1; }

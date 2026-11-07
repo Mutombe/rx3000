@@ -68,11 +68,41 @@ none of them is needed to take the money, and three boxes standing open on
 every card sale is three boxes a cashier tabs past with a queue behind them.
 They fold away, and open on their own if a sale already carries them.
 
-The wallet on a mobile money payment is deliberately **not** treated this way.
-It cannot be worked out afterwards from anything the till holds, and a payment
+**EcoCash, Omari and InnBucks are laid out the same way**, directly under the
+method they belong to, and the wallet number has gone into the same kind of
+fold as the card slip. The wallet itself is deliberately not folded away: it
+cannot be worked out afterwards from anything the till holds, and a payment
 recorded as "mobile money 20.00" with no wallet on it cannot be reconciled at
-cash-up.
+cash-up. The number can — it is on the customer's phone and in the
+operator's own statement — so it waits behind "Paying from" and opens on
+its own when a payment already carries one.
 
 Each payment is two straight lines now — the method across the top, then the
 currency, the amount and the way to remove it — at the till and in the wider
 dialogs alike.
+
+**"Which card or bank?" had stopped appearing.** When the payment line was
+rearranged into those two straight lines, the card slip's three fields were
+placed into the arrangement built for a method, a currency and an amount, and
+the first of the three landed outside it. The bank was not on the screen at
+all, and the authorisation code beside it was cut off mid-word. The slip has
+its own arrangement again, which it now states rather than inherits.
+
+**Medical aid is no longer offered as a way to pay at the till.** A sale
+sitting in Awaiting payment arrived from the dispensary with the scheme's
+share already decided; the only question left at the counter is how the
+patient settles what is theirs. It is still offered away from the counter,
+where holding a claim rather than sending it is a real answer.
+
+## A column name is one size
+
+Six headings sit above the dispensing grid. Two of them were being drawn at
+14px among four at 10.5, because the header strip shares its markup with the
+rows beneath it so the columns stay in line — and in sharing the markup it
+picked up the figures' type as well as their position. "AMOUNT" had grown to
+within one pixel of the rule beside it, which is how it was noticed: it read
+as a padding fault, and the padding was the same everywhere.
+
+Every header row in the product now names its columns in one voice. A check
+reads 119 column names across twenty screens and fails on any row that speaks
+in two.

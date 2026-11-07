@@ -2955,6 +2955,14 @@ export default function POS() {
             : "This customer"}
           {...currencyWorld(currencyState)}
           aidCovers={schemeShare(partOf)}
+          /* NOT AT THE TILL. The sale in front of this dialog came from the
+             dispensary with the scheme's share already decided - that is what
+             `aidCovers` above states. What is left is the customer's, and a
+             claim cannot be raised from a counter screen that holds no
+             script, prescriber or diagnosis. The split panel on this same
+             page and the settle dialog both say allowAid false for the same
+             reason; this was the one place still offering it. */
+          allowAid={false}
           onCancel={() => setPartOf(null)}
           onConfirm={(choice) => takePart(partOf, choice)}
         />

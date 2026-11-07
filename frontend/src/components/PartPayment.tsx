@@ -41,7 +41,7 @@ export interface PartPaymentChoice {
 
 export default function PartPayment({
   owed, patient, patientId = null, onCancel, onConfirm, currencies, base, rates,
-  aidCovers = 0,
+  aidCovers = 0, allowAid = true,
 }: {
   /** Whose record to read the scheme's standing from, if this is a member. */
   patientId?: number | null;
@@ -56,6 +56,19 @@ export default function PartPayment({
   rates: Record<string, number>;
   /** What the scheme is already carrying on this sale. */
   aidCovers?: number;
+  /** Whether a medical aid line is one of the ways to pay here.
+   *
+   *  FALSE AT THE TILL, and the till is where this is mostly opened. A claim
+   *  needs the script, the prescriber, the diagnosis and the lines being
+   *  billed, and all four of those exist at the dispensary. What reaches a
+   *  counter is the answer: what the scheme took, and what is left to
+   *  collect. Offering "Medical aid" beside Cash and Card there invites a
+   *  cashier to raise a claim from a screen that cannot carry one.
+   *
+   *  It defaults to true because holding a claim rather than sending it is a
+   *  real outcome of this dialog - `PartPaymentChoice.claim_later` exists for
+   *  it - and the callers away from the counter still want it. */
+  allowAid?: boolean;
 }) {
   const [lines, setLines] = useState<TenderLine[]>([blankLine(base)]);
   const [note, setNote] = useState("");
@@ -148,6 +161,7 @@ export default function PartPayment({
           base={base}
           rates={rates}
           aidCovers={aidCovers}
+          allowAid={allowAid}
           scheme={scheme}
           schemes={schemes}
           onScheme={pickScheme}
