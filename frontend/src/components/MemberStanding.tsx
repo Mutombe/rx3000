@@ -33,6 +33,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowClockwise, CircleNotch, ShieldCheck, ShieldWarning }
   from "@phosphor-icons/react";
 import { api, fmtDate, fmtDateTime } from "../api";
+import TheirWords from "./TheirWords";
 import { useToast } from "./Toast";
 
 export type Standing = {
@@ -93,6 +94,16 @@ export type Standing = {
    *  the patient - because a retry there returns the identical sentence and
    *  reads as the software nagging about its own configuration. */
   retry?: boolean;
+  /** WHAT THEIR PLATFORM ITSELF WROTE, unedited.
+   *
+   *  `said` above is this product's sentence about their answer, chosen from
+   *  a table off their one-letter status. Their own messages - "Transaction
+   *  received in test environment", "No beneficary(ies) found for lookup
+   *  criteria", their spelling - were parsed on every lookup, used to decide
+   *  a colour, and dropped. NH263 answer a conformance test with their words
+   *  and not with ours, so the hover leads with theirs wherever they sent
+   *  any. Empty on a call that never reached them. */
+  their_message?: string;
 };
 
 const COULD_NOT_ASK: Standing = {
@@ -181,6 +192,26 @@ function retryable(standing: Standing) {
     && (standing.state === "bad" || standing.state === "warn");
 }
 
+/** What the hover says: their words where they sent any, ours where they
+ *  did not.
+ *
+ *  THEIR SENTENCE IS NOT A WORSE VERSION OF OURS - it is the only one that
+ *  answers NH263, who are shown this screen as evidence that their member
+ *  lookup was called and what it returned. Ours remains the fallback for the
+ *  calls that never reached them: a scheme with no fund code, a patient with
+ *  no membership number, a switch that was down. Nobody wrote anything about
+ *  those, so there is nothing of theirs to quote.
+ *
+ *  "Press to ask again" stays on either, because it is an instruction about
+ *  the button and not a paraphrase of a funder.
+ */
+function hoverText(standing: Standing): string {
+  const theirs = (standing.their_message || "").trim();
+  const whose = (standing.funder_name || "").trim() || "The funder";
+  const lead = theirs ? `${whose} sent back: ${theirs}` : standing.said;
+  return retryable(standing) ? `${lead} Press to ask again.` : lead;
+}
+
 function Glyph({ state, size, can }: { state: string; size: number; can: boolean }) {
   if (state === "looking")
     return <CircleNotch size={size} weight="bold" className="spin" />;
@@ -200,7 +231,7 @@ export function StandingMark({ asked, size = 15 }: {
   const { standing, again } = asked;
   if (!standing || standing.state === "none") return null;
   const can = retryable(standing);
-  const said = can ? `${standing.said} Press to ask again.` : standing.said;
+  const said = hoverText(standing);
   return (
     <button type="button"
             className={`ms-mark ${TONE[standing.state] || ""}`}
@@ -223,7 +254,7 @@ export function StandingDot({ asked }: { asked: Asked }) {
   const { standing, again } = asked;
   if (!standing || standing.state === "none") return null;
   const can = retryable(standing);
-  const said = can ? `${standing.said} Press to ask again.` : standing.said;
+  const said = hoverText(standing);
   return (
     <span className={`ms-dot ${TONE[standing.state] || ""}`}
           data-tip={said} data-tip-sticky="" aria-label={said} role="img"
@@ -287,6 +318,13 @@ export function MemberRecord({ asked }: { asked: Asked }) {
           </div>
         ))}
       </dl>
+      {/* AND WHAT THEY WROTE ABOUT IT, which is the only part of this panel
+          NH263 recognise as an answer. Every field above is their record put
+          into this product's labels; this is their sentence. */}
+      <TheirWords who={standing.funder_name || "The funder"}
+                  said={standing.their_message || ""}
+                  reference={standing.transaction_id}
+                  ours={standing.said} />
       {/* THE CALL THIS CAME OUT OF, so that what is on this screen can be read
           back against what came off the wire. It is the switch log's own
           reference: Admin → Switch log, kind Fingerprint enrolment or

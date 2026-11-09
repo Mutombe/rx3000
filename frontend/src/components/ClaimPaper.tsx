@@ -26,6 +26,7 @@ import { CaretRight, Check, FileArrowUp, LinkSimple, Paperclip, Warning }
 
 import { api, errorText, fmtDateTime } from "../api";
 import ModalClose from "./ModalClose";
+import TheirWords from "./TheirWords";
 import BusyButton from "./BusyButton";
 import FileDrop from "./FileDrop";
 import { PaperFileRow, PaperThumb, usePaperFile } from "./PaperFile";
@@ -142,6 +143,18 @@ export default function ClaimPaper({ claim, onClose, onChanged }: {
   const [documents, setDocuments] = useState<PaperDocument[] | null>(null);
   const [onFile, setOnFile] = useState<PaperDocument[]>([]);
   const [failed, setFailed] = useState("");
+  /** WHAT THE SWITCH WROTE BACK ABOUT THE LAST FILE SENT.
+   *
+   *  It used to go into a toast and vanish with it. NH263 answer an upload
+   *  with their own messages per file - the virus scan, the store, the claim
+   *  it was filed against - and that is the evidence their conformance test
+   *  asks for, which means it has to still be on the screen when somebody
+   *  reaches for a screenshot. It is about the file just sent rather than
+   *  about the claim, so it lives here and not on the document's own card.
+   *
+   *  See `script_documents._tell_the_switch`, which returns their sentence
+   *  where they sent one and this product's where they did not. */
+  const [theirs, setTheirs] = useState("");
   const [file, setFile] = useState<File | null>(null);
   /* THE DROP ZONE KEEPS ITS OWN NAME AND SIZE, so after a successful upload
      it still showed the file that had just gone while the button beside it
@@ -205,6 +218,7 @@ export default function ClaimPaper({ claim, onClose, onChanged }: {
       setSlot((n) => n + 1);
       setNote("");
       setFailed("");
+      setTheirs(r.said || "");
       toast.ok(r.said || "Filed against the claim.");
       load();
       onChanged?.();
@@ -217,6 +231,7 @@ export default function ClaimPaper({ claim, onClose, onChanged }: {
     try {
       const r = await api.post<{ said?: string }>(
         `/api/claiming/documents/${id}/link`, { claim_id: claim.claimId });
+      setTheirs(r.said || "");
       toast.ok(r.said || "Filed against the claim.");
       load();
       onChanged?.();
@@ -381,6 +396,12 @@ export default function ClaimPaper({ claim, onClose, onChanged }: {
 
           <section className="cp-main">
             <h4>On this claim</h4>
+            {/* WHAT CAME BACK FROM THE LAST FILE SENT, in their words and not
+                in ours. Above the cards rather than on one of them, because
+                it is the answer to the act of sending rather than a fact
+                about the document - and because it has to still be there
+                when somebody screenshots this dialog for NH263. */}
+            <TheirWords who={claim.scheme || "The switch"} said={theirs} />
             {/* THE SHAPE OF THE ANSWER, NOT THE WORD "READING".
                 A sentence in grey is a placeholder: it says something is
                 coming. These are the cards that are coming - the page, then
@@ -449,9 +470,18 @@ export default function ClaimPaper({ claim, onClose, onChanged }: {
                       takes documents, so there was nowhere to upload it to.
                     </p>
                   )}
+                  {/* OURS, AND SAID AS OURS. This is RX5000's own check
+                      against the two formats NH263 publish, and it runs before
+                      anything is sent - so the file never reached them and
+                      they have said nothing about it. "The switch would not
+                      take this file" put our refusal in their mouth, which on
+                      the one screen built to quote them is the wrong way
+                      round. */}
                   {d.cannot_send && (
                     <p className="warn small">
-                      The switch would not take this file: {d.cannot_send}.
+                      Not sent, and NH263 have not seen it: {d.cannot_send}.
+                      This pharmacy checked it here against the formats they
+                      accept.
                     </p>
                   )}
                 </div>

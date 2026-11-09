@@ -727,6 +727,18 @@ def reverse(db: Session, claim: Claim, *, reason: str, user) -> dict:
                        currency=claim.currency_code,
                        amount=claim.amount_approved,
                        said=f"Reversed by {getattr(user, 'full_name', '')}: {why}")
+    # AND WHAT THEY SAID BACK, AS A SECOND EVENT IN THEIR OWN VOICE.
+    #
+    # `answer` is their platform's own sentence where they sent one - see
+    # `_tell_the_switch`, which falls back to ours only when nobody was told.
+    # It reached a toast and nothing else, so the one screen a pharmacy or
+    # NH263 would look at a fortnight later recorded the pharmacy reversing a
+    # claim and not the funder accepting the reversal. Two facts, two rows,
+    # and the source says which is which.
+    if answer and answer.strip():
+        claim_trail.record(db, claim.id, "reversed", source="switch",
+                           currency=claim.currency_code,
+                           said=answer.strip())
     db.commit()
 
     return {

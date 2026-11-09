@@ -19971,6 +19971,59 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
 .cap-said-count {
   font-size: var(--t-xs); font-weight: 400; color: var(--ink-soft);
 }
+
+/* ---------- WHAT THE FUNDER SENT BACK, IN THEIR WORDS ----------
+   components/TheirWords.tsx. One shape on all five screens that answer a
+   call to NH263, because five treatments of one fact is five things to keep
+   in step. Quiet shut, legible open, and selectable either way: it is read
+   off the screen into a conformance report as often as it is read at a
+   counter. Nothing here fixes a colour that the two themes do not both
+   define, so it follows the page it is dropped into. */
+.tw { display: block; margin-top: var(--s2); }
+.tw-who {
+  display: block; margin-bottom: 3px;
+  font-size: var(--t-xs); font-weight: 600; color: var(--ink-soft);
+  letter-spacing: .02em;
+}
+.tw-more {
+  display: inline-flex; align-items: center; gap: 3px;
+  margin-left: 6px; padding: 0; border: 0; background: none; cursor: pointer;
+  font: inherit; font-size: var(--t-xs); font-weight: 600; color: var(--accent);
+  white-space: nowrap;
+}
+.tw-more:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+  border-radius: var(--r-sm);
+}
+.tw-caret { flex: 0 0 auto; transition: transform .12s ease; }
+.tw-more[aria-expanded="true"] .tw-caret { transform: rotate(90deg); }
+.tw-said {
+  display: block; margin: 4px 0 0; padding: var(--s2) var(--s3);
+  /* A RULE DOWN THE SIDE AND NOT A BOX AROUND IT. A border all the way round
+     says "this is a field"; what this is is a quotation, and the one edge is
+     the only one carrying meaning. */
+  border-left: 2px solid var(--line-strong);
+  border-radius: 0 var(--r-md) var(--r-md) 0;
+  background: var(--surface);
+  color: var(--ink); font-size: var(--t-sm); line-height: 1.5;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+  user-select: text;
+}
+.tw-ref {
+  display: block; margin-top: 5px;
+  font-size: var(--t-xs); color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+/* THE FINGERPRINT ROW IS A WRAPPING FLEX ROW, so the quotation takes a line
+   of its own under the verdict and the button rather than squeezing between
+   them. Said here, once, rather than by giving the component a width it would
+   then carry into every other place it is dropped. */
+.fin-verify > .tw { flex: 1 0 100%; margin-top: var(--s1); }
+/* AND IT NEVER INHERITS THE ROW'S VERDICT COLOUR. Red text is the row saying
+   the funder refused; their own sentence underneath is a quotation, and
+   painting it red makes this product appear to be shouting in their voice. */
+.fin-verify .tw-said, .fin-verify .tw-who { color: var(--ink); }
+.fin-verify .tw-who, .fin-verify .tw-ref { color: var(--ink-soft); }
 .cap-said-lead { margin: 0; }
 .cap-said-lead .linkish { margin-left: 4px; }
 

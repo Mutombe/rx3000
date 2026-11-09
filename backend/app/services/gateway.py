@@ -1106,7 +1106,12 @@ class Health263Switch(SwitchAdapter):
         refused = {"found": True, "standing": said["standing"],
                    "name_agrees": said["name_agrees"],
                    "policy": said["policy"],
-                   "member": said["member"]}
+                   "member": said["member"],
+                   # THEIR OWN WORDS TRAVEL WITH THE REFUSAL. `whole` below is
+                   # this product's sentence about it, written to be read at a
+                   # counter; a caller that has to answer NH263 needs what
+                   # NH263 actually wrote, and it was stopping here.
+                   "their_message": said.get("their_message") or ""}
 
         # AND THE SENTENCE SAYS WHO IT WAS ABOUT, NOT ONLY THE BODY.
         #

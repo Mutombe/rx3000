@@ -372,6 +372,19 @@ def deliver(db: Session, row: SwitchDocument, *, now: datetime | None = None) ->
     row.storage_key = (outcome.get("storage_key") or "")[:255]
     row.their_sha256 = theirs[:64]
     row.last_error = ""
+    # WHAT THEY WROTE ABOUT THE FILE, FOR WHOEVER IS STILL WAITING ON THIS
+    # CALL. Their own example answers an upload with four informational
+    # messages per file, the virus scan among them, and all of it was read
+    # into `said` here and dropped on the floor: `last_error` is cleared on
+    # success and there is nowhere else for a sentence to go.
+    #
+    # NOT A COLUMN, AND NOT PRETENDING TO BE ONE. It lives on the instance for
+    # the rest of this request, which is exactly as long as the screen that
+    # asked for the upload is waiting for an answer. A document delivered by
+    # the retry queue has nobody waiting, and their words for that one are in
+    # the switch log under this transaction, where `_logged("STORED", answer)`
+    # has just put them.
+    row.their_said = said
 
     if theirs and row.sha256 and theirs != row.sha256:
         # THE DOCUMENT THEY HAVE IS NOT THE DOCUMENT THAT WAS SENT. Still

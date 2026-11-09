@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import TheirWords from "../components/TheirWords";
 import { useToast } from "../components/Toast";
 import ModalClose from "../components/ModalClose";
 import DispensaryWorklist, { WorklistPanel } from "../components/DispensaryWorklist";
@@ -846,6 +847,15 @@ export default function Dispense() {
      *  "funder" is them refusing our request, "network" is not reaching them
      *  at all, "vault" is the match itself. Empty where it is not known. */
     where?: string;
+    /** WHAT THEIR VAULT ITSELF WROTE. "Biometric VERIFY Successful" on a
+     *  match, their own refusal text on anything else. The server has been
+     *  returning this on every verify since the call was written and nothing
+     *  rendered it, so the one screen that proves the VERIFY in NH263's
+     *  section 4 was made showed only this product's sentence about it. */
+    their_message?: string;
+    /** The transaction the answer came under, which is what their switch log
+     *  is searched on and what a conformance report is read against. */
+    reference?: string;
   } | null>(null);
   /** Somebody has decided to dispense without one and let the claim travel on
    *  the funder's documented bypass. Said out loud so the dialog stops
@@ -4304,6 +4314,7 @@ export default function Dispense() {
       const said = await api.post<{
         state: "matched" | "not_matched" | "unavailable";
         said: string; match_score?: number | null; where?: string;
+        their_message?: string; reference?: string;
       }>("/api/claiming/biometric/verify", {
         medical_aid_id: scheme,
         member_number: aidMember.trim(),
@@ -4316,7 +4327,9 @@ export default function Dispense() {
       });
       setPrintCheck({ state: said.state, said: said.said,
                       match_score: said.match_score ?? null,
-                      where: said.where || "" });
+                      where: said.where || "",
+                      their_message: said.their_message || "",
+                      reference: said.reference || "" });
     } catch (err) {
       // The check itself failing is the "unavailable" case by another route,
       // and it is said in the row rather than thrown at somebody mid-sale.
@@ -7359,6 +7372,20 @@ ${d.action}`}
                                           onClick={() => setTakingPrint(true)}>
                                     {print ? "Take it again" : "Take the print"}
                                   </button>
+                                  {/* AND WHAT THEIR VAULT ACTUALLY WROTE.
+                                      The line above is this product's sentence
+                                      about their answer - "First Mutual matched
+                                      this print, 97%" - and it is the right one
+                                      to read with a patient waiting. It is not
+                                      the one that answers NH263, whose section 4
+                                      VERIFY is proved by what their vault
+                                      returned. That text has been coming back on
+                                      every verify this pharmacy has ever sent
+                                      and nothing drew a word of it. */}
+                                  <TheirWords who={schemeName}
+                                              said={printCheck?.their_message || ""}
+                                              reference={printCheck?.reference}
+                                              ours={printCheck?.said || ""} />
                                 </div>
                               )}
                               {patient && aidScheme !== "" && aidMember.trim()

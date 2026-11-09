@@ -295,7 +295,14 @@ def _tell_the_switch(db: Session, document: ScriptDocument, claim: Claim,
                 f"{exc}")
 
     if sent.state == "uploaded":
-        return f"Sent to {way.funder.name} and filed here."
+        # THEIR WORDS WHERE THEY SENT ANY, OURS WHERE THEY DID NOT. NH263
+        # answer an upload with their own messages per file - the virus scan,
+        # the store, the claim it was filed against - and "Sent and filed
+        # here" is this product describing its own call rather than reporting
+        # theirs. See `claim_documents.deliver`, which keeps it on the row for
+        # the length of this request.
+        theirs = str(getattr(sent, "their_said", "") or "").strip()
+        return theirs or f"Sent to {way.funder.name} and filed here."
     return (f"Filed here. The upload is queued and has not gone yet"
             + (f": {sent.last_error}" if sent.last_error else "."))
 

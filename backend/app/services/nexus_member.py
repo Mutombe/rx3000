@@ -325,6 +325,16 @@ def read(reply: dict, *, suffix: str = "", expect: dict | None = None) -> dict:
         "currency": str(body.get("currency") or "").strip().upper(),
         "standing": standing,
         "said": says,
+        # THEIRS, WORD FOR WORD, BESIDE OURS RATHER THAN INSTEAD OF IT.
+        #
+        # `said` above is this product's sentence, chosen from a table off
+        # their one-letter status, and it is the right thing to put in front
+        # of somebody at a counter. It is the wrong thing to put in front of
+        # NH263: their own `messages[].description` - "Transaction received
+        # in test environment", "Beneficiary found" - is what a conformance
+        # test is answered with, and it was being read on the NotFound path
+        # and thrown away on every other.
+        "their_message": said_by_them,
         "member": mine,
         #: True, False or None - whether the beneficiary at the code asked
         #: about is the patient on this record. None means their reply did not

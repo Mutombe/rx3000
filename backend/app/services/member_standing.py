@@ -93,6 +93,20 @@ def _which_of_them(patient, roster: list) -> str:
     return str(close[0].get("suffix") or "").strip()
 
 
+def theirs_verbatim(exc) -> str:
+    """Their own text off a refusal, where their refusal carried any.
+
+    A `NexusError`'s `detail` is this product's sentence and its `body` is
+    what they sent. Only the second answers NH263.
+    """
+    body = getattr(exc, "body", None)
+    if isinstance(body, dict):
+        return str(body.get("their_message") or "").strip()
+    if isinstance(body, str):
+        return body.strip()
+    return ""
+
+
 def _blank(state: str, said: str, **extra) -> dict:
     return {
         "state": state,
@@ -128,6 +142,10 @@ def _blank(state: str, said: str, **extra) -> dict:
                            "window_hours": 0},
         "beneficiaries_on_policy": 0,
         "dependant_code_corrected": "",
+        # Nobody was asked, or the asking never reached them, so there are no
+        # words of theirs to quote. Empty rather than absent, for the same
+        # reason `member` is: the screen asks whether there are any.
+        "their_message": "",
         "checked_at": datetime.utcnow().isoformat(),
         "transaction_id": "",
     } | extra
@@ -544,16 +562,19 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
             return _blank("bad", detail, funder_name=scheme.name,
                           transaction_id=txn, retry=True,
                           biometric_mode=how_the_claim_signs(),
+                          their_message=theirs_verbatim(exc),
                           dependant_code_corrected=fixed)
         if exc.code in NOT_THE_MEMBER:
             return _blank("warn", exc.detail, funder_name=scheme.name,
                           transaction_id=txn, retry=True,
+                          their_message=theirs_verbatim(exc),
                           biometric_mode=how_the_claim_signs())
         # ANYTHING ELSE IS AMBER, NOT RED. A refusal this software has not met
         # before might be about the member and might be about the request, and
         # a red mark beside somebody's name is an accusation to be sure of.
         return _blank("warn", exc.detail, funder_name=scheme.name,
                       transaction_id=txn, retry=True,
+                      their_message=theirs_verbatim(exc),
                       biometric_mode=how_the_claim_signs())
     except Exception as exc:                                   # noqa: BLE001
         log.exception("The member lookup for patient %s failed", patient.id)
@@ -740,6 +761,15 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
         "fund_code": said_by_them.get("fund_code") or "",
         "currency": said_by_them.get("currency") or "",
         "benefits_said": benefits.get("said") or "",
+        # WHAT THEIR PLATFORM ITSELF SAID, UNEDITED.
+        #
+        # `said` above is this product's sentence about their answer, and it
+        # is the one a dispenser should read. It is not the one NH263 should
+        # read: their conformance tests are answered with their own
+        # `messages[].description`, and this screen could not show a single
+        # word of it - every lookup parsed their messages, used them to decide
+        # a colour, and dropped them.
+        "their_message": said_by_them.get("their_message") or "",
         # THE RECORD THEY HOLD, WHICH WAS READ AND THEN THROWN AWAY.
         #
         # Every one of these fields already came back in this reply and was
