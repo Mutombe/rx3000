@@ -1210,6 +1210,20 @@ class Health263Switch(SwitchAdapter):
                 "policy": said["policy"],
                 "beneficiaries_on_policy": said["beneficiaries_on_policy"],
                 "biometric": said["biometric"],
+                # AND THEIR OWN TEXT, WHICH THIS DICT WAS DROPPING.
+                #
+                # `read` has returned `their_message` since their words were
+                # first kept, and both refusal bodies above carry it. This
+                # one is built field by field from `said`, and the field was
+                # not among them - so on every lookup their platform ANSWERED,
+                # which is most of them, their sentence reached here and went
+                # no further. A screen showing it had nothing to show, and the
+                # only words left were this product's.
+                #
+                # Measured against the production estate on 9 November 2026:
+                # forty of the last forty eligibility replies carried an empty
+                # one, and the newest of them had no such key at all.
+                "their_message": said.get("their_message") or "",
             },
         }
 

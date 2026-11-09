@@ -162,8 +162,11 @@ export function useMemberStanding(
         // toast at every counter all day, and the mark already says it. A
         // retry is different: somebody asked a question and is waiting.
         if (!announce) return;
-        if (d.state === "ok") toast.ok(d.said);
-        else toast.error(d.said);
+        // AND IN THEIR WORDS WHERE THEY WROTE ANY. A press is a question put
+        // to the funder, so the answer that comes back on the screen is the
+        // funder's where there is one. Ours is the fallback, not the lead.
+        if (d.state === "ok") toast.ok(leadSentence(d));
+        else toast.error(leadSentence(d));
       })
       .catch(() => {
         // The endpoint answers every case with a state of its own, so a throw
@@ -215,10 +218,37 @@ function retryable(standing: Standing) {
  *  "Press to ask again" stays on either, because it is an instruction about
  *  the button and not a paraphrase of a funder.
  */
-function hoverText(standing: Standing): string {
-  const theirs = (standing.their_message || "").trim();
+/** Parts of their text that are on every reply and so answer nothing.
+ *
+ *  Their rehearsal service stamps each reply "Transaction received in test
+ *  environment" - a success, a refusal and an unknown membership alike. It is
+ *  a true thing they wrote and it belongs on the panel, where the whole of
+ *  their answer is shown for a conformance pack. It does not belong as the
+ *  first words under a standing mark: a dispenser hovering a red icon was
+ *  being told which estate answered and nothing whatever about the member.
+ */
+const ENVELOPE = [/transaction\s+received\s+in\s+test\s+environment/i];
+
+/** Their text with the envelope stamps taken out; empty if that was all. */
+export function theirSubstance(said: string): string {
+  return (said || "")
+    .split(";")
+    .map((part) => part.trim())
+    .filter((part) => part && !ENVELOPE.some((stamp) => stamp.test(part)))
+    .join("; ")
+    .trim();
+}
+
+/** What they said, where they said something; ours where they did not. */
+export function leadSentence(standing: Standing): string {
+  const theirs = theirSubstance(standing.their_message || "");
+  if (!theirs) return standing.said;
   const whose = (standing.funder_name || "").trim() || "The funder";
-  const lead = theirs ? `${whose} sent back: ${theirs}` : standing.said;
+  return `${whose} sent back: ${theirs}`;
+}
+
+function hoverText(standing: Standing): string {
+  const lead = leadSentence(standing);
   return retryable(standing) ? `${lead} Press to ask again.` : lead;
 }
 

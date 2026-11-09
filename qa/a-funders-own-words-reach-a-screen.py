@@ -95,6 +95,42 @@ def read_by_a_screen(name: str) -> bool:
     return False
 
 
+#: The layer every member and biometric answer is rebuilt in on its way out.
+#: `gateway` does not pass their replies through - it picks fields off them
+#: one at a time into a dict of its own - so a name the adapter produces and
+#: `gateway` never mentions is a name that stops there.
+FORWARDER = BACKEND / "services" / "gateway.py"
+
+#: The adapters whose output `gateway` rebuilds.
+ADAPTERS = ("nexus_member.py", "nexus_biometric.py", "nexus_documents.py")
+
+
+def forwarded(hide: str = "") -> list:
+    """Names an adapter builds that the layer above it never mentions.
+
+    WHY THIS IS A SEPARATE CHECK. `their_message` reached a screen, was read
+    by a screen, and was still invisible on every lookup their platform
+    answered: `gateway.eligibility` builds its `member_standing` reply field
+    by field, and that field was not among them. The check below passed the
+    whole time, because the name did reach a screen - by another path, on a
+    refusal. A name that is produced must also be carried.
+    """
+    text = FORWARDER.read_text(encoding="utf-8", errors="replace")
+    bad = []
+    for path in sorted(BACKEND.rglob("*.py")):
+        if path.name not in ADAPTERS:
+            continue
+        source = path.read_text(encoding="utf-8", errors="replace")
+        for name in sorted(set(KEY.findall(source))):
+            if name in SERVER_SIDE:
+                continue
+            if name == hide or name not in text:
+                bad.append(f"{name} is built in {path.name} and "
+                           f"{FORWARDER.name} never mentions it, so it stops "
+                           f"at the layer above")
+    return bad
+
+
 def check(hide: str = "") -> list:
     """The names nobody draws and nobody has excused. `hide` plants a fault."""
     bad = []
@@ -124,8 +160,28 @@ if __name__ == "__main__":
         raise SystemExit(1)
     print("  ok   planted fault caught: " + planted[0])
 
+    # AND THAT WHAT IS BUILT IS ALSO CARRIED. See `forwarded`.
+    stops = forwarded()
+    print(f"  {'FAIL' if stops else 'ok  '} every their_* an adapter builds "
+          f"is mentioned by {FORWARDER.name}")
+    planted_stop = forwarded(hide="their_message")
+    if not any("their_message" in line for line in planted_stop):
+        print()
+        print("FAIL  their_message was hidden from the forwarding layer and "
+              "this reported nothing, so it cannot see the fault it exists for")
+        raise SystemExit(1)
+    print("  ok   planted fault caught: " + planted_stop[0])
+
     if "--plant" in sys.argv:
         raise SystemExit(0)
+
+    if stops:
+        print()
+        print(f"FAIL  {len(stops)} funder message(s) built and not carried")
+        print()
+        for line in stops:
+            print("  " + line)
+        raise SystemExit(1)
 
     if faults:
         print(f"\nFAIL  {len(faults)} funder message(s) parsed and never shown\n")

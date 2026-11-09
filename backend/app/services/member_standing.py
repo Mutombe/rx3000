@@ -460,7 +460,14 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
                        status="REJECTED" if exc.answered else "FAILED",
                        http_status=getattr(exc, "http_status", 0),
                        error_code=exc.code, request=enquiry,
-                       response={"error": exc.detail}, started=started)
+                       # AND THEIR WORDS IN THE LOG, NOT ONLY OURS. The switch
+                       # log is where a refusal is read back from afterwards,
+                       # and it was recording this product's sentence under
+                       # the heading of their response. An evidence pack
+                       # assembled from it quoted us to them.
+                       response={"error": exc.detail,
+                                 "their_message": theirs_verbatim(exc)},
+                       started=started)
         db.commit()
         # A CALL WAS MADE AND IT CAME BACK, so asking again is a real
         # question. Not because their platform equivocates - measured on 23
