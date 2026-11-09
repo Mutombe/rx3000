@@ -1,108 +1,76 @@
-# The calendar you can read, and boxes that stopped being drawn
+# What NH263 sent back, on the screen that asked them
 
-## The date picker was unreadable, and had been since it shipped
+## Their own words were parsed, and then dropped
 
-Every `<button>` in this product is painted with the accent fill unless its
-own styling says otherwise. The calendar's did not say otherwise. So each of
-its forty-two day cells, both month arrows and the "Today" key were solid
-blocks with their own text colour printed on top of them. Measured on the
-running screen:
+Every call this pharmacy makes to NH263 comes back carrying their text:
+`messages[].description` on a member lookup, `message` on a biometric verify,
+one informational message per file on a document upload. Each of those was
+read, used to pick a colour and a sentence, and thrown away.
 
-- the day numbers, **2.3:1** — grey on near-black;
-- the month arrows, **1.3:1** — invisible;
-- "Today", **1:1** — the same colour as the thing it was drawn on. The word
-  was there and could not be seen.
+`nexus_biometric` is the clearest case. It had built
 
-Every part of it now reads at **10.8:1 or better**, in both the light and the
-dark theme. A check reads the stylesheet and refuses any button that sets its
-own text colour without saying what it is being read against, so this class of
-fault cannot return quietly. Eleven other buttons were found the same way and
-corrected.
+    "their_message": said
 
-## A box drawn around one thing is not drawn any more
+on both the match and the refusal path since the call was first written, and
+nothing on any screen had ever read the key. So the one screen that proves
+NH263's section 4 VERIFY was called showed *"First Mutual matched this print,
+97%"* — this product's sentence about their answer — while their vault's own
+words sat in a dictionary nobody rendered.
 
-The bordered strip above a list divides controls into segments. It had been
-drawing itself whatever was inside it, and what was usually inside it was one
-thing. Measured across thirty-six screens: **fourteen of the twenty strips in
-the product held one or two segments.**
+A sentence of ours about their answer is the right thing to put in front of
+somebody at a counter. It is the wrong thing to put in front of NH263: a
+conformance test is answered with what their platform returned, and a
+paraphrase of it proves nothing about the call that was made.
 
-- a 1,244-pixel border around a single **"Active only"** tick;
-- a 1,244-pixel border around one **search box**, on patients and on
-  authorisations;
-- **"Back up now"** and the sentence explaining it, framed like a filter bar.
+## Five screens now show their sentence, attributed
 
-Those strips are rows now, with no border and no background — and what sits
-in them has its own box back, which is the half that matters: a search box
-inside a strip gives up its border because the strip is drawing one, so taking
-the strip's border away without returning it would have left letters floating
-on the page.
+One component draws it, the same way everywhere: who sent it, their text
+unedited, and the transaction reference it arrived under.
 
-The price file import gets the same treatment, and its three parts — the drop
-zone, "Update cost prices" and "Update selling prices" — now sit together
-instead of being flung to opposite ends of the screen.
+- the **member standing** mark and the funder's record panel;
+- the **fingerprint** result after a verify;
+- a **supporting document** accepted by their store;
+- a **claim** reversal, which now records their confirmation as theirs rather
+  than as a note of ours;
+- the **claim capture** result, which already did this and keeps doing it.
 
-## The settings screen was nine hundred words long
+It refuses to draw twice: nothing is shown when their text is empty, and
+nothing is shown when their sentence and ours say the same thing, so no screen
+repeats itself. Long answers are cut with the rest a keypress away, and the
+text can be selected and copied, which is what a screenshot for a conformance
+pack is usually followed by.
 
-Thirty settings, each with its paragraph on the screen at all times: **903
-words**, the longest one 102. A page and a half of standing prose between
-somebody and the four figures they came in to change.
+A check reads the source rather than the screen: any value this software names
+`their_*` must either reach a screen or carry a written reason for staying on
+the server. Four do carry one — a whole raw envelope is not a thing to print
+at a counter. The check refuses to pass if that reason is missing, and it
+proves itself by hiding a message from every screen and confirming it notices.
 
-Every one of those paragraphs is behind the info mark on its own label now,
-one press away on the row itself. The rows are a single line each, and the
-control and its Save button sit in one column down the screen rather than at
-thirty different distances from the right edge.
+## A document this pharmacy refuses no longer sounds like NH263 refusing it
 
-## Taking money at the till is fewer actions
+A supporting document in the wrong format is stopped here, against the formats
+they publish, and never leaves the building. The screen said so in a way that
+read as though the switch had rejected it. It now says plainly that this
+pharmacy checked the file against their accepted formats and did not send it,
+and that NH263 have not seen it.
 
-The payment panel asked for the method and the currency through two
-dropdowns. Both are short lists, both are answered on every single payment,
-and a dropdown costs two actions to answer: open, then pick.
+## A switch that lets their negative member checks fail
 
-They are laid out and tapped once now. The list decides for itself — more than
-four options and it goes back to being a dropdown, so a pharmacy trading in
-nine currencies does not get nine keys across a payment column.
+Four of NH263's conformance checks are meant to be refused, and three of them
+were quietly being passed — by this product, not by their platform. A
+membership number is trimmed before it goes on the wire, a wrong dependant
+code is retried under the two common ones, and a reply that names the wrong
+beneficiary is matched against the policy's own roster and asked again under
+the right code. Each of those is the correct thing to do at a counter, and
+each of them answers a question NH263 wanted to see unanswered.
 
-**The card slip details have come off the critical path.** The bank, the last
-four digits and the authorisation code are for a charge disputed weeks later;
-none of them is needed to take the money, and three boxes standing open on
-every card sale is three boxes a cashier tabs past with a queue behind them.
-They fold away, and open on their own if a sale already carries them.
+So the remediation can now be stood down for the length of a test run: the
+code on the card is the only one asked, the number goes across exactly as it
+was typed, spaces and all, and no roster matching is attempted. The funder's
+refusal is then what reaches the screen, under their name, with their
+reference. The member panel says in amber that this is what is happening, so
+nobody reads one of those refusals as an ordinary day.
 
-**EcoCash, Omari and InnBucks are laid out the same way**, directly under the
-method they belong to, and the wallet number has gone into the same kind of
-fold as the card slip. The wallet itself is deliberately not folded away: it
-cannot be worked out afterwards from anything the till holds, and a payment
-recorded as "mobile money 20.00" with no wallet on it cannot be reconciled at
-cash-up. The number can — it is on the customer's phone and in the
-operator's own statement — so it waits behind "Paying from" and opens on
-its own when a payment already carries one.
-
-Each payment is two straight lines now — the method across the top, then the
-currency, the amount and the way to remove it — at the till and in the wider
-dialogs alike.
-
-**"Which card or bank?" had stopped appearing.** When the payment line was
-rearranged into those two straight lines, the card slip's three fields were
-placed into the arrangement built for a method, a currency and an amount, and
-the first of the three landed outside it. The bank was not on the screen at
-all, and the authorisation code beside it was cut off mid-word. The slip has
-its own arrangement again, which it now states rather than inherits.
-
-**Medical aid is no longer offered as a way to pay at the till.** A sale
-sitting in Awaiting payment arrived from the dispensary with the scheme's
-share already decided; the only question left at the counter is how the
-patient settles what is theirs. It is still offered away from the counter,
-where holding a claim rather than sending it is a real answer.
-
-## A column name is one size
-
-Six headings sit above the dispensing grid. Two of them were being drawn at
-14px among four at 10.5, because the header strip shares its markup with the
-rows beneath it so the columns stay in line — and in sharing the markup it
-picked up the figures' type as well as their position. "AMOUNT" had grown to
-within one pixel of the rule beside it, which is how it was noticed: it read
-as a padding fault, and the padding was the same everywhere.
-
-Every header row in the product now names its columns in one voice. A check
-reads 119 column names across twenty screens and fails on any row that speaks
-in two.
+It cannot be switched on against a real funder: it requires both the setting
+and a connection to NH263's rehearsal address, and refuses to engage without
+the second.
