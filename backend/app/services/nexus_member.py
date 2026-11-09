@@ -278,8 +278,14 @@ def read(reply: dict, *, suffix: str = "", expect: dict | None = None) -> dict:
                "which holds a sample of members rather than the funder's own "
                "roster, so a membership that is live can still come back "
                "unknown here. Whoever holds the server settings can point it "
-               "at NH263's production service." if rehearsing else "")
-            + (f" Nexus said: {said_by_them}" if said_by_them else ""),
+               "at NH263's production service." if rehearsing else ""),
+            # THEIR TEXT IS NO LONGER APPENDED TO OURS. It used to arrive as
+            # a " Nexus said: ..." clause on the end of the sentence above,
+            # which is how it reached a screen at all before there was
+            # anywhere attributed to put it. It now has one - `TheirWords`,
+            # under their name, with the transaction reference - and leaving
+            # the clause here printed it twice, once as theirs and once
+            # inside a sentence of ours that NH263 did not write.
             their_message=said_by_them)
 
     person = _who(dependants, suffix)

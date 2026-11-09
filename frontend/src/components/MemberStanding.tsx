@@ -296,8 +296,53 @@ export function StandingDot({ asked }: { asked: Asked }) {
 export function MemberRecord({ asked }: { asked: Asked }) {
   const { standing } = asked;
   const them = standing?.member;
-  if (!standing || !them || !Object.values(them).some((v) => v !== "" && v != null))
-    return null;
+  const theirs = (standing?.their_message || "").trim();
+  const held = !!them
+    && Object.values(them).some((v) => v !== "" && v != null);
+
+  // A REFUSAL IS STILL AN ANSWER, AND IT IS STILL THEIRS.
+  //
+  // This panel existed only where the funder returned a beneficiary. So on
+  // the one set of lookups NH263 ask to be REFUSED - an unknown membership, a
+  // wrong dependant code, a number with a space in it - there was no record
+  // of theirs, this returned null, and the only words on the screen were this
+  // product's. Their text arrived on every one of those refusals and had
+  // nowhere to be drawn: the backend carried `their_message` the whole way up
+  // and the component that renders it was behind a gate none of them pass.
+  //
+  // Nothing is invented to fill the panel. Where they sent no record there is
+  // no record shown - only their sentence, under their name, with the
+  // transaction it came back on.
+  if (!standing || (!held && !theirs)) return null;
+
+  /** The mode, then their sentence. The only part of this NH263 recognise. */
+  const theirAnswer = (
+    <>
+      {/* THE MODE, WHERE IT IS ON. One line, above their answer, because
+          their answer is only what it is on account of the mode. */}
+      {standing.conformance && (
+        <p className="ms-conformance">
+          Asked exactly as typed, for NH263 conformance: no trimming, and no
+          second dependant code tried. Their refusal below is the result.
+        </p>
+      )}
+      {/* AND WHAT THEY WROTE ABOUT IT, which is the only part of this panel
+          NH263 recognise as an answer. Every field above is their record put
+          into this product's labels; this is their sentence. */}
+      <TheirWords who={standing.funder_name || "The funder"}
+                  said={standing.their_message || ""}
+                  reference={standing.transaction_id}
+                  ours={standing.said} />
+    </>
+  );
+
+  if (!held)
+    return (
+      <section className="ms-record">
+        <h4>What {standing.funder_name || "the funder"} answered</h4>
+        {theirAnswer}
+      </section>
+    );
 
   const named = [them.title, them.first_name, them.last_name]
     .map((s) => (s || "").trim()).filter(Boolean).join(" ");
@@ -328,21 +373,7 @@ export function MemberRecord({ asked }: { asked: Asked }) {
           </div>
         ))}
       </dl>
-      {/* THE MODE, WHERE IT IS ON. One line, above their answer, because
-          their answer is only what it is on account of the mode. */}
-      {standing.conformance && (
-        <p className="ms-conformance">
-          Asked exactly as typed, for NH263 conformance: no trimming, and no
-          second dependant code tried. Their refusal below is the result.
-        </p>
-      )}
-      {/* AND WHAT THEY WROTE ABOUT IT, which is the only part of this panel
-          NH263 recognise as an answer. Every field above is their record put
-          into this product's labels; this is their sentence. */}
-      <TheirWords who={standing.funder_name || "The funder"}
-                  said={standing.their_message || ""}
-                  reference={standing.transaction_id}
-                  ours={standing.said} />
+      {theirAnswer}
       {/* THE CALL THIS CAME OUT OF, so that what is on this screen can be read
           back against what came off the wire. It is the switch log's own
           reference: Admin → Switch log, kind Fingerprint enrolment or
