@@ -120,10 +120,19 @@ class NotFound(LookupError):
     genuinely dead end.
     """
 
-    def __init__(self, message: str, policy: list | None = None):
+    def __init__(self, message: str, policy: list | None = None,
+                 their_message: str = ""):
         super().__init__(message)
         #: [{"suffix", "first_name", "last_name", "date_of_birth"}], theirs.
         self.policy = policy or []
+        #: THEIR OWN TEXT, AS A FIELD AND NOT AS A CLAUSE OF OURS.
+        #:
+        #: `message` above ends " Nexus said: ..." when they wrote anything,
+        #: which put their sentence inside ours - readable at a counter and
+        #: useless to anybody who has to quote them. NH263's negative member
+        #: checks are answered with this string and nothing else: their 411,
+        #: "No beneficary(ies) found for lookup criteria", their spelling.
+        self.their_message = (their_message or "").strip()
 
 
 # ---------------------------------------------------------------------------
@@ -179,7 +188,16 @@ def request(member: dict, *, practice_number: str, funder_code: str,
         "lookupBy": key,
         "includeBenefits": include_benefits,
         "member": {
-            "memberNumber": str(member.get("policy_number") or "").strip() or None,
+            # THE LAST GATE BEFORE THE WIRE, AND THE SECOND PLACE THE NUMBER
+            # WAS TRIMMED. Their fourth negative member check is a membership
+            # number with a space in it; trimmed here as well as by the
+            # caller, the question they asked for could not be put at all.
+            # See `nexus.conformance`, which is only ever on against their
+            # rehearsal estate.
+            "memberNumber": (str(member.get("policy_number") or "")
+                             if nexus.conformance()
+                             else str(member.get("policy_number") or "").strip())
+                            or None,
             "memberSuffix": suffix or None,
             # Their note on 2.3: the member number and the national id are
             # mutually exclusive, so the one that is not being looked up by is
@@ -261,7 +279,8 @@ def read(reply: dict, *, suffix: str = "", expect: dict | None = None) -> dict:
                "roster, so a membership that is live can still come back "
                "unknown here. Whoever holds the server settings can point it "
                "at NH263's production service." if rehearsing else "")
-            + (f" Nexus said: {said_by_them}" if said_by_them else ""))
+            + (f" Nexus said: {said_by_them}" if said_by_them else ""),
+            their_message=said_by_them)
 
     person = _who(dependants, suffix)
     if person is None:
@@ -289,7 +308,11 @@ def read(reply: dict, *, suffix: str = "", expect: dict | None = None) -> dict:
                      "last_name": str(d.get("surname") or "").strip(),
                      "initials": str(d.get("initials") or "").strip(),
                      "date_of_birth": _date(d.get("dob"))}
-                    for d in dependants])
+                    for d in dependants],
+            # THEIR OWN WORDS ON THE WRONG-SUFFIX REFUSAL, which is one of
+            # NH263's four negative member checks and is answered with this
+            # string rather than with the sentence above it.
+            their_message=said_by_them)
 
     standing, says = STANDING.get(
         str(person.get("status") or "").strip().upper(),

@@ -1084,7 +1084,13 @@ class Health263Switch(SwitchAdapter):
                       # The roster where their reply carried one, so the caller
                       # can tell "this policy exists and this patient is one of
                       # these people" from "nobody knows this membership".
-                      "policy": list(getattr(exc, "policy", []) or [])},
+                      "policy": list(getattr(exc, "policy", []) or []),
+                      # AND WHAT THEY WROTE. `str(exc)` is this product's
+                      # sentence with their text appended inside it as a
+                      # clause; a caller that has to quote NH263 - which is
+                      # every one of their negative member checks - needs the
+                      # string on its own.
+                      "their_message": getattr(exc, "their_message", "") or ""},
             ) from None
 
         # A MEMBERSHIP THAT IS NOT IN FORCE IS A REFUSAL, NOT A BALANCE. The

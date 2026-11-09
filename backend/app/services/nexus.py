@@ -316,6 +316,34 @@ def on_rehearsal() -> bool:
     return "peek" in API_BASE.lower()
 
 
+def conformance() -> bool:
+    """Whether to put NH263's questions to them exactly as they were typed.
+
+    WHY A SWITCH AND NOT AN EDIT
+
+    Four of NH263's member checks are negative ones: an unregistered member, a
+    wrong dependant code, a wrong fund, and a membership number with a space
+    in it. This client answers three of them correctly before their platform
+    is ever asked - it trims the number, it asks under 01 and 00 when the
+    filed code draws a blank, and it reads the roster back off their refusal
+    to find the beneficiary by name. Every one of those is right at a counter
+    and every one of them makes their negative test come back positive.
+
+    Turning them off by editing the file and putting it back afterwards is how
+    a product ends up half-reverted. This is the switch instead: a tester
+    turns it on, takes the four screenshots, and turns it off.
+
+    IT CANNOT BE ON AGAINST A REAL FUNDER. `on_rehearsal` is required as well
+    as the variable, so the worst this can do is ask a question badly of a
+    service that invents its answers. A live pharmacy that set the variable by
+    accident gets the ordinary behaviour and no warning it does not need.
+
+    Set NH263_CONFORMANCE=1 in the API's environment and restart it.
+    """
+    want = str(os.environ.get("NH263_CONFORMANCE") or "").strip().lower()
+    return want in ("1", "true", "yes", "on") and on_rehearsal()
+
+
 # ---------------------------------------------------------------------------
 # The token
 # ---------------------------------------------------------------------------

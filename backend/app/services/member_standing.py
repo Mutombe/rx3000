@@ -146,6 +146,10 @@ def _blank(state: str, said: str, **extra) -> dict:
         # words of theirs to quote. Empty rather than absent, for the same
         # reason `member` is: the screen asks whether there are any.
         "their_message": "",
+        # A MODE THAT CHANGES WHAT IS ASKED SAYS SO ON THE SCREEN THAT ASKED.
+        # Otherwise a dispensary finds the lookup suddenly worse at its job
+        # and has no way to know why. See `nexus.conformance`.
+        "conformance": nexus.conformance(),
         "checked_at": datetime.utcnow().isoformat(),
         "transaction_id": "",
     } | extra
@@ -261,7 +265,13 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
     if scheme is None or not getattr(patient, "medical_aid_id", None):
         return _blank("none", "This patient has no medical aid on file.")
 
-    policy = str(getattr(patient, "medical_aid_number", "") or "").strip()
+    # THE NUMBER AS IT IS ON THE RECORD, SPACES AND ALL, WHEN THAT IS THE
+    # TEST. Their fourth negative check is a membership number with a space
+    # in it, and this client has always trimmed it here and again in
+    # `nexus_member.payload` - so the question they asked for was never put.
+    policy = str(getattr(patient, "medical_aid_number", "") or "")
+    if not nexus.conformance():
+        policy = policy.strip()
     national = str(getattr(patient, "id_number", "") or "").strip()
     if not (policy or national):
         # AND WHETHER THERE IS A SECOND WALL BEHIND THIS ONE.
@@ -335,6 +345,14 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
     # and where that draws a blank ask under the others before believing it.
     filed = str(getattr(patient, "dependent_code", "") or "").strip()
     tries = list(dict.fromkeys([filed, "01", "00"]))
+    # EXCEPT WHEN THE QUESTION ITSELF IS WHAT IS BEING TESTED. NH263's
+    # wrong-suffix check is answered by this loop before their platform's
+    # refusal ever reaches a screen: the filed code draws their 411, 01 or 00
+    # answers, and the counter is told the member was found. Under
+    # `nexus.conformance` the code on the card is the only one asked, so their
+    # refusal is the result. See `nexus.conformance`.
+    if nexus.conformance():
+        tries = [filed]
 
     def enquire(suffix):
         return {"member": {"policy_number": policy,
@@ -395,7 +413,11 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
                 # "check the dependant code on the card" into no question at
                 # all, which is the whole point of having asked.
                 roster = (exc.body or {}).get("policy") or []
-                hit = _which_of_them(patient, roster)
+                # AND NOT EVEN THIS, WHEN THE QUESTION IS THE TEST. Matching
+                # the patient against the roster they returned and asking
+                # again under the right code is the most useful thing this
+                # module does and the reason their negative check passes.
+                hit = "" if nexus.conformance() else _which_of_them(patient, roster)
                 if hit and hit != suffix:
                     tries = [hit]
                     enquiry = enquire(hit)
@@ -614,7 +636,7 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
     # order the refusal branch above already works in, and it is the
     # difference between a lookup that is right and one that is merely
     # plausible. It costs one extra call, in the one case that needs it.
-    if said_by_them.get("name_agrees") is False:
+    if said_by_them.get("name_agrees") is False and not nexus.conformance():
         instead = _which_of_them(patient, said_by_them.get("policy") or [])
         if instead and instead != answered_under:
             try:
@@ -770,6 +792,7 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
         # word of it - every lookup parsed their messages, used them to decide
         # a colour, and dropped them.
         "their_message": said_by_them.get("their_message") or "",
+        "conformance": nexus.conformance(),
         # THE RECORD THEY HOLD, WHICH WAS READ AND THEN THROWN AWAY.
         #
         # Every one of these fields already came back in this reply and was

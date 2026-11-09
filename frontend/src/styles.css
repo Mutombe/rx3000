@@ -20845,6 +20845,15 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
    down the labels rather than hunting a layout.
    ======================================================================== */
 .ms-record { margin-bottom: var(--s4); }
+/* THE CONFORMANCE MODE SAYING SO. Amber rather than red: nothing has gone
+   wrong, the lookup is deliberately being asked a worse question. See
+   components/MemberStanding.tsx and services/nexus.conformance. */
+.ms-conformance {
+  margin: var(--s2) 0 0; padding: var(--s2) var(--s3);
+  border-left: 2px solid var(--warn);
+  border-radius: 0 var(--r-md) var(--r-md) 0;
+  font-size: var(--t-sm); line-height: 1.45; color: var(--ink-soft);
+}
 .ms-record > h4 {
   margin: 0 0 var(--s2);
   font-size: var(--t-xs); font-weight: 700; letter-spacing: .07em;

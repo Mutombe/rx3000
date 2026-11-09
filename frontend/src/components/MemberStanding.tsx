@@ -104,6 +104,16 @@ export type Standing = {
    *  and not with ours, so the hover leads with theirs wherever they sent
    *  any. Empty on a call that never reached them. */
   their_message?: string;
+  /** Whether this lookup was put to them exactly as it was typed.
+   *
+   *  NH263's four negative member checks are answered by this client before
+   *  their platform is asked: the membership number is trimmed, a blank
+   *  dependant code is re-asked under 01 and 00, and the roster that comes
+   *  back with a refusal is matched by name. Under `nexus.conformance` none
+   *  of that happens, so their refusal is the result - which is the only way
+   *  to photograph one. It says so on the panel, because a mode that makes
+   *  the lookup worse at its job must never do it silently. */
+  conformance?: boolean;
 };
 
 const COULD_NOT_ASK: Standing = {
@@ -318,6 +328,14 @@ export function MemberRecord({ asked }: { asked: Asked }) {
           </div>
         ))}
       </dl>
+      {/* THE MODE, WHERE IT IS ON. One line, above their answer, because
+          their answer is only what it is on account of the mode. */}
+      {standing.conformance && (
+        <p className="ms-conformance">
+          Asked exactly as typed, for NH263 conformance: no trimming, and no
+          second dependant code tried. Their refusal below is the result.
+        </p>
+      )}
       {/* AND WHAT THEY WROTE ABOUT IT, which is the only part of this panel
           NH263 recognise as an answer. Every field above is their record put
           into this product's labels; this is their sentence. */}
