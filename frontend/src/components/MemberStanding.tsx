@@ -104,6 +104,20 @@ export type Standing = {
    *  and not with ours, so the hover leads with theirs wherever they sent
    *  any. Empty on a call that never reached them. */
   their_message?: string;
+  /** THE BENEFICIARIES THEY NAMED, where their reply named any.
+   *
+   *  Not every administrator refuses in words. Asked a dependant code their
+   *  policy does not hold, First Mutual answer with nobody and a 411;
+   *  Generation Health and Alliance answer with the whole policy and no
+   *  message at all. On those funders this roster IS their answer, and it is
+   *  the only thing of theirs a screen can show. Theirs, never filled in
+   *  from this pharmacy's own records. */
+  policy?: {
+    suffix?: string;
+    first_name?: string;
+    last_name?: string;
+    status?: string;
+  }[];
   /** Whether this lookup was put to them exactly as it was typed.
    *
    *  NH263's four negative member checks are answered by this client before
@@ -239,12 +253,34 @@ export function theirSubstance(said: string): string {
     .trim();
 }
 
-/** What they said, where they said something; ours where they did not. */
+/** One beneficiary as the funder sent them: code, name, their status word. */
+function asTheySentThem(one: NonNullable<Standing["policy"]>[number]): string {
+  const name = [one.first_name, one.last_name]
+    .map((s) => (s || "").trim()).filter(Boolean).join(" ");
+  const code = (one.suffix || "").trim();
+  const status = (one.status || "").trim();
+  return [code, name || "no name given", status && `· ${status}`]
+    .filter(Boolean).join(" ");
+}
+
+/** What they said, where they said something; ours where they did not.
+ *
+ *  WHERE THEY SENT NO SENTENCE THEY MAY STILL HAVE SENT AN ANSWER. Generation
+ *  Health, asked a dependant code their policy does not hold, reply with
+ *  `messages: null` and both people on the membership. Reading that roster
+ *  out loud is quoting them; a sentence of ours summarising it is not, and it
+ *  was all a screen had. Their rows come first, and ours is the last resort.
+ */
 export function leadSentence(standing: Standing): string {
-  const theirs = theirSubstance(standing.their_message || "");
-  if (!theirs) return standing.said;
   const whose = (standing.funder_name || "").trim() || "The funder";
-  return `${whose} sent back: ${theirs}`;
+  const theirs = theirSubstance(standing.their_message || "");
+  if (theirs) return `${whose} sent back: ${theirs}`;
+  const roster = standing.policy || [];
+  if (roster.length)
+    return `${whose} sent back ${roster.length} `
+      + (roster.length === 1 ? "beneficiary" : "beneficiaries")
+      + ` on this membership: ${roster.map(asTheySentThem).join("; ")}.`;
+  return standing.said;
 }
 
 function hoverText(standing: Standing): string {
@@ -363,6 +399,19 @@ export function MemberRecord({ asked }: { asked: Asked }) {
                   said={standing.their_message || ""}
                   reference={standing.transaction_id}
                   ours={standing.said} />
+      {/* AND THE PEOPLE THEY NAMED, WHERE THEY NAMED ANY AND WROTE NOTHING.
+          On the administrators that answer a wrong dependant code with the
+          policy instead of a refusal, this roster is the whole of their
+          answer. Their codes, their spellings, their status words - nothing
+          here is translated into this product's vocabulary, because the
+          point of it is that it is theirs. */}
+      {(standing.policy || []).length > 0 && (
+        <ul className="ms-theirs">
+          {(standing.policy || []).map((one, i) => (
+            <li key={`${one.suffix || i}`}>{asTheySentThem(one)}</li>
+          ))}
+        </ul>
+      )}
     </>
   );
 

@@ -146,6 +146,12 @@ def _blank(state: str, said: str, **extra) -> dict:
         # words of theirs to quote. Empty rather than absent, for the same
         # reason `member` is: the screen asks whether there are any.
         "their_message": "",
+        # THE BENEFICIARIES THEY NAMED, WHERE THEY NAMED ANY. Empty rather
+        # than absent, like `member`: the panel asks whether there are any.
+        # See the refusal paths, where this is the whole of some funders'
+        # answer. Never populated from this pharmacy's own records - the
+        # value of it is that it is theirs.
+        "policy": [],
         # A MODE THAT CHANGES WHAT IS ASKED SAYS SO ON THE SCREEN THAT ASKED.
         # Otherwise a dispensary finds the lookup suddenly worse at its job
         # and has no way to know why. See `nexus.conformance`.
@@ -592,11 +598,24 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
                           transaction_id=txn, retry=True,
                           biometric_mode=how_the_claim_signs(),
                           their_message=theirs_verbatim(exc),
+                          # AND THE BENEFICIARIES THEY NAMED, WHICH ARE THEIRS.
+                          #
+                          # Not every administrator refuses in words. Asked a
+                          # suffix their policy does not hold, First Mutual
+                          # answer with nobody and a 411; Generation Health and
+                          # Alliance answer with the whole policy and no
+                          # message at all. On those, this roster IS their
+                          # answer - and it was being read, turned into a
+                          # sentence of ours about it, and dropped. A screen
+                          # that has to show what the funder said has nothing
+                          # else of theirs to show.
+                          policy=(exc.body or {}).get("policy") or [],
                           dependant_code_corrected=fixed)
         if exc.code in NOT_THE_MEMBER:
             return _blank("warn", exc.detail, funder_name=scheme.name,
                           transaction_id=txn, retry=True,
                           their_message=theirs_verbatim(exc),
+                          policy=(exc.body or {}).get("policy") or [],
                           biometric_mode=how_the_claim_signs())
         # ANYTHING ELSE IS AMBER, NOT RED. A refusal this software has not met
         # before might be about the member and might be about the request, and
@@ -799,6 +818,7 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
         # word of it - every lookup parsed their messages, used them to decide
         # a colour, and dropped them.
         "their_message": said_by_them.get("their_message") or "",
+        "policy": said_by_them.get("policy") or [],
         "conformance": nexus.conformance(),
         # THE RECORD THEY HOLD, WHICH WAS READ AND THEN THROWN AWAY.
         #

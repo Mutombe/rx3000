@@ -20854,6 +20854,22 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
   border-radius: 0 var(--r-md) var(--r-md) 0;
   font-size: var(--t-sm); line-height: 1.45; color: var(--ink-soft);
 }
+
+/* THE BENEFICIARIES THE FUNDER NAMED, IN THEIR OWN WORDS. Drawn like the
+   quote beside it rather than like this product's own lists, because it is
+   the same kind of thing: something somebody else wrote. Selectable, because
+   a conformance screenshot is usually followed by a copy. */
+.ms-theirs {
+  margin: var(--s2) 0 0; padding: var(--s1) 0 var(--s1) var(--s3);
+  list-style: none;
+  border-left: 2px solid var(--line-strong);
+  border-radius: 0 var(--r-md) var(--r-md) 0;
+  font-size: var(--t-sm); line-height: 1.5; color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+}
+.ms-theirs > li + li { margin-top: 2px; }
+
 .ms-record > h4 {
   margin: 0 0 var(--s2);
   font-size: var(--t-xs); font-weight: 700; letter-spacing: .07em;
