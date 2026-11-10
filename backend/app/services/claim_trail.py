@@ -54,6 +54,19 @@ EVENTS = {
     "short_paid": "Money arrived, less than was claimed",
     "rejected": "The funder refused it",
     "reversed": "The claim was reversed",
+    # AND A SALE TAKEN BACK HERE, WHICH IS NOT THE SAME EVENT.
+    #
+    # Voiding a sale or crediting it cancels the claim behind it, and until 10
+    # November 2026 that was done by writing `reversed` onto the status and
+    # nothing else - no time, no reason, no row here. On the captures list,
+    # which shows the status word where there is no `reversed_at`, a claim
+    # cancelled at the till read exactly like one the funder had taken back.
+    # CLM261100025 is the example: Alliance accepted it in part at 10:18,
+    # the only reversal we sent them was refused at 10:41, the sale was
+    # voided, and every screen here then said the claim had been reversed
+    # while Alliance went on holding a part-paid claim for a sale that no
+    # longer exists.
+    "sale_withdrawn": "The sale behind the claim was taken back here",
     "reconciled": "The payment was matched to this claim",
     # NOT EVERY CLAIM GOES ANYWHERE. A scheme with no NH263 fund code on it,
     # a sale in a currency the fund is not held in, a funder routed to the
@@ -122,7 +135,7 @@ def record(db: Session, claim_id: int, what: str, *,
 #: first.
 LIFECYCLE = {"created": 0, "submitted": 1, "acknowledged": 2, "adjudicated": 3,
              "queried": 4, "rejected": 5, "short_paid": 5, "paid": 5,
-             "reversed": 6, "reconciled": 7,
+             "reversed": 6, "sale_withdrawn": 6, "reconciled": 7,
              # Both belong to the hour after submission, before anybody has
              # assessed anything.
              "documents_sent": 2, "documents_late": 2}

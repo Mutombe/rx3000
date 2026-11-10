@@ -681,6 +681,50 @@ def is_at_the_funder(claim: Claim | None) -> bool:
 
 
 def reverse_claim(db: Session, claim: Claim) -> Claim:
+    """Cancel a claim because the sale behind it has been taken back here.
+
+    THIS IS NOT A REVERSAL AT THE FUNDER, AND IT USED TO SAY IT WAS.
+
+    Both callers are local acts - `void_sale` and the credit note - and
+    neither of them speaks to a switch. All this did was write `reversed` onto
+    the status, with no `reversed_at`, no reason and no event. The captures
+    list falls back to the status word where there is no `reversed_at`, so a
+    claim cancelled at the till read as "Reversed" beside claims the funder
+    really had taken back, and nothing anywhere said which was which.
+
+    CLM261100025, 10 November 2026. Alliance accepted it in part at 10:18:31.
+    The one reversal message we tried to send them was refused at 10:41:22 for
+    a missing date of birth, so they were never told. The sale was then
+    voided, this turned the claim's status to `reversed`, and from that moment
+    every screen in this pharmacy said the claim had been taken back while
+    Alliance held a part-paid claim for a sale that no longer existed. Worse:
+    `reversal_standing` and `reverse` both refused to act on a claim already
+    marked reversed, so the void had quietly removed the only way to tell
+    them.
+
+    SO THE STATUS IS ONLY CHANGED WHERE IT IS TRUE. A claim no funder was
+    sent is cancelled here and that is the whole of it. A claim a funder is
+    holding keeps their word for it - `partial` stays `partial` - and the
+    withdrawal is recorded as what it is, so the claim is still reversible and
+    the captures list can say the sale is gone and the funder has not been
+    told.
+    """
+    if claim is None:
+        return claim
+
+    theirs = is_at_the_funder(claim)
+    claim_trail.record(
+        db, claim.id, "sale_withdrawn", source="us",
+        currency=claim.currency_code, amount=claim.amount_approved,
+        said=("The sale was taken back here. The funder has not been told, "
+              "and is still holding this claim - reverse it from the claim's "
+              "own screen once whatever stopped the reversal is fixed."
+              if theirs else
+              "The sale was taken back here. No funder had been sent this "
+              "claim, so there was nothing to take back off one."))
+    if theirs:
+        return claim
+
     claim.status = "reversed"
-    claim.response_message += " | Claim reversed."
+    claim.response_message = (claim.response_message or "") + " | Claim reversed."
     return claim

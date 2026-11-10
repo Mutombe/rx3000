@@ -809,7 +809,7 @@ def claim_captures(days: int = 30, q: str = "", only: str = "",
     # refused both read as a status on this row; only the calls behind it
     # distinguish "they said no" from "nobody was asked", and that is the
     # distinction somebody scanning this list for trouble is looking for.
-    from ..services import funder_calls
+    from ..services import claims_engine, funder_calls
 
     calls = funder_calls.counts_for_claims(db, [c.id for c in rows])
 
@@ -843,6 +843,17 @@ def claim_captures(days: int = 30, q: str = "", only: str = "",
         "has_capture": bool((c.capture_json or "").strip()),
         "reversed_at": c.reversed_at,
         "reversal_reason": c.reversal_reason or "",
+        # AND THE OTHER WAY A CLAIM STOPS, which this list could not tell
+        # apart from a reversal. Voiding a sale or crediting it cancels the
+        # claim behind it, here and nowhere else; where the funder is holding
+        # that claim, somebody still has to take it back off them, and until
+        # the row says so nobody knows to. See
+        # `claims_engine.reverse_claim`, which no longer writes the funder's
+        # word over with ours.
+        "sale_withdrawn": bool(c.sale and (c.sale.status or "")
+                               in ("void", "credited")),
+        "funder_holds_it": bool(not c.reversed_at
+                                and claims_engine.may_reverse(c)),
     } for c in rows]}
 
 

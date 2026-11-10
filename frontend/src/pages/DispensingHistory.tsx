@@ -162,6 +162,13 @@ type Capture = {
   has_capture: boolean;
   reversed_at: string | null;
   reversal_reason: string;
+  /** Whether the sale behind it was voided or credited here, and whether a
+   *  funder is still holding the claim. Two facts rather than one, because
+   *  the pair of them together is a pharmacy billing a scheme for medicine
+   *  it has taken back — which is the row somebody needs to find. Optional
+   *  for an older server. */
+  sale_withdrawn?: boolean;
+  funder_holds_it?: boolean;
 };
 
 interface Attempt {
@@ -513,6 +520,21 @@ export default function DispensingHistory() {
                         ) : (
                           <b>{CAPTURE_WORDS[c.status] || c.status
                             || "Not recorded"}</b>
+                        )}
+                        {/* THE SALE GONE AND THE CLAIM STILL THEIRS, which
+                            is neither of the two words above. Voiding a sale
+                            cancels its claim in this pharmacy and speaks to
+                            nobody; where the funder is holding that claim,
+                            this is the pharmacy billing a scheme for
+                            medicine it has taken back, and the row has to
+                            say so or nobody goes looking. */}
+                        {!c.reversed_at && c.sale_withdrawn
+                          && c.funder_holds_it && (
+                          <div className="neg small">
+                            The sale was taken back here and the funder has
+                            not been told, so they are still holding this
+                            claim.
+                          </div>
                         )}
                         {/* THE POINT THAT DECIDED IT, and a count of the
                             rest. The whole joined answer was printed here

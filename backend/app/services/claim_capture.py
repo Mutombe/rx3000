@@ -88,7 +88,15 @@ def reversal_standing(db: Session, claim: Claim | None) -> dict:
         return {"may": False,
                 "why_not": "Nothing was claimed on this dispensing, so there "
                            "is nothing to take back off a funder."}
-    if claim.reversed_at or (claim.status or "") == "reversed":
+    # THE TIME IT WAS TAKEN BACK, AND NOT THE WORD ON THE STATUS.
+    #
+    # `reversed_at` is written by one thing: a funder answering a reversal.
+    # The status carried the word for a second, different fact until
+    # `claims_engine.reverse_claim` was corrected - a sale voided here - and
+    # reading it made the void withdraw the button, so a claim the funder was
+    # still holding could never be taken back off them. A claim genuinely
+    # cancelled here is refused two lines down, in words that are true of it.
+    if claim.reversed_at:
         return {"may": False, "why_not": "This claim has already been reversed."}
     if not claims_engine.may_reverse(claim):
         return {"may": False,
@@ -739,7 +747,11 @@ def reverse(db: Session, claim: Claim, *, reason: str, user) -> dict:
     if len(why) < 3:
         raise CaptureError("Say why the claim is being reversed. It goes on the "
                            "claim's record and the funder is told.")
-    if claim.reversed_at or (claim.status or "") == "reversed":
+    # The time it was taken back, not the word on the status: see
+    # `reversal_standing`, which refuses on the same fact and in the same
+    # order, and `claims_engine.reverse_claim` for why they were ever
+    # different things.
+    if claim.reversed_at:
         raise CaptureError("This claim has already been reversed.")
     if not claims_engine.may_reverse(claim):
         raise CaptureError(
