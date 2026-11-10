@@ -405,6 +405,7 @@ def deliver(db: Session, row: SwitchDocument, *, now: datetime | None = None) ->
     row.said = said[:2000]
     db.commit()
 
+    theirs_said = (getattr(row, "their_said", "") or "").strip()
     if row.claim_id:
         # TWO FACTS, TWO ROWS, AND THE SOURCE SAYS WHICH IS WHICH.
         #
@@ -420,13 +421,32 @@ def deliver(db: Session, row: SwitchDocument, *, now: datetime | None = None) ->
         # claim CLM261100022". None of that reached the claim; what reached
         # it was ours, wearing their attribution.
         #
-        # Their section 7 publishes the request and no response at all, so
-        # what they say about a file is only ever learned from the platform -
-        # which is the strongest reason to keep it verbatim.
-        claim_trail.record(db, row.claim_id, "documents_sent", at=now,
-                           source="us", reference=row.storage_key,
-                           said=f"{row.file_name} was sent to the funder")
-        theirs_said = (getattr(row, "their_said", "") or "").strip()
+        # Their section 7 publishes the request and no response, but 9.13
+        # publishes a worked one: four informational messages per file -
+        # 3200 the claim found, 3565 the virus scan, `apid` the handling
+        # number, and 3110 "The document has been successfully uploaded,
+        # stored, and linked". That last one is the sentence a conformance
+        # pack means by "Document attached successful".
+        #
+        # NOT ONE OF THE FOUR HAS EVER ARRIVED. Every successful upload to
+        # the rehearsal estate - CLM261100022, 25, 28 and 29 - answered with
+        # an empty `messages[]`, and the only sentence that platform has ever
+        # sent on this endpoint is for a REPEAT: "Document already attached
+        # to claim CLM261100029", which their spec does not carry either.
+        #
+        # So the attachment is proved by their FIELDS and not their prose,
+        # and this says exactly that, in our own voice, naming what of it is
+        # theirs. `success` and `storageKey` are their statement that the file
+        # is stored and linked; the line below used to say only that it had
+        # been "sent", which is the weaker fact and not the one being tested.
+        proof = "their own storage key" + (" and digest" if theirs else "")
+        claim_trail.record(
+            db, row.claim_id, "documents_sent", at=now,
+            source="us", reference=row.storage_key,
+            said=(f"{row.file_name} is attached to the claim. The funder "
+                  f"answered success and gave {proof}"
+                  + ("." if theirs_said else
+                     ", and sent no message with it.")))
         if theirs_said:
             claim_trail.record(db, row.claim_id, "documents_sent", at=now,
                                source="switch", reference=row.storage_key,
