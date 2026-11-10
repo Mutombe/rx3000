@@ -1946,6 +1946,12 @@ async def upload_document(file: UploadFile = File(...),
     if claim is not None:
         out["link"] = script_documents.link(db, document, claim, user=user)
         out["said"] = out["link"].get("said", "")
+        # AND THEIRS, UP WITH IT. NH263 answer an upload with their own
+        # messages per file and `said` falls back to this software's sentence
+        # when they sent none, so the screen cannot attribute one field to a
+        # funder. See `script_documents.link`.
+        out["their_message"] = out["link"].get("their_message", "")
+        out["funder_name"] = out["link"].get("funder_name", "")
     return out
 
 

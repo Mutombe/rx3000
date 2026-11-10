@@ -152,9 +152,25 @@ export default function ClaimPaper({ claim, onClose, onChanged }: {
    *  reaches for a screenshot. It is about the file just sent rather than
    *  about the claim, so it lives here and not on the document's own card.
    *
-   *  See `script_documents._tell_the_switch`, which returns their sentence
-   *  where they sent one and this product's where they did not. */
+   *  ONLY EVER THEIR SENTENCE NOW. This was set from `said`, which carries
+   *  their words where they sent any and this product's own account of its
+   *  filing where they did not - "Sent to Alliance Health Options and filed
+   *  here", quoted under "Alliance Health Options sent back". So the server
+   *  publishes the two separately and this holds theirs alone, which is also
+   *  why it can be empty on a perfectly successful upload: NH263 answered
+   *  and this is the one panel that does not speak for them. */
   const [theirs, setTheirs] = useState("");
+  /** Whose words those are, as the server named them. */
+  const [whose, setWhose] = useState("");
+
+  /** What a filing answered with, their part kept apart from ours. */
+  type Filed = { said?: string; their_message?: string; funder_name?: string };
+
+  function keep(r: Filed) {
+    setTheirs(r.their_message || "");
+    setWhose(r.funder_name || "");
+  }
+
   const [file, setFile] = useState<File | null>(null);
   /* THE DROP ZONE KEEPS ITS OWN NAME AND SIZE, so after a successful upload
      it still showed the file that had just gone while the button beside it
@@ -212,13 +228,12 @@ export default function ClaimPaper({ claim, onClose, onChanged }: {
        server reads them off it rather than trusting a screen to agree. */
     form.append("claim_id", String(claim.claimId));
     try {
-      const r = await api.post<{ said?: string }>(
-        "/api/claiming/documents", form);
+      const r = await api.post<Filed>("/api/claiming/documents", form);
       setFile(null);
       setSlot((n) => n + 1);
       setNote("");
       setFailed("");
-      setTheirs(r.said || "");
+      keep(r);
       toast.ok(r.said || "Filed against the claim.");
       load();
       onChanged?.();
@@ -229,9 +244,9 @@ export default function ClaimPaper({ claim, onClose, onChanged }: {
 
   async function linkExisting(id: number) {
     try {
-      const r = await api.post<{ said?: string }>(
+      const r = await api.post<Filed>(
         `/api/claiming/documents/${id}/link`, { claim_id: claim.claimId });
-      setTheirs(r.said || "");
+      keep(r);
       toast.ok(r.said || "Filed against the claim.");
       load();
       onChanged?.();
@@ -401,7 +416,8 @@ export default function ClaimPaper({ claim, onClose, onChanged }: {
                 it is the answer to the act of sending rather than a fact
                 about the document - and because it has to still be there
                 when somebody screenshots this dialog for NH263. */}
-            <TheirWords who={claim.scheme || "The switch"} said={theirs} />
+            <TheirWords who={whose || claim.scheme || "The switch"}
+                        said={theirs} />
             {/* THE SHAPE OF THE ANSWER, NOT THE WORD "READING".
                 A sentence in grey is a placeholder: it says something is
                 coming. These are the cards that are coming - the page, then

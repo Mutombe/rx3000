@@ -735,10 +735,12 @@ def reverse(db: Session, claim: Claim, *, reason: str, user) -> dict:
     # NH263 would look at a fortnight later recorded the pharmacy reversing a
     # claim and not the funder accepting the reversal. Two facts, two rows,
     # and the source says which is which.
-    if answer and answer.strip():
+    theirs = (answer.get("their_message") or "").strip()
+    ours = (answer.get("said") or "").strip()
+    if theirs or ours:
         claim_trail.record(db, claim.id, "reversed", source="switch",
                            currency=claim.currency_code,
-                           said=answer.strip())
+                           said=theirs or ours)
     db.commit()
 
     return {
@@ -746,7 +748,15 @@ def reverse(db: Session, claim: Claim, *, reason: str, user) -> dict:
         "claim_id": claim.id,
         "prescription_id": rx_id,
         "sale_number": sale.sale_number,
-        "said": answer,
+        "said": ours,
+        # THEIR ANSWER, ATTRIBUTED, FOR THE SCREEN TO QUOTE RATHER THAN
+        # PARAPHRASE. Empty where they answered a reversal with a bare
+        # response code, which their section 5.21 allows and documents no
+        # message text for - and an empty field is how the screen knows to
+        # show its own sentence instead of putting ours in their mouth.
+        "their_message": theirs,
+        "funder_name": answer.get("funder_name") or "",
+        "reference": answer.get("reference") or "",
     }
 
 
@@ -777,12 +787,20 @@ def _refuse_if_settled(db: Session, sale: Sale) -> None:
 
 
 def _tell_the_funder(db: Session, claim: Claim, sale: Sale, why: str,
-                     user) -> str:
+                     user) -> dict:
     """The RV message itself, recorded as its own gateway transaction.
 
     A reversal is a second fact about a claim rather than an amendment of the
     first, which is why it is recorded separately - see the note on
     `realtime_reverse`, which does the same thing from the gateway screens.
+
+    THREE FIELDS AND NOT ONE SENTENCE. This returned a single string, which
+    reached a toast as "INV261100034 reversed. <something>" where the
+    something was their words on one claim and this software's words on the
+    next, with no way for the screen or the person reading it to tell which.
+    So what they said comes back on its own, with the funder's name to
+    attribute it to, and `said` stays the sentence to show when they said
+    nothing at all.
     """
     patient = db.get(Patient, claim.patient_id)
     if patient is None:
@@ -801,9 +819,10 @@ def _tell_the_funder(db: Session, claim: Claim, sale: Sale, why: str,
         # happened on. There is nothing to take back at a funder; the
         # dispensing is taken back all the same, and the sentence says which
         # of the two happened.
-        return (f"{claim.scheme_name or 'This scheme'} was adjudicated here "
-                "rather than at a funder, so there was nothing to take back "
-                "there.")
+        return {"said": (f"{claim.scheme_name or 'This scheme'} was "
+                         "adjudicated here rather than at a funder, so there "
+                         "was nothing to take back there."),
+                "their_message": "", "funder_name": "", "reference": ""}
 
     funder = chosen.funder
     adapter = gateway.adapter_for(funder)
@@ -837,9 +856,18 @@ def _tell_the_funder(db: Session, claim: Claim, sale: Sale, why: str,
                    request={"reverses": claim.claim_number, "reason": why,
                             "by": getattr(user, "full_name", "")},
                    response={"status": answer.status,
-                             "message": answer.message},
+                             "message": answer.message,
+                             # THEIRS IN THE LOG TOO, under its own key. The
+                             # switch log is what a conformance pack is read
+                             # out of, and `message` there is this software's
+                             # wording on every reversal they answered with a
+                             # bare response code.
+                             "their_message": answer.their_message},
                    started=started, commit=False)
-    return answer.message or f"{funder.name} took the claim back."
+    return {"said": answer.message or f"{funder.name} took the claim back.",
+            "their_message": answer.their_message or "",
+            "funder_name": funder.name or "",
+            "reference": answer.reference or answer.funder_reference or ""}
 
 
 def _undo_dispensings(db: Session, sale: Sale, user) -> int | None:

@@ -66,8 +66,8 @@ import LotPicker, { LotChoice, ROTATION } from "../components/LotPicker";
 import SchemeCodeField, { NoCodeMark, WhyMark, unclaimable, useSchemeCodes }
   from "../components/SchemeCode";
 import SetThePrice, { PriceAsked } from "../components/SetThePrice";
-import { MemberRecord, StandingDot, StandingMark, useMemberStanding }
-  from "../components/MemberStanding";
+import { MemberRecord, StandingDot, StandingMark, theirSubstance,
+         useMemberStanding } from "../components/MemberStanding";
 import Variants from "../components/Variants";
 import CounsellingPoints from "../components/CounsellingPoints";
 import RepeatValue from "../components/RepeatValue";
@@ -2716,10 +2716,23 @@ export default function Dispense() {
     if (!answer.ok) return;
     try {
       const said = await api.post<{ prescription_id: number | null;
-                                    sale_number: string; said: string }>(
+                                    sale_number: string; said: string;
+                                    their_message?: string;
+                                    funder_name?: string }>(
         `/api/claiming/capture/${capture.claim_id}/reverse`,
         { reason: answer.value });
-      toast.ok(`${said.sale_number} reversed. ${said.said}`);
+      /* THEIR SENTENCE AS THEIRS, AND OURS ONLY WHERE THEY SENT NONE.
+         `said` falls back to this software's wording for a bare response
+         code - their section 5.21 documents Z and Y and no message text for
+         either - so the two cannot be told apart from that field. The toast
+         names the funder when the words are the funder's, and the envelope
+         stamp comes off first: every reply carries "Transaction processed in
+         test environment" and it led the sentence on every reversal. */
+      const theirs = theirSubstance(said.their_message || "");
+      toast.ok(theirs
+        ? `${said.sale_number} reversed. `
+          + `${(said.funder_name || "The funder").trim()} sent back: ${theirs}`
+        : `${said.sale_number} reversed. ${said.said}`);
       const rxId = said.prescription_id;
       setCapture(null); setCapturePaper(false);
       setDoneSale(null); setDoneRxId(null);

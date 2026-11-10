@@ -157,6 +157,15 @@ class SwitchResult:
     approved: float
     lines: list
     message: str = ""
+    #: THEIR SENTENCES, WITH NONE OF OURS IN THEM.
+    #
+    # `message` is what a dispenser should read: their words where they sent
+    # any, our wording for the response code where they did not, and a
+    # refusal rewritten into something actionable. All three are useful and
+    # none of them can be quoted to NH263 as what their platform said. This
+    # is their text alone, empty when they sent nothing, so a screen showing
+    # a funder's own answer never shows this product's instead.
+    their_message: str = ""
     rejection_reason: str | None = None
     #: THE WHOLE ANSWER, for the screen that shows a capture result.
     #:
@@ -1523,6 +1532,7 @@ class Health263Switch(SwitchAdapter):
             approved=answer["approved"],
             lines=answer["lines"],
             message=answer["message"],
+            their_message=answer.get("their_message") or "",
             rejection_reason=answer["rejection_reason"],
             capture=answer.get("capture") or {},
             # Their reply itself, so a reading of it can be corrected later.

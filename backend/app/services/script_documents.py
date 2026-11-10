@@ -200,10 +200,21 @@ def link(db: Session, document: ScriptDocument, claim: Claim, *,
     db.flush()
 
     said = _tell_the_switch(db, document, claim, row)
+    # THEIRS UNDER ITS OWN KEY, OURS UNDER `said`. NH263 answer an upload with
+    # four messages per file - their section 9.13 lists them, the virus scan
+    # among them - and every other sentence `_tell_the_switch` can return is
+    # this software describing its own filing. One field carrying both meant
+    # the screen quoted the pharmacy to the pharmacy and attributed it to the
+    # funder. Read off the row before the refresh below, where
+    # `_tell_the_switch` left them for exactly this.
+    theirs = str(getattr(row, "their_message", "") or "")
+    whose = str(getattr(row, "their_name", "") or "")
     db.commit()
     db.refresh(row)
     out = describe_link(db, row, document)
     out["said"] = said
+    out["their_message"] = theirs
+    out["funder_name"] = whose
     return out
 
 
@@ -302,6 +313,15 @@ def _tell_the_switch(db: Session, document: ScriptDocument, claim: Claim,
         # theirs. See `claim_documents.deliver`, which keeps it on the row for
         # the length of this request.
         theirs = str(getattr(sent, "their_said", "") or "").strip()
+        # AND KEPT APART FROM OURS ON THE WAY OUT. `link` reads these two off
+        # the row and publishes them under their own keys, so the screen can
+        # quote the funder as the funder and say its own sentence as its own.
+        # On the instance rather than in a column for the same reason
+        # `claim_documents.deliver` does it: this lives as long as the screen
+        # that asked for the upload is waiting, and a document delivered later
+        # by the retry queue has its words in the switch log instead.
+        row.their_message = theirs
+        row.their_name = way.funder.name or ""
         return theirs or f"Sent to {way.funder.name} and filed here."
     return (f"Filed here. The upload is queued and has not gone yet"
             + (f": {sent.last_error}" if sent.last_error else "."))

@@ -729,6 +729,20 @@ def read(reply: dict, payload: dict) -> dict:
     messages = _once(_messages(head.get("message"))
                      + _messages(response.get("message")), _one_sentence)
     said = "; ".join(m for m in messages if m)
+    # AND THE SAME SENTENCES WITH NOTHING OF OURS MIXED INTO THEM.
+    #
+    # `said` has been through `_messages`, which rewrites a refusal into words
+    # somebody at a counter can act on and keeps theirs in brackets behind it.
+    # That is the right text for a dispenser and the wrong text for a screen
+    # whose whole job is to show what NH263 sent: a conformance pack cannot
+    # quote a sentence this software wrote. So their descriptions are kept
+    # beside it, exactly as they arrived and in their order, said once each.
+    their_message = "; ".join(_once(
+        [str(m.get("description") or "").strip()
+         for m in list(head.get("message") or [])
+         + list(response.get("message") or [])
+         if isinstance(m, dict) and str(m.get("description") or "").strip()],
+        _one_sentence))
     # WHY A REJECTION IS NOT TOLD IN EVERY WORD THEY SENT.
     #
     # Their messages carry a type: R is a refusal they have decided, W a
@@ -776,6 +790,10 @@ def read(reply: dict, payload: dict) -> dict:
         "approved": approved,
         "lines": lines,
         "message": said or meaning,
+        #: Their own sentences and nothing else, empty where they sent none.
+        #: `message` above falls back to our wording for the response code,
+        #: and a screen cannot tell the two apart from that field alone.
+        "their_message": their_message,
         "rejection_reason": (pointed or said or meaning) if status in (
             "REJECTED", "REVERSAL_FAILED") else None,
         "response_code": code,

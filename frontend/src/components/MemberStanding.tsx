@@ -241,7 +241,15 @@ function retryable(standing: Standing) {
  *  first words under a standing mark: a dispenser hovering a red icon was
  *  being told which estate answered and nothing whatever about the member.
  */
-const ENVELOPE = [/transaction\s+received\s+in\s+test\s+environment/i];
+/*  TWO VERBS, ONE STAMP. The member lookup says "received" and the claim
+ *  endpoint says "processed" - observed on CLM261100024, 10 November 2026,
+ *  where their claimHeaderResponse carried code NX0950 "Transaction processed
+ *  in test environment". Matching only the first let the stamp through on
+ *  every claim and reversal, which is the same sentence leading the same
+ *  screens for the same reason. */
+const ENVELOPE = [
+  /transaction\s+(received|processed)\s+in\s+test\s+environment/i,
+];
 
 /** Their text with the envelope stamps taken out; empty if that was all. */
 export function theirSubstance(said: string): string {
