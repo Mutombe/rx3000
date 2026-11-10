@@ -216,6 +216,26 @@ def faults() -> list[str]:
             "claim it is about, and asking the funder again is what refused "
             "the only reversal Alliance were ever sent.")
 
+    # ---- a funder saying "we did not" ---------------------------------
+    #
+    # Their 5.21: Z is "Successful Reversal", Y is "Unsuccessful Reversal -
+    # Claim Failed to reverse from the funder systems". Y arrives as an
+    # ordinary 200 with a body, so it is not a GatewayError and was not
+    # looked at: the stock went back, the dispensings were deleted, the sale
+    # was voided and the counter was told "reversed", while the funder went
+    # on holding the claim.
+    tail = told[start:told.find("def _undo_dispensings", start)] if start >= 0 else ""
+    # The `if` itself, not the words: `commit=answer.status != "REVERSED"` a
+    # few lines above carries the same comparison and would satisfy a looser
+    # test while the refusal was gone.
+    if tail and 'if answer.status != "REVERSED":' not in tail:
+        said.append(
+            "`_tell_the_funder` undoes the dispensing whatever the funder "
+            "answered. Only a GatewayError is read as a refusal, and their "
+            "Y - Unsuccessful Reversal - comes back as a 200, so a claim "
+            "they refused to reverse is taken off the shelf here and the "
+            "counter is told it was reversed.")
+
     # ---- and the button that a void must not take away ---------------
     capture = read(CAPTURE)
     for where in ("def reversal_standing", "def reverse("):
@@ -309,6 +329,14 @@ def plant() -> int:
         "    return {**fresh, **{k: v for k, v in {}.items()",
         "does not take the beneficiary from the claim",
         "the filed beneficiary dropped") and ok
+
+    # Their Y ignored, which undoes a dispensing the funder kept the claim for.
+    ok = planted(
+        CAPTURE,
+        '    if answer.status != "REVERSED":',
+        '    if False:',
+        "whatever the funder answered",
+        "their refusal to reverse ignored") and ok
 
     # And the lock that a void used to put on the reversal.
     ok = planted(

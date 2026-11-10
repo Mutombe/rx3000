@@ -975,7 +975,37 @@ def _tell_the_funder(db: Session, claim: Claim, sale: Sale, why: str,
                              # wording on every reversal they answered with a
                              # bare response code.
                              "their_message": answer.their_message},
-                   started=started, commit=False)
+                   # COMMITTED WHERE THEY SAID NO, because the row is the
+                   # evidence and the refusal below rolls the request back.
+                   started=started, commit=answer.status != "REVERSED")
+    # AND "NO" IS AN ANSWER, NOT A TRANSPORT FAULT.
+    #
+    # Only a GatewayError was treated as a refusal, which is the connection
+    # failing, the switch refusing the shape of the message, or a 400. Their
+    # section 5.21 has a response code for a reversal they will not do: Z is
+    # "Successful Reversal", Y is "Unsuccessful Reversal - Claim Failed to
+    # reverse from the funder systems", and Y arrives as an ordinary HTTP 200
+    # with a body. `read` turns it into REVERSAL_FAILED correctly and nothing
+    # looked.
+    #
+    # So a funder answering "we did not reverse it" put the stock back on the
+    # shelf, deleted the dispensings, voided the sale, marked the claim
+    # reversed and told the counter "reversed" - while the funder went on
+    # holding the claim. That is this morning's fault from the other side:
+    # there, a void spoke for the funder; here, the funder spoke and nobody
+    # listened.
+    #
+    # REVERSED is the only answer that means it happened. Anything else -
+    # their Y, or a claim response code arriving where a reversal code should
+    # be - leaves the dispensing standing and says so in their words.
+    if answer.status != "REVERSED":
+        theirs = (answer.their_message or "").strip()
+        raise CaptureError(
+            f"{funder.name} did not take the claim back"
+            + (f": {theirs}" if theirs else
+               f", and answered {answer.status} without saying why.")
+            + " Nothing has been undone here, so the dispensing still stands.",
+            409)
     return {"said": answer.message or f"{funder.name} took the claim back.",
             "their_message": answer.their_message or "",
             "funder_name": funder.name or "",
