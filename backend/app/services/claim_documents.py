@@ -406,9 +406,31 @@ def deliver(db: Session, row: SwitchDocument, *, now: datetime | None = None) ->
     db.commit()
 
     if row.claim_id:
+        # TWO FACTS, TWO ROWS, AND THE SOURCE SAYS WHICH IS WHICH.
+        #
+        # This wrote one event, `source="switch"`, carrying the sentence
+        # "<file> reached the funder" - which is this software's wording
+        # attributed to the switch. The claim trail is what a conformance
+        # pack is read out of and what a dispute with a funder is argued
+        # from, so a sentence filed under their name has to be theirs.
+        #
+        # Their own example answers an upload with four informational
+        # messages per file, the virus scan among them, and on 5 November
+        # 2026 they answered a real one with "Document already attached to
+        # claim CLM261100022". None of that reached the claim; what reached
+        # it was ours, wearing their attribution.
+        #
+        # Their section 7 publishes the request and no response at all, so
+        # what they say about a file is only ever learned from the platform -
+        # which is the strongest reason to keep it verbatim.
         claim_trail.record(db, row.claim_id, "documents_sent", at=now,
-                           source="switch", reference=row.storage_key,
-                           said=f"{row.file_name} reached the funder")
+                           source="us", reference=row.storage_key,
+                           said=f"{row.file_name} was sent to the funder")
+        theirs_said = (getattr(row, "their_said", "") or "").strip()
+        if theirs_said:
+            claim_trail.record(db, row.claim_id, "documents_sent", at=now,
+                               source="switch", reference=row.storage_key,
+                               said=theirs_said)
         db.commit()
     return True
 
