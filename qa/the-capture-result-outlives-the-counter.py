@@ -411,9 +411,9 @@ def plant() -> int:
     swapped = capture.replace(
         before,
         "    answer = \"\"", 1).replace(
-        "    claims_engine.reverse_claim(db, claim)",
+        "    claim.reversed_at = datetime.utcnow()",
         "    answer = _tell_the_funder(db, claim, sale, why, user)\n"
-        "    claims_engine.reverse_claim(db, claim)", 1)
+        "    claim.reversed_at = datetime.utcnow()", 1)
     io.open(CAPTURE, "w", encoding="utf-8", newline="").write(swapped)
     try:
         caught = [s for s in faults() if "before the funder has agreed" in s]

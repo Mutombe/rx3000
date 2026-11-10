@@ -784,7 +784,20 @@ def reverse(db: Session, claim: Claim, *, reason: str, user) -> dict:
     rx_id = _undo_dispensings(db, sale, user)
     sale.status = "void"
 
-    claims_engine.reverse_claim(db, claim)
+    # AND A FUNDER WHO HAS JUST AGREED IS NOT A SALE VOIDED AT THE TILL.
+    #
+    # `claims_engine.reverse_claim` is the local act - a sale taken back here
+    # with nobody told - and it deliberately refuses to touch the status of a
+    # claim a funder is still holding. Called from HERE, four lines after the
+    # funder answered, it did two wrong things to CLM261100028 on 10 November
+    # 2026: it left the claim reading `approved` and "Accepted in full" on
+    # every screen after Alliance had given it back, and it wrote a trail line
+    # saying "the funder has not been told" 0.4 seconds above their own
+    # "Successful reversal". The funder HAS been told on this path - that is
+    # the entire difference between the two - so this path says so itself.
+    claim.status = "reversed"
+    claim.response_message = ((claim.response_message or "")
+                              + " | Claim reversed.")
     claim.reversed_at = datetime.utcnow()
     claim.reversal_reason = why[:200]
     claim_trail.record(db, claim.id, "reversed", source="us",

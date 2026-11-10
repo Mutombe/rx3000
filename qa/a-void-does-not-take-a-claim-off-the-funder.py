@@ -253,6 +253,29 @@ def faults() -> list[str]:
                 "a funder who was still holding it."
                 % where.split()[-1].rstrip("("))
 
+    # ---- and the reversal that stopped saying it had happened --------
+    #
+    # `claims_engine.reverse_claim` is the LOCAL act, and it refuses on
+    # purpose to touch the status of a claim a funder is holding. The real
+    # reversal called it anyway, four lines after the funder had agreed, so
+    # CLM261100028 stayed `approved` and read "Accepted in full" on every
+    # screen after Alliance gave it back - and the trail carried "the funder
+    # has not been told" directly above Alliance's own "Successful reversal".
+    start = capture.find("def reverse(")
+    body = (capture[start:capture.find("def _refuse_if_settled", start)]
+            if start >= 0 else "")
+    if body and "claims_engine.reverse_claim(" in body:
+        said.append(
+            "The real reversal hands the claim to `claims_engine.reverse_claim`, "
+            "which is the local act and will not mark a claim the funder is "
+            "holding. The funder has already agreed by that line, so the claim "
+            "keeps reading approved and the trail says they were never told.")
+    if body and 'claim.status = "reversed"' not in body:
+        said.append(
+            "A reversal the funder agreed to does not write `reversed` onto "
+            "the claim, so every screen goes on quoting the funder's old "
+            "answer for a claim they have given back.")
+
     return said
 
 
@@ -337,6 +360,17 @@ def plant() -> int:
         '    if False:',
         "whatever the funder answered",
         "their refusal to reverse ignored") and ok
+
+    # The real reversal handing the claim back to the local act, which left
+    # CLM261100028 reading "Accepted in full" after Alliance released it.
+    ok = planted(
+        CAPTURE,
+        '    claim.status = "reversed"\n'
+        '    claim.response_message = ((claim.response_message or "")',
+        '    claims_engine.reverse_claim(db, claim)\n'
+        '    _ = ((claim.response_message or "")',
+        "keeps reading approved",
+        "the reversal spoke through the void path") and ok
 
     # And the lock that a void used to put on the reversal.
     ok = planted(
