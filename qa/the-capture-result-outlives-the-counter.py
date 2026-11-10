@@ -226,13 +226,39 @@ def faults() -> list[str]:
     # where `claims_engine` writes `route`'s own sentence.
     screen = read(SCREEN)
     for want, why in (
-        ('{capture.from_the_funder && <th className="num">Scheme pays</th>}',
+        # THE CONDITION HAS A NAME NOW AND IT ASKS MORE, NOT LESS. It was
+        # `capture.from_the_funder` written out at each column. BonVie
+        # adjudicate the service and send nought against every medicine under
+        # it, which is a funder who answered and still priced nothing per
+        # line, so six rows of ZWG0.00 were ruled beneath a claim they had
+        # paid. `perLine` is that test AND `money_per_line !== false`. Checked
+        # by its name rather than by the whole expression, so the next thing
+        # that has to be true of these columns can be added to one definition
+        # instead of to a literal in a guard.
+        ('const perLine = capture.from_the_funder',
+         "the two funder columns no longer hang off one named condition, so "
+         "they can disagree about when a funder has priced the medicines"),
+        ('{perLine && <th className="num">Scheme pays</th>}',
          "the Scheme pays column is drawn whether or not a funder answered"),
-        ('{capture.from_the_funder && <th className="num">Patient pays</th>}',
+        ('{perLine && <th className="num">Patient pays</th>}',
          "the Patient pays column is drawn whether or not a funder answered"),
-        ("cap-line-note",
-         "nothing says why the two columns are missing, so their absence is "
-         "as silent as 'not said' was"),
+        # THE PARAGRAPH THAT EXPLAINED THE MISSING COLUMNS IS GONE, ON
+        # PURPOSE, AND THIS CHECKED FOR IT.
+        #
+        # It was four lines of this software's reasoning about its own table —
+        # "the funder did not price the medicines, so these columns are not
+        # ruled" — printed on a screen whose job is to show what a funder
+        # said. A table does not rule columns it has no figures for, and the
+        # figures it does have are at the top under their own labels. Nothing
+        # was hidden by taking it away: there was never a number there.
+        #
+        # What still has to be true is the sentence this guard was really
+        # about: a claim no funder answered says WHY, naming the field that
+        # would change it, and that is `_why_it_stayed` below.
+        ("!capture.from_the_funder && capture.nothing_from_the_funder",
+         "the screen no longer carries the account of a claim with nothing on "
+         "it, so a claim nobody was asked and one a funder refused read "
+         "alike"),
         ("cap-line-values",
          "the funder's per-line levy, discount and fees are kept and never "
          "shown"),
@@ -240,12 +266,28 @@ def faults() -> list[str]:
         if want not in screen:
             said.append(f"On the capture screen, {why}.")
 
+    # THE REASON IS ON THE `deferred` EVENT NOW. A claim nobody was asked used
+    # to split two ways - held where the route would not carry it, filed as
+    # settled where no fund was coded at all - and `submit_claim` ended that:
+    # one situation, no funder has answered, all of them held. So nothing has
+    # written a `settled_here` event since, and this checked for one. What has
+    # to be true is unchanged: the sentence `claim_switch.route` worked out,
+    # naming the one field that would change the answer, is written onto the
+    # trail at the moment the claim is not sent, and the capture screen reads
+    # it back.
     engine = read(ENGINE)
-    if 'claim_trail.record(db, claim.id, "settled_here"' not in engine:
+    if 'said=said)' not in engine or 'stayed = claim_switch.route(' not in engine:
         said.append("A claim answered in this pharmacy records no reason for "
                     "not having gone to a funder, so the screen is back to "
                     "'settled here' and the pharmacist is back to guessing "
                     "which field is empty.")
+    capture = read(os.path.join(ROOT, "backend", "app", "services",
+                                "claim_capture.py"))
+    if 'claim_trail.said(db, claim.id, "deferred")' not in capture:
+        said.append("The capture screen reads the reason off `settled_here` "
+                    "alone, which nothing has written since claims nobody was "
+                    "asked started being held. It finds nothing and says "
+                    "'answered in this pharmacy' with no reason attached.")
     if 'said="Sent to the funder."' in engine:
         said.append("A locally answered claim still writes 'Sent to the "
                     "funder' on its own trail, which is the one thing that "

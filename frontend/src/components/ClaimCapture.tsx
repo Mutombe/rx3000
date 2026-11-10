@@ -31,13 +31,23 @@
  */
 import { useState } from "react";
 import {
-  ArrowUUpLeft, CaretRight, Check, Info, Trash, Warning, XCircle,
+  ArrowUUpLeft, CaretRight, Check, Copy, Info, Trash, Warning, XCircle,
 } from "@phosphor-icons/react";
 import { fmtDateTime, money } from "../api";
+import { NOT_SET, writeBasket } from "../basketText";
+import { useToast } from "./Toast";
 
 export type CaptureLine = {
   line_number: number;
   code: string;
+  /** Which row of this pharmacy's catalogue the line is, where that could be
+   *  established. A funder's reply names the medicine in the funder's own
+   *  vocabulary — their code, their restatement of the description — and
+   *  neither identifies a product here. Without it this screen can show a
+   *  medicine and cannot say which one, which is the question behind every
+   *  use of the result. Absent on a server that predates it and on a reply
+   *  whose numbering did not survive the round trip. */
+  product_id?: number | null;
   description: string;
   icd10: string;
   quantity: number | null;
@@ -326,6 +336,79 @@ export default function ClaimCapture({ capture, onClear, dropped = [],
   const perLine = capture.from_the_funder && capture.money_per_line !== false;
 
   const [why, setWhy] = useState<number | null>(null);
+  const toast = useToast();
+
+  /** This claim's medicines as a block of text, on the clipboard.
+   *
+   *  THIS SCREEN IS THE LAST PLACE THE BASKET EXISTS.
+   *
+   *  The console that built it has been cleared — that is what this result
+   *  replaces — so once this goes, the only record of what was dispensed and
+   *  at what is a sale somebody has to go and find. Anybody rehearsing a
+   *  funder's integration sends the same basket four or five times in an
+   *  afternoon, and until now each send meant retyping six medicines, six
+   *  diagnoses and six prices, which is six chances to send a different claim
+   *  from the one being tested.
+   *
+   *  So it writes the same block the console does, with the funder's own
+   *  answer per medicine added as columns of its own: their code, their
+   *  verdict, their sentence and their two figures. The console reads back
+   *  the columns it knows and ignores the rest, so a basket copied from a
+   *  refusal pastes straight into the next attempt — and the funder's reasons
+   *  travel with it for whoever is reading the paste rather than pasting it.
+   */
+  async function copyLines() {
+    const text = writeBasket(
+      [capture.patient, capture.funder, capture.claim_number,
+       capture.sale_number,
+       capture.captured_at ? fmtDateTime(capture.captured_at) : ""]
+        .map((p) => (p || "").trim()).filter(Boolean).join(" · "),
+      capture.lines.map((line) => {
+        const qty = Math.max(1, Number(line.quantity || 1));
+        return {
+          productId: Number(line.product_id || 0),
+          name: line.description,
+          quantity: qty,
+          each: line.gross === null || line.gross === undefined
+            ? undefined : Number(line.gross) / qty,
+          icd10: line.icd10,
+          extra: [
+            { header: "Code", value: line.code || "" },
+            { header: "Status", value: line.answered ? line.status : "" },
+            // Their sentence, and only where it is about THIS medicine. A
+            // funder that refuses a claim and says why once leaves every line
+            // wordless, and copying that sentence onto six rows would read as
+            // six findings.
+            { header: "Funder said",
+              value: line.said_is_about_the_claim ? "" : line.said || "" },
+            { header: "Scheme pays",
+              value: line.nett === null || line.nett === undefined
+                ? "" : String(line.nett) },
+            { header: "Patient pays",
+              value: line.patient_pays === null
+                     || line.patient_pays === undefined
+                ? ""
+                : `${line.patient_pays}${line.patient_pays_is_ours
+                     ? " (our price, not theirs)" : ""}` },
+          ],
+        };
+      }));
+    try {
+      await navigator.clipboard.writeText(text);
+      const n = capture.lines.length;
+      const nameless = capture.lines.filter((l) => !l.product_id).length;
+      toast.ok(`${n} line${n === 1 ? "" : "s"} copied`
+        + (nameless
+          ? `. ${nameless} of them say "${NOT_SET}" for the medicine and will `
+            + "not come back on a script: the funder's reply did not say which "
+            + "one it was."
+          : ". Paste it on the dispensing console to build the script again."));
+    } catch {
+      toast.warn("This browser would not let us reach the clipboard. "
+                 + "Select the table and copy it by hand.");
+    }
+  }
+
   const correcting = capture.may_correct || "none";
   const canEdit = correcting !== "none" && !capture.reversed_at;
   const drop = (n: number) => onDrop?.(n);
@@ -837,6 +920,16 @@ export default function ClaimCapture({ capture, onClear, dropped = [],
         <span>
           New script, or Esc, clears this and starts the next one.
         </span>
+        {/* TAKE THE MEDICINES AWAY BEFORE IT CLEARS. Beside the two buttons
+            that clear it, because that is the moment somebody wants it. */}
+        {capture.lines.length > 0 && (
+          <button type="button" className="linkish" onClick={copyLines}
+                  title={"Copy every medicine on this claim, with the funder's "
+                         + "code, verdict and figures. It pastes back onto the "
+                         + "dispensing console as a script."}>
+            <Copy size={12} aria-hidden="true" /> Copy the lines
+          </button>
+        )}
         {!!onDispenseAgain && !!capture.prescription_id && (
           <button type="button" className="linkish" onClick={onDispenseAgain}
                   title={"The same medicines and quantities on a new script "

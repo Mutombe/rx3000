@@ -183,6 +183,8 @@ def result(db: Session, claim: Claim) -> dict:
         totals = {**totals, "asked_for": billed}
 
     lines = kept.get("lines") or _lines_from_sale(db, sale)
+    # AND WHICH MEDICINE EACH OF THEM IS, IN THIS PHARMACY'S OWN TERMS.
+    lines = _name_the_medicines(db, sale, lines)
     # WHAT THE PATIENT PAYS ON A CAPTURE TAKEN BEFORE THIS WAS ASKED.
     #
     # Worked out when the screen asks rather than written back over a stored
@@ -436,7 +438,20 @@ def _why_nothing(db: Session, claim: Claim) -> str:
     # on the claim's trail. Read from the trail rather than recomputed,
     # because a scheme coded since would have this screen explaining a claim
     # from last week in terms of a configuration it was never filed under.
-    said = claim_trail.said(db, claim.id, "settled_here")
+    #
+    # AND IT IS ON THE `deferred` EVENT NOW, NOT ON `settled_here`.
+    #
+    # A claim nobody was asked used to split two ways: held where the route
+    # would not carry it, and filed as settled where no fund was coded at all.
+    # `claims_engine.submit_claim` ended that - there is one situation, no
+    # funder has answered, and all of them are held - so nothing has written a
+    # `settled_here` event since. This went on reading only that one, found
+    # nothing, and fell back to "answered in this pharmacy" with no reason
+    # attached: exactly the sentence the paragraph above says it replaced.
+    # Both are read, newest first, so a claim filed under the old shape still
+    # answers and a claim filed today answers too.
+    said = (claim_trail.said(db, claim.id, "settled_here")
+            or claim_trail.said(db, claim.id, "deferred"))
     stayed = ("This claim was answered in this pharmacy and no funder has "
               "seen it. The amounts below are this pharmacy's own working.")
     return f"{stayed} {said}" if said else stayed
@@ -497,6 +512,40 @@ def _with_no_money_of_its_own(line: dict) -> dict:
     return {**line, "nett": None, "patient_pays": None, "their_gross": None}
 
 
+def _name_the_medicines(db: Session, sale: Sale | None, lines: list) -> list:
+    """Put this pharmacy's own catalogue id on each line of a funder's reply.
+
+    THEIR REPLY NAMES THE MEDICINE IN THEIR VOCABULARY AND NOT IN OURS.
+
+    A capture line carries their code and the description that was sent with
+    it, and neither of those identifies a row in this catalogue: the same box
+    is a different code at every funder, and the description is free text a
+    funder is entitled to restate. So the result screen could show a medicine
+    and could not say WHICH medicine, which is the question behind every use
+    of it — put these on a new script, take this line off and send the rest,
+    copy the basket out and build it again.
+
+    The correspondence is positional and documented: `claim_switch.lines`
+    numbers the claim from `claims_engine.claimable_lines(sale)` starting at
+    one, and the reply is read back in the order it was sent. So the check is
+    that the numbering is still exactly one to n in order — a reply that has
+    been reordered, padded or cut gets no ids at all rather than wrong ones.
+    Attaching the wrong product to a line would put the wrong medicine on the
+    next script, which is worse than attaching none.
+    """
+    if sale is None or not lines:
+        return lines
+    ours = list(claims_engine.claimable_lines(sale))
+    if len(ours) != len(lines):
+        return lines
+    for at, line in enumerate(lines, start=1):
+        if int(line.get("line_number") or 0) != at:
+            return lines
+    return [line if line.get("product_id")
+            else {**line, "product_id": item.product_id}
+            for item, line in zip(ours, lines)]
+
+
 def _lines_from_sale(db: Session, sale: Sale | None) -> list:
     """The medicines, where the funder answered nothing about them.
 
@@ -510,6 +559,9 @@ def _lines_from_sale(db: Session, sale: Sale | None) -> list:
         out.append({
             "line_number": number,
             "code": "",
+            #: Which row of this catalogue it is. A funder's reply cannot say,
+            #: so it is said here — see `_name_the_medicines`.
+            "product_id": item.product_id,
             "description": item.description or "",
             "icd10": "",
             "quantity": item.quantity,

@@ -111,7 +111,8 @@ import { TableSkeleton } from "../components/Skeleton";
 import AdjustStock from "../components/AdjustStock";
 import AlterScript from "../components/AlterScript";
 import CopyNumber from "../components/CopyNumber";
-import { ArrowUUpLeft, Camera, CaretDown, EyeSlash, Paperclip, Receipt, PencilSimpleLine, Textbox, UserCircle, XCircle } from "@phosphor-icons/react";
+import { ArrowUUpLeft, Camera, CaretDown, ClipboardText, Copy, EyeSlash, Paperclip, Receipt, PencilSimpleLine, Textbox, UserCircle, XCircle } from "@phosphor-icons/react";
+import { readBasket, writeBasket } from "../basketText";
 import { patientOwesOn } from "../howPaid";
 import { BEFORE_THE_CLAIM, DRAFT_SCRIPT, PATIENT_BEFORE_CLAIM } from "../terms";
 import { routeForSchedule, scheduleCode, useScheduleCodes } from "../schedules";
@@ -637,6 +638,10 @@ export default function Dispense() {
   const [productsNear, setProductsNear] = useState<Product[]>([]);
   const [productResults, setProductResults] = useState<Product[]>([]);
   const [items, setItems] = useState<DraftItem[]>([]);
+  /** Whether a copied block of lines is being put back on the script. Each
+   *  medicine is fetched from the catalogue by its own id, so six of them is
+   *  six round trips and the button has to say it is working. */
+  const [pasting, setPasting] = useState(false);
   /** What was suggested for each product, kept so the line can say where
    *  the words came from and how often they have been used. */
   const [suggested, setSuggested] = useState<Record<number, Suggested>>({});
@@ -3623,6 +3628,65 @@ export default function Dispense() {
     })));
   }
 
+  /** Put every hand-set price and claim this screen holds onto the script.
+   *
+   *  AN AUTHORISATION THAT DOES NOT REACH A LINE IS A PASSWORD SPENT FOR
+   *  NOTHING, AND THE PATIENT IS CHARGED THE SHELF PRICE INSTEAD.
+   *
+   *  There were two ways a price reached the server and a hole between them.
+   *  A script this screen creates sends the authorisation ids in its own
+   *  payload; a script already on the server takes them one at a time from
+   *  `setLinePrice`, which only posts when the line on screen knows its server
+   *  id. A dispensing that FAILS writes the script anyway — that is deliberate,
+   *  so a retry does not spend a second Rx number — but nothing then told this
+   *  screen which script it had just made. Its lines still had no `item_id`,
+   *  so every price set afterwards was authorised, recorded, and left behind;
+   *  and the retry took the "already exists" branch, which fetches the script
+   *  and sends no prices at all.
+   *
+   *  Observed on RX261100028, 10 November 2026: five prices were approved
+   *  between 11:52:44 and 11:53:42 — prednisolone at 2.50, ciprofloxacin at
+   *  10.00, a cannula at 30.00, Voltaren at 90.00, chlorpromazine at 10.00 —
+   *  and the sale fourteen seconds later charged the catalogue's 0.03, 0.14,
+   *  0.30, 0.90 and 0.20. Five PriceOverride rows with no line against them.
+   *
+   *  So the script is reconciled with the screen before any stock moves. The
+   *  endpoints are the same two `setLinePrice` and `setLineClaim` use, and
+   *  re-sending an authorisation already on THIS script is allowed by design
+   *  (see `_hand_set_price`), because a draft is saved by replacing its items.
+   *
+   *  A refusal stops the dispensing. The alternative is to carry on and charge
+   *  a price nobody approved, which is the failure this exists to end.
+   */
+  async function carryTheOverrides(rx: any, lines: DraftItem[]) {
+    const byProduct = new Map<number, number>(
+      (rx?.items ?? []).map((i: any) => [i.product_id, i.id]));
+    const refused: string[] = [];
+    for (const line of lines) {
+      const itemId = byProduct.get(line.product.id);
+      if (!itemId || (!line.priceOverrideId && !line.claimOverrideId)) continue;
+      try {
+        if (line.priceOverrideId) {
+          await api.post(`/api/prescriptions/${rx.id}/items/${itemId}/price`,
+                         { price_override_id: line.priceOverrideId });
+        }
+        if (line.claimOverrideId) {
+          await api.post(`/api/prescriptions/${rx.id}/items/${itemId}/claim`,
+                         { claim_override_id: line.claimOverrideId });
+        }
+      } catch (e) {
+        refused.push(`${lineName(line.product)} (`
+                     + `${errorText(e, "the authorisation was not accepted")})`);
+      }
+    }
+    if (refused.length) {
+      throw new Said(
+        "Nothing has been dispensed. A price approved at the counter could not "
+        + "be put on the script, and charging the shelf price instead is not "
+        + `this screen's to decide: ${refused.join("; ")}`);
+    }
+  }
+
   /** What is on screen, in the shape the draft endpoints want. */
   function scriptPayload() {
     return {
@@ -4037,7 +4101,15 @@ export default function Dispense() {
         // Remembered, so a Try again dispenses this script rather than making
         // another one for the same patient.
         remember({ id: rx.id, rx });
+        // AND TAKEN ONTO THE SCREEN WITH IT. Without these two the console
+        // went on holding a script with no id and lines with no `item_id`,
+        // so a price set after a failed dispensing had nowhere to go — see
+        // `carryTheOverrides`, which is the belt to this pair of braces.
+        setFromRx({ id: rx.id, number: rx.rx_number ?? `#${rx.id}`, draft: false });
+        adoptIds(rx);
       }
+      // AND EVERY AUTHORISED PRICE REACHES THE SCRIPT BEFORE STOCK MOVES.
+      await carryTheOverrides(rx, items);
       const onScreen = new Set(items.map((i) => i.product.id));
       const selected = (rx.items ?? [])
         .filter((i: any) => onScreen.has(i.product_id))
@@ -4381,6 +4453,139 @@ export default function Dispense() {
     useSchemeCodes(claimingAgainst, items.map((i) => i.product.id));
   const marginFor = (productId: number) =>
     pricing?.lines.find((l) => l.product_id === productId);
+
+  /** The script's lines as a block of text, on the clipboard.
+   *
+   *  THE CONSOLE IS A SCRATCHPAD AND IT CLEARS.
+   *
+   *  New script clears it, Escape clears it, the claim result replaces it, and
+   *  a dispensing that fails can leave somebody looking at an empty table with
+   *  six medicines, six sets of directions and six diagnoses behind them. The
+   *  only way back was to type the lot again, and the people doing that are
+   *  rehearsing a funder's integration, where the same basket goes four or five
+   *  times in an afternoon and every retype is a new chance to send a different
+   *  claim from the one being tested.
+   *
+   *  A toast rather than CopyNumber's silent tick, because this is not a
+   *  thirteen-character reference somebody watched leave: it is the whole
+   *  script, and how many lines went is the fact worth confirming.
+   */
+  async function copyLines() {
+    const who = patient ? `${patient.first_name} ${patient.last_name}`.trim()
+      : "No patient chosen";
+    const text = writeBasket(
+      [who, claiming ? schemeName : "", fromRx?.number || "Not numbered yet",
+       fmtDate(new Date().toISOString())].filter(Boolean).join(" · "),
+      items.map((it) => ({
+        productId: it.product.id,
+        name: lineName(it.product),
+        quantity: it.quantity,
+        // WHAT THE LINE CHARGES, not only what somebody overrode. A block
+        // holding the hand-set prices and nothing else would read as a script
+        // where five medicines were free.
+        each: lineEach(it),
+        claim: it.claim,
+        icd10: it.icd10_code,
+        directions: it.dosage_instructions,
+      })));
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.ok(`${items.length} line${items.length === 1 ? "" : "s"} copied. `
+               + "Paste anywhere on this screen to put them back.");
+    } catch {
+      toast.warn("This browser would not let us reach the clipboard. "
+                 + "Select the table and copy it by hand.");
+    }
+  }
+
+  /** Put a copied block back on the console.
+   *
+   *  WHAT COMES BACK AND WHAT DOES NOT.
+   *
+   *  The medicine, how many, the directions and the diagnosis come back, which
+   *  is the typing. A price somebody got a code for does NOT: it is read out of
+   *  the block and said out loud, so the dispenser knows which lines to set
+   *  again and at what, and then it asks for the code exactly as it did the
+   *  first time. A clipboard that could re-apply an approved price would be an
+   *  approval, and a block of text is a piece of paper.
+   *
+   *  Matched on the catalogue id the block carries rather than on the name. Two
+   *  strengths of the same medicine read almost identically in a table and
+   *  dispensing the wrong one is the worst possible price for a convenience.
+   */
+  async function pasteLines(text: string) {
+    const read = readBasket(text);
+    if (!read.length) return;
+    const already = new Set(items.map((i) => i.product.id));
+    const wanted = read.filter((l) => !already.has(l.productId));
+    if (!wanted.length) {
+      toast.warn("Every medicine in that is already on this script.");
+      return;
+    }
+    setPasting(true);
+    const added: DraftItem[] = [];
+    const byHand: string[] = [];
+    const missed: string[] = [];
+    for (const line of wanted) {
+      try {
+        const full = await api.get<any>(`/api/products/${line.productId}`);
+        const product: Product = full.product ?? full;
+        const pol = policyFor(product.schedule || 0);
+        const maxRepeats = pol && pol.max_repeats >= 0 ? pol.max_repeats : 6;
+        added.push({
+          product,
+          quantity: line.quantity,
+          dosage_instructions: line.directions || "",
+          repeats_allowed: Math.min(0, maxRepeats),
+          repeat_interval_days: 30,
+          auto_refill: false,
+          icd10_code: line.icd10 || DEFAULT_DIAGNOSIS,
+        });
+        // Only where it differs from the shelf. Saying "set this to what the
+        // catalogue already says" on every line would bury the one line that
+        // genuinely was authorised at something else.
+        if (line.each !== undefined
+            && Math.abs(line.each - perUnit(product)) > 0.005) {
+          byHand.push(`${lineName(product)} at ${money(line.each)} each`);
+        }
+      } catch {
+        missed.push(line.name || `item ${line.productId}`);
+      }
+    }
+    setItems((rows) => [...rows, ...added]);
+    setPasting(false);
+    if (added.length) {
+      toast.ok(`${added.length} medicine${added.length === 1 ? "" : "s"} put `
+               + "back on the script.");
+    }
+    if (byHand.length) {
+      toast.warn("These were priced by hand and need the code again: "
+                 + `${byHand.join(", ")}.`);
+    }
+    if (missed.length) {
+      toast.error(`Not found in the catalogue: ${missed.join(", ")}.`);
+    }
+  }
+
+  /* A COPIED BLOCK PASTED ANYWHERE ON THIS SCREEN LANDS ON THE SCRIPT.
+   *
+   *  Rather than a box to paste into, which would be a control that exists for
+   *  one gesture and is in the way for the rest of the day. The format is
+   *  unmistakable - a tab-separated header carrying both Medicine and Item -
+   *  so an ordinary paste into the medicine search, the directions or the
+   *  diagnosis is never intercepted, and the one place somebody WOULD paste
+   *  this is the search box, which is why the field check is on the text and
+   *  not on where the hand happened to be. */
+  useEffect(() => {
+    function onPaste(e: ClipboardEvent) {
+      const text = e.clipboardData?.getData("text") ?? "";
+      if (!readBasket(text).length) return;
+      e.preventDefault();
+      void pasteLines(text);
+    }
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  });
 
   /** What the scheme will carry and what the patient will owe.
    *
@@ -6521,6 +6726,25 @@ ${d.action}`}
                     {holdUnknown ? "Hold not known" : "Hold"}
                   </button>
                 ))}
+                {/* TAKE THE LINES AWAY, because this console clears and the
+                    work on it is six medicines of typing. It sits with Hold
+                    and Save for later: the three things to do with a script
+                    that is not being finished right now. Shown only when there
+                    is something to take - a button that copies nothing is an
+                    affordance for an empty table. */}
+                {items.length > 0 && (
+                  <button type="button" className="btn secondary"
+                          disabled={pasting}
+                          onClick={copyLines}
+                          title={"Copy every line, with its quantity, price, "
+                                 + "diagnosis and directions. Paste it back "
+                                 + "anywhere on this screen."}>
+                    {pasting
+                      ? <ClipboardText size={14} weight="bold" />
+                      : <Copy size={14} weight="bold" />}{" "}
+                    {pasting ? "Pasting…" : "Copy lines"}
+                  </button>
+                )}
                 {/* Put it down and come back to it. Not while quoting: a quote
                     saved as a draft would put a price enquiry on the worklist. */}
                 {!quoting && (
