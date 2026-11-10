@@ -850,6 +850,51 @@ def _refuse_if_settled(db: Session, sale: Sale) -> None:
             "which leaves the dispensing standing.")
 
 
+def _the_beneficiary_as_filed(db: Session, claim: Claim, fresh: dict) -> dict:
+    """The patient block from the claim this reversal is about.
+
+    A REVERSAL NAMES THE SAME PERSON THE CLAIM NAMED, OR IT IS ABOUT SOMEBODY
+    ELSE.
+
+    `claim_switch.payload` builds the whole claim again from the sale, and
+    where this pharmacy's patient record is short of a field NH263 need it
+    asks the funder for it - see `claim_switch.beneficiary`, which exists
+    because not one insured patient here carries a date of birth. That is
+    right for a claim. For a reversal it means the beneficiary is worked out a
+    second time, from a lookup made minutes or weeks after the one the claim
+    went out on, and the two can differ: a membership corrected since, a
+    dependant code fixed, or - as happened here - no answer at all.
+
+    CLM261100025, 10 November 2026. Alliance's own member lookup returned
+    1953-10-15 at 10:18:21, the claim went out carrying it and they accepted
+    it in part. At 10:41:22 the reversal asked them again, got nothing back,
+    and was refused before it was sent for a date of birth the funder had
+    supplied twenty-three minutes earlier and this software had not kept.
+
+    So the identity on a reversal is taken from the request that was actually
+    filed, which is on the claim's own gateway transaction. What is missing
+    there is filled from today's, because a blank is not a correction.
+    """
+    sent = (claim.capture_transaction_id or "").strip()
+    if not sent:
+        return fresh
+    from ..models import GatewayTransaction
+
+    row = (db.query(GatewayTransaction)
+           .filter(GatewayTransaction.transaction_id == sent).first())
+    try:
+        # Truncated at 8,000 characters by `gateway.record`, so a long claim's
+        # request may not parse. A reversal built from today's lookup is the
+        # right thing to fall back to; a half-read one is not.
+        filed = json.loads(row.request_json or "{}") if row is not None else {}
+        theirs = filed.get("patient_details") or {}
+    except Exception:                                          # noqa: BLE001
+        return fresh
+    if not isinstance(theirs, dict) or not theirs:
+        return fresh
+    return {**fresh, **{k: v for k, v in theirs.items() if v not in (None, "")}}
+
+
 def _tell_the_funder(db: Session, claim: Claim, sale: Sale, why: str,
                      user) -> dict:
     """The RV message itself, recorded as its own gateway transaction.
@@ -893,6 +938,9 @@ def _tell_the_funder(db: Session, claim: Claim, sale: Sale, why: str,
     body = claim_switch.payload(db, sale, patient, claim, funder,
                                 claimable=claims_engine.claimable_lines(sale),
                                 document=False)
+    # AND THE BENEFICIARY AS FILED, NOT AS LOOKED UP A SECOND TIME.
+    body["patient_details"] = _the_beneficiary_as_filed(db, claim,
+                                                        body["patient_details"])
     transaction = gateway.new_transaction_id()
     started = time.monotonic()
     try:

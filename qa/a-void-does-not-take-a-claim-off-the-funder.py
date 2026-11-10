@@ -38,11 +38,16 @@ WHAT THIS GUARDS
   thing, a funder answering a reversal. Reading the status word instead is
   what made a void withdraw the button.
 
+  AND A REVERSAL NAMES THE BENEFICIARY THE CLAIM NAMED. Rebuilding it from
+  a second member lookup is what refused this one: the funder had already
+  supplied the date of birth, on the claim being reversed.
+
 Run:  python qa/a-void-does-not-take-a-claim-off-the-funder.py [--plant]
 """
 from __future__ import annotations
 
 import io
+import json
 import os
 import subprocess
 import sys
@@ -153,6 +158,64 @@ def faults() -> list[str]:
     finally:
         claims_engine.claim_trail.record = kept
 
+    # ---- the beneficiary a reversal names ----------------------------
+    #
+    # Not a void, but the other half of the same morning: the reversal that
+    # was refused before it reached Alliance at all. `claim_switch.payload`
+    # asks the funder for the fields this pharmacy's patient record is short
+    # of, so a reversal worked the beneficiary out a second time from a
+    # second lookup - and a lookup that answers nothing refuses a reversal
+    # for a date of birth the funder supplied twenty-three minutes earlier.
+    from backend.app.services import claim_capture
+
+    class Filed:
+        request_json = json.dumps({"patient_details": {
+            "policy_number": "30401401N", "dependent_code": "01",
+            "first_name": "Aliyana", "last_name": "Abdul",
+            "date_of_birth": "1953-10-15", "gender": "M"}})
+
+    class OneRow:
+        def query(self, *a):
+            return self
+
+        def filter(self, *a):
+            return self
+
+        def first(self):
+            return Filed()
+
+    filed = FakeClaim("partial", transaction="TXN-20261110-A47C669454")
+    today = {"policy_number": "30401401N", "dependent_code": "01",
+             "first_name": "Aliyana", "last_name": "Abdul",
+             "date_of_birth": "", "gender": "", "id_number": "63-052201A00"}
+    named = claim_capture._the_beneficiary_as_filed(OneRow(), filed, today)
+    if named.get("date_of_birth") != "1953-10-15":
+        said.append(
+            "A reversal does not take the beneficiary from the claim it is "
+            "about. It is rebuilt from a second member lookup, so a lookup "
+            "that answers nothing refuses the reversal for a date of birth "
+            "the funder itself supplied on the claim - which is how "
+            "CLM261100025 could not be taken back off Alliance.")
+    if named.get("id_number") != "63-052201A00":
+        said.append(
+            "The claim as filed wipes a field today's payload has and it did "
+            "not. A blank on the old request is not a correction.")
+
+    # And that the reversal actually uses it. The function above can be
+    # perfect and reach nothing, which is how it would be lost: the body
+    # `claim_switch.payload` returns is the one that goes on the wire.
+    told = read(CAPTURE)
+    start = told.find("def _tell_the_funder")
+    if start < 0:
+        said.append("`_tell_the_funder` is gone from claim_capture.")
+    elif "_the_beneficiary_as_filed(" not in told[start:told.find(
+            "transaction = gateway.new_transaction_id()", start)]:
+        said.append(
+            "`_tell_the_funder` sends a reversal built from a fresh member "
+            "lookup. The beneficiary on a reversal is the beneficiary on the "
+            "claim it is about, and asking the funder again is what refused "
+            "the only reversal Alliance were ever sent.")
+
     # ---- and the button that a void must not take away ---------------
     capture = read(CAPTURE)
     for where in ("def reversal_standing", "def reverse("):
@@ -229,6 +292,23 @@ def plant() -> int:
         "",
         "no longer cancelled",
         "a claim nobody was sent left standing") and ok
+
+    # The reversal working the beneficiary out again, which is the fault
+    # that kept Alliance holding CLM261100025.
+    ok = planted(
+        CAPTURE,
+        '    body["patient_details"] = _the_beneficiary_as_filed(db, claim,\n',
+        '    body["patient_details"] = (lambda db, claim, fresh: fresh)(db, claim,\n',
+        "built from a fresh member lookup",
+        "the reversal looked the member up again") and ok
+
+    # And the fill itself gutted, which is the same fault one layer in.
+    ok = planted(
+        CAPTURE,
+        "    return {**fresh, **{k: v for k, v in theirs.items()",
+        "    return {**fresh, **{k: v for k, v in {}.items()",
+        "does not take the beneficiary from the claim",
+        "the filed beneficiary dropped") and ok
 
     # And the lock that a void used to put on the reversal.
     ok = planted(
