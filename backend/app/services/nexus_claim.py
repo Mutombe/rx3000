@@ -829,6 +829,23 @@ def capture(body: dict, payload: dict, head: dict, lines: list,
                        if (line.get("status") == "REJECTED"
                            and not line.get("approved_amount"))
                        else None)
+        # THEIR NOUGHT IS AN ANSWER ON A LINE THEY PAID, AND NOT ON ONE THEY
+        # REFUSED.
+        #
+        # Read as merely falsy, their nought fell through to `ours_to_pay` -
+        # which is None on a line they paid - and the Patient pays column
+        # said "not said" about a medicine the funder had just covered in
+        # full. Observed on CLM261100024, 10 November 2026: Alliance approved
+        # the ciprofloxacin and the cannula, sent patientPayAmount nought
+        # against both, and the screen reported that nobody had been told who
+        # pays for them. Nought to pay is precisely what they said.
+        #
+        # A refusal is the one place the old reading was right. A funder that
+        # allows nothing on a line and then puts nought against the patient
+        # has not answered the question the till is asking, so this
+        # pharmacy's own price stands there and is marked as ours below.
+        theirs_said = theirs_to_pay is not None and not (
+            ours_to_pay is not None and not theirs_to_pay)
         out.append({
             "line_number": line.get("line_number"),
             "code": row.get("nappi_code") or "",
@@ -857,9 +874,9 @@ def capture(body: dict, payload: dict, head: dict, lines: list,
             # is what marks it, so the screen can show a figure without
             # attributing it to a funder who never gave one - which is the
             # same mistake in the other direction as quoting their nought.
-            "patient_pays": theirs_to_pay if theirs_to_pay else ours_to_pay,
+            "patient_pays": theirs_to_pay if theirs_said else ours_to_pay,
             "patient_pays_is_ours": bool(ours_to_pay is not None
-                                         and not theirs_to_pay),
+                                         and not theirs_said),
             "status": line.get("status") or "",
             "said": line.get("msg") or "",
             # WHETHER THE FUNDER ANSWERED THIS LINE, and whether the sentence

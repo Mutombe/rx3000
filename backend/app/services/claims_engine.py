@@ -634,8 +634,28 @@ def may_reverse(claim: Claim | None) -> bool:
     Asked here rather than at each call site because there are two — a void and
     a credit note — and they had the same list written out separately. They also
     had the SHORTER list, which is how `submitted` came to be missed in both.
+
+    A REFUSAL THAT PAID SOMETHING IS STILL MONEY AT THE FUNDER.
+
+    `rejected` is off the list above because a funder that refused a claim is
+    holding nothing of ours. Alliance Health broke that on CLM261100024,
+    10 November 2026: their claim header carried `responseCode` R with
+    `nettAmount` 44 against a gross of 444 — two lines approved in full, one
+    excluded, and the whole thing stamped Rejected. Their own section 5.21
+    defines P for exactly that and they did not use it.
+
+    So the status is their word and stays their word, and whether there is
+    anything to take back is decided by the money instead. A claim they
+    refused and paid nothing on is unchanged; one they refused and allowed
+    something on can be reversed, because otherwise the only way to cancel
+    that dispensing is to leave their 0.44 standing.
     """
-    return bool(claim) and claim.status in REVERSIBLE
+    if claim is None:
+        return False
+    if claim.status in REVERSIBLE:
+        return True
+    return bool(claim.status == "rejected"
+                and float(claim.amount_approved or 0.0) > 0)
 
 
 def is_at_the_funder(claim: Claim | None) -> bool:
