@@ -158,6 +158,32 @@ def faults() -> list[str]:
     finally:
         claims_engine.claim_trail.record = kept
 
+    # ---- and who gets to say a rejected claim cannot come back -------
+    #
+    # Alliance reversed CLM261100024 - which they had stamped Rejected - at
+    # 20:01 on 10 November 2026, answering "Successful reversal". Their 6.5
+    # states no eligibility rule and their 5.21 ties Z and Y to no claim
+    # state, so this is the funder's answer and never ours to predict. A
+    # claim they were actually sent goes to them and they decide.
+    sent_and_refused = FakeClaim("rejected", submitted_at="2026-11-10T09:19:37",
+                                 transaction="TXN-20261110-A6626FA17A")
+    sent_and_refused.amount_approved = 0.0
+    if not claims_engine.may_reverse(sent_and_refused):
+        said.append(
+            "A rejected claim the funder was actually sent cannot be taken "
+            "back off them here, so this software decides a question NH263 "
+            "have never answered. Alliance reversed exactly such a claim and "
+            "said so; v1.4 states no rule either way.")
+
+    never_sent = FakeClaim("rejected")
+    never_sent.amount_approved = 0.0
+    never_sent.submitted_at = None
+    never_sent.capture_transaction_id = ""
+    if claims_engine.may_reverse(never_sent):
+        said.append(
+            "A rejected claim nobody was ever sent is offered for reversal, "
+            "which would name a claim at a funder who has never had one.")
+
     # ---- the beneficiary a reversal names ----------------------------
     #
     # Not a void, but the other half of the same morning: the reversal that
@@ -371,6 +397,16 @@ def plant() -> int:
         '    _ = ((claim.response_message or "")',
         "keeps reading approved",
         "the reversal spoke through the void path") and ok
+
+    # The money test that Alliance disproved: a rejected claim they were
+    # sent, refused here before they could answer.
+    ok = planted(
+        ENGINE,
+        "    return bool(float(claim.amount_approved or 0.0) > 0\n"
+        "                or is_at_the_funder(claim))",
+        "    return bool(float(claim.amount_approved or 0.0) > 0)",
+        "decides a question NH263 have never answered",
+        "a rejected claim refused on our own rule") and ok
 
     # And the lock that a void used to put on the reversal.
     ok = planted(

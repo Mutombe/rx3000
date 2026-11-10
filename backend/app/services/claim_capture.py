@@ -101,8 +101,7 @@ def reversal_standing(db: Session, claim: Claim | None) -> dict:
     if not claims_engine.may_reverse(claim):
         return {"may": False,
                 "why_not": f"A claim that is {claim.status or 'in this state'} "
-                           "is not at the funder, so there is nothing to take "
-                           "back."}
+                           "has nothing left to take back off a funder."}
     if not claims_engine.is_at_the_funder(claim):
         return {"may": False,
                 "why_not": "This claim is still held here and was never sent, "
@@ -755,8 +754,8 @@ def reverse(db: Session, claim: Claim, *, reason: str, user) -> dict:
         raise CaptureError("This claim has already been reversed.")
     if not claims_engine.may_reverse(claim):
         raise CaptureError(
-            f"A claim that is {claim.status or 'in this state'} is not at the "
-            "funder, so there is nothing to take back.")
+            f"A claim that is {claim.status or 'in this state'} has nothing "
+            "left to take back off a funder.")
     # AND HELD IS NOT SENT. See `claims_engine.is_at_the_funder`: a claim this
     # pharmacy held before submitting has no transaction at the switch, and
     # telling the funder to reverse it names a claim they have never had.

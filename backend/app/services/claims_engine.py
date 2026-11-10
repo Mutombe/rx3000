@@ -649,13 +649,30 @@ def may_reverse(claim: Claim | None) -> bool:
     refused and paid nothing on is unchanged; one they refused and allowed
     something on can be reversed, because otherwise the only way to cancel
     that dispensing is to leave their 0.44 standing.
+
+    AND THE MONEY WAS STILL THE WRONG TEST.
+
+    10 November 2026, 20:01: Alliance reversed CLM261100024 - a claim they had
+    stamped Rejected - and answered "Successful reversal". Their 6.5 is two
+    sentences, reuse the endpoint with RV and name the original claim, and
+    says nothing about which claims qualify; their 5.21 gives Z and Y as codes
+    with no rule about when either applies. There is no eligibility rule in
+    v1.4 at all, so whether a rejected claim can be taken back is the funder's
+    answer and never ours to predict - and NH263's own pack asserts the
+    opposite of what their platform did.
+
+    A claim that was actually SENT therefore goes to them and they decide.
+    What this still refuses is a rejected claim nobody was ever sent, which is
+    a local cancellation and has no funder in it.
     """
     if claim is None:
         return False
     if claim.status in REVERSIBLE:
         return True
-    return bool(claim.status == "rejected"
-                and float(claim.amount_approved or 0.0) > 0)
+    if claim.status != "rejected":
+        return False
+    return bool(float(claim.amount_approved or 0.0) > 0
+                or is_at_the_funder(claim))
 
 
 def is_at_the_funder(claim: Claim | None) -> bool:
