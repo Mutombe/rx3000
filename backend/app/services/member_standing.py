@@ -709,7 +709,21 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
     # Red rather than amber. A dispensing against a card the funder places
     # under another person's name is not a thing to go ahead with and look at
     # afterwards, and the biometric decision below is about them too.
-    if said_by_them.get("name_agrees") is False:
+    # EXCEPT WHEN THE FUNDER'S ANSWER IS THE THING BEING PHOTOGRAPHED.
+    #
+    # Their rehearsal estate generates a person per enquiry, so this comparison
+    # fails on nearly every lookup there - Alliance answered an ACTIVE
+    # membership as "Pebble Lagoon" with their own message "Member found.", and
+    # this emptied the standing and reddened the mark, which at a counter reads
+    # as the member not being found at all. Their answer was ACTIVE and ours
+    # was the only thing on the screen.
+    #
+    # `nexus.conformance` already stands down the trimming, the suffix retry
+    # and the roster matching so that their answer is the result. This is the
+    # last piece of this product's reading that was still overriding it. The
+    # mode cannot engage against a real funder, so no live dispensing loses
+    # the check. See `nexus.conformance`.
+    if said_by_them.get("name_agrees") is False and not nexus.conformance():
         roster = said_by_them.get("policy") or []
         who = said_by_them.get("member") or {}
         other = " ".join(part for part in (who.get("first_name"),
