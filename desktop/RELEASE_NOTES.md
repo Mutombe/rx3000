@@ -1,3 +1,18 @@
+# Which of NH263's two services is answering
+
+Every claim carries NH263's test indicator, and one screen said whether this
+pharmacy's claims carry it. Nothing said who was being sent them, and the two
+settings are not symmetrical.
+
+The rehearsal service with live claims turned on refuses every one of them in
+NH263's own words, so it announces itself. Their live service with the flag
+off does not: a real funder accepts the claim, answers it with a transaction
+number, files it as a test and pays none of them, and every screen in the
+pharmacy reads exactly as it does on a claim that will be paid.
+
+So the service's own name is now on the claims routing screen beside the
+verdict, and both of those combinations are named for what they are.
+
 # What the funder said, and what this pharmacy said
 
 ## A void no longer speaks for a funder
