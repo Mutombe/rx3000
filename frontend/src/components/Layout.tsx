@@ -259,6 +259,11 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // is the board.
       { to: "/dispensary/operations", label: "Operations",
         page: "Dispensary operations", icon: Gauge, needs: SCRIPTS },
+      // The month rather than the day: what a day normally takes, so one
+      // day can be read against it. Operations is the board, history is
+      // the ledger, and this is the trend the other two cannot show.
+      { to: "/dispensary-performance", label: "Performance",
+        page: "Dispensary performance", icon: ChartLineUp, needs: SCRIPTS },
       // Scripts by their number. The history above lists dispensings —
       // the events, so a script supplied over four visits appears four
       // times there and one never dispensed appears not at all.
@@ -681,6 +686,8 @@ export default function Layout({ children }: { children: ReactNode }) {
       group: "Dispensing", needs: SCRIPTS },
     { id: "go.repeats", title: "Repeats due", to: "/repeats",
       group: "Dispensing", needs: SCRIPTS },
+    { id: "go.performance", title: "Dispensary performance",
+      to: "/dispensary-performance", group: "Dispensing", needs: SCRIPTS },
     { id: "go.history", title: "Dispensing history", to: "/dispensing-history",
       group: "Dispensing", needs: SCRIPTS },
     { id: "go.authorisations", title: "Authorisations", to: "/authorisations",

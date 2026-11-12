@@ -351,3 +351,99 @@ export function Donut({ slices, size = 168, format, empty, centreLabel = "total"
     </div>
   );
 }
+
+/** Several series over the same x positions, with an optional target rule.
+ *
+ *  THE GAP IS THE POINT. A margin is a ratio, and a day that sold nothing has
+ *  no margin rather than a margin of nought - so a `null` breaks the line
+ *  instead of dragging it to the floor and inventing a collapse. Every other
+ *  chart in this file draws a quantity, where nought is a real answer; this
+ *  one draws rates, where it usually is not.
+ *
+ *  Axis labels sit outside the SVG, in `.chart-yaxis` and `.chart-xaxis`, for
+ *  the same reason `ColumnChart` puts them there: the SVG is stretched to the
+ *  container and text inside it would stretch with it.
+ */
+export function LineChart({ points, series, target, targetLabel, format,
+                            height = 230 }: {
+  /** One entry per x position. `label` is what goes under the axis. */
+  points: { label: string; values: (number | null)[] }[];
+  series: { key: string; colour: string }[];
+  /** A dashed horizontal rule, for the figure the lines are judged against. */
+  target?: number | null;
+  targetLabel?: string;
+  format: (n: number) => string;
+  height?: number;
+}) {
+  const palette = useChartPalette();
+  const drawn = points.flatMap((p) => p.values).filter((v): v is number => v != null);
+  const { max, steps } = niceScale(Math.max(...drawn, target ?? 0, 0));
+  const padT = 10, padB = 6;
+  const plot = height - padT - padB;
+  const width = 1000;
+  const step = points.length > 1 ? width / (points.length - 1) : 0;
+  const at = (i: number) => (points.length > 1 ? i * step : width / 2);
+  const up = (v: number) => padT + plot - (v / (max || 1)) * plot;
+
+  if (!points.length) {
+    return <div className="empty">There are no days in this month to draw yet.</div>;
+  }
+
+  return (
+    <div className="chart">
+      <svg viewBox={`0 0 ${width} ${height}`} role="img" preserveAspectRatio="none"
+           style={{ width: "100%", height }}>
+        {steps.map((v) => (
+          <line key={v} x1={0} x2={width} y1={up(v)} y2={up(v)}
+                stroke={palette.grid} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+        ))}
+        {target != null && target > 0 && (
+          <line x1={0} x2={width} y1={up(target)} y2={up(target)}
+                stroke={palette.axis} strokeWidth={1.5} strokeDasharray="6 5"
+                vectorEffect="non-scaling-stroke" />
+        )}
+        {series.map((one, si) => {
+          // One <polyline> per unbroken run, so a day with nothing to measure
+          // leaves a gap rather than a straight line pretending to pass
+          // through it.
+          const runs: { i: number; v: number }[][] = [];
+          let run: { i: number; v: number }[] = [];
+          points.forEach((p, i) => {
+            const v = p.values[si];
+            if (v == null) { if (run.length) runs.push(run); run = []; return; }
+            run.push({ i, v });
+          });
+          if (run.length) runs.push(run);
+          return (
+            <g key={one.key}>
+              {runs.map((r, ri) => (r.length > 1 ? (
+                <polyline key={ri} fill="none" stroke={one.colour} strokeWidth={2}
+                          strokeLinejoin="round" strokeLinecap="round"
+                          vectorEffect="non-scaling-stroke"
+                          points={r.map((q) => `${at(q.i)},${up(q.v)}`).join(" ")} />
+              ) : null))}
+            </g>
+          );
+        })}
+      </svg>
+      <div className="chart-yaxis"
+           style={{ height, paddingTop: padT, paddingBottom: padB, width: 68 }}>
+        {[...steps].reverse().map((v) => <span key={v}>{format(v)}</span>)}
+      </div>
+      <div className="chart-xaxis">
+        {points.map((p, i) => (
+          <span key={p.label}
+                style={{ width: `${100 / points.length}%` }}
+                data-tip={[p.label, ...series.map((one, si) => (
+                  p.values[si] == null ? "" : `${one.key} ${format(p.values[si] as number)}`
+                )).filter(Boolean)].join(" \u00b7 ")}>
+            {i % Math.ceil(points.length / 16) === 0 ? p.label : ""}
+          </span>
+        ))}
+      </div>
+      {target != null && target > 0 && targetLabel && (
+        <p className="muted small">{targetLabel}</p>
+      )}
+    </div>
+  );
+}

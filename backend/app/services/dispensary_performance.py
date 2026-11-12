@@ -1,0 +1,820 @@
+"""The dispensary's own performance: a day, a month, and the months before it.
+
+WHY THIS IS NOT ANOTHER ENTRY IN `reports/definitions.py`
+
+The ninety-seven reports in that file are each one table answering one
+question, and the engine behind them is built for exactly that: parameters in,
+rows out, totals on the footer, the same export for every one. This is not one
+table. It is a day graded against a target, a month drawn as four charts, a
+revenue centre compared with the three months before it, and a short written
+reading of all of that - the four sheets of the workbook a pharmacy already
+keeps by hand, which is where this came from.
+
+Forcing it through the report engine would mean seven reports nobody could see
+at once, which is the thing the pharmacy's own spreadsheet exists to avoid.
+
+WHAT A FIGURE HERE IS ALLOWED TO BE
+
+Every money figure below reconciles to `Sale.total`, by the same share method
+`reports.definitions._department_sales` uses and for the same reason: about one
+sale in a hundred has lines that do not sum to its own total, and `Sale.total`
+is what was charged and banked. A dashboard that disagrees with the till is a
+dashboard that gets argued with once and never opened again.
+
+WHAT IT IS NOT ALLOWED TO BE
+
+Nothing here is invented or imputed. Where a quantity is not recorded in this
+product it is absent and says so in words, rather than appearing as a nought
+that reads like a measurement. The pharmacy's own workbook carries two columns
+- "MedAid Script Levies" and "Private Script Levies" - whose meaning cannot be
+recovered from the sheet (August's medical-aid levies exceed that month's whole
+dispensary turnover, and September's are 180.75 against August's 20,025). So
+they are not reproduced under those names. What this reports instead is what
+the database actually knows and can defend: the patient levy recorded on each
+claim, and the value of script lines with no claim behind them.
+"""
+
+from __future__ import annotations
+
+import calendar
+from datetime import date, datetime, timedelta
+
+from sqlalchemy import case, func
+from sqlalchemy.orm import Session
+
+from ..models import (BranchTransfer, Claim, Dispensing, GoodsReceipt,
+                      Prescription, PrescriptionItem, Product, Sale, SaleItem,
+                      User)
+from . import config
+
+# --------------------------------------------------------------- the targets
+
+#: What a day is graded against, and how to read each one.
+#:
+#: `ceiling` marks the ones where under is good - a purchases budget is passed
+#: by spending less, which is the opposite of every other row and the single
+#: easiest thing to get backwards on a scorecard.
+#:
+#: The seeded figures are Care Xpress's own, taken from the workbook this
+#: screen was modelled on, and not numbers this software thought up. A
+#: pharmacy that has not set a target is told so rather than graded against
+#: somebody else's.
+TARGETS = [
+    {"key": "turnover_month", "label": "Turnover (month)", "kind": "money",
+     "seed": 40000.0, "hint": "What the month is expected to take in total."},
+    {"key": "turnover_day", "label": "Turnover (day)", "kind": "money",
+     "seed": 1333.33, "hint": "The daily run rate the month's target implies."},
+    {"key": "gp_pct", "label": "Gross profit %", "kind": "percent",
+     "seed": 50.0, "hint": "Across the whole shop, dispensary and front."},
+    {"key": "rx_gp_pct", "label": "Rx gross profit %", "kind": "percent",
+     "seed": 70.0, "hint": "On dispensary lines only."},
+    {"key": "pos_gp_pct", "label": "Front-shop gross profit %", "kind": "percent",
+     "seed": 45.0, "hint": "On everything sold without a script."},
+    {"key": "scripts_day", "label": "Scripts a day", "kind": "number",
+     "seed": 40.0, "hint": "Dispensed scripts, counted once each."},
+    {"key": "purchases_day", "label": "Purchases a day", "kind": "money",
+     "seed": 2000.0, "ceiling": True,
+     "hint": "Goods received. A ceiling: under it is the pass."},
+]
+
+TARGET_KEYS = {t["key"]: t for t in TARGETS}
+
+
+def targets(db: Session) -> list[dict]:
+    """Every target with its current value, seeded where nobody has set one."""
+    out = []
+    for spec in TARGETS:
+        key = "dispensary.target.%s" % spec["key"]
+        raw = config.text(db, key, "")
+        out.append({**spec,
+                    "value": config.number(db, key, spec["seed"]),
+                    # WHETHER ANYBODY CHOSE THIS, which the figure cannot say.
+                    # A seeded target and a target somebody typed look
+                    # identical on a scorecard, and only one of them is a
+                    # promise this pharmacy made.
+                    "set_here": bool(raw.strip())})
+    return out
+
+
+def save_targets(db: Session, values: dict) -> list[dict]:
+    """Write the targets somebody typed. Unknown keys are ignored, not an error."""
+    for key, value in (values or {}).items():
+        if key not in TARGET_KEYS:
+            continue
+        text = "" if value in (None, "") else str(value)
+        config.put(db, "dispensary.target.%s" % key, text)
+    db.commit()
+    return targets(db)
+
+
+# ------------------------------------------------------------- the arithmetic
+
+def _line_cost():
+    """What a line cost, preferring what was captured at the time it sold."""
+    return func.coalesce(func.nullif(SaleItem.unit_cost, 0), Product.cost_price, 0)
+
+
+def _share_subquery(db: Session):
+    """Each sale's own line total, so a line can take its share of the sale.
+
+    See the long note in `reports.definitions._department_sales`. The same
+    correction, because the two screens have to agree.
+    """
+    return (db.query(SaleItem.sale_id.label("sale_id"),
+                     func.sum(SaleItem.line_total).label("lines"))
+            .group_by(SaleItem.sale_id).subquery())
+
+
+def _sales_by_day(db: Session, start: date, end: date, branch_id=None) -> dict:
+    """Dispensary and front-shop money and cost, per day, reconciled to the till.
+
+    A line is dispensary where it was dispensed against a script - which is
+    `SaleItem.prescription_item_id`, written when the dispensing becomes a sale
+    line - and front shop where it was not. That is the split at line level, so
+    a patient who collects a script and buys a toothbrush is counted as both,
+    which is what happened.
+    """
+    lines = _share_subquery(db)
+    share = case(
+        (lines.c.lines > 0, SaleItem.line_total / lines.c.lines * Sale.total),
+        else_=SaleItem.line_total,
+    )
+    rx = SaleItem.prescription_item_id.isnot(None)
+    day = func.date(Sale.created_at)
+    query = (
+        db.query(
+            day,
+            func.sum(case((rx, share), else_=0.0)),
+            func.sum(case((rx, _line_cost() * SaleItem.quantity), else_=0.0)),
+            func.sum(case((rx, 0.0), else_=share)),
+            func.sum(case((rx, 0.0), else_=_line_cost() * SaleItem.quantity)),
+            # HOW MANY LINES COULD BE PLACED AT ALL. See `_derive`: a day
+            # whose lines carry no script link has no split, as against a
+            # split of nought, and the two must not look alike on a chart.
+            func.sum(case((rx, 1), else_=0)),
+            func.count(SaleItem.id),
+        )
+        .join(Sale, Sale.id == SaleItem.sale_id)
+        .join(Product, Product.id == SaleItem.product_id)
+        .join(lines, lines.c.sale_id == SaleItem.sale_id)
+        .filter(day >= start, day <= end)
+        .filter(Sale.status != "void")
+    )
+    if branch_id:
+        query = query.filter(Sale.branch_id == int(branch_id))
+
+    out = {}
+    for d, rx_sales, rx_cost, pos_sales, pos_cost, linked, lines_n \
+            in query.group_by(day).all():
+        out[str(d)] = {
+            "dispensary": round(float(rx_sales or 0), 2),
+            "dispensary_cost": round(float(rx_cost or 0), 2),
+            "pos": round(float(pos_sales or 0), 2),
+            "pos_cost": round(float(pos_cost or 0), 2),
+            "linked_lines": int(linked or 0),
+            "sale_lines": int(lines_n or 0),
+        }
+    return out
+
+
+def _scripts_by_day(db: Session, start: date, end: date, branch_id=None) -> dict:
+    """Scripts dispensed each day, counted once each however many lines they carry.
+
+    A script with four items is one script. Counting lines is the usual way a
+    dispensary report ends up quadrupling itself - see `_script_analysis`,
+    which makes the same point for the same reason.
+    """
+    day = func.date(Dispensing.dispensed_at)
+    query = (
+        db.query(day,
+                 func.count(func.distinct(PrescriptionItem.prescription_id)),
+                 func.count(Dispensing.id))
+        .join(PrescriptionItem,
+              PrescriptionItem.id == Dispensing.prescription_item_id)
+        .filter(day >= start, day <= end)
+    )
+    if branch_id:
+        # A DISPENSING CARRIES NO BRANCH OF ITS OWN, so it is placed by the
+        # sale it became. One that never reached a sale cannot be placed at
+        # all and is left out of a branch view rather than counted everywhere.
+        query = (query.join(Sale, Sale.id == Dispensing.sale_id)
+                 .filter(Sale.branch_id == int(branch_id)))
+    return {str(d): {"scripts": int(n or 0), "lines": int(items or 0)}
+            for d, n, items in query.group_by(day).all()}
+
+
+def _pos_transactions_by_day(db: Session, start: date, end: date,
+                             branch_id=None) -> dict:
+    """Sales that carried no script line at all."""
+    day = func.date(Sale.created_at)
+    scripted = (db.query(SaleItem.sale_id)
+                .filter(SaleItem.prescription_item_id.isnot(None)).subquery())
+    query = (db.query(day, func.count(Sale.id))
+             .filter(day >= start, day <= end)
+             .filter(Sale.status != "void")
+             .filter(~Sale.id.in_(db.query(scripted.c.sale_id))))
+    if branch_id:
+        query = query.filter(Sale.branch_id == int(branch_id))
+    return {str(d): int(n or 0) for d, n in query.group_by(day).all()}
+
+
+def _purchases_by_day(db: Session, start: date, end: date, branch_id=None) -> dict:
+    """Goods received, at what the receipt says they cost."""
+    day = func.date(GoodsReceipt.received_at)
+    query = (db.query(day, func.sum(GoodsReceipt.goods_total), func.count(GoodsReceipt.id))
+             .filter(day >= start, day <= end))
+    if branch_id:
+        query = query.filter(GoodsReceipt.branch_id == int(branch_id))
+    return {str(d): {"purchases": round(float(v or 0), 2), "receipts": int(n or 0)}
+            for d, v, n in query.group_by(day).all()}
+
+
+def _transfers_by_day(db: Session, start: date, end: date, branch_id=None) -> dict:
+    """Stock moved between branches, valued at cost.
+
+    Counted against the day it was despatched and against the SENDING branch,
+    because that is the branch whose stock left. A transfer has no money on it
+    - no branch invoices another - so it is valued at the product's cost and
+    reported as movement rather than trade.
+    """
+    # Despatch is when the stock left; a note still being counted at the other
+    # end has already gone from this branch's shelf.
+    day = func.date(BranchTransfer.despatched_at)
+    query = (db.query(day,
+                      func.sum(func.coalesce(Product.cost_price, 0)
+                               * BranchTransfer.quantity),
+                      func.count(BranchTransfer.id))
+             .join(Product, Product.id == BranchTransfer.product_id)
+             .filter(day >= start, day <= end))
+    if branch_id:
+        query = query.filter(BranchTransfer.from_branch_id == int(branch_id))
+    return {str(d): {"ibt_value": round(float(v or 0), 2), "ibts": int(n or 0)}
+            for d, v, n in query.group_by(day).all()}
+
+
+def _claims_by_day(db: Session, start: date, end: date) -> dict:
+    """What the schemes were asked for, and what the patient paid beside it.
+
+    `Claim.levy` is the patient's co-payment on a medical-aid script: a real
+    recorded figure, unlike the two levy columns in the workbook this screen
+    replaces, whose meaning the sheet does not preserve.
+    """
+    day = func.date(Claim.created_at)
+    query = (db.query(day, Claim.currency_code, func.count(Claim.id),
+                      func.sum(Claim.amount_claimed), func.sum(Claim.levy))
+             .filter(day >= start, day <= end)
+             .group_by(day, Claim.currency_code))
+    out: dict = {}
+    for d, currency, n, value, levy in query.all():
+        row = out.setdefault(str(d), {"claims": 0, "claimed": {}, "levies": 0.0})
+        row["claims"] += int(n or 0)
+        # ONE SUM ACROSS CURRENCIES IS NOT A FIGURE. 38 claims in ZWG came to
+        # 388,857 and 39 in USD to 2,420; added together they read as 391,277
+        # of nothing, against a month that took 4,384 over the counter. A
+        # claim converts at its fund code's currency and the sale does not
+        # (see `the-fund-code-decides-the-currency`), so what is claimed is
+        # kept per currency and is never collapsed into one number here.
+        key = (currency or "").strip() or "unstated"
+        row["claimed"][key] = round(row["claimed"].get(key, 0.0)
+                                    + float(value or 0), 2)
+        row["levies"] = round(row["levies"] + float(levy or 0), 2)
+    return out
+
+
+def _blank_day(iso: str) -> dict:
+    return {"day": iso, "dispensary": 0.0, "dispensary_cost": 0.0,
+            "pos": 0.0, "pos_cost": 0.0, "scripts": 0, "lines": 0,
+            "linked_lines": 0, "sale_lines": 0,
+            "pos_transactions": 0, "purchases": 0.0, "receipts": 0,
+            "ibt_value": 0.0, "ibts": 0, "claims": 0, "levies": 0.0,
+            "claimed": {}}
+
+
+def _derive(row: dict) -> dict:
+    """The figures that come out of the other figures, and never out of a guess.
+
+    A percentage of nothing is not nought - it is nothing - so a day with no
+    front-shop sales carries `None` for its front-shop margin and the screen
+    says there were no sales rather than drawing a zero on the chart.
+    """
+    turnover = round(row["dispensary"] + row["pos"], 2)
+    cost = round(row["dispensary_cost"] + row["pos_cost"], 2)
+    row["turnover"] = turnover
+    row["cost"] = cost
+    row["gross_profit"] = round(turnover - cost, 2)
+    row["gp_pct"] = (round((turnover - cost) / turnover * 100, 2)
+                     if turnover else None)
+    row["rx_gp_pct"] = (round((row["dispensary"] - row["dispensary_cost"])
+                              / row["dispensary"] * 100, 2)
+                        if row["dispensary"] else None)
+    row["pos_gp_pct"] = (round((row["pos"] - row["pos_cost"])
+                               / row["pos"] * 100, 2)
+                         if row["pos"] else None)
+    row["value_per_script"] = (round(row["dispensary"] / row["scripts"], 2)
+                               if row["scripts"] else None)
+    row["dispensary_share"] = (round(row["dispensary"] / turnover * 100, 2)
+                               if turnover else None)
+    # WHETHER THE SPLIT IS A MEASUREMENT OR AN ABSENCE.
+    #
+    # A sale line is dispensary because it carries `prescription_item_id`,
+    # written when a dispensing becomes a line. The sales imported from Care
+    # Xpress's old system carry none: 7,381 lines across July and August 2026,
+    # not one of them linked, beside 8,250 dispensings with no sale at all.
+    # Reported as a split those months are 100% front shop, which is false and
+    # looks exactly like a dispensary that collapsed.
+    #
+    # So a period with sales but no linked line is marked unsplittable. Its
+    # turnover, cost and margin are all still true - those come off the sale
+    # itself - and only the dispensary/front-shop division is withheld, in
+    # words, where a chart would otherwise draw a nought.
+    row["split_known"] = bool(row["linked_lines"]) or not row["sale_lines"]
+    if not row["split_known"]:
+        row["dispensary_share"] = None
+        row["rx_gp_pct"] = None
+        row["pos_gp_pct"] = None
+        row["value_per_script"] = None
+    return row
+
+
+def days_between(db: Session, start: date, end: date, branch_id=None) -> list[dict]:
+    """One row per calendar day in the range, including the days nothing happened.
+
+    Every day is present. A chart drawn only from the days that traded hides
+    the days that did not, which on a dispensary is the finding rather than a
+    gap in the data.
+    """
+    money = _sales_by_day(db, start, end, branch_id)
+    scripts = _scripts_by_day(db, start, end, branch_id)
+    pos_count = _pos_transactions_by_day(db, start, end, branch_id)
+    purchases = _purchases_by_day(db, start, end, branch_id)
+    transfers = _transfers_by_day(db, start, end, branch_id)
+    claims = _claims_by_day(db, start, end)
+
+    rows = []
+    cursor = start
+    while cursor <= end:
+        iso = cursor.isoformat()
+        row = _blank_day(iso)
+        row.update(money.get(iso) or {})
+        row.update(scripts.get(iso) or {})
+        row["pos_transactions"] = pos_count.get(iso, 0)
+        row.update(purchases.get(iso) or {})
+        row.update(transfers.get(iso) or {})
+        row.update(claims.get(iso) or {})
+        row["weekday"] = cursor.strftime("%a")
+        rows.append(_derive(row))
+        cursor += timedelta(days=1)
+    return rows
+
+
+def _total(rows: list[dict]) -> dict:
+    """A period from its days, with the percentages recomputed and never averaged.
+
+    THE AVERAGE OF PERCENTAGES IS NOT THE PERCENTAGE OF THE TOTAL, and a month
+    whose margin is worked out by averaging thirty daily margins gives the
+    quietest day the same weight as the busiest. The workbook this came from
+    makes the same correction by hand, in a SUMPRODUCT.
+    """
+    out = _blank_day("")
+    for key in ("dispensary", "dispensary_cost", "pos", "pos_cost",
+                "purchases", "ibt_value", "levies"):
+        out[key] = round(sum(r[key] for r in rows), 2)
+    for key in ("scripts", "lines", "pos_transactions", "receipts",
+                "ibts", "claims", "linked_lines", "sale_lines"):
+        out[key] = sum(r[key] for r in rows)
+    claimed: dict = {}
+    for row in rows:
+        for currency, value in (row.get("claimed") or {}).items():
+            claimed[currency] = round(claimed.get(currency, 0.0) + value, 2)
+    out["claimed"] = claimed
+    # A LEVY OF NOUGHT ACROSS A WHOLE MONTH IS NOT A MEASUREMENT EITHER.
+    # `Claim.levy` is populated by the pricing path and is empty on every
+    # claim this estate has raised, so the figure is withheld rather than
+    # reported as "patients paid nothing".
+    out["levies_recorded"] = any(r["levies"] for r in rows)
+    out.pop("day", None)
+    return _derive(out)
+
+
+# ------------------------------------------------------------- the scorecard
+
+def _grade(spec: dict, actual, target) -> dict:
+    """One line of the scorecard: the figure, the promise, and which way it went."""
+    row = {"key": spec["key"], "label": spec["label"], "kind": spec["kind"],
+           "actual": actual, "target": target,
+           "ceiling": bool(spec.get("ceiling")), "hint": spec["hint"]}
+    if actual is None:
+        row["status"] = "unknown"
+        row["said"] = "Nothing was recorded for this."
+        return row
+    if not target:
+        # A TARGET NOBODY SET IS NOT A TARGET OF ZERO. Grading against one
+        # would mark every day a pass, which is worse than saying nothing.
+        row["status"] = "untargeted"
+        row["said"] = "No target has been set for this."
+        return row
+    row["pct"] = round(actual / target * 100, 1) if target else None
+    if spec.get("ceiling"):
+        row["status"] = "over" if actual > target else "ok"
+        row["said"] = ("Over the limit" if actual > target else "Within limit")
+    else:
+        row["status"] = "ok" if actual >= target else "below"
+        row["said"] = "On target" if actual >= target else "Below"
+    return row
+
+
+def _scorecard(db: Session, latest: dict | None, mtd: dict,
+               reported: int) -> list[dict]:
+    chosen = {t["key"]: t["value"] for t in targets(db)}
+    if latest is None:
+        return []
+    return [
+        _grade(TARGET_KEYS["turnover_day"], latest["turnover"],
+               chosen["turnover_day"]),
+        _grade(TARGET_KEYS["gp_pct"], latest["gp_pct"], chosen["gp_pct"]),
+        _grade(TARGET_KEYS["rx_gp_pct"], latest["rx_gp_pct"], chosen["rx_gp_pct"]),
+        _grade(TARGET_KEYS["pos_gp_pct"], latest["pos_gp_pct"], chosen["pos_gp_pct"]),
+        _grade(TARGET_KEYS["scripts_day"], float(latest["scripts"]),
+               chosen["scripts_day"]),
+        _grade(TARGET_KEYS["purchases_day"], latest["purchases"],
+               chosen["purchases_day"]),
+    ]
+
+
+# ----------------------------------------------------------- the dispensers
+
+def _dispensers(db: Session, start: date, end: date, branch_id=None) -> list[dict]:
+    """Who dispensed what, over the period.
+
+    TWO QUERIES, BECAUSE ONE OF THEM MULTIPLIES.
+
+    The obvious version joins Dispensing to PrescriptionItem to SaleItem and
+    sums the money in the same pass as it counts the scripts. It reported
+    9,094.58 against an October whose dispensary took 1,743.47 - five times
+    over - because the join fans out: a prescription item supplied across two
+    visits has two dispensings, and the sale line behind it is then summed
+    twice. The counts were right and the money was not, which is the worst
+    shape for a mistake like this to take, because the table looks sensible.
+
+    So the counting and the money are worked out separately and joined in
+    Python. Counts come off the dispensings, where one row is one event.
+    Money comes off the sale lines, where one row is one charge, attributed to
+    whoever dispensed that prescription item FIRST - a line is charged once
+    and so can only be credited once.
+    """
+    # ---- who dispensed each prescription item, earliest first --------
+    first = (db.query(Dispensing.prescription_item_id.label("item_id"),
+                      func.min(Dispensing.id).label("dispensing_id"))
+             .filter(func.date(Dispensing.dispensed_at) >= start,
+                     func.date(Dispensing.dispensed_at) <= end)
+             .group_by(Dispensing.prescription_item_id).subquery())
+    owner = (db.query(first.c.item_id.label("item_id"),
+                      Dispensing.dispensed_by_id.label("user_id"))
+             .join(Dispensing, Dispensing.id == first.c.dispensing_id)
+             .subquery())
+
+    # ---- the counts, one row per event -------------------------------
+    day = func.date(Dispensing.dispensed_at)
+    counts = (
+        db.query(Dispensing.dispensed_by_id,
+                 func.count(func.distinct(PrescriptionItem.prescription_id)),
+                 func.count(Dispensing.id),
+                 func.count(func.distinct(day)))
+        .join(PrescriptionItem,
+              PrescriptionItem.id == Dispensing.prescription_item_id)
+        .filter(day >= start, day <= end)
+    )
+    if branch_id:
+        counts = (counts.join(Sale, Sale.id == Dispensing.sale_id)
+                  .filter(Sale.branch_id == int(branch_id)))
+    counted = {uid: (int(scripts or 0), int(items or 0), int(days or 0))
+               for uid, scripts, items, days
+               in counts.group_by(Dispensing.dispensed_by_id).all()}
+
+    # ---- the money, one row per charge -------------------------------
+    lines = _share_subquery(db)
+    share = case(
+        (lines.c.lines > 0, SaleItem.line_total / lines.c.lines * Sale.total),
+        else_=SaleItem.line_total,
+    )
+    sold = (
+        db.query(owner.c.user_id,
+                 func.sum(share),
+                 func.sum(_line_cost() * SaleItem.quantity))
+        .select_from(SaleItem)
+        .join(owner, owner.c.item_id == SaleItem.prescription_item_id)
+        .join(Sale, Sale.id == SaleItem.sale_id)
+        .join(Product, Product.id == SaleItem.product_id)
+        .join(lines, lines.c.sale_id == SaleItem.sale_id)
+        .filter(Sale.status != "void")
+    )
+    if branch_id:
+        sold = sold.filter(Sale.branch_id == int(branch_id))
+    money = {uid: (round(float(gross or 0), 2), round(float(cost or 0), 2))
+             for uid, gross, cost in sold.group_by(owner.c.user_id).all()}
+
+    names = dict(db.query(User.id, User.full_name)
+                 .filter(User.id.in_([u for u in counted if u is not None]
+                                     or [0])).all())
+
+    rows = []
+    for uid, (scripts, items, days) in counted.items():
+        gross, cost = money.get(uid, (0.0, 0.0))
+        rows.append({
+            "id": uid,
+            "name": names.get(uid) or "Not recorded",
+            "days": days, "scripts": scripts, "items": items,
+            "gross": gross, "profit": round(gross - cost, 2),
+            "scripts_per_day": (round(scripts / days, 1) if days else None),
+            "items_per_script": (round(items / scripts, 1) if scripts else None),
+            "gross_per_script": (round(gross / scripts, 2) if scripts else None),
+            "margin": (round((gross - cost) / gross * 100, 1) if gross else None),
+        })
+    rows.sort(key=lambda r: -r["scripts"])
+    total = sum(r["scripts"] for r in rows) or 0
+    for row in rows:
+        row["share"] = (round(row["scripts"] / total * 100, 1) if total else None)
+    return rows
+
+
+# ------------------------------------------------------------ the whole thing
+
+def _month_bounds(month: str) -> tuple[date, date]:
+    year, mon = (int(part) for part in month.split("-")[:2])
+    return date(year, mon, 1), date(year, mon, calendar.monthrange(year, mon)[1])
+
+
+def _months_before(month: str, count: int) -> list[str]:
+    year, mon = (int(part) for part in month.split("-")[:2])
+    out = []
+    for _ in range(count):
+        mon -= 1
+        if mon == 0:
+            mon, year = 12, year - 1
+        out.append("%04d-%02d" % (year, mon))
+    return list(reversed(out))
+
+
+def performance(db: Session, *, month: str | None = None, branch_id=None,
+                history: int = 3) -> dict:
+    """Everything the dispensary performance screen draws, in one answer.
+
+    One request rather than seven, because every panel on that screen is a
+    different cut of the same days and seven round trips would draw the page
+    seven times. See `scoped-loading-is-the-rule`: the frame is written at
+    once and only the figures wait.
+    """
+    today = date.today()
+    month = month or today.strftime("%Y-%m")
+    start, end = _month_bounds(month)
+    # A month still running is reported to yesterday-or-today and no further:
+    # the empty tail of the month is not a collapse in trade.
+    through = min(end, today) if (start.year, start.month) == (today.year, today.month) else end
+
+    daily = days_between(db, start, end, branch_id)
+    reported = [r for r in daily if r["day"] <= through.isoformat()]
+    traded = [r for r in reported if r["turnover"] > 0 or r["scripts"] > 0]
+    mtd = _total(reported)
+    latest = traded[-1] if traded else None
+
+    months = []
+    for key in _months_before(month, max(0, history)) + [month]:
+        m_start, m_end = _month_bounds(key)
+        m_through = min(m_end, today)
+        if m_start > today:
+            continue
+        rows = days_between(db, m_start, m_through, branch_id)
+        summary = _total(rows)
+        summary["month"] = key
+        summary["label"] = m_start.strftime("%b-%y")
+        summary["days"] = len(rows)
+        summary["partial"] = m_through < m_end
+        summary["traded"] = len([r for r in rows
+                                 if r["turnover"] or r["scripts"]])
+        summary["per_day"] = _per_day(summary, len(rows))
+        months.append(summary)
+
+    chosen = {t["key"]: t["value"] for t in targets(db)}
+    return {
+        "month": month,
+        "month_label": start.strftime("%B %Y"),
+        "branch_id": int(branch_id) if branch_id else None,
+        "days_in_month": len(daily),
+        "days_reported": len(reported),
+        "days_traded": len(traded),
+        "latest_day": latest["day"] if latest else "",
+        "latest": latest,
+        "mtd": mtd,
+        "mtd_per_day": _per_day(mtd, len(reported)),
+        "targets": targets(db),
+        "scorecard": _scorecard(db, latest, mtd, len(reported)),
+        "month_progress": (round(mtd["turnover"] / chosen["turnover_month"] * 100, 1)
+                           if chosen["turnover_month"] else None),
+        "daily": daily,
+        "months": months,
+        "dispensers": _dispensers(db, start, through, branch_id),
+        "revenue_centre": _revenue_centre(months, reported, traded),
+        "findings": _findings(months, reported, traded, chosen),
+    }
+
+
+def _per_day(row: dict, days: int) -> dict:
+    """The same period divided by its calendar days, which is how months compare.
+
+    A 28-day month against a 31-day month is not a 10% decline, and comparing
+    their totals says it is. The workbook makes the same division on its own
+    'PER CALENDAR DAY' block.
+    """
+    if not days:
+        return {}
+    out = {}
+    for key in ("dispensary", "pos", "turnover", "gross_profit", "purchases",
+                "levies"):
+        out[key] = round(row[key] / days, 2)
+    for key in ("scripts", "pos_transactions"):
+        out[key] = round(row[key] / days, 1)
+    # `claimed` is a figure per currency and stays one. There is no such thing
+    # as an average of ZWG and USD together, and a per-day line that quietly
+    # added them would be the same fault one division further on.
+    out["claimed"] = {k: round(v / days, 2)
+                      for k, v in (row.get("claimed") or {}).items()}
+    return out
+
+
+def _revenue_centre(months: list[dict], reported: list[dict],
+                    traded: list[dict]) -> dict:
+    """The dispensary on its own: the months as daily averages, then this month's days.
+
+    The shape of the pharmacy's own 'Dispensary Revenue Centre' sheet, which
+    puts three monthly averages above the current month's individual days so
+    that one day can be read against a normal one.
+    """
+    # COMPARED WITH THE LAST MONTH THAT COULD BE SPLIT, not simply the last
+    # one. Measuring against an imported month whose dispensary reads nought
+    # makes every ordinary day look like a record.
+    base = next((m for m in reversed(months[:-1]) if m.get("split_known")), None)
+    normal = (base or {}).get("per_day", {}).get("dispensary") or 0.0
+
+    def against(value, known=True, traded=True):
+        # A DAY THAT DID NOT TRADE IS NOT A DAY DOWN A HUNDRED PER CENT, and a
+        # month whose lines carry no script link is not a month of nought
+        # either. Both used to read as -100% beside the days that did trade.
+        if not known or not traded or not normal:
+            return None
+        return round(value / normal * 100 - 100, 1)
+
+    rows = []
+    for m in months[:-1]:
+        per = m["per_day"]
+        rows.append({
+            "split_known": m.get("split_known", True),
+            "period": m["label"] + " daily avg", "day": "%d days" % m["days"],
+            "dispensary": (per.get("dispensary")
+                           if m.get("split_known", True) else None),
+            "scripts": per.get("scripts"),
+            "value_per_script": (round(per["dispensary"] / per["scripts"], 2)
+                                 if per.get("scripts")
+                                 and m.get("split_known", True) else None),
+            "rx_gp_pct": m["rx_gp_pct"], "levies": per.get("levies"),
+            "share": m["dispensary_share"],
+            "against": against(per.get("dispensary", 0), m.get("split_known", True)),
+            "kind": "average",
+        })
+    for row in reported:
+        rows.append({
+            "split_known": row["split_known"],
+            "period": datetime.fromisoformat(row["day"]).strftime("%d-%b"),
+            "day": row["weekday"], "dispensary": row["dispensary"],
+            "scripts": row["scripts"], "value_per_script": row["value_per_script"],
+            "rx_gp_pct": row["rx_gp_pct"], "levies": row["levies"],
+            "share": row["dispensary_share"],
+            "against": against(row["dispensary"], row["split_known"],
+                               bool(row["turnover"] or row["scripts"])),
+            "traded": bool(row["turnover"] or row["scripts"]),
+            "kind": "day",
+        })
+    this = months[-1] if months else None
+    if this:
+        per = this["per_day"]
+        rows.append({
+            "split_known": this.get("split_known", True),
+            "period": this["label"] + " MTD daily avg",
+            "day": "%d days" % this["days"], "dispensary": per.get("dispensary"),
+            "scripts": per.get("scripts"),
+            "value_per_script": (round(per["dispensary"] / per["scripts"], 2)
+                                 if per.get("scripts") else None),
+            "rx_gp_pct": this["rx_gp_pct"], "levies": per.get("levies"),
+            "share": this["dispensary_share"],
+            "against": against(per.get("dispensary", 0),
+                               this.get("split_known", True)),
+            "kind": "total",
+        })
+
+    # Weekdays only, because a Sunday in the average is what makes a week look
+    # like a decline. Offered beside the figure rather than instead of it.
+    weekdays = [r for r in traded if r["weekday"] not in ("Sat", "Sun")]
+    weekday = None
+    if weekdays:
+        money = sum(r["dispensary"] for r in weekdays)
+        scripts = sum(r["scripts"] for r in weekdays)
+        weekday = {
+            "days": len(weekdays),
+            "dispensary": round(money / len(weekdays), 2),
+            "scripts": round(scripts / len(weekdays), 1),
+            "value_per_script": (round(money / scripts, 2) if scripts else None),
+            "against": against(money / len(weekdays)),
+        }
+    return {"rows": rows, "compared_with": (base or {}).get("label", ""),
+            "weekday": weekday}
+
+
+def _findings(months: list[dict], reported: list[dict], traded: list[dict],
+              chosen: dict) -> list[str]:
+    """A short reading of the numbers, in the words a manager would use.
+
+    EVERY SENTENCE HERE IS DERIVED, NOT WRITTEN. Each one names the figures it
+    is built from so it can be checked against the table above it, and a
+    finding with nothing behind it is left out rather than softened into
+    something that sounds like analysis.
+    """
+    said = []
+    if len(months) < 2:
+        return said
+    this = months[-1]
+    # A MONTH WHOSE SPLIT IS UNKNOWN CANNOT BE THE THING THIS ONE IS READ
+    # AGAINST, so the comparison reaches back to the last month that can be,
+    # and says which one it used. Silence is better than "the dispensary is up
+    # 2,400%" against a month that was never measured.
+    before = next((m for m in reversed(months[:-1]) if m.get("split_known")
+                   and m["per_day"].get("turnover")), None)
+    if before is None:
+        return ["There is no earlier month this one can be read against: the "
+                "sales before it carry no dispensary link, so their split "
+                "between the dispensary and the front shop was never recorded."]
+    now, was = this["per_day"], before["per_day"]
+
+    if was.get("turnover"):
+        change = now["turnover"] / was["turnover"] * 100 - 100
+        said.append(
+            "Turnover per day is %s on %s: %s against %s a day."
+            % (_moved(change), before["label"],
+               _money(now["turnover"]), _money(was["turnover"])))
+
+    if was.get("dispensary"):
+        change = now["dispensary"] / was["dispensary"] * 100 - 100
+        said.append(
+            "The dispensary is %s: %s a day against %s, and %s%% of turnover "
+            "against %s%%."
+            % (_moved(change), _money(now["dispensary"]), _money(was["dispensary"]),
+               this["dispensary_share"], before["dispensary_share"]))
+
+    if was.get("scripts") and now.get("scripts"):
+        volume = now["scripts"] / was["scripts"] * 100 - 100
+        this_value = (now["dispensary"] / now["scripts"]) if now["scripts"] else 0
+        was_value = (was["dispensary"] / was["scripts"]) if was["scripts"] else 0
+        if was_value:
+            value = this_value / was_value * 100 - 100
+            # WHICH OF THE TWO MOVED is the whole question. A dispensary that
+            # is quiet and one whose baskets have shrunk need opposite answers,
+            # and the turnover line alone cannot tell them apart.
+            said.append(
+                "The change is %s: scripts a day are %s (%s against %s) while "
+                "the value of each is %s (%s against %s)."
+                % ("volume" if abs(volume) > abs(value) else "value",
+                   _moved(volume), now["scripts"], was["scripts"],
+                   _moved(value), _money(this_value), _money(was_value)))
+
+    if this["rx_gp_pct"] is not None and before["rx_gp_pct"] is not None:
+        points = this["rx_gp_pct"] - before["rx_gp_pct"]
+        said.append(
+            "Dispensary margin is %s%s points at %s%%, against %s%% on %s."
+            % ("up " if points >= 0 else "down ", abs(round(points, 1)),
+               this["rx_gp_pct"], before["rx_gp_pct"], before["label"]))
+
+    if was.get("pos") and now.get("pos"):
+        change = now["pos"] / was["pos"] * 100 - 100
+        if this["dispensary_share"] and before["dispensary_share"] \
+                and this["dispensary_share"] < before["dispensary_share"] \
+                and change > 0:
+            said.append(
+                "The front shop is masking it: POS is %s at %s a day while the "
+                "dispensary's share of turnover fell to %s%%."
+                % (_moved(change), _money(now["pos"]), this["dispensary_share"]))
+
+    target = chosen.get("turnover_month")
+    if target and this.get("turnover"):
+        done = this["turnover"] / target * 100
+        said.append("The month is %s%% of its %s target, over %d day%s."
+                    % (round(done, 1), _money(target), this["days"],
+                       "" if this["days"] == 1 else "s"))
+    return said
+
+
+def _moved(pct: float) -> str:
+    if abs(pct) < 0.5:
+        return "flat"
+    return "%s %s%%" % ("up" if pct > 0 else "down", abs(round(pct, 1)))
+
+
+def _money(value: float) -> str:
+    return "%s%s" % ("-" if value < 0 else "", "{:,.2f}".format(abs(value)))

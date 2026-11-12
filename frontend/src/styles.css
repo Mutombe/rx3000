@@ -20893,3 +20893,37 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
 @media (max-width: 480px) {
   .ms-record dl > div { grid-template-columns: 1fr; gap: 2px; }
 }
+
+/* The dispensary performance screen.
+ *
+ *  Eight tiles over four columns rather than the five of `.ops-tiles`: these
+ *  are a month's figures read side by side, and five leaves three orphaned on
+ *  a second row. Both halves of `.perf-split` and all four of `.perf-charts`
+ *  collapse to one column before a chart gets narrower than its own axis
+ *  labels, which is the width a column chart stops being readable at. */
+.perf-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.perf-split { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); align-items: start; }
+.perf-charts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 1280px) {
+  .perf-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .perf-split, .perf-charts { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 620px) { .perf-tiles { grid-template-columns: 1fr; } }
+
+/* The written reading of the month. Numbered because they are read in order
+ * and referred to by number in a management meeting. */
+.findings { margin: 0; padding-left: 20px; display: grid; gap: 10px; }
+.findings li { line-height: 1.5; }
+
+/* A monthly average sits above the days it is there to be compared with, and
+ * the total sits under them. Neither is one of the days, so neither reads as
+ * one. */
+.dt tr.row-quiet td { color: var(--ink-soft); }
+.dt tr.row-total td { font-weight: 600; border-top: 1px solid var(--line); }
+
+/* A button whose label is its icon. Square, so it does not read as a word
+ * button that lost its word, and it keeps `--control` so it lines up with the
+ * buttons beside it. Its name lives in `title` and `aria-label`: an icon-only
+ * control with neither is announced as "button" and is nothing at all to a
+ * screen reader. */
+.btn.icon-only { width: var(--control); padding: 0; gap: 0; }

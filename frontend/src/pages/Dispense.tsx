@@ -97,7 +97,7 @@ import Select from "../components/Select";
 import IconButton from "../components/IconButton";
 import ClaudeIcon from "../components/ClaudeIcon";
 import BusyButton from "../components/BusyButton";
-import { ArrowRight, Barcode, CalendarBlank, CaretRight, Check, CircleNotch, ClockCounterClockwise, FileText, FirstAidKit, IdentificationCard, Info, LockOpen, MagnifyingGlass, Pause, PencilSimple, Pill, Plus, Printer, ShieldCheck, ShieldWarning, Signature, Stethoscope, Sticker, Tag, Trash, Truck, Warning, X } from "@phosphor-icons/react";
+import { ArrowRight, Barcode, CalendarBlank, CaretRight, ChartLineUp, Check, CircleNotch, ClockCounterClockwise, FileText, FirstAidKit, IdentificationCard, Info, LockOpen, MagnifyingGlass, Pause, PencilSimple, Pill, Plus, Printer, ShieldCheck, ShieldWarning, Signature, Stethoscope, Sticker, Tag, Trash, Truck, Warning, X } from "@phosphor-icons/react";
 import { EntityLink } from "../components/Filters";
 import PageHead from "../components/PageHead";
 import InsuranceStanding from "../components/InsuranceStanding";
@@ -4930,6 +4930,13 @@ export default function Dispense() {
           </button>
           <Link className="btn secondary" to="/dispensing-history">
             <ClockCounterClockwise size={17} /> History
+          </Link>
+          {/* Icon only, beside History: this toolbar belongs to the dispenser
+              and the performance screen is the manager's question asked from
+              the same place. A full label here would compete with the work. */}
+          <Link className="btn secondary icon-only" to="/dispensary-performance"
+                title="Dispensary performance" aria-label="Dispensary performance">
+            <ChartLineUp size={17} weight="bold" />
           </Link>
         </div>
       </div>

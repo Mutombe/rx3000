@@ -322,3 +322,58 @@ def export_report(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+# ------------------------------------------------- the dispensary's own month
+#
+# NOT A REPORT IN THE CATALOGUE ABOVE, and the reason is in
+# `services/dispensary_performance`: the catalogue serves one table per
+# question, and this screen is a day graded against a target, a month drawn as
+# charts, three months beside it and a written reading of the lot. Seven
+# catalogue entries would be seven things nobody can see at once, which is the
+# thing the pharmacy's own spreadsheet exists to avoid.
+
+
+@router.get("/dispensary-performance")
+def dispensary_performance(
+    month: str = "", branch_id: int = 0, history: int = 3,
+    db: Session = Depends(get_db),
+):
+    """Every panel on the dispensary performance screen, in one answer."""
+    from ..services import dispensary_performance as perf
+
+    if month:
+        try:
+            datetime.strptime(month, "%Y-%m")
+        except ValueError:
+            raise HTTPException(
+                status_code=422,
+                detail="A month is written as YYYY-MM, for example 2026-11.")
+    try:
+        return perf.performance(db, month=month or None,
+                                branch_id=branch_id or None,
+                                history=max(0, min(history, 12)))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get("/dispensary-performance/targets")
+def dispensary_targets(db: Session = Depends(get_db)):
+    """What this pharmacy is grading itself against."""
+    from ..services import dispensary_performance as perf
+
+    return {"targets": perf.targets(db)}
+
+
+@router.put("/dispensary-performance/targets")
+def set_dispensary_targets(body: dict, db: Session = Depends(get_db)):
+    """Write the targets somebody typed.
+
+    A blank box CLEARS the target rather than setting it to nought: the
+    scorecard then says no target has been set, which is true, instead of
+    marking every day a pass against zero.
+    """
+    from ..services import dispensary_performance as perf
+
+    values = body.get("targets") if isinstance(body.get("targets"), dict) else body
+    return {"targets": perf.save_targets(db, values or {})}

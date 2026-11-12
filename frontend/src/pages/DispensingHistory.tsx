@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useScheduleCodes } from "../schedules";
 import { ArrowClockwise, ArrowUUpLeft, Basket, CircleNotch, Paperclip,
+  ChartLineUp,
   PencilSimpleLine, Pill, Printer, Warning, X } from "@phosphor-icons/react";
 import { prefetchRoute, api, errorText, fmtDate, fmtDateTime, money,
   sentence } from "../api";
@@ -417,10 +418,19 @@ export default function DispensingHistory() {
         // that is the question after the first one.
         take={<ExportButton dataset="dispensings" />}
         also={
-          <button className="btn secondary" onClick={load}>
-            <ArrowClockwise size={15} className={spinning ? "spin" : ""} />
-            Refresh
-          </button>
+          <>
+            {/* THE QUESTION THIS LIST CANNOT ANSWER. This page says what went
+                out; the next one says whether that was a normal week. They
+                belong a click apart, because the second question is nearly
+                always asked from here. */}
+            <Link className="btn secondary" to="/dispensary-performance">
+              <ChartLineUp size={15} weight="bold" /> Reports
+            </Link>
+            <button className="btn secondary" onClick={load}>
+              <ArrowClockwise size={15} className={spinning ? "spin" : ""} />
+              Refresh
+            </button>
+          </>
         }
         // Somebody reading history is usually about to dispense: they came to
         // check what this patient had last time.
