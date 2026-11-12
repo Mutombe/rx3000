@@ -1,76 +1,125 @@
-# What NH263 sent back, on the screen that asked them
+# What the funder said, and what this pharmacy said
 
-## Their own words were parsed, and then dropped
+## A void no longer speaks for a funder
 
-Every call this pharmacy makes to NH263 comes back carrying their text:
-`messages[].description` on a member lookup, `message` on a biometric verify,
-one informational message per file on a document upload. Each of those was
-read, used to pick a colour and a sentence, and thrown away.
+Cancelling a sale here wrote `reversed` onto the claim behind it. Nothing had
+been sent to anybody — no time, no reason, no record — and from that moment
+every screen in the pharmacy said the funder had taken the claim back while
+they were still holding it and still expecting to pay it.
 
-`nexus_biometric` is the clearest case. It had built
+CLM261100025 is the one that showed it. Alliance accepted it in part at
+10:18:31 on 10 November. The reversal message was refused at 10:41:22, so they
+were never told. The sale was then voided, the claim read "Reversed" beside
+claims that genuinely had been, and nothing anywhere said which was which.
 
-    "their_message": said
+Worse: the screens refused to act on a claim already marked reversed, so the
+void had quietly removed the only way to tell the funder at all.
 
-on both the match and the refusal path since the call was first written, and
-nothing on any screen had ever read the key. So the one screen that proves
-NH263's section 4 VERIFY was called showed *"First Mutual matched this print,
-97%"* — this product's sentence about their answer — while their vault's own
-words sat in a dictionary nobody rendered.
+A sale taken back here is now recorded as exactly that. The funder's own word
+for the claim is left alone, the claim stays reversible, and the captures list
+says in words that the sale is gone and the funder has not been told.
 
-A sentence of ours about their answer is the right thing to put in front of
-somebody at a counter. It is the wrong thing to put in front of NH263: a
-conformance test is answered with what their platform returned, and a
-paraphrase of it proves nothing about the call that was made.
+## A reversal names the person the claim named
 
-## Five screens now show their sentence, attributed
+A reversal rebuilt the whole claim from scratch, including looking the member
+up again. Where this pharmacy's own record is short of a field the funder
+needs — and not one of 3,917 insured patients here has a date of birth — the
+claim had borrowed it from the funder's member lookup and never written it
+down. Twenty-three minutes later the reversal asked again, got nothing, and
+was refused for a missing date of birth.
 
-One component draws it, the same way everywhere: who sent it, their text
-unedited, and the transaction reference it arrived under.
+A reversal now names the beneficiary the claim named, taken from what was
+actually filed.
 
-- the **member standing** mark and the funder's record panel;
-- the **fingerprint** result after a verify;
-- a **supporting document** accepted by their store;
-- a **claim** reversal, which now records their confirmation as theirs rather
-  than as a note of ours;
-- the **claim capture** result, which already did this and keeps doing it.
+## "We did not reverse it" is an answer, not a fault
 
-It refuses to draw twice: nothing is shown when their text is empty, and
-nothing is shown when their sentence and ours say the same thing, so no screen
-repeats itself. Long answers are cut with the rest a keypress away, and the
-text can be selected and copied, which is what a screenshot for a conformance
-pack is usually followed by.
+NH263 define two reversal codes in section 5.21: `Z` for a successful reversal
+and `Y` for *"Claim Failed to reverse from the funder systems"*. A `Y` arrives
+as a perfectly ordinary HTTP 200, so it was not read as a refusal at all — the
+stock went back on the shelf and the counter was told the claim had been
+reversed, while the funder went on holding it.
 
-A check reads the source rather than the screen: any value this software names
-`their_*` must either reach a screen or carry a written reason for staying on
-the server. Four do carry one — a whole raw envelope is not a thing to print
-at a counter. The check refuses to pass if that reason is missing, and it
-proves itself by hiding a message from every screen and confirming it notices.
+A funder who says they did not take the claim back is now believed, in their
+words, and nothing here is undone.
 
-## A document this pharmacy refuses no longer sounds like NH263 refusing it
+## A reversal the funder agreed to says so
 
-A supporting document in the wrong format is stopped here, against the formats
-they publish, and never leaves the building. The screen said so in a way that
-read as though the switch had rejected it. It now says plainly that this
-pharmacy checked the file against their accepted formats and did not send it,
-and that NH263 have not seen it.
+The other way round, and found the same evening. Alliance answered
+*"Successful reversal"* on CLM261100028 at 17:29:24 and gave the claim back.
+The claim went on reading `approved` and "Accepted in full" on every screen,
+and its own trail carried *"The funder has not been told, and is still holding
+this claim"* four tenths of a second above Alliance's confirmation.
 
-## A switch that lets their negative member checks fail
+## Whether a rejected claim can be reversed is the funder's answer
 
-Four of NH263's conformance checks are meant to be refused, and three of them
-were quietly being passed — by this product, not by their platform. A
-membership number is trimmed before it goes on the wire, a wrong dependant
-code is retried under the two common ones, and a reply that names the wrong
-beneficiary is matched against the policy's own roster and asked again under
-the right code. Each of those is the correct thing to do at a counter, and
-each of them answers a question NH263 wanted to see unanswered.
+This software refused to send a reversal for a claim a funder had rejected,
+in a sentence that was not even true — a funder who answers `R` is holding the
+claim; what they are not holding is money.
 
-So the remediation can now be stood down for the length of a test run: the
-code on the card is the only one asked, the number goes across exactly as it
-was typed, spaces and all, and no roster matching is attempted. The funder's
-refusal is then what reaches the screen, under their name, with their
-reference. The member panel says in amber that this is what is happening, so
-nobody reads one of those refusals as an ordinary day.
+Alliance then reversed three of them, including one with nothing approved on
+it, each time answering *"Successful reversal"*. Their specification states no
+rule either way: section 6.5 is two sentences, and section 5.21 ties `Z` and
+`Y` to no claim state at all. So the question goes to the funder, who is the
+only one who can answer it. A claim nobody was ever sent is still refused,
+because there is no funder in it.
 
-It cannot be switched on against a real funder: it requires both the setting
-and a connection to NH263's rehearsal address, and refuses to engage without
-the second.
+## What they said about a document reaches the claim
+
+A document upload answered *"Document already attached to claim
+CLM261100022"* on 5 November. What reached the claim's record was this
+software's own sentence, filed under the switch's name. The claim trail is
+what a conformance pack is read out of and what a dispute with a funder is
+argued from, so a sentence attributed to them now has to be theirs.
+
+Their section 9.13 publishes four informational messages for a successful
+upload, including *"The document has been successfully uploaded, stored, and
+linked"*. Not one of the four has ever arrived. So an attachment is proved by
+their fields instead — `success`, their storage key, their digest — and the
+claim says that, naming which part of it is theirs.
+
+# The dispensary's month, on one screen
+
+A workbook kept by hand — four sheets rebuilt every month from a pile of daily
+exports — is now computed. The latest day graded against this pharmacy's own
+targets, the month as four charts, the dispensary's own revenue centre with
+three monthly averages above the current month's individual days, the months
+side by side, who dispensed what, and a short written reading of all of it.
+
+It opens from **Reports** in the dispensing history header, from the icon
+beside History in the dispensary console, and from the dispensary menu.
+
+Targets are yours and editable. Leave one blank and that measure is not graded
+at all, rather than being marked a pass against nothing.
+
+## It will not draw a figure it did not measure
+
+Four numbers were wrong on the first run against real data, and every one of
+them looked entirely reasonable on screen:
+
+- July and August reported a dispensary of **0.00 a day**. Their 7,381
+  imported sale lines carry no link to a dispensing, so that split was never
+  recorded. It is now reported as missing, in words. The turnover, cost and
+  margin for those months are real and are still shown.
+- A month's claims came to **393,909** — 388,857 in ZWG added to 2,420 in USD,
+  against a month that took 4,384 over the counter. Claims are now kept per
+  currency and never summed across them.
+- Patient levies read **0.00** because that column has never been written, not
+  because patients paid nothing. It now says so.
+- The dispenser table read **9,094.58** for an October that dispensed
+  1,743.47. One query counted dispensings and summed money at the same time,
+  so a script supplied over two visits was paid for twice. It now reconciles
+  to the penny.
+
+A day that did not trade has no margin and is left blank rather than drawn at
+nought, and the margin chart breaks its line across such a day instead of
+plotting a collapse that did not happen.
+
+# Also in this release
+
+- **An authorised price reaches the line.** A price a manager approved was
+  worked out, shown, and then not used.
+- **A basket can be taken away** at the dispensary without voiding the script.
+- The card slip names the bank again, wallets are keys rather than labels, and
+  the till stops offering medical aid where no scheme is on the patient.
+- A calendar that can be read, and several boxes drawn around single controls
+  that were claiming more than they contained.
