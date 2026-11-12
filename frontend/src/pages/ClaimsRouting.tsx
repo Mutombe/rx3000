@@ -86,6 +86,10 @@ interface Data {
    *  accepted, with a transaction number, and is never paid. Optional for an
    *  older server, which did not say. */
   files_for_real?: boolean;
+  /** Which of NH263's services answered, by host name, and whether that one
+   *  invents the people it describes. Optional for an older server. */
+  estate?: string;
+  estate_is_rehearsal?: boolean;
   routed: Routed[]; unrouted: Unrouted[];
   insured_patients_unrouted: number; funds: Fund[];
   /** How many schemes would refuse at a counter today, linked or not, and how
@@ -390,6 +394,11 @@ export default function ClaimsRouting() {
             and member lookup. It is one setting on the server,
             {" "}<code>NEXUS_LIVE_CLAIMS</code>, and nothing in the pharmacy
             changes it.
+            {data.estate && data.estate_is_rehearsal === false && (
+              <> The service answering is <code>{data.estate}</code>, which is
+              NH263's live one, so these are real funders being sent claims
+              that will never be paid.</>
+            )}
           </span>
         </div>
       )}
@@ -397,8 +406,13 @@ export default function ClaimsRouting() {
         <div className="alert cr-headline">
           <span>
             Claims, fingerprint checks and member lookups are going to NH263
-            as real. Anything that reaches a funder from here is a claim they
-            will act on.
+            as real{data.estate ? <> on <code>{data.estate}</code></> : null}.
+            Anything that reaches a funder from here is a claim they will act
+            on.
+            {data.estate_is_rehearsal === true && (
+              <> That service is their rehearsal one, which will not accept a
+              live claim and makes up the people it describes.</>
+            )}
           </span>
         </div>
       )}

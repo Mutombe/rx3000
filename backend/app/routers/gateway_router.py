@@ -381,6 +381,12 @@ def claims_routing(db: Session = Depends(get_db)):
         "register": nexus_funders.PUBLISHED,
         "funds_held": db.query(Funder).count(),
         "files_for_real": nexus.live_claims(),
+        # AND WHICH OF THEIR SERVICES ANSWERED, which the indicator above does
+        # not say. See `nexus.estate`: the combination that loses money
+        # silently is a real funder being sent claims marked as tests, and
+        # that reads identically to a claim that will be paid.
+        "estate": nexus.estate(),
+        "estate_is_rehearsal": nexus.on_rehearsal(),
         "routed": routed,
         "unrouted": unrouted,
         "insured_patients_unrouted": sum(r["insured_patients"] for r in unrouted),

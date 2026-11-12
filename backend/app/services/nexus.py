@@ -316,6 +316,23 @@ def on_rehearsal() -> bool:
     return "peek" in API_BASE.lower()
 
 
+def estate() -> str:
+    """Which of NH263's services is answering, by its own host name.
+
+    AND WHY THE TEST INDICATOR ON ITS OWN WAS NOT ENOUGH TO READ OFF A SCREEN.
+
+    There are two settings here and four combinations of them, and the two
+    that matter are not symmetrical. The rehearsal estate with the live flag
+    on refuses every claim in their own words - loud, immediate, and already
+    carried to the counter. The production estate with the live flag OFF is
+    the dangerous one: a real funder accepts the claim, answers it with a
+    transaction number, files it as a test and pays none of them, and every
+    screen in the pharmacy reads exactly as it does on a claim that will be
+    paid. Nothing distinguished those two until the host was said out loud.
+    """
+    return API_BASE.split("//", 1)[-1].split("/", 1)[0] or API_BASE
+
+
 def conformance() -> bool:
     """Whether to put NH263's questions to them exactly as they were typed.
 

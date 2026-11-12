@@ -235,6 +235,29 @@ check("files_for_real" in read(ROOT / "frontend" / "src" / "pages"
                                / "ClaimsRouting.tsx"),
       "and one screen says which the pharmacy is doing right now")
 
+# AND WHICH OF THEIR TWO SERVICES ANSWERED, because the indicator alone
+# cannot distinguish the only combination that loses money quietly.
+#
+# Rehearsal with the flag on refuses every claim in NH263's own words, so it
+# announces itself. Production with the flag off does not: a real funder
+# accepts the claim, numbers it, files it as a test and pays none of them, and
+# every screen reads exactly as it does on a claim that will be paid. The host
+# is the only thing that tells those apart, so it is on the payload and it is
+# said out loud on the one screen that makes the claim.
+NEXUS_SRC = read(ROOT / "backend" / "app" / "services" / "nexus.py")
+ROUTING = read(ROOT / "frontend" / "src" / "pages" / "ClaimsRouting.tsx")
+check("def estate()" in NEXUS_SRC,
+      "the server can say which of NH263's services it is talking to")
+check('"estate": nexus.estate()' in read(ROOT / "backend" / "app" / "routers"
+                                         / "gateway_router.py"),
+      "and it says so on the switch status")
+check("{data.estate}" in ROUTING,
+      "the screen names that service rather than leaving it to be assumed")
+check("estate_is_rehearsal === false" in ROUTING,
+      "a real funder being sent claims marked as tests is named as that")
+check("estate_is_rehearsal === true" in ROUTING,
+      "and so is a live claim pointed at the service that invents its people")
+
 # ---------------------------------------------------------------------------
 print("\n6. one screen, one story\n")
 
