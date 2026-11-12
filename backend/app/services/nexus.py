@@ -333,6 +333,36 @@ def estate() -> str:
     return API_BASE.split("//", 1)[-1].split("/", 1)[0] or API_BASE
 
 
+def _which_estate(url: str) -> str:
+    """The label in the middle of one of their host names: peek, prd.
+
+    `iams.peek.health263.co.zw` and `nexus.prd.health263.co.zw` differ in one
+    label and in nothing else, which is exactly why this is read rather than
+    matched against a list. A host of theirs that one day carries no such
+    label falls back to the whole name, so two halves of the same estate still
+    agree and two halves of different ones still do not.
+    """
+    host = url.split("//", 1)[-1].split("/", 1)[0].lower()
+    parts = host.split(".")
+    return parts[1] if len(parts) > 3 else host
+
+
+def halves_agree() -> bool:
+    """Whether the identity service and the API are the same estate of theirs.
+
+    THE ONE MISCONFIGURATION THAT LOOKS LIKE A BROKEN PASSWORD.
+
+    Going live is two variables, not one: their identity service issues the
+    token and their API spends it, and they are different hosts on purpose.
+    Set the API to production and leave the token URL on the rehearsal one and
+    every call fails as a bare 401 - which is what an expired password, a
+    revoked client and a locked account all look like too. A pharmacy would be
+    told its credentials had been refused, on the day it went live, by the one
+    fault that is neither.
+    """
+    return _which_estate(TOKEN_URL) == _which_estate(API_BASE)
+
+
 def conformance() -> bool:
     """Whether to put NH263's questions to them exactly as they were typed.
 
@@ -420,6 +450,21 @@ class _Session:
             creds = Credentials()
             # Only what signing in needs. See Credentials.FOR_TOKEN.
             creds.require(Credentials.FOR_TOKEN)
+            # BEFORE SPENDING A PASSWORD ON IT. See `halves_agree`: a token
+            # from one of their estates is refused by the other as a 401, and
+            # a 401 is also what a locked account looks like. Said here, once,
+            # in terms whoever holds the server settings can act on.
+            if not halves_agree():
+                raise NexusError(
+                    "SWITCH_NOT_CONFIGURED",
+                    "This pharmacy's NH263 settings name one of their "
+                    "services for signing in and a different one for "
+                    "claiming, so a token issued for the first would be "
+                    "refused by the second. Nothing was sent. The two "
+                    "addresses, NEXUS_TOKEN_URL and NEXUS_API_BASE, have to "
+                    "be the same service of theirs; whoever holds the server "
+                    "settings can put them right. Nothing is wrong at the "
+                    "counter and no claim has been lost.")
             self._mint({
                 "grant_type": "password",
                 "username": creds.nexus_username,

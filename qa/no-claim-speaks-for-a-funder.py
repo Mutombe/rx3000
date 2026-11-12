@@ -258,6 +258,17 @@ check("estate_is_rehearsal === false" in ROUTING,
 check("estate_is_rehearsal === true" in ROUTING,
       "and so is a live claim pointed at the service that invents its people")
 
+# AND THE HALF-MOVED SETTING, which is the same fault a step earlier. Their
+# identity service and their API are different hosts, so going live is two
+# variables; moving one of them makes every call a 401, and a 401 is also
+# what a locked account and a changed password look like.
+check("def halves_agree()" in NEXUS_SRC,
+      "signing in on one of their estates and claiming on the other is caught")
+check("if not halves_agree():" in NEXUS_SRC,
+      "and it is caught before the password is spent on it")
+check("NEXUS_TOKEN_URL and NEXUS_API_BASE" in NEXUS_SRC,
+      "naming both settings, since the fault is that they disagree")
+
 # ---------------------------------------------------------------------------
 print("\n6. one screen, one story\n")
 
