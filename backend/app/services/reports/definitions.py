@@ -2450,7 +2450,7 @@ def _transfers(db: Session, p: dict):
 register(Report(
     key="hand_adjustments_on_scripts",
     title="Changed by hand while dispensing",
-    module="Dispensing",
+    module="Dispensary",
     purpose="Prices set by hand and shelf counts corrected with a script on "
             "screen, against the script they were done on. The two acts are "
             "recorded in different tables and are the same question to a "

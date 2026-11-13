@@ -33,7 +33,7 @@ import InfoHint from "./InfoHint";
 import { pathTone } from "../entityTone";
 
 export default function PageHead({
-  title, sub, hint, count, eyebrow, bring, take, also, primary,
+  title, sub, hint, count, eyebrow, bring, take, reports, also, primary,
 }: {
   title: ReactNode;
   /** One line saying what this screen is for, ON the screen.
@@ -75,6 +75,7 @@ export default function PageHead({
    *
    *   bring    work arriving from outside: import, receive, fetch.
    *   take     work leaving: export, print. ONE control, not three.
+   *   reports  the questions this screen's subject leads to.
    *   also     the second thing somebody would start here.
    *   primary  the one thing this page exists to let you start.
    *
@@ -90,6 +91,17 @@ export default function PageHead({
    */
   bring?: ReactNode;
   take?: ReactNode;
+  /** THE FIFTH KIND OF ACTION, WHICH IS WHY IT HAS A NAME.
+   *
+   *  A `ReportsPicker` goes here. It is not work leaving - `take` is this
+   *  screen's own rows as a file - and it is not the second thing somebody
+   *  would start, which is what `also` means everywhere else. It is the move
+   *  from looking at records to asking a question about them, and it is the
+   *  same move on every screen that has records.
+   *
+   *  Inventory had one of these in `also` because there was nowhere else to
+   *  put it, which is how a slot quietly acquires a second meaning. */
+  reports?: ReactNode;
   also?: ReactNode;
   primary?: ReactNode;
 
@@ -109,7 +121,7 @@ export default function PageHead({
    * found a fifth kind of action, and that is worth a name here rather than an
    * escape hatch. */
 }) {
-  const slots = [bring, take, also, primary].filter(Boolean);
+  const slots = [bring, take, reports, also, primary].filter(Boolean);
   /* THE PAGE WEARS ITS SUBJECT'S COLOUR, AND IT IS THE SAME COLOUR THE
      SIDEBAR ENTRY HAD.
      Both come from `entityTone`, keyed on the route, so the mark somebody just
@@ -136,6 +148,7 @@ export default function PageHead({
         <div className="page-actions">
           {bring}
           {take}
+          {reports}
           {also}
           {primary}
         </div>

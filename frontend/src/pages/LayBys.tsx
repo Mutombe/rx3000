@@ -29,6 +29,7 @@ import { EntityLink, TableSearch, useSearch } from "../components/Filters";
 import { TabStrip } from "../components/PageTabs";
 import Person from "../components/Person";
 import PageHead from "../components/PageHead";
+import ReportsPicker from "../components/ReportsPicker";
 import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
 import { useRowWork } from "../hooks/useRowWork";
@@ -219,6 +220,11 @@ export default function LayBys() {
         // What is held, what has been paid and what is still owed on each. The
         // list a manager works through before a lay-by goes stale.
         take={<ExportButton dataset="lay-bys" />}
+        reports={
+          <ReportsPicker module="Till" first={[
+            "laybys_outstanding", "laybys_settled"
+          ]} />
+        }
         primary={
           <button className="btn primary" onClick={() => setRaising(true)}><Plus size={14} weight="bold" /> 
             Raise a lay-by

@@ -11,6 +11,7 @@ import Select from "../components/Select";
 import BusyButton from "../components/BusyButton";
 import { Block, Figure, TableSkeleton } from "../components/Skeleton";
 import PageHead from "../components/PageHead";
+import ReportsPicker from "../components/ReportsPicker";
 import ExportButton from "../components/ExportButton";
 import { Plus } from "@phosphor-icons/react";
 
@@ -246,6 +247,11 @@ export default function Leads() {
            along, which is the one thing a placeholder exists to prevent. */
         count={<><Figure ready={!loading} w="3ch">{!loading && stats.open}</Figure>{" "}open</>}
         take={<ExportButton dataset="leads" />}
+        reports={
+          <ReportsPicker module="CRM" first={[
+            "top_customers", "patient_activity", "messages_sent"
+          ]} />
+        }
         primary={
           <button className="btn primary" onClick={() => setShowForm(true)}><Plus size={14} weight="bold" /> 
             New lead

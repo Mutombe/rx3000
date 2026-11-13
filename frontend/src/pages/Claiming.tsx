@@ -35,6 +35,7 @@ import { Calculator, PencilSimple, Plus, Stack, X } from "@phosphor-icons/react"
 import { EntityLink } from "../components/Filters";
 import { TabStrip } from "../components/PageTabs";
 import PageHead from "../components/PageHead";
+import ReportsPicker from "../components/ReportsPicker";
 import Th from "../components/Th";
 import Proportions from "../components/Proportions";
 import InfoHint from "../components/InfoHint";
@@ -514,6 +515,12 @@ export default function Claiming() {
         // A pharmacy reconciles what a funder paid against what was claimed in
         // Excel, whatever the software offers.
         take={<ExportButton dataset="claims" />}
+        reports={
+          <ReportsPicker module="Claims" first={[
+            "claims_outstanding", "claim_rejections",
+            "remittance_reconciliation", "claims_by_scheme"
+          ]} />
+        }
         // The whole week's batching, rather than eleven presses in which the
         // small funder at the bottom is the one that gets missed.
         primary={unbatched && unbatched.length > 0 ? (

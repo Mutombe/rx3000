@@ -27,6 +27,7 @@ import NewDelivery from "../components/NewDelivery";
 import { Check, PaperPlaneTilt, Plus, Prohibit, SignIn, X } from "@phosphor-icons/react";
 import Person from "../components/Person";
 import PageHead from "../components/PageHead";
+import ReportsPicker from "../components/ReportsPicker";
 import Th from "../components/Th";
 import { useRowWork } from "../hooks/useRowWork";
 import Track, { waybillStages } from "../components/Track";
@@ -264,6 +265,11 @@ export default function Deliveries() {
         // The address and the telephone number are the whole point of it off
         // screen.
         take={<ExportButton dataset="deliveries" />}
+        reports={
+          <ReportsPicker module="Dispensary" first={[
+            "deliveries", "how_it_reaches_people"
+          ]} />
+        }
         // Deliveries only ever arrived here already made. The request usually
         // arrives by telephone, and the endpoint to raise one has existed
         // since deliveries were built with nothing calling it.

@@ -26,12 +26,13 @@ import { useScanFeed } from "../components/ScannerHub";
 import Checkbox from "../components/Checkbox";
 import Select from "../components/Select";
 import { useJitAdd } from "../hooks/useJitAdd";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { Clock, Plus, Prohibit, Warning } from "@phosphor-icons/react";
 import IconButton from "../components/IconButton";
 import BusyButton from "../components/BusyButton";
 import Person from "../components/Person";
 import PageHead from "../components/PageHead";
+import ReportsPicker from "../components/ReportsPicker";
 import { packsMatter, perPackOf, saidLong, saidShort } from "../packs";
 import DateField from "../components/DateField";
 
@@ -129,47 +130,31 @@ const EMPTY = {
   bin_location: "", bin_location_2: "", bin_location_3: "", manufacturer: "",
 };
 
-/** The stock reports each tab's question actually leads to.
+/** The stock reports each tab's question actually leads to, first.
  *
- *  Keys are the registry's own, so a typo is a report that does not open
- *  rather than a wrong one that does. Every key here is registered in
- *  `services/reports/definitions.py`.
+ *  WHAT USED TO BE HERE AND WHY HALF OF IT IS GONE.
+ *
+ *  This was a hand-kept list of report keys AND their titles - a second place
+ *  to edit every time a report was added or renamed, checked by nothing, and
+ *  able to disagree with the catalogue silently. `ReportsPicker` reads the
+ *  catalogue, so the titles come from the reports themselves and a stock
+ *  report registered tomorrow is offered here with nothing to remember.
+ *
+ *  The ordering stays, because it is the part that was knowledge rather than
+ *  duplication: the report that answers "what is about to expire" is not the
+ *  one that answers "where did this go", and a tab knows which of the
+ *  twenty-seven its own question leads to. Anything not named is still
+ *  offered, below these.
  */
-const REPORTS_FOR: Record<string, { value: string; label: string }[]> = {
-  products: [
-    { value: "stock_valuation", label: "What the shelves are worth" },
-    { value: "reorder_suggestions", label: "What to reorder" },
-    { value: "dead_stock", label: "Stock that is not moving" },
-    { value: "negative_stock", label: "Stock exceptions" },
-    { value: "uncosted_products", label: "Lines with no cost" },
-    { value: "markup", label: "Markup by line" },
-  ],
-  batches: [
-    { value: "expiring_stock", label: "What is about to expire" },
-    { value: "expired_stock", label: "What has already expired" },
-    { value: "stock_valuation", label: "What the shelves are worth" },
-  ],
-  movements: [
-    { value: "stock_movements", label: "Every movement" },
-    { value: "stock_write_offs", label: "What was written off" },
-    { value: "write_off_reasons", label: "Why it was written off" },
-    { value: "fast_movers", label: "Fast movers" },
-    { value: "slow_movers", label: "Slow movers" },
-  ],
-  bins: [
-    { value: "bin_locations", label: "Where everything is kept" },
-    { value: "stock_take_variance", label: "What the last counts found" },
-  ],
-  deliveries: [
-    { value: "stock_on_order", label: "What is on order" },
-    { value: "goods_received_not_invoiced", label: "Delivered and not billed" },
-    { value: "purchases_by_supplier", label: "Purchases by supplier" },
-  ],
-  returns: [
-    { value: "stock_write_offs", label: "What was written off" },
-    { value: "supplier_price_variance", label: "Supplier price variance" },
-  ],
+const FIRST_FOR: Record<string, string[]> = {
+  products: ["stock_valuation", "reorder_suggestions", "dead_stock", "negative_stock", "uncosted_products", "markup"],
+  batches: ["expiring_stock", "expired_stock", "stock_valuation"],
+  movements: ["stock_movements", "stock_write_offs", "write_off_reasons", "fast_movers", "slow_movers"],
+  bins: ["bin_locations", "stock_take_variance"],
+  deliveries: ["stock_on_order", "goods_received_not_invoiced", "purchases_by_supplier"],
+  returns: ["stock_write_offs", "supplier_price_variance"],
 };
+
 
 export default function Stock() {
   const sched = useScheduleCodes();
@@ -350,7 +335,6 @@ export default function Stock() {
       });
   }, []);
   useScanFeed("Inventory", (code) => void fromPhone(code), !adjusting);
-  const navigate = useNavigate();
   const confirm = useConfirm();
   const session = useSession();
   const mayRetire = session.can("stock.deactivate");
@@ -978,14 +962,9 @@ export default function Stock() {
            the box the class gave it, so the options were rendered and could not
            be seen. The same shape as the `.lbl` bug: a class written for one
            control worn by another. */
-        also={
-          <Select
-            value=""
-            placeholder="Reports…"
-            onChange={(key) => { if (key) navigate(`/reports?report=${key}`); }}
-            options={(REPORTS_FOR[tab] ?? REPORTS_FOR.products)
-              .map((r) => ({ value: r.value, label: r.label }))}
-          />
+        reports={
+          <ReportsPicker module="Stock"
+                         first={FIRST_FOR[tab] ?? FIRST_FOR.products} />
         }
         primary={
           <button className="btn primary" onClick={openNew}>

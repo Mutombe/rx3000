@@ -15,6 +15,7 @@ import { EntityLink } from "../components/Filters";
 import { Figure, GhostRows, Refreshable, TableSkeleton } from "../components/Skeleton";
 import Person from "../components/Person";
 import PageHead from "../components/PageHead";
+import ReportsPicker from "../components/ReportsPicker";
 import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
@@ -170,6 +171,12 @@ export default function Shifts() {
            in a sheet say which till, and which person, is short every Friday,
            and that is a question no single screen can answer. */
         take={<ExportButton dataset="shifts" />}
+        reports={
+          <ReportsPicker module="Till" first={[
+            "cashup_history", "no_sales", "voids_and_refunds",
+            "cashier_performance", "daily_totals"
+          ]} />
+        }
       />
 
       {/* ABOVE EVERYTHING, because it is about the figures underneath it.

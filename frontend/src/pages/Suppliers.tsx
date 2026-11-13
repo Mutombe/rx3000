@@ -34,6 +34,7 @@ import BusyButton from "../components/BusyButton";
 import { useOptimisticList, rowClass } from "../hooks/useOptimisticList";
 import Person from "../components/Person";
 import PageHead from "../components/PageHead";
+import ReportsPicker from "../components/ReportsPicker";
 import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
@@ -204,6 +205,12 @@ export default function Suppliers() {
         // Account numbers and terms, which is what a bookkeeper setting up
         // payments asks for and what a new branch is opened with.
         take={<ExportButton dataset="suppliers" />}
+        reports={
+          <ReportsPicker module="Procurement" first={[
+            "supplier_performance", "purchases_by_supplier",
+            "order_price_difference"
+          ]} />
+        }
         primary={
           <button className="btn primary" onClick={() => setAdding(true)}>
             <Plus size={14} weight="bold" /> New supplier

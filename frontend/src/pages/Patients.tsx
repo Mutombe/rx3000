@@ -11,6 +11,7 @@ import Select from "../components/Select";
 import IconButton from "../components/IconButton";
 import PatientForm, { draftOf } from "../components/PatientForm";
 import PageHead from "../components/PageHead";
+import ReportsPicker from "../components/ReportsPicker";
 import Th from "../components/Th";
 import Proportions from "../components/Proportions";
 import ExportButton from "../components/ExportButton";
@@ -191,6 +192,11 @@ export default function Patients() {
           </button>
         }
         take={<ExportButton dataset="patients" />}
+        reports={
+          <ReportsPicker module="Dispensary" first={[
+            "patients_by_scheme", "members", "how_it_reaches_people"
+          ]} />
+        }
         // What somebody walking up to this screen in a hurry is here to do.
         primary={<button onClick={openNew}>New patient</button>}
       />

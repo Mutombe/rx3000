@@ -25,6 +25,7 @@ import NewJournal from "../components/NewJournal";
 import ChartOfAccounts from "../components/ChartOfAccounts";
 import PastelExport from "../components/PastelExport";
 import PageHead from "../components/PageHead";
+import ReportsPicker from "../components/ReportsPicker";
 import Th from "../components/Th";
 import { BookOpen, Plus } from "@phosphor-icons/react";
 import { useRowPicker } from "../hooks/useRowPicker";
@@ -207,6 +208,12 @@ export default function Ledger() {
               : (tab === "recon" || tab === "chart") ? "accounts" : "trial-balance"}
           />
         ) : undefined}
+        reports={
+          <ReportsPicker module="Finance" first={[
+            "trial_balance", "journal", "income_statement_report",
+            "balance_sheet_report", "vat_return"
+          ]} />
+        }
         /* Almost everything here is posted by something else, and that is
            right, but a bank charge nothing raised, a correction, an owner's
            drawing all need a hand. The endpoint has existed since the ledger

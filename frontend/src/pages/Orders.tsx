@@ -14,6 +14,7 @@ import BuyingSuggestion from "../components/BuyingSuggestion";
 import OrderFile from "../components/OrderFile";
 import ReceiveDelivery from "../components/ReceiveDelivery";
 import PageHead from "../components/PageHead";
+import ReportsPicker from "../components/ReportsPicker";
 import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
 import { useRowWork } from "../hooks/useRowWork";
@@ -177,6 +178,12 @@ export default function Orders() {
           <button className="btn secondary" onClick={() => setSuggesting(true)}>
             <Lightning size={15} weight="fill" /> What is worth buying
           </button>
+        }
+        reports={
+          <ReportsPicker module="Procurement" first={[
+            "purchase_orders", "goods_received_not_invoiced",
+            "order_price_difference"
+          ]} />
         }
         // This covers every reason a pharmacy actually telephones a
         // wholesaler, none of which is routine.

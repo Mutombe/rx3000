@@ -13,6 +13,7 @@ import { useJitAdd } from "../hooks/useJitAdd";
 import IconButton from "../components/IconButton";
 import ClaudeIcon from "../components/ClaudeIcon";
 import PageHead from "../components/PageHead";
+import ReportsPicker from "../components/ReportsPicker";
 import { Figure } from "../components/Skeleton";
 import { Plus } from "@phosphor-icons/react";
 
@@ -259,6 +260,12 @@ export default function Accounts() {
         count={<><Figure ready={!loading} w="6ch">
           {!loading && (tab === "companies" ? companies.length : contacts.length)}
         </Figure>{" "}{tab === "companies" ? "accounts" : "contacts"}</>}
+        reports={
+          <ReportsPicker module="Finance" first={[
+            "debtor_balances", "aged_analysis", "debtors_to_chase",
+            "debtor_statements"
+          ]} />
+        }
         // the primary action follows the visible tab, so there is only ever one
         primary={tab === "companies"
           ? (

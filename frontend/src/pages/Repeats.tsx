@@ -35,6 +35,7 @@ import { overdueTone, rateTone } from "../tone";
 import { BEFORE_THE_CLAIM, PATIENT_BEFORE_CLAIM } from "../terms";
 import Person from "../components/Person";
 import PageHead from "../components/PageHead";
+import ReportsPicker from "../components/ReportsPicker";
 import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
 import InfoHint from "../components/InfoHint";
@@ -349,6 +350,11 @@ export default function Repeats() {
            can serve them, because a call that ends in "we do not have it" is
            worse than no call. */
         take={<ExportButton dataset="repeats-due" />}
+        reports={
+          <ReportsPicker module="Dispensary" first={[
+            "repeats_due", "repeats_lapsed", "script_analysis"
+          ]} />
+        }
       />
 
       <PageTabs tabs={TABS} tab={tab} setTab={setTab} />

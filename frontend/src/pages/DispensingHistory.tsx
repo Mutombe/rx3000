@@ -34,6 +34,7 @@ import { useToast } from "../components/Toast";
 import { Figure, Refreshable, TableSkeleton } from "../components/Skeleton";
 import Person from "../components/Person";
 import PageHead from "../components/PageHead";
+import ReportsPicker from "../components/ReportsPicker";
 import PageTabs, { usePageTabs } from "../components/PageTabs";
 import ExportButton from "../components/ExportButton";
 import { Link } from "react-router-dom";
@@ -431,6 +432,12 @@ export default function DispensingHistory() {
               Refresh
             </button>
           </>
+        }
+        reports={
+          <ReportsPicker module="Dispensary" first={[
+            "script_book", "dispenser_activity", "drug_usage",
+            "schedule_register"
+          ]} />
         }
         // Somebody reading history is usually about to dispense: they came to
         // check what this patient had last time.
