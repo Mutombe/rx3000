@@ -4925,6 +4925,34 @@ img { -webkit-user-drag: none; user-select: none; }
 }
 .rr-running { margin-top: var(--s2); font-size: var(--t-base); color: var(--ink-faint); }
 
+/* ---- measured against ----------------------------------------------------
+   A FIGURE WITH NOTHING BESIDE IT IS A NUMBER, NOT A MEASUREMENT.
+
+   Sits directly above the report it is about, and is deliberately quieter
+   than the report: the rule down its left says it belongs to what follows
+   rather than standing on its own, and it carries no surface colour of its
+   own, because a panel that looks like a card reads as a second report. */
+.rr-against {
+  margin: 0 0 var(--s4); padding: var(--s3) 0 var(--s2) var(--s4);
+  border-left: 2px solid var(--line-strong);
+}
+.rr-against h4 {
+  margin: 0; font-size: var(--t-base); font-weight: 650; color: var(--ink);
+}
+.rr-against > p { margin: 2px 0 var(--s2); font-size: var(--t-sm); }
+.rr-against .rr-table th { background: transparent; position: static; }
+.rr-against .rr-table td { white-space: nowrap; }
+/* GREEN FOR UP WOULD BE A JUDGEMENT THIS SOFTWARE CANNOT MAKE.
+   Revenue up is good news and cost up is not, and both are "up" on the same
+   panel - a trial balance, a shelf report and a payment mix all total columns
+   that run in opposite directions. Colouring the rise green would tell a
+   pharmacy its costs were improving, in a colour, which is a louder claim
+   than any sentence on the page. The word says which way it went; the reader
+   knows which way is wanted. */
+.rr-moved.is-up, .rr-moved.is-down { color: var(--ink); }
+.rr-moved.is-flat { color: var(--ink-faint); }
+
+
 @media print {
   /* On paper the controls are noise; the figures are the document. */
   .rr-actions, .rr-params, .app-sidebar, .page-tabs { display: none !important; }

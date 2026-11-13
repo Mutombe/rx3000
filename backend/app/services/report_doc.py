@@ -779,6 +779,112 @@ def filename(report, params: dict, extension: str, *, branch: str = "",
     return f"{stem}.{extension}"
 
 
+def _span(days: int) -> str:
+    """A stretch of days, said the way somebody would say it."""
+    if days % 365 == 0 and days >= 365:
+        years = days // 365
+        return "year" if years == 1 else f"{years} years"
+    if days % 7 == 0 and days >= 7:
+        weeks = days // 7
+        return "week" if weeks == 1 else f"{weeks} weeks"
+    if days >= 28 and days % 30 == 0:
+        months = days // 30
+        return "month" if months == 1 else f"{months} months"
+    return "day" if days == 1 else f"{days} days"
+
+
+def _movement(change, percent, kind: str, *, symbol: str) -> str:
+    """Which way a figure went, in words, with the size of it.
+
+    NEVER AN ARROW AND NEVER A SIGNED NUMBER ON ITS OWN. "-52.2%" in a cell
+    is read as a quantity that happens to be negative as often as it is read
+    as a fall, and on a page handed to somebody who did not run the report
+    the word is unambiguous where the sign is not.
+    """
+    if change is None:
+        return "nothing to compare"
+    size = cell(abs(change), kind, symbol=symbol)
+    if abs(change) < 0.005:
+        return "the same"
+    way = "up" if change > 0 else "down"
+    if percent is None:
+        # Something where there had been nothing. A percentage of nought is
+        # not a large rise, it is not a number at all.
+        return f"{way} {size}, from nothing"
+    return f"{way} {size}, {abs(percent):,.1f}%"
+
+
+def comparison_panel(style: dict, comparison: dict, *, width: float,
+                     symbol: str = "") -> KeepTogether | None:
+    """The same figures over the stretch before, and a year before that.
+
+    A FIGURE WITH NOTHING BESIDE IT IS A NUMBER, NOT A MEASUREMENT. $952 of
+    takings is not good or bad, rising or falling, ordinary or alarming. The
+    reader used to supply that by running the report again for last month, by
+    hand, every time, on every report - so the one piece of work that turns a
+    quantity into a reading was the one piece the software did not do.
+
+    Not a target. There is no table of targets, nobody has set any, and a
+    figure this software invented and printed as an expectation is a figure a
+    pharmacy could make a decision against. The stretch before says whether
+    this is moving; the same stretch a year ago says whether it is the season.
+    """
+    lines = comparison.get("columns") or []
+    if not lines:
+        return None
+    span = _span(int(comparison.get("span_days") or 0))
+    periods = comparison.get("periods") or {}
+
+    def said(window: str) -> str:
+        pair = periods.get(window) or []
+        if len(pair) != 2:
+            return ""
+        return f"{cell(pair[0], 'date')} to {cell(pair[1], 'date')}"
+
+    # "This 13 days" is not English. A stretch of one unit takes "this", any
+    # other number takes "these", and getting that wrong on a document that
+    # goes to an accountant is the kind of thing that is noticed before the
+    # figures are.
+    many = span.split()[0].isdigit()
+    head = [Paragraph("", style["th"]),
+            Paragraph(("These " if many else "This ") + span, style["thr"]),
+            Paragraph("The " + span + " before", style["thr"]),
+            Paragraph("A year earlier", style["thr"])]
+    body = [head]
+    for line in lines:
+        kind = line.get("kind") or "number"
+        body.append([
+            Paragraph(escape(line.get("header", "")), style["td"]),
+            Paragraph(cell(line.get("now"), kind, symbol=symbol),
+                      style["tdtotal"]),
+            Paragraph(_movement(line.get("before_change"),
+                                line.get("before_percent"), kind,
+                                symbol=symbol), style["tdr"]),
+            Paragraph(_movement(line.get("year_ago_change"),
+                                line.get("year_ago_percent"), kind,
+                                symbol=symbol), style["tdr"]),
+        ])
+    inner_w = width - 22
+    first = inner_w * 0.28
+    rest = (inner_w - first) / 3
+    table = Table(body, colWidths=[first, rest, rest, rest], repeatRows=1)
+    table.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("TOPPADDING", (0, 0), (-1, -1), 4),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ("LINEBELOW", (0, 0), (-1, 0), 0.9, brand.INK),
+        ("LINEBELOW", (0, 1), (-1, -2), 0.4, GRID_RULE),
+    ]))
+    both = [x for x in (said("before"), said("year_ago")) if x]
+    return KeepTogether(panel(
+        section(style, "Measured against",
+                ("; and ".join(both) if both else
+                 f"the {span} before, and the same {span} a year earlier"))
+        + [Spacer(1, 6), table], width=width))
+
+
 # ------------------------------------------------------------- the whole page
 
 
@@ -878,7 +984,7 @@ def _chart_caption(picked) -> str:
 
 def build(report, params: dict, rows: list[dict], totals: dict | None = None,
           *, symbol: str = "", branch: str = "", kind: str = "REPORT",
-          kicker: str = "", noun: str = "report",
+          kicker: str = "", noun: str = "report", comparison: dict | None = None,
           generated: _dt.datetime | None = None) -> bytes:
     """One report, as a document.
 
@@ -957,6 +1063,14 @@ def build(report, params: dict, rows: list[dict], totals: dict | None = None,
         stats = stat_strip(style, figures, width=measure, charted=charted)
         if stats is not None:
             flow += [stats, Spacer(1, 13)]
+
+    # Directly under the figures, because it is what they mean rather than a
+    # second set of them.
+    if comparison:
+        against = comparison_panel(style, comparison, width=measure,
+                                   symbol=symbol)
+        if against is not None:
+            flow += [against, Spacer(1, 13)]
 
     # ------------------------------------------------------------ the reading
     if picked.form == "trend":

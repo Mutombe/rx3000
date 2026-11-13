@@ -54,7 +54,22 @@ interface RunResult {
    *  none. Null when there is nothing to add: a report with no bounded
    *  period, or one with no rows anywhere, where empty is the whole truth. */
   elsewhere: Elsewhere | null;
+  /** The same totals over the stretch before this one and the same stretch a
+   *  year ago. Asked for separately, because it is two more runs of the same
+   *  query and the table should not wait behind it. Null where there is
+   *  nothing honest to say: no bounded period, or no column that totals. */
+  comparison: Comparison | null;
   generated_at: string;
+}
+interface Comparison {
+  span_days: number;
+  periods: Record<"now" | "before" | "year_ago", [string, string]>;
+  columns: {
+    key: string; header: string; kind: string;
+    now: number | null;
+    before: number | null; before_change: number | null; before_percent: number | null;
+    year_ago: number | null; year_ago_change: number | null; year_ago_percent: number | null;
+  }[];
 }
 interface Elsewhere {
   found: number;
@@ -117,6 +132,100 @@ function emptyHeading(result: RunResult, values: Record<string, string>): string
   return "Nothing matched.";
 }
 
+
+/** How long a stretch is, said the way somebody would say it. */
+function span(days: number): string {
+  if (days >= 365 && days % 365 === 0) {
+    const y = days / 365;
+    return y === 1 ? "year" : `${y} years`;
+  }
+  if (days >= 7 && days % 7 === 0) {
+    const w = days / 7;
+    return w === 1 ? "week" : `${w} weeks`;
+  }
+  if (days >= 28 && days % 30 === 0) {
+    const m = days / 30;
+    return m === 1 ? "month" : `${m} months`;
+  }
+  return days === 1 ? "day" : `${days} days`;
+}
+
+/** Which way a figure went, in words.
+ *
+ *  NEVER AN ARROW AND NEVER A SIGNED NUMBER ON ITS OWN. "-52.2%" in a cell is
+ *  read as a quantity that happens to be negative about as often as it is
+ *  read as a fall, and the word is unambiguous where the sign is not. The
+ *  same sentence `services/report_doc` prints, so the screen and the document
+ *  cannot describe one movement two ways.
+ */
+function movement(change: number | null, percent: number | null, kind: string,
+                  format: (v: any, kind: string) => string) {
+  if (change === null || change === undefined) {
+    return { text: "nothing to compare", way: "flat" as const };
+  }
+  if (Math.abs(change) < 0.005) return { text: "the same", way: "flat" as const };
+  const size = format(Math.abs(change), kind);
+  const way = change > 0 ? ("up" as const) : ("down" as const);
+  // A percentage of nought is not a large rise; it is not a number at all.
+  const text = percent === null || percent === undefined
+    ? `${way} ${size}, from nothing`
+    : `${way} ${size}, ${Math.abs(percent).toFixed(1)}%`;
+  return { text, way };
+}
+
+/** The same figures over the stretch before, and a year before that.
+ *
+ *  A FIGURE WITH NOTHING BESIDE IT IS A NUMBER, NOT A MEASUREMENT. $952 of
+ *  takings is not good or bad, rising or falling, ordinary or alarming, and
+ *  the reader used to supply that by running the report again for last month
+ *  by hand - every time, on every report. Not a target: there is no table of
+ *  them and nobody has set any, and a figure this software invented and showed
+ *  as an expectation is one a pharmacy could make a decision against.
+ */
+function MeasuredAgainst({ comparison, format }: {
+  comparison: Comparison;
+  format: (v: any, kind: string) => string;
+}) {
+  const stretch = span(comparison.span_days);
+  const many = /^\d/.test(stretch);
+  const said = (w: "before" | "year_ago") => {
+    const p = comparison.periods?.[w];
+    return p ? `${fmtDate(p[0])} to ${fmtDate(p[1])}` : "";
+  };
+  return (
+    <section className="rr-against">
+      <h4>Measured against</h4>
+      <p className="muted">
+        {[said("before"), said("year_ago")].filter(Boolean).join("; and ")}
+      </p>
+      <table className="rr-table">
+        <thead>
+          <tr>
+            <th />
+            <th className="st-amount">{many ? "These " : "This "}{stretch}</th>
+            <th className="st-amount">The {stretch} before</th>
+            <th className="st-amount">A year earlier</th>
+          </tr>
+        </thead>
+        <tbody>
+          {comparison.columns.map((c) => {
+            const b = movement(c.before_change, c.before_percent, c.kind, format);
+            const y = movement(c.year_ago_change, c.year_ago_percent, c.kind, format);
+            return (
+              <tr key={c.key}>
+                <td>{c.header}</td>
+                <td className="st-amount"><strong>{format(c.now, c.kind)}</strong></td>
+                <td className={`st-amount rr-moved is-${b.way}`}>{b.text}</td>
+                <td className={`st-amount rr-moved is-${y.way}`}>{y.text}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
 export default function ReportRunner({
   report, onBack,
 }: { report: ReportDef; onBack: () => void }) {
@@ -134,6 +243,9 @@ export default function ReportRunner({
   const [values, setValues] = useState<Record<string, string>>({});
   const [options, setOptions] = useState<Record<string, { value: any; label: string }[]>>({});
   const [result, setResult] = useState<RunResult | null>(null);
+  /** The same totals over the stretch before and a year back. Held apart from
+   *  `result` because it arrives after it: see `run`. */
+  const [against, setAgainst] = useState<Comparison | null>(null);
   const [page, setPage] = useState(1);
   const [view, setView] = useState<"table" | "chart">("table");
   const [sort, setSort] = useState("");
@@ -182,7 +294,23 @@ export default function ReportRunner({
       q.set("page", String(page));
       q.set("per_page", "100");
       if (sort) { q.set("sort", sort); q.set("desc", String(desc)); }
-      setResult(await api.get<RunResult>(`/api/reports/run/${report.key}?${q}`));
+      const answer = await api.get<RunResult>(`/api/reports/run/${report.key}?${q}`);
+      setResult(answer);
+      /* THE COMPARISON COMES SECOND, ON PURPOSE.
+       *
+       * It is two more runs of the same query, and a table that waits behind
+       * them is a table that got slower for everybody to give context to the
+       * people who scroll down. So the rows land at the speed they always
+       * did and the panel fills in behind them. A failure here is swallowed:
+       * context must never cost somebody the report. */
+      setAgainst(null);
+      if (answer.rows.length) {
+        const c = new URLSearchParams(query);
+        c.set("page", "1"); c.set("per_page", "1"); c.set("compare", "1");
+        api.get<RunResult>(`/api/reports/run/${report.key}?${c}`)
+          .then((more) => setAgainst(more.comparison ?? null))
+          .catch(() => setAgainst(null));
+      }
     } catch (e: any) {
       toast.error(errorText(e, "That report could not be run."));
       setResult(null);
@@ -458,6 +586,13 @@ value={values[p.key] ?? ""}
         </div>
       ) : (
         <>
+          {against && against.columns.length > 0 && (
+            <MeasuredAgainst
+              comparison={against}
+              format={(v, kind) => render(v, kind) as string}
+            />
+          )}
+
           {view === "chart" && (
             <ReportChart
               columns={result.columns}

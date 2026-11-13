@@ -257,11 +257,23 @@ def run_report(
     parameters and are validated by the report's own declaration."""
     given = {
         k: v for k, v in request.query_params.items()
-        if k not in ("page", "per_page", "sort", "desc")
+        if k not in ("page", "per_page", "sort", "desc", "compare")
     }
     try:
-        return report_engine.run(db, key, given, page=page, per_page=per_page,
-                                 sort=sort, desc=desc)
+        answer = report_engine.run(db, key, given, page=page,
+                                   per_page=per_page, sort=sort, desc=desc)
+        # ASKED FOR RATHER THAN ASSUMED, BECAUSE IT IS TWO MORE RUNS OF THE
+        # SAME QUERY. The screen asks once the rows are on it, so the table
+        # arrives at the speed it always did and the comparison fills in
+        # behind it rather than holding it up. `compare` returns nothing
+        # where there is nothing honest to say.
+        if request.query_params.get("compare") in ("1", "true", "yes"):
+            try:
+                answer["comparison"] = report_engine.compare(
+                    db, key, given, answer.get("totals"))
+            except Exception:  # context must never cost somebody the report
+                answer["comparison"] = None
+        return answer
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc).strip("'")) from exc
     except ValueError as exc:

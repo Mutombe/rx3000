@@ -519,6 +519,147 @@ def run(
     }
 
 
+
+
+# ---------------------------------------------------------------- comparatives
+#
+# A FIGURE WITH NOTHING BESIDE IT IS A NUMBER, NOT A MEASUREMENT.
+#
+# Every report in this catalogue answered "how much" for one stretch of time
+# and stopped there. $12,437 of revenue is not good or bad, rising or falling,
+# ordinary or alarming - it is a quantity, and a pharmacy manager reading it
+# has to go and run the report again for last month to find out which. So the
+# comparison that makes the figure mean something was work the reader did by
+# hand, every time, on every report.
+#
+# WHAT IS COMPARED, AND WHY NOT A TARGET
+#
+# The same report over the stretch immediately before, and over the same
+# stretch a year earlier. Both are facts this system already holds. A target
+# is not: there is no table of them, nobody has set any, and a figure this
+# software invented and printed as an expectation would be a number a
+# pharmacy might make a decision against. The period before answers "is this
+# moving", the year before answers "is this the season", and between them they
+# are what a budget would have told you anyway.
+#
+# WHAT IT COSTS, AND WHEN IT IS NOT PAID
+#
+# Two more runs of the same query. That is real, so it is asked for rather
+# than assumed, it is skipped where there is nothing to compare - a report
+# with no period, or none that totals a column - and a failure on either
+# window is swallowed: a comparison is context, and a report that will not
+# open because last year would not load is a worse report than one without
+# context.
+
+
+def _back_a_year(day: date) -> date:
+    """The same day last year, and the 28th when it was a leap day."""
+    try:
+        return day.replace(year=day.year - 1)
+    except ValueError:
+        return day.replace(year=day.year - 1, day=28)
+
+
+def _totals_for(db: Session, report: Report, params: dict) -> dict:
+    """What this report's totalled columns come to, under these inputs."""
+    if report.paged_totals:
+        return report.paged_totals(db, params)
+    if report.paged_rows:
+        total, _ = report.paged_rows(db, params, 0, 1)
+        _n, rows = report.paged_rows(db, params, 0, max(total, 1))
+    else:
+        with in_one_shop(params.get("branch")):
+            rows = report.rows(db, params)
+        rows = _only_this_person(report, rows, params.get("user") or "")
+    return {c.key: round(sum(float(r.get(c.key) or 0) for r in rows), 2)
+            for c in report.columns if c.total}
+
+
+def compare(db: Session, key: str, given: dict, totals: dict | None = None
+            ) -> dict | None:
+    """This report's totals, beside the same report over two earlier stretches.
+
+    Returns `None` where there is nothing honest to say: a report with no
+    bounded period cannot be moved backwards, and one that totals no column
+    has no figure to put a change against.
+    """
+    report = REGISTRY.get(key)
+    if report is None:
+        return None
+    bounds = _period_keys(report)
+    totalled = [c for c in report.columns if c.total]
+    if not bounds or not totalled:
+        return None
+    # A REPORT THAT PAGES ITSELF SAID WHY IT DOES. `paged_rows` exists for the
+    # reports whose results are large enough that materialising them in Python
+    # is the slow part - a log of one entry per request reaches tens of
+    # thousands of rows in a week. Running two more of those to put a
+    # percentage beside a total would be paying the cost the declaration was
+    # written to avoid, three times over. Where such a report also computes
+    # its own totals in one aggregate query, that is cheap and it is compared.
+    if report.paged_rows and not report.paged_totals:
+        return None
+    lo, hi = bounds
+    params = resolve_params(report, given)
+    start, end = params.get(lo), params.get(hi)
+    if not isinstance(start, date) or not isinstance(end, date):
+        return None
+    span = (end - start).days + 1
+    if span < 1:
+        return None
+
+    windows = {
+        "before": (start - timedelta(days=span), start - timedelta(days=1)),
+        "year_ago": (_back_a_year(start), _back_a_year(end)),
+    }
+    if totals is None:
+        totals = _totals_for(db, report, params)
+
+    earlier: dict[str, dict] = {}
+    for name, (was_start, was_end) in windows.items():
+        moved = dict(params)
+        moved[lo], moved[hi] = was_start, was_end
+        try:
+            earlier[name] = _totals_for(db, report, moved)
+        except Exception:      # context must never cost somebody the report
+            earlier[name] = {}
+
+    def movement(now, then):
+        if then in (None, "") or now in (None, ""):
+            return None, None
+        now, then = float(now), float(then)
+        if then == 0:
+            # A rise from nothing has no percentage. Said as the amount, and
+            # the screen and the document both say "from nothing" in words.
+            return round(now - then, 2), None
+        return round(now - then, 2), round(100.0 * (now - then) / abs(then), 1)
+
+    lines = []
+    for column in totalled:
+        now = totals.get(column.key)
+        row = {"key": column.key, "header": column.header, "kind": column.kind,
+               "now": now}
+        for name in windows:
+            was = earlier[name].get(column.key)
+            change, percent = movement(now, was)
+            row[name] = was
+            row[f"{name}_change"] = change
+            row[f"{name}_percent"] = percent
+        lines.append(row)
+
+    return {
+        "span_days": span,
+        "periods": {
+            "now": [start.isoformat(), end.isoformat()],
+            "before": [windows["before"][0].isoformat(),
+                       windows["before"][1].isoformat()],
+            "year_ago": [windows["year_ago"][0].isoformat(),
+                         windows["year_ago"][1].isoformat()],
+        },
+        "columns": lines,
+    }
+
+
 def _all_rows(db: Session, key: str, given: dict, sort: str = "", desc: bool = False):
     """Every row, for export. Deliberately shares `run`'s query.
 
@@ -595,8 +736,20 @@ def to_pdf(db: Session, key: str, given: dict, **kw) -> bytes:
     except Exception:          # a provenance line must never fail an export
         branch = ""
 
+    # WHAT THE FIGURES MEAN, NOT JUST WHAT THEY ARE. See `compare`: the same
+    # report over the stretch before this one and over the same stretch a year
+    # ago, which is the work the reader was doing by hand on every report. It
+    # returns None where there is nothing honest to say, and a failure inside
+    # it is swallowed there, because context must never cost somebody the
+    # document.
+    try:
+        against = compare(db, key, given, totals)
+    except Exception:
+        against = None
+
     return report_doc.build(report, params, rows, totals,
-                            symbol=settings.CURRENCY, branch=branch)
+                            symbol=settings.CURRENCY, branch=branch,
+                            comparison=against)
 
 
 def to_xlsx(db: Session, key: str, given: dict, **kw) -> bytes:
