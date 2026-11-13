@@ -24,8 +24,9 @@
 import { useState } from "react";
 import { FloppyDisk, X } from "@phosphor-icons/react";
 
-import { api, errorText } from "../api";
+import { api } from "../api";
 import ModalClose from "./ModalClose";
+import useOptimistic from "../hooks/useOptimistic";
 import BusyButton from "./BusyButton";
 import InfoHint from "./InfoHint";
 
@@ -47,32 +48,40 @@ export default function PrescriberEdit({ who, onClose, onSaved }: {
   const [practice, setPractice] = useState(who.practice_number || "");
   const [phone, setPhone] = useState(who.phone || "");
   const [failed, setFailed] = useState("");
+  const run = useOptimistic();
 
-  async function save() {
+  function save() {
     setFailed("");
     if (!name.trim()) {
       setFailed("A prescriber needs a name.");
       return;
     }
-    try {
-      // THE PREFIX IS NOT OPTIONAL. `api` fetches BASE + path verbatim, so a
-      // path without /api reaches the site rather than the server and comes
-      // back 404 - which this dialog would have reported as "that record no
-      // longer exists", sending somebody to look for a deleted doctor. The
-      // same slip took out Send it again on the capture result.
-      await api.put(`/api/doctors/${who.id}`, {
-        name: name.trim(),
-        ahfoz_number: ahfoz.trim(),
-        practice_number: practice.trim(),
-        phone: phone.trim(),
-      });
-      onSaved({
-        ...who, name: name.trim(), ahfoz_number: ahfoz.trim(),
-        practice_number: practice.trim(), phone: phone.trim(),
-      });
-    } catch (err) {
-      setFailed(errorText(err));
-    }
+    const next = {
+      ...who, name: name.trim(), ahfoz_number: ahfoz.trim(),
+      practice_number: practice.trim(), phone: phone.trim(),
+    };
+    // SHUT ON THE PRESS, and put the doctor's corrected name on the claim
+    // behind it. A dispenser who has just typed an AHFoZ number off a script
+    // is holding the script; the dialog has nothing left to tell them.
+    run({
+      shut: () => { onSaved(next); onClose(); },
+      work: async () => {
+        // THE PREFIX IS NOT OPTIONAL. `api` fetches BASE + path verbatim, so
+        // a path without /api reaches the site rather than the server and
+        // comes back 404 - which this dialog would have reported as "that
+        // record no longer exists", sending somebody to look for a deleted
+        // doctor. The same slip took out Send it again on the capture result.
+        await api.put(`/api/doctors/${who.id}`, {
+          name: next.name, ahfoz_number: next.ahfoz_number,
+          practice_number: next.practice_number, phone: next.phone,
+        });
+      },
+      // The screen behind now shows the corrected doctor, so a refusal has
+      // to say the record was NOT changed, or the claim goes out against a
+      // name this pharmacy believes it saved.
+      failed: "That prescriber was not changed, and the claim still carries "
+            + "what was on file before.",
+    });
   }
 
   return (

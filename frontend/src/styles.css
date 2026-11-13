@@ -1567,7 +1567,7 @@ button:disabled:hover { background: var(--accent); }
  * It sits HERE, above the component blocks, on purpose: each component still
  * sets its own height, padding and colour afterwards and wins.
  */
-.df-day, .df-step, .df-clear, .df-open, .df-quick,
+.df-day, .df-step, .df-clear, .df-open, .df-quick, .df-month, .df-cell,
 .bins-card-edit, .gr-peek, .rc-pick, .sr-owed-act, .term-add,
 .fin-verify-said, .lane-scan {
   background: none;
@@ -1583,6 +1583,7 @@ button:disabled:hover { background: var(--accent); }
    crossed it. Answered at matching weight, after it. */
 .df-day:disabled:hover, .df-step:disabled:hover, .df-clear:disabled:hover,
 .df-open:disabled:hover, .df-quick:disabled:hover,
+.df-month:disabled:hover, .df-cell:disabled:hover,
 .bins-card-edit:disabled:hover, .gr-peek:disabled:hover,
 .rc-pick:disabled:hover, .sr-owed-act:disabled:hover,
 .term-add:disabled:hover, .fin-verify-said:disabled:hover,
@@ -3243,6 +3244,17 @@ table + .btn, table + button, table + .toolbar, table + .filter-bar {
 }
 .df-clear:hover, .df-open:hover { color: var(--ink); background: var(--hover); }
 .df.open .df-open { color: var(--accent); }
+/* ONE GLYPH AT REST, LIKE EVERY OTHER CONTROL.
+   A filled date carried two: a cross and a calendar. Every dropdown beside it
+   carries a single caret, so a row of filters read as one cluttered control
+   among tidy ones - and on a form with four dates, eight little buttons. The
+   cross is not useful until somebody has gone to the field, so it appears
+   when they do. It keeps its width at rest, because a control whose contents
+   shift under the pointer is worse than a busy one. */
+.df-clear { visibility: hidden; }
+.df:hover .df-clear, .df:focus-within .df-clear, .df.open .df-clear {
+  visibility: visible;
+}
 
 .df-panel {
   position: fixed; z-index: 400; width: 252px; padding: var(--s2);
@@ -3254,7 +3266,45 @@ table + .btn, table + button, table + .toolbar, table + .filter-bar {
   display: flex; align-items: center; justify-content: space-between;
   padding: 0 var(--s1) var(--s2);
 }
-.df-month { font-size: var(--t-sm); font-weight: 600; color: var(--ink); }
+/* The heading climbs: the month opens the months, the year the years. It is
+   a button and has to look like one the moment a pointer is near it, or
+   nobody will ever discover that the way out of 2026 is to press "2026". */
+.df-month {
+  padding: var(--s1) var(--s2); border-radius: var(--r-sm);
+  font-size: var(--t-sm); font-weight: 600; color: var(--ink);
+  cursor: pointer;
+}
+.df-month:hover:not(:disabled) { background: var(--hover); }
+/* On the years there is nothing above to climb to, so the heading is not a
+   button - but it is still the heading, and greying it out made the panel
+   look broken rather than finished. */
+.df-month:disabled { cursor: default; color: var(--ink); opacity: 1; }
+/* The months and the years. Three to a row rather than seven, because twelve
+   things read as four rows of three and a month name does not fit a day's
+   cell. */
+.df-span {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s1);
+  padding: var(--s1) 0;
+  /* THE PANEL DOES NOT CHANGE SIZE WHEN YOU CLIMB IT. Six weeks of days is
+     214px and four rows of months is not, so the box jumped and the footer
+     moved out from under the pointer between one tap and the next. The months
+     and years are centred in the height the days need. */
+  min-height: 214px; align-content: center;
+}
+.df-cell {
+  display: flex; align-items: center; justify-content: center;
+  height: 40px; border-radius: var(--r-sm);
+  font-size: var(--t-sm); font-variant-numeric: tabular-nums;
+  color: var(--ink-mid); cursor: pointer;
+}
+.df-cell:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
+/* Where you are, and what you already hold, are two different facts: paging
+   to 1958 moves the first and must not pretend it has moved the second. */
+.df-cell.is-held { font-weight: 700; color: var(--ink); }
+.df-cell.is-chosen, .df-cell.is-chosen:hover {
+  background: var(--accent); color: var(--accent-ink);
+}
+.df-cell:disabled { opacity: 0.25; cursor: not-allowed; }
 .df-step {
   display: flex; align-items: center; justify-content: center;
   width: 26px; height: 26px; border-radius: var(--r-sm);

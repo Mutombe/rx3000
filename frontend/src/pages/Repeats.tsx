@@ -13,11 +13,9 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, fmtDate, money, prefetchRoute, errorText  , sentence} from "../api";
-import { useOptimistic } from "../hooks/useOptimistic";
-import ModalClose from "../components/ModalClose";
 import Churn from "../components/Churn";
 import PageTabs, { TabDef, usePageTabs } from "../components/PageTabs";
-import { Bell, ChatCircleText, PencilSimpleLine, X } from "@phosphor-icons/react";
+import { Bell, ChatCircleText, X } from "@phosphor-icons/react";
 import RowLink, { RowActions } from "../components/RowLink";
 import RepeatValue from "../components/RepeatValue";
 import BulkBar, { SelectAll, SelectRow } from "../components/BulkBar";
@@ -104,14 +102,10 @@ export default function Repeats() {
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [loading, setLoading] = useState(true);
   const toast = useToast();
-  const run = useOptimistic();
   const navigate = useNavigate();
   const confirm = useConfirm();
   // What the dispensing record needs before it can be written: who checked it,
   // and whether the script it repeats was actually looked at.
-  const [supplying, setSupplying] = useState<DueItem | null>(null);
-  const [initials, setInitials] = useState("");
-  const [sighted, setSighted] = useState(false);
 
   const [products, setProducts] = useState<any[]>([]);
   const [aids, setAids] = useState<any[]>([]);
@@ -184,67 +178,6 @@ export default function Repeats() {
     }
   }
   useEffect(() => { if (pick) price(pick); }, [qty, aidId]);
-
-  /** Supply a due repeat.
-   *
-   *  This asked for a plain yes and sent empty initials, which the server
-   *  refuses, so the button could never once have worked, and said so with a
-   *  400 the dispenser could do nothing about. It also asserted that the script
-   *  had been sighted, on the dispenser's behalf and without asking. A false
-   *  entry in a dispensing record is worse than a missing feature: the record
-   *  exists to say who checked what, and one that answers for somebody is not a
-   *  record at all.
-   *
-   *  Both are now asked for, because both are what the dispensing is.
-   */
-  async function dispenseRepeat() {
-    const item = supplying;
-    if (!item) return;
-    run({
-      shut: () => setSupplying(null),
-      // The initials and the sighted tick are this page's state, so putting
-      // the dialog back puts them back too. Worth saying out loud on this one
-      // in particular: a dispensing is medicine going over a counter, and
-      // somebody who has to type their initials a second time because the
-      // network dropped will type them carelessly.
-      restore: () => setSupplying(item),
-      failed: "That could not be dispensed.",
-      work: async () => {
-      const sale = await api.post<{ id: number; total: number }>(
-        `/api/prescriptions/${item.prescription_id}/dispense`, {
-          item_ids: [item.item_id],
-          payment_method: "cash",
-          supply: {},
-          id_verified: false,
-          script_sighted: sighted,
-          prescriber_verified: false,
-          id_number_seen: "",
-          pharmacist_initial: initials.trim(),
-          compliance_notes: "",
-        });
-      setInitials("");
-      setSighted(false);
-
-      // Dispensing hands the medicine over and raises a sale that is still
-      // waiting to be paid. This screen used to stop here — a toast, and the
-      // operator left on the repeats list with a pending sale nobody had told
-      // them about. The stock had gone out and the money was collected only if
-      // somebody remembered to go and find the invoice.
-      //
-      // So it goes where the dispensary already goes: the till, with the sale
-      // in the address, on the list it is in. The patient is still standing
-      // there — this is one movement of work, not two.
-      if (sale?.id) {
-        toast.ok(`${item.product} dispensed. Taking you to the till to bill `
-                 + `${money(sale.total ?? item.value ?? 0)}.`);
-        navigate(`/pos?settle=${sale.id}&tab=pending`);
-        return;
-      }
-      toast.ok(`${item.product} dispensed for ${item.patient_name}.`);
-      load();
-      },
-    });
-  }
 
   /** Tell the patient their repeat is due. */
   /** Telephoning two hundred overdue repeats one row at a time telephones
@@ -509,10 +442,20 @@ export default function Repeats() {
                       </td>
                       <td className="num">{i.repeats_left} of {i.repeats_allowed}</td>
                       <RowActions>
-                        {/* A queue you can only read is a list, not a work
-                            screen. A repeat is re-supplying a line on a script
-                            that already exists, so dispensing it is one call.
-                            There is nothing to capture again. */}
+                        {/* DISPENSING OPENS THE DISPENSARY, FILLED IN.
+                            This was one press and a small dialog asking for
+                            initials, and it sent `payment_method: "cash"`,
+                            no lot, no claim and one line of what might be a
+                            four-line script. A repeat is not a lesser kind of
+                            dispensing - the same medicine goes over the same
+                            counter to the same person, and it needs the same
+                            batch chosen, the same interactions run and the
+                            same funder told.
+                            So the press lands in the dispensary with the
+                            patient, the prescriber, every line of the script,
+                            the directions and the diagnosis already on it.
+                            Nothing to key again; everything still reviewable
+                            before it goes out. */}
                         {/* One slot, whether it holds the action or the
                             reason there is no action. Without it the rows
                             with stock and the rows without put Alter and
@@ -520,43 +463,24 @@ export default function Repeats() {
                             actions that does not line up reads as broken. */}
                         <span className="act-primary">
                           {i.can_supply ? (
-                            <BusyButton className="btn primary sm"
-                                        onClick={() => {
-                                          setInitials(""); setSighted(false);
-                                          setSupplying(i);
-                                        }}>
+                            <button className="btn primary sm"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      navigate(`/dispense?rx=${i.prescription_id}`
+                                               + `&item=${i.item_id}`);
+                                    }}>
                               Dispense
                               <span className="btn-count">{i.quantity}</span>
-                            </BusyButton>
+                            </button>
                           ) : (
                             <span className="badge warn">No stock</span>
                           )}
                         </span>
-                        {/* Not every repeat goes out as written. The patient
-                            wants a fortnight rather than a month, or something
-                            added, or the prescriber has changed the dose. And
-                            the one-press supply above cannot express any of
-                            that. This opens the dispensary with the script
-                            already loaded, so the alteration is made where
-                            capture belongs rather than by abandoning the
-                            repeat and starting again. */}
-                        {/* A mark rather than a word. Three text buttons made
-                            this column 352px of a 1,076px table, so the queue
-                            scrolled sideways and the figures somebody works it
-                            by went off the edge. The one that starts the work
-                            keeps its name; these two say theirs on the hover,
-                            as the creditors row already does with its
-                            statement printer. */}
-                        <button className="btn ghost sm"
-                          title="Open the script in the dispensary to change it"
-                          aria-label="Alter this script"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            navigate(`/dispense?rx=${i.prescription_id}`
-                                     + `&item=${i.item_id}`);
-                          }}>
-                          <PencilSimpleLine size={14} />
-                        </button>
+                        {/* "Alter this script" used to live here, opening
+                            the dispensary with the script loaded - which is
+                            now exactly what Dispense does. Two buttons going
+                            to the same screen is a column that asks somebody
+                            to tell apart two things that are the same. */}
                         {/* The other half of the job. Half of a repeat queue is
                             people who have not come in, and telephoning them is
                             the work, so the message is here rather than on a
@@ -1042,46 +966,6 @@ export default function Repeats() {
         </div>
       )}
 
-      {supplying && (
-        <div className="modal-backdrop" onClick={() => setSupplying(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <ModalClose onClose={() => setSupplying(null)} />
-            <h2>Dispense {supplying.product}?</h2>
-            <p className="muted">
-              {supplying.quantity} for <b>{supplying.patient_name}</b> against{" "}
-              <span className="mono">{supplying.rx_number}</span>. This moves the
-              stock, raises the sale and puts the bag on the will-call shelf.
-            </p>
-            <label className="field">
-              Checked by (pharmacist initials)
-              <input
-                value={initials} maxLength={8} autoFocus
-                onChange={(e) => setInitials(e.target.value)}
-                placeholder="e.g. TM"
-              />
-            </label>
-            {/* Asked, not assumed. This used to be sent as true on the
-                dispenser's behalf, which put a statement in the register that
-                nobody had made. */}
-            <Checkbox checked={sighted} onChange={setSighted}>
-              The script this repeats has been sighted
-            </Checkbox>
-            <div className="modal-actions">
-              <BusyButton
-                disabled={!initials.trim() || !sighted}
-                onClick={dispenseRepeat}
-              >
-                Dispense it
-              </BusyButton>
-            </div>
-            {!initials.trim() && (
-              <p className="muted small">
-                The dispensing record has to say who checked it.
-              </p>
-            )}
-          </div>
-        </div>
-      )}
       <BulkBar count={picked.count} noun="repeat" onClear={picked.clear}>
         <BusyButton className="btn primary sm" onClick={remindAll}
                     busyLabel="Sending…"><Bell size={14} weight="bold" /> 

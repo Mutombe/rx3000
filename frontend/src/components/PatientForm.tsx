@@ -179,26 +179,57 @@ export default function PatientForm({
 
   const bodyOf = () => payloadOf(form);
 
-  async function register(confirmedDistinct: boolean) {
-    const saved = await api.post<Patient>("/api/patients", {
+  /** Register, behind a dialog that has already gone.
+   *
+   *  The press is the decision. Everything after it - writing the record,
+   *  being told the profile number - is news, and news does not need the
+   *  form held open in front of somebody who is standing at a counter with
+   *  the next person waiting.
+   *
+   *  `body` is taken before the shut, because `form` belongs to a component
+   *  that is about to unmount and reading it inside the work would be reading
+   *  state nobody owns any more. */
+  function register(confirmedDistinct: boolean) {
+    const body = {
       ...bodyOf(),
       confirmed_distinct: confirmedDistinct,
       possible_duplicate_of_id: confirmedDistinct ? (matches?.[0]?.id ?? null) : null,
+    };
+    const called = `${form.first_name} ${form.last_name}`;
+    run({
+      shut: onClose,
+      work: async () => {
+        const saved = await api.post<Patient>("/api/patients", body);
+        toast.ok(`${called} added`
+          + (saved.profile_number ? ` as ${saved.profile_number}.` : "."));
+        onSaved(saved);
+      },
+      // THE FORM IS GONE BY THE TIME THIS IS READ, so it says what is true
+      // afterwards rather than what was being attempted. A dispenser who
+      // believes a patient was registered will go looking for them on the
+      // next script and find nothing.
+      failed: `${called} was not added. Nothing was saved, so the details `
+            + `need entering again.`,
     });
-    toast.ok(`${form.first_name} ${form.last_name} added`
-      + (saved.profile_number ? ` as ${saved.profile_number}.` : "."));
-    onSaved(saved);
-    onClose();
   }
 
   async function save(e?: FormEvent) {
     e?.preventDefault();
     try {
       if (editing) {
-        const saved = await api.put<Patient>(`/api/patients/${editing.id}`, bodyOf());
-        toast.ok(`${form.first_name} ${form.last_name} updated.`);
-        onSaved(saved);
-        onClose();
+        const body = bodyOf();
+        const called = `${form.first_name} ${form.last_name}`;
+        const was = editing;
+        run({
+          shut: onClose,
+          work: async () => {
+            const saved = await api.put<Patient>(`/api/patients/${was.id}`, body);
+            toast.ok(`${called} updated.`);
+            onSaved(saved);
+          },
+          failed: `${called} was not changed, and the record still reads as `
+                + `it did before.`,
+        });
         return;
       }
       // Look before registering. The server refuses a match that has not been
@@ -210,10 +241,13 @@ export default function PatientForm({
       } else if (matches.length) {
         return;                       // the choice is waiting in the panel
       }
-      await register(false);
+      register(false);
     } catch (err) {
-      // Left open with what was typed still in it. Closing on a failure means
-      // retyping a whole record because a member number was too long.
+      // THE DUPLICATE LOOK IS THE ONE THING THAT STILL HOLDS THIS FORM, and
+      // it holds it on purpose: it decides whether the form has anything
+      // left to show. If the look itself fails, the form stays open with
+      // what was typed in it, because closing on a failure means retyping a
+      // whole record over a member number that was too long.
       toast.error(errorText(err, "That patient could not be saved."));
     }
   }
@@ -233,13 +267,7 @@ export default function PatientForm({
   }
 
   /** It is not them: register, and keep the match for a merge review. */
-  async function registerAnyway() {
-    try {
-      await register(true);
-    } catch (err) {
-      toast.error(errorText(err, "That patient could not be saved."));
-    }
-  }
+  function registerAnyway() { register(true); }
 
   // Changing what was typed changes who it might match, so the last answer
   // stops applying and the next save asks again.

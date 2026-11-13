@@ -36,6 +36,13 @@ type Fired = { target: { value: string } };
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July",
                 "August", "September", "October", "November", "December"];
+/** Three letters is what fits a cell in the month grid and is what everybody
+ *  reads a month as anyway. */
+const SHORT = MONTHS.map((m) => m.slice(0, 3));
+/** How many years a page of the year grid holds. Twelve, so it is the same
+ *  grid as the months and a page is a decade plus a little, which is how far
+ *  somebody overshoots when they are looking for a year. */
+const YEAR_PAGE = 12;
 /** Monday first: a pharmacy's week starts when it opens. */
 const DAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
 
@@ -114,6 +121,17 @@ export default function DateField({
   onBlur?: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  /** WHICH GRID THE PANEL IS SHOWING.
+   *
+   *  A calendar that only steps a month at a time is not a calendar, it is a
+   *  month. A date of birth in 1958 was eight hundred clicks away, and an
+   *  expiry two years out was twenty-four - which is why a pharmacist types
+   *  the date instead, and why the calendar may as well not have been drawn.
+   *
+   *  The heading is the way up: the month name opens the months, the year
+   *  opens the years, and the arrows step whatever is on screen. Three taps
+   *  reaches any date in a lifetime. */
+  const [level, setLevel] = useState<"day" | "month" | "year">("day");
   /** What is in the box while somebody is typing in it. Empty string is a
    *  real state - it means they have cleared it - so `null` is "not typing". */
   const [typing, setTyping] = useState<string | null>(null);
@@ -186,6 +204,42 @@ export default function DateField({
     return (!!min && iso < min) || (!!max && iso > max);
   }
 
+  /** The first year on the page of years the shown month falls in. Anchored
+   *  to a multiple of the page so paging back and forward lands on the same
+   *  twelve each time rather than sliding. */
+  const yearPageFrom = Math.floor(month.getFullYear() / YEAR_PAGE) * YEAR_PAGE;
+
+  /** A whole month, or a whole year, is out of reach when every day in it is.
+   *  Checked at both ends rather than on the first of the month: a `min` of
+   *  the 15th does not put the month beyond reach, only the fortnight before
+   *  it. */
+  function monthBarred(year: number, m: number) {
+    const last = new Date(year, m + 1, 0).getDate();
+    return barred(isoOf(new Date(year, m, 1)))
+        && barred(isoOf(new Date(year, m, last)));
+  }
+  function yearBarred(year: number) {
+    return barred(isoOf(new Date(year, 0, 1)))
+        && barred(isoOf(new Date(year, 11, 31)));
+  }
+
+  const heading = level === "day"
+    ? `${MONTHS[month.getMonth()]} ${month.getFullYear()}`
+    : level === "month" ? String(month.getFullYear())
+    : `${yearPageFrom} to ${yearPageFrom + YEAR_PAGE - 1}`;
+  const stepBack = level === "day" ? "The month before"
+    : level === "month" ? "The year before" : "Earlier years";
+  const stepOn = level === "day" ? "The month after"
+    : level === "month" ? "The year after" : "Later years";
+
+  /** One press of an arrow, meaning whatever is on screen. */
+  function step(by: number) {
+    const y = month.getFullYear();
+    if (level === "day") setMonth(new Date(y, month.getMonth() + by, 1));
+    else if (level === "month") setMonth(new Date(y + by, month.getMonth(), 1));
+    else setMonth(new Date(y + by * YEAR_PAGE, month.getMonth(), 1));
+  }
+
   function choose(d: Date) {
     const iso = isoOf(d);
     if (barred(iso)) return;
@@ -207,7 +261,14 @@ export default function DateField({
   }
 
   function onKeyDown(e: React.KeyboardEvent) {
-    if (e.key === "Escape" && open) { e.preventDefault(); setOpen(false); return; }
+    if (e.key === "Escape" && open) {
+      // Out of the grid before out of the panel: somebody who opened the
+      // years to reach 1958 and changed their mind wants the days back, not
+      // the field shut.
+      e.preventDefault();
+      if (level !== "day") setLevel("day"); else setOpen(false);
+      return;
+    }
     if (e.key === "Enter") { e.preventDefault(); settle(); setOpen(false); return; }
     if (e.key === "ArrowDown" && !open && !e.altKey) { e.preventDefault(); setOpen(true); }
   }
@@ -254,7 +315,7 @@ export default function DateField({
         disabled={disabled}
         tabIndex={-1}
         onMouseDown={(e) => e.preventDefault()}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => { setLevel("day"); setOpen((o) => !o); }}
       >
         <CalendarBlank size={15} />
       </button>
@@ -269,22 +330,61 @@ export default function DateField({
           }}
         >
           <div className="df-head">
-            <button type="button" className="df-step" aria-label="Previous month"
-                    onClick={() => setMonth(new Date(month.getFullYear(),
-                                                     month.getMonth() - 1, 1))}>
-              <CaretLeft size={14} weight="bold" />
+            <button type="button" className="df-step" aria-label={stepBack}
+                    onClick={() => step(-1)}>
+              <CaretLeft size={15} weight="bold" />
             </button>
-            <span className="df-month">
-              {MONTHS[month.getMonth()]} {month.getFullYear()}
-            </span>
-            <button type="button" className="df-step" aria-label="Next month"
-                    onClick={() => setMonth(new Date(month.getFullYear(),
-                                                     month.getMonth() + 1, 1))}>
-              <CaretRight size={14} weight="bold" />
+            {/* The heading is the way up out of the grid. A span said the
+                month and did nothing; this says it and climbs. */}
+            <button type="button" className="df-month"
+                    disabled={level === "year"}
+                    aria-label={level === "day" ? "Choose a month"
+                                : level === "month" ? "Choose a year" : undefined}
+                    onClick={() => setLevel(level === "day" ? "month" : "year")}>
+              {heading}
+            </button>
+            <button type="button" className="df-step" aria-label={stepOn}
+                    onClick={() => step(1)}>
+              <CaretRight size={15} weight="bold" />
             </button>
           </div>
 
-          <div className="df-grid" role="grid">
+          {level === "year" && (
+            <div className="df-span" role="grid">
+              {Array.from({ length: YEAR_PAGE }, (_, i) => yearPageFrom + i)
+                .map((y) => (
+                  <button key={y} type="button"
+                    className={"df-cell"
+                      + (y === month.getFullYear() ? " is-chosen" : "")
+                      + (chosen && y === chosen.getFullYear() ? " is-held" : "")}
+                    disabled={yearBarred(y)}
+                    onClick={() => {
+                      setMonth(new Date(y, month.getMonth(), 1));
+                      setLevel("month");
+                    }}>{y}</button>
+                ))}
+            </div>
+          )}
+
+          {level === "month" && (
+            <div className="df-span" role="grid">
+              {SHORT.map((label, m) => (
+                <button key={label} type="button"
+                  className={"df-cell"
+                    + (m === month.getMonth() ? " is-chosen" : "")
+                    + (chosen && m === chosen.getMonth()
+                       && month.getFullYear() === chosen.getFullYear()
+                       ? " is-held" : "")}
+                  disabled={monthBarred(month.getFullYear(), m)}
+                  onClick={() => {
+                    setMonth(new Date(month.getFullYear(), m, 1));
+                    setLevel("day");
+                  }}>{label}</button>
+              ))}
+            </div>
+          )}
+
+          <div className="df-grid" role="grid" hidden={level !== "day"}>
             {DAYS.map((d) => <span key={d} className="df-dow">{d}</span>)}
             {weeks.flat().map((d) => {
               const iso = isoOf(d);

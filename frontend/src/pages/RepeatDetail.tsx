@@ -25,7 +25,6 @@ import { EntityLink } from "../components/Filters";
 import RecordPage, { Panel } from "../components/RecordPage";
 import { Figure, GhostRows } from "../components/Skeleton";
 import BusyButton from "../components/BusyButton";
-import { useAsk } from "../components/Confirm";
 import { useToast } from "../components/Toast";
 import Person from "../components/Person";
 import Th from "../components/Th";
@@ -55,7 +54,6 @@ export default function RepeatDetail() {
   const [error, setError] = useState("");
   const navigate = useNavigate();
   const toast = useToast();
-  const ask = useAsk();
 
   const load = useCallback(() => {
     api.get<Detail>(`/api/repeats/item/${id}`)
@@ -74,53 +72,6 @@ export default function RepeatDetail() {
    *  the till with that sale in the address rather than at a toast. The patient
    *  is standing there; it is one movement of work, not two.
    */
-  async function supply() {
-    if (!r) return;
-    const answer = await ask({
-      title: `Supply ${r.product?.name ?? "this repeat"}?`,
-      body: (
-        <>
-          <p>
-            {r.quantity} for {r.patient.name}, worth{" "}
-            <b>{money(r.value_per_fill)}</b>. This is repeat {r.used + 1} of{" "}
-            {r.allowed}.
-          </p>
-          <p data-said className="muted">
-            Your initials go on the record as the person who checked it.
-          </p>
-        </>
-      ),
-      field: "Your initials",
-      placeholder: "e.g. TM",
-      required: true,
-      maxLength: 8,
-      confirmLabel: "Dispense it",
-    });
-    if (!answer.ok) return;
-    try {
-      const sale = await api.post<{ id: number; total: number }>(
-        `/api/prescriptions/${r.prescription?.id}/dispense`, {
-          item_ids: [r.item_id],
-          payment_method: "cash",
-          supply: {},
-          id_verified: false, script_sighted: false,
-          prescriber_verified: false, id_number_seen: "",
-          pharmacist_initial: answer.value,
-          compliance_notes: "",
-        });
-      if (sale?.id) {
-        toast.ok(`Dispensed. Taking you to the till to bill `
-                 + `${money(sale.total ?? r.value_per_fill)}.`);
-        navigate(`/pos?settle=${sale.id}&tab=pending`);
-        return;
-      }
-      toast.ok("Dispensed.");
-      load();
-    } catch (e) {
-      toast.error(errorText(e, "That could not be dispensed."));
-    }
-  }
-
   /** Ring them, from the page that says what the call is worth. */
   async function remind() {
     if (!r?.patient.id) return;
@@ -162,22 +113,17 @@ export default function RepeatDetail() {
       // need changing first, and the rest are people who have not come in.
       actions={r && (
         <div className="page-actions">
-          {!r.exhausted && r.can_supply && (
-            <BusyButton className="btn primary" onClick={supply}
-                        busyLabel="Dispensing…"><Pill size={14} weight="bold" /> 
+          {/* THE SAME PRESS AS ON THE REPEATS LIST, going to the same
+              place. This page had a one-press supply beside an "Alter in the
+              dispensary" button, so the list and the detail of the same
+              repeat dispensed two different ways - one of them hard-coding
+              cash, no batch and no claim. A dispensing is a dispensing
+              wherever it is started from. */}
+          {!r.exhausted && r.can_supply && r.prescription && (
+            <button className="btn primary"
+              onClick={() => navigate(`/dispense?rx=${r.prescription!.id}`)}>
+              <Pill size={14} weight="bold" />{" "}
               Dispense {money(r.value_per_fill)}
-            </BusyButton>
-          )}
-          {/* Not every repeat goes out as written. A fortnight instead of a
-              month, something added, a dose the prescriber has changed. The
-              one-press supply cannot express any of that, so this opens the
-              dispensary with the script already loaded rather than making
-              somebody abandon the repeat and start again. */}
-          {r.prescription && (
-            <button className="btn secondary"
-              onClick={() => navigate(`/dispense?rx=${r.prescription!.id}`
-                                      + `&item=${r.item_id}`)}>
-              Alter in the dispensary
             </button>
           )}
           {r.patient.phone && (r.overdue_days > 0 || dueSoon) && (

@@ -32,6 +32,7 @@ import { useEffect, useRef, useState } from "react";
 import { Barcode, Check, MagnifyingGlass, Plus, Warning, X } from "@phosphor-icons/react";
 import { api, errorText, fmtDate } from "../api";
 import ModalClose from "./ModalClose";
+import useOptimistic from "../hooks/useOptimistic";
 import BusyButton from "./BusyButton";
 import { useToast } from "./Toast";
 import { Product } from "../types";
@@ -68,6 +69,7 @@ export default function AttachBarcode({
   onNew?: () => void;
 }) {
   const toast = useToast();
+  const run = useOptimistic();
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<Product[]>([]);
   const [picked, setPicked] = useState<Product | null>(null);
@@ -90,19 +92,24 @@ export default function AttachBarcode({
     return () => { live = false; window.clearTimeout(t); };
   }, [query, route, scope]);
 
-  async function attach() {
+  function attach() {
     if (!picked) return;
-    try {
-      const said = await api.post<{ message?: string }>("/api/scan/link", {
-        code, product_id: picked.id,
-      });
-      toast.ok(said?.message || `${picked.name} now answers to that code.`);
-      onAttached(picked);
-      onClose();
-    } catch (e) {
-      // Already another product's code: that is worth reading, not retrying.
-      toast.error(errorText(e));
-    }
+    const product = picked;
+    // SHUT ON THE PRESS. A counter has a box in one hand and a queue in the
+    // other; the decision was made when they chose the product, and what they
+    // want next is the scanner back, not a dialog waiting on a shop link.
+    run({
+      shut: onClose,
+      work: async () => {
+        const said = await api.post<{ message?: string }>("/api/scan/link", {
+          code, product_id: product.id,
+        });
+        toast.ok(said?.message || `${product.name} now answers to that code.`);
+        onAttached(product);
+      },
+      // Deliberately no fallback: already another product's code is the
+      // server's own sentence and is worth reading as written.
+    });
   }
 
   return (
