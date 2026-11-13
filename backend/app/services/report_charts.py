@@ -812,7 +812,12 @@ def pick(report, rows: list[dict], *, noun: str = "report") -> Picked:
                 undated += 1
                 continue
             timed[when] = timed.get(when, 0.0) + value
-        if len(timed) >= 2:
+        # THREE POINTS, NOT TWO. A line between two points is a ruler: it has
+        # no shape to read, it implies every value in between that nothing
+        # measured, and it fills a panel saying less than the two figures
+        # would have said as columns. Two dated groups are drawn as a
+        # comparison, which is what they are.
+        if len(timed) >= 3:
             days = sorted(timed)
             # The year is printed only where it is needed. On a month of
             # trading it is six characters of noise on every label; across a
@@ -828,11 +833,16 @@ def pick(report, rows: list[dict], *, noun: str = "report") -> Picked:
                 form="trend", label_key=label.key, measure_key=measure.key,
                 measure_header=measure.header, label_header=label.header,
                 money=money, bars=points, caption=caption)
-        # One day is a figure, not a trend. Fall through and draw it as a
-        # column against whatever else the report names.
+        # Too few dates to be a line. Fall through and draw them as columns -
+        # against the dates themselves when there are some, because "18 Sep,
+        # 04 Nov" is the comparison the reader wants, and against whatever
+        # else the report names when there is only one date and the date
+        # therefore distinguishes nothing.
         form = "columns"
-        label = next((c for c in report.columns
-                      if c.kind in ("text", "") and not _is_measure(c)), label)
+        if len(timed) < 2:
+            label = next((c for c in report.columns
+                          if c.kind in ("text", "") and not _is_measure(c)),
+                         label)
 
     gathered: dict[str, float] = {}
     order: list[str] = []

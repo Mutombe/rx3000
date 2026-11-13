@@ -808,9 +808,13 @@ def _movement(change, percent, kind: str, *, symbol: str) -> str:
         return "the same"
     way = "up" if change > 0 else "down"
     if percent is None:
-        # Something where there had been nothing. A percentage of nought is
-        # not a large rise, it is not a number at all.
-        return f"{way} {size}, from nothing"
+        # SOMETHING WHERE THERE HAD BEEN NOTHING, said as the absence rather
+        # than as a rise. A percentage of nought is not a large rise, it is
+        # not a number at all - and "up 10, from nothing" repeats the figure
+        # that is already in the column beside it. On a report where every
+        # row did this, the panel read as four sentences all saying the same
+        # thing twice. The absence is the whole of the news.
+        return "none then"
     return f"{way} {size}, {abs(percent):,.1f}%"
 
 

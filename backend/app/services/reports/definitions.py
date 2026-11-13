@@ -6472,3 +6472,232 @@ def _dead_money(db: Session, p: dict):
     # same list sorted by what it cost is a decision about which four to
     # return this week.
     return sorted(rows, key=lambda r: -(r.get("held_at_cost") or 0))
+
+# -------------------------------------------------------- between the branches
+#
+# A GROUP THAT MOVES STOCK BETWEEN SHOPS AND CANNOT REPORT ON IT.
+#
+# Inter-branch transfers have had screens, documents, a count sheet and a
+# discrepancy record for some time, and not one line in the report catalogue.
+# So the three questions a head office actually asks about them - what is on
+# the road right now, where did the stock go this month, and which counts
+# disagreed and are still unsettled - could only be answered by opening the
+# transfers screen and reading it, one branch at a time, which is the thing a
+# report exists to stop.
+#
+# Stock in transit is money the group owns and cannot sell, and a count that
+# two branches disagree about is an argument that ages into a stocktake
+# variance nobody can explain. Both belong on paper.
+
+register(Report(
+    key="stock_in_transit",
+    title="Stock on the road",
+    module="Stock",
+    purpose="Lines despatched from one branch and not yet counted in at the "
+            "other. This is stock the group owns and nobody can sell, and "
+            "every line on it is either still in a van or lost.",
+    params=[BRANCH],
+    columns=[
+        Column("reference", "Note", "text"),
+        # NOT "Sent", which is what the quantity column is called. Two
+        # columns of the same name in one table is a table nobody can quote a
+        # figure out of, and the chart drawn from it was headed "At cost by
+        # sent".
+        Column("despatched", "Despatched", "date"),
+        Column("days", "Days out", "number"),
+        Column("from_branch", "From", "text"),
+        Column("to_branch", "To", "text"),
+        Column("product", "Product", "text"),
+        Column("quantity", "Sent", "number", total=True),
+        Column("received", "Counted in", "number", total=True),
+        Column("outstanding", "Still out", "number", total=True),
+        Column("value", "At cost", "money", total=True),
+    ],
+    rows=lambda db, p: _in_transit(db, p),
+))
+
+
+def _in_transit(db: Session, p: dict):
+    from ...models import Branch, BranchTransfer
+
+    names = {b.id: b.name for b in db.query(Branch).all()}
+    query = (db.query(BranchTransfer)
+             .filter(BranchTransfer.status.in_(("despatched", "requested"))))
+    if p.get("branch_id"):
+        branch = int(p["branch_id"])
+        query = query.filter(
+            (BranchTransfer.from_branch_id == branch)
+            | (BranchTransfer.to_branch_id == branch))
+    today_ = date.today()
+    rows = []
+    for line in query.all():
+        outstanding = (line.quantity or 0) - (line.quantity_received or 0)
+        if outstanding <= 0:
+            continue
+        product = db.query(Product).get(line.product_id)
+        cost = float((product.average_cost if product else 0)
+                     or (product.cost_price if product else 0) or 0)
+        sent = line.despatched_at.date() if line.despatched_at else None
+        rows.append({
+            "product_id": line.product_id,
+            "reference": line.reference,
+            "despatched": sent.isoformat() if sent else "",
+            "days": (today_ - sent).days if sent else None,
+            "from_branch": names.get(line.from_branch_id, ""),
+            "to_branch": names.get(line.to_branch_id, ""),
+            "product": product.name if product else f"#{line.product_id}",
+            "quantity": line.quantity or 0,
+            "received": line.quantity_received or 0,
+            "outstanding": outstanding,
+            "value": round(cost * outstanding, 2),
+        })
+    # Longest on the road first. A transfer three days out is a lorry; one
+    # forty days out is a conversation somebody has been avoiding.
+    rows.sort(key=lambda r: -(r["days"] or 0))
+    return rows
+
+
+register(Report(
+    key="branch_transfers",
+    title="Stock moved between branches",
+    module="Stock",
+    purpose="Every line that left one branch for another in the period, and "
+            "what arrived. Read when a shop's stock figure does not match "
+            "what it bought and sold, because the rest of it went next door.",
+    params=[DATE_FROM, DATE_TO, BRANCH],
+    columns=[
+        Column("reference", "Note", "text"),
+        # NOT "Sent", which is what the quantity column is called. Two
+        # columns of the same name in one table is a table nobody can quote a
+        # figure out of, and the chart drawn from it was headed "At cost by
+        # sent".
+        Column("despatched", "Despatched", "date"),
+        Column("from_branch", "From", "text"),
+        Column("to_branch", "To", "text"),
+        Column("product", "Product", "text"),
+        Column("quantity", "Sent", "number", total=True),
+        Column("received", "Counted in", "number", total=True),
+        Column("value", "At cost", "money", total=True),
+        Column("standing", "Standing", "text"),
+    ],
+    rows=lambda db, p: _transfers_moved(db, p),
+))
+
+
+def _transfers_moved(db: Session, p: dict):
+    from ...models import Branch, BranchTransfer
+
+    names = {b.id: b.name for b in db.query(Branch).all()}
+    query = db.query(BranchTransfer)
+    if p.get("date_from"):
+        query = query.filter(func.date(BranchTransfer.despatched_at)
+                             >= p["date_from"])
+    if p.get("date_to"):
+        query = query.filter(func.date(BranchTransfer.despatched_at)
+                             <= p["date_to"])
+    if p.get("branch_id"):
+        branch = int(p["branch_id"])
+        query = query.filter(
+            (BranchTransfer.from_branch_id == branch)
+            | (BranchTransfer.to_branch_id == branch))
+
+    #: What a status means to somebody who does not work on this code.
+    SAID = {
+        "requested": "Waiting to be agreed",
+        "despatched": "On the road",
+        "received": "Arrived",
+        "cancelled": "Cancelled",
+    }
+    rows = []
+    for line in (query.order_by(BranchTransfer.despatched_at.desc())
+                 .limit(5000).all()):
+        product = db.query(Product).get(line.product_id)
+        cost = float((product.average_cost if product else 0)
+                     or (product.cost_price if product else 0) or 0)
+        rows.append({
+            "product_id": line.product_id,
+            "reference": line.reference,
+            "despatched": (line.despatched_at.date().isoformat()
+                           if line.despatched_at else ""),
+            "from_branch": names.get(line.from_branch_id, ""),
+            "to_branch": names.get(line.to_branch_id, ""),
+            "product": product.name if product else f"#{line.product_id}",
+            "quantity": line.quantity or 0,
+            "received": line.quantity_received or 0,
+            "value": round(cost * (line.quantity or 0), 2),
+            "standing": SAID.get(line.status or "", line.status or ""),
+        })
+    return rows
+
+
+register(Report(
+    key="transfer_disagreements",
+    title="Counts that disagree",
+    module="Stock",
+    purpose="Lines where the branch that sent the stock and the branch that "
+            "counted it in do not agree about how much there was. Neither "
+            "branch is accused of anything by this report: two counts "
+            "disagree, and until somebody settles it the difference is a "
+            "stocktake variance waiting to happen.",
+    params=[DATE_FROM, DATE_TO],
+    columns=[
+        Column("raised", "Raised", "date"),
+        Column("reference", "Note", "text"),
+        Column("from_branch", "Sent by", "text"),
+        Column("to_branch", "Counted by", "text"),
+        Column("product", "Product", "text"),
+        Column("sent", "Said sent", "number", total=True),
+        Column("counted", "Said counted", "number", total=True),
+        Column("difference", "Apart by", "number", total=True),
+        Column("value", "At cost", "money", total=True),
+        Column("standing", "Standing", "text"),
+    ],
+    rows=lambda db, p: _disagreements(db, p),
+))
+
+
+def _disagreements(db: Session, p: dict):
+    from ...models import (Branch, BranchTransfer, TransferDiscrepancy,
+                           TransferNote)
+
+    names = {b.id: b.name for b in db.query(Branch).all()}
+    query = db.query(TransferDiscrepancy)
+    if p.get("date_from"):
+        query = query.filter(func.date(TransferDiscrepancy.raised_at)
+                             >= p["date_from"])
+    if p.get("date_to"):
+        query = query.filter(func.date(TransferDiscrepancy.raised_at)
+                             <= p["date_to"])
+
+    #: In the words both branches see on the row. Nobody is "at fault" here
+    #: and no status says they are: a difference is open, it has been
+    #: answered, or it has been settled.
+    SAID = {"open": "Nobody has answered yet",
+            "answered": "The sending branch has answered",
+            "settled": "Settled"}
+    rows = []
+    for d in query.order_by(TransferDiscrepancy.raised_at.desc()).all():
+        note = db.query(TransferNote).get(d.note_id) if d.note_id else None
+        line = (db.query(BranchTransfer).get(d.line_id) if d.line_id else None)
+        product = db.query(Product).get(d.product_id)
+        cost = float((product.average_cost if product else 0)
+                     or (product.cost_price if product else 0) or 0)
+        rows.append({
+            "product_id": d.product_id,
+            "raised": d.raised_at.date().isoformat() if d.raised_at else "",
+            "reference": (note.reference if note
+                          else (line.reference if line else "")),
+            "from_branch": names.get(
+                note.from_branch_id if note
+                else (line.from_branch_id if line else 0), ""),
+            "to_branch": names.get(
+                note.to_branch_id if note
+                else (line.to_branch_id if line else 0), ""),
+            "product": product.name if product else f"#{d.product_id}",
+            "sent": d.sent_quantity or 0,
+            "counted": d.counted_quantity or 0,
+            "difference": abs(d.difference or 0),
+            "value": round(cost * abs(d.difference or 0), 2),
+            "standing": SAID.get(d.status or "", d.status or ""),
+        })
+    return rows

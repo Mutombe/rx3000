@@ -166,9 +166,12 @@ function movement(change: number | null, percent: number | null, kind: string,
   if (Math.abs(change) < 0.005) return { text: "the same", way: "flat" as const };
   const size = format(Math.abs(change), kind);
   const way = change > 0 ? ("up" as const) : ("down" as const);
-  // A percentage of nought is not a large rise; it is not a number at all.
+  // SOMETHING WHERE THERE HAD BEEN NOTHING, said as the absence rather than
+  // as a rise. A percentage of nought is not a large rise, it is not a number
+  // at all - and "up 10, from nothing" repeats the figure already sitting in
+  // the column beside it. The same sentence the document prints.
   const text = percent === null || percent === undefined
-    ? `${way} ${size}, from nothing`
+    ? "none then"
     : `${way} ${size}, ${Math.abs(percent).toFixed(1)}%`;
   return { text, way };
 }
