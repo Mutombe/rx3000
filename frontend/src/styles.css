@@ -4911,13 +4911,27 @@ img { -webkit-user-drag: none; user-select: none; }
   gap: var(--s4); flex-wrap: wrap; margin-bottom: var(--s4);
 }
 /* The module, above the title, in the document's own words. Small and quiet:
-   it says where you are, and the title says what this is. */
+   it says where you are, and the title says what this is.
+
+   NOT THE ACCENT. This product's accent is very nearly black, so a bold
+   uppercase line in it was the loudest text in the block - louder than the
+   report's own name, which is the one thing somebody is looking for. It is
+   the same soft ink the chooser uses for the module it was picked from, so
+   the two screens agree about how quiet this word is. */
 .rr-kicker {
-  margin: var(--s3) 0 0; font-size: var(--t-xs); font-weight: 650;
-  text-transform: uppercase; letter-spacing: .07em; color: var(--accent);
+  margin: var(--s2) 0 0; font-size: var(--t-xs); font-weight: 650;
+  text-transform: uppercase; letter-spacing: .07em; color: var(--ink-soft);
 }
-.rr-title { margin: 2px 0 0; }
-.rr-purpose { margin: 2px 0 0; max-width: 60ch; font-size: var(--t-md); }
+/* Both margins set. The heading's own bottom margin came from the base rule
+   and was four times the gap above it, so the module, the name and the
+   sentence read as three separate announcements rather than one block. */
+/* THE REPORT'S NAME WAS THE SAME SIZE AS ITS DESCRIPTION. An h3 is 14px here
+   and so is the purpose beneath it, so the one word somebody arrived looking
+   for - which report am I on - had nothing to make it findable but weight.
+   The printed document gives the title its own tier for exactly this reason;
+   the screen now does too. */
+.rr-title { margin: 2px 0 0; font-size: var(--t-lg); line-height: 1.25; }
+.rr-purpose { margin: var(--s1) 0 0; max-width: 60ch; font-size: var(--t-md); }
 /* Where the figures come from. Deliberately the quietest line on the page -
    it is read once, by somebody deciding whether to trust an unfamiliar
    report, and never again. */
@@ -4930,7 +4944,10 @@ img { -webkit-user-drag: none; user-select: none; }
    and above the inputs, on the reading line rather than among the export
    buttons: it is not something you do to this report, it is where you go
    next because of it. */
-.rr-togo { margin: 0 0 var(--s4); }
+/* Pulled up into the head's own bottom margin: the two are one block, and
+   16px of head margin on top of 16px of its own left it floating between the
+   report's name and its inputs, belonging to neither. */
+.rr-togo { margin: calc(-1 * var(--s2)) 0 var(--s4); }
 .rr-params {
   display: flex; gap: var(--s4); flex-wrap: wrap; align-items: flex-end;
   padding: var(--s3); margin-bottom: var(--s4);
