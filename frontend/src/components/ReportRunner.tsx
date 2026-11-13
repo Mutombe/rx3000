@@ -26,12 +26,14 @@ import Select from "./Select";
 import IconButton from "./IconButton";
 import {
   ArrowLeft,
+  ArrowRight,
   ChartBar,
   Table,
 } from "@phosphor-icons/react";
 import ReportChart from "./ReportChart";
 import BusyButton from "./BusyButton";
 import DateField from "./DateField";
+import { contextFor } from "../reportModules";
 
 export interface ParamDef {
   key: string; label: string; kind: string;
@@ -236,6 +238,8 @@ export default function ReportRunner({
   const { fetchFile } = useDownloads();
   const navigate = useNavigate();
   const session = useSession();
+  /** What this report's module is, in the words its own documents use. */
+  const place = contextFor(report.module);
   /* The shops this person may be shown. `may_switch` is what head office and
      a relief pharmacist get; `branch` is the one shop everybody else works
      in, and offering it is still worth it - it puts the shop's name on the
@@ -455,8 +459,21 @@ export default function ReportRunner({
       <div className="rr-head">
         <div>
           <button className="btn ghost small" onClick={onBack}><ArrowLeft size={13} weight="bold" /> All reports</button>
+          {/* WHICH PART OF THE PHARMACY THIS IS ABOUT, before the title says
+              what it is. The same two words the printed document puts above
+              its own heading, so a report read on screen and the same report
+              printed and handed to somebody announce themselves identically -
+              and so a report opened by a link from another screen says where
+              it has come from rather than appearing out of nowhere. */}
+          <div className="rr-kicker">{place.kicker}</div>
           <h3 className="rr-title">{report.title}</h3>
           {report.purpose && <p className="muted rr-purpose">{report.purpose}</p>}
+          {place.drawn && (
+            // What the figures are drawn from. This is the question somebody
+            // asks of an unfamiliar report before they will act on it, and
+            // the answer is the same for every report in a module.
+            <p className="rr-drawn">{place.drawn}</p>
+          )}
         </div>
         <div className="rr-actions">
           <BusyButton className="secondary small" onClick={() => exportAs("csv")} disabled={!result}>
@@ -471,6 +488,19 @@ export default function ReportRunner({
           <IconButton action="print" onClick={printReport} disabled={!result} />
         </div>
       </div>
+
+      {/* READING A FIGURE AND DOING SOMETHING ABOUT IT ARE ONE STEP APART.
+          A report answers a question and then leaves the reader at a dead
+          end: the shelf that is not moving, the claim nobody answered, the
+          till that is short. The screen where that is acted on is a known
+          fact about the module, so it is offered here rather than found
+          through the navigation. */}
+      {place.screen && (
+        <button className="btn ghost small rr-togo"
+                onClick={() => navigate(place.screen!.to)}>
+          {place.screen.label} <ArrowRight size={13} weight="bold" />
+        </button>
+      )}
 
       {report.params.length > 0 && (
         <div className="rr-params">

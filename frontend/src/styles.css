@@ -4854,7 +4854,19 @@ img { -webkit-user-drag: none; user-select: none; }
   margin: 0 0 var(--s2); font-size: var(--t-sm); text-transform: uppercase;
   letter-spacing: .06em; color: var(--ink-soft);
 }
-.rc-list { display: grid; gap: var(--s2); grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+/* ONE HEIGHT, EVERYWHERE IN THE CHOOSER.
+   These cards carry a sentence each, and the sentences are 51 to 383
+   characters long. Left to themselves the cards took whatever height their
+   own sentence needed, so a grid of them was a skyline: the eye reads a tall
+   card as a bigger or more important report, which is a claim nothing here
+   is making. `1fr` rows level each row against its tallest card, and the
+   clamps below bound that tallest card, so every card in the chooser is the
+   same size whichever module it is under. */
+.rc-list {
+  display: grid; gap: var(--s2);
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-auto-rows: 1fr;
+}
 .rc-item {
   /* These four undo the global button rule, which sets a fixed control height,
      nowrap text and centred alignment — sane for a button with a word on it,
@@ -4875,8 +4887,22 @@ img { -webkit-user-drag: none; user-select: none; }
   overflow-wrap: anywhere;
 }
 .rc-item > * { max-width: 100%; }
+/* The height two clamped lines of title and three of purpose come to. Set
+   rather than left to the content so a module whose titles all happen to be
+   short does not draw shorter cards than the module above it. */
+.rc-item { min-height: 118px; }
+/* THE SENTENCE IS CUT HERE AND NOWHERE ELSE. The chooser's job is to let
+   somebody pick; the full purpose is printed at the top of the report's own
+   page and again on every document it produces, so this is a sentence shown
+   in two places and shortened in the one where forty of them are on screen
+   at once. */
+.rc-item-title, .rc-item-purpose {
+  display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden;
+}
+.rc-item-title { -webkit-line-clamp: 2; }
+.rc-item-purpose { -webkit-line-clamp: 3; }
 .rc-item:hover { border-color: var(--accent); background: var(--accent-soft); }
-.rc-item-title { font-weight: 600; font-size: var(--t-md); }
+.rc-item-title { font-weight: 600; font-size: var(--t-md); line-height: 1.3; }
 .rc-item-purpose { font-size: var(--t-base); color: var(--ink-soft); line-height: 1.4; }
 .rc-lock { margin-left: var(--s2); }
 
@@ -4884,9 +4910,27 @@ img { -webkit-user-drag: none; user-select: none; }
   display: flex; align-items: flex-start; justify-content: space-between;
   gap: var(--s4); flex-wrap: wrap; margin-bottom: var(--s4);
 }
-.rr-title { margin: var(--s2) 0 0; }
+/* The module, above the title, in the document's own words. Small and quiet:
+   it says where you are, and the title says what this is. */
+.rr-kicker {
+  margin: var(--s3) 0 0; font-size: var(--t-xs); font-weight: 650;
+  text-transform: uppercase; letter-spacing: .07em; color: var(--accent);
+}
+.rr-title { margin: 2px 0 0; }
 .rr-purpose { margin: 2px 0 0; max-width: 60ch; font-size: var(--t-md); }
+/* Where the figures come from. Deliberately the quietest line on the page -
+   it is read once, by somebody deciding whether to trust an unfamiliar
+   report, and never again. */
+.rr-drawn {
+  margin: var(--s2) 0 0; max-width: 60ch;
+  font-size: var(--t-sm); color: var(--ink-faint);
+}
 .rr-actions { display: flex; gap: var(--s2); }
+/* The way out of the report, to the screen it is about. Sits under the head
+   and above the inputs, on the reading line rather than among the export
+   buttons: it is not something you do to this report, it is where you go
+   next because of it. */
+.rr-togo { margin: 0 0 var(--s4); }
 .rr-params {
   display: flex; gap: var(--s4); flex-wrap: wrap; align-items: flex-end;
   padding: var(--s3); margin-bottom: var(--s4);

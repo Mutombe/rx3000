@@ -17,6 +17,7 @@ import { api } from "../api";
 import ReportRunner, { ReportDef } from "./ReportRunner";
 import { Block, Figure } from "./Skeleton";
 import InfoHint from "./InfoHint";
+import { contextFor, moduleRank } from "../reportModules";
 
 /** Six stand-in rows while the catalogue is fetched. Six is about what fits
  *  above the fold, so the list does not grow into the reader as it lands. */
@@ -56,13 +57,18 @@ export default function ReportCatalogue() {
     );
     const out: Record<string, ReportDef[]> = {};
     matched.forEach((r) => { (out[r.module] ||= []).push(r); });
-    return out;
+    // IN THE ORDER OF A WORKING DAY, NOT THE ORDER THEY WERE WRITTEN IN.
+    // Object key order here is registry order, which put Stock at the top
+    // because thirty reports had accumulated there over time. What a pharmacy
+    // opens every morning is the dispensary and the till. See reportModules.
+    return Object.entries(out).sort(
+      ([a], [b]) => moduleRank(a) - moduleRank(b) || a.localeCompare(b));
   }, [reports, q]);
 
   if (open) return <ReportRunner report={open} onBack={() => setOpen(null)} />;
 
   const count = reports?.length ?? 0;
-  const shown = Object.values(groups).reduce((n, g) => n + g.length, 0);
+  const shown = groups.reduce((n, [, g]) => n + g.length, 0);
 
   return (
     <div className="card">
@@ -111,10 +117,13 @@ export default function ReportCatalogue() {
       ) : shown === 0 ? (
         <div className="empty">No report matches “{q}”.</div>
       ) : (
-        Object.entries(groups).map(([module, items]) => (
+        groups.map(([module, items]) => (
           <div key={module} className="rc-group">
+            {/* The module's own name for itself, the same words its
+                reports print at the top of their documents. */}
             <h4 className="rc-module">
-              {module} <span className="muted">{items.length}</span>
+              {contextFor(module).kicker.replace(/ report$/, "")}
+              {" "}<span className="muted">{items.length}</span>
             </h4>
             <div className="rc-list">
               {items.map((r) => (

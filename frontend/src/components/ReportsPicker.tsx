@@ -26,6 +26,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Select from "./Select";
 import { api } from "../api";
+import { moduleRank } from "../reportModules";
 
 export interface CatalogueEntry {
   key: string;
@@ -70,7 +71,12 @@ export default function ReportsPicker({
     ...first
       .map((k) => mine.find((r) => r.key === k))
       .filter(Boolean) as CatalogueEntry[],
-    ...mine.filter((r) => !first.includes(r.key)),
+    // Where a screen draws on more than one module - the dispensary's
+    // history offers both its own reports and the till's - they follow the
+    // same order the chooser uses, rather than the order the catalogue
+    // happened to return them in.
+    ...mine.filter((r) => !first.includes(r.key))
+           .sort((a, b) => moduleRank(a.module) - moduleRank(b.module)),
   ];
   if (!ranked.length) return null;
 

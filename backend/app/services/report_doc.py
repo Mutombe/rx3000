@@ -253,6 +253,26 @@ def panel(inner: list, *, width: float, accent=None,
     return box
 
 
+#: What a module is called above a report's title.
+#:
+#: The module name is a filing word - "Claims", "Finance", "CRM" - and three
+#: of the seven read as jargon the moment they are printed on something handed
+#: to somebody outside this software. A funder's clerk is given a "Claiming
+#: report", not a "Claims report"; an accountant an "Accounts report", not a
+#: "Finance report"; nobody anywhere is given a "CRM report".
+#:
+#: The screen's own copy of this is `frontend/src/reportModules.ts`, and the
+#: two must say the same thing: a report read on screen and the same report
+#: printed and put in front of a manager have to announce themselves
+#: identically, or they look like two different documents.
+SAID_AS = {
+    "Claims": "Claiming report",
+    "Finance": "Accounts report",
+    "Procurement": "Purchasing report",
+    "CRM": "Customer report",
+}
+
+
 def title_block(style: dict, *, kicker: str, title: str, purpose: str,
                 width: float) -> list:
     """The head of the document: who it belongs to, what it is, what it answers."""
@@ -1044,7 +1064,9 @@ def build(report, params: dict, rows: list[dict], totals: dict | None = None,
                                        onPage=furniture)])
 
     flow: list = title_block(
-        style, kicker=kicker or f"{report.module} report", title=report.title,
+        style,
+        kicker=kicker or SAID_AS.get(report.module, f"{report.module} report"),
+        title=report.title,
         purpose=report.purpose, width=measure)
 
     strip = meta_strip(style, _meta_items(report, params), width=measure)
