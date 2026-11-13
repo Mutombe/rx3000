@@ -6367,3 +6367,108 @@ def _controlled_stock_sheet(db: Session, p: dict):
         })
     rows.sort(key=lambda r: (r["agrees"] == "Yes", -r["dispensed"]))
     return rows
+
+# ------------------------------------------------ what the shelves are earning
+#
+# WHY THESE ARE HERE AND NOT ONLY ON THE SCREEN THEY WERE BUILT FOR.
+#
+# `services/movement` has answered the buying question since it was written -
+# which lines earn their shelf space and which are eating the float - and it
+# was reachable from exactly one page, which offered an Export button that
+# exported the product catalogue instead. So the most useful analysis in the
+# stock module could not be taken out of the building at all, and the figure
+# the whole thing exists for could not be put in front of anybody who was not
+# sitting at that screen.
+#
+# Declared here, it is in the catalogue beside the other ninety-seven: it runs
+# from the reports index, it exports as a document, a workbook and a CSV
+# through one route, it is charted by the same rules as everything else, and
+# the screen it came from can go on drawing its own richer tables. Nothing is
+# computed twice - both call `movement.analyse`.
+
+register(Report(
+    key="shelf_performance",
+    title="What the shelves are earning",
+    module="Stock",
+    purpose="Which lines earn the money tied up in them. Gross profit per "
+            "dollar of stock held is the column a buying decision turns on, "
+            "and it is the one a units-sold report cannot show: a line with a "
+            "lovely margin that sells twice a year looks healthy by every "
+            "other measure on this page.",
+    params=[
+        Param("days", "Over the last (days)", "text", default="90"),
+        BRANCH,
+        Param("limit", "Lines", "text", default="200"),
+    ],
+    columns=[
+        Column("product", "Product", "text"),
+        Column("department", "Department", "text"),
+        Column("units", "Units out", "number", total=True),
+        Column("occasions", "Times asked for", "number", total=True),
+        Column("revenue", "Revenue", "money", total=True),
+        Column("profit", "Gross profit", "money", total=True),
+        Column("margin", "Margin", "percent"),
+        Column("on_hand", "On hand", "number"),
+        Column("held_at_cost", "Tied up", "money", total=True),
+        Column("days_cover", "Days of cover", "number"),
+        Column("gmroi", "Return per dollar held", "number"),
+    ],
+    rows=lambda db, p: _shelf_performance(db, p),
+    drill=lambda row: f"/products/{row.get('product_id')}",
+))
+
+
+def _shelf_performance(db: Session, p: dict):
+    from .. import movement
+
+    def whole(key, fallback):
+        try:
+            return max(1, int(p.get(key) or fallback))
+        except (TypeError, ValueError):
+            return fallback
+
+    report = movement.analyse(
+        db, days=whole("days", 90), limit=whole("limit", 200),
+        branch_id=int(p["branch_id"]) if p.get("branch_id") else None)
+    return report.get("products", [])
+
+
+register(Report(
+    key="dead_money",
+    title="Money that is not moving",
+    module="Stock",
+    purpose="Stock that has not left the shelf in the period, valued at what "
+            "it cost. This is cash the pharmacy has already spent and cannot "
+            "spend again, and it is the single most expensive thing in a "
+            "dispensary that nobody is looking at.",
+    params=[
+        Param("days", "No movement for (days)", "text", default="90"),
+        BRANCH,
+    ],
+    columns=[
+        Column("product", "Product", "text"),
+        Column("department", "Department", "text"),
+        Column("on_hand", "On hand", "number", total=True),
+        Column("held_at_cost", "Tied up", "money", total=True),
+        Column("movement", "Standing", "text"),
+    ],
+    rows=lambda db, p: _dead_money(db, p),
+    drill=lambda row: f"/products/{row.get('product_id')}",
+))
+
+
+def _dead_money(db: Session, p: dict):
+    from .. import movement
+
+    try:
+        days = max(1, int(p.get("days") or 90))
+    except (TypeError, ValueError):
+        days = 90
+    report = movement.analyse(
+        db, days=days, limit=5000,
+        branch_id=int(p["branch_id"]) if p.get("branch_id") else None)
+    rows = report.get("dead", [])
+    # Worth the most first. A list of dead lines sorted by name is a list; the
+    # same list sorted by what it cost is a decision about which four to
+    # return this week.
+    return sorted(rows, key=lambda r: -(r.get("held_at_cost") or 0))

@@ -338,7 +338,13 @@ def stat_strip(style: dict, stats: list[tuple[str, str]], *,
     # could not work out. Up to five go in one row; more are split as evenly
     # as they divide, and a strip that does not divide evenly is drawn as two
     # strips rather than one with a gap in it.
-    if len(stats) <= 5:
+    # FIVE WAS A PORTRAIT NUMBER APPLIED TO EVERY PAGE. A landscape report is
+    # half as wide again, and six figures across it have 188 points each -
+    # more than the portrait page gives four. Splitting them into two rows
+    # there cost a hundred points of height, which is what pushed the chart
+    # off page one and left the top of the document half empty. What decides
+    # it is whether a cell still has room to be read.
+    if len(stats) <= max(5, int(width // 150)):
         return _stat_row(style, stats, width=width, first=0, charted=charted)
     half = (len(stats) + 1) // 2
     top = _stat_row(style, stats[:half], width=width, first=0,
@@ -443,6 +449,11 @@ def measure_columns(report, rows: list[dict], *, width: float,
     floor = 34.0
     ceiling = width * 0.34
     wanted: list[float] = []
+    #: What each column's own HEADER needs. A value may wrap inside its cell -
+    #: that is what a cell is for - but a header that wraps gives "Departmen"
+    #: over "t", and the one line a reader uses to find the column is the one
+    #: line that has been broken.
+    heads: list[float] = []
     numeric = set()
     sample = rows[:400]
     for index, column in enumerate(report.columns):
@@ -451,6 +462,7 @@ def measure_columns(report, rows: list[dict], *, width: float,
             numeric.add(index)
         header = pdfmetrics.stringWidth(str(column.header or ""),
                                         "Manrope-Semibold", 8)
+        heads.append(header + 16)
         longest = header
         for row in sample:
             text = str(row.get(column.key, ""))
@@ -463,10 +475,53 @@ def measure_columns(report, rows: list[dict], *, width: float,
             # preference rather than an instruction, since the page is the
             # one thing it cannot know.
             longest = max(longest, float(column.width))
-        wanted.append(min(ceiling, max(floor, longest + 13)))
+        # The cell's own padding, and a point of slack. At 13 a figure whose
+        # text came to within a point of the column broke across two lines -
+        # "$900.0" over "0" - which is the one thing a money column may never
+        # do. Three points of air is cheaper than that by any measure.
+        wanted.append(min(ceiling, max(floor, longest + 16)))
 
     total = sum(wanted) or 1.0
-    scaled = [w / total * width for w in wanted]
+
+    # A FIGURE NEVER WRAPS. WORDS DO.
+    #
+    # The shortfall used to be taken off every column in proportion, so an
+    # eleven-column report broke "$874.00" across two lines as "$874." and
+    # "00", and set its header as "Reven / ue". A number split down the middle
+    # is not a smaller number, it is an unreadable one, and in a column of
+    # them the eye cannot run down the decimal point at all. A product name
+    # wrapping onto a second line costs nothing and is what a cell is for.
+    #
+    # So money and counts keep what they measured, the text columns carry the
+    # whole difference between them, and only if that would take a text column
+    # under the floor do the figures give any of it back.
+    if total <= width:
+        scaled = [w / total * width for w in wanted]
+    else:
+        words = [i for i in range(len(wanted)) if i not in numeric]
+        figures_want = sum(wanted[i] for i in numeric)
+        words_want = sum(wanted[i] for i in words) or 1.0
+        room_for_words = width - figures_want
+        if words and room_for_words >= sum(heads[i] for i in words):
+            share = room_for_words / words_want
+            scaled = [wanted[i] if i in numeric
+                      else max(heads[i], wanted[i] * share)
+                      for i in range(len(wanted))]
+            # Clamping to the headers can push the total back over the page.
+            # Take the overshoot off the widest words, which have the most to
+            # give and are the ones a wrap costs least.
+            over = sum(scaled) - width
+            while over > 0.5 and words:
+                widest = max(words, key=lambda j: scaled[j])
+                room = scaled[widest] - heads[widest]
+                if room <= 0.5:
+                    break
+                take = min(room, over)
+                scaled[widest] -= take
+                over -= take
+        else:
+            scaled = [w / total * width for w in wanted]
+
     # Scaling down can take a narrow column below the floor; give it the floor
     # back and take the difference off the widest, which has room to lose it.
     for i, value in enumerate(scaled):
@@ -845,7 +900,15 @@ def build(report, params: dict, rows: list[dict], totals: dict | None = None,
     # of six product names squeezed into a third of the room it needed. What
     # decides it is how much width the content actually wants.
     portrait_measure = A4[0] - 2 * SIDE
-    natural = measure_columns(report, rows, width=portrait_measure)
+    # MEASURED ON WHAT IS DRAWN, NOT ON WHAT CAME OUT OF THE DATABASE.
+    #
+    # This measured the raw values and the table then printed the formatted
+    # ones, so a revenue of 900.0 was measured at six characters and set as
+    # "$900.00" at seven - and the one column in a hundred that straddled the
+    # boundary broke as "$900.0" over "0". Formatted once here, and the same
+    # rows are measured, drawn and totalled.
+    shown = _formatted(report, rows, symbol=symbol) if rows else []
+    natural = measure_columns(report, shown, width=portrait_measure)
     size = (landscape(A4) if sum(natural.wanted) > portrait_measure * 1.12
             else A4)
     measure = size[0] - 2 * SIDE
@@ -934,8 +997,17 @@ def build(report, params: dict, rows: list[dict], totals: dict | None = None,
             ]))
             flow.append(KeepTogether(pair))
         else:
+            # A LITTLE SHORTER ON A WIDE PAGE, SO IT STAYS ON PAGE ONE.
+            #
+            # A landscape page has a third less height than a portrait one and
+            # the same furniture above the chart, so a panel built to the
+            # portrait measure missed the bottom of page one by a few points,
+            # moved whole to page two, and left the top of the document ending
+            # in half a page of nothing. A wide chart needs less height to be
+            # read anyway - it has half as far to spread the same columns.
             bars = report_charts.Columns3D(
-                picked.bars, width=measure - 24, height=152,
+                picked.bars, width=measure - 24,
+                height=128 if measure > 600 else 152,
                 money=picked.money)
             flow.append(KeepTogether(panel(
                 section(style, _chart_heading(picked), _chart_caption(picked))
@@ -960,7 +1032,7 @@ def build(report, params: dict, rows: list[dict], totals: dict | None = None,
                 key: cell(value, kinds.get(key, "number"), symbol=symbol)
                 for key, value in totals.items()}
         flow.append(data_table(
-            style, report, _formatted(report, rows, symbol=symbol),
+            style, report, shown,
             shown_totals, width=measure))
 
     # ------------------------------------------------------ what this answers

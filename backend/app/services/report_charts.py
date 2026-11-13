@@ -892,17 +892,32 @@ def pick(report, rows: list[dict], *, noun: str = "report") -> Picked:
     parts = [Slice(label=key, value=gathered[key],
                    colour=SERIES[i % len(SERIES)])
              for i, key in enumerate(kept) if gathered[key] > 0]
-    if tail:
-        rest = sum(gathered[k] for k in tail)
-        bars.append(Bar(label=f"{len(tail)} others", value=rest, colour=REST))
-        if rest > 0:
-            parts.append(Slice(label=f"{len(tail)} others", value=rest,
-                               colour=REST))
-
     caption = f"{measure.header} by {label.header.lower()}"
     if tail:
-        caption += (f", the {len(kept)} largest with the remaining "
-                    f"{len(tail)} together")
+        rest = sum(gathered[k] for k in tail)
+        biggest = gathered[kept[0]] if kept else 0.0
+        if rest > biggest:
+            # A TAIL TALLER THAN THE HEAD IS NOT CONTEXT, IT IS THE SUBJECT.
+            #
+            # A hundred and fifty products with revenue spread thinly across
+            # them put a grey column of 7.5k beside ten coloured ones between
+            # 300 and 900, and at that scale the ten the chart exists to
+            # compare are flat on the floor and cannot be read against each
+            # other at all. The figure still has to be stated - leaving it out
+            # would say the ten are the whole - so it goes into the caption,
+            # where it is a sentence rather than a wall.
+            caption += (f", the {len(kept)} largest. The remaining "
+                        f"{len(tail)} come to "
+                        f"{short(rest, money, places=decimals([rest], money))}"
+                        " between them, more than any one drawn here")
+        else:
+            bars.append(Bar(label=f"{len(tail)} others", value=rest,
+                            colour=REST))
+            if rest > 0:
+                parts.append(Slice(label=f"{len(tail)} others", value=rest,
+                                   colour=REST))
+            caption += (f", the {len(kept)} largest with the remaining "
+                        f"{len(tail)} together")
     return Picked(form="columns", label_key=label.key,
                   measure_key=measure.key, measure_header=measure.header,
                   label_header=label.header,
