@@ -1,3 +1,45 @@
+# Four things that made somebody wait
+
+## A calendar that only steps a month is not a calendar
+
+It had one pair of arrows and they moved one month. A date of birth in 1958
+was eight hundred presses away and an expiry two years out was twenty-four,
+which is why everybody typed the date instead.
+
+The heading is the way up now. The month name opens the months, the year
+opens the years, and the arrows step whatever is on screen, so three taps
+reaches any date in a lifetime. Escape climbs back down before it closes the
+field.
+
+## A date now looks like the controls beside it
+
+A filled date carried two little buttons, a cross and a calendar, next to
+dropdowns carrying one caret - so a row of filters read as one cluttered
+control among tidy ones, and a form with four dates had eight of them on it.
+The cross appears when somebody goes to the field and not before.
+
+## Dispensing a repeat is dispensing
+
+The repeats queue had its own way of doing it: one press, a small box asking
+for initials, and then a cash sale with no batch chosen, no claim sent, and
+one line of what might be a four-line script.
+
+A repeat is not a lesser kind of dispensing. The same medicine goes over the
+same counter to the same person, and it needs the same batch, the same
+interaction check and the same funder told. Dispense now opens the dispensary
+with the patient, the prescriber, every line of the script, the directions
+and the diagnosis already filled in - nothing to key again, and everything
+still reviewable before it goes out.
+
+## Dialogs close when you press the button
+
+Registering a patient, correcting a prescriber and attaching a scanned
+barcode all held the screen until the network answered - each of them
+something done in the middle of a script with somebody waiting at the
+counter. They close on the press now and finish behind you. If one is
+refused, the message says what is true afterwards rather than what was being
+attempted, because that is when it is read.
+
 # Reports, and the last mile they were losing
 
 ## Every report is a document now
