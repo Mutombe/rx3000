@@ -1044,15 +1044,24 @@ export function varianceSaid(variance: number | undefined | null): string {
 
 export function money(n: number | undefined | null, currency?: string) {
   const symbol = currency ?? currencySymbol;
+  // THE SIGN GOES IN FRONT OF THE SYMBOL, NOT BETWEEN IT AND THE FIGURE.
+  //
+  // This wrote "$-6,560.92" on a trial balance, which is how no ledger, bank
+  // statement or spreadsheet in the world writes a credit balance, and on a
+  // page of thirteen accounts the minus hides inside the column of dollar
+  // signs exactly where it most needs to be seen.
+  const value = n ?? 0;
+  const sign = value < 0 ? "-" : "";
+  const size = Math.abs(value);
   // Some locales are not present in every browser's ICU data; fall back rather
   // than let a formatting error take the page down.
   try {
-    return `${symbol}${(n ?? 0).toLocaleString(locale, {
+    return `${sign}${symbol}${size.toLocaleString(locale, {
       minimumFractionDigits: currencyDecimals,
       maximumFractionDigits: currencyDecimals,
     })}`;
   } catch {
-    return `${symbol}${(n ?? 0).toFixed(currencyDecimals)}`;
+    return `${sign}${symbol}${size.toFixed(currencyDecimals)}`;
   }
 }
 

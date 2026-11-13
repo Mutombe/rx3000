@@ -293,14 +293,30 @@ def export_report(
     except KeyError:
         raise HTTPException(status_code=404, detail=f"There is no report called '{key}'.")
 
-    stamp = date.today().isoformat()
-    safe = "".join(c if c.isalnum() or c in "-_" else "-" for c in report.title).strip("-")
+    # WHAT A FILE IS CALLED IS PART OF WHAT IT SAYS. See
+    # `report_doc.filename`: the title, the period it covers and the branch it
+    # is about, rather than the title and the day somebody pressed the button.
+    try:
+        resolved = report_engine.resolve_params(report, given)
+    except Exception:          # a name must never be the thing that fails
+        resolved = dict(given)
+    try:
+        from ..services import branches as _branches
+        where = _branches.default_branch(db).name or ""
+    except Exception:
+        where = ""
+
+    def named(extension: str) -> dict:
+        from ..services import report_doc
+        return {"Content-Disposition": "attachment; filename=" + chr(34)
+                + report_doc.filename(report, resolved, extension,
+                                      branch=where) + chr(34)}
     try:
         if format == "csv":
             body = report_engine.to_csv(db, key, given, sort=sort, desc=desc)
             return Response(
                 content=body, media_type="text/csv; charset=utf-8",
-                headers={"Content-Disposition": f'attachment; filename="{safe}-{stamp}.csv"'},
+                headers=named("csv"),
             )
         if format == "pdf":
             # The one of the three that is a DOCUMENT rather than data: it
@@ -311,14 +327,13 @@ def export_report(
             body = report_engine.to_pdf(db, key, given, sort=sort, desc=desc)
             return Response(
                 content=body, media_type="application/pdf",
-                headers={"Content-Disposition":
-                         f'attachment; filename="{safe}-{stamp}.pdf"'},
+                headers=named("pdf"),
             )
         body = report_engine.to_xlsx(db, key, given, sort=sort, desc=desc)
         return Response(
             content=body,
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            headers={"Content-Disposition": f'attachment; filename="{safe}-{stamp}.xlsx"'},
+            headers=named("xlsx"),
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

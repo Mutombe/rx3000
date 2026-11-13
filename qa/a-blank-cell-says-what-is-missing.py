@@ -79,6 +79,9 @@ SHAPES = [
     re.compile(r'placeholder="[' + DASHES + r']"'),   # placeholder="—"
 ]
 
+#: `x < 0 ? "-" : ""` - a sign, not a stand-in. See `is_sign`.
+SIGN = re.compile(r'<=?\s*0\s*\?\s*["\'][' + DASHES + r']["\']\s*:\s*["\']["\']')
+
 #: Files where a dash is a drawing rather than a value.
 ALLOWED_WEB = {
     # Builds a printed rule across a receipt: "-".repeat(width).
@@ -111,6 +114,26 @@ def is_dash(node) -> bool:
             and bool(JUST_A_DASH.match(node.value)))
 
 
+def is_sign(node: ast.IfExp) -> bool:
+    """`"-" if amount < 0 else ""` - the sign of a negative, not a blank.
+
+    Three things have to hold together, so nothing else can wear this: the
+    dash is on the true branch, the false branch is an empty string rather
+    than a value, and the test is a comparison against nought. A placeholder
+    for a missing figure has a value on the other side of it.
+    """
+    if not is_dash(node.body):
+        return False
+    if not (isinstance(node.orelse, ast.Constant) and node.orelse.value == ""):
+        return False
+    test = node.test
+    return (isinstance(test, ast.Compare)
+            and len(test.ops) == 1
+            and isinstance(test.ops[0], (ast.Lt, ast.LtE))
+            and isinstance(test.comparators[0], ast.Constant)
+            and test.comparators[0].value == 0)
+
+
 print("\n  a blank cell says what is missing\n")
 
 web_hits: list[str] = []
@@ -127,6 +150,12 @@ for f in web_files:
         elif closes:
             in_block = False
         if was_in_block or opens or stripped.startswith(("*", "//")):
+            continue
+        # A minus sign in front of a negative, by shape rather than by file
+        # name. See `is_sign` for why this is not a blank: the dash is the
+        # true branch of a comparison against nought and the other branch is
+        # an empty string, which is a sign and cannot be a placeholder.
+        if SIGN.search(line):
             continue
         if any(s.search(line) for s in SHAPES):
             web_hits.append(f"{f.relative_to(ROOT)}:{n}")
@@ -150,6 +179,17 @@ for f in api_files:
             # is the one place this shape is a separator rather than a value.
             line = f.read_text(encoding="utf-8").split("\n")[node.lineno - 1]
             if "isalnum" in line:
+                continue
+            # A MINUS SIGN IS NOT A MISSING VALUE, and `"-" if n < 0 else ""`
+            # is the only way to write one in front of its own currency
+            # symbol. The web side has always had this allowance by file name
+            # - `ReportChart.tsx` is on the list above for exactly this - and
+            # the server side did not, so money formatters were being told
+            # they had hidden a blank when what they had done was say which
+            # way the figure runs. Read from the shape rather than the file,
+            # because the test being a comparison against nought is what
+            # makes it a sign.
+            if is_sign(node):
                 continue
             api_hits.append(f"{f.relative_to(ROOT)}:{node.lineno}")
 

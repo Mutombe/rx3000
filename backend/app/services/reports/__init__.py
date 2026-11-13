@@ -12,5 +12,6 @@ which is exactly the kind of failure worth designing out rather than commenting.
 """
 from . import definitions  # noqa: F401  (registers every report)
 from .engine import (  # noqa: F401
-    Column, Param, Report, REGISTRY, catalogue, run, to_csv, to_xlsx,
+    Column, Param, Report, REGISTRY, catalogue, resolve_params, run,
+    to_csv, to_pdf, to_xlsx,
 )

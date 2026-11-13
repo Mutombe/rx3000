@@ -210,7 +210,16 @@ export default function ReportRunner({
     });
   }, [report.key]);
 
-  async function exportAs(format: "xlsx" | "csv") {
+  /** Take this report away as a file.
+   *
+   *  PDF WAS BUILT AND COULD NOT BE ASKED FOR. The server has produced a
+   *  proper document for the whole catalogue - letterhead, the purpose
+   *  sentence, the figures it is about, a chart of them and the table with its
+   *  totals - and this screen offered CSV and Excel only, so the one of the
+   *  three that is a document rather than data was unreachable. Two rows of a
+   *  spreadsheet are not what gets attached to a funder's email.
+   */
+  async function exportAs(format: "xlsx" | "csv" | "pdf") {
     const q = new URLSearchParams(query);
     q.set("format", format);
     if (sort) { q.set("sort", sort); q.set("desc", String(desc)); }
@@ -321,6 +330,9 @@ export default function ReportRunner({
         <div className="rr-actions">
           <BusyButton className="secondary small" onClick={() => exportAs("csv")} disabled={!result}>
             CSV
+          </BusyButton>
+          <BusyButton className="secondary small" onClick={() => exportAs("pdf")} disabled={!result}>
+            PDF
           </BusyButton>
           <BusyButton className="small" onClick={() => exportAs("xlsx")} disabled={!result}>
             Excel

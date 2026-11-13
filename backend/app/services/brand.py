@@ -133,7 +133,7 @@ def logo(height: float = 11 * mm) -> Image | None:
 
 def letterhead(canvas, doc, *, kind: str = "", stamp: str = "",
                footer_left: str = "", footer_right: str = "",
-               top: float = 30 * mm) -> None:
+               top: float = 30 * mm, number: bool = True) -> None:
     """The band across the top of every page, and the line across the foot.
 
     Drawn on the canvas rather than flowed, so it repeats on page four without
@@ -172,7 +172,15 @@ def letterhead(canvas, doc, *, kind: str = "", stamp: str = "",
         canvas.drawString(doc.leftMargin, 11 * mm, footer_left)
     if footer_right:
         canvas.drawRightString(page_w - doc.rightMargin, 11 * mm, footer_right)
-    canvas.drawCentredString(page_w / 2, 11 * mm, f"{canvas.getPageNumber()}")
+    # A BARE NUMBER ONLY WHERE NOTHING BETTER IS AVAILABLE.
+    #
+    # reportlab draws each page as it goes and cannot know the total, so this
+    # is the best a document gets without holding its pages back to the end.
+    # One that does hold them - see `report_doc.Numbered` - says "Page 2 of 7"
+    # in this same spot, and both drawn together overprint each other.
+    if number:
+        canvas.drawCentredString(page_w / 2, 11 * mm,
+                                 f"{canvas.getPageNumber()}")
     canvas.restoreState()
 
 

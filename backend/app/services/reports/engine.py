@@ -557,104 +557,46 @@ def to_pdf(db: Session, key: str, given: dict, **kw) -> bytes:
 
     Excel is for working the numbers and CSV is for feeding another system.
     Neither is what you attach to an email for a funder, hand to an inspector,
-    or file against a month — those want something that looks the same on every
+    or file against a month - those want something that looks the same on every
     machine it opens on, carries the pharmacy's own letterhead, and cannot be
     edited by accident on the way.
 
-    SET IN MANROPE, like every other document this product prints. Not a
-    separate decision: `brand.use_fonts` registers the same five weights the
-    interface uses and `brand.letterhead` draws the same band, so a report
-    pulled off a screen and a dispensing label off a roll are recognisably from
-    the same pharmacy. A report in Helvetica would be the only thing in the
-    building that was not.
+    WHAT IS ON IT, AND WHERE THAT IS DECIDED
 
-    LANDSCAPE WHEN THE COLUMNS NEED IT. A report of eleven columns on a
-    portrait page is a report with four columns on it and the rest squeezed
-    into nothing, which is worse than a page somebody has to turn sideways.
+    Not here. `services/report_doc` holds the shape of an RX5000 report - the
+    title block with this report's own purpose on it, the figures it totals,
+    the chart drawn from its own column kinds, the grid in columns measured
+    against their contents, and the note at the end saying what the reader is
+    holding. This function's whole job is to hand it the rows and the money
+    symbol, because the alternative is ninety seven reports each with an
+    opinion about what a page looks like.
     """
-    from reportlab.lib import colors
-    from reportlab.lib.pagesizes import A4, landscape
-    from reportlab.lib.units import mm
-    from reportlab.platypus import (BaseDocTemplate, Frame, PageTemplate,
-                                    Paragraph, Table)
-
-    from .. import brand
+    from ...config import settings
+    from .. import report_doc
 
     report, params, rows = _all_rows(db, key, given, **kw)
-    styles = brand.styles()
-    wide = len(report.columns) > 6
-    size = landscape(A4) if wide else A4
 
-    buffer = io.BytesIO()
-    stamp = ", ".join(
-        f"{k}: {v.isoformat() if isinstance(v, (date, datetime)) else v}"
-        for k, v in params.items() if v not in (None, "")
-    )
-
-    doc = BaseDocTemplate(
-        buffer, pagesize=size,
-        leftMargin=14 * mm, rightMargin=14 * mm,
-        topMargin=34 * mm, bottomMargin=18 * mm,
-        title=report.title, author="RX5000",
-    )
-    frame = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height,
-                  id="body", showBoundary=0)
-
-    def page(canvas, document):
-        brand.letterhead(
-            canvas, document, kind="REPORT", stamp=stamp,
-            footer_left=report.title,
-            footer_right=f"Generated {datetime.now():%Y-%m-%d %H:%M}",
-        )
-
-    doc.addPageTemplates([PageTemplate(id="report", frames=[frame],
-                                       onPage=page)])
-
-    #: Which columns hold figures, so they can be set right-aligned and in
-    #: tabular figures — a column of money read down the page is the only
-    #: reason anybody exports one of these.
-    numeric = {
-        i for i, c in enumerate(report.columns)
-        if c.align == "right" or c.kind in ("money", "number", "percent")
-    }
-
-    head = [Paragraph(str(c.header), styles["head"]) for c in report.columns]
-    body = []
-    for row in rows:
-        line = []
-        for i, column in enumerate(report.columns):
-            value = row.get(column.key, "")
-            if value is None:
-                value = ""
-            text = str(value)
-            style = styles["strong"] if i in numeric else styles["body"]
-            if i in numeric:
-                style = style.clone("num", alignment=2)
-            line.append(Paragraph(text.replace("&", "&amp;")
-                                      .replace("<", "&lt;"), style))
-        body.append(line)
-
-    flow = [Paragraph(report.title, styles["title"])]
-    if stamp:
-        flow.append(Paragraph(stamp, styles["sub"]))
-
-    if not body:
-        # Said in words, because an empty page is indistinguishable from one
-        # that failed to render and somebody will ask which it was.
-        flow.append(Paragraph(
-            "No rows matched. The report ran and found nothing, which is not "
-            "the same as the report having failed.", styles["body"]))
+    # ACROSS EVERY ROW, NOT ACROSS A PAGE. The same rule `run` states: a
+    # footer that totals what was on screen is the most quietly misleading
+    # thing a report can do, and an export is read by somebody who was not
+    # looking at the screen.
+    if report.paged_totals:
+        totals = report.paged_totals(db, params)
     else:
-        table = Table([head] + body, repeatRows=1,
-                      colWidths=[doc.width / len(report.columns)] * len(report.columns))
-        style = brand.table_style(len(body) + 1)
-        for i in numeric:
-            style.append(("ALIGN", (i, 0), (i, -1), "RIGHT"))
-        table.setStyle(style)
-        flow.append(table)
+        totals = {
+            c.key: round(sum(float(r.get(c.key) or 0) for r in rows), 2)
+            for c in report.columns if c.total
+        }
 
-    doc.build(flow)
-    return buffer.getvalue()
+    branch = ""
+    try:
+        from .. import branches
+        branch = branches.default_branch(db).name or ""
+    except Exception:          # a provenance line must never fail an export
+        branch = ""
+
+    return report_doc.build(report, params, rows, totals,
+                            symbol=settings.CURRENCY, branch=branch)
 
 
 def to_xlsx(db: Session, key: str, given: dict, **kw) -> bytes:

@@ -1,0 +1,349 @@
+"""A grid taken away as a file, labelled with what it is.
+
+WHY THIS EXISTS
+---------------
+
+There are two ways a set of rows leaves this system. One is a report from the
+catalogue: declared, titled, with a stated purpose and parameters, rendered by
+`report_doc` into a document with a letterhead, the figures it is about, a
+chart of them and a table with its totals. The other is the Export button that
+sits on top of nearly every grid in the product, which served
+`rx5000-products-2026-11-13.pdf` - a slug, a dash and the day somebody pressed
+the button - through a second, thinner renderer of its own: equal column
+widths, no purpose, no figures, no chart, and a heading made by replacing the
+hyphens in the file name with spaces.
+
+So the same pharmacy got two different qualities of document depending which
+screen they happened to be standing on, and the worse one is the one on every
+screen. This module closes that: a dataset is given a title, a sentence saying
+what it is for, and real columns, and is then rendered by exactly the same
+`report_doc.build` as the hundred reports in the catalogue.
+
+THE NAME IS PART OF THE LABEL. A folder of forty of these could not be told
+apart without opening every one, because every name was the dataset's internal
+slug and today's date. A dataset is a snapshot rather than a period, so the
+date it was taken is genuinely part of what it is - it is said as "as at", in
+words, after a title a person would recognise.
+"""
+from __future__ import annotations
+
+import datetime as _dt
+
+from .reports.engine import Column, Report
+
+#: Every dataset the export endpoint serves: its title, and what it is for.
+#:
+#: THE SENTENCE IS NOT DECORATION. These files are opened weeks later by
+#: somebody who did not export them - an accountant, a funder's auditor, a
+#: locum - and a page of columns with no statement of what it is and why it
+#: was produced is a page that gets queried rather than used. The sentence is
+#: the same one the document prints under its title.
+CATALOGUE: dict[str, tuple[str, str]] = {
+    "products": (
+        "Product catalogue",
+        "Every active line the pharmacy sells, with what is on hand and what "
+        "it costs and sells for. This is the file a price review is worked "
+        "from, and the one that moves the catalogue to another system."),
+    "batches": (
+        "Stock by batch",
+        "Each batch still holding stock, with its expiry date and what it "
+        "cost. Expiry is managed from this: a batch is only short-dated in "
+        "relation to how much of it is left."),
+    "count-sheet": (
+        "Stocktake count sheet",
+        "A sheet to count against, line by line, with the system's figure "
+        "deliberately beside a blank column. A count that is prefilled is a "
+        "count nobody did."),
+    "patients": (
+        "Patient register",
+        "Everybody on the pharmacy's books, with how to reach them, who "
+        "funds them, and what they are allergic to. A recall list, a renewal "
+        "mail merge, and the pharmacy's own copy of its own records."),
+    "scripts": (
+        "Prescriptions received",
+        "Every script taken in, who wrote it and who it is for. Read "
+        "alongside the dispensing register when a line has to be traced from "
+        "the paper to the shelf."),
+    "dispensings": (
+        "Dispensing register",
+        "What was handed over, to whom, by whom and when. The statutory "
+        "record of the pharmacy's own activity, and the first thing an "
+        "inspector asks for."),
+    "will-call": (
+        "Waiting to be collected",
+        "Dispensed medicine still on the shelf behind the counter. Worked "
+        "through to telephone patients before a script is old enough to need "
+        "re-dispensing."),
+    "repeats-due": (
+        "Repeats due",
+        "Patients whose next repeat is due or overdue. The call list that "
+        "turns a chronic patient into a returning one rather than a lapsed "
+        "one."),
+    "claims": (
+        "Claims submitted",
+        "Every claim sent to a funder, what was asked for and what was "
+        "allowed. Reconciled against a remittance to find what was shorted."),
+    "to-follows": (
+        "Owed to patients",
+        "Medicine paid for or claimed for and not yet handed over. An "
+        "obligation the pharmacy is carrying, and the oldest ones are the "
+        "ones that become complaints."),
+    "money-owed": (
+        "Money owed to the pharmacy",
+        "Sales still unsettled, with the patient's telephone number beside "
+        "each. This is what a collections call is worked from, which is why "
+        "it carries the number and not just the balance."),
+    "journal": (
+        "General journal",
+        "Every accounting entry in date order, with its debit and its credit. "
+        "The audit trail behind the trial balance."),
+    "trial-balance": (
+        "Trial balance",
+        "Every account with its balance, debits against credits. If the two "
+        "columns do not agree, nothing built on top of them can be trusted."),
+    "accounts": (
+        "Chart of accounts",
+        "The accounts the ledger is kept in, and what each is for. Handed to "
+        "an accountant at the start of an engagement."),
+    "payables": (
+        "Owed to suppliers",
+        "Supplier invoices outstanding, oldest first. What the next payment "
+        "run is decided from."),
+    "suppliers": (
+        "Supplier list",
+        "Who the pharmacy buys from and how to reach them, with the terms "
+        "each was agreed on."),
+    "orders": (
+        "Purchase orders",
+        "Orders placed, what state each is in and how long it has been "
+        "waiting. An order nobody chased is a line that goes out of stock."),
+    "lay-bys": (
+        "Lay-bys",
+        "Goods set aside and part paid, with what is still to come. Each one "
+        "is stock the pharmacy is holding and cannot sell."),
+    "deliveries": (
+        "Deliveries",
+        "Waybills with the address, the telephone number and what is to be "
+        "collected on arrival. This is carried, so it is built to be printed "
+        "and handed to a driver."),
+    "drivers": (
+        "Drivers",
+        "Who delivers for the pharmacy, and what each has out with them."),
+    "shifts": (
+        "Till shifts",
+        "Each shift opened and closed, what the drawer should have held and "
+        "what it did. A difference is a conversation, and this is the record "
+        "it is had against."),
+    "register": (
+        "Cash register entries",
+        "Every movement through the drawer in order. Read when a shift did "
+        "not balance and the difference has to be found rather than argued "
+        "about."),
+    "compliance": (
+        "Controlled register",
+        "Scheduled medicine received and dispensed, kept as the law requires "
+        "it to be kept. Produced for an inspection and for the pharmacy's own "
+        "quarterly check."),
+    "samples": (
+        "Samples and write-offs",
+        "Stock that left without being sold, and why. Small amounts that add "
+        "up to a real figure, which is the reason they are recorded at all."),
+    "branches": (
+        "Branches",
+        "Every branch of the group, with what it is holding. The group's own "
+        "summary of itself."),
+    "leads": (
+        "Leads",
+        "Prospective business and where each has got to. What a sales "
+        "follow-up is planned from."),
+    "deals": (
+        "Deals",
+        "Opportunities in the pipeline, with their value and stage. The "
+        "pipeline is only worth what the stages honestly say."),
+    "tickets": (
+        "Cases",
+        "Queries raised, who holds each and how long it has been open. A "
+        "case nobody answered is the one that is talked about outside."),
+}
+
+#: Which part of the pharmacy each dataset belongs to. Printed above the
+#: title, so a document that has been printed and put in a pile says what it
+#: is about before it is read - and so a stock export and a ledger export are
+#: not both headed the same word.
+DOMAIN: dict[str, str] = {
+    "products": "Stock", "batches": "Stock", "count-sheet": "Stock",
+    "samples": "Stock", "branches": "Group",
+    "patients": "Patients", "scripts": "Dispensary",
+    "dispensings": "Dispensary", "will-call": "Dispensary",
+    "repeats-due": "Dispensary", "compliance": "Dispensary",
+    "claims": "Claiming", "to-follows": "Claiming",
+    "money-owed": "Accounts", "journal": "Accounts",
+    "trial-balance": "Accounts", "accounts": "Accounts",
+    "payables": "Accounts", "lay-bys": "Accounts",
+    "suppliers": "Purchasing", "orders": "Purchasing",
+    "deliveries": "Deliveries", "drivers": "Deliveries",
+    "shifts": "Till", "register": "Till",
+    "leads": "CRM", "deals": "CRM", "tickets": "CRM",
+}
+
+#: Headers that are not simply the key with its underscores removed. A column
+#: called `on_hand` is "On hand", which the general rule gets right; one
+#: called `cod_amount` is not "Cod Amount".
+HEADERS: dict[str, str] = {
+    "nappi_code": "Code", "id_number": "ID number",
+    "date_of_birth": "Date of birth", "member_number": "Member number",
+    "dependent_code": "Dependant code", "chronic_conditions": "Conditions",
+    "caregiver_phone": "Caregiver telephone", "phone": "Telephone",
+    "on_hand": "On hand", "cost_price": "Cost", "unit_price": "Price",
+    "unit_cost": "Unit cost", "to_collect": "To collect",
+    "scheme_pays": "Funder pays", "first_reply": "First reply",
+    "assigned_to": "Held by", "balance_after": "Balance after",
+    "quantity_remaining": "Remaining", "medical_aid": "Funder",
+}
+
+#: Keys whose values are money whatever they look like. Inferred types get
+#: quantities right and cannot tell a price from a count, and a price printed
+#: without its currency on a document sent to a funder is a figure that will
+#: be read as whatever the reader assumes.
+MONEY = {
+    "cost_price", "unit_price", "unit_cost", "total", "owed", "scheme_pays",
+    "claimed", "approved", "amount", "balance", "debit", "credit", "value",
+    "cod_amount", "to_collect", "collected", "paid", "outstanding", "price",
+    "cost", "retail", "nett", "gross", "levy", "surcharge", "vat",
+    "expected", "counted_value", "balance_after", "opening", "closing",
+    "takings", "banked", "difference", "deposit", "paid_so_far",
+    "still_to_pay", "sales", "stock_value",
+}
+
+#: Keys that are a count rather than a measurement of money.
+COUNTS = {
+    "on_hand", "remaining", "quantity", "quantity_remaining", "days",
+    "lines", "rows", "scripts", "items", "repeats", "age", "count",
+}
+
+#: Identifiers and classifications, whatever they look like.
+#:
+#: A SCHEDULE IS NOT A QUANTITY. `schedule` holds 0, 2, 4 and 5, so inferring
+#: from the values made it a number: right-aligned, totalled across the
+#: catalogue, and eligible to be the figure the chart is drawn from - "total
+#: schedule 164" over a column of medicines. The same applies to every
+#: reference the pharmacy prints: a membership number is not arithmetic, and a
+#: telephone number with a thousands separator in it is wrong.
+TEXTUAL = {
+    "schedule", "code", "nappi_code", "batch", "batch_number", "phone",
+    "id_number", "member_number", "dependent_code", "sale", "sale_number",
+    "claim", "claim_number", "waybill", "order", "order_number", "account",
+    "account_code", "ticket", "case", "reference", "pack", "pack_size",
+    "year", "invoice", "receipt", "shift", "till", "station",
+}
+
+#: Money that is a RATE rather than an amount, so adding it up says nothing.
+#:
+#: A total under a column of unit prices is the sum of sixty unrelated price
+#: tags. It is a real number and it means nothing, and printed in bold under a
+#: column on a document it will be read as the value of the catalogue - which
+#: is a different figure entirely and far larger. An amount a patient owes
+#: totals; a price per unit does not.
+PER_UNIT = {
+    "cost_price", "unit_price", "unit_cost", "price", "cost", "retail",
+    "rate", "unit_rate", "selling_price", "list_price", "tariff",
+}
+
+
+def _kind(key: str, values: list) -> str:
+    """What sort of thing a column holds, from its name and then its values."""
+    bare = key.lower()
+    if bare in TEXTUAL or bare.endswith(("_code", "_number", "_ref")):
+        return "text"
+    if bare in MONEY or bare in PER_UNIT or bare.endswith(
+            ("_total", "_value", "_cost", "_price", "_amount")):
+        return "money"
+    if bare in COUNTS or bare.endswith(("_count", "_qty", "_days")):
+        return "number"
+    seen = [v for v in values if v not in (None, "")]
+    if seen and all(isinstance(v, (_dt.date, _dt.datetime)) for v in seen):
+        return "date"
+    if seen and all(isinstance(v, bool) for v in seen):
+        return "text"
+    if seen and all(isinstance(v, (int, float)) for v in seen):
+        return "number"
+    # An ISO date arriving as a string, which is how most of these come back.
+    if seen and all(isinstance(v, str) and len(v) >= 10
+                    and v[4:5] == "-" and v[7:8] == "-" for v in seen):
+        return "date"
+    return "text"
+
+
+def columns_for(rows: list[dict]) -> list[Column]:
+    """Real columns for a dataset that never declared any.
+
+    A report declares its columns, so it knows which are money, which are
+    counts and which add up. A dataset is a list of dictionaries, and the old
+    renderer treated every one of them as text in an equal-width column - so
+    money lost its currency and its alignment, dates printed as the database
+    stores them, and nothing totalled. The names are the pharmacy's own, and
+    they carry enough to work this out.
+    """
+    if not rows:
+        return []
+    columns: list[Column] = []
+    for key in rows[0].keys():
+        values = [row.get(key) for row in rows]
+        kind = _kind(key, values)
+        header = HEADERS.get(key, key.replace("_", " ").strip())
+        header = header[:1].upper() + header[1:] if header else key
+        columns.append(Column(
+            key=key, header=header, kind=kind,
+            align="right" if kind in ("money", "number") else "",
+            # Money adds up and is worth adding up - unless it is a rate. A
+            # count of units on hand across six hundred products is a number
+            # with no meaning, and a date never totals at all.
+            total=kind == "money" and key.lower() not in PER_UNIT
+            and not key.lower().endswith("_price"),
+        ))
+    return columns
+
+
+def as_report(dataset: str, rows: list[dict]) -> Report:
+    """A dataset, shaped as the document renderer already understands."""
+    title, purpose = CATALOGUE.get(
+        dataset,
+        (dataset.replace("-", " ").capitalize(),
+         "Taken from the screen of the same name."))
+    return Report(key=f"dataset:{dataset}", title=title, module="export",
+                  purpose=purpose, params=[], columns=columns_for(rows))
+
+
+def filename(dataset: str, extension: str, *, branch: str = "",
+             generated: _dt.datetime | None = None) -> str:
+    """What the downloaded file is called.
+
+    "rx5000-money-owed-2026-11-13.xlsx" is a slug and a stamp. A person
+    looking for the debtors' list they pulled last Friday is looking for
+    "Money owed to the pharmacy - as at 07 Nov 2026 - Avondale.xlsx", and
+    finds it without opening anything.
+    """
+    generated = generated or _dt.datetime.now()
+    title = CATALOGUE.get(dataset, (dataset.replace("-", " ").capitalize(),
+                                    ""))[0]
+    parts = [title, f"as at {generated:%d %b %Y}"]
+    if branch:
+        parts.append(branch)
+    stem = " - ".join(parts)
+    for bad in '\\/:*?"<>|%;\r\n\t':
+        stem = stem.replace(bad, " ")
+    return f"{' '.join(stem.split())[:120].strip(' .')}.{extension}"
+
+
+def document(dataset: str, rows: list[dict], *, symbol: str = "",
+             branch: str = "") -> bytes:
+    """The dataset as the same document the report catalogue produces."""
+    from . import report_doc
+
+    report = as_report(dataset, rows)
+    totals = {c.key: round(sum(float(r.get(c.key) or 0) for r in rows), 2)
+              for c in report.columns if c.total}
+    return report_doc.build(report, {}, rows, totals,
+                            symbol=symbol, branch=branch, kind="EXPORT",
+                            kicker=f"{DOMAIN.get(dataset, 'Pharmacy')} export",
+                            noun="export")

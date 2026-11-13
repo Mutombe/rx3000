@@ -935,7 +935,8 @@ def fail(waybill_id: int, reason: str = Body(..., embed=True),
 # Export
 # ---------------------------------------------------------------------------
 
-def _csv(rows: list[dict], filename: str, db: Session | None = None) -> Response:
+def _csv(rows: list[dict], filename: str, db: Session | None = None,
+         *, dataset: str = "") -> Response:
     """Write a dataset out, with a header saying what it is and where it is from.
 
     An exported spreadsheet outlives the screen it came from. It gets emailed,
@@ -954,7 +955,15 @@ def _csv(rows: list[dict], filename: str, db: Session | None = None) -> Response
     if branch_name:
         buffer.write(f"# Branch: {branch_name}\r\n")
     buffer.write(f"# Exported: {datetime.now().strftime('%Y-%m-%d %H:%M')}\r\n")
-    buffer.write(f"# Dataset: {filename.rsplit(chr(46), 1)[0]}\r\n")
+    # SAID IN WORDS, NOT AS A SLUG. This wrote "# Dataset: rx5000-money-owed-
+    # 2026-11-13", which tells a reader opening the file in a month nothing
+    # they could not see in the name of it. The title and the sentence are the
+    # same two the document and the catalogue carry.
+    from ..services import dataset_doc
+    title, purpose = dataset_doc.CATALOGUE.get(dataset, ("", ""))
+    buffer.write(f"# {title or filename.rsplit(chr(46), 1)[0]}\r\n")
+    if purpose:
+        buffer.write(f"# {purpose}\r\n")
     if not rows:
         buffer.write("# No rows\r\n")
         return Response(content=buffer.getvalue(), media_type="text/csv",
@@ -969,97 +978,16 @@ def _csv(rows: list[dict], filename: str, db: Session | None = None) -> Response
     )
 
 
-def _pdf(rows: list[dict], filename: str, db: Session | None = None) -> Response:
-    """The same dataset as a document somebody can send to a person.
-
-    Excel is for working the numbers and CSV is for feeding another system.
-    Neither is what you attach to an email for a funder, hand to an inspector,
-    or file against a month — those want something that looks the same on every
-    machine it opens on, carries the pharmacy's own letterhead, and will not be
-    edited by accident on the way.
-
-    SET IN MANROPE like everything else this product prints, through the same
-    `brand` module the dispensing labels and the claim forms use. A report in
-    Helvetica would be the only thing leaving the building that was not in the
-    pharmacy's own face.
-
-    Landscape once there are more than six columns: a dataset of twelve columns
-    on a portrait page is four columns and a squeeze, which is worse than a
-    page somebody has to turn sideways.
-    """
-    from reportlab.lib.pagesizes import A4, landscape
-    from reportlab.lib.units import mm
-    from reportlab.platypus import (BaseDocTemplate, Frame, PageTemplate,
-                                    Paragraph, Table)
-
-    from ..services import brand
-
-    styles = brand.styles()
-    headers = list(rows[0].keys()) if rows else []
-    wide = len(headers) > 6
-    size = landscape(A4) if wide else A4
-
-    branch_name = ""
-    if db is not None:
-        try:
-            branch_name = branches.default_branch(db).name
-        except Exception:      # a provenance header must never break an export
-            branch_name = ""
-
-    title = filename.rsplit(".", 1)[0]
-    stamp = " · ".join(x for x in (
-        branch_name, f"Exported {datetime.now():%Y-%m-%d %H:%M}") if x)
-
-    buffer = io.BytesIO()
-    doc = BaseDocTemplate(
-        buffer, pagesize=size,
-        leftMargin=14 * mm, rightMargin=14 * mm,
-        topMargin=34 * mm, bottomMargin=18 * mm,
-        title=title, author="RX5000",
-    )
-    frame = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height,
-                  id="body", showBoundary=0)
-    doc.addPageTemplates([PageTemplate(
-        id="data", frames=[frame],
-        onPage=lambda c, d: brand.letterhead(
-            c, d, kind="EXPORT", stamp=stamp, footer_left=title,
-            footer_right=f"{len(rows)} row(s)"))])
-
-    def text(value) -> str:
-        if value is None:
-            return ""
-        if isinstance(value, (datetime, date)):
-            return value.strftime("%Y-%m-%d")
-        return (str(value).replace("&", "&amp;").replace("<", "&lt;"))
-
-    flow = [Paragraph(title.replace("-", " "), styles["title"])]
-    if stamp:
-        flow.append(Paragraph(stamp, styles["sub"]))
-
-    if not rows:
-        # Said in words. An empty page cannot be told apart from one that
-        # failed to render, and somebody will ask which it was.
-        flow.append(Paragraph(
-            "Nothing to export. The query ran and matched no rows, which is "
-            "not the same as the export having failed.", styles["body"]))
-    else:
-        head = [Paragraph(h.replace("_", " ").title(), styles["head"])
-                for h in headers]
-        body = [[Paragraph(text(row.get(h)), styles["body"]) for h in headers]
-                for row in rows]
-        table = Table([head] + body, repeatRows=1,
-                      colWidths=[doc.width / len(headers)] * len(headers))
-        table.setStyle(brand.table_style(len(body) + 1))
-        flow.append(table)
-
-    doc.build(flow)
-    return Response(
-        content=buffer.getvalue(), media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )
+# The dataset PDF used to be built here, by a second renderer that put the
+# file name across the top as a heading, gave every column the same width
+# whatever was in it, and drew no figures and no chart. It is
+# `services/dataset_doc` now, which goes through the same
+# `services/report_doc` as the report catalogue, so every grid in the
+# product exports the one document rather than the better of two.
 
 
-def _xlsx(rows: list[dict], filename: str, db: Session | None = None) -> Response:
+def _xlsx(rows: list[dict], filename: str, db: Session | None = None,
+          *, dataset: str = "") -> Response:
     """The same dataset as a real spreadsheet rather than a CSV renamed.
 
     A pharmacy's taskbar has Excel permanently open, and a CSV arrives as text
@@ -1073,13 +1001,28 @@ def _xlsx(rows: list[dict], filename: str, db: Session | None = None) -> Respons
     from openpyxl.styles import Alignment, Font
     from openpyxl.utils import get_column_letter
 
+    from ..services import dataset_doc
+    title, purpose = dataset_doc.CATALOGUE.get(dataset, ("", ""))
+    branch_name = ""
+    if db is not None:
+        try:
+            branch_name = branches.default_branch(db).name
+        except Exception:      # a provenance sheet must never break an export
+            branch_name = ""
+
     book = Workbook()
     sheet = book.active
-    sheet.title = "Export"
+    # THE TAB AT THE BOTTOM SAID "EXPORT" ON ALL TWENTY-EIGHT OF THEM. A
+    # workbook of three of these pasted together was three tabs called Export.
+    # Excel allows a sheet 31 characters and no more.
+    sheet.title = (title or "Export")[:31]
     columns = list(rows[0].keys()) if rows else []
+    headers = {c.key: c.header for c in dataset_doc.columns_for(rows)}
 
     for i, name in enumerate(columns, start=1):
-        cell = sheet.cell(row=1, column=i, value=name.replace("_", " ").title())
+        cell = sheet.cell(row=1, column=i,
+                          value=headers.get(name,
+                                            name.replace("_", " ").title()))
         cell.font = Font(bold=True)
         cell.alignment = Alignment(vertical="center")
     for r, row in enumerate(rows, start=2):
@@ -1093,6 +1036,27 @@ def _xlsx(rows: list[dict], filename: str, db: Session | None = None) -> Respons
         widest = max([len(str(name))] +
                      [len(str(_plain(row.get(name)))) for row in rows[:400]] or [0])
         sheet.column_dimensions[get_column_letter(i)].width = min(48, widest + 3)
+
+    # WHAT THIS IS, ON ITS OWN SHEET.
+    #
+    # A block of explanation above the grid would be read by a person and
+    # fought by Excel: it breaks sort, filter and every formula written
+    # against row 1. So the statement goes on a second sheet, where it is
+    # there for whoever opens the file in a month and in the way of nobody.
+    if title or purpose:
+        about = book.create_sheet("What this is")
+        lines = [(title, True), (purpose, False), ("", False),
+                 (f"{settings.PHARMACY_NAME}", False)]
+        if branch_name:
+            lines.append((f"Branch: {branch_name}", False))
+        lines += [(f"Taken: {datetime.now():%d %b %Y at %H:%M}", False),
+                  (f"Rows: {len(rows):,}", False)]
+        for r, (text, bold) in enumerate(lines, start=1):
+            cell = about.cell(row=r, column=1, value=text)
+            if bold:
+                cell.font = Font(bold=True, size=13)
+            cell.alignment = Alignment(wrap_text=True, vertical="top")
+        about.column_dimensions["A"].width = 96
 
     buffer = io.BytesIO()
     book.save(buffer)
@@ -1136,7 +1100,6 @@ def export(
     from ..models import (Account, Claim, JournalEntry, OwedItem, Patient,
                           Sale, StockBatch, Waybill)
 
-    stamp = date.today()
     if dataset == "products":
         rows = [{"code": p.nappi_code, "name": p.name, "strength": p.strength,
                  "schedule": p.schedule, "on_hand": p.quantity_on_hand,
@@ -1481,12 +1444,37 @@ def export(
         raise HTTPException(
             status_code=404,
             detail=f"Nothing exports under the name {dataset!r}.")
-    name = f"rx5000-{dataset}-{stamp}"
+    # WHAT THE FILE IS CALLED, AND WHAT IT SAYS ON ITSELF.
+    #
+    # This was "rx5000-money-owed-2026-11-13.pdf": the dataset's internal slug
+    # and the day somebody pressed the button, which is how a folder of forty
+    # of these ends up indistinguishable without opening every one. And the
+    # PDF went through a renderer of its own that put the file name across the
+    # top as a heading and set every column to the same width, while the
+    # report catalogue beside it produced a proper document. Both are
+    # `dataset_doc`'s job now, so every grid in the product exports the same
+    # quality of document as a declared report does.
+    from ..services import dataset_doc
+
+    where = ""
+    try:
+        where = branches.default_branch(db).name or ""
+    except Exception:          # provenance must never fail an export
+        where = ""
     if format == "csv":
-        return _csv(rows, f"{name}.csv", db)
+        return _csv(rows, dataset_doc.filename(dataset, "csv", branch=where),
+                    db, dataset=dataset)
     if format == "pdf":
-        return _pdf(rows, f"{name}.pdf", db)
-    return _xlsx(rows, f"{name}.xlsx", db)
+        return Response(
+            content=dataset_doc.document(dataset, rows,
+                                         symbol=settings.CURRENCY,
+                                         branch=where),
+            media_type="application/pdf",
+            headers={"Content-Disposition": "attachment; filename=" + chr(34)
+                     + dataset_doc.filename(dataset, "pdf", branch=where)
+                     + chr(34)})
+    return _xlsx(rows, dataset_doc.filename(dataset, "xlsx", branch=where),
+                 db, dataset=dataset)
 
 
 # ---------------------------------------------------------------------------
