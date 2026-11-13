@@ -1,3 +1,105 @@
+# Reports, and the last mile they were losing
+
+## Every report is a document now
+
+A report left this system three ways, and one of them was unreachable. The
+PDF had been written, the screen that runs a report offered CSV and Excel
+only, and the server's own export of it raised an error nobody ever met. So
+the one of the three that is a document rather than data - the thing attached
+to a funder's email or handed to an inspector - could not be asked for.
+
+It can, and what arrives is a document: the pharmacy's letterhead, the report's
+own sentence saying what it answers and what it is for, the inputs it was run
+with, the figures it totals, a chart of them, the table in columns measured
+against what is actually in them, and a closing note that answers what
+somebody asks three weeks later when they find it in a drawer.
+
+The Export button on every other screen in the product went through a second,
+thinner renderer that put the file name across the top as a heading and gave
+every column the same width. There is one renderer now, so a pharmacy gets
+the same quality of document whichever screen it was standing on.
+
+## A chart is only drawn where it says something
+
+A figure that runs both ways, one that belongs entirely to a single category,
+one that is more than half nought, a tail of small items taller than every
+named one, a line between two points: each of these used to be drawn, and
+each of them is a picture that misstates its own figures. They are now said
+in a sentence where the chart would have been, which is shorter and true.
+
+Dates are kept as dates until they are drawn. A chart of batches by expiry was
+adding March 2027 and March 2028 into one point labelled "13 Mar", and leaving
+them in whatever order the rows arrived in under a caption reading "oldest
+first".
+
+## A figure with nothing beside it is a number, not a measurement
+
+Every report answered "how much" for one stretch of time and stopped. $952 of
+takings is not good or bad, rising or falling, ordinary or alarming, and the
+reader supplied the rest by running the report again for last month, by hand,
+every time.
+
+Reports with a period now carry the same figures over the stretch immediately
+before and over the same stretch a year earlier, and say in words which way
+each one moved. Not a target: nobody has set any, and a figure this software
+invented and printed as an expectation is one a pharmacy could make a
+decision against. The movement is not coloured either, because revenue up is
+good news and cost up is not, and both are "up" on the same panel.
+
+## The reports are reachable from the screens they are about
+
+Inventory has had a report menu in its page head since the stock reports
+turned out to be reachable only through a nav item called "Analytics".
+Patients, repeats, shifts, claiming, deliveries, lay-bys, suppliers, orders,
+the ledger, debtors, leads and dispensing history now carry the same menu,
+and it reads the catalogue rather than a list, so a report added tomorrow is
+offered from its own screen.
+
+## Three reports that did not exist, and two that were on one screen
+
+Stock on the road, stock moved between branches, and counts that disagree. A
+group that moves stock between shops could not report on any of it: what is
+in a van right now is money nobody can sell, and a count two branches
+disagree about ages quietly into a stocktake variance nobody can explain.
+
+What the shelves are earning and money that is not moving were reachable from
+one page, whose export button exported the product catalogue instead.
+
+## The name on the file says what the file is
+
+"Payment-mix-2026-11-13.pdf" is a title and the day somebody pressed the
+button, so October's report downloaded in November was named November and
+three branches run on one morning were named identically. Downloads are now
+called things like "Payment mix - 01 Nov 2026 to 13 Nov 2026 - Avondale.pdf".
+
+## The chooser opens on the pharmacy's day
+
+Stock sat at the top of the reports list because thirty reports had
+accumulated there over the years, which is a ranking of the list's own
+history rather than of anybody's morning. The dispensary and the till are
+first now, and the rest follow the shape of a working day.
+
+The cards were a skyline: each carries the question its report answers, those
+sentences run from one line to nine, and every card took whatever height its
+own needed - which reads as though a tall card were a bigger or more
+important report. They are all one size now.
+
+A report's own page says which part of the pharmacy it is about, in the same
+words the printed document uses above its heading; says in one line what its
+figures are drawn from, which is what somebody asks of an unfamiliar report
+before acting on it; and offers the screen it is about, so that reading a
+figure and doing something about it are one step apart.
+
+## Smaller things
+
+- A negative amount reads "-$6,560.92" rather than "$-6,560.92", on the
+  screen and on the page. No ledger writes a credit balance the second way,
+  and in a column of dollar signs the minus was where it could not be seen.
+- A figure in a table never wraps across two lines. A number split down the
+  middle is not a smaller number, it is an unreadable one.
+- The columns on a report's chart are the same solid shape on the screen and
+  in the document, so the printout and the screen are recognisably one thing.
+
 # Which of NH263's two services is answering
 
 Every claim carries NH263's test indicator, and one screen said whether this
