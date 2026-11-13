@@ -76,6 +76,35 @@ function tickLabel(n: number, money: boolean): string {
 }
 
 /** Ticks on round numbers, so nobody is asked to interpolate 3.7k. */
+/** A hue moved towards white or towards black, for the lit cap and the
+ *  shaded side of a column.
+ *
+ *  Works on what a CSS variable actually resolves to - `#2a78d6`, `#fff`, or
+ *  `rgb(42, 120, 214)` - and hands back anything it does not recognise
+ *  untouched, because a chart that fails to draw is worse than one drawn flat.
+ */
+function shade(colour: string, by: number): string {
+  let r: number, g: number, b: number;
+  const hex = colour.trim();
+  if (/^#[0-9a-f]{3}$/i.test(hex)) {
+    r = parseInt(hex[1] + hex[1], 16);
+    g = parseInt(hex[2] + hex[2], 16);
+    b = parseInt(hex[3] + hex[3], 16);
+  } else if (/^#[0-9a-f]{6}$/i.test(hex)) {
+    r = parseInt(hex.slice(1, 3), 16);
+    g = parseInt(hex.slice(3, 5), 16);
+    b = parseInt(hex.slice(5, 7), 16);
+  } else {
+    const m = hex.match(/rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/i);
+    if (!m) return colour;
+    [r, g, b] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  }
+  const to = by >= 0 ? 255 : 0;
+  const t = Math.abs(by);
+  const mix = (v: number) => Math.round(v + (to - v) * t);
+  return `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})`;
+}
+
 function niceTicks(max: number): number[] {
   if (max <= 0) return [0];
   const raw = max / 4;
@@ -275,6 +304,11 @@ export default function ReportChart({
   const y = (v: number) => padT + plotH - (v / top) * plotH;
 
   const single = live.length === 1;
+  /* Whether the columns are drawn as solids. One series, and wide enough for
+     the depth to read as depth: below about fourteen points a band it is a
+     grey fringe on the right of every bar rather than a shape, and at that
+     width a flat bar is the clearer picture. See where the bars are drawn. */
+  const solid = single && !timeline && band >= 14;
   // Whether the axis wears a currency mark, taken from the columns being drawn.
   const moneyish = (chosen.length ? chosen : measures).some((m) => m.kind === "money");
   /* Over every category, not over the window.
@@ -411,14 +445,51 @@ export default function ReportChart({
                 const x0 = padL + band * i + (band - groupW) / 2;
                 return live.map((s, j) => {
                   const v = c.values[s.key] ?? 0;
+                  const top = y(v);
+                  const high = Math.max(0, y(0) - top);
+                  const dim = hover && hover.i !== i ? 0.5 : 1;
+                  const hue = single ? palette.one : s.colour;
+                  /* THE SAME SOLID THE DOCUMENT DRAWS.
+                   *
+                   * A report charted on screen and the same report exported
+                   * were two different pictures of one set of figures, and
+                   * somebody comparing the printout against the screen had to
+                   * satisfy themselves they were looking at the same thing
+                   * before they could read either. The extrusion is the one
+                   * `services/report_charts` puts on the page.
+                   *
+                   * ONE SERIES ONLY, and that is not a compromise: depth
+                   * drawn behind two series puts the taller one's cap over
+                   * the shorter one's face, so the figure that is partly
+                   * hidden is the smaller one - which is exactly the
+                   * comparison a grouped chart exists to make. Flat bars
+                   * stay where the picture has to be read rather than
+                   * recognised. */
+                  if (!solid || high < 3) {
+                    return (
+                      <rect
+                        key={s.key} x={x0 + j * (barW + 2)} y={top}
+                        width={barW} height={high}
+                        rx={Math.min(4, barW / 2)}
+                        fill={hue} opacity={dim}
+                      />
+                    );
+                  }
+                  const x = x0 + j * (barW + 2);
+                  const d = Math.min(9, Math.max(3, band * 0.16));
+                  const base = y(0);
                   return (
-                    <rect
-                      key={s.key} x={x0 + j * (barW + 2)} y={y(v)}
-                      width={barW} height={Math.max(0, y(0) - y(v))}
-                      rx={Math.min(4, barW / 2)}
-                      fill={single ? palette.one : s.colour}
-                      opacity={hover && hover.i !== i ? 0.5 : 1}
-                    />
+                    <g key={s.key} opacity={dim}>
+                      <polygon
+                        points={`${x + barW},${top} ${x + barW + d},${top - d} `
+                               + `${x + barW + d},${base - d} ${x + barW},${base}`}
+                        fill={shade(hue, -0.26)} />
+                      <polygon
+                        points={`${x},${top} ${x + d},${top - d} `
+                               + `${x + barW + d},${top - d} ${x + barW},${top}`}
+                        fill={shade(hue, 0.2)} />
+                      <rect x={x} y={top} width={barW} height={high} fill={hue} />
+                    </g>
                   );
                 });
               })}
