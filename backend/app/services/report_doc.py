@@ -474,15 +474,31 @@ def measure_columns(report, rows: list[dict], *, width: float,
     #: over "t", and the one line a reader uses to find the column is the one
     #: line that has been broken.
     heads: list[float] = []
+    #: What each column needs for its longest header WORD, which is the line
+    #: below which a header stops being readable rather than merely tall.
+    syllable: list[float] = []
     numeric = set()
     sample = rows[:400]
     for index, column in enumerate(report.columns):
         if (column.align == "right"
                 or column.kind in report_charts.NUMERIC_KINDS):
             numeric.add(index)
-        header = pdfmetrics.stringWidth(str(column.header or ""),
-                                        "Manrope-Semibold", 8)
+        label = str(column.header or "")
+        header = pdfmetrics.stringWidth(label, "Manrope-Semibold", 8)
         heads.append(header + 16)
+        # THE WIDEST SINGLE WORD IN THE HEADER. `heads` above is the whole
+        # label on one line, which a fourteen-column register cannot afford
+        # for every column; this is what it may never go under, because below
+        # it the renderer breaks the word itself and sets "Quan" over "tity".
+        # Plus the cell's own padding, which is 6 a side in `data_table`,
+        # and a point of slack. Measured at 10 first, which is less than the
+        # 12 the padding alone takes, so every column came out one point
+        # short of its own longest word and the register was still headed
+        # "Quantit / y". A floor that does not clear the padding is not a
+        # floor.
+        syllable.append(max(
+            (pdfmetrics.stringWidth(w, "Manrope-Semibold", 8)
+             for w in label.split()), default=0.0) + 14)
         longest = header
         for row in sample:
             text = str(row.get(column.key, ""))
@@ -541,6 +557,40 @@ def measure_columns(report, rows: list[dict], *, width: float,
                 over -= take
         else:
             scaled = [w / total * width for w in wanted]
+
+    # A HEADER MAY WRAP BETWEEN ITS WORDS. IT MAY NEVER BREAK ONE.
+    #
+    # With fourteen columns on a landscape page there is not room to set every
+    # header on one line, and the fallback above divided the page in
+    # proportion with no regard for them at all - so the dispensing register
+    # was headed "Quan / tity", "Sche / dule", "Signe / d for" and "Ratin / g".
+    # A reader finds a column by its name, and a name broken down the middle
+    # is not a name.
+    #
+    # Two lines of "Signed" over "for" is fine and is what the extra header
+    # height is for. So every column is lifted to its longest word, and the
+    # difference comes off whichever column has the most to spare - as long as
+    # the words fit the page at all. Where they genuinely do not, nothing is
+    # changed: a table with more columns than the paper has room for cannot be
+    # rescued here, and pretending otherwise would only move the damage.
+    #
+    # Taken from every column with room, in proportion to how much room it
+    # has - not from one donor at a time. Written the single-donor way first,
+    # and on the patients export, where four columns all wanted lifting at
+    # once, no one column could cover the fourth on its own, so the pass gave
+    # up silently and "Registered" went out with 22pt for a 44pt word.
+    #
+    # It always fits, because the slack above the words is by definition at
+    # least as big as the overshoot when the words themselves fit the page.
+    if sum(syllable) <= width:
+        need = [max(scaled[i], syllable[i]) for i in range(len(scaled))]
+        over = sum(need) - width
+        slack = [need[i] - syllable[i] for i in range(len(need))]
+        spare = sum(slack)
+        if over > 0.5 and spare > 0:
+            for i in range(len(need)):
+                need[i] -= over * (slack[i] / spare)
+        scaled = need
 
     # Scaling down can take a narrow column below the floor; give it the floor
     # back and take the difference off the widest, which has room to lose it.

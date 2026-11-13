@@ -23,7 +23,11 @@ import { contextFor, moduleRank } from "../reportModules";
  *  above the fold, so the list does not grow into the reader as it lands. */
 const GHOST_ITEMS = [0, 1, 2, 3, 4, 5];
 
-export default function ReportCatalogue() {
+export default function ReportCatalogue({ module }: {
+  /** One module's reports, or every module when left out. The page above
+   *  uses this for its tabs; nothing else needs it. */
+  module?: string;
+} = {}) {
   const [reports, setReports] = useState<ReportDef[] | null>(null);
   const [open, setOpen] = useState<ReportDef | null>(null);
   const [q, setQ] = useState("");
@@ -50,6 +54,8 @@ export default function ReportCatalogue() {
   const groups = useMemo(() => {
     const needle = q.trim().toLowerCase();
     const matched = (reports ?? []).filter(
+      (r) => (!module || r.module === module))
+      .filter(
       (r) => !needle
         || r.title.toLowerCase().includes(needle)
         || r.purpose.toLowerCase().includes(needle)
@@ -63,11 +69,15 @@ export default function ReportCatalogue() {
     // opens every morning is the dispensary and the till. See reportModules.
     return Object.entries(out).sort(
       ([a], [b]) => moduleRank(a) - moduleRank(b) || a.localeCompare(b));
-  }, [reports, q]);
+  }, [reports, q, module]);
 
   if (open) return <ReportRunner report={open} onBack={() => setOpen(null)} />;
 
-  const count = reports?.length ?? 0;
+  // The count on a module's own tab is that module's, not the catalogue's.
+  // "102 reports" over a list of nineteen is a number about somewhere else.
+  const count = (module
+    ? (reports ?? []).filter((r) => r.module === module)
+    : (reports ?? [])).length;
   const shown = groups.reduce((n, [, g]) => n + g.length, 0);
 
   return (
@@ -81,9 +91,14 @@ export default function ReportCatalogue() {
       <div className="rc-head">
         <div>
           <h3 style={{ margin: 0 }}>
-            <Figure ready={!!reports} w="3ch">{count}</Figure> reports
+            <Figure ready={!!reports} w="3ch">{count}</Figure>{" "}
+            {module ? contextFor(module).kicker.toLowerCase().replace(
+              /^(.)/, (c) => c) : "report"}{count === 1 ? "" : "s"}
             <InfoHint>
-              Every one exports to Excel and CSV, and prints.
+              Every one of these opens with the period it covers, compares
+              itself against the stretch before and the same stretch a year
+              ago, and leaves as a spreadsheet, a CSV or a document.
+              {module ? " " + contextFor(module).drawn : ""}
             </InfoHint>
           </h3>
         </div>

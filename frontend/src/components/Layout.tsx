@@ -457,7 +457,7 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // who owns three shops looks for this beside the analytics, which is
       // where every other "how are we doing" screen already lives.
       { to: "/scorecard", label: "Branch performance", page: "Branch scorecard", icon: ChartBar, tier: 1, groupWide: true },
-      { to: "/reports", label: "Analytics", icon: ChartLineUp, needs: "reports.money" },
+      { to: "/reports", label: "Reports", icon: ChartLineUp, needs: "reports.money" },
       // What a repeat patient is worth beyond the line, and what to have
       // on the shelf before the month that sells it.
       { to: "/seasons", label: "Basket & seasons", page: "Basket and seasons",

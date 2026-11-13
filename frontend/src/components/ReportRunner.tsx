@@ -34,6 +34,7 @@ import ReportChart from "./ReportChart";
 import BusyButton from "./BusyButton";
 import DateField from "./DateField";
 import { contextFor } from "../reportModules";
+import InfoHint from "./InfoHint";
 
 export interface ParamDef {
   key: string; label: string; kind: string;
@@ -466,14 +467,23 @@ export default function ReportRunner({
               and so a report opened by a link from another screen says where
               it has come from rather than appearing out of nowhere. */}
           <div className="rr-kicker">{place.kicker}</div>
-          <h3 className="rr-title">{report.title}</h3>
-          {report.purpose && <p className="muted rr-purpose">{report.purpose}</p>}
-          {place.drawn && (
-            // What the figures are drawn from. This is the question somebody
-            // asks of an unfamiliar report before they will act on it, and
-            // the answer is the same for every report in a module.
-            <p className="rr-drawn">{place.drawn}</p>
-          )}
+          {/* BEHIND THE ICON, NOT UNDER THE HEADING.
+              Two paragraphs stood here on every visit: what the report
+              answers, and what its figures are drawn from. Both are worth
+              reading once and are furniture by the third time somebody opens
+              the report - and a manager who runs the same four reports every
+              morning reads them a thousand times. The name of the report is
+              what they came for; the rest is one hover away. */}
+          <h3 className="rr-title">
+            {report.title}
+            {(report.purpose || place.drawn) && (
+              <InfoHint>
+                {report.purpose}
+                {report.purpose && place.drawn ? " " : ""}
+                {place.drawn}
+              </InfoHint>
+            )}
+          </h3>
         </div>
         <div className="rr-actions">
           <BusyButton className="secondary small" onClick={() => exportAs("csv")} disabled={!result}>

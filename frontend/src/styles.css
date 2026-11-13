@@ -4981,14 +4981,10 @@ img { -webkit-user-drag: none; user-select: none; }
    The printed document gives the title its own tier for exactly this reason;
    the screen now does too. */
 .rr-title { margin: 2px 0 0; font-size: var(--t-lg); line-height: 1.25; }
-.rr-purpose { margin: var(--s1) 0 0; max-width: 60ch; font-size: var(--t-md); }
-/* Where the figures come from. Deliberately the quietest line on the page -
-   it is read once, by somebody deciding whether to trust an unfamiliar
-   report, and never again. */
-.rr-drawn {
-  margin: var(--s2) 0 0; max-width: 60ch;
-  font-size: var(--t-sm); color: var(--ink-faint);
-}
+/* `.rr-purpose` and `.rr-drawn` were two paragraphs standing under the
+   report's name on every visit. Both are behind the heading's info icon now:
+   read once, furniture by the third time, and a manager runs the same four
+   reports every morning. */
 .rr-actions { display: flex; gap: var(--s2); }
 /* The way out of the report, to the screen it is about. Sits under the head
    and above the inputs, on the reading line rather than among the export

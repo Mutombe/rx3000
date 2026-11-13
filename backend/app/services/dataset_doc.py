@@ -251,27 +251,49 @@ PER_UNIT = {
 
 
 def _kind(key: str, values: list) -> str:
-    """What sort of thing a column holds, from its name and then its values."""
+    """What sort of thing a column holds: from its values, and then its name.
+
+    THE NAME IS A GUESS AND THE VALUES ARE THE FACT, and this had the two the
+    wrong way round. "Collected" is money at a cash-up and a timestamp on a
+    dispensing, and because the name was asked first, the dispensing history
+    exported as a PDF tried to add up a column of datetimes and the whole
+    export failed with a 500 - an error a pharmacist can do nothing with, on
+    the one file a scheme audit is answered from.
+
+    So anything whose values are unambiguous is settled by them. A column of
+    dates is a date column whatever it is called; there is no name that makes
+    a datetime into an amount. The name is still asked where the values alone
+    cannot tell - every integer looks like every other integer, and only the
+    name knows that `paid` is money and `rating` is a count - and it is asked
+    FIRST only for the names that look numeric and are not, like a phone or an
+    account number.
+    """
     bare = key.lower()
     if bare in TEXTUAL or bare.endswith(("_code", "_number", "_ref")):
         return "text"
+
+    seen = [v for v in values if v not in (None, "")]
+    if seen:
+        if all(isinstance(v, (_dt.date, _dt.datetime)) for v in seen):
+            return "date"
+        # An ISO date arriving as a string, which is how most of these come
+        # back from the API layer.
+        if all(isinstance(v, str) and len(v) >= 10
+               and v[4:5] == "-" and v[7:8] == "-" for v in seen):
+            return "date"
+        # Before the integer test below, because a bool IS an int in Python
+        # and a column of them would otherwise total to a count of yeses.
+        if all(isinstance(v, bool) for v in seen):
+            return "text"
+        if not all(isinstance(v, (int, float)) for v in seen):
+            return "text"
+
     if bare in MONEY or bare in PER_UNIT or bare.endswith(
             ("_total", "_value", "_cost", "_price", "_amount")):
         return "money"
     if bare in COUNTS or bare.endswith(("_count", "_qty", "_days")):
         return "number"
-    seen = [v for v in values if v not in (None, "")]
-    if seen and all(isinstance(v, (_dt.date, _dt.datetime)) for v in seen):
-        return "date"
-    if seen and all(isinstance(v, bool) for v in seen):
-        return "text"
-    if seen and all(isinstance(v, (int, float)) for v in seen):
-        return "number"
-    # An ISO date arriving as a string, which is how most of these come back.
-    if seen and all(isinstance(v, str) and len(v) >= 10
-                    and v[4:5] == "-" and v[7:8] == "-" for v in seen):
-        return "date"
-    return "text"
+    return "number" if seen else "text"
 
 
 def columns_for(rows: list[dict]) -> list[Column]:
@@ -335,14 +357,37 @@ def filename(dataset: str, extension: str, *, branch: str = "",
     return f"{' '.join(stem.split())[:120].strip(' .')}.{extension}"
 
 
+def _added(rows: list[dict], key: str) -> float:
+    """A column's total, from the cells that are actually numbers.
+
+    A BAD CELL MUST NOT COST SOMEBODY THE WHOLE FILE. `float()` over a column
+    raised on the first value that was not a number and took the entire export
+    down with it - and the person on the other end got "something went wrong
+    at our end", which tells them nothing and leaves them without the document
+    they came for. A column that was judged wrong should print a total that is
+    a little short, not no document at all.
+
+    `_kind` above is what stops the wrong column being totalled in the first
+    place; this is what stops being wrong from being fatal.
+    """
+    out = 0.0
+    for row in rows:
+        value = row.get(key)
+        if value is None or value == "" or isinstance(value, bool):
+            continue
+        try:
+            out += float(value)
+        except (TypeError, ValueError):
+            continue
+    return round(out, 2)
+
 def document(dataset: str, rows: list[dict], *, symbol: str = "",
              branch: str = "") -> bytes:
     """The dataset as the same document the report catalogue produces."""
     from . import report_doc
 
     report = as_report(dataset, rows)
-    totals = {c.key: round(sum(float(r.get(c.key) or 0) for r in rows), 2)
-              for c in report.columns if c.total}
+    totals = {c.key: _added(rows, c.key) for c in report.columns if c.total}
     return report_doc.build(report, {}, rows, totals,
                             symbol=symbol, branch=branch, kind="EXPORT",
                             kicker=f"{DOMAIN.get(dataset, 'Pharmacy')} export",
