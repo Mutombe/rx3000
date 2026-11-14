@@ -97,7 +97,7 @@ import Select from "../components/Select";
 import IconButton from "../components/IconButton";
 import ClaudeIcon from "../components/ClaudeIcon";
 import BusyButton from "../components/BusyButton";
-import { ArrowRight, Barcode, CalendarBlank, CaretRight, ChartLineUp, Check, CircleNotch, ClockCounterClockwise, FileText, FirstAidKit, IdentificationCard, Info, LockOpen, MagnifyingGlass, Pause, PencilSimple, Pill, Plus, Printer, ShieldCheck, ShieldWarning, Signature, Stethoscope, Sticker, Tag, Trash, Truck, Warning, X } from "@phosphor-icons/react";
+import { ArrowRight, Barcode, CalendarBlank, CaretRight, ChartLineUp, Check, CircleNotch, ClockCounterClockwise, FileText, FirstAidKit, IdentificationCard, Info, LockOpen, MagnifyingGlass, Package, Pause, PencilSimple, Pill, Plus, Printer, ShieldCheck, ShieldWarning, Signature, Stethoscope, Sticker, Tag, Trash, Truck, Warning, X } from "@phosphor-icons/react";
 import { EntityLink } from "../components/Filters";
 import PageHead from "../components/PageHead";
 import InsuranceStanding from "../components/InsuranceStanding";
@@ -459,7 +459,29 @@ export default function Dispense() {
   /** The table cell being edited in place. Keyed by product rather than row
    *  number, so deleting a line above cannot move the editor onto another. */
   const [cellEdit, setCellEdit] = useState<{
-    id: number; col: "medicine" | "qty" | "sig" | "money"; orig: string | number } | null>(null);
+    id: number;
+    col: "medicine" | "qty" | "sig" | "repeats" | "days" | "money";
+    orig: string | number } | null>(null);
+  /** The diagnosis picker, floated over the row whose Dx cell was opened.
+   *
+   *  The other cells hold an input the width of the column. This one holds a
+   *  searchable reference — nobody remembers ICD-10 codes — which does not fit
+   *  in four characters of column, and the grid it would sit in scrolls and
+   *  clips. So it is floated, fixed, like the cell tooltip: anchored to the
+   *  cell it was opened from and clipped by nothing.
+   */
+  const [dxPop, setDxPop] = useState<{
+    idx: number; id: number; x: number; y: number } | null>(null);
+  /** What each diagnosis code on this script is called.
+   *
+   *  `Z76.9` in a four-character column is a cell that fits and says nothing.
+   *  The tooltip can carry the sentence, and the server already answers for one
+   *  code at a time - so every code on the script is looked up once, as it
+   *  arrives, and the hover is instant rather than a spinner over a cell.
+   *  A code that cannot be looked up simply has no sentence; the code itself is
+   *  still shown, and it is still claimable.
+   */
+  const [dxNames, setDxNames] = useState<Record<string, string>>({});
   /** Whether the first empty row is currently a medicine search.
    *
    *  The rows below the script are where the next line goes, so that is where
@@ -2333,8 +2355,74 @@ export default function Dispense() {
   }
 
   // ---- editing in the table ---------------------------------------------
-  const CELL_ORDER = ["medicine", "qty", "sig", "money"] as const;
+  // THE WHOLE LINE IS IN THE TABLE, AND TAB WALKS IT.
+  //
+  // Repeats and duration used to live only in the dialog, which is why the
+  // dialog opened itself on every medicine added. They are a number each; a
+  // cell holds a number. So they are columns, and the dialog is a thing you
+  // open when you want it rather than a thing that happens to you.
+  //
+  // Diagnosis is deliberately NOT in this order. It is the one piece of line
+  // metadata that is not a number or a sentence - it is a search against a
+  // reference nobody has memorised - so it opens a floated picker instead of
+  // an input the width of its column, and Tab from Directions goes to
+  // Repeats. Auto-refill is not here either: it is a yes or a no, and it
+  // takes one click rather than an edit mode.
+  const CELL_ORDER = ["medicine", "qty", "sig", "repeats", "days", "money"] as const;
   type CellCol = (typeof CELL_ORDER)[number];
+
+  /** How many repeats this line's schedule permits. Six where no policy says
+   *  otherwise, and a hard zero on the schedules that forbid them. */
+  function maxRepeatsFor(it: DraftItem): number {
+    const pol = policyFor(it.product.schedule || 0);
+    return pol && pol.max_repeats >= 0 ? pol.max_repeats : 6;
+  }
+
+  /** Put a cell's value inside its own bounds as the edit closes.
+   *
+   *  Every cell that takes a number needs this, and each one used to do it in
+   *  its own `if` in two different functions. A quantity of nothing is one. A
+   *  repeat count past what the schedule permits is the schedule's figure, and
+   *  dropping it to nothing takes auto-refill with it, because preparing a
+   *  repeat that does not exist is not a thing the shop can agree to. A supply
+   *  that lasts no days is thirty.
+   */
+  function tidyCell(idx: number, col: CellCol) {
+    const it = items[idx];
+    if (!it) return;
+    if (col === "qty" && !(it.quantity >= 1)) updateItem(idx, { quantity: 1 });
+    if (col === "repeats") {
+      const want = Math.min(maxRepeatsFor(it),
+                            Math.max(0, Math.floor(Number(it.repeats_allowed) || 0)));
+      if (want !== it.repeats_allowed || (want === 0 && it.auto_refill)) {
+        updateItem(idx, { repeats_allowed: want,
+                          auto_refill: want === 0 ? false : it.auto_refill });
+      }
+    }
+    if (col === "days" && !(it.repeat_interval_days >= 1)) {
+      updateItem(idx, { repeat_interval_days: 30 });
+    }
+  }
+
+  /** Open the diagnosis picker over the cell that was double-clicked. */
+  function openDx(e: ReactMouseEvent<HTMLElement>, it: DraftItem, idx: number) {
+    e.stopPropagation();
+    setTip(null);
+    cellEditRef.current = null;
+    setCellEdit(null);
+    setOpenItem(idx);
+    const r = e.currentTarget.getBoundingClientRect();
+    // Pulled back from both edges rather than flipped: a panel that sometimes
+    // opens upwards and sometimes downwards is one you have to look for. It
+    // opens under the cell, and slides up only as far as it must to be whole.
+    const wide = 340;
+    const tall = 330;
+    setDxPop({
+      idx, id: it.product.id,
+      x: Math.max(8, Math.min(r.left - 8, window.innerWidth - wide - 8)),
+      y: Math.max(8, Math.min(r.bottom + 2, window.innerHeight - tall - 8)),
+    });
+  }
 
   function editingCell(it: DraftItem, col: CellCol) {
     return cellEdit?.id === it.product.id && cellEdit.col === col;
@@ -2349,8 +2437,11 @@ export default function Dispense() {
     // calculator. Margin and "keep it for good" are the two answers a bare cell
     // cannot hold, and they live behind the pencil.
     if (col === "money") setPriceDraft((lineEach(it) * (it.quantity || 0)).toFixed(2));
+    setDxPop(null);
     const next = { id: it.product.id, col,
       orig: col === "qty" ? it.quantity : col === "sig" ? it.dosage_instructions
+        : col === "repeats" ? it.repeats_allowed
+        : col === "days" ? it.repeat_interval_days
         : col === "money" ? lineEach(it) * (it.quantity || 0) : "" };
     cellEditRef.current = next;
     setCellEdit(next);
@@ -2361,7 +2452,7 @@ export default function Dispense() {
   function finishCellEdit(idx: number, col: CellCol) {
     const cur = cellEditRef.current;
     if (!cur || cur.col !== col) return;
-    if (col === "qty" && !(items[idx]?.quantity >= 1)) updateItem(idx, { quantity: 1 });
+    tidyCell(idx, col);
     cellEditRef.current = null;
     setCellEdit(null);
     if (col === "money") commitTypedAmount(idx);
@@ -2458,12 +2549,14 @@ export default function Dispense() {
     cellEditRef.current = null;
     if (cur.col === "qty") updateItem(idx, { quantity: Number(cur.orig) || 1 });
     if (cur.col === "sig") updateItem(idx, { dosage_instructions: String(cur.orig) });
+    if (cur.col === "repeats") updateItem(idx, { repeats_allowed: Number(cur.orig) || 0 });
+    if (cur.col === "days") updateItem(idx, { repeat_interval_days: Number(cur.orig) || 30 });
     if (cur.col === "money") setPriceDraft("");
     setCellEdit(null);
   }
 
   function moveCellEdit(it: DraftItem, idx: number, col: CellCol, dir: 1 | -1) {
-    if (col === "qty" && !(items[idx]?.quantity >= 1)) updateItem(idx, { quantity: 1 });
+    tidyCell(idx, col);
     if (col === "money") commitTypedAmount(idx);
     const at = CELL_ORDER.indexOf(col) + dir;
     if (at < 0 || at >= CELL_ORDER.length) {
@@ -2494,6 +2587,27 @@ export default function Dispense() {
     setLineChecks((m) => { const next = { ...m }; delete next[cur.product.id]; return next; });
     cellEditRef.current = null;
     setCellEdit(null);
+  }
+
+  /** Say what a cell MEANS, whether or not it fits.
+   *
+   *  `showTip` answers a different question: it shows the text a column is
+   *  cutting off, so it says nothing when the text fits. That is right for the
+   *  medicine name, and useless for the columns this screen gained - a cell
+   *  reading `0`, `30` or `Z76.9` fits perfectly and still tells nobody
+   *  anything. Four characters of column cannot carry "thirty days is how long
+   *  this supply lasts"; a tooltip can, and it costs no width.
+   *
+   *  So: the narrow columns spell themselves out on hover, always, and the
+   *  directions do too - a sig reading `1 t tds pc` is a cell that fits and a
+   *  sentence nobody can read. The headline is the cell's own value in words
+   *  and `sub` is what to do about it, which is where "double-click to edit"
+   *  goes, so the gesture is discoverable on the cells that have one.
+   */
+  function tellTip(e: ReactMouseEvent<HTMLElement>, said: string, sub?: string) {
+    if (cellEditRef.current || dxPop) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    setTip({ text: said, sub, x: r.left, y: r.top, below: r.top < 90 });
   }
 
   /** Show a cell's full text, only when the cell is actually cutting it off. */
@@ -3077,6 +3191,35 @@ export default function Dispense() {
     setIxAcknowledged(false);
   }, [items.map((i) => i.product.id).join(","), patient?.id]);
 
+  /** Look up the name of every diagnosis code on the script, once each.
+   *
+   *  Keyed on the codes themselves, so changing a diagnosis fetches the new
+   *  one and nothing else, and a failed lookup is recorded as "no sentence"
+   *  rather than asked for again on every render.
+   */
+  useEffect(() => {
+    const want = [...new Set(items.map((i) => i.icd10_code).filter(Boolean))]
+      .filter((code) => dxNames[code] === undefined);
+    if (!want.length) return;
+    let alive = true;
+    void Promise.all(want.map((code) =>
+      api.get<{ description: string }>(
+        `/api/claiming/diagnoses/${encodeURIComponent(code)}`)
+        .then((v) => [code, v.description || ""] as const)
+        .catch(() => [code, ""] as const)))
+      .then((pairs) => {
+        if (!alive) return;
+        setDxNames((was) => {
+          const next = { ...was };
+          for (const [code, said] of pairs) next[code] = said;
+          return next;
+        });
+      });
+    return () => { alive = false; };
+    // dxNames is read, not watched: watching it would re-run on its own answer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items.map((i) => i.icd10_code).join(",")]);
+
   function addItem(p: Product) {
     if (items.some((i) => i.product.id === p.id)) return;
     const pol = policyFor(p.schedule || 0);
@@ -3092,7 +3235,21 @@ export default function Dispense() {
         ? items[items.length - 1].icd10_code : DEFAULT_DIAGNOSIS,
     }]);
     setOpenItem(items.length);   // the line just added is the one being worked on
-    setEditing(items.length);    // and it opens, because it has no directions yet
+    // THE DIALOG NO LONGER OPENS ITSELF.
+    //
+    // It opened on every medicine added, because the line has no directions
+    // yet and that was the one field the table could not hold. The table
+    // holds all of them now - quantity, directions, diagnosis, repeats,
+    // duration and auto-refill are each a cell - so a dialog over the top of
+    // it is a second place to do what the row already does, and it arrives
+    // between a dispenser and the next medicine they were about to scan.
+    //
+    // The directions cell takes the focus instead, which is where the typing
+    // was going anyway. The pencil still opens the full editor for the
+    // things a cell genuinely cannot hold: margin, keeping a price for good,
+    // the scheme's own code.
+    startCellEdit({ product: p, quantity: 1, dosage_instructions: "" } as DraftItem,
+                  items.length, "sig");
     setProductQ(""); setProductResults([]); aiCheck.reset();
 
     // THE DIRECTIONS THIS PHARMACY USUALLY WRITES, FETCHED AS THE LINE OPENS.
@@ -6107,14 +6264,37 @@ export default function Dispense() {
                   dozen lines and the free rows are off the bottom. */}
               <div className="rx-item-head rx-item-cols" aria-hidden="true"
                    onDoubleClick={() => setNewLine(true)}>
-                <span className="rx-col-edit" title="Double-click to add a medicine">
+                <span className="rx-item-name rx-col-edit"
+                      title="Double-click to add a medicine">
                   Medicine <PencilSimpleLine size={11} />
                 </span>
                 <span className="rx-item-qty rx-col-edit" title="Double-click a cell to edit it">
                   Qty <PencilSimpleLine size={11} />
                 </span>
-                <span className="rx-col-edit" title="Double-click a cell to edit it">
+                <span className="rx-item-sig rx-col-edit"
+                      title="Double-click a cell to edit it">
                   Directions <PencilSimpleLine size={11} />
+                </span>
+                {/* THE FOUR THINGS THAT USED TO BE IN A DIALOG.
+                    Named short, because they are narrow, and each cell under
+                    them says in words what it means on hover - a column four
+                    characters wide cannot carry its own explanation and does
+                    not have to. */}
+                <span className="rx-item-dx rx-col-edit"
+                      title="The diagnosis this line is claimed under. Click a cell to change it.">
+                  Dx <PencilSimpleLine size={11} />
+                </span>
+                <span className="rx-item-rpt rx-col-edit"
+                      title="Repeats allowed on this line. Double-click a cell to change it.">
+                  Rpt
+                </span>
+                <span className="rx-item-days rx-col-edit"
+                      title="How many days this supply lasts. Double-click a cell to change it.">
+                  Days
+                </span>
+                <span className="rx-item-auto"
+                      title="Prepare the repeat automatically when it falls due. Click to turn on or off.">
+                  Auto
                 </span>
                 <span className="rx-item-money rx-col-edit" data-hk="amount"
                       title="Double-click an amount to set it. It needs a code.">
@@ -6225,8 +6405,26 @@ ${d.action}`}
                         </span>
                         </>)}
                       </span>
-                      <span className={`rx-item-qty${editingCell(it, "qty") ? " is-editing" : ""}`}
-                            onDoubleClick={() => startCellEdit(it, idx, "qty")}>
+                      {/* THE QUANTITY, AND THE SHELF FIGURE BEHIND IT.
+                          The count is correctable from the cell it is wrong
+                          in. It used to be correctable only from inside the
+                          line's dialog, which is the drawer nobody pulled -
+                          so a dispenser who could see the shortage could not
+                          do anything about it without leaving the table. The
+                          button is quiet until the row is under the hand, and
+                          loud when the shelf cannot cover the line. */}
+                      <span className={`rx-item-qty${editingCell(it, "qty") ? " is-editing" : ""}`
+                            + (short ? " is-short" : "")}
+                            onDoubleClick={() => startCellEdit(it, idx, "qty")}
+                            onMouseEnter={(e) => tellTip(e,
+                              short
+                                ? `${it.quantity} on this line, and the shelf here holds `
+                                  + `${here}`
+                                : `${it.quantity} on this line, of ${here} on the shelf here`,
+                              short
+                                ? "The shelf cannot cover it. Put the count right, or owe them the rest"
+                                : "Double-click to change it")}
+                            onMouseLeave={() => setTip(null)}>
                         {editingCell(it, "qty") ? (
                           <input className="cell-input is-num" type="number" min={1} autoFocus
                                  aria-label={`Quantity of ${it.product.name}`}
@@ -6235,13 +6433,26 @@ ${d.action}`}
                                  onChange={(e) => updateItem(idx, { quantity: Number(e.target.value) })}
                                  onKeyDown={(e) => cellKeys(e, it, idx, "qty")}
                                  onBlur={() => finishCellEdit(idx, "qty")} />
-                        ) : it.quantity}
+                        ) : (<>
+                          <span className="rx-qty-n">{it.quantity}</span>
+                          <button type="button" className="rx-qty-fix"
+                                  title={`Correct the shelf count. ${here} on file at this branch.`}
+                                  aria-label={`Correct the stock count for ${it.product.name}`}
+                                  onClick={(e) => { e.stopPropagation(); setTip(null); setAdjusting(it.product); }}>
+                            {short ? <Warning size={12} weight="fill" /> : <Package size={12} />}
+                          </button>
+                        </>)}
                       </span>
                       {/* What the label will say, on the row, so a closed line
                           still shows the thing most likely to be wrong. */}
                       <span className={`rx-item-sig${editingCell(it, "sig") ? " is-editing" : ""}`}
                             onDoubleClick={() => startCellEdit(it, idx, "sig")}
-                            onMouseEnter={(e) => { if (it.dosage_instructions) showTip(e, it.dosage_instructions, true); }}
+                            onMouseEnter={(e) => tellTip(e,
+                              it.dosage_instructions
+                                || "No directions on this line yet",
+                              it.dosage_instructions
+                                ? "This is what the label will say. Double-click to change it"
+                                : "Double-click to type them. Shorthand works: 1 t tds pc")}
                             onMouseLeave={() => setTip(null)}>
                         {editingCell(it, "sig") ? (
                           <SigInput compact autoFocus
@@ -6264,6 +6475,122 @@ ${d.action}`}
                           </span>
                         )}
                       </span>
+                      {/* THE CLAIM AND THE REPEAT, ON THE ROW THEY BELONG TO.
+                          Four narrow columns, each the width of what it holds,
+                          and each saying what it means on hover because a
+                          column this narrow cannot say it in place. */}
+                      {(() => {
+                        const cap = maxRepeatsFor(it);
+                        const said = dxNames[it.icd10_code] || "";
+                        const dxOpen = dxPop?.idx === idx && dxPop.id === it.product.id;
+                        return (<>
+                          {/* Diagnosis. One click, because it is a search and
+                              not a number - a double-click on a cell that
+                              opens a panel is a gesture nobody finds. */}
+                          <span className={`rx-item-dx${dxOpen ? " is-editing" : ""}`
+                                + (!it.icd10_code ? " is-missing" : "")}
+                                role="button" tabIndex={-1}
+                                onClick={(e) => openDx(e, it, idx)}
+                                onMouseEnter={(e) => tellTip(e,
+                                  !it.icd10_code
+                                    ? "No diagnosis on this line"
+                                    : said ? `${it.icd10_code} · ${said}` : it.icd10_code,
+                                  !it.icd10_code
+                                    ? "The scheme rejects a claim line without one. Click to choose it"
+                                    : it.icd10_code === DEFAULT_DIAGNOSIS
+                                      ? "The standing default. Change it if the script gives one"
+                                      : "Click to change the diagnosis this line is claimed under")}
+                                onMouseLeave={() => setTip(null)}>
+                            <span className="cell-text">
+                              {it.icd10_code || <em>none</em>}
+                            </span>
+                          </span>
+                          {/* Repeats. Nothing to type on a schedule that
+                              forbids them, and the cell says so rather than
+                              taking a number the server will refuse. */}
+                          <span className={`rx-item-rpt${editingCell(it, "repeats") ? " is-editing" : ""}`
+                                + (cap === 0 ? " is-barred" : "")}
+                                onDoubleClick={() => { if (cap > 0) startCellEdit(it, idx, "repeats"); }}
+                                onMouseEnter={(e) => tellTip(e,
+                                  cap === 0
+                                    ? `Schedule ${it.product.schedule}: no repeats permitted`
+                                    : it.repeats_allowed > 0
+                                      ? `${it.repeats_allowed} repeat(s) after this one, `
+                                        + `${money(each * (it.quantity || 0) * it.repeats_allowed)} `
+                                        + "still to come on this script"
+                                      : "No repeats. This supply is the whole script",
+                                  cap === 0
+                                    ? "A fresh script is required each time"
+                                    : `Double-click to change it. Up to ${cap} on this schedule`)}
+                                onMouseLeave={() => setTip(null)}>
+                            {editingCell(it, "repeats") ? (
+                              <input className="cell-input is-num" type="number"
+                                     min={0} max={cap} autoFocus
+                                     aria-label={`Repeats allowed on ${it.product.name}`}
+                                     value={it.repeats_allowed}
+                                     onFocus={(e) => e.currentTarget.select()}
+                                     onChange={(e) => updateItem(idx, {
+                                       repeats_allowed: Math.min(cap, Math.max(0, Number(e.target.value))),
+                                     })}
+                                     onKeyDown={(e) => cellKeys(e, it, idx, "repeats")}
+                                     onBlur={() => finishCellEdit(idx, "repeats")} />
+                            ) : cap === 0 ? <em>none</em> : it.repeats_allowed}
+                          </span>
+                          {/* How long the supply lasts. What the repeat is due
+                              off, so it is beside the repeat and not in a
+                              dialog two screens away from it. */}
+                          <span className={`rx-item-days${editingCell(it, "days") ? " is-editing" : ""}`}
+                                onDoubleClick={() => startCellEdit(it, idx, "days")}
+                                onMouseEnter={(e) => tellTip(e,
+                                  `${it.repeat_interval_days} days`,
+                                  it.repeats_allowed > 0
+                                    ? "How long this supply lasts, and when the repeat falls due"
+                                    : "How long this supply lasts. Double-click to change it")}
+                                onMouseLeave={() => setTip(null)}>
+                            {editingCell(it, "days") ? (
+                              <input className="cell-input is-num" type="number" min={1} autoFocus
+                                     aria-label={`Days this supply of ${it.product.name} lasts`}
+                                     value={it.repeat_interval_days || ""}
+                                     onFocus={(e) => e.currentTarget.select()}
+                                     onChange={(e) => updateItem(idx, {
+                                       repeat_interval_days: Number(e.target.value) })}
+                                     onKeyDown={(e) => cellKeys(e, it, idx, "days")}
+                                     onBlur={() => finishCellEdit(idx, "days")} />
+                            ) : it.repeat_interval_days}
+                          </span>
+                          {/* Auto-refill. A yes or a no, so it takes a click
+                              and not an edit mode, and it cannot be yes on a
+                              line with no repeat to prepare. */}
+                          <span className="rx-item-auto"
+                                onMouseEnter={(e) => tellTip(e,
+                                  cap === 0
+                                    ? "No repeats on this schedule, so there is nothing to prepare"
+                                    : it.repeats_allowed === 0
+                                      ? "No repeats on this line, so there is nothing to prepare"
+                                      : it.auto_refill
+                                        ? "Prepared automatically when the repeat falls due"
+                                        : "The patient is reminded, and asks for it",
+                                  cap === 0
+                                    ? "A fresh script is required each time"
+                                    : it.repeats_allowed === 0
+                                      ? "Allow a repeat on this line first"
+                                      : "Click to change it")}
+                                onMouseLeave={() => setTip(null)}>
+                            <button type="button"
+                                    className={`rx-auto${it.auto_refill ? " is-on" : ""}`}
+                                    disabled={cap === 0 || it.repeats_allowed === 0}
+                                    aria-pressed={it.auto_refill}
+                                    aria-label={`Auto-refill ${it.product.name}`}
+                                    onClick={(e) => {
+                                      e.stopPropagation(); setTip(null);
+                                      updateItem(idx, { auto_refill: !it.auto_refill });
+                                    }}>
+                              <ArrowsClockwise size={14}
+                                weight={it.auto_refill ? "bold" : "regular"} />
+                            </button>
+                          </span>
+                        </>);
+                      })()}
                       {/* The amount, and the one cell on the row that costs a
                           code to change. Rounding a line off is ordinary work;
                           doing it without anybody knowing is not. */}
@@ -6300,10 +6627,34 @@ ${d.action}`}
                       </span>
                       {/* Always a cell, with or without a figure in it. A column
                           that is only sometimes there moves every column after it. */}
-                      <span className="rx-item-margin">
+                      <span className="rx-item-margin"
+                            onMouseEnter={(e) => {
+                              const l = marginFor(it.product.id);
+                              tellTip(e,
+                                l
+                                  ? `${Math.round(l.margin_percent)}% of `
+                                    + `${money(l.gross)} — ${money(l.gross - l.cost)} `
+                                    + "made on this line"
+                                  : "This line has not been priced yet",
+                                l
+                                  ? (l.margin_percent < 0
+                                      ? "Below cost. Check the price before dispensing"
+                                      : l.margin_percent < 10
+                                        ? "Thin. A discount here comes out of the pharmacy"
+                                        : "Room to discount")
+                                  : "The figure appears as soon as the basket prices");
+                            }}
+                            onMouseLeave={() => setTip(null)}>
                         {(() => {
                           const l = marginFor(it.product.id);
-                          return l ? <MarginTag percent={l.margin_percent} compact /> : null;
+                          // Gross and profit handed over as well as the
+                          // percentage: forty percent of two dollars and forty
+                          // percent of two hundred are not the same
+                          // conversation, and the tag says so when it has both.
+                          return l ? <MarginTag percent={l.margin_percent}
+                                                gross={l.gross}
+                                                profit={l.gross - l.cost} compact />
+                                   : null;
                         })()}
                       </span>
                       {/* Action. Icons, because a table that does this much on
@@ -6390,7 +6741,10 @@ ${d.action}`}
                         onTab={() => setNewLine(false)}
                       />
                     </span>
-                    <span className="rx-item-qty" /><span /><span className="rx-item-money" />
+                    <span className="rx-item-qty" /><span className="rx-item-sig" />
+                    <span className="rx-item-dx" /><span className="rx-item-rpt" />
+                    <span className="rx-item-days" /><span className="rx-item-auto" />
+                    <span className="rx-item-money" />
                     <span className="rx-item-margin" /><span className="rx-item-actions" />
                   </div>
                 </div>
@@ -6403,19 +6757,37 @@ ${d.action}`}
               <div className="rx-waiting" aria-hidden="true"
                    ref={setWaitingBox}
                    onDoubleClick={() => setNewLine(true)}>
-              {Array.from({ length: waitingRows }).map((_, i) => (
-                <div key={`waiting-${i}`} className="rx-item rx-item-waiting"
+              {Array.from({ length: waitingRows }).map((_, i) => {
+                // The one ruled row that carries the instruction. Marked, so
+                // its first cell can take the whole width: the sentence does
+                // not fit in the Medicine column and "Double-click here to
+                // start, or p" is an instruction that stops before the part
+                // nobody would guess.
+                const hintHere = i === 0 && items.length === 0 && !newLine;
+                return (
+                <div key={`waiting-${i}`}
+                     className={`rx-item rx-item-waiting${hintHere ? " is-hint" : ""}`}
                      aria-hidden="true">
                   <div className="rx-item-head">
                     <span className="rx-item-name tone-medicine">
-                      {i === 0 && items.length === 0 && !newLine && (
+                      {hintHere && (
                         <em className="rx-item-hint">Double-click here to start, or press F3</em>
                       )}
                     </span>
-                    <span /><span /><span /><span /><span />
+                    {/* THE RULED ROWS CARRY THE SAME TEN COLUMNS.
+                        Named, not nine bare spans: a ruled row one cell short
+                        of the header draws every rule after it in the wrong
+                        place, and nine anonymous spans are nine things nobody
+                        can count. Named, a guard can. */}
+                    <span className="rx-item-qty" /><span className="rx-item-sig" />
+                    <span className="rx-item-dx" /><span className="rx-item-rpt" />
+                    <span className="rx-item-days" /><span className="rx-item-auto" />
+                    <span className="rx-item-money" />
+                    <span className="rx-item-margin" /><span className="rx-item-actions" />
                   </div>
                 </div>
-              ))}
+                );
+              })}
               {/* There used to be a stretching row here to carry the column
                   rules down to the floor, because the rows above stopped short
                   of it. They no longer do - there are exactly as many as fit,
@@ -8651,6 +9023,50 @@ ${d.action}`}
                 />
               );
             })()}
+
+            {/* THE DIAGNOSIS, OVER THE CELL IT BELONGS TO.
+                The only piece of line metadata that is a search rather than a
+                number, so it is the only one that cannot be an input the width
+                of its column. Floated, because the grid it would sit inside
+                scrolls and clips, and a picker cut off at the table's floor is
+                a picker you cannot use. Anything outside it closes it, and so
+                does Escape - the cell behind it is still legible either way. */}
+            {dxPop && items[dxPop.idx]?.product.id === dxPop.id && (
+              <>
+                <div className="rx-dx-shade" aria-hidden="true"
+                     onClick={() => setDxPop(null)} />
+                <div className="rx-dx-pop" role="dialog" aria-label="Diagnosis for this line"
+                     style={{ left: dxPop.x, top: dxPop.y }}
+                     onKeyDown={(e) => {
+                       // Handled here, so the page's own Escape - which clears
+                       // the whole script when nothing is open - never sees it.
+                       if (e.key === "Escape") { e.stopPropagation(); setDxPop(null); }
+                     }}>
+                  <div className="rx-dx-pop-head">
+                    <span>{items[dxPop.idx].product.name}</span>
+                    <button type="button" className="rx-icon"
+                            title="Close" aria-label="Close"
+                            onClick={() => setDxPop(null)}>
+                      <X size={14} />
+                    </button>
+                  </div>
+                  <DiagnosisPicker autoFocus value={items[dxPop.idx].icd10_code}
+                    onChange={(code) => {
+                      updateItem(dxPop.idx, { icd10_code: code });
+                      // Choosing one is the whole purpose of the panel, so it
+                      // closes on the choice. Clearing it is not - the field
+                      // cannot be left empty on a claim - so the panel stays
+                      // open with the search in it.
+                      if (code) setDxPop(null);
+                    }} />
+                  {!items[dxPop.idx].icd10_code && (
+                    <p className="rx-dx-pop-note">
+                      A claim line without a diagnosis is rejected by the scheme.
+                    </p>
+                  )}
+                </div>
+              </>
+            )}
 
             {/* The full text of a truncated cell. */}
             {tip && (

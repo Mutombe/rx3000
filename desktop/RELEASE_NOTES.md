@@ -1,3 +1,50 @@
+# The whole script line is in the table
+
+## The dialog no longer opens itself
+
+Adding a medicine opened a dialog over the table. Not because anyone chose
+that: the new line had no directions yet, and directions were the one field
+the table could not hold. So it arrived on every single medicine, between a
+dispenser and the next box they were about to scan.
+
+The four things that lived in that dialog - the diagnosis, the repeats, how
+many days the supply lasts, and whether the repeat is prepared automatically -
+are a code and three small numbers. A cell holds a number. They are columns
+now.
+
+Selecting a medicine puts the cursor straight in the Directions cell, which is
+where the typing was going anyway. The pencil still opens the full editor for
+the things a cell genuinely cannot hold: the margin, keeping a price for good,
+the scheme's own code for the medicine.
+
+## Ten columns, and Tab walks them
+
+Medicine, Qty, Directions, Dx, Rpt, Days, Auto, Amount, Margin, Action.
+
+Double-click any of them to change it. Tab moves to the next; Escape puts back
+what was there. Repeats cannot be set past what the medicine's schedule
+permits, and taking the repeats down to none takes auto-refill with it -
+preparing a repeat that does not exist is not something the shop can agree to.
+
+The diagnosis is the exception: it is a search against a reference nobody has
+memorised, not a number, so clicking it opens the picker over the row rather
+than squeezing it into four characters of column.
+
+## The shelf count is corrected where it is wrong
+
+The quantity cell carries a button to the stock count behind it. It was
+already possible, inside the line's dialog - which is to say, in a drawer
+nobody pulled while the patient was at the counter. The button is quiet until
+the row is under the hand and it turns amber when the shelf cannot cover the
+line.
+
+## Every narrow column says what it means
+
+A cell reading `0`, `30` or `Z76.9` fits perfectly and tells nobody anything.
+Hovering any of them now says it in words - what the code is called, what the
+figure means, what to do about it - and so do the directions, where `1 t tds
+pc` is a cell that fits and a sentence nobody can read.
+
 # The cash office fills itself in
 
 ## Every box that could be known already is

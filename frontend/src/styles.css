@@ -12504,10 +12504,39 @@ table.dt.sub th { font-size: var(--t-xs); }
   margin: 0; padding: 0; border-radius: 0;
 }
 
+/* TEN COLUMNS: the whole line, in the table.
+ *
+ * Six of these were here. The four in the middle - Dx, Rpt, Days, Auto - were
+ * a dialog that opened itself on every medicine added, because the table could
+ * not hold them. They are a code and three small numbers, so now it does.
+ *
+ * The four are narrow on purpose and carry their own tighter padding below:
+ * what each one MEANS is said on hover, which costs no width, so the width
+ * only has to fit the value. Medicine and Directions keep the fr tracks and
+ * give up what the fixed ones take, close to evenly: the name is what a
+ * dispenser matches against the box in their hand, and Directions is where
+ * they are typing. Measured on a 1600px screen with the worklist open, that
+ * is about 220px each, which holds an ordinary name and an ordinary sig and
+ * cuts a long one off - and both now say the whole thing on hover, which is
+ * what pays for the four columns that used to be a dialog.
+ *
+ * Three other declarations of this property exist above (11967, 12175) at
+ * (0,2,0) and are beaten by this rule's (0,3,0). They are left alone rather
+ * than untangled: they are the pre-grid layout's and changing them moves
+ * screens this one does not own. */
 .disp-dense .disp-grid .rx-item-head {
   display: grid;
   grid-template-columns:
-    minmax(0, 1.7fr) 3.75rem minmax(0, 2fr) 5.75rem 4.5rem 6.25rem;
+    minmax(0, 1.65fr)   /* Medicine */
+    4.5rem              /* Qty, with the shelf-count button in it */
+    minmax(0, 1.55fr)   /* Directions */
+    4rem                /* Dx */
+    2.5rem              /* Rpt */
+    2.75rem             /* Days */
+    2.75rem             /* Auto */
+    5.75rem             /* Amount */
+    4.25rem             /* Margin */
+    5.75rem;            /* Action */
   gap: 0; padding: 0; margin: 0;
   min-height: 34px; border-radius: 0; border-bottom: 0;
 }
@@ -12521,6 +12550,101 @@ table.dt.sub th { font-size: var(--t-xs); }
 .disp-dense .disp-grid .rx-item-qty,
 .disp-dense .disp-grid .rx-item-money { justify-content: flex-end; }
 .disp-dense .disp-grid .rx-item-margin { justify-content: center; }
+
+/* ---- The four narrow columns ---------------------------------------------
+ *
+ * Centred and tight-padded. A number in a 2.5rem column with var(--s2) each
+ * side has 8px left for the digit, so these get 4px and the digit gets the
+ * middle.
+ */
+.disp-dense .disp-grid .rx-item-dx,
+.disp-dense .disp-grid .rx-item-rpt,
+.disp-dense .disp-grid .rx-item-days,
+.disp-dense .disp-grid .rx-item-auto {
+  justify-content: center; padding: 0 4px;
+}
+.disp-dense .disp-grid .rx-item-dx {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: var(--t-sm, var(--t-xs));
+  cursor: pointer;
+}
+.disp-dense .disp-grid .rx-item-dx:hover { background: var(--hover); }
+/* A diagnosis is the one thing on the row the scheme will reject the line for,
+   so an empty one is marked. The other three have sensible nothings. */
+.disp-dense .disp-grid .rx-item-dx.is-missing { color: var(--warn); }
+/* A ruled row's Dx cell is a rule, not a control: it carries the class so the
+   columns line up and the rows can be counted, and nothing to click at. */
+.disp-dense .rx-item-waiting .rx-item-dx,
+.disp-dense .rx-item-new .rx-item-dx { cursor: default; }
+.disp-dense .rx-item-waiting .rx-item-dx:hover,
+.disp-dense .rx-item-new .rx-item-dx:hover { background: none; }
+.disp-dense .disp-grid .rx-item-dx.is-missing em,
+.disp-dense .disp-grid .rx-item-rpt.is-barred em {
+  font-style: normal; opacity: .6;
+}
+.disp-dense .disp-grid .rx-item-rpt,
+.disp-dense .disp-grid .rx-item-days {
+  font-variant-numeric: tabular-nums;
+}
+/* A schedule that forbids repeats is not a cell to double-click at. */
+.disp-dense .disp-grid .rx-item-rpt.is-barred { cursor: default; }
+
+/* Auto-refill: on, off, or nothing to prepare. */
+.disp-dense .rx-auto {
+  display: inline-grid; place-items: center;
+  width: 22px; height: 22px; padding: 0;
+  border: 0; border-radius: var(--r-sm);
+  background: none; color: var(--ink-faint, var(--ink-soft)); cursor: pointer;
+}
+.disp-dense .rx-auto:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
+.disp-dense .rx-auto.is-on { color: var(--ok, var(--primary)); }
+.disp-dense .rx-auto:disabled { opacity: .3; cursor: default; }
+
+/* ---- The shelf count, correctable from the quantity cell -----------------
+ *
+ * Quiet until the row is under the hand, which is how the action icons on the
+ * same row already behave, and loud when the shelf cannot cover the line. A
+ * button on every row at full strength is a column of warnings nobody reads.
+ */
+.disp-dense .disp-grid .rx-item-qty { gap: 2px; }
+.disp-dense .rx-qty-n { font-variant-numeric: tabular-nums; }
+.disp-dense .rx-qty-fix {
+  display: inline-grid; place-items: center; flex: 0 0 auto;
+  width: 18px; height: 18px; padding: 0;
+  border: 0; border-radius: var(--r-sm);
+  background: none; color: var(--ink-soft); cursor: pointer;
+  opacity: 0; transition: opacity .12s;
+}
+.disp-dense .rx-item-head:hover .rx-qty-fix { opacity: 1; }
+.disp-dense .rx-qty-fix:hover { background: var(--hover); color: var(--ink); }
+.disp-dense .rx-item-qty.is-short .rx-qty-fix { opacity: 1; color: var(--warn); }
+.disp-dense .rx-item-qty.is-short .rx-qty-n { color: var(--warn); font-weight: 600; }
+/* The keyboard can always reach it, whether or not a mouse is on the row. */
+.disp-dense .rx-qty-fix:focus-visible { opacity: 1; }
+
+/* ---- The diagnosis picker, floated over its cell -------------------------- */
+.rx-dx-shade { position: fixed; inset: 0; z-index: 590; background: none; }
+.rx-dx-pop {
+  position: fixed; z-index: 600;
+  width: 21rem; max-width: calc(100vw - 1rem);
+  padding: var(--s2);
+  border: 1px solid var(--line-strong, var(--line));
+  border-radius: var(--r-md, var(--r-sm));
+  background: var(--surface); box-shadow: var(--e3, var(--e2));
+}
+.rx-dx-pop-head {
+  display: flex; align-items: center; gap: var(--s2);
+  margin-bottom: var(--s2);
+  font-size: var(--t-xs); font-weight: 700; letter-spacing: .04em;
+  text-transform: uppercase; color: var(--ink-soft);
+}
+.rx-dx-pop-head > span {
+  flex: 1 1 auto; min-width: 0;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.rx-dx-pop-note {
+  margin: var(--s2) 0 0; font-size: var(--t-xs); color: var(--warn);
+}
 
 /* The headings: the same template, a heavier rule under them, and they stay
    put while the rows scroll. */
@@ -12558,12 +12682,35 @@ table.dt.sub th { font-size: var(--t-xs); }
   font-size: var(--t-xs);
   font-weight: 700;
 }
+/* And a heading is not the cell under it in any other respect either: the Dx
+ * cell is monospaced and takes a click, and the word DX above it is neither. */
+.disp-dense .disp-grid > .rx-item-cols > .rx-item-dx {
+  font-family: inherit; cursor: default;
+}
+.disp-dense .disp-grid > .rx-item-cols > .rx-item-dx:hover { background: none; }
 
 .disp-dense .rx-item-waiting .rx-item-head { cursor: default; min-height: 32px; }
 .disp-dense .rx-item-waiting .rx-item-head:hover { background: none; }
 .disp-dense .rx-item-hint {
   font-style: normal; font-weight: 400; font-size: var(--t-base);
   color: var(--ink-faint, var(--ink-soft));
+}
+/* THE ROW THAT SAYS WHERE TO START IS ONE CELL WIDE.
+ *
+ * It is a sentence in a row with nothing else in it, and it does not fit in
+ * the Medicine column - the column lost width to the four that used to be a
+ * dialog. Cut off at the Qty rule it read "Double-click here to start, or p",
+ * which is an instruction that stops before the part nobody would guess.
+ *
+ * So on that one row the first cell takes the whole width and the other nine
+ * stand down. They are empty; the rules they would have drawn are the only
+ * thing lost, and a row carrying an instruction is not a row anybody is
+ * reading columns off. */
+.disp-dense .rx-item-waiting.is-hint > .rx-item-head > .rx-item-name {
+  grid-column: 1 / -1;
+}
+.disp-dense .rx-item-waiting.is-hint > .rx-item-head > *:not(.rx-item-name) {
+  display: none;
 }
 .disp-dense .rx-item-warn { cursor: pointer; }
 
