@@ -6439,7 +6439,7 @@ ${d.action}`}
                                   title={`Correct the shelf count. ${here} on file at this branch.`}
                                   aria-label={`Correct the stock count for ${it.product.name}`}
                                   onClick={(e) => { e.stopPropagation(); setTip(null); setAdjusting(it.product); }}>
-                            {short ? <Warning size={12} weight="fill" /> : <Package size={12} />}
+                            {short ? <Warning size={15} weight="fill" /> : <Package size={15} />}
                           </button>
                         </>)}
                       </span>

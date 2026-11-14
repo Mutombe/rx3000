@@ -1,3 +1,38 @@
+# A thin column gives itself room
+
+## The stock button has somewhere to be
+
+It was 18 pixels and sat hard against the quantity it is not part of. It is
+24 now, with a gap between the two, which is a target somebody can hit with a
+pack in the other hand.
+
+## A narrow cell rises under the hand
+
+Four of the dispensary's columns are as narrow as their contents allow, and
+two things want more width than that: a hand on the cell, and an edit in it.
+A number field with its spinner inside 40 pixels is a control nobody can use.
+
+Hovering one of them, or opening it to type, lifts it over its neighbours
+with its own edge and a shadow. The table does not move.
+
+That last part is the whole design. The obvious way - a wider column, the
+flexible ones giving up the difference - moves the hovered cell's own left
+edge, because Medicine and Directions are both to its left. A pointer near
+that edge is then outside the cell, the hover ends, the table snaps back, and
+the column flickers under the hand. It would also put that one row out of
+step with its own headings for as long as it was hovered.
+
+## And what it covers goes quiet
+
+An open cell is wide enough to reach the Amount column, and a money figure
+half-covered by a box is not a hidden figure - it is a different one.
+$1,240.00 with its first characters behind an input reads as 40.00, at full
+strength, in the same type as every other figure on the row.
+
+So while a cell is open the rest of its row goes faint. Only while open:
+doing it on hover would have the row flickering every time somebody moved a
+pointer across it.
+
 # The notes and coins fold away
 
 Every other box on the cash-up sheet is filled in from what the till

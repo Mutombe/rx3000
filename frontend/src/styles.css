@@ -12552,7 +12552,7 @@ table.dt.sub th { font-size: var(--t-xs); }
   display: grid;
   grid-template-columns:
     minmax(0, 1.65fr)   /* Medicine */
-    4.5rem              /* Qty, with the shelf-count button in it */
+    5rem                /* Qty, with the shelf-count button in it */
     minmax(0, 1.55fr)   /* Directions */
     4rem                /* Dx */
     2.5rem              /* Rpt */
@@ -12596,6 +12596,95 @@ table.dt.sub th { font-size: var(--t-xs); }
 /* A diagnosis is the one thing on the row the scheme will reject the line for,
    so an empty one is marked. The other three have sensible nothings. */
 .disp-dense .disp-grid .rx-item-dx.is-missing { color: var(--warn); }
+/* ---- A THIN COLUMN GIVES ITSELF ROOM, WITHOUT MOVING THE TABLE ----------
+ *
+ * Four of these columns are as narrow as their contents allow, and two things
+ * want more width than that: a hand on the cell, and an edit in it. A number
+ * input with its spinner inside 40px is a control you cannot use, and the
+ * quantity cell now carries a 24px button beside its figure.
+ *
+ * THE OBVIOUS WAY IS WRONG, so it is written down. Re-flowing the row - a
+ * wider track for the hovered column, the fr columns giving up the
+ * difference - moves the hovered cell's own LEFT edge to the left, because
+ * Medicine and Directions are both to its left. A pointer sitting near that
+ * edge is then outside the cell, the hover ends, the table snaps back, the
+ * pointer is inside again: a column that flickers under the hand. It would
+ * also put one row's columns out of step with the header for the duration,
+ * which is the exact fault `the-whole-line-is-in-the-table` exists to catch.
+ *
+ * So the cell RISES instead. It keeps its track and its left edge, takes the
+ * width it needs to the right, and paints over its neighbours with its own
+ * background and a shadow. Nothing re-flows, nothing is measured differently,
+ * and growing rightwards cannot move the cell out from under the pointer that
+ * opened it.
+ *
+ * `:not(:empty)` keeps every ruled row out of it: those cells carry the class
+ * so the columns line up and hold nothing to show.
+ *
+ * All of this is `:hover`, `width: max-content` and `justify-self`, so it
+ * behaves the same in the desktop app - which is the same Chromium - as it
+ * does in a browser.
+ */
+.disp-dense .disp-grid .rx-item-head > .rx-item-qty:not(:empty):hover,
+.disp-dense .disp-grid .rx-item-head > .rx-item-dx:not(:empty):hover,
+.disp-dense .disp-grid .rx-item-head > .rx-item-rpt:not(:empty):hover,
+.disp-dense .disp-grid .rx-item-head > .rx-item-days:not(:empty):hover,
+.disp-dense .disp-grid .rx-item-head > .rx-item-qty.is-editing,
+.disp-dense .disp-grid .rx-item-head > .rx-item-dx.is-editing,
+.disp-dense .disp-grid .rx-item-head > .rx-item-rpt.is-editing,
+.disp-dense .disp-grid .rx-item-head > .rx-item-days.is-editing {
+  position: relative; z-index: 5;
+  justify-self: start;
+  /* max-content ALONE buys nothing: these cells hold less than their track,
+     so the content width is under 100% and the floor wins. The floor is what
+     has to move. `width: max-content` is still here for the cell that holds
+     MORE than its track - a long diagnosis code - so it takes what it needs
+     rather than a fixed amount that might not be enough. */
+  width: max-content; min-width: calc(100% + 2.75rem);
+  overflow: visible;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--rule), var(--e2);
+  border-radius: var(--r-sm);
+}
+/* A heading is not a control, and a ruled row is not a cell. Neither rises. */
+.disp-dense .disp-grid > .rx-item-cols > *:hover,
+.disp-dense .rx-item-waiting .rx-item-head > *:hover,
+.disp-dense .rx-item-new .rx-item-head > *:hover {
+  position: static; width: auto; min-width: 0;
+  background: none; box-shadow: none; overflow: hidden;
+}
+/* Being edited, it needs a usable field rather than just its own content's
+   width - a number input is as wide as the browser's spinner says it is. */
+.disp-dense .disp-grid .rx-item-head > .rx-item-rpt.is-editing,
+.disp-dense .disp-grid .rx-item-head > .rx-item-days.is-editing,
+.disp-dense .disp-grid .rx-item-head > .rx-item-qty.is-editing {
+  min-width: 7rem;
+}
+.disp-dense .disp-grid .rx-item-head > .is-editing .cell-input { width: 100%; }
+/* WHAT THE RISEN CELL COVERS GOES QUIET.
+ *
+ * A cell being edited is wide enough to reach the Amount column, and a money
+ * figure half-covered by a box is not a hidden figure - it is a DIFFERENT
+ * one. `$1,240.00` with its first three characters behind an input reads as
+ * `40.00`, at full strength, in the same type as every other figure on the
+ * row. That is the worst thing a table can do.
+ *
+ * So while one of the thin cells is open the rest of its row goes faint. The
+ * row then reads as one cell being worked on, which is what is happening,
+ * and nothing underneath can be mistaken for a figure.
+ *
+ * Only while EDITING, which is a deliberate state. Doing it on hover would
+ * have the row flickering every time somebody moved a pointer across it.
+ *
+ * Where `:has()` is not supported the rule is dropped and the table behaves
+ * exactly as it did before - the desktop app is Chromium, so it is. */
+.disp-dense .disp-grid .rx-item-head:has(> .rx-item-qty.is-editing) > *:not(.is-editing),
+.disp-dense .disp-grid .rx-item-head:has(> .rx-item-dx.is-editing) > *:not(.is-editing),
+.disp-dense .disp-grid .rx-item-head:has(> .rx-item-rpt.is-editing) > *:not(.is-editing),
+.disp-dense .disp-grid .rx-item-head:has(> .rx-item-days.is-editing) > *:not(.is-editing) {
+  opacity: .22;
+}
+
 /* A ruled row's Dx cell is a rule, not a control: it carries the class so the
    columns line up and the rows can be counted, and nothing to click at. */
 .disp-dense .rx-item-waiting .rx-item-dx,
@@ -12630,11 +12719,14 @@ table.dt.sub th { font-size: var(--t-xs); }
  * same row already behave, and loud when the shelf cannot cover the line. A
  * button on every row at full strength is a column of warnings nobody reads.
  */
-.disp-dense .disp-grid .rx-item-qty { gap: 2px; }
+.disp-dense .disp-grid .rx-item-qty { gap: 6px; }
 .disp-dense .rx-qty-n { font-variant-numeric: tabular-nums; }
+/* Big enough to aim at with a pack in the other hand. It was 18px, which is
+   under every guideline there is for a target somebody presses in a hurry,
+   and it sat hard against the number it is not part of. */
 .disp-dense .rx-qty-fix {
   display: inline-grid; place-items: center; flex: 0 0 auto;
-  width: 18px; height: 18px; padding: 0;
+  width: 24px; height: 24px; padding: 0;
   border: 0; border-radius: var(--r-sm);
   background: none; color: var(--ink-soft); cursor: pointer;
   opacity: 0; transition: opacity .12s;
