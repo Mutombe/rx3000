@@ -984,6 +984,7 @@ def sale_for_payment(sale_id: int, db: Session = Depends(get_db),
 @router.post("/sales/{sale_id}/pay", response_model=schemas.SaleOut)
 def pay_sale(sale_id: int, body: schemas.PayRequest, db: Session = Depends(get_db),
              user: User = Depends(get_current_user),
+             acting: User = Depends(auth.acting_user),
              step_up: str = Header(default="", alias="X-Step-Up")):
     """Settle a pending sale created by the dispensary."""
     sale = db.get(Sale, sale_id)
