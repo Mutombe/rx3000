@@ -672,18 +672,11 @@ def create_sale(body: schemas.SaleCreate, db: Session = Depends(get_db),
     # Two of these steps already said in their own comments that they were
     # non-fatal, and one of them genuinely was. Saying it is not the same as
     # being it, so it is enforced here rather than described.
-    def filing(what: str, doit):
-        try:
-            doit()
-        except Exception:                              # noqa: BLE001
-            log.exception("%s failed for %s, which is already paid",
-                          what, sale.sale_number)
-
-    filing("fiscalisation", lambda: fiscal.fiscalise(db, sale))
+    _file_after_the_money(db, sale, "fiscalisation", lambda: fiscal.fiscalise(db, sale))
     # Post to the ledger. Deliberately after the sale is committed and
     # deliberately non-fatal: the medicine has gone out, and the bookkeeping
     # must not be able to undo that. A refusal lands on the unposted queue.
-    filing("ledger posting", lambda: posting.post_sale(db, sale, user.id))
+    _file_after_the_money(db, sale, "ledger posting", lambda: posting.post_sale(db, sale, user.id))
     # HOW IT WAS PAID, RECORDED WHERE IT WAS PAID.
     #
     # This writes the payment method onto every dispensing behind the sale, so
@@ -702,6 +695,104 @@ def create_sale(body: schemas.SaleCreate, db: Session = Depends(get_db),
         log.exception("Could not record how %s was paid", sale.sale_number)
     db.refresh(sale)
     return sale
+
+
+def _write_down_the_filing_failure(what: str, number: str) -> None:
+    """Keep a swallowed filing failure where somebody can read it.
+
+    A step that must not be allowed to fail the sale still has to be visible,
+    or "the receipt did not print" and "the ledger is short" become mysteries
+    nobody can open. The server log has it, and nobody at a pharmacy - or
+    diagnosing one remotely - can read the server log.
+
+    On its OWN session, deliberately. The caller's has just been rolled back
+    out of a failed flush, and a recorder that needs the broken thing to work
+    records nothing on exactly the occasions it is for.
+    """
+    try:
+        import sys as _sys
+        import traceback as _tb
+
+        from ..database import SessionLocal
+
+        exc = _sys.exc_info()[1]
+        detail = f"{type(exc).__name__}: {exc}".replace("\n", " ") if exc else ""
+        if not detail:
+            detail = (_tb.format_exc() or "").replace("\n", " ")[:160]
+        db = SessionLocal()
+        try:
+            db.add(AuditLog(
+                action="FILING",
+                path=f"after {number} was paid"[:200],
+                summary=f"{what} failed: {detail}"[:200],
+                # NOT 500. The sale succeeded; this is a note about paperwork,
+                # and marking it as a server error would put it in the same
+                # list as the faults that actually reached a counter.
+                status_code=200,
+                created_at=datetime.utcnow()))
+            db.commit()
+        finally:
+            db.close()
+    except Exception:                                  # noqa: BLE001
+        # A recorder that fails must never become the thing that fails.
+        pass
+
+
+def _file_after_the_money(db: Session, sale: Sale, what: str, doit) -> None:
+    """A bookkeeping step that runs after the money is in the drawer.
+
+    PAST THIS POINT NOTHING MAY TELL THE COUNTER THE PAYMENT FAILED, because
+    the counter's only way to act on "it failed" is to take the money again.
+
+    AND SWALLOWING THE EXCEPTION IS NOT ENOUGH ON ITS OWN.
+
+    A step that fails part way through a flush leaves SQLAlchemy's session
+    refusing every further instruction until somebody rolls it back. Catching
+    the exception and carrying on therefore does not contain that failure, it
+    MOVES it: the next filing step, or the `db.refresh(sale)` at the end of
+    the route, raises PendingRollbackError instead - and that one has nobody
+    to catch it, so it becomes the 500 the counter sees.
+
+    Care Xpress saw exactly that on 14 November, twice, on marks 57990786 and
+    58472785, both on `POST /api/pos/sales`. The till had rung the basket up,
+    taken the money, committed it and put it in the register, and the cashier
+    was shown "Something went wrong at our end" about a sale that had
+    completely succeeded. They worked around it by reprinting from the
+    register, which is a receipt for a transaction the screen had told them
+    had failed.
+
+    So a failure is logged AND the session is handed back usable. A step that
+    succeeds is committed before the next one runs, so one step's work is
+    never thrown away by a later step's rollback.
+    """
+    # READ THE NUMBER WHILE THE SESSION STILL ANSWERS QUESTIONS.
+    #
+    # After a failed flush the session refuses to load an expired attribute,
+    # and `sale.sale_number` is exactly that - so reading it to write the log
+    # line raises PendingRollbackError from INSIDE the handler, which escapes
+    # as the 500 this function exists to prevent. The first version of this
+    # fix rolled back after logging and was still a 500 for that reason.
+    try:
+        number = sale.sale_number
+    except Exception:                                  # noqa: BLE001
+        number = f"sale {getattr(sale, 'id', '?')}"
+
+    try:
+        doit()
+        db.commit()
+    except Exception:                                  # noqa: BLE001
+        # ROLL BACK FIRST, LOG SECOND. Nothing above this line may touch the
+        # session, and nothing below it may fail.
+        try:
+            db.rollback()
+        except Exception:                              # noqa: BLE001
+            pass
+        try:
+            log.exception("%s failed for %s, which is already paid",
+                          what, number)
+        except Exception:                              # noqa: BLE001
+            pass
+        _write_down_the_filing_failure(what, number)
 
 
 def _would_leave_a_balance(db: Session, sale: Sale, body) -> bool:
@@ -1070,20 +1161,13 @@ def hand_over_sale(sale_id: int, db: Session = Depends(get_db),
 
     # Past this line the bag has been handed over; see `pay_sale` for why none
     # of the filing below may report a failure to the counter.
-    def filing(what: str, doit):
-        try:
-            doit()
-        except Exception:                              # noqa: BLE001
-            log.exception("%s failed for %s, which is already handed over",
-                          what, sale.sale_number)
-
-    filing("fiscalisation", lambda: fiscal.fiscalise(db, sale))
-    filing("ledger posting", lambda: posting.post_sale(db, sale, user.id))
+    _file_after_the_money(db, sale, "fiscalisation", lambda: fiscal.fiscalise(db, sale))
+    _file_after_the_money(db, sale, "ledger posting", lambda: posting.post_sale(db, sale, user.id))
     def record_how_it_was_paid():
         from ..services import supply_facts
         supply_facts.settle_sale(db, sale.id)
 
-    filing("recording how it was paid", record_how_it_was_paid)
+    _file_after_the_money(db, sale, "recording how it was paid", record_how_it_was_paid)
     db.refresh(sale)
     return sale
 
@@ -1146,18 +1230,11 @@ def pay_sale(sale_id: int, body: schemas.PayRequest, db: Session = Depends(get_d
     # Two of these steps already said in their own comments that they were
     # non-fatal, and one of them genuinely was. Saying it is not the same as
     # being it, so it is enforced here rather than described.
-    def filing(what: str, doit):
-        try:
-            doit()
-        except Exception:                              # noqa: BLE001
-            log.exception("%s failed for %s, which is already paid",
-                          what, sale.sale_number)
-
-    filing("fiscalisation", lambda: fiscal.fiscalise(db, sale))
+    _file_after_the_money(db, sale, "fiscalisation", lambda: fiscal.fiscalise(db, sale))
     # Post to the ledger. Deliberately after the sale is committed and
     # deliberately non-fatal: the medicine has gone out, and the bookkeeping
     # must not be able to undo that. A refusal lands on the unposted queue.
-    filing("ledger posting", lambda: posting.post_sale(db, sale, user.id))
+    _file_after_the_money(db, sale, "ledger posting", lambda: posting.post_sale(db, sale, user.id))
     # HOW IT WAS PAID, RECORDED WHERE IT WAS PAID.
     #
     # This writes the payment method onto every dispensing behind the sale, so

@@ -389,6 +389,50 @@ def run() -> int:
              f"the response carries {len(body.get('items') or [])} line(s), "
              f"so a receipt printed from it would be blank")
 
+    # ---- 6b. filing that fails IN A FLUSH, which is the real shape ------
+    #
+    # The case above raises a clean RuntimeError, and a clean raise leaves the
+    # session perfectly usable - which is why it passed for a day while the
+    # counter was still being shown a red error on every sale.
+    #
+    # A real failure is not clean. A step that dies part way through a flush
+    # leaves SQLAlchemy refusing every further instruction until somebody
+    # rolls it back, so catching the exception only MOVES the failure: the
+    # next step, or the `db.refresh(sale)` at the end of the route, raises
+    # PendingRollbackError, and that one has nobody to catch it.
+    #
+    # Care Xpress, 14 November, marks 57990786 and 58472785, both on
+    # `POST /api/pos/sales`: money taken, committed, in the register, and the
+    # cashier shown "Something went wrong at our end".
+    poisons_id, poisons_no = a_bag(shop_id, branch_id, patient_id, 15.00, 15.00)
+
+    def dies_mid_flush(db_, sale_):
+        from app import models as _m
+        # A write that fails in the FLUSH rather than before it.
+        # `claims.claim_number` is NOT NULL.
+        db_.add(_m.Claim(claim_number=None, sale_id=sale_.id))
+        db_.flush()
+
+    _fiscal.fiscalise = dies_mid_flush
+    try:
+        r = client.post(f"/api/pos/sales/{poisons_id}/pay", headers=head,
+                        json={"payment_method": "cash", "amount_tendered": 15.00,
+                              "tenders": [{"method": "cash", "amount": 15.00,
+                                           "currency_code": "USD"}]})
+    finally:
+        _fiscal.fiscalise = real
+    says(r.status_code == 200,
+         f"filing that dies inside a flush still reports the payment as "
+         f"taken ({poisons_no})",
+         f"a payment whose filing broke the session answered {r.status_code}: "
+         f"{r.text[:200]} - the money is in the drawer and the counter has "
+         f"been told it is not")
+    state, _total, tendered, _shift = status_of(shop_id, poisons_id)
+    says(state == "paid" and abs(tendered - 15.00) < 0.005,
+         "and the sale is paid with the money recorded against it",
+         f"after a poisoned filing the sale is {state} with {tendered:.2f} "
+         f"recorded")
+
     # ---- 7. a bag the funder settled in full ----------------------------
     #
     # Nothing is owed on it, so there is nothing to take and no drawer to put
