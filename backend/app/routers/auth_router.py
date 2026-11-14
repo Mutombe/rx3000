@@ -907,8 +907,39 @@ def where_my_code_was_used(db: Session = Depends(get_db),
     since = user.code_uses_seen_at
     events: list[dict] = []
 
-    acts = db.query(AuditLog).filter(AuditLog.actor_id == user.id,
-                                     AuditLog.capability.isnot(None))
+    # ONLY WHERE A CODE WAS ACTUALLY INVOLVED, which is what this notice
+    # claims and what it did not check.
+    #
+    # `capability is not null` is not that question. It marks a bounded act -
+    # setting a price, adjusting a figure - and a person signed in under
+    # their own name does those all day without anybody typing four digits at
+    # anything. `actor_basis` is the column that answers it, and it was right
+    # here all along:
+    #
+    #   session    nobody named themselves. No code. This is the whole of the
+    #              false alarm.
+    #   confirmed  a name was tapped and that person's own code entered.
+    #   named      a name was tapped with no code checked, because the line
+    #              was down.
+    #   unreadable a token arrived that could not be resolved, so it is not
+    #              attributable to anybody and must not be reported as this
+    #              person's.
+    #
+    # Measured before this was changed: 109 rows on the live estate carried a
+    # capability and EVERY ONE was `session`. Not one was `confirmed`. So the
+    # notice had never once reported a real use of anybody's code, and every
+    # warning any member of staff had ever been shown was false - including
+    # one shown to somebody who had never set a code at all. A security notice
+    # that is always wrong is worse than no notice: it teaches the one person
+    # who could spot a stolen code to ignore the only screen that would show
+    # them.
+    #
+    # `named` is kept because it is worth knowing and is NOT a code use, so it
+    # travels with its basis and the screen words it differently.
+    acts = db.query(AuditLog).filter(
+        AuditLog.actor_id == user.id,
+        AuditLog.capability.isnot(None),
+        AuditLog.actor_basis.in_(("confirmed", "named")))
     if since is not None:
         acts = acts.filter(AuditLog.created_at > since)
     for row in acts.order_by(AuditLog.created_at.desc()).limit(FIRST_LOOK).all():
@@ -924,6 +955,11 @@ def where_my_code_was_used(db: Session = Depends(get_db),
                       else "a machine that was not set up for codes"),
             "amount": round(row.amount, 2) if row.amount is not None else None,
             "refused": bool((row.status_code or 0) >= 400),
+            # HOW SURE WE ARE, carried through so the screen can say "your
+            # code" about a code and something else about a name taken on
+            # trust while the line was down.
+            "basis": row.actor_basis or "",
+            "audit_id": row.id,
         })
 
     tried = db.query(StepUpGrant).filter(StepUpGrant.approved_by_id == user.id,
@@ -947,6 +983,10 @@ def where_my_code_was_used(db: Session = Depends(get_db),
             # The server's own sentence, which says whether it was a wrong
             # code or a person who may not approve that act.
             "why": row.reason or "",
+            # A refused grant IS somebody typing at this person's code, which
+            # is the strongest thing in here.
+            "basis": "confirmed",
+            "audit_id": None,
         })
 
     events.sort(key=lambda e: e["at"] or _dt.min, reverse=True)
@@ -966,13 +1006,26 @@ def where_my_code_was_used(db: Session = Depends(get_db),
                 f"name is what somebody working through the staff list looks "
                 f"like from in here.")
     else:
-        says = (f"{len(events)} thing{'' if len(events) == 1 else 's'} "
-                f"{'has' if len(events) == 1 else 'have'} been done with your "
-                f"code. Anything you do not recognise is worth saying out "
-                f"loud straight away.")
+        # SAID FOR WHAT IT ACTUALLY WAS. A name taken on trust while the line
+        # was down is not a code use, and calling it one sends somebody to
+        # change a code that nobody has had.
+        on_trust = sum(1 for e in events if e.get("basis") == "named")
+        if on_trust == len(events):
+            says = (f"{len(events)} thing{'' if len(events) == 1 else 's'} "
+                    f"{'was' if len(events) == 1 else 'were'} done in your "
+                    f"name while this machine was offline, so no code could "
+                    f"be checked at the time. Anything you do not recognise "
+                    f"is worth saying out loud straight away.")
+        else:
+            says = (f"{len(events)} thing{'' if len(events) == 1 else 's'} "
+                    f"{'has' if len(events) == 1 else 'have'} been done with "
+                    f"your code. Anything you do not recognise is worth "
+                    f"saying out loud straight away.")
 
     return {"events": events, "since": since, "says": says,
-            "refused": refused}
+            "refused": refused,
+            # So the screen can title itself honestly without re-deriving it.
+            "on_trust": sum(1 for e in events if e.get("basis") == "named")}
 
 
 @router.post("/my-code/seen")

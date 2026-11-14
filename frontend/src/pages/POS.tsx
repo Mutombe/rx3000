@@ -1347,7 +1347,17 @@ export default function POS() {
       said: "Taking the money…",
       run: () => ringItUp(before),
       done: (sale: Sale) => {
-        toast.ok(`${sale.sale_number} · ${money(owed)} taken. Receipt printing.`);
+        // THE CHANGE, ON THE SUCCESS LINE. A cashier reads this while their
+        // hand is still in the drawer, and "8.00 taken" followed by working
+        // out the change from a figure that has already left the screen is
+        // the one piece of arithmetic a till should never leave to a person
+        // with a queue in front of them. Only where there is change to give:
+        // a card sale saying "change 0.00" is noise on every transaction.
+        const change = Number(sale.change_due) || 0;
+        toast.ok(change > 0.005
+          ? `${sale.sale_number} · ${money(owed)} taken, `
+            + `${money(change)} change. Receipt printing.`
+          : `${sale.sale_number} · ${money(owed)} taken. Receipt printing.`);
       },
       // Offered, not taken. The receipt has already printed; this is for the
       // roll that jammed or the customer who asks at the door.
