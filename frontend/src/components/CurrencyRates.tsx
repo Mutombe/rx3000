@@ -109,7 +109,7 @@ export default function CurrencyRates() {
             <div key={i} className="rate-card" aria-busy="true">
               <div className="rate-code"><Block w="7ch" h="1em" className="sk-val" /></div>
               <div className="rate-value mono"><Block w="8ch" h="1em" className="sk-val" /></div>
-              <div className="muted" style={{ fontSize: ".78rem" }}>
+              <div className="muted small">
                 <Block w="9ch" h="1em" className="sk-val" />
               </div>
             </div>
@@ -126,7 +126,7 @@ export default function CurrencyRates() {
                 // The card already said "No rate set". What it did not say is
                 // that a scheme settling in this currency cannot claim until
                 // one is, which is the only reason the line matters.
-                <div className="muted" style={{ fontSize: ".78rem" }}>
+                <div className="muted small">
                   {c.rate ? `per 1 ${state?.base}`
                           : "schemes in this currency cannot claim"}
                 </div>

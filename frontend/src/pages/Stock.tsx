@@ -403,7 +403,7 @@ export default function Stock() {
       render: (p) => (
         <>
           <b>{p.name}</b> {p.strength}
-          <div className="muted" style={{ fontSize: 11.5 }}>
+          <div className="muted small">
             {[p.dosage_form, p.pack_size, p.category.replace(/_/g, " "), p.barcode]
               .filter(Boolean).join(" · ")}
           </div>

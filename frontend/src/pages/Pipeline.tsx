@@ -281,7 +281,7 @@ export default function Pipeline() {
                   >
                     <b>{d.title}</b>
                     <div className="deal-value">{money(d.value)}</div>
-                    <div className="muted" style={{ fontSize: 11.5 }}>
+                    <div className="muted small">
                       {d.company?.name ?? (d.contact ? `${d.contact.first_name} ${d.contact.last_name}` : "none")}
                     </div>
                     <div className="deal-prob">
@@ -298,12 +298,12 @@ export default function Pipeline() {
                         : <span className="badge muted">Unassigned</span>}
                       {stale && <span className="badge warn">Stale</span>}
                     </div>
-                    {d.lost_reason && <div className="muted lost-reason" style={{ fontSize: 11 }}><XCircle size={11} weight="fill" /> {d.lost_reason}</div>}
+                    {d.lost_reason && <div className="muted lost-reason small"><XCircle size={11} weight="fill" /> {d.lost_reason}</div>}
                   </div>
                 );
               })}
               {arrived && items.length === 0 && (
-                <div className="muted" style={{ fontSize: 12, padding: "10px 2px" }}>
+                <div className="muted small" style={{ padding: "10px 2px" }}>
                   Drop deals here
                 </div>
               )}

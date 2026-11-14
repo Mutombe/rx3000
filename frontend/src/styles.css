@@ -1787,6 +1787,25 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
  * monitor. 340px is not that; 340px is a leftover. */
 .toolbar select { width: auto; }
 .spacer { flex: 1; }
+/* THE QUIETER LINE.
+   -----------------
+   `small` is written 797 times in this product's markup - the phone under a
+   name, the pack size under a medicine, the date under a reference - and
+   until now it set nothing at all. Only `button.small` and `.alert.small`
+   ever existed, so every one of those 797 lines rendered at the body size,
+   the same as the line it was meant to be quieter than.
+
+   It was never noticed as one fault because it was patched as twenty-four
+   small ones: somebody would see a second line that was not smaller and put
+   a size on that element by hand. Eleven pixels on one screen, eleven and a
+   half on the next, twelve, twelve and a half, .78rem, .82rem, .85rem. Nine
+   different answers to a question nobody had answered once.
+
+   Twelve, which is one step down the scale from the body's thirteen, and
+   what the twenty-four patches were averaging. `button.small` and
+   `.alert.small` are more specific and keep their own sizes. */
+.small { font-size: var(--t-sm); }
+
 /* HOW A THING IS SET ON THE PAGE
    ------------------------------
    Thirty-eight gaps in this product were written by hand, inline, on the

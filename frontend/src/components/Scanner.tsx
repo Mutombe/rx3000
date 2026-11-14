@@ -963,7 +963,7 @@ export function ScanBar({
               Dismiss
             </button>
           </div>
-          <p className="muted" style={{ marginTop: 0, fontSize: ".85rem" }}>
+          <p className="muted small" style={{ marginTop: 0 }}>
             Find the product it belongs to and it will be recognised from now
             on{onNew ? ", or add it if it is not here at all" : ""}.
           </p>

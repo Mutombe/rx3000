@@ -168,7 +168,7 @@ export default function Reminders() {
                 </td>
                 <td>
                   <span className={`badge ${badge(m.status)}`}>{m.status}</span>
-                  {m.detail && <div className="muted" style={{ fontSize: 11 }}>{m.detail}</div>}
+                  {m.detail && <div className="muted small">{m.detail}</div>}
                 </td>
                 <td className="muted">{fmtDateTime(m.sent_at ?? m.scheduled_for)}</td>
               </RowLink>

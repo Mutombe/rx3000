@@ -88,7 +88,7 @@ export default function Accounts() {
       render: (c) => (
         <>
           <EntityLink to={`/accounts/${c.id}`}>{c.name}</EntityLink>
-          {c.notes && <div className="muted" style={{ fontSize: "var(--t-xs)" }}><Truncate text={c.notes} at={60} /></div>}
+          {c.notes && <div className="muted small"><Truncate text={c.notes} at={60} /></div>}
         </>
       ) },
     { key: "account_type", header: "Type", sortable: true, width: 116,
@@ -137,7 +137,7 @@ export default function Accounts() {
       render: (c) => (
         <>
           <EntityLink to={`/contacts/${c.id}`}>{c.first_name} {c.last_name}</EntityLink>
-          <div className="muted" style={{ fontSize: 11.5 }}><Truncate text={c.job_title} at={34} /></div>
+          <div className="muted small"><Truncate text={c.job_title} at={34} /></div>
         </>
       ) },
     { key: "company", header: "Account", sortable: true, value: (c) => c.company?.name ?? "",
@@ -145,7 +145,7 @@ export default function Accounts() {
         ? <EntityLink to={`/accounts/${c.company.id}`} muted>{c.company.name}</EntityLink>
         : <span className="muted">None</span>) },
     { key: "phone", header: "Details",
-      render: (c) => <>{c.phone}<div className="muted" style={{ fontSize: 11.5 }}>
+      render: (c) => <>{c.phone}<div className="muted small">
         <Truncate text={c.email} at={28} /></div></> },
     { key: "lifecycle_stage", header: "Stage", sortable: true,
       render: (c) => (

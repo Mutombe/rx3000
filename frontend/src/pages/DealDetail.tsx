@@ -571,8 +571,8 @@ export default function DealDetail() {
                     </td>
                     <td>
                       <b>{t.subject}</b>
-                      {t.body && <div className="muted" style={{ fontSize: 12 }}>{t.body}</div>}
-                      <div className="muted" style={{ fontSize: 11 }}>
+                      {t.body && <div className="muted small">{t.body}</div>}
+                      <div className="muted small">
                         {t.owner ?? "system"} · {fmtDateTime(t.created_at)}
                         {t.due_at && !t.completed_at && ` · due ${fmtDate(t.due_at)}`}
                         {t.completed_at && " · done"}

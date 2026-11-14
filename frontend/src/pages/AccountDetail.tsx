@@ -151,7 +151,7 @@ export default function AccountDetail() {
           <div><dt>Email</dt><dd><Figure ready={!!c} w="20ch">{c && (c.email || "none")}</Figure></dd></div>
           <div><dt>Address</dt><dd><Figure ready={!!c} w="28ch">{c && (c.address || "none")}</Figure></dd></div>
         </dl>
-        {c?.notes && <p className="muted set-below" style={{ fontSize: 12.5 }}>{c.notes}</p>}
+        {c?.notes && <p className="muted set-below small">{c.notes}</p>}
       </div>
 
       <PageTabs tabs={TABS} tab={tab} setTab={setTab} />

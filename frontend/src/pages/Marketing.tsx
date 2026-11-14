@@ -153,13 +153,13 @@ export default function Marketing() {
             >
               <span>
                 <b>{s.label}</b>
-                <div className="muted" style={{ fontSize: 11.5 }}>{s.description}</div>
+                <div className="muted small">{s.description}</div>
               </span>
               <span className={`badge ${s.size ? "" : "muted"}`}>{s.size}</span>
             </div>
           ))}
           {preview.length > 0 && (
-            <div className="muted set-below" style={{ fontSize: 12 }}>
+            <div className="muted set-below small">
               Sample: {preview.map((p) => `${p.first_name} ${p.last_name}`).join(", ")}
               {chosen && chosen.size > preview.length ? ` … +${chosen.size - preview.length} more` : ""}
             </div>
@@ -195,7 +195,7 @@ export default function Marketing() {
               <DraftEditor rows={5} required value={body} onChange={setBody}
                 audience="the customer" placeholder="Hi {first_name}, flu vaccines are now in stock at {pharmacy}…" />
               {channel === "sms" && (
-                <div className="muted set-close" style={{ fontSize: 11.5 }}>
+                <div className="muted set-close small">
                   {body.length} characters {body.length > 160 && "· over one SMS segment"}
                 </div>
               )}

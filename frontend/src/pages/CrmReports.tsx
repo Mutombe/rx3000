@@ -411,7 +411,7 @@ export default function CrmReports() {
               <div className="label">Biggest drop-off</div>
               {/* A stage name rather than a number, so the block that stands
                   in for it is the width of a stage name. */}
-              <div className="value" style={{ fontSize: 22 }}>
+              <div className="value" style={{ fontSize: "var(--t-xl)" }}>
                 <Figure ready={!!funnel} w="12ch">
                   {funnel && (worstDrop.from
                     ? worstDrop.from

@@ -58,7 +58,7 @@ export default function HelpDesk() {
       render: (t) => (
         <>
           <EntityLink to={`/cases/${t.id}`}><Truncate text={t.subject} at={54} /></EntityLink>
-          <div className="muted mono" style={{ fontSize: 11 }}>
+          <div className="muted mono small">
             {t.ticket_number} · {t.channel.replace("_", " ")}
           </div>
         </>

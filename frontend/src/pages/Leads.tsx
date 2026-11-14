@@ -394,7 +394,7 @@ export default function Leads() {
                         </div>
                       </div>
                     ))}
-                    {items.length === 0 && <div className="muted" style={{ fontSize: 12, padding: "8px 2px" }}>Empty</div>}
+                    {items.length === 0 && <div className="muted small" style={{ padding: "8px 2px" }}>Empty</div>}
                   </div>
                 );
               })}
@@ -541,7 +541,7 @@ export default function Leads() {
                       </div>
                     ))}
                     {explain.capped && (
-                      <p className="muted" style={{ fontSize: 12 }}>
+                      <p className="muted small">
                         Raw total {explain.raw_score}, capped at 100.
                       </p>
                     )}

@@ -149,7 +149,7 @@ export default function System() {
               <p className="alert error">
                 This till cannot check for updates, so it will not receive them.
               </p>
-              <p className="muted" style={{ fontFamily: "var(--font-mono)", fontSize: ".82rem" }}>
+              <p className="muted small" style={{ fontFamily: "var(--font-mono)" }}>
                 {update.error}
               </p>
             </>
@@ -165,7 +165,7 @@ export default function System() {
           ) : (
             <p className="muted">Checking…</p>
           )}
-          <p className="muted" style={{ fontSize: ".85rem" }}>
+          <p className="muted small">
             {update.checkedAt
               ? `Last checked ${fmtDateTime(update.checkedAt.toISOString())}.`
               : "Not checked yet."}

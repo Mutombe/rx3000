@@ -127,7 +127,7 @@ export default function ContactDetail() {
               ? <EntityLink to={`/accounts/${contact.company.id}`}>{contact.company.name}</EntityLink>
               : "none")}</Figure></dd></div>
         </dl>
-        {contact?.notes && <p className="muted set-below" style={{ fontSize: 12.5 }}>{contact.notes}</p>}
+        {contact?.notes && <p className="muted set-below small">{contact.notes}</p>}
       </div>
 
       <DataTable
