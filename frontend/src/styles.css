@@ -3404,7 +3404,7 @@ table + .btn, table + button, table + .toolbar, table + .filter-bar {
 }
 .df-cell {
   display: flex; align-items: center; justify-content: center;
-  height: 40px; border-radius: var(--r-sm);
+  height: var(--control); border-radius: var(--r-sm);
   font-size: var(--t-sm); font-variant-numeric: tabular-nums;
   color: var(--ink-mid); cursor: pointer;
 }
@@ -3506,7 +3506,10 @@ select:disabled { background-color: var(--surface-sunk); opacity: 0.6; }
   border-radius: 0;
 }
 .pal-box:focus { outline: none; }
-.pal-list { overflow-y: auto; max-height: min(52vh, 26rem); padding: var(--s2); }
+.pal-list {
+  overflow-y: auto; overflow-x: clip;
+  max-height: min(52vh, 26rem); padding: var(--s2);
+}
 .pal-row {
   display: flex; align-items: center; gap: var(--s3);
   padding: var(--s2) var(--s3); border-radius: var(--r-md);
@@ -7696,7 +7699,7 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
   grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
   /* Enough for about nine before it scrolls, so a large branch does not push
      the code boxes off a laptop screen. */
-  max-height: 15rem; overflow-y: auto;
+  max-height: 15rem; overflow-y: auto; overflow-x: clip;
   margin: 0 calc(var(--s2) * -1); padding: 0 var(--s2);
 }
 .lock-name {
@@ -11438,7 +11441,7 @@ table.dt.sub th { font-size: var(--t-xs); }
 .bp { position: relative; flex: none; }
 .bp-menu {
   position: absolute; top: calc(100% + 6px); right: 0; z-index: 60;
-  min-width: 15rem; max-height: 60vh; overflow-y: auto;
+  min-width: 15rem; max-height: 60vh; overflow-y: auto; overflow-x: clip;
   background: var(--surface); border: 1px solid var(--line-strong);
   border-radius: var(--r-lg); box-shadow: 0 12px 32px rgba(20, 20, 26, 0.18);
   padding: 0;
@@ -15122,7 +15125,7 @@ button.fin-ack { cursor: pointer; }
    the dialog scrolls again rather than squeezing either one. */
 @media (max-width: 960px) {
   .mix-body { grid-template-columns: minmax(0, 1fr); }
-  .mix-modal { overflow-y: auto; }
+  .mix-modal { overflow-y: auto; overflow-x: clip; }
   .mix-fix { grid-template-columns: minmax(0, 1fr); }
   .mix-top { flex-direction: column; }
   .mix-what-chip { align-self: stretch; align-items: flex-start;
@@ -19731,7 +19734,8 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 /* THREE DEEP, THEN IT SCROLLS. `SHOWN_UNSCROLLED` in ClaimPaper.tsx says the
    same number; the two describe this box. */
 .cp-spare-list {
-  max-height: 268px; overflow-y: auto; overscroll-behavior: contain;
+  max-height: 268px; overflow-y: auto; overflow-x: clip;
+  overscroll-behavior: contain;
   padding-right: 2px;
 }
 .cp-side .field { display: flex; flex-direction: column; gap: var(--field-gap); }
@@ -19856,7 +19860,7 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 .cr-funds {
   list-style: none; margin: var(--s3) 0 0; padding: 0;
   display: flex; flex-direction: column; gap: 2px;
-  max-height: min(26rem, 50vh); overflow-y: auto;
+  max-height: min(26rem, 50vh); overflow-y: auto; overflow-x: clip;
 }
 .cr-fund {
   width: 100%; display: grid; align-items: center; gap: var(--s3);
@@ -20680,7 +20684,10 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
 
 /* Capped, and it scrolls. A panel that grows to sixty rows covers the page
    behind it, which is the page somebody is in the middle of using. */
-.bell-list { max-height: 24rem; overflow-y: auto; padding: var(--s1); }
+.bell-list {
+  max-height: 24rem; overflow-y: auto; overflow-x: clip;
+  padding: var(--s1);
+}
 
 .bell-row {
   display: flex; flex-direction: column; align-items: flex-start;

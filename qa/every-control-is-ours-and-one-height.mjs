@@ -77,9 +77,14 @@ const ABOVE_THE_BASE = new Map([
  *  A checkbox and a radio are not things a person types into - they are 16px
  *  marks, and stretching one to 40 would draw a box the size of a button. The
  *  rule is about the height of a FIELD. The `.df-` parts are the calendar's
- *  own innards: a day cell, a weekday header, a month arrow. */
+ *  own innards: a day cell, a weekday header, a month arrow.
+ *
+ *  `.df-span` is the panel those innards sit in, and its height is stated on
+ *  purpose: six weeks of days is 214px and four rows of months is not, so the
+ *  box jumped and the footer moved out from under the pointer between one tap
+ *  and the next. A panel that holds still is not a control that is too tall. */
 const NOT_A_CONTROL =
-  /\.cell-text|\.df-day|\.df-dow|\.df-step|\.df-clear|\.df-open|type="checkbox"|type="radio"/;
+  /\.cell-text|\.df-day|\.df-dow|\.df-step|\.df-clear|\.df-open|\.df-span|type="checkbox"|type="radio"/;
 
 /** Anything a person types into, or presses to choose with. */
 const A_CONTROL =
