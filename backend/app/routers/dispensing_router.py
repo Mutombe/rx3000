@@ -268,10 +268,24 @@ def products_by_route(route: str = "", q: str = "", limit: int = 40,
 
 
 def _branch_of(db: Session, user: User) -> int:
-    """Which shelf this person is standing at."""
-    if getattr(user, "branch_id", None):
-        return int(user.branch_id)
+    """Which shelf this person is standing at.
+
+    Delegates to `branches.standing_branch`, which is the same answer the till
+    gets through `pos_router._till_branch`. It used to read `user.branch_id`
+    alone and fall through to the group default, which is a third resolution
+    of a question that already had one - and it differed in the case that
+    matters: a relief pharmacist who picked a shop on the way in is placed
+    nowhere and standing somewhere, and only `standing_branch` knows that.
+
+    Still ends at the default branch rather than refusing, for the reason the
+    till does: a dispensary that will not hand over medicine is not an
+    acceptable answer to a configuration question, and a stamped row with a
+    line in the log is better than an unattributable one.
+    """
     from ..services import branches as branch_svc
+    standing = branch_svc.standing_branch(db, user)
+    if standing is not None:
+        return int(standing)
     return branch_svc.default_branch(db).id
 
 
@@ -373,17 +387,32 @@ def otc_sale(
         basket.append((line, product))
 
     shift = shifts_router.current_open_shift(db, user.id)
+    # WORKED OUT BEFORE THE SALE IS BUILT, AND WRITTEN ON IT.
+    #
+    # This used to be left to `branch_scope.stamp`, which answers from the
+    # request's own scope - and that answers nothing for somebody who may see
+    # every branch. So a bag dispensed by an account with `all_branches` was
+    # saved with NO branch at all, and a sale with no branch shows up in every
+    # branch's awaiting-payment queue and in none of their reconciliations.
+    # Sixteen were sitting in CareXpress's queue when this was found, about
+    # $660 of shortfalls, each offered to all three counters at once.
+    #
+    # The till next door has always written its own, through `_till_branch`,
+    # for exactly this reason. The dispensary writes its own now too, from the
+    # same resolver, so the sale, the shift it is rung under and the stock it
+    # takes off the shelf cannot disagree about which shop they happened in.
+    branch_id = _branch_of(db, user)
     sale = Sale(
         sale_number=helpers.next_number(db, Sale, "INV", "sale_number"),
         patient_id=body.patient_id,
         # Whoever is standing at the counter, not whoever opened the drawer.
         cashier_id=acting.id,
         shift_id=shift.id if shift else None,
+        branch_id=branch_id,
     )
     db.add(sale)
     db.flush()
 
-    branch_id = _branch_of(db, user)
     records: list[OTCSale] = []
     total = 0.0
     total_ex = 0.0
