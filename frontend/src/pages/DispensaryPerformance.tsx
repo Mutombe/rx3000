@@ -695,14 +695,20 @@ export default function DispensaryPerformance() {
              aria-label="Targets">
           <div className="modal">
             <div className="modal-head">
-              <h2>What this pharmacy is grading itself against</h2>
+              {/* The rule about an empty box is worth knowing once and is
+                  furniture every time after, so it sits on the heading it
+                  explains rather than above the first field. See
+                  qa/a-panel-does-not-explain-itself-out-loud. */}
+              <h2>
+                What this pharmacy is grading itself against
+                <InfoHint>
+                  Leave a box empty and that measure is not graded at all: the
+                  scorecard says no target is set, rather than marking every
+                  day a pass against nought.
+                </InfoHint>
+              </h2>
             </div>
             <div className="modal-body">
-              <p className="muted">
-                Leave a box empty and that measure is not graded at all — the
-                scorecard says no target is set, rather than marking every day
-                a pass against nought.
-              </p>
               {(data?.targets ?? []).map((t) => (
                 <div className="field" key={t.key}>
                   <label htmlFor={`target-${t.key}`}>
