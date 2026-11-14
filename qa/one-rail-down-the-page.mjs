@@ -53,7 +53,9 @@ if (PLANT) {
   // The fault as it shipped: the head's words at the container's edge, 17px
   // to the left of every word in every card under it.
   css = css.replace(".page-head-said { min-width: 0; padding-left: var(--word-rail); }",
-                    ".page-head-said { min-width: 0; }");
+                    ".page-head-said { min-width: 0; }")
+    // And the outer columns' padding, which is the same fault inside a card.
+    .replace("td:first-child, th:first-child { padding-left: 0; }", "");
 }
 
 // The markup below is copied from what the components emit: PageHead's
@@ -77,6 +79,19 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8">
   </div>
   <div class="card" data-box>
     <h3 data-word>Everything else sent to this patient</h3>
+    <!-- A table in a card is the rail one level down: its first column is
+         written to the same line as the heading above it, and its last
+         column ends where the heading's line ends. -->
+    <table class="dt">
+      <thead><tr>
+        <th><span class="th-said" data-word>Medicine</span></th>
+        <th class="num"><span class="th-said" data-rightword>Due</span></th>
+      </tr></thead>
+      <tbody><tr>
+        <td><span data-word>Prednisolone 5mg</span></td>
+        <td class="num"><span data-rightword>$3.00</span></td>
+      </tr></tbody>
+    </table>
   </div>
 </main></div></div></body></html>`;
 
@@ -118,22 +133,33 @@ const measured = await page.evaluate(() => {
 await browser.close();
 
 const wordRail = Math.round((measured.boxRail + measured.rail) * 100) / 100;
+
+// A HAIRLINE IS AN EDGE, NOT AN INDENT.
+//
+// A framed table inside a card has its own 1px border, so its first column's
+// words land one pixel in from the card's own words. That pixel is the
+// table's edge - the same relationship the card's words have to the card's
+// edge - and chasing it out with a negative margin would be hiding a real
+// boundary to satisfy a number. Padding is what this guard is for: twelve
+// pixels, seventeen pixels, the ones somebody chose. One pixel of border is
+// allowed, and nothing more.
+const HAIRLINE = 1.2;
 const faults = [];
 for (const w of measured.words) {
-  if (Math.abs(w.left - wordRail) > 0.6) {
+  if (Math.abs(w.left - wordRail) > HAIRLINE) {
     faults.push(`word “${w.text}” begins at ${w.left}, not on the word rail `
       + `at ${wordRail} (off by ${Math.round((w.left - wordRail) * 10) / 10})`);
   }
 }
 for (const b of measured.boxes) {
-  if (Math.abs(b.left - measured.boxRail) > 0.6) {
+  if (Math.abs(b.left - measured.boxRail) > HAIRLINE) {
     faults.push(`box “${b.text}” begins at ${b.left}, not on the box rail `
       + `at ${measured.boxRail}`);
   }
 }
 const rightRail = Math.round((measured.boxRight - measured.rail) * 100) / 100;
 for (const w of measured.rightWords) {
-  if (Math.abs(w.right - rightRail) > 0.6) {
+  if (Math.abs(w.right - rightRail) > HAIRLINE) {
     faults.push(`right-hand “${w.text}” ends at ${w.right}, not on the `
       + `right rail at ${rightRail}`);
   }

@@ -1280,6 +1280,22 @@ td {
   vertical-align: middle; font-size: var(--t-base); color: var(--ink-mid);
   line-height: 1.4;
 }
+/* THE FIRST COLUMN IS ON THE CARD'S OWN RAIL, AND THE LAST ON ITS RIGHT ONE.
+ *
+ * Cells carry twelve pixels of side padding so that neighbouring columns do
+ * not touch. On the first and last columns that padding has no neighbour to
+ * keep away from - it only pushes the column off the edge the rest of the
+ * card is written to. So a card's heading sat at the rail and the table under
+ * it began twelve pixels further in, and the red line drawn down the
+ * screenshot went between them.
+ *
+ * Removing it on the two outer columns puts the first value directly under
+ * the heading that introduces it and the last figure directly under whatever
+ * is above it on the right. The padding between columns is untouched, which
+ * is the only place it was doing anything. */
+td:first-child, th:first-child { padding-left: 0; }
+td:last-child, th:last-child { padding-right: 0; }
+
 td b, td strong { color: var(--ink); font-weight: 600; }
 tr:last-child td { border-bottom: none; }
 tbody tr:hover td { background: var(--hover); }
