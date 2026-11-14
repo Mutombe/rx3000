@@ -1,3 +1,39 @@
+# A till that sells boxes was counting tablets
+
+## "Not enough stock" on a shelf that had plenty
+
+The front shop sells a box at the box price. The dispensary counts out
+tablets. The stock figures are kept in tablets, because that is the only way
+counting out six of them can work at all.
+
+The till was comparing the one against the other. A basket asking for one box
+was checked against the number of loose tablets on the shelf, passed, and was
+then declined at the payment button - with a customer paying, the pack on the
+counter, and a number in the refusal that looked like plenty.
+
+On the Chinamano shelf, ninety-one lines read that way. One of them holds 969
+tablets of a pack of a thousand: there is no whole box to sell, and the
+screen said 969.
+
+Three things changed.
+
+A search row now shows what **this branch** can sell, counted in boxes. It
+was showing the whole group's tablets, which is two different questions
+answered with one number.
+
+Where a shelf holds part of a box, the screen says so in words - "none
+sellable on file, 969 loose of a pack of 1000" - because loose tablets left
+over from dispensing are a different job from a line that needs reordering,
+and a bare number cannot tell the two apart.
+
+And it is said **on the beep**, as the pack is scanned, while it is still in
+somebody's hand and nobody is mid-payment. It is still not a block: where the
+stock is on the shelf in front of the cashier, the count is what is wrong,
+and the correction is one button beside the money.
+
+The refusal itself now answers in the unit it was asked in, and names what is
+actually on the shelf.
+
 # A medical aid that was never asked, and a shortfall offered to three counters
 
 ## A lookup that said the credentials were wrong, and they were not
