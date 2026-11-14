@@ -338,8 +338,10 @@ export default function ClaimDetail() {
               <Figure ready={!!d} w="18ch">
                 {d && (
                   <>
-                    <EntityLink kind="patient" id={d.patient.id}><Person name={d.patient.name} /></EntityLink>
-                    {d.patient.phone && <div className="muted small">{d.patient.phone}</div>}
+                    <EntityLink kind="patient" id={d.patient.id}>
+                      <Person name={d.patient.name}
+                              meta={d.patient.phone || undefined} />
+                    </EntityLink>
                   </>
                 )}
               </Figure>

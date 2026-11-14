@@ -303,6 +303,27 @@
   --pink: #f06ba8;
 
   /* ---- spacing scale (4pt) ---- */
+  /* THE CONTENT RAIL.
+     A card is a surface with a 1px edge and `--s4` of padding, so everything
+     written inside one begins 17px in from where the card's box begins. A
+     page head, a tab bar or a filter row placed at the container's own edge
+     therefore sits 17px to the LEFT of every word in every card beneath it,
+     and the page has two left edges 17px apart. Nobody can name it and
+     everybody can see it.
+
+     So this is the rail: the distance from a page-level box's edge to the
+     first letter inside it. NOT to be confused with `--rail`, which is the
+     sidebar's width and was already taken: this one is seventeen
+     pixels, not two hundred and forty-eight, and naming them alike
+     indented every page head by a whole sidebar.
+
+     Bare page furniture takes it as padding, and the
+     words then line up with the words in the cards. The boxes still begin at
+     the container's edge, which is what the head's rule and the cards' own
+     edges share - one line for boxes, one line for words, and each of them
+     used consistently. */
+  --word-rail: calc(var(--s4) + 1px);
+
   --s1: 4px;   --s2: 8px;   --s3: 12px;  --s4: 16px;
   --s5: 20px;  --s6: 24px;  --s8: 32px;  --s10: 40px;  --s12: 48px;
 
@@ -840,7 +861,11 @@ a:hover { opacity: 0.75; }
 /* The half of the head that says what the page is. Its own box so the title
    and subtitle stay together when the actions wrap beneath them on a narrow
    screen, instead of the subtitle being orphaned across the row. */
-.page-head-said { min-width: 0; }
+/* ON THE RAIL. See --word-rail: the head's words begin where a card's
+   begin, while the head's rule still spans the container like a card's edge
+   does. The actions take it on the other side, so the right-hand edge of the
+   last button and the right-hand edge of a card's contents agree too. */
+.page-head-said { min-width: 0; padding-left: var(--word-rail); }
 /* The subtitle's line while a route's code is still arriving: held open so the
    page does not jump when the real sentence lands, and empty rather than a
    grey bar, because a grey bar is a claim that something is loading and the
@@ -1212,13 +1237,28 @@ th {
  *
  * Quieter than the word it marks. It is a signpost to the column, not a second
  * heading, so it sits a step below the text in contrast and never above it. */
+/* THE MARK TRAILS THE WORDS, SO THE WORDS KEEP THE COLUMN'S RAIL.
+ *
+ * The mark used to lead: twelve pixels of icon and five of gap, so a column
+ * NAMED "Code" began seventeen pixels to the right of every code underneath
+ * it. On a table of seven columns that is seven headings each sitting off the
+ * rail of the figures they head, and it was visible as a stagger across the
+ * top of every table in the product. A reader checks a value against its
+ * column name by running their eye straight up; seventeen pixels is enough to
+ * make them check twice.
+ *
+ * Right-aligned columns already trailed their mark, for a different reason -
+ * a mark stranded at the far side of a column of figures reads as belonging
+ * to the column before it - and they were the ones that looked right. So now
+ * every column does it, and the rule those columns needed is gone with it.
+ *
+ * The DOM keeps the mark first, because a column is still called "a code"
+ * before it is called "Code" and a screen reader should hear it that way. */
 .th-said {
   display: inline-flex; align-items: center; gap: 5px;
+  flex-direction: row-reverse;
 }
 .th-said > svg { flex: none; color: var(--ink-faint); }
-/* A right-aligned column puts its mark on the right of the words, against the
-   figures it heads, rather than stranded at the far side of the column. */
-th.num .th-said { flex-direction: row-reverse; }
 /* EVERY TABLE IN THE PRODUCT IS THIS TABLE.
    A cell is 13px on 6px of vertical padding and 12px of horizontal, and a
    column name is 10.5px uppercase on the same padding. Nine tables used to
@@ -3850,6 +3890,9 @@ tr.row-link:focus-visible { outline: 2px solid var(--accent); outline-offset: -2
 .crumbs-bar {
   display: flex; align-items: center; justify-content: space-between;
   gap: var(--s3); margin-bottom: var(--s3);
+  /* On the word rail with the page head below it and the cards below that.
+     See --word-rail. A trail is words, not a box. */
+  padding-inline: var(--word-rail);
 }
 .crumbs ol { list-style: none; display: flex; flex-wrap: wrap; align-items: center;
   gap: var(--s1); margin: 0; padding: 0; font-size: var(--t-sm); }
@@ -4953,8 +4996,40 @@ img { -webkit-user-drag: none; user-select: none; }
 .rc-item-purpose { -webkit-line-clamp: 3; }
 .rc-item:hover { border-color: var(--accent); background: var(--accent-soft); }
 .rc-item-title { font-weight: 600; font-size: var(--t-md); line-height: 1.3; }
+/* TWO LINES, WHETHER THERE ARE TWO LINES OR NOT.
+ *
+ * The title box holds the name and, on the reports that need a manager, a
+ * badge. A short name fits on one line; the same name with the badge after it
+ * wraps to two. So in a row of five cards the ones with a badge started their
+ * description eighteen pixels lower than the ones without, and the row read
+ * as five cards that had been laid out separately.
+ *
+ * An optional thing may never decide where a required thing begins. The box
+ * is two lines tall always, the clamp already stops it being three, and every
+ * description in the grid begins on the same line as every other. */
+.rc-item-title {
+  min-height: calc(var(--t-md) * 1.3 * 2);
+}
 .rc-item-purpose { font-size: var(--t-base); color: var(--ink-soft); line-height: 1.4; }
-.rc-lock { margin-left: var(--s2); }
+/* A BADGE INSIDE A LINE OF TEXT TAKES THAT LINE'S HEIGHT.
+   The badge is padded, so its line box was five pixels taller than a line of
+   the title beside it, and a title box reserved at two text lines still came
+   out five pixels taller on the cards that carried one. Reserving a height
+   only works if nothing inside can exceed it: the badge is given the title's
+   own line height and its vertical padding removed, so a line with a badge on
+   it and a line without are the same line. */
+.rc-lock {
+  margin-left: var(--s2);
+  /* Its own box is exactly one line of the title tall, border included, and
+     it is seated on the text's bottom edge - so the line it sits on is the
+     same height as every line without it. `line-height` alone left two
+     pixels, which was the badge's own border. */
+  box-sizing: border-box;
+  height: calc(var(--t-md) * 1.3);
+  line-height: calc(var(--t-md) * 1.3 - 2px);
+  padding-block: 0;
+  vertical-align: text-bottom;
+}
 
 .rr-head {
   display: flex; align-items: flex-start; justify-content: space-between;
@@ -6490,7 +6565,10 @@ td.lb-actions {
 .clip-num { text-align: right; }
 
 /* A search box that belongs to a page rather than to a table. */
-.page-actions { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.page-actions {
+  display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap;
+  padding-right: var(--word-rail);      /* see --word-rail */
+}
 /* A Select in an action bar sizes to its own label, not to the bar.
    `.sel-trigger` is `width: 100%`, which is right in a form field and wrong
    here: as a flex item it made the whole action group collapse to the width of

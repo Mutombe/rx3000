@@ -68,3 +68,4 @@ dispensing-shorthand*.pdf
 # back, and they are about that pharmacy's data rather than about this code.
 pack-sizes-*.json
 device-agent/.env
+qa/.rail/

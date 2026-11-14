@@ -177,9 +177,19 @@ export default function Drivers() {
                 {pick.cell(d)}
                         <td>
                           {d.driver_id
-                            ? <EntityLink kind="driver" id={d.driver_id}><Person name={d.driver} /></EntityLink>
-                            : <span className="muted">{d.driver}</span>}
-                          {d.phone && <div className="muted small">{d.phone}</div>}
+                            ? (
+                              <EntityLink kind="driver" id={d.driver_id}>
+                                <Person name={d.driver}
+                                        meta={d.phone || undefined} />
+                              </EntityLink>
+                            ) : (
+                              <>
+                                <span className="muted">{d.driver}</span>
+                                {d.phone && (
+                                  <div className="muted small">{d.phone}</div>
+                                )}
+                              </>
+                            )}
                         </td>
                         <td className="num">{d.deliveries}</td>
                         <td className="num mono">{money(d.to_collect)}</td>

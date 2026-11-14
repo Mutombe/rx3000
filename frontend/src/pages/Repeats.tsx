@@ -414,11 +414,9 @@ export default function Repeats() {
                                  onChange={() => picked.toggle(i.item_id)} />
                       <td>
                         <EntityLink kind="patient" id={i.patient_id}>
-                          <Person name={i.patient_name} />
+                          <Person name={i.patient_name}
+                                  meta={i.patient_phone || undefined} />
                         </EntityLink>
-                        {i.patient_phone && (
-                          <div className="muted small">{i.patient_phone}</div>
-                        )}
                       </td>
                       <td title={i.product}>
                         <div className="rp-what-cell">

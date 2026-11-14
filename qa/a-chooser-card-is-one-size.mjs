@@ -60,11 +60,18 @@ const css = readFileSync(CSS, "utf8");
 
 function markup() {
   const cards = [];
+  let n = 0;
   for (const title of TITLES) {
     for (const chars of LENGTHS) {
+      // EVERY THIRD ONE WEARS THE BADGE, as the catalogue does: a report that
+      // needs a manager says so on its card. The badge sits inside the title,
+      // so without a reserved title box it pushes that card's description a
+      // line lower than its neighbours' and the row stops lining up.
+      const locked = (n++ % 3 === 0)
+        ? `<span class="badge muted rc-lock">Manager</span>` : "";
       cards.push(
         `<button class="rc-item">`
-        + `<span class="rc-item-title">${title}</span>`
+        + `<span class="rc-item-title">${title}${locked}</span>`
         + `<span class="rc-item-purpose">${sentence(chars)}</span>`
         + `</button>`);
     }
@@ -89,7 +96,10 @@ function planted(source) {
     .replace("grid-auto-rows: 1fr;", "")
     .replace(".rc-item { min-height: 118px; }", "")
     .replace("-webkit-line-clamp: 2;", "")
-    .replace("-webkit-line-clamp: 3;", "");
+    .replace("-webkit-line-clamp: 3;", "")
+    // And the reserved title box, which is what holds the descriptions on
+    // one line across a row whether or not a card carries a badge.
+    .replace("min-height: calc(var(--t-md) * 1.3 * 2);", "");
 }
 
 const browser = await chromium.launch({
@@ -120,7 +130,25 @@ for (const width of WIDTHS) {
       return [...el.children].some(
         (c) => c.getBoundingClientRect().bottom > box.bottom + 1);
     }).length;
-    return { heights, spilling };
+    // AND EVERY DESCRIPTION IN A ROW BEGINS ON THE SAME LINE.
+    // Cards are laid out in a grid, so "a row" is every card whose own top
+    // is the same. Within one, the top of each `.rc-item-purpose` must agree
+    // - that is the line a reader's eye runs along when comparing five
+    // reports, and a badge on one card must not move it.
+    const rows = new Map();
+    for (const el of cards) {
+      const top = Math.round(el.getBoundingClientRect().top);
+      const said = el.querySelector(".rc-item-purpose");
+      if (!said) continue;
+      const at = Math.round(said.getBoundingClientRect().top);
+      if (!rows.has(top)) rows.set(top, []);
+      rows.get(top).push(at);
+    }
+    const ragged = [...rows.values()]
+      .map((tops) => Math.max(...tops) - Math.min(...tops))
+      .filter((spread) => spread > 1);
+    return { heights, spilling, ragged: Math.max(0, ...ragged),
+             raggedRows: ragged.length };
   });
 
   const tallest = Math.max(...seen.heights);
@@ -130,6 +158,10 @@ for (const width of WIDTHS) {
   if (tallest - shortest > 1) {
     findings.push(`at ${width}px the cards run from ${shortest}px to `
       + `${tallest}px, a difference of ${tallest - shortest}px`);
+  }
+  if (seen.raggedRows) {
+    findings.push(`at ${width}px, ${seen.raggedRows} row(s) start their `
+      + `descriptions on different lines, by as much as ${seen.ragged}px`);
   }
   if (seen.spilling) {
     findings.push(`at ${width}px, ${seen.spilling} card(s) have text below `
@@ -149,8 +181,9 @@ if (planting) {
 if (!findings.length) {
   console.log(`ok  ${TITLES.length * LENGTHS.length} chooser cards at `
     + `${WIDTHS.join("px, ")}px: one height at every width, with sentences `
-    + `from nothing to ${Math.max(...LENGTHS)} characters, and no card's `
-    + `text below its own edge`);
+    + `from nothing to ${Math.max(...LENGTHS)} characters, every `
+    + `description in a row on one line whether its card wears a badge or `
+    + `not, and no card's text below its own edge`);
   process.exit(0);
 }
 
