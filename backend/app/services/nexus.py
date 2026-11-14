@@ -71,9 +71,45 @@ import jwt
 # given its credentials, which is a lie in the one direction nobody checks.
 from ..config import settings as _settings_loaded_for_its_side_effect  # noqa: F401
 
+#: Where on that host the token lives. Their own, on both estates.
+TOKEN_PATH = "/oauth2/token"
+
+
+def _token_endpoint(configured: str) -> str:
+    """Their identity service, with the path on it whether or not it was typed.
+
+    THE ONE CHARACTER THAT COST TWO DAYS OF GO-LIVE.
+
+    `NEXUS_API_BASE` is a base: paths are appended to it, so it is written as
+    a bare host and `rstrip("/")` is all it needs. `NEXUS_TOKEN_URL` is a
+    whole endpoint, path included - and the two sit next to each other in the
+    settings looking like the same kind of thing. Somebody moving the pair
+    from rehearsal to production wrote the host for both, which is right for
+    one of them.
+
+    A POST to the bare host is answered by their gateway with a 401 and
+    "Authorization information was invalid or missing", which reads exactly
+    like a refused password. CareXpress spent two days being told its
+    credentials had been rejected by a service that had never been asked for a
+    token at all; the same credentials signed in first time with these
+    nineteen characters restored.
+
+    So the path is put back where it is missing rather than demanded. A value
+    that already names a path is left alone, because the day they move it is
+    the day this would otherwise be the fault.
+    """
+    url = (configured or "").strip().rstrip("/")
+    if not url:
+        return "https://iams.peek.health263.co.zw" + TOKEN_PATH
+    # Everything after the host. "" or "/" means a host and nothing else.
+    tail = url.split("//", 1)[-1]
+    if "/" not in tail:
+        return url + TOKEN_PATH
+    return url
+
+
 #: Their identity service. A different host from the APIs, deliberately.
-TOKEN_URL = os.getenv("NEXUS_TOKEN_URL",
-                      "https://iams.peek.health263.co.zw/oauth2/token")
+TOKEN_URL = _token_endpoint(os.getenv("NEXUS_TOKEN_URL", ""))
 #: Everything else.
 API_BASE = os.getenv("NEXUS_API_BASE",
                      "https://nexus.peek.health263.co.zw").rstrip("/")
