@@ -6701,3 +6701,362 @@ def _disagreements(db: Session, p: dict):
             "standing": SAID.get(d.status or "", d.status or ""),
         })
     return rows
+
+# ------------------------------------------------- where the three worlds meet
+#
+# EVERY REPORT ABOVE ANSWERS ABOUT ONE PLACE AT A TIME.
+#
+# There are reports of what the till took, reports of what the dispensary
+# handed over and reports of what is on the shelf, and until these there was
+# not one that put two of them on the same row. So the questions a pharmacy
+# actually argues about had no report at all:
+#
+#   - this medicine is going out fast; is there any of it left?
+#   - the front shop took eleven thousand dollars; what did that cost us, and
+#     what is still sitting on the shelf unsold?
+#   - the dispensary is the busiest part of the building; is it the part
+#     earning the money?
+#
+# Each of those is one join away and nobody could run it. These are those
+# joins, written down.
+#
+# TWO RULES THESE FOLLOW THAT SOME OF THE OLDER REPORTS ABOVE DO NOT.
+#
+# A sale that did not happen is `void` OR `credited`, so these filter on
+# `CANCELLED` rather than on `void` alone. Filtering on one of the two counts
+# refunded money as takings.
+#
+# Cost and retail on a product are PER PACK and every quantity here is in
+# units, so dispensary money is worked out through `valuation`, never by
+# multiplying a unit count by a pack price in SQL. A report that gets that
+# wrong is wrong by the pack size, which is quietly plausible and completely
+# false.
+
+
+register(Report(
+    key="till_activity",
+    title="What happened at the till",
+    module="Till",
+    purpose="Every sale in the period, line by line, with who served it, when, "
+            "what went out, what it cost and how it was paid. The register the "
+            "other till reports summarise.",
+    params=[DATE_FROM, DATE_TO, BRANCH],
+    columns=[
+        Column("when", "When", "datetime"),
+        Column("sale", "Sale", "text"),
+        Column("served_by", "Served by", "text"),
+        Column("product", "What", "text"),
+        Column("quantity", "Units", "number", total=True),
+        Column("value", "Taken", "money", total=True),
+        Column("cost", "Cost", "money", total=True),
+        Column("margin", "Margin", "money", total=True),
+        Column("paid", "Paid by", "text"),
+    ],
+    rows=lambda db, p: _till_activity(db, p),
+))
+
+
+def _till_activity(db: Session, p: dict):
+    query = (
+        db.query(Sale.created_at, Sale.sale_number, Sale.payment_method,
+                 User.full_name, User.username, Product.name,
+                 SaleItem.quantity, SaleItem.line_total,
+                 (line_cost() * SaleItem.quantity).label("spent"))
+        .join(SaleItem, SaleItem.sale_id == Sale.id)
+        .join(Product, Product.id == SaleItem.product_id)
+        .outerjoin(User, User.id == Sale.cashier_id)
+        .filter(func.date(Sale.created_at) >= p["date_from"])
+        .filter(func.date(Sale.created_at) <= p["date_to"])
+        .filter(~Sale.status.in_(CANCELLED))
+    )
+    if p.get("branch_id"):
+        query = query.filter(Sale.branch_id == int(p["branch_id"]))
+
+    out = []
+    for (when, number, method, full, username, product, qty, total,
+         spent) in query.order_by(Sale.created_at.desc()).limit(20000).all():
+        taken = float(total or 0)
+        cost = float(spent or 0)
+        out.append({
+            "when": when.isoformat(sep=" ", timespec="minutes") if when else "",
+            "sale": number or "",
+            "served_by": full or username or "",
+            "product": product or "",
+            "quantity": int(qty or 0),
+            "value": round(taken, 2),
+            "cost": round(cost, 2),
+            "margin": round(taken - cost, 2),
+            "paid": (method or "").replace("_", " "),
+        })
+    return out
+
+
+register(Report(
+    key="dispensary_activity",
+    title="What happened in the dispensary",
+    module="Dispensary",
+    purpose="Every line dispensed in the period, with who dispensed it, when, "
+            "for whom, what it was worth and what it cost. The register the "
+            "other dispensary reports summarise.",
+    params=[DATE_FROM, DATE_TO],
+    columns=[
+        Column("when", "When", "datetime"),
+        Column("script", "Script", "text"),
+        Column("dispensed_by", "Dispensed by", "text"),
+        Column("patient", "For", "text"),
+        Column("product", "What", "text"),
+        Column("quantity", "Units", "number", total=True),
+        Column("value", "Worth", "money", total=True),
+        Column("cost", "Cost", "money", total=True),
+        Column("margin", "Margin", "money", total=True),
+    ],
+    rows=lambda db, p: _dispensary_activity(db, p),
+))
+
+
+def _dispensary_activity(db: Session, p: dict):
+    rows = (
+        db.query(Dispensing, Product, Prescription, Patient, User)
+        .join(PrescriptionItem,
+              PrescriptionItem.id == Dispensing.prescription_item_id)
+        .join(Product, Product.id == PrescriptionItem.product_id)
+        .join(Prescription, Prescription.id == PrescriptionItem.prescription_id)
+        .outerjoin(Patient, Patient.id == Prescription.patient_id)
+        .outerjoin(User, User.id == Dispensing.dispensed_by_id)
+        .filter(func.date(Dispensing.dispensed_at) >= p["date_from"])
+        .filter(func.date(Dispensing.dispensed_at) <= p["date_to"])
+        .order_by(Dispensing.dispensed_at.desc())
+        .limit(20000)
+        .all())
+
+    out = []
+    for dispensing, product, script, patient, person in rows:
+        units = dispensing.quantity or 0
+        worth = valuation.at_retail(product, units)
+        cost = valuation.at_cost(product, units)
+        out.append({
+            "when": (dispensing.dispensed_at.isoformat(sep=" ", timespec="minutes")
+                     if dispensing.dispensed_at else ""),
+            "script": script.rx_number or "",
+            "dispensed_by": (person.full_name or person.username) if person else "",
+            "patient": (f"{patient.first_name or ''} {patient.last_name or ''}".strip()
+                        if patient else ""),
+            "product": product.name,
+            "quantity": units,
+            "value": round(worth, 2),
+            "cost": round(cost, 2),
+            "margin": round(worth - cost, 2),
+        })
+    return out
+
+
+register(Report(
+    key="dispensary_against_stock",
+    title="What the dispensary is using, and what is left",
+    module="Dispensary",
+    purpose="Each medicine the dispensary handed over in the period, what it "
+            "earned and cost, and what is still on the shelf. Answers whether "
+            "the fastest-moving line is about to run out, which is otherwise "
+            "two reports read side by side.",
+    params=[DATE_FROM, DATE_TO],
+    columns=[
+        Column("product", "Medicine", "text"),
+        Column("quantity", "Dispensed", "number", total=True),
+        Column("value", "Earned", "money", total=True),
+        Column("cost", "Cost", "money", total=True),
+        Column("margin", "Margin", "money", total=True),
+        Column("on_hand", "On the shelf", "number", total=True, timeless=True),
+        Column("shelf_value", "Shelf at cost", "money", total=True,
+               timeless=True),
+        Column("a_day", "Used a day", "number"),
+        Column("cover", "Days left", "number"),
+    ],
+    rows=lambda db, p: _crossed(db, p, source="dispensary"),
+))
+
+
+register(Report(
+    key="till_against_stock",
+    title="What the till is selling, and what is left",
+    module="Till",
+    purpose="Each line the till sold in the period, what it earned and cost, "
+            "and what is still on the shelf. The front shop's half of the same "
+            "question the dispensary report asks.",
+    params=[DATE_FROM, DATE_TO, BRANCH],
+    columns=[
+        Column("product", "Product", "text"),
+        Column("quantity", "Sold", "number", total=True),
+        Column("value", "Taken", "money", total=True),
+        Column("cost", "Cost", "money", total=True),
+        Column("margin", "Margin", "money", total=True),
+        Column("on_hand", "On the shelf", "number", total=True, timeless=True),
+        Column("shelf_value", "Shelf at cost", "money", total=True,
+               timeless=True),
+        Column("a_day", "Sold a day", "number"),
+        Column("cover", "Days left", "number"),
+    ],
+    rows=lambda db, p: _crossed(db, p, source="till"),
+))
+
+
+def _crossed(db: Session, p: dict, *, source: str):
+    """One row per product: what went out, what it was worth, what is left.
+
+    THE SAME SHAPE FROM TWO DIFFERENT PLACES. The till knows its own lines and
+    the dispensary knows its own; the shelf does not care which of them took
+    the stock. So the gathering differs and everything after it does not,
+    which is why this is one function and not two that drift apart.
+    """
+    span = max(1, (_spanned(p["date_to"]) - _spanned(p["date_from"])).days + 1)
+
+    went: dict[int, dict] = {}
+    if source == "till":
+        query = (
+            db.query(SaleItem.product_id,
+                     func.sum(SaleItem.quantity),
+                     func.sum(SaleItem.line_total),
+                     func.sum(line_cost() * SaleItem.quantity))
+            .join(Sale, Sale.id == SaleItem.sale_id)
+            .join(Product, Product.id == SaleItem.product_id)
+            .filter(func.date(Sale.created_at) >= p["date_from"])
+            .filter(func.date(Sale.created_at) <= p["date_to"])
+            .filter(~Sale.status.in_(CANCELLED)))
+        if p.get("branch_id"):
+            query = query.filter(Sale.branch_id == int(p["branch_id"]))
+        for pid, qty, value, cost in query.group_by(SaleItem.product_id).all():
+            went[pid] = {"quantity": int(qty or 0),
+                         "value": float(value or 0),
+                         "cost": float(cost or 0)}
+    else:
+        # The quantities are added in SQL and priced in Python through
+        # `valuation`, because a product's price is per pack and these counts
+        # are in units. Multiplying one by the other in the query would be
+        # wrong by the pack size on every row.
+        rows = (
+            db.query(PrescriptionItem.product_id, func.sum(Dispensing.quantity))
+            .join(PrescriptionItem,
+                  PrescriptionItem.id == Dispensing.prescription_item_id)
+            .filter(func.date(Dispensing.dispensed_at) >= p["date_from"])
+            .filter(func.date(Dispensing.dispensed_at) <= p["date_to"])
+            .group_by(PrescriptionItem.product_id)
+            .all())
+        went = {pid: {"quantity": int(qty or 0)} for pid, qty in rows}
+
+    if not went:
+        return []
+
+    shelf = {
+        pr.id: pr for pr in
+        db.query(Product).filter(Product.id.in_(went.keys())).all()
+    }
+
+    out = []
+    for pid, moved in went.items():
+        product = shelf.get(pid)
+        if product is None:
+            continue
+        if source == "dispensary":
+            moved["value"] = valuation.at_retail(product, moved["quantity"])
+            moved["cost"] = valuation.at_cost(product, moved["quantity"])
+        on_hand = int(product.quantity_on_hand or 0)
+        a_day = moved["quantity"] / span
+        out.append({
+            "product_id": pid,
+            "product": product.name,
+            "quantity": moved["quantity"],
+            "value": round(moved["value"], 2),
+            "cost": round(moved["cost"], 2),
+            "margin": round(moved["value"] - moved["cost"], 2),
+            "on_hand": on_hand,
+            "shelf_value": round(valuation.at_cost(product, on_hand), 2),
+            "a_day": round(a_day, 2),
+            # NOT A DASH AND NOT A ZERO. Where nothing went out, the shelf
+            # will last as long as it likes and this report has no opinion,
+            # so it gives no figure and the renderer says so in words.
+            #
+            # AND NEVER A NEGATIVE NUMBER OF DAYS. This database holds real
+            # negative stock - there is a whole report about it - and
+            # dividing it gave Fluoxetine "-52 days left", which is not a
+            # smaller number than zero days, it is a sentence that means
+            # nothing. A shelf that is oversold has none left, and sorting
+            # puts it at the top where it belongs.
+            "cover": (round(max(on_hand, 0) / a_day) if a_day > 0 else None),
+        })
+    # The one about to run out, first.
+    out.sort(key=lambda r: r["cover"] if r["cover"] is not None else 10 ** 9)
+    return out
+
+
+def _spanned(value) -> date:
+    """A date parameter as a date, whichever way it arrived."""
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    return date.fromisoformat(str(value)[:10])
+
+
+register(Report(
+    key="counter_and_bench",
+    title="The counter against the bench",
+    module="Till",
+    purpose="Every product that moved anywhere in the period, with what the "
+            "till sold, what the dispensary handed over, what each of them "
+            "earned, and what is still on the shelf. The one row that holds "
+            "all three facts, for the argument about which half of the shop "
+            "is paying for itself.",
+    params=[DATE_FROM, DATE_TO],
+    columns=[
+        Column("product", "Product", "text"),
+        Column("till_units", "Sold at till", "number", total=True),
+        Column("till_value", "Till took", "money", total=True),
+        Column("script_units", "Dispensed", "number", total=True),
+        Column("script_value", "Dispensary earned", "money", total=True),
+        Column("value", "Together", "money", total=True),
+        Column("cost", "Cost of it", "money", total=True),
+        Column("margin", "Margin", "money", total=True),
+        Column("on_hand", "On the shelf", "number", total=True, timeless=True),
+        Column("shelf_value", "Shelf at cost", "money", total=True,
+               timeless=True),
+    ],
+    rows=lambda db, p: _counter_and_bench(db, p),
+))
+
+
+def _counter_and_bench(db: Session, p: dict):
+    """Both halves of the shop, on one row per product.
+
+    WHICH HALF IS PAYING FOR ITSELF is the question an owner asks and no
+    report in this system could answer, because the till's reports and the
+    dispensary's reports were two separate stacks of paper with no product in
+    common. A medicine that goes out thirty times on scripts and four times
+    over the counter appeared in both, and was reconciled by hand or not at
+    all.
+    """
+    till = {r["product_id"]: r for r in _crossed(db, p, source="till")}
+    bench = {r["product_id"]: r for r in _crossed(db, p, source="dispensary")}
+
+    out = []
+    for pid in set(till) | set(bench):
+        sold, handed = till.get(pid), bench.get(pid)
+        seen = sold or handed
+        value = (sold["value"] if sold else 0) + (handed["value"] if handed else 0)
+        cost = (sold["cost"] if sold else 0) + (handed["cost"] if handed else 0)
+        out.append({
+            "product": seen["product"],
+            "till_units": sold["quantity"] if sold else 0,
+            "till_value": sold["value"] if sold else 0.0,
+            "script_units": handed["quantity"] if handed else 0,
+            "script_value": handed["value"] if handed else 0.0,
+            "value": round(value, 2),
+            "cost": round(cost, 2),
+            "margin": round(value - cost, 2),
+            # The shelf is one shelf. Taken from whichever side saw the
+            # product, so the column's total is the stock held and not twice
+            # the stock held.
+            "on_hand": seen["on_hand"],
+            "shelf_value": seen["shelf_value"],
+        })
+    out.sort(key=lambda r: -r["value"])
+    return out
+

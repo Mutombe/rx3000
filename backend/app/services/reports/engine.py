@@ -63,6 +63,19 @@ class Column:
     # Include this column in the footer totals. Only meaningful for numbers.
     total: bool = False
     width: int = 0
+    # TRUE FOR A COLUMN THAT DESCRIBES NOW, NOT THE PERIOD.
+    #
+    # "What the till is selling, and what is left" totals what is on the
+    # shelf. Run over last month, the report still reads today's shelf - the
+    # period chooses which products appear, not how many of them there are -
+    # so comparing the two totals said the shelf was "up 83,228, 1,202.2%",
+    # which is not a rise, it is a different list of products. A figure that
+    # is true and a comparison of it that is false are not the same thing,
+    # and the second one is the one people quote.
+    #
+    # Such a column is still totalled and still exported. It is left out of
+    # "Measured against", because it has not moved; the period did.
+    timeless: bool = False
 
 
 @dataclass
@@ -636,6 +649,11 @@ def compare(db: Session, key: str, given: dict, totals: dict | None = None
 
     lines = []
     for column in totalled:
+        # See Column.timeless: a figure about today has not moved between two
+        # periods, so putting it in a panel headed "Measured against" states a
+        # change that did not happen.
+        if column.timeless:
+            continue
         now = totals.get(column.key)
         row = {"key": column.key, "header": column.header, "kind": column.kind,
                "now": now}
@@ -646,6 +664,22 @@ def compare(db: Session, key: str, given: dict, totals: dict | None = None
             row[f"{name}_change"] = change
             row[f"{name}_percent"] = percent
         lines.append(row)
+
+    # A PANEL THAT SAYS "NONE THEN" EIGHTEEN TIMES IS NOT A COMPARISON.
+    #
+    # "The counter against the bench" over six months drew a full-page panel
+    # of nine measures by two periods, and every one of the eighteen cells
+    # read "none then", because this pharmacy's data does not reach back that
+    # far. Eighteen cells of nothing is not context; it is a page of furniture
+    # that pushed the table itself onto page three, and a reader who sees it
+    # on one report trusts it less on the one where it has something to say.
+    #
+    # Where NOTHING earlier has a figure, this has nothing honest to say -
+    # which is the contract this function already states - so it says nothing
+    # at all. One measure with a figure is enough to be worth drawing.
+    if not any(line.get(name) not in (None, "")
+               for line in lines for name in windows):
+        return None
 
     return {
         "span_days": span,
@@ -724,10 +758,14 @@ def to_pdf(db: Session, key: str, given: dict, **kw) -> bytes:
     if report.paged_totals:
         totals = report.paged_totals(db, params)
     else:
-        totals = {
-            c.key: round(sum(float(r.get(c.key) or 0) for r in rows), 2)
-            for c in report.columns if c.total
-        }
+        # ONLY THE CELLS THAT ARE ACTUALLY NUMBERS. `float()` over whatever
+        # a column happens to hold is how the dispensing export answered 500:
+        # one column of datetimes that a totals rule thought was money, and
+        # the whole document was lost rather than one figure. A total is a
+        # convenience; the rows are the report. See dataset_doc._added, which
+        # is the same rule on the other renderer.
+        totals = {c.key: _added(rows, c.key)
+                  for c in report.columns if c.total}
 
     branch = ""
     try:
@@ -750,6 +788,26 @@ def to_pdf(db: Session, key: str, given: dict, **kw) -> bytes:
     return report_doc.build(report, params, rows, totals,
                             symbol=settings.CURRENCY, branch=branch,
                             comparison=against)
+
+
+def _added(rows: list[dict], key: str) -> float:
+    """Sum a column, skipping anything that is not a number.
+
+    A cell that cannot be added is not an error worth losing a document over.
+    `True` is excluded deliberately: Python will happily add it as 1 and a
+    column of yes/no would total to a count of the yeses, which is a figure
+    nobody asked for and would be believed.
+    """
+    out = 0.0
+    for row in rows:
+        value = row.get(key)
+        if value is None or value == "" or isinstance(value, bool):
+            continue
+        try:
+            out += float(value)
+        except (TypeError, ValueError):
+            continue
+    return round(out, 2)
 
 
 def to_xlsx(db: Session, key: str, given: dict, **kw) -> bytes:

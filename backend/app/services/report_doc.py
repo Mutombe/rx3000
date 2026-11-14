@@ -952,11 +952,20 @@ def comparison_panel(style: dict, comparison: dict, *, width: float,
         ("LINEBELOW", (0, 1), (-1, -2), 0.4, GRID_RULE),
     ]))
     both = [x for x in (said("before"), said("year_ago")) if x]
-    return KeepTogether(panel(
+    # NOT HELD TOGETHER, BECAUSE IT IS A LIST AND A LIST MAY BREAK.
+    #
+    # Held together, a nine-measure panel comes to 246pt, the figures above it
+    # leave 208pt of a landscape page, and the whole panel steps to the next
+    # page - so the document opens with a title, eight figures and a third of
+    # a page of nothing, and the table it was introducing starts on page
+    # three. A chart cannot be cut in half and is still held; rows can, and a
+    # heading that breaks from its first rows is the only cost, which is what
+    # the repeated column headers are for.
+    return panel(
         section(style, "Measured against",
                 ("; and ".join(both) if both else
                  f"the {span} before, and the same {span} a year earlier"))
-        + [Spacer(1, 6), table], width=width))
+        + [Spacer(1, 6), table], width=width)
 
 
 # ------------------------------------------------------------- the whole page
