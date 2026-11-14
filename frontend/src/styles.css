@@ -1293,8 +1293,17 @@ td {
  * the heading that introduces it and the last figure directly under whatever
  * is above it on the right. The padding between columns is untouched, which
  * is the only place it was doing anything. */
-td:first-child, th:first-child { padding-left: 0; }
-td:last-child, th:last-child { padding-right: 0; }
+/* A tick column is sized and centred for its checkbox and keeps its own
+   padding - `td:first-child` is one specificity point above `.bulk-tick`, so
+   without this exclusion it would win and push every select-all box back off
+   the column of boxes it selects, which is a fault this product has already
+   fixed once. */
+td:first-child:not(.bulk-tick), th:first-child:not(.bulk-tick) {
+  padding-left: 0;
+}
+td:last-child:not(.bulk-tick), th:last-child:not(.bulk-tick) {
+  padding-right: 0;
+}
 
 td b, td strong { color: var(--ink); font-weight: 600; }
 tr:last-child td { border-bottom: none; }
