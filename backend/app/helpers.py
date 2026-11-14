@@ -380,6 +380,12 @@ def consume_stock_fefo(
     # A till sells boxes and a dispensary sells tablets; the batches are in
     # tablets. Converted here so the FEFO walk below draws the right amount
     # whichever door the sale came through.
+    # WHAT WAS ASKED FOR, IN THE UNIT IT WAS ASKED IN. Kept because the
+    # refusal below is read by whoever typed the number, and a till typed 1.
+    # "not enough stock at this branch (969 available)" answers a request for
+    # one pack with a number sixty times larger than it, which reads as a
+    # fault in the system rather than as an answer, and cannot be acted on.
+    asked = int(quantity)
     quantity = in_units(product, quantity, in_packs)
     # The shelf as it is now, not as it was when this request first looked:
     # two counters reading ten units each drew one and both wrote nine.
@@ -435,8 +441,30 @@ def consume_stock_fefo(
                     StockBatch.branch_id != branch_id)
             .scalar() or 0
         )
-        hint = (f" Another branch holds {int(elsewhere)}, raise a transfer."
-                if elsewhere else "")
+        hint = (f" Another branch holds {int(elsewhere)} unit(s), "
+                "raise a transfer." if elsewhere else "")
+
+        # SAID IN THE UNIT IT WAS ASKED IN, AND THE REMAINDER NAMED.
+        #
+        # A till asks for packs; the shelf is counted in dispensable units.
+        # Answering one with the other is why a cashier at Chinamano read
+        # "not enough stock (969 available)" against a basket of one and
+        # tried again, then adjusted the count, then tried again. The shelf
+        # held 969 tablets of a pack of 1000, so the true answer was that
+        # there is no whole pack to sell and 969 loose ones from dispensing -
+        # which is a different job from reordering, and only says so if the
+        # sentence says so.
+        if in_packs and product.per_pack > 1:
+            whole, loose = divmod(int(available), int(product.per_pack))
+            have = f"{whole} whole pack(s)" if whole else "no whole pack"
+            if loose:
+                have += (f" and {loose} loose unit(s) of a pack of "
+                         f"{int(product.per_pack)}")
+            shelf_says = (f"{product.name}: {asked} pack(s) asked for, "
+                          f"{have} at this branch.")
+        else:
+            shelf_says = (f"{product.name}: {asked} asked for, "
+                          f"{int(available)} available at this branch.")
         # Named only when some of the shelf really is undated or expired. A plain
         # shortage used to come through here too and read "only 4 in-date units
         # — . Take the expired stock off the shelf." on a shelf with none.
@@ -459,13 +487,12 @@ def consume_stock_fefo(
         if parts:
             raise HTTPException(
                 status_code=400,
-                detail=(f"{product.name}: only {available} in-date unit(s) at this branch. "
+                detail=(shelf_says + " Of what is here, "
                         + " and ".join(parts) + "." + action + hint),
             )
         raise HTTPException(
             status_code=400,
-            detail=f"{product.name}: not enough stock at this branch "
-                   f"({available} available).{hint}",
+            detail=shelf_says + hint,
         )
 
     allocations: list[BatchAllocation] = []

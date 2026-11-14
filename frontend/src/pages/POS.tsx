@@ -857,6 +857,26 @@ export default function POS() {
     // An outer carton scans as one code and means a case. `quantity_multiplier`
     // is where that pack size arrives.
     const step = Math.max(1, units);
+    // SAID ON THE BEEP, NOT AT THE PAYMENT BUTTON.
+    //
+    // The panel beside the money says this too, and in time - but only to
+    // somebody who looks down there before pressing the button. The moment
+    // this costs a cashier nothing is this one: the pack is still in their
+    // hand, no customer is mid-payment, and the queue has not formed. Four
+    // baskets were rung up at Chinamano on the morning of going live and
+    // declined at the payment button, which is the most expensive place in
+    // the shop to learn a number is wrong.
+    //
+    // Not a block. The figure is what is in doubt, not the sale - the stock
+    // is frequently on the shelf in front of them - and the correction lives
+    // in the panel beside the money.
+    if (p.category !== "airtime") {
+      const already = cart.find((l) => l.product.id === p.id)?.quantity ?? 0;
+      if (already + step > onShelf(p)) {
+        toast.warn(`${p.name}: ${shelfSays(p)}. Put the count right from the `
+          + "basket before taking the money, or the sale will be declined.");
+      }
+    }
     setCart((prev) => {
       const existing = prev.find((l) => l.product.id === p.id);
       if (existing) return prev.map((l) => (l.product.id === p.id ? { ...l, quantity: l.quantity + step } : l));
@@ -867,15 +887,73 @@ export default function POS() {
     scanRef.current?.focus();
   }
 
-  /** What the system thinks is on this branch's shelf. `here` is the branch
-   *  figure where the search returned one; `quantity_on_hand` is the group
-   *  figure and the fallback. Airtime has no shelf. */
-  function onShelf(p: Product): number {
+  /** How many dispensable units one of these is sold as. 1 means the pack is
+   *  the unit, which is most of an OTC shelf. */
+  function perPack(p: Product): number {
+    return Math.max(1, Number(p.units_per_pack ?? 1));
+  }
+
+  /** Loose dispensable units this branch holds. `here` is the branch figure
+   *  the search worked out; `quantity_on_hand` is the whole group and a
+   *  different question, so it is only the fallback. Airtime has no shelf. */
+  function unitsHere(p: Product): number {
     return Number(p.here ?? p.quantity_on_hand ?? 0);
   }
 
+  /** WHAT THIS TILL CAN SELL, COUNTED IN THE THING IT SELLS.
+   *
+   *  THE TWO UNITS THAT SHUT A LIVE COUNTER FOR A MORNING. The till rings up
+   *  PACKS at the pack price and the server consumes stock with in_packs, so
+   *  every basket quantity is multiplied by units_per_pack before a batch is
+   *  looked at. The shelf figure is in loose dispensable units. This function
+   *  used to return that unit figure, and it was compared straight against a
+   *  basket quantity in packs - so a basket of 1 passed every check on this
+   *  screen and was then declined by the server with a number that looked
+   *  like plenty. Prednisolone 5mg at Chinamano holds 969 tablets of a pack
+   *  of 1000: the true answer to "how many can I sell" is none, and this
+   *  screen said 969. Ninety-one lines on that one shelf read the same way.
+   *
+   *  Whole packs only, because half a pack is not something a till can hand
+   *  over, and the loose remainder is said in words by `shelfSays` rather
+   *  than rounded away silently. */
+  function onShelf(p: Product): number {
+    return Math.floor(unitsHere(p) / perPack(p));
+  }
+
+  /** The shelf figure as a sentence, in the unit being sold, with the loose
+   *  remainder named. Never a bare number that means two different things,
+   *  and never a dash: where there is nothing to sell it says so in words and
+   *  says what IS there, because that is the difference between "reorder it"
+   *  and "those are the loose ones from dispensing". */
+  function shelfSays(p: Product): string {
+    const per = perPack(p);
+    const units = unitsHere(p);
+    const packs = onShelf(p);
+    if (per === 1) {
+      return units > 0 ? `${units} on file` : "none on file";
+    }
+    if (packs === 0) {
+      return units > 0
+        ? `none sellable on file, ${units} loose of a pack of ${per}`
+        : "none on file";
+    }
+    const loose = units - packs * per;
+    return loose > 0
+      ? `${packs} on file, and ${loose} loose of a pack of ${per}`
+      : `${packs} on file`;
+  }
+
+  /** The same fact in the width a search row has. The full sentence goes on
+   *  the row's title, so the loose remainder is a hover away rather than
+   *  gone. */
+  function shelfShort(p: Product): string {
+    const packs = onShelf(p);
+    if (packs > 0) return String(packs);
+    return unitsHere(p) > 0 ? "none sellable" : "none";
+  }
+
   /** Basket lines the figure cannot cover, which is what the server will
-   *  decline the whole sale over. */
+   *  decline the whole sale over. Both sides are PACKS; see `onShelf`. */
   const shortOnShelf = cart.filter((l) => l.product.category !== "airtime"
     && l.quantity > onShelf(l.product));
 
@@ -2411,8 +2489,14 @@ export default function POS() {
                   {p.category === "airtime" && <span className="badge set-beside">airtime</span>}
                   {p.schedule >= 5 && <span className="badge sched set-beside">{sched(p.schedule)}</span>}
                 </span>
-                <span className="muted">
-                  {money(p.unit_price)} · {p.category === "airtime" ? "∞" : p.quantity_on_hand}
+                <span className="muted" title={p.category === "airtime" ? "" : shelfSays(p)}>
+                  {/* THE BRANCH FIGURE, IN PACKS, BECAUSE THAT IS WHAT THE
+                      ROW SELLS. This read `quantity_on_hand` - the whole
+                      group, in loose units - so a search row said 3 about a
+                      shelf at another branch, or 3 loose tablets of a pack of
+                      30, and the till then declined the sale. Two wrong
+                      units and the wrong branch, in one number. */}
+                  {money(p.unit_price)} · {p.category === "airtime" ? "∞" : shelfShort(p)}
                   {/* THE FIGURE AND THE SHELF, SIDE BY SIDE, WITH A WAY TO
                       MAKE THEM AGREE. This is the moment the disagreement is
                       noticed — the count says none and the pack is in their
@@ -2809,7 +2893,7 @@ export default function POS() {
                       <div className="till-pack-what">
                         <b>{l.product.name} {l.product.strength}</b>
                         <span className="muted small">
-                          {l.quantity} in the basket, {onShelf(l.product)} on file
+                          {l.quantity} in the basket, {shelfSays(l.product)}
                         </span>
                       </div>
                       <button type="button" className="btn secondary small"
