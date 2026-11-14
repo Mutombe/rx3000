@@ -255,6 +255,13 @@ export const ROUTE_FAMILY: Record<string, Family> = {
   // audit entry is the second of those exactly: the question it answers is
   // always "who voided this sale". A profile is the first.
   "/audit": "person", "/profile": "person",
+
+  // Two the language still had not reached, both opening grey after a
+  // coloured mark in the sidebar. Dispensary performance is a scorecard -
+  // turnover a day, value a script, margin, share - and a scorecard is money,
+  // the same as `/scorecard`. A notification is addressed to somebody and the
+  // question it answers is always "who needs to know", the same as a reminder.
+  "/dispensary-performance": "money", "/notifications": "person",
 };
 
 /** The class for a named record type, or nothing where it has no single
