@@ -19,8 +19,21 @@
  *  Anywhere in the sheet, under any selector or media query. This deliberately
  *  does not try to work out whether a token is in scope at the point it is
  *  read: that needs the cascade, and the bug worth catching is the one where it
- *  is not defined at all. A fallback — `var(--x, 8px)` — is a deliberate
- *  default and is left alone.
+ *  is not defined at all.
+ *
+ *  A FALLBACK IS ONLY DELIBERATE IF IT NAMES SOMETHING REAL.
+ *
+ *  `var(--x, 8px)` was left alone as a deliberate default, and most of them
+ *  are: `var(--ok-soft, var(--surface-sunk))` names a token one theme defines
+ *  and another does not. But nine declarations on the code-book panel read
+ *  `var(--s-3, 12px)`, and this product's scale is `--s3`. Nothing anywhere
+ *  defines `--s-2`, `--s-3` or `--s-4`. They fell back to twelve and sixteen
+ *  and looked perfect, because twelve and sixteen are what the scale says —
+ *  and they would have gone on looking perfect while answering to nobody, the
+ *  day the scale moved.
+ *
+ *  So: a fallback on a token defined SOMEWHERE is a default. A fallback on a
+ *  token defined NOWHERE is a misspelling wearing a default's coat.
  *
  *  Run: node qa/every-token-the-css-asks-for-exists.mjs [--plant]
  */
@@ -42,18 +55,37 @@ for (const file of sheets) {
     // THE FAULT AS IT WAS: a token nobody ever defines, read as though it were
     // part of the scale.
     text += "\n.planted-fault { border-radius: var(--r2); }\n";
+    // And the one a fallback used to hide.
+    text += "\n.planted-too { padding: var(--s-3, 12px); }\n";
   }
   text.split("\n").forEach((line, n) => {
     // Written: `--name:` at the start of a declaration.
     for (const m of line.matchAll(/(--[a-z0-9-]+)\s*:/gi)) defined.add(m[1]);
-    // Read: `var(--name)` with no fallback. A fallback is a deliberate default.
-    for (const m of line.matchAll(/var\(\s*(--[a-z0-9-]+)\s*\)/gi)) {
+    // Read: `var(--name)`, with or without a fallback. A fallback only
+    // excuses a token the sheet defines somewhere; see the note above.
+    for (const m of line.matchAll(/var\(\s*(--[a-z0-9-]+)\s*[,)]/gi)) {
       if (!asked.has(m[1])) asked.set(m[1], `${file}:${n + 1}`);
     }
   });
 }
 
-const missing = [...asked].filter(([token]) => !defined.has(token));
+/** Tokens a component sets on an element at run time.
+ *
+ *  These are not written in a stylesheet and never will be: the toast sets its
+ *  own lifetime, the sidebar remembers the width somebody dragged it to, and a
+ *  download bar sets how far along it is. Each is read WITH a fallback, which
+ *  is the honest use of one - the value is genuinely absent until something
+ *  supplies it. Each is listed here with the file that supplies it, so this
+ *  stays a list of three rather than a hole big enough to hide a misspelling.
+ */
+const SET_AT_RUNTIME = new Map([
+  ["--toast-life", "components/Toast.tsx"],
+  ["--rail-user", "hooks/useRailWidth.ts"],
+  ["--share", "downloads.tsx"],
+]);
+
+const missing = [...asked].filter(
+  ([token]) => !defined.has(token) && !SET_AT_RUNTIME.has(token));
 
 if (plant) {
   if (missing.length) {

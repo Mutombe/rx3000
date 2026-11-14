@@ -5719,7 +5719,7 @@ button.wl-stat:disabled:hover {
 /* Repeats read as ordinary work, not as a warning. They are the common case.
    A distinct but quiet tint, so the eye can sort the queue without the panel
    turning into a colour chart. */
-.wl-tag-repeat { background: var(--indigo-soft, rgba(90, 90, 160, 0.14)); color: var(--ink-mid); }
+.wl-tag-repeat { background: rgba(90, 90, 160, 0.14); color: var(--ink-mid); }
 /* Days waiting. Right-aligned so the column can be read down the list rather
    than hunted for on each row, and tabular so 8d and 64d line up. */
 .wl-wait {
@@ -7753,7 +7753,7 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
    dispensary as often as it is read off a screen, and the alphabet it is drawn
    from already excludes O/0 and I/1 for the same reason. */
 .enrol-code {
-  font-family: var(--mono, ui-monospace, monospace);
+  font-family: var(--font-mono);
   font-size: var(--t-xl, 1.4rem);
   letter-spacing: .34em;
   text-transform: uppercase;
@@ -7774,7 +7774,7 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
   background: var(--surface-sunk); border-radius: 8px;
 }
 .enrol-shown {
-  font-family: var(--mono, ui-monospace, monospace);
+  font-family: var(--font-mono);
   font-size: 2.2rem; font-weight: 700;
   letter-spacing: .3em; padding: 6px 0;
 }
@@ -7898,7 +7898,7 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
 }
 .mm-cur.is-on { background: var(--surface); color: var(--ink); box-shadow: var(--e1); }
 
-.mm-hint { margin: 0; font-size: var(--t-sm); color: var(--warn-ink, var(--ink-mid)); }
+.mm-hint { margin: 0; font-size: var(--t-sm); color: var(--warn); }
 .mm-charge { margin: 0; font-size: var(--t-base); }
 .mm-charge b { font-variant-numeric: tabular-nums; }
 .mm-norate { color: var(--danger); }
@@ -9098,7 +9098,7 @@ table.dt.sub th { font-size: var(--t-xs); }
 .lookup-ok { color: var(--ok); flex-shrink: 0; }
 .lookup-warn { color: var(--danger); flex-shrink: 0; }
 .lookup-code {
-  font-family: var(--mono, ui-monospace, monospace);
+  font-family: var(--font-mono);
   font-size: var(--t-sm); flex-shrink: 0;
 }
 .lookup-label {
@@ -11312,7 +11312,7 @@ table.dt.sub th { font-size: var(--t-xs); }
   padding: var(--s1) var(--s3);
   font-size: var(--t-xs); text-transform: uppercase; letter-spacing: .05em;
   color: var(--ink-soft);
-  background: var(--surface-sunken, var(--hover));
+  background: var(--hover);
   border-bottom: 1px solid var(--line);
 }
 .sig-suggest ul {
@@ -11330,7 +11330,7 @@ table.dt.sub th { font-size: var(--t-xs); }
 .sig-suggest li.on { background: var(--accent); color: var(--accent-ink); }
 .sig-suggest li.on .muted, .sig-suggest li.on .sig-caution { color: inherit; }
 .sig-suggest li b {
-  font-family: var(--mono, ui-monospace, "SFMono-Regular", Menlo, monospace);
+  font-family: var(--font-mono);
   font-weight: 600;
 }
 /* A caution belongs on its own line rather than pushed off the right edge —
@@ -11375,10 +11375,10 @@ table.dt.sub th { font-size: var(--t-xs); }
    can be read as a list of keys rather than hunted for in the prose. */
 .printmenu-list kbd {
   flex: 0 0 1.5rem; text-align: center;
-  font-family: var(--mono, ui-monospace, Menlo, monospace);
+  font-family: var(--font-mono);
   font-size: var(--t-sm); font-weight: 600;
   padding: 1px 0; border: 1px solid var(--line-strong); border-radius: 3px;
-  background: var(--sunken, var(--hover)); color: var(--ink-soft);
+  background: var(--hover); color: var(--ink-soft);
 }
 .printmenu-list span { display: flex; flex-direction: column; gap: 1px; }
 .printmenu-list small { font-size: var(--t-sm); color: var(--ink-soft); line-height: 1.35; }
@@ -11565,7 +11565,7 @@ table.dt.sub th { font-size: var(--t-xs); }
      difference between a dense screen that reads as designed and one that
      reads as compressed — and it is the trick in the layout we are compared
      to, whose labels are short, right aligned, and share one column. */
-  grid-template-columns: var(--disp-label, 5.5rem) minmax(0, 1fr);
+  grid-template-columns: 5.5rem minmax(0, 1fr);
   align-items: center;
   column-gap: var(--s3);
   row-gap: 2px;
@@ -11639,7 +11639,7 @@ table.dt.sub th { font-size: var(--t-xs); }
 }
 .disp-keys .btn { height: 28px; padding-inline: var(--s2); font-size: var(--t-sm); }
 .disp-keys kbd {
-  font-family: var(--mono, ui-monospace, Menlo, monospace);
+  font-family: var(--font-mono);
   font-size: var(--t-xs); opacity: .7; margin-left: 4px;
 }
 
@@ -12661,7 +12661,7 @@ table.dt.sub th { font-size: var(--t-xs); }
    so it is small, beside the funder's name, and carries the explanation on
    its title rather than taking a line to say "P means accepted in part". */
 .cap-code {
-  font: 600 var(--t-xs)/1 var(--mono, ui-monospace, monospace);
+  font: 600 var(--t-xs)/1 var(--font-mono);
   padding: 3px 5px; border-radius: var(--r-sm);
   background: var(--surface-sunk); color: var(--ink-soft);
 }
@@ -12736,7 +12736,7 @@ table.dt.sub th { font-size: var(--t-xs); }
 .cap-ids dt::after { content: ":"; }
 .cap-ids dd {
   margin: 0;
-  font: 500 var(--t-sm)/1.3 var(--mono, ui-monospace, monospace);
+  font: 500 var(--t-sm)/1.3 var(--font-mono);
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 /* "Not given" is a sentence, not an identifier: out of the monospace face it
@@ -12771,7 +12771,7 @@ table.dt.sub th { font-size: var(--t-xs); }
 .cap-msg.is-warning { color: var(--warn); }
 .cap-msg.is-information { color: var(--ink-soft); }
 .cap-msg-code {
-  flex: 0 0 auto; font: 600 var(--t-xs)/1.5 var(--mono, ui-monospace, monospace);
+  flex: 0 0 auto; font: 600 var(--t-xs)/1.5 var(--font-mono);
   color: var(--ink-soft);
 }
 
@@ -12839,7 +12839,7 @@ table.dt.sub th { font-size: var(--t-xs); }
 /* The verdict, beside the medicine it belongs to. Small, because the figures
    in the columns are the evidence and this is the summary of them. */
 .cap-line-verdict {
-  font-weight: 600; background: var(--surface-2, var(--surface));
+  font-weight: 600; background: var(--surface);
   color: var(--ink-soft);
 }
 .cap-line-verdict.is-refused { color: var(--danger); }
@@ -12847,7 +12847,7 @@ table.dt.sub th { font-size: var(--t-xs); }
 .cap-line-verdict.is-pended { color: var(--warn); }
 .cap-line-verdict.is-unanswered { color: var(--ink-soft); }
 .cap-nappi {
-  font-family: var(--mono, ui-monospace, monospace); font-weight: 500;
+  font-family: var(--font-mono); font-weight: 500;
   color: var(--ink-soft);
 }
 /* The funder's word about one line, under the medicine it is about rather
@@ -12866,7 +12866,7 @@ table.dt.sub th { font-size: var(--t-xs); }
   /* Wide enough for a funder's sentence, never wider than the panel. */
   width: max-content; max-width: min(380px, 80vw);
   padding: var(--s2) var(--s3);
-  background: var(--surface-float, var(--surface)); color: var(--ink);
+  background: var(--surface); color: var(--ink);
   border-radius: var(--r-md, var(--radius-sm)); box-shadow: var(--e3);
   font-size: var(--t-sm); font-weight: 400; line-height: 1.45;
   white-space: normal; text-align: left;
@@ -13119,7 +13119,7 @@ table.dt.sub th { font-size: var(--t-xs); }
 }
 
 .disp-dense .disp-patient-picked {
-  display: grid; grid-template-columns: var(--disp-label, 5.5rem) minmax(0, 1fr) auto;
+  display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) auto;
   align-items: center; gap: var(--s2); min-width: 0; min-height: 30px;
 }
 .dpp-label { text-align: right; font-size: var(--t-sm); color: var(--ink-soft); }
@@ -13131,7 +13131,7 @@ table.dt.sub th { font-size: var(--t-xs); }
 
 .disp-context {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0;
-  padding-left: calc(var(--disp-label, 5.5rem) + var(--s2));
+  padding-left: calc(5.5rem + var(--s2));
 }
 .disp-context:empty { display: none; }
 .ctx-chip {
@@ -13204,7 +13204,7 @@ button.ctx-chip:hover { background: var(--hover); }
 .disp-dense .sec-patient > .disp-doctor,
 .disp-dense .sec-patient > .disp-medicine { grid-template-columns: auto minmax(0, 1fr); }
 .disp-dense .disp-patient-picked {
-  grid-template-columns: var(--disp-label, 5.5rem) minmax(0, 1fr) 24px;
+  grid-template-columns: 5.5rem minmax(0, 1fr) 24px;
 }
 .dpp-change {
   display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0;
@@ -13690,7 +13690,7 @@ button.fin-ack { cursor: pointer; }
 .disp-dense .rx-item-money {
   display: flex; align-items: center; justify-content: flex-end; gap: 4px;
 }
-.disp-dense .rx-item-money.is-hand-set { color: var(--warn-ink, var(--ink)); }
+.disp-dense .rx-item-money.is-hand-set { color: var(--warn); }
 .rx-hand-set { display: inline-flex; flex: 0 0 auto; opacity: .75; }
 
 /* ---------- what the funder calls this medicine ----------
@@ -14583,10 +14583,10 @@ button.fin-ack { cursor: pointer; }
   grid-template-columns: minmax(0, 1.78fr) minmax(0, 1.02fr) minmax(0, .97fr) minmax(0, 1.2fr);
 }
 /* Every field on the lane is one height, and it is a big one. */
-.disp-dense .sec-patient > .lane-field { height: var(--lane-h, 40px); }
-.disp-dense .sec-patient > .lane-field > input { height: var(--lane-h, 40px); }
+.disp-dense .sec-patient > .lane-field { height: var(--control); }
+.disp-dense .sec-patient > .lane-field > input { height: var(--control); }
 .disp-dense .sec-patient > .lane-field.is-picked {
-  height: var(--lane-h, 40px); min-height: 0; padding: 0 2px 0 8px;
+  height: var(--control); min-height: 0; padding: 0 2px 0 8px;
 }
 /* The picked patient is the one that has to carry furthest across the room. */
 /* Larger, but not at the ID's expense.
@@ -14845,7 +14845,7 @@ button.fin-ack { cursor: pointer; }
 .fin-aid { display: flex; flex-direction: column; gap: var(--s2); align-items: stretch; }
 .fin-aid-card { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 4.2rem; gap: var(--s2); }
 .fin-aid-card .field { margin: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--field-gap); }
-.fin-aid-card .field > label { font-size: var(--t-sm); color: var(--ink-3, var(--ink-soft)); }
+.fin-aid-card .field > label { font-size: var(--t-sm); color: var(--ink-soft); }
 .fin-aid-card .field { display: flex !important; flex-direction: column; justify-content: flex-end; }
 .fin-aid-card .field > * { grid-column: 1 / -1; width: 100%; text-align: left; }
 .fin-aid-card .field > label { margin: 0; line-height: 1.2; }
@@ -15000,7 +15000,7 @@ button.fin-ack { cursor: pointer; }
 
 /* What the bag's label says, on the shelf list. */
 .wc-directions {
-  font-size: var(--t-sm); color: var(--ink-2, var(--ink-soft));
+  font-size: var(--t-sm); color: var(--ink-soft);
   max-width: 42ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
@@ -15300,8 +15300,8 @@ button.fin-ack { cursor: pointer; }
 .doc-nums { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
 .doc-num { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; }
 .doc-num > span { font-size: var(--t-xs); text-transform: uppercase; letter-spacing: .04em; color: var(--ink-soft); }
-.doc-num > b { font-family: var(--mono, ui-monospace, monospace); font-size: var(--t-md); }
-.doc-num.is-missing > b { color: var(--warn-ink, #8a6100); font-weight: 600; }
+.doc-num > b { font-family: var(--font-mono); font-size: var(--t-md); }
+.doc-num.is-missing > b { color: var(--warn); font-weight: 600; }
 
 /* THE NATIONAL REGISTER, under the shop's own list and visibly not part of it.
    These are not prescribers this pharmacy holds: they are people licensed to
@@ -15561,7 +15561,7 @@ button.fin-ack { cursor: pointer; }
    is wrong, the shop simply has not written this date down yet. */
 .till-packs {
   border: 1px solid var(--warn-line, var(--line-strong));
-  background: var(--warn-sunk, var(--surface-sunk));
+  background: var(--surface-sunk);
   border-radius: var(--r-md); padding: var(--s3); margin-bottom: var(--s3);
 }
 .till-packs h4 { margin: 0 0 2px; font-size: var(--t-base); }
@@ -15573,12 +15573,12 @@ button.fin-ack { cursor: pointer; }
   background: var(--surface); border: 1px solid var(--line);
 }
 .till-packs li.is-done { border-color: var(--ok-line, var(--line)); }
-.till-packs li.is-bad { border-color: var(--bad-line, var(--line-strong)); }
+.till-packs li.is-bad { border-color: var(--line-strong); }
 .till-pack-what { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
 .till-pack-what b { font-size: var(--t-base); overflow-wrap: anywhere; }
 .till-pack-warn {
   display: inline-flex; align-items: center; gap: 4px;
-  font-size: var(--t-sm); color: var(--bad, var(--ink-mid));
+  font-size: var(--t-sm); color: var(--ink-mid);
 }
 .till-packs .df {
   width: 148px; flex: none; height: var(--control-sm); font-size: var(--t-base);
@@ -15609,13 +15609,13 @@ button.fin-ack { cursor: pointer; }
   display: flex; align-items: center; gap: var(--s3);
   padding: var(--s3); margin: var(--s3) 0;
   border: 1px solid var(--warn-line, var(--line-strong));
-  background: var(--warn-sunk, var(--surface-sunk));
+  background: var(--surface-sunk);
   border-radius: var(--r-md);
 }
 .otc-pack-what { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .otc-pack-warn {
   display: inline-flex; align-items: center; gap: 4px;
-  font-size: var(--t-sm); color: var(--bad, var(--ink-mid));
+  font-size: var(--t-sm); color: var(--ink-mid);
 }
 .otc-pack .df { width: 150px; flex: none; height: var(--control-sm); }
 @media (max-width: 560px) {
@@ -19714,7 +19714,7 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
   border: 0; background: none; padding: 0; cursor: pointer;
   font: inherit; font-weight: 600; color: var(--ink); text-align: left;
 }
-.cp-spare-head:hover { color: var(--link, var(--ink)); }
+.cp-spare-head:hover { color: var(--ink); }
 .cp-spare-head > span:first-of-type { min-width: 0; }
 .cp-caret { flex: 0 0 auto; transition: transform .12s ease; }
 .cp-caret.open { transform: rotate(90deg); }
@@ -19830,7 +19830,7 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 }
 .pf-name {
   border: 0; padding: 0; background: none; cursor: pointer; font: inherit;
-  font-weight: 600; color: var(--link, var(--ink)); text-align: left;
+  font-weight: 600; color: var(--ink); text-align: left;
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .pf-name:hover { text-decoration: underline; }
@@ -20431,8 +20431,8 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
    buttons first, since that is what a thumb came for.
    --------------------------------------------------------------------------- */
 .cd-progress {
-  margin: 0 0 var(--s-3, 12px);
-  padding: var(--s-3, 12px) var(--s-4, 16px);
+  margin: 0 0 var(--s3);
+  padding: var(--s3) var(--s4);
   border: 1px solid var(--line);
   border-radius: var(--r-md, 6px);
   background: var(--surface-sunk);
@@ -20441,12 +20441,12 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
 .cd-progress strong { color: var(--ink); }
 .cd-tally { margin-top: 4px !important; color: var(--ok, var(--ink-soft)) !important; }
 
-.cd-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2, 8px); }
+.cd-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
 .cd-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-  gap: var(--s-4, 16px);
-  padding: var(--s-3, 12px) var(--s-4, 16px);
+  gap: var(--s4);
+  padding: var(--s3) var(--s4);
   border: 1px solid var(--line);
   border-radius: var(--r-md, 6px);
   background: var(--surface);
@@ -20463,10 +20463,10 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-areas: "code desc" "code who";
-  gap: 0 var(--s-2, 8px);
+  gap: 0 var(--s2);
   align-items: center;
   width: 100%;
-  padding: 6px var(--s-2, 8px);
+  padding: 6px var(--s2);
   border: 1px solid var(--ok-line, var(--line));
   border-radius: var(--r-sm, 4px);
   background: var(--ok-soft, var(--surface-sunk));
@@ -20495,7 +20495,7 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
   color: var(--ink);
   font-weight: 500;
 }
-.cd-who { grid-area: who; min-width: 0; color: var(--ink-soft); font-size: var(--t-2xs, .68rem); }
+.cd-who { grid-area: who; min-width: 0; color: var(--ink-soft); font-size: .68rem; }
 .cd-none { margin: 0; color: var(--ink-soft); font-size: var(--t-xs); }
 
 .cd-type { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }

@@ -149,7 +149,7 @@ export default function System() {
               <p className="alert error">
                 This till cannot check for updates, so it will not receive them.
               </p>
-              <p className="muted" style={{ fontFamily: "var(--mono, monospace)", fontSize: ".82rem" }}>
+              <p className="muted" style={{ fontFamily: "var(--font-mono)", fontSize: ".82rem" }}>
                 {update.error}
               </p>
             </>
