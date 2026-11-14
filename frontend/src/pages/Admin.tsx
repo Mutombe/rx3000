@@ -591,7 +591,7 @@ export default function Admin() {
                 first match wins for assignment; scoring rules all apply.
               </InfoHint>
             </h3>
-            <div className="toolbar" style={{ marginTop: 12 }}>
+            <div className="toolbar set-below">
               <button className="secondary" onClick={runEscalations}>Run SLA escalation pass now</button>
               <span className="muted">Also runs automatically with the reminder jobs</span>
             </div>
@@ -787,7 +787,7 @@ export default function Admin() {
                 hand is left alone.
               </InfoHint>
             </h3>
-            <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
+            <div className="set-row set-below">
               <button className="secondary" disabled={historyBusy}
                       onClick={async () => {
                         setHistoryBusy(true);
@@ -813,7 +813,7 @@ export default function Admin() {
             </div>
             {fromHistory && (
               <>
-                <p className="muted small" style={{ marginTop: 12 }}>
+                <p className="muted small set-below">
                   {fromHistory.applied
                     ? `${fromHistory.priced} item(s) priced.`
                     : `${fromHistory.would_price} item(s) would be priced.`}
@@ -836,7 +836,7 @@ export default function Admin() {
                           <td>
                             {l.last_sold ? l.last_sold.slice(0, 10) : "none"}
                             {(l.stale_days ?? 0) > 365 && (
-                              <span className="badge warn" style={{ marginLeft: 6 }}>old</span>
+                              <span className="badge warn set-beside">old</span>
                             )}
                           </td>
                           <td className="num">{money(l.new_price)}</td>
@@ -878,7 +878,7 @@ export default function Admin() {
                 </p>
               </InfoHint>
             </h3>
-            <div className="toolbar" style={{ marginTop: 14 }}>
+            <div className="toolbar set-below">
               <FileDrop
                 accept=".csv,text/csv"
                 label="price file"
@@ -893,7 +893,7 @@ export default function Admin() {
               <textarea rows={6} value={csv} onChange={(e) => { setCsv(e.target.value); setResult(null); }}
                 placeholder="ahfoz,description,cost,selling_price&#10;701985,Paracetamol 500mg,15.20,26.95" />
             </div>
-            <div style={{ display: "flex", gap: 10 }}>
+            <div className="set-row">
               <button className="secondary" onClick={() => runImport(false)} disabled={busy || !csv.trim()}>
                 {busy ? "Working…" : "Preview changes"}
               </button>

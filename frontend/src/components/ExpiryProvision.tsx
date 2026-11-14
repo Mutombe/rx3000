@@ -153,7 +153,7 @@ export default function ExpiryProvision() {
         </Figure>
       </BusyButton>
 
-      <table className="dt" style={{ marginTop: 18 }}>
+      <table className="dt set-apart">
         <thead>
           <tr>
             <Th>Band</Th><Th className="num">Batches</Th><Th className="num">At cost</Th>

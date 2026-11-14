@@ -365,7 +365,7 @@ export default function Shifts() {
                 {pick.cell(c)}
                       <td>
                         <b>{c.currency}</b>
-                        {c.is_base && <span className="badge muted" style={{ marginLeft: 8 }}>base</span>}
+                        {c.is_base && <span className="badge muted set-beside">base</span>}
                       </td>
                       <td className="num">{c.opening_float === null
                         ? <span className="muted">not counted</span>

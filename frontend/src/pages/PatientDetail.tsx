@@ -519,7 +519,7 @@ export default function PatientDetail() {
                   single head now, so the names are on screen from the first
                   frame and the columns line up down the whole record instead
                   of being measured afresh under every Rx number. */}
-              <table style={{ marginTop: 6 }}>
+              <table className="set-close">
                 {/* What each line is worth per collection, and what the rest of
                     the script is worth behind it. A patient record that lists
                     four repeats and no money cannot answer the one question a
@@ -553,7 +553,7 @@ export default function PatientDetail() {
                           </b>
                         </EntityLink>
                         {!rx.rx_number && (
-                          <span className="badge warn" style={{ marginLeft: 6 }}>
+                          <span className="badge warn set-beside">
                             {DRAFT_SCRIPT}
                           </span>
                         )}
@@ -720,7 +720,7 @@ export default function PatientDetail() {
             </tbody>
             )}
           </table>
-          <div style={{ marginTop: 12 }}>
+          <div className="set-below">
             <button className="secondary" disabled={!tax}
                     onClick={printTaxStatement}>
               Print statement

@@ -267,7 +267,7 @@ export default function Orders() {
                       {open && (
                         <tr className="detail-row">
                           <td colSpan={8}>
-                            {o.notes && <div className="muted" style={{ marginBottom: 8 }}>{o.notes}</div>}
+                            {o.notes && <div className="muted set-over">{o.notes}</div>}
                             <div className="line-list">
                               {o.items.map((i) => (
                                 <div key={i.id}>

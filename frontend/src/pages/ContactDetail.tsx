@@ -117,7 +117,7 @@ export default function ContactDetail() {
               {contact && fmtDate(contact.created_at)}</Figure>,
             hint: "on record since" },
         ]} />
-        <dl className="detail-fields" style={{ marginTop: 14 }}>
+        <dl className="detail-fields set-below">
           <div><dt>Phone</dt><dd><Figure ready={!!contact} w="14ch">
             {contact && (contact.phone || "none")}</Figure></dd></div>
           <div><dt>Email</dt><dd><Figure ready={!!contact} w="20ch">
@@ -127,7 +127,7 @@ export default function ContactDetail() {
               ? <EntityLink to={`/accounts/${contact.company.id}`}>{contact.company.name}</EntityLink>
               : "none")}</Figure></dd></div>
         </dl>
-        {contact?.notes && <p className="muted" style={{ marginTop: 12, fontSize: 12.5 }}>{contact.notes}</p>}
+        {contact?.notes && <p className="muted set-below" style={{ fontSize: 12.5 }}>{contact.notes}</p>}
       </div>
 
       <DataTable

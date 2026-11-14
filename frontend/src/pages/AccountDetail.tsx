@@ -146,12 +146,12 @@ export default function AccountDetail() {
           { label: "Credit terms", value: `${c.credit_terms_days} days`,
             hint: <span className={`badge ${c.status === "active" ? "ok" : "muted"}`}>{c.status}</span> },
         ]} />
-        <dl className="detail-fields" style={{ marginTop: 14 }}>
+        <dl className="detail-fields set-below">
           <div><dt>Phone</dt><dd><Figure ready={!!c} w="14ch">{c && (c.phone || "none")}</Figure></dd></div>
           <div><dt>Email</dt><dd><Figure ready={!!c} w="20ch">{c && (c.email || "none")}</Figure></dd></div>
           <div><dt>Address</dt><dd><Figure ready={!!c} w="28ch">{c && (c.address || "none")}</Figure></dd></div>
         </dl>
-        {c?.notes && <p className="muted" style={{ marginTop: 12, fontSize: 12.5 }}>{c.notes}</p>}
+        {c?.notes && <p className="muted set-below" style={{ fontSize: 12.5 }}>{c.notes}</p>}
       </div>
 
       <PageTabs tabs={TABS} tab={tab} setTab={setTab} />

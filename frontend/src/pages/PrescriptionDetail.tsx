@@ -343,7 +343,7 @@ export default function PrescriptionDetail() {
                       <td>
                         <Link to={`/dispensings/${x.id}`}>{x.product}</Link>
                         {x.is_repeat && (
-                          <span className="badge muted" style={{ marginLeft: 6 }}>
+                          <span className="badge muted set-beside">
                             <ArrowsClockwise size={10} /> repeat
                           </span>
                         )}
@@ -383,8 +383,7 @@ export default function PrescriptionDetail() {
                           && ["pending", "held", "parked", "part_paid"]
                                .includes(x.sale_status || "") && (
                           <Link to={`/pos?add=${x.sale_id}`}
-                                className="muted small"
-                                style={{ marginLeft: 8 }}
+                                className="muted small set-beside"
                                 title={`Add something else to ${x.sale_number || "this bill"} at the till`}>
                             add at the till
                           </Link>

@@ -445,7 +445,7 @@ export default function Pharmacies() {
                     records into another&rsquo;s books.
                   </InfoHint>
                 </h3>
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <div className="set-row">
                   <Select
                     value={moving}
                     onChange={setMoving}

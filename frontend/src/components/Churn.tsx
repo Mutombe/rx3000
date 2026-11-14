@@ -204,7 +204,7 @@ export default function Churn() {
               <Figure ready={!!data} w="56ch">{data?.caveat}</Figure>
             </p>
 
-            <div className="card-head" style={{ marginTop: 18 }}>
+            <div className="card-head set-apart">
               <div>
                 <h4>Worth a telephone call</h4>
                 <span className="muted small">
@@ -282,7 +282,7 @@ export default function Churn() {
             may have plenty of dispensing history and few sales tied to a named
             patient, and a stopped treatment is the more urgent of the two
             findings anyway. */}
-        <div className="card-head" style={{ marginTop: 22 }}>
+        <div className="card-head set-apart">
           <div>
             <h4>Treatments that stopped</h4>
             <span className="muted small">

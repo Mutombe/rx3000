@@ -428,7 +428,7 @@ export default function Ledger() {
           {/* The other half. A ledger missing its purchases overstates profit
               exactly as much as one missing its sales understates it, and this
               screen used to report only the second. */}
-          <h3 style={{ marginTop: 22 }}>Deliveries not posted</h3>
+          <h3 className="set-apart">Deliveries not posted</h3>
           <table className="dt">
             <thead>
               <tr>

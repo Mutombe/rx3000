@@ -411,7 +411,7 @@ export default function Samples() {
                             <p className="muted">Nothing has moved against this receipt yet.</p>
                           )}
 
-                          <div className="form-grid" style={{ marginTop: 12 }}>
+                          <div className="form-grid set-below">
                             <label className="field">
                               Movement
                               <Select value={move.movement} options={MOVEMENTS}

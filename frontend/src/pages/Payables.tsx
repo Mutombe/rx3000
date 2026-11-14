@@ -902,7 +902,7 @@ export default function Payables() {
           )}
 
           {querying ? (
-            <div className="stack" style={{ marginTop: 12 }}>
+            <div className="stack set-below">
               <label className="field">
                 What is wrong with it?
                 <input
@@ -932,7 +932,7 @@ export default function Payables() {
               Posted as <span className="mono">{open.posted_reference}</span>.
             </p>
           ) : (
-            <div className="row-actions" style={{ marginTop: 12 }}>
+            <div className="row-actions set-below">
               <BusyButton onClick={approve}>Approve for payment</BusyButton>
               {open.status !== "paid" && (
                 <button className="btn secondary" onClick={() => {

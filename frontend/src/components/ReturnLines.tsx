@@ -185,7 +185,7 @@ export default function ReturnLines(
             )}
 
             {!plan.applied && plan.lines.length > 0 && (
-              <div className="wc-bands" style={{ marginTop: 12 }}>
+              <div className="wc-bands set-below">
                 <div className="wl-stat">
                   <b>{money(plan.refund)}</b><span>Comes off the sale</span>
                 </div>

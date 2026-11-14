@@ -106,7 +106,7 @@ export default function PaymentInstruments() {
       </div>
 
       {adding && (
-        <div className="form-row" style={{ marginBottom: 12 }}>
+        <div className="form-row set-over">
           <div className="field span-3">
             <label>Name</label>
             <input value={form.name} autoFocus maxLength={60}

@@ -334,7 +334,7 @@ export default function Accounts() {
             context={reviewing.name}
             empty={`Where the relationship with ${reviewing.name} stands, the risks, and the next actions worth taking.`}
           />
-          <div style={{ marginTop: 10 }}>
+          <div className="set-below">
             <button className="secondary small" onClick={() => setReviewing(null)}>Dismiss</button>
           </div>
         </div>

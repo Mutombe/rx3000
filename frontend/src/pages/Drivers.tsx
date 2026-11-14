@@ -143,7 +143,7 @@ export default function Drivers() {
             widths={["18ch", "4ch", "9ch", "9ch", "12ch"]} />}>
           {road && (
             <>
-              <div className="wc-bands" style={{ marginBottom: 14 }}>
+              <div className="wc-bands set-below">
                 <div className="wl-stat">
                   <b>{road.deliveries}</b><span>Out now</span>
                 </div>

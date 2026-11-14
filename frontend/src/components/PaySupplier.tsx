@@ -213,7 +213,7 @@ export default function PaySupplier({
           </div>
         )}
 
-        <div className="card-head" style={{ marginTop: 14 }}>
+        <div className="card-head set-apart">
           <h3>What it settles</h3>
           <button className="btn ghost small" disabled={paying <= 0} onClick={spread}><UserPlus size={14} weight="bold" /> 
             Allocate oldest first

@@ -158,7 +158,7 @@ export default function CaseDetail() {
           { label: "CSAT", value: ticket.satisfaction ? `${ticket.satisfaction}/5` : "none",
             hint: "customer rating" },
         ]} />
-        <div className="form-row" style={{ marginTop: 14 }}>
+        <div className="form-row set-below">
           <div className="field">
             <label>Priority</label>
             <Select
@@ -217,7 +217,7 @@ export default function CaseDetail() {
             <DraftEditor rows={4} value={reply} onChange={setReply}
                   audience="the customer" placeholder="Type your response to the customer…" />
           </div>
-          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+          <div className="set-row">
             {/* Stops rather than sits disabled: a draft that is going the wrong
                 way should be interruptible, not waited out. */}
             {ai.streaming && <AiPhase phase={ai.phase} />}

@@ -446,7 +446,7 @@ export default function DealDetail() {
             </table>
             {deal?.items.length === 0 && <div className="empty">No line items. The deal value is entered manually</div>}
 
-            <form onSubmit={addLine} style={{ marginTop: 14, borderTop: "1px solid rgba(28,29,27,0.08)", paddingTop: 14 }}>
+            <form onSubmit={addLine} className="set-off">
               <div className="field">
                 <label>Add a product</label>
                 <input type="search" placeholder="Search products…" value={productQ}
@@ -538,7 +538,7 @@ export default function DealDetail() {
         <>
           <div className="card">
             <h3>Log activity</h3>
-            <form onSubmit={addNote} style={{ marginBottom: 14 }}>
+            <form onSubmit={addNote} className="set-below">
               <div className="field"><label>Note</label>
                 <input value={note} onChange={(e) => setNote(e.target.value)}
                   placeholder="e.g. Called the finance manager, budget confirmed" /></div>

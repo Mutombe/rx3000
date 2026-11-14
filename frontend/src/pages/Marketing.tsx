@@ -159,7 +159,7 @@ export default function Marketing() {
             </div>
           ))}
           {preview.length > 0 && (
-            <div className="muted" style={{ marginTop: 12, fontSize: 12 }}>
+            <div className="muted set-below" style={{ fontSize: 12 }}>
               Sample: {preview.map((p) => `${p.first_name} ${p.last_name}`).join(", ")}
               {chosen && chosen.size > preview.length ? ` … +${chosen.size - preview.length} more` : ""}
             </div>
@@ -195,12 +195,12 @@ export default function Marketing() {
               <DraftEditor rows={5} required value={body} onChange={setBody}
                 audience="the customer" placeholder="Hi {first_name}, flu vaccines are now in stock at {pharmacy}…" />
               {channel === "sms" && (
-                <div className="muted" style={{ fontSize: 11.5, marginTop: 4 }}>
+                <div className="muted set-close" style={{ fontSize: 11.5 }}>
                   {body.length} characters {body.length > 160 && "· over one SMS segment"}
                 </div>
               )}
             </div>
-            <div style={{ display: "flex", gap: 10 }}>
+            <div className="set-row">
               {ai.streaming && <AiPhase phase={ai.phase} />}
               <button type="button" className="secondary"
                       onClick={ai.streaming ? ai.stop : draftCopy}>

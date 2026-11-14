@@ -5562,7 +5562,7 @@ export default function Dispense() {
                 <div key={p.id} className="product-pick" onClick={() => addItem(p)}>
                   <span>
                     <b>{p.name}</b> {p.strength} <span className="muted">{p.dosage_form}</span>
-                    <span className={`badge ${routeForSchedule(p.schedule) === "controlled" ? "danger" : "muted"}`} style={{ marginLeft: 6 }}>{schedCode(p.schedule)}</span>
+                    <span className={`badge ${routeForSchedule(p.schedule) === "controlled" ? "danger" : "muted"} set-beside`}>{schedCode(p.schedule)}</span>
                   </span>
                   <span className="muted">
                     {money(p.unit_price)}

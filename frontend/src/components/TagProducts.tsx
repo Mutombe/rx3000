@@ -97,7 +97,7 @@ export default function TagProducts({ onDone }: { onDone?: () => void }) {
 
       {plan && (
         <>
-          <div className="wc-bands" style={{ marginTop: 12 }}>
+          <div className="wc-bands set-below">
             <div className="wl-stat">
               <b>{plan.considered.toLocaleString()}</b><span>Lines looked at</span>
             </div>
@@ -170,7 +170,7 @@ export default function TagProducts({ onDone }: { onDone?: () => void }) {
             </p>
           ) : (
             <>
-              <label className="check" style={{ marginTop: 10 }}>
+              <label className="check set-below">
                 <input type="checkbox" checked={retag}
                        onChange={(e) => setRetag(e.target.checked)} />
                 <span>

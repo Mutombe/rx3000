@@ -460,7 +460,7 @@ export default function ProductDetail() {
         {/* The codes that were here are in the header now, where somebody
             reading one down a telephone looks first. Repeating them would be
             two places to check and one to forget to update. */}
-        <dl className="detail-fields" style={{ marginTop: 14 }}>
+        <dl className="detail-fields set-below">
           {/* MOVED OUT OF THE PAGE HEADER.
               A dropdown inside the title block made that header 142px tall
               against 93 on every other record page, and put an editable

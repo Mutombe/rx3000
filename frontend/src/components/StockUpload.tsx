@@ -185,7 +185,7 @@ export default function StockUpload({ onDone }: { onDone?: () => void }) {
       />
 
       {reading && (
-        <p className="muted" style={{ marginTop: 12 }}>
+        <p className="muted set-below">
           Reading the spreadsheet…
         </p>
       )}
@@ -198,7 +198,7 @@ export default function StockUpload({ onDone }: { onDone?: () => void }) {
               it came from. Here the row count and the unit total have nothing
               to narrow to, so they looked clickable and were not. The three
               that answer "show me those rows" are buttons. */}
-          <div className="wc-bands" style={{ marginTop: 14 }}>
+          <div className="wc-bands set-below">
             <button type="button"
                     className={`wl-stat rc-pick${only ? "" : " is-on"}`}
                     aria-pressed={!only}

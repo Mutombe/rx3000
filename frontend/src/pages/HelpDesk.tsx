@@ -430,7 +430,7 @@ export default function HelpDesk() {
           <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 760 }}>
             <ModalClose onClose={() => setSelected(null)} />
             <h2>{selected.subject}</h2>
-            <div className="muted mono" style={{ marginTop: -10, marginBottom: 14 }}>
+            <div className="muted mono sub">
               {selected.ticket_number} · opened {fmtDateTime(selected.created_at)} · {slaBadge(selected)}
             </div>
 
@@ -479,7 +479,7 @@ export default function HelpDesk() {
                 <DraftEditor rows={4} value={reply} onChange={setReply}
                   audience="the customer" placeholder="Type your response to the customer…" />
               </div>
-              <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+              <div className="set-row">
                 {ai.streaming && <AiPhase phase={ai.phase} />}
                 <button type="button" className="secondary"
                         onClick={ai.streaming ? ai.stop : draftReply}>

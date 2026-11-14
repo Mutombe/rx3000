@@ -349,7 +349,7 @@ export default function SaleDetail() {
         ]} />
 
         {sale?.payment_method === "card" && (
-          <dl className="detail-fields" style={{ marginTop: 14 }}>
+          <dl className="detail-fields set-below">
             <div><dt>Auth code</dt>
               <dd>{sale.card_auth_code
                 ? <span className="mono">{sale.card_auth_code}</span>
@@ -362,7 +362,7 @@ export default function SaleDetail() {
         )}
 
         {sale?.claim && (
-          <div className={sale.claim.status === "approved" ? "success-banner" : "error-banner"} style={{ marginTop: 14 }}>
+          <div className={sale.claim.status === "approved" ? "success-banner set-below" : "error-banner set-below"}>
             Claim {sale.claim.claim_number}: <b>{sale.claim.status.toUpperCase()}</b>. {sale.claim.response_message}
             {sale.claim.patient_liable > 0 && <> Shortfall <b>{money(sale.claim.patient_liable)}</b>.</>}
           </div>

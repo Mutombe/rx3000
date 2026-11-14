@@ -248,7 +248,7 @@ export default function ToFollowDetail() {
                       Give what came in ({owed.quantity_on_hand})
                     </BusyButton>
                   )}
-                  <p style={{ marginTop: 12 }}>
+                  <p className="set-below">
                     <button className="btn ghost small" onClick={() => setCancelling(true)}><X size={14} weight="bold" /> 
                       Cancel. Not coming
                     </button>

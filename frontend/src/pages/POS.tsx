@@ -2408,8 +2408,8 @@ export default function POS() {
               <div key={p.id} className="product-pick" onClick={() => addToCart(p)}>
                 <span>
                   <b>{p.name}</b> {p.strength}
-                  {p.category === "airtime" && <span className="badge" style={{ marginLeft: 6 }}>airtime</span>}
-                  {p.schedule >= 5 && <span className="badge sched" style={{ marginLeft: 6 }}>{sched(p.schedule)}</span>}
+                  {p.category === "airtime" && <span className="badge set-beside">airtime</span>}
+                  {p.schedule >= 5 && <span className="badge sched set-beside">{sched(p.schedule)}</span>}
                 </span>
                 <span className="muted">
                   {money(p.unit_price)} · {p.category === "airtime" ? "∞" : p.quantity_on_hand}
@@ -2623,12 +2623,12 @@ export default function POS() {
 
           <div className="card">
             <h3>Payment</h3>
-            <div className="basket-total" style={{ marginBottom: 14 }}>{money(payable)}</div>
-            {redeemValue > 0 && <div className="muted" style={{ marginTop: -10, marginBottom: 12 }}>after {redeemValue} pts redeemed off {money(total)}</div>}
+            <div className="basket-total">{money(payable)}</div>
+            {redeemValue > 0 && <div className="muted set-close">after {redeemValue} pts redeemed off {money(total)}</div>}
             {/* A split tender is only worth the extra controls where more than
                 one currency actually trades, or when the cashier asks for it. */}
             {currencyState?.multi_currency && (
-              <div className="seg" style={{ marginBottom: 12 }}>
+              <div className="seg set-over">
                 <button className={!splitMode ? "on" : ""} onClick={() => setSplitMode(false)}>Single payment</button>
                 <button className={splitMode ? "on" : ""} onClick={() => setSplitMode(true)}>Split / multi-currency</button>
               </div>
@@ -2713,7 +2713,7 @@ export default function POS() {
                 <label>Amount tendered</label>
                 <input type="number" step="0.01" value={tendered} onChange={(e) => setTendered(e.target.value)} placeholder="0.00" />
                 {Number(tendered) >= payable && payable > 0 && (
-                  <div className="muted" style={{ marginTop: 6 }}>Change: <b>{money(Number(tendered) - payable)}</b></div>
+                  <div className="muted set-close">Change: <b>{money(Number(tendered) - payable)}</b></div>
                 )}
               </div>
             )}
@@ -2914,12 +2914,12 @@ export default function POS() {
               </tbody>
             </table>
             {receipt.claim && (
-              <div className={receipt.claim.status === "approved" ? "success-banner" : "error-banner"} style={{ marginTop: 12 }}>
+              <div className={`${receipt.claim.status === "approved" ? "success-banner" : "error-banner"} set-below`}>
                 Claim {receipt.claim.claim_number}: <b>{receipt.claim.status.toUpperCase()}</b>. {receipt.claim.response_message}
                 {receipt.claim.patient_liable > 0 && <> Shortfall <b>{money(receipt.claim.patient_liable)}</b> to settle here.</>}
               </div>
             )}
-            <div style={{ marginTop: 10, display: "flex", gap: 8 }}>
+            <div className="set-row set-below">
               {/* A second copy of a receipt is still a receipt, so it takes
                   the roll like the first one did. This opened the browser's
                   dialog on a till whose receipt printer had just printed the
