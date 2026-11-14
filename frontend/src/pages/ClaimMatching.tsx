@@ -673,6 +673,15 @@ export default function ClaimMatching() {
           is worth one line rather than three thousand clicks. */}
       {why && why.considered > 0 && (
         <div className={`alert ${why.actionable ? "info" : "warn"}`}>
+          {/* ONE CHILD, BECAUSE AN ALERT IS A ROW.
+              `.alert` lays its children out in a row, so that an icon and a
+              sentence sit beside each other. The sentence and this table were
+              two children, so they became two columns - and the table, being
+              full-width, was drawn straight through the sentence. The words
+              "0 of 2 waiting payments are worth somebody's time" were printed
+              on top of a column of figures. Stacked in one child, they are a
+              sentence and the table under it, which is what they are. */}
+          <div className="cm-why-said">
           <b>{why.says}</b>
           <table className="dt cm-why">
             <tbody>
@@ -690,6 +699,7 @@ export default function ClaimMatching() {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 

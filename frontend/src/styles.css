@@ -3606,19 +3606,42 @@ select:disabled { background-color: var(--surface-sunk); opacity: 0.6; }
  * older screens and renaming them would be churn for its own sake.
  */
 .alert {
-  /* A row, so the icon and the sentence keep apart. Laid out as a block, the
-     icon butted straight against the first word: "(!)DRAFT260903083114 is a
-     draft" with nothing between them, which reads as one broken token rather
-     than as a symbol and a sentence. */
-  display: flex; align-items: flex-start; gap: var(--s2);
+  /* A BLOCK WITH THE MARK SET BESIDE IT, NOT A ROW OF ITS CONTENTS.
+   *
+   * This was a flex row, so that the icon and the sentence would keep apart -
+   * laid out as a plain block the icon butted straight against the first
+   * word, "(!)DRAFT260903083114 is a draft", which reads as one broken token.
+   * The row fixed that and created a worse fault, because a flex row makes a
+   * COLUMN of every child, and the children of an alert are usually a
+   * sentence:
+   *
+   *     <b>{expected}</b> and it reached <b>{after}</b>. Something changed.
+   *
+   * Five flex items with eight pixels between them, so a sentence was set as
+   * five columns. Twenty-one alerts in the product were built this way, and
+   * on the worst of them a full-width table was laid beside a sentence and
+   * drawn straight through the words: "0 of 2 waiting payments are worth
+   * somebody's time" printed on top of a column of figures.
+   *
+   * So the alert is a block, which is what a sentence wants, and the mark is
+   * floated out of the text beside it, which is what a mark wants. Inline
+   * content flows as one sentence; a list or a table under it starts on its
+   * own line and clears the mark. Nothing is a column that was written as a
+   * sentence. */
+  display: block;
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   padding: var(--s3);
   margin-bottom: var(--s3);
   font-weight: 500; line-height: 1.45;
 }
-/* The icon keeps its size while the text wraps beside it. */
-.alert > svg { flex: 0 0 auto; margin-top: 2px; }
+/* The mark keeps its size and its own gutter while the text runs beside it. */
+.alert > svg {
+  float: left; margin: 2px var(--s2) 0 0;
+}
+/* A block that follows the sentence - a list, a table - starts under the mark
+   rather than beside it, so it keeps the alert's full measure. */
+.alert > ul, .alert > ol, .alert > table { clear: left; }
 .alert > span, .alert > div, .alert > p { min-width: 0; }
 /* A document reference is a long unbroken string; it may break rather than
    push the panel wider. */
@@ -18834,6 +18857,10 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 /* WHY THE MATCHING QUEUE IS WAITING, inside the notice that says so. A table
    rather than a sentence per reason: the counts and the money are columns
    somebody compares, and four of them in prose cannot be compared at all. */
+/* The whole of the alert's body: a sentence, then the table that breaks it
+   down. One flex child, so `.alert`'s row lays out [icon][body] and not
+   [icon][sentence][table] with the table drawn over the words. */
+.cm-why-said { min-width: 0; flex: 1 1 auto; }
 .cm-why { margin-top: var(--s3); }
 .cm-why td { padding-top: var(--s2); padding-bottom: var(--s2); }
 .cm-why td:first-child { font-weight: 600; width: 7ch; }
