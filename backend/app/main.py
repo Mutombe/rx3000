@@ -67,7 +67,8 @@ from .routers import (
     rfq_router,
 )
 from .seed import (
-    seed, seed_claiming_if_empty, seed_crm_if_empty, seed_formulary_if_empty,
+    seed, seed_claiming_if_empty, seed_crm_if_empty,
+    seed_diagnosis_codes_if_empty, seed_formulary_if_empty,
     seed_gateway_if_empty,
 )
 from .services import scheduler
@@ -117,6 +118,7 @@ async def lifespan(app: FastAPI):
         seed_crm_if_empty(db)
         seed_claiming_if_empty(db)
         seed_formulary_if_empty(db)
+        seed_diagnosis_codes_if_empty(db)
         seed_gateway_if_empty(db)
         # The vocabulary behind the allergy and condition fields. Added on
         # every boot rather than only a fresh one, so an existing pharmacy

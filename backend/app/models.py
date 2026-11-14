@@ -4748,6 +4748,38 @@ class Pharmacy(Base):
     #: shop appearing in a real patient's pharmacy picker is the kind of thing
     #: a name match stops catching the day the name changes.
     is_demo = Column(Boolean, default=False, index=True)
+
+    #: THE MOMENT THIS SHOP STARTED TRADING FOR REAL, where it has had one.
+    #:
+    #: A pharmacy is rehearsed in before it is used. Staff ring up fictional
+    #: baskets to learn the till, a trainer dispenses to a made-up patient, and
+    #: somebody tests a claim against a funder's sandbox. All of it lands in
+    #: the same tables as the real thing, because it IS the same software - and
+    #: on the morning the doors open, the shop's own history is mostly
+    #: rehearsal and nothing says so.
+    #:
+    #: What that costs is not tidiness. Care Xpress went live with 45,000
+    #: practice sales behind it and sixteen rehearsal bags sitting in the
+    #: awaiting-payment queue, which is $660 of money no cashier can ever
+    #: collect, offered to three counters, every day, for ever. A takings
+    #: report for "this month" averaged a real morning against a fortnight of
+    #: training. Neither is a bug in the report; both are the report faithfully
+    #: adding up two different kinds of row.
+    #:
+    #: ONE FACT, AND EVERYTHING ELSE IS DERIVED. Not a flag on every row -
+    #: 45,000 of them, and the next pharmacy's 45,000 after that, each needing
+    #: a backfill that can only guess. A single moment per shop answers it for
+    #: every table that carries a date, for rows written before this column
+    #: existed, and for the ones written tomorrow.
+    #:
+    #: NULL means nobody has said, and that is not the same as "all of it is
+    #: real". A shop that has never recorded going live is read as entirely
+    #: live, because that is what every pharmacy on this system was before
+    #: this column existed and a column must not rewrite their history by
+    #: appearing. See `services/going_live.py`, which is the only place that
+    #: interprets it.
+    went_live_at = Column(DateTime, nullable=True)
+
     created_at = Column(DateTime, default=datetime.utcnow)
 
     branches = relationship("Branch", back_populates="pharmacy")

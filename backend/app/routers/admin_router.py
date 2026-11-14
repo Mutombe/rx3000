@@ -104,7 +104,11 @@ def price_from_history(
 def price_import(
     body: schemas.PriceImportRequest,
     db: Session = Depends(get_db),
-    _: User = Depends(require_role("admin", "pharmacist")),
+    # NAMED, NOT DISCARDED. This was `_`, and the two `price_history.record`
+    # calls below pass `user=user` - so applying a price import raised
+    # NameError and answered the generic 500. The role check is unchanged;
+    # the person it resolved was simply being thrown away.
+    user: User = Depends(require_role("admin", "pharmacist")),
 ):
     """Import a supplier price file (CSV). Matches on NAPPI, barcode, then name.
 

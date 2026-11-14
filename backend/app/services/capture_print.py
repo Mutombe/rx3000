@@ -108,6 +108,11 @@ def build(capture: dict, *, pharmacy: str, pharmacy_address: str = "",
           prescriber_number: str = "", patient_born: str = "") -> bytes:
     """One A4 page from one capture result. `capture` is claim_capture.result."""
     st = _styles()
+    # WHETHER THIS SHEET IS ABOUT A REHEARSAL. Read off the capture, which has
+    # carried `filed_as_test` since it was first built; the name `rehearsal`
+    # was used below and never bound, so every capture sheet raised NameError
+    # rather than printing - including the ones that most needed the mark.
+    rehearsal = bool(capture.get("filed_as_test"))
     money = _money_of(capture)
     totals = capture.get("totals") or {}
     status = (capture.get("status") or "").lower()

@@ -56,6 +56,11 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         # neither, and there was nowhere to put them.
         "vat_number": "VARCHAR(30) DEFAULT ''",
         "tin": "VARCHAR(30) DEFAULT ''",
+        # When this shop stopped rehearsing. DELIBERATELY NO DEFAULT: NULL
+        # means nobody has said, which `going_live` reads as "all of it is
+        # real" - the only answer that leaves every pharmacy already on this
+        # system exactly as it was the day before this column appeared.
+        "went_live_at": "DATETIME",
     },
     # A branch head office can stop dead, and where it sits on a map.
     "branches": {

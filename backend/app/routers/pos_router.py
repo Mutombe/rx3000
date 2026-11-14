@@ -656,11 +656,34 @@ def create_sale(body: schemas.SaleCreate, db: Session = Depends(get_db),
                     acting=rang)
     _record_card_tender(sale, body)
     db.commit()
-    fiscal.fiscalise(db, sale)
+
+    # PAST THIS LINE THE MONEY IS IN THE DRAWER.
+    #
+    # Everything below is bookkeeping, filing and paperwork about a payment
+    # that has already happened. None of it may tell the counter the payment
+    # failed, because the counter's only way to act on "it failed" is to take
+    # the money again.
+    #
+    # That is not hypothetical. Care Xpress's first live billing - a $7.90
+    # shortfall - was taken, tendered, settled and fiscalised, and the cashier
+    # was shown "Something went wrong at our end. The pharmacy's support log
+    # has the detail." She had no way to know she was holding a paid bag.
+    #
+    # Two of these steps already said in their own comments that they were
+    # non-fatal, and one of them genuinely was. Saying it is not the same as
+    # being it, so it is enforced here rather than described.
+    def filing(what: str, doit):
+        try:
+            doit()
+        except Exception:                              # noqa: BLE001
+            log.exception("%s failed for %s, which is already paid",
+                          what, sale.sale_number)
+
+    filing("fiscalisation", lambda: fiscal.fiscalise(db, sale))
     # Post to the ledger. Deliberately after the sale is committed and
     # deliberately non-fatal: the medicine has gone out, and the bookkeeping
     # must not be able to undo that. A refusal lands on the unposted queue.
-    posting.post_sale(db, sale, user.id)
+    filing("ledger posting", lambda: posting.post_sale(db, sale, user.id))
     # HOW IT WAS PAID, RECORDED WHERE IT WAS PAID.
     #
     # This writes the payment method onto every dispensing behind the sale, so
@@ -1023,11 +1046,34 @@ def pay_sale(sale_id: int, body: schemas.PayRequest, db: Session = Depends(get_d
                     acting=acting)
     _record_card_tender(sale, body)
     db.commit()
-    fiscal.fiscalise(db, sale)
+
+    # PAST THIS LINE THE MONEY IS IN THE DRAWER.
+    #
+    # Everything below is bookkeeping, filing and paperwork about a payment
+    # that has already happened. None of it may tell the counter the payment
+    # failed, because the counter's only way to act on "it failed" is to take
+    # the money again.
+    #
+    # That is not hypothetical. Care Xpress's first live billing - a $7.90
+    # shortfall - was taken, tendered, settled and fiscalised, and the cashier
+    # was shown "Something went wrong at our end. The pharmacy's support log
+    # has the detail." She had no way to know she was holding a paid bag.
+    #
+    # Two of these steps already said in their own comments that they were
+    # non-fatal, and one of them genuinely was. Saying it is not the same as
+    # being it, so it is enforced here rather than described.
+    def filing(what: str, doit):
+        try:
+            doit()
+        except Exception:                              # noqa: BLE001
+            log.exception("%s failed for %s, which is already paid",
+                          what, sale.sale_number)
+
+    filing("fiscalisation", lambda: fiscal.fiscalise(db, sale))
     # Post to the ledger. Deliberately after the sale is committed and
     # deliberately non-fatal: the medicine has gone out, and the bookkeeping
     # must not be able to undo that. A refusal lands on the unposted queue.
-    posting.post_sale(db, sale, user.id)
+    filing("ledger posting", lambda: posting.post_sale(db, sale, user.id))
     # HOW IT WAS PAID, RECORDED WHERE IT WAS PAID.
     #
     # This writes the payment method onto every dispensing behind the sale, so

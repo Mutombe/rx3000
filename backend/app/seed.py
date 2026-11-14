@@ -472,6 +472,23 @@ def _attach_pay_offices(db) -> int:
     log.info("Attached %s scheme(s) to a pay office", len(orphans))
     return len(orphans)
 
+
+def seed_diagnosis_codes_if_empty(db):
+    """The ICD-10 starter set.
+
+    STRANDED FOR ITS WHOLE LIFE. These twenty-nine lines sat inside
+    `_attach_pay_offices`, below its `return`, so they could not run and
+    never had. A fresh install came up with no diagnosis codes at all and
+    nothing said so - the seeder was there in the file, reading as though
+    it worked.
+
+    Found by sweeping the application for names it reads and does not
+    have: `DiagnosisCode` is imported into a different function, which is
+    only a fault if the line can run. It could not. The import is the
+    clue to where this code was meant to live.
+    """
+    from .models import DiagnosisCode
+
     if db.query(DiagnosisCode).count() == 0:
         # A working starter set. A live install imports the full ICD-10 release.
         codes = [
