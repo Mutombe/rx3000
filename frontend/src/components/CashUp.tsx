@@ -24,6 +24,7 @@ import Select from "./Select";
 import { Block } from "./Skeleton";
 import Th from "./Th";
 import InfoHint, { HintedHeading } from "./InfoHint";
+import { CaretDown } from "@phosphor-icons/react";
 
 /** Placeholders for the two lists this sheet is sent: eight note and coin
  *  faces, three other instruments. Both are close to what every branch has, so
@@ -292,6 +293,26 @@ export default function CashUp(
   /** Whether anybody actually counted notes and coins. */
   const countedFaces = useMemo(
     () => Object.values(coins).some((n) => Number(n) > 0), [coins]);
+
+  /** Whether the notes and coins are on screen.
+   *
+   *  THE ONE THING ON THIS SHEET THAT CANNOT BE FILLED IN, FOLDED AWAY.
+   *
+   *  Everything else here is offered from what the till recorded, so the
+   *  ordinary evening is a glance and a save - and then twelve empty boxes
+   *  sat underneath it, which reads as twelve things still to do. Somebody
+   *  typing a zero into each of them is not counting; they are clearing a
+   *  form, and a sheet that teaches that is worse than one that asks for
+   *  nothing.
+   *
+   *  So the faces fold away whenever a drawer figure could be offered. They
+   *  open on one tap for whoever is actually emptying the drawer onto a
+   *  table, and counting still beats everything when they do.
+   *
+   *  Where NO figure could be offered they are open from the start, because
+   *  then the count is the only number there is. */
+  const [facesOpen, setFacesOpen] = useState(false);
+  const facesShown = facesOpen || countedFaces || offeredCash === null;
 
   /** THE FIGURE THAT WILL BE COMMITTED, AND WHERE IT CAME FROM.
    *
@@ -683,9 +704,31 @@ It cannot be entered again afterwards, so check it before you
         </div>
       </div>
 
-      <HintedHeading as="h4" className="cu-section" hint="Faces come from this currency's own set. Type how many of each you are holding; the line beside each face is your own arithmetic, echoed back.">
-        Notes and coins
-      </HintedHeading>
+      {/* THE HEADING IS THE WAY IN.
+          Folded, it says what is true of the drawer - nobody has counted it -
+          rather than hiding that behind a twisty with no state in it. */}
+      <div className="cu-faces-head">
+        <HintedHeading as="h4" className="cu-section" hint="Faces come from this currency's own set. Type how many of each you are holding; the line beside each face is your own arithmetic, echoed back. Nothing else on this sheet can fill them in: a till records how much cash it took, never which notes.">
+          Notes and coins
+        </HintedHeading>
+        {!facesShown && (
+          <button type="button" className="cu-faces-open"
+                  aria-expanded={false}
+                  onClick={() => setFacesOpen(true)}>
+            Not counted. Open to count them
+            <CaretDown size={12} weight="bold" aria-hidden="true" />
+          </button>
+        )}
+        {facesShown && !countedFaces && offeredCash !== null && (
+          <button type="button" className="cu-faces-open is-open"
+                  aria-expanded
+                  onClick={() => setFacesOpen(false)}>
+            Put them away
+            <CaretDown size={12} weight="bold" aria-hidden="true" />
+          </button>
+        )}
+      </div>
+      {facesShown && (<>
       {/* ON THE SCREEN, NOT BEHIND THE ICON.
           Somebody who has just watched the tenders below fill themselves in
           will look at these empty boxes and wonder what went wrong, and
@@ -728,6 +771,7 @@ It cannot be entered again afterwards, so check it before you
           );
         })}
       </div>
+      </>)}
       {/* THE DRAWER FIGURE, OFFERED AND EDITABLE.
           A cash office retyping figures the system already holds exactly,
           every evening on every till, is slow enough that it gets done badly.

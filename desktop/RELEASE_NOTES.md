@@ -1,3 +1,21 @@
+# The notes and coins fold away
+
+Every other box on the cash-up sheet is filled in from what the till
+recorded. These cannot be, and will not be: a till records how much cash it
+took, never which notes. There is no denomination on a payment, on a float, or
+anywhere else in the system to fill them from, and a breakdown this software
+made up to sum to the expected figure would balance by construction - which is
+the one thing a drawer count exists to prevent.
+
+So they fold. The sheet opens with nothing to type, the heading says the
+drawer has not been counted, and one tap opens the faces for whoever is
+actually emptying it onto a table. Counting still beats everything when they
+do.
+
+Two things the fold never does: close over a face somebody has already counted
+into, and fold at all on a sheet where no drawer figure could be worked out -
+there the count is the only number there is.
+
 # The whole script line is in the table
 
 ## The dialog no longer opens itself

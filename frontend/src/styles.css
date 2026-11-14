@@ -5329,6 +5329,30 @@ img { -webkit-user-drag: none; user-select: none; }
    one - at the weight and size of the total it replaces, right aligned over
    the figures above it, and wide enough for a four-figure drawer. A box that
    reads as a label is a box nobody realises they may correct. */
+
+/* ---- The notes and coins, folded away when nothing needs typing ----------
+ *
+ * Every other box on this sheet is filled in from what the till recorded.
+ * These cannot be: a till records how much cash it took, never which notes.
+ * Twelve empty boxes under a sheet that filled itself in reads as twelve
+ * things still to do, and somebody typing a zero into each of them is not
+ * counting - they are clearing a form. So the faces fold, and the heading
+ * says what is true of the drawer while they are folded.
+ */
+.cu-faces-head {
+  display: flex; align-items: baseline; gap: var(--s3);
+  flex-wrap: wrap;
+}
+.cu-faces-head > h4 { margin-right: 0; }
+.cu-faces-open {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 6px; border: 0; border-radius: var(--r-sm);
+  background: none; color: var(--ink-soft); cursor: pointer;
+  font-size: var(--t-sm, var(--t-xs));
+}
+.cu-faces-open:hover { background: var(--hover); color: var(--ink); }
+.cu-faces-open.is-open svg { transform: rotate(180deg); }
+
 .cu-cash-total {
   width: 9ch; text-align: right;
   font-weight: 700; font-size: var(--t-lg);

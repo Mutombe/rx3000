@@ -243,6 +243,35 @@ def run() -> int:
          "with the typed figure sent only when nobody counted faces",
          "the sheet sends a typed drawer figure even when faces were counted")
 
+    # ---- 6. the faces fold, and never fold over a count or over nothing ---
+    #
+    # Everything else on this sheet is offered from what the till recorded, so
+    # twelve empty denomination boxes underneath read as twelve things still
+    # to do - and somebody typing a zero into each is not counting, they are
+    # clearing a form. They fold. But the fold has two things it must never
+    # do, and both of them look completely normal on screen:
+    #
+    #   - hide a face somebody has already typed into, which would take their
+    #     count off the sheet while still submitting it;
+    #   - fold at all on a sheet where NO drawer figure could be worked out,
+    #     because then the count is the only number there is and hiding it
+    #     leaves nothing to fill in and no sign that anything is missing.
+    shown = re.search(r"const facesShown\s*=([^;]+);", sheet)
+    says(shown is not None,
+         "the notes and coins fold away when there is nothing to type",
+         "the denomination grid is no longer foldable, so a sheet that filled "
+         "itself in still shows twelve empty boxes under it")
+    if shown:
+        rule = shown.group(1)
+        says("countedFaces" in rule,
+             "and never fold over a face somebody has already counted into",
+             "the fold can close over a typed denomination count, which takes "
+             "it off the screen while still submitting it")
+        says("offeredCash === null" in rule,
+             "and never fold at all where no drawer figure could be offered",
+             "the faces fold on a sheet that has no figure to offer either, "
+             "so the only number there is to give is hidden behind a twisty")
+
     return report()
 
 
