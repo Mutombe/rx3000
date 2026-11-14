@@ -1004,6 +1004,90 @@ def sale_for_payment(sale_id: int, db: Session = Depends(get_db),
     return sale
 
 
+@router.post("/sales/{sale_id}/hand-over", response_model=schemas.SaleOut)
+def hand_over_sale(sale_id: int, db: Session = Depends(get_db),
+                   user: User = Depends(get_current_user),
+                   acting: User = Depends(auth.acting_user)):
+    """Close a bag the counter has nothing left to collect on.
+
+    WHY THIS IS NOT A PAYMENT OF ZERO.
+
+    A script the funder covers in full reaches the till adjudicated, with
+    `patient_liable` at nothing. There is no money in this transaction at the
+    counter at all: the medicine is handed over, the claim is already with the
+    scheme, and what the patient wants is the slip.
+
+    The awaiting-payment list offered Cash, Card, Mobile and Part against
+    those bags, every one of which asks a cashier to record a payment that is
+    not happening, and every one of which would send them to open a drawer
+    first. They sat in the queue instead - mixed in with real money waiting to
+    be collected, making the one list a counter must be able to trust say
+    something untrue about its own size.
+
+    So this route takes no body and can never take a penny. It refuses if
+    anything is owed, which is what makes it safe to put behind a button
+    labelled Print: the arithmetic is checked on the server rather than
+    trusted from a screen that has its own copy of it.
+
+    No drawer is required, deliberately. Requiring one would mean a dispenser
+    handing over a fully covered bag has to open a till they will not put
+    anything in - see `_customer_is_paying`, which draws the same line for the
+    same reason.
+    """
+    sale = db.get(Sale, sale_id)
+    if not sale:
+        raise HTTPException(status_code=404, detail="Sale not found")
+    if sale.status not in ("pending", "part_paid"):
+        raise HTTPException(
+            status_code=400,
+            detail=f"{sale.sale_number} is {sale.status}, not awaiting payment. "
+                   "The slip can be printed again from the sale itself.")
+
+    already = _paid_on(db, [sale.id]).get(sale.id, 0.0)
+    owed = till.owed_on(sale, already)
+    if owed > 0.005:
+        # Said with the figure in it. A cashier who got here has been shown a
+        # Print button, so the honest answer names what changed rather than
+        # refusing flatly.
+        raise HTTPException(
+            status_code=400,
+            detail=f"{sale.sale_number} still has {owed:.2f} to collect, so it "
+                   "cannot be handed over as settled. Take the payment instead.")
+
+    sale.settled_by_id = (acting or user).id
+    sale.settled_at = datetime.utcnow()
+    # The scheme settled it, and that is what the register should say about
+    # how the money came in. No tender row is written, because none was taken:
+    # a zero cash tender would put a line in somebody's cash-up for money that
+    # never reached a drawer.
+    sale.payment_method = "medical_aid"
+    sale.currency_code = sale.currency_code or currency.base_code()
+    if sale.shift_id is None:
+        shift = shifts_router.current_open_shift(db, user.id)
+        sale.shift_id = shift.id if shift else None
+    sale.status = "paid"
+    db.commit()
+
+    # Past this line the bag has been handed over; see `pay_sale` for why none
+    # of the filing below may report a failure to the counter.
+    def filing(what: str, doit):
+        try:
+            doit()
+        except Exception:                              # noqa: BLE001
+            log.exception("%s failed for %s, which is already handed over",
+                          what, sale.sale_number)
+
+    filing("fiscalisation", lambda: fiscal.fiscalise(db, sale))
+    filing("ledger posting", lambda: posting.post_sale(db, sale, user.id))
+    def record_how_it_was_paid():
+        from ..services import supply_facts
+        supply_facts.settle_sale(db, sale.id)
+
+    filing("recording how it was paid", record_how_it_was_paid)
+    db.refresh(sale)
+    return sale
+
+
 @router.post("/sales/{sale_id}/pay", response_model=schemas.SaleOut)
 def pay_sale(sale_id: int, body: schemas.PayRequest, db: Session = Depends(get_db),
              user: User = Depends(get_current_user),

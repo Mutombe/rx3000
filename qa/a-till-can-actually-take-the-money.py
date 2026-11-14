@@ -389,7 +389,50 @@ def run() -> int:
              f"the response carries {len(body.get('items') or [])} line(s), "
              f"so a receipt printed from it would be blank")
 
-    # ---- 7. and nowhere else reads a name it has not got ----------------
+    # ---- 7. a bag the funder settled in full ----------------------------
+    #
+    # Nothing is owed on it, so there is nothing to take and no drawer to put
+    # it in. The till used to offer Cash, Card, Mobile and Part against these
+    # - four ways of recording a payment that is not happening - so they sat
+    # in the awaiting-payment queue for ever, mixed in with real money waiting
+    # to be collected.
+    covered_id, covered_no = a_bag(shop_id, branch_id, patient_id,
+                                   24.00, 0.00, scheme_id)
+    r = client.post(f"/api/pos/sales/{covered_id}/hand-over", headers=head)
+    says(r.status_code == 200,
+         f"a bag the scheme covers in full is handed over ({covered_no})",
+         f"handing over a fully covered bag answered {r.status_code}: "
+         f"{r.text[:160]}")
+    state, _total, tendered, _shift = status_of(shop_id, covered_id)
+    says(state == "paid",
+         "and it reads 'paid', so it leaves the awaiting-payment queue",
+         f"a handed-over bag is still {state}, so it stays in the queue")
+    # NO TENDER ROW. A zero cash tender would put a line in somebody's
+    # cash-up for money that never reached a drawer.
+    says(abs(tendered) < 0.005,
+         "with nothing recorded against anybody's drawer, because nothing "
+         "was taken",
+         f"handing over recorded {tendered:.2f} in tenders, which will turn "
+         f"up in a cash-up for money nobody took")
+
+    # IT CAN NEVER TAKE A PENNY. The whole reason this is safe behind a
+    # button labelled Print is that the server does the arithmetic again.
+    owing_id, owing_no = a_bag(shop_id, branch_id, patient_id,
+                               30.00, 7.90, scheme_id)
+    r = client.post(f"/api/pos/sales/{owing_id}/hand-over", headers=head)
+    says(r.status_code == 400,
+         "a bag with money still on it cannot be handed over as settled",
+         f"handing over a bag owing 7.90 answered {r.status_code}, so a "
+         f"shortfall could be closed without being collected")
+    says("7.90" in r.text,
+         "and the refusal names what is still to collect",
+         f"the refusal does not say what is owed: {r.text[:160]}")
+    state, _t, _c, _s = status_of(shop_id, owing_id)
+    says(state == "pending",
+         f"{owing_no} is left exactly where it was, awaiting payment",
+         f"a refused hand-over left the bag as {state}")
+
+    # ---- 8. and nowhere else reads a name it has not got ----------------
     undefined = every_route_can_resolve_its_own_names()
     noted = [u for u in undefined if u.startswith("(")]
     real = [u for u in undefined if not u.startswith("(")]

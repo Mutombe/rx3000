@@ -1804,6 +1804,53 @@ export default function POS() {
       .then((complaint) => { if (complaint) toast.warn(complaint); });
   }
 
+  /** Nothing left to collect on this bag: the scheme settled it. */
+  function nothingToCollect(s: Sale): boolean {
+    return patientOwes(s) <= 0.005;
+  }
+
+  /** Hand over a fully covered bag and print the slip.
+   *
+   *  WHY A PRINT BUTTON AND NOT CASH, CARD, MOBILE AND PART.
+   *
+   *  A script the funder covers in full arrives at the till adjudicated with
+   *  nothing owing. The four buttons on this row each ask a cashier to record
+   *  a payment that is not happening, and three of them would first send her
+   *  to open a drawer she is going to put nothing in. So the row offered four
+   *  wrong answers and no right one, and the bags stayed in the queue - mixed
+   *  in with real money waiting to be collected, which makes the one list a
+   *  counter has to be able to trust lie about its own size.
+   *
+   *  What the patient is actually waiting for is the slip. So that is the
+   *  button, and handing over is what pressing it does.
+   *
+   *  The server checks the arithmetic again and refuses if anything is owed,
+   *  so this screen's copy of the figure cannot settle a bag by being wrong.
+   */
+  async function handOverAndPrint(s: Sale) {
+    setSettlingNow((busy) => new Set(busy).add(s.id));
+    try {
+      const done = await api.post<Sale>(`/api/pos/sales/${s.id}/hand-over`, {});
+      // Off this list first: it is settled, and a row that stays put after a
+      // press reads as a button that did not work.
+      loadPending();
+      const complaint = await labelRun.sendReceipt(done, pharmacy);
+      if (complaint) toast.warn(complaint);
+      else toast.ok(`${s.sale_number} handed over. It is in the register now.`);
+    } catch (e: any) {
+      // Said the way the till says every other failure: what did NOT happen,
+      // and where the bag is now.
+      toast.error(errorText(e, `${s.sale_number} was not handed over, so it is `
+        + "still waiting here and can be tried again."));
+    } finally {
+      setSettlingNow((busy) => {
+        const left = new Set(busy);
+        left.delete(s.id);
+        return left;
+      });
+    }
+  }
+
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
@@ -2163,6 +2210,15 @@ export default function POS() {
                         <Truck size={11} weight="fill" /> on{" "}
                         {outWith[String(s.id)].driver}&rsquo;s account
                       </span>
+                    ) : nothingToCollect(s) ? (
+                      /* THE FUNDER SETTLED IT. There is no money to take, so
+                         there is nothing to offer four ways of taking. See
+                         `handOverAndPrint`. */
+                      <button className="btn secondary small"
+                              title="The scheme covers this in full. Hand it over, print the slip, and it moves to the register."
+                              onClick={() => void handOverAndPrint(s)}>
+                        <Printer size={13} weight="bold" /> Print
+                      </button>
                     ) : (
                       <>
                     <button className="btn secondary small"
@@ -2351,6 +2407,32 @@ export default function POS() {
                 value: (h) => h.total,
                 total: (h) => h.total,
                 totalRender: (sum) => <b>{money(sum)}</b> },
+              /* REPRINTING IS WHAT A REGISTER IS OPENED FOR.
+                 A customer comes back for the slip, and the way to give them
+                 one was: find the sale, open it, find the printer button on
+                 the detail screen, print, go back. Five steps for the single
+                 commonest reason anybody looks at this list at all - and the
+                 row's own strapline has been promising "open one to reprint
+                 the slip" the whole time, which is an instruction rather than
+                 an action.
+                 `stopPropagation` because the row is a link to the sale: a
+                 press here is a reprint, not a navigation, and without it the
+                 screen would change underneath the printer. */
+              { key: "print", header: "", shape: "actions", sortable: false,
+                align: "right", value: () => "",
+                render: (h) => (
+                  <button type="button" className="btn ghost small"
+                          title={`Print the slip for ${h.sale_number} again`}
+                          aria-label={`Print the slip for ${h.sale_number} again`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            e.preventDefault();
+                            void labelRun.sendReceipt(h, pharmacy).then((complaint) => {
+                              if (complaint) toast.warn(complaint);
+                            });
+                          }}>
+                    <Printer size={13} weight="bold" />
+                  </button>) },
             ]}
             empty={
               <>
@@ -2571,7 +2653,14 @@ export default function POS() {
                 <span />
               </div>
               {cart.map((l) => (
-                <div key={l.product.id} className="till-row">
+                /* A LINE THE SHELF CANNOT COVER IS MARKED ON THE LINE.
+                   The panel beside the money lists these and the scan said it
+                   out loud, but neither of those points at the row - so on a
+                   basket of nine a cashier was told one line was short and
+                   had to work out which. */
+                <div key={l.product.id}
+                     className={`till-row${l.product.category !== "airtime"
+                       && l.quantity > onShelf(l.product) ? " is-short" : ""}`}>
                   <span className="till-name">
                     <span className="cell-text">{l.product.name} {l.product.strength}</span>
                     {l.product.schedule >= 3 && (
@@ -2617,6 +2706,27 @@ export default function POS() {
                   </span>
                   <span className="num"><b>{money(lineEach(l) * l.quantity)}</b></span>
                   <span className="right">
+                    {/* THE COUNT IS CORRECTED WHERE THE PROBLEM IS NOTICED,
+                        AND IT IS NOTICED IN TWO PLACES.
+                        The search row has had this button for a while, which
+                        covers the cashier who reads the figure before adding
+                        the line. It does not cover the commoner case: the
+                        basket is already built, the warning says one of the
+                        lines will be declined, and the search results have
+                        been cleared by the scan that followed. That cashier
+                        had to find the medicine again to fix a figure about a
+                        pack already on their counter.
+                        Same dialog, same permission, same ceiling - a second
+                        door onto it, in the place somebody is already
+                        looking. */}
+                    {l.product.category !== "airtime" && session.can("stock.adjust") && (
+                      <button type="button" className="btn ghost sm till-fix"
+                              title={`${shelfSays(l.product)}. Click to correct the count.`}
+                              aria-label={`Correct the stock count for ${l.product.name}`}
+                              onClick={() => setAdjusting(l.product)}>
+                        <Stack size={13} weight="bold" />
+                      </button>
+                    )}
                     <IconButton action="remove" danger title="Remove from the basket"
                       onClick={() => setCart(cart.filter((c) => c.product.id !== l.product.id))} />
                   </span>

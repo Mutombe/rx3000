@@ -1,3 +1,51 @@
+# Four things the counter kept asking for
+
+## A table written against its own edge
+
+Every table in the product had its outer columns pushed hard against the card
+they sit in. On the till register the word TOTAL was cut through its last
+letter and every amount under it touched the line; the first column had lost
+its breathing room at the other end in the same stroke.
+
+This came from lining the first column up with the heading above it by taking
+the padding off the outer cells. The padding was never the problem - the
+table's position was. The table is pulled out to the card's edge instead, so
+the first value still sits under the heading that introduces it, the last
+figure still ends where the heading's line ends, and every cell keeps the
+twelve pixels that hold its contents off an edge.
+
+## The stock count can be corrected from the basket
+
+The button that corrects a shelf figure was on the search row only, which
+covers the cashier who reads the figure before adding the line. It did not
+cover the commoner case: the basket is built, one line will be declined, and
+the search results were cleared by the next scan. That cashier had to find the
+medicine again to fix a number about a pack already on the counter. The same
+button is now on the basket line as well, and the line that is short is marked
+so nobody has to work out which of nine it is.
+
+The dispensary marks a short line the same way. Its "Only 4 in stock" warning
+was real but lived inside the line's edit dialog, which somebody working from
+a typed script never opens.
+
+## A bag the medical aid settled in full
+
+These arrived at the till with nothing owing and were offered Cash, Card,
+Mobile and Part - four ways of recording a payment that is not happening, and
+three of them asking a cashier to open a drawer she would put nothing in. So
+they stayed in the queue, mixed in with real money waiting to be collected.
+
+What the patient is waiting for is the slip, so that is the button. Pressing
+it hands the bag over, prints, and moves it to the register. It can never take
+a penny: anything still owing is refused, with the figure named.
+
+## Reprinting from the register
+
+The register's own strapline has been saying "open one to reprint the slip"
+for months, which is an instruction rather than an action - find the sale,
+open it, find the printer, print, go back. There is a print button on the row
+now, which is the single commonest reason anybody opens that list.
+
 # A till that sells boxes was counting tablets
 
 ## "Not enough stock" on a shelf that had plenty

@@ -6128,9 +6128,25 @@ export default function Dispense() {
                 const maxRepeats = pol && pol.max_repeats >= 0 ? pol.max_repeats : 6;
                 const open = openItem === idx;
                 const each = lineEach(it);
+                // WHAT THIS BRANCH CAN HAND OVER, ON THE LINE, BEFORE FINISH.
+                //
+                // The figure and the "Only N in stock" warning were already
+                // here - inside the line's edit dialog, which a dispenser
+                // working from a typed script never opens. So the shortage was
+                // announced in a drawer nobody pulled, and the first anybody
+                // heard of it was the server refusing the whole script with
+                // the patient at the counter.
+                //
+                // Dispensing counts units on both sides, unlike the till, so
+                // there is no pack arithmetic here - just the branch figure
+                // rather than the group's. Marked, not blocked: the shelf is
+                // often right and the count wrong, and the dialog on the line
+                // already carries both the correction and "owe them the rest".
+                const here = Number(it.product.here ?? it.product.quantity_on_hand ?? 0);
+                const short = (it.quantity || 0) > here;
                 return (
                   <div key={it.product.id}
-                       className={`rx-item${open ? " is-open" : ""}`}>
+                       className={`rx-item${open ? " is-open" : ""}${short ? " is-short" : ""}`}>
                     {/* The row. Five columns, the same five on every line, so
                         they align down the page because they are columns and
                         not because somebody kept them the same width. */}

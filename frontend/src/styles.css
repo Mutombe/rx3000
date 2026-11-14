@@ -1298,11 +1298,44 @@ td {
    without this exclusion it would win and push every select-all box back off
    the column of boxes it selects, which is a fault this product has already
    fixed once. */
-td:first-child:not(.bulk-tick), th:first-child:not(.bulk-tick) {
-  padding-left: 0;
+/* HOW THIS WAS DONE BEFORE, AND WHY IT WAS WRONG.
+ *
+ * The first attempt removed the side padding from the outer cells. That does
+ * put the first value under the heading - and it also takes away the only
+ * thing keeping a figure off the edge it is written against. A right-aligned
+ * TOTAL column then ends exactly on the card's border: on the till register
+ * the column name was cut through the middle of the final letter, and every
+ * amount in it sat hard against the line. The first column lost its breathing
+ * room at the other end in the same stroke. That was reported from three
+ * different screens before it was understood as one rule.
+ *
+ * The padding was never the problem. The table's POSITION was. So the table
+ * is pulled outward by exactly the padding its outer cells carry: the text in
+ * the first cell lands on the card's word rail, the text in the last lands on
+ * the right one, and every cell keeps the twelve pixels that stop its
+ * contents touching anything. Rows then span very nearly the card's full
+ * width, which is also what a row wants to do - a hover or a selected row
+ * reading to the edges rather than stopping short of them.
+ *
+ * Scoped to a table that is a card's own child. A table inside a modal, a
+ * panel or a nested layout is written to something else's edge and must not
+ * be dragged out of it. */
+.card > table,
+.card > .dt > table,
+.card > .dt-scroll > table,
+.card > .table-wrap > table {
+  width: calc(100% + (var(--s3) * 2));
+  margin-left: calc(var(--s3) * -1);
+  margin-right: calc(var(--s3) * -1);
 }
-td:last-child:not(.bulk-tick), th:last-child:not(.bulk-tick) {
-  padding-right: 0;
+/* A tick column is sized and centred for its checkbox and is already written
+   to the rail, so the pull-out would take it past the edge. It gives the
+   padding back on the side that is now hanging over. */
+.card > table .bulk-tick:first-child,
+.card > .dt > table .bulk-tick:first-child,
+.card > .dt-scroll > table .bulk-tick:first-child,
+.card > .table-wrap > table .bulk-tick:first-child {
+  padding-left: var(--s3);
 }
 
 td b, td strong { color: var(--ink); font-weight: 600; }
@@ -9412,6 +9445,17 @@ table.dt.sub th { font-size: var(--t-xs); }
   padding: var(--s4); margin-top: var(--s4);
   background: var(--surface-sunk);
 }
+/* THE SHELF CANNOT COVER THIS LINE, SAID ON THE LINE.
+   The figure and the "Only N in stock" sentence live in the line's edit
+   dialog, which a dispenser working from a typed script never opens - so the
+   first anybody heard of a shortage was the whole script being refused with
+   the patient at the counter. Marked, not blocked: the count is often the
+   thing that is wrong, and the dialog carries both the correction and the
+   option to owe them the rest. */
+.rx-item.is-short {
+  border-color: var(--warn);
+  box-shadow: inset 3px 0 0 var(--warn);
+}
 .rx-item-head {
   display: flex; justify-content: space-between; align-items: flex-start;
   gap: var(--s3); margin-bottom: var(--s3);
@@ -15511,12 +15555,25 @@ button.fin-ack { cursor: pointer; }
 .till-waiting { flex: 1 1 auto; display: flex; flex-direction: column; }
 .till-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 5.5rem 6rem 6.5rem 2rem;
+  /* The last column carries two controls now - correct the count, and remove
+     the line - so it is sized for two. At 2rem the second one wrapped under
+     the first and grew every row by a line. */
+  grid-template-columns: minmax(0, 1fr) 5.5rem 6rem 6.5rem 3.9rem;
   align-items: center; gap: var(--s2);
   padding: 0 var(--s2); min-height: 34px;
   border-bottom: 1px solid var(--line);
   font-size: var(--t-md);
 }
+/* A LINE THE SHELF CANNOT COVER.
+   The basket says which line, so a cashier told "one of these will be
+   declined" does not have to work out which of nine it is. A tint and a mark
+   down the leading edge, not a colour on the text: the text is a medicine
+   name and still has to be read. */
+.till-row.is-short {
+  background: var(--warn-soft);
+  box-shadow: inset 2px 0 0 var(--warn);
+}
+.till-row > .right { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
 .till-row > .num { text-align: right; font-variant-numeric: tabular-nums; }
 .till-row > .right { text-align: right; }
 /* The rules run the whole height, so the columns read as columns rather than

@@ -54,8 +54,12 @@ if (PLANT) {
   // to the left of every word in every card under it.
   css = css.replace(".page-head-said { min-width: 0; padding-left: var(--word-rail); }",
                     ".page-head-said { min-width: 0; }")
-    // And the outer columns' padding, which is the same fault inside a card.
-    .replace("td:first-child, th:first-child { padding-left: 0; }", "");
+    // And the table's pull-out, which is what puts a card's first column
+    // under the heading that introduces it. One line, because this file is
+    // CRLF on disk and a multi-line match would silently never fire - which
+    // is exactly what the previous anchor here did after the rule it named
+    // was rewritten.
+    .replace("  margin-left: calc(var(--s3) * -1);", "");
 }
 
 // The markup below is copied from what the components emit: PageHead's
@@ -128,6 +132,27 @@ const measured = await page.evaluate(() => {
     words: read("[data-word]"),
     boxes: read("[data-box]"),
     rightWords: read("[data-rightword]"),
+    // THE OUTER CELLS KEEP THE PADDING THAT HOLDS THEIR CONTENTS OFF AN EDGE.
+    //
+    // The first way this alignment was done took that padding away, which put
+    // the words on the rail and put a right-aligned TOTAL column hard against
+    // the card's border - the column name cut through its last letter on the
+    // till register, and every figure in it touching the line. Alignment and
+    // breathing room are two requirements and the fix has to meet both, so
+    // both are measured.
+    cells: (() => {
+      const row = document.querySelector("tbody tr");
+      const kids = row ? [...row.children] : [];
+      const first = kids[0];
+      const last = kids[kids.length - 1];
+      if (!first || !last) return null;
+      return {
+        padLeft: parseFloat(getComputedStyle(first).paddingLeft),
+        padRight: parseFloat(getComputedStyle(last).paddingRight),
+        lastRight: Math.round(last.getBoundingClientRect().right * 100) / 100,
+        firstLeft: Math.round(first.getBoundingClientRect().left * 100) / 100,
+      };
+    })(),
   };
 });
 await browser.close();
@@ -162,6 +187,28 @@ for (const w of measured.rightWords) {
   if (Math.abs(w.right - rightRail) > HAIRLINE) {
     faults.push(`right-hand “${w.text}” ends at ${w.right}, not on the `
       + `right rail at ${rightRail}`);
+  }
+}
+
+// A cell with no side padding, or one whose contents run past the card it is
+// drawn in, is the fault the first attempt at this alignment shipped.
+if (measured.cells) {
+  const c = measured.cells;
+  if (!(c.padLeft > 0)) {
+    faults.push(`the first column has no left padding, so its contents are `
+      + `written against the edge`);
+  }
+  if (!(c.padRight > 0)) {
+    faults.push(`the last column has no right padding, so a right-aligned `
+      + `figure ends on the card's border`);
+  }
+  if (c.lastRight > measured.boxRight + HAIRLINE) {
+    faults.push(`the last column reaches ${c.lastRight}, past the card's own `
+      + `edge at ${measured.boxRight}, so it is clipped`);
+  }
+  if (c.firstLeft < measured.boxRail - HAIRLINE) {
+    faults.push(`the first column starts at ${c.firstLeft}, outside the `
+      + `card's edge at ${measured.boxRail}`);
   }
 }
 
