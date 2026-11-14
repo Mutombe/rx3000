@@ -370,28 +370,28 @@ export default function DispensaryPerformance() {
           </div>
           <table className="dt">
             <thead>
-              <tr><th>Measure</th><th className="r">Actual</th>
-                  <th className="r">Target</th><th className="r">Of target</th>
+              <tr><th>Measure</th><th className="num">Actual</th>
+                  <th className="num">Target</th><th className="num">Of target</th>
                   <th>How it went</th></tr>
             </thead>
             <tbody>
               {(data?.scorecard ?? []).map((g) => (
                 <tr key={g.key}>
                   <td>{g.label}<InfoHint>{g.hint}</InfoHint></td>
-                  <td className="r">
+                  <td className="num">
                     {g.actual == null ? <span className="muted">Not recorded</span>
                       : g.kind === "money" ? money(g.actual)
                       : g.kind === "percent" ? `${g.actual.toFixed(1)}%`
                       : g.actual.toFixed(0)}
                   </td>
-                  <td className="r">
+                  <td className="num">
                     {g.target
                       ? (g.kind === "money" ? money(g.target)
                          : g.kind === "percent" ? `${g.target.toFixed(1)}%`
                          : g.target.toFixed(0))
                       : <span className="muted">none set</span>}
                   </td>
-                  <td className="r">{g.pct != null ? `${g.pct}%` : ""}</td>
+                  <td className="num">{g.pct != null ? `${g.pct}%` : ""}</td>
                   <td className={gradeTone(g)}>{g.said}</td>
                 </tr>
               ))}
@@ -521,10 +521,10 @@ export default function DispensaryPerformance() {
           <thead>
             <tr>
               <th>Period</th><th>Day</th>
-              <th className="r">Dispensary</th><th className="r">Scripts</th>
-              <th className="r">Value a script</th><th className="r">Margin</th>
-              <th className="r">Share of turnover</th>
-              <th className="r">Against normal</th>
+              <th className="num">Dispensary</th><th className="num">Scripts</th>
+              <th className="num">Value a script</th><th className="num">Margin</th>
+              <th className="num">Share of turnover</th>
+              <th className="num">Against normal</th>
             </tr>
           </thead>
           <tbody>
@@ -534,16 +534,16 @@ export default function DispensaryPerformance() {
                              : r.kind === "average" ? "row-quiet" : undefined}>
                 <td>{r.kind === "total" ? <b>{r.period}</b> : r.period}</td>
                 <td>{r.day}</td>
-                <td className="r">
+                <td className="num">
                   {!r.split_known
                     ? <span className="muted">Not split</span>
                     : cash(r.dispensary)}
                 </td>
-                <td className="r">{r.scripts ?? 0}</td>
-                <td className="r">{cash(r.value_per_script, "No scripts")}</td>
-                <td className="r">{pct(r.rx_gp_pct)}</td>
-                <td className="r">{pct(r.share)}</td>
-                <td className="r">
+                <td className="num">{r.scripts ?? 0}</td>
+                <td className="num">{cash(r.value_per_script, "No scripts")}</td>
+                <td className="num">{pct(r.rx_gp_pct)}</td>
+                <td className="num">{pct(r.share)}</td>
+                <td className="num">
                   {r.against == null
                     ? <span className="muted">
                         {r.traded === false ? "Did not trade" : "Not comparable"}
@@ -572,24 +572,24 @@ export default function DispensaryPerformance() {
           </div>
           <table className="dt">
             <thead>
-              <tr><th>Month</th><th className="r">Days</th>
-                  <th className="r">Turnover a day</th>
-                  <th className="r">Dispensary a day</th>
-                  <th className="r">Scripts a day</th>
-                  <th className="r">Margin</th></tr>
+              <tr><th>Month</th><th className="num">Days</th>
+                  <th className="num">Turnover a day</th>
+                  <th className="num">Dispensary a day</th>
+                  <th className="num">Scripts a day</th>
+                  <th className="num">Margin</th></tr>
             </thead>
             <tbody>
               {(data?.months ?? []).map((m) => (
                 <tr key={m.month}>
                   <td>{m.label}{m.partial && <span className="muted"> · part month</span>}</td>
-                  <td className="r">{m.days}</td>
-                  <td className="r">{money(m.per_day.turnover ?? 0)}</td>
-                  <td className="r">
+                  <td className="num">{m.days}</td>
+                  <td className="num">{money(m.per_day.turnover ?? 0)}</td>
+                  <td className="num">
                     {m.split_known ? money(m.per_day.dispensary ?? 0)
                                    : <span className="muted">Not split</span>}
                   </td>
-                  <td className="r">{m.per_day.scripts ?? 0}</td>
-                  <td className="r">{pct(m.gp_pct)}</td>
+                  <td className="num">{m.per_day.scripts ?? 0}</td>
+                  <td className="num">{pct(m.gp_pct)}</td>
                 </tr>
               ))}
               {!data && <tr><td colSpan={6} className="muted">Working it out…</td></tr>}
@@ -627,26 +627,26 @@ export default function DispensaryPerformance() {
         </div>
         <table className="dt">
           <thead>
-            <tr><th>Dispenser</th><th className="r">Days</th>
-                <th className="r">Scripts</th><th className="r">Items</th>
-                <th className="r">Scripts a day</th>
-                <th className="r">Items a script</th>
-                <th className="r">Value</th><th className="r">Value a script</th>
-                <th className="r">Margin</th><th className="r">Share</th></tr>
+            <tr><th>Dispenser</th><th className="num">Days</th>
+                <th className="num">Scripts</th><th className="num">Items</th>
+                <th className="num">Scripts a day</th>
+                <th className="num">Items a script</th>
+                <th className="num">Value</th><th className="num">Value a script</th>
+                <th className="num">Margin</th><th className="num">Share</th></tr>
           </thead>
           <tbody>
             {(data?.dispensers ?? []).map((d) => (
               <tr key={`${d.id}-${d.name}`}>
                 <td>{d.name}</td>
-                <td className="r">{d.days}</td>
-                <td className="r">{d.scripts}</td>
-                <td className="r">{d.items}</td>
-                <td className="r">{num(d.scripts_per_day)}</td>
-                <td className="r">{num(d.items_per_script)}</td>
-                <td className="r">{money(d.gross)}</td>
-                <td className="r">{cash(d.gross_per_script, "No scripts")}</td>
-                <td className="r">{pct(d.margin)}</td>
-                <td className="r">{pct(d.share)}</td>
+                <td className="num">{d.days}</td>
+                <td className="num">{d.scripts}</td>
+                <td className="num">{d.items}</td>
+                <td className="num">{num(d.scripts_per_day)}</td>
+                <td className="num">{num(d.items_per_script)}</td>
+                <td className="num">{money(d.gross)}</td>
+                <td className="num">{cash(d.gross_per_script, "No scripts")}</td>
+                <td className="num">{pct(d.margin)}</td>
+                <td className="num">{pct(d.share)}</td>
               </tr>
             ))}
             {data && !data.dispensers.length && (
@@ -694,8 +694,7 @@ export default function DispensaryPerformance() {
         <div className="modal-backdrop" role="dialog" aria-modal="true"
              aria-label="Targets">
           <div className="modal">
-            <div className="modal-head">
-              {/* The rule about an empty box is worth knowing once and is
+            {/* The rule about an empty box is worth knowing once and is
                   furniture every time after, so it sits on the heading it
                   explains rather than above the first field. See
                   qa/a-panel-does-not-explain-itself-out-loud. */}
@@ -707,9 +706,7 @@ export default function DispensaryPerformance() {
                   day a pass against nought.
                 </InfoHint>
               </h2>
-            </div>
-            <div className="modal-body">
-              {(data?.targets ?? []).map((t) => (
+            {(data?.targets ?? []).map((t) => (
                 <div className="field" key={t.key}>
                   <label htmlFor={`target-${t.key}`}>
                     {t.label}
@@ -727,7 +724,6 @@ export default function DispensaryPerformance() {
                   </p>
                 </div>
               ))}
-            </div>
             <div className="modal-actions">
               <button type="button" className="btn secondary"
                       onClick={() => setEditing(false)}>Cancel</button>

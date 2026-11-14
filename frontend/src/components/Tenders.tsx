@@ -242,7 +242,6 @@ export default function Tenders({
                   }}
                   options={WALLETS.map((w) => ({ value: w.id, label: w.name }))}
                   ariaLabel="Which wallet"
-                  className="tender-wallet"
                 />
                 <details
                   className="tender-slip"

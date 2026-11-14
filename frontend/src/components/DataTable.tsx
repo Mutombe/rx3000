@@ -767,7 +767,7 @@ export default function DataTable<T>({
               the one this product sets they render as near-identical grey
               squares, so the control looked like it was not changing. An icon
               per density says which one you are on by looking. */}
-          <button type="button" className="icon-btn dt-density"
+          <button type="button" className="icon-btn"
                   onClick={cycleDensity}
                   title={`Row height: ${density}. Click for the next one.`}
                   aria-label={`Row height: ${density}. Click for the next one.`}>
