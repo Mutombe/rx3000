@@ -1,3 +1,29 @@
+# The cash office fills itself in
+
+## Every box that could be known already is
+
+The sheet asked for the till number and the drawer number that the shift was
+opened on, every evening, out of a record the system already holds exactly.
+Both are filled in now, and still editable.
+
+The other tenders were already filled from what the till recorded. The drawer
+itself was not, deliberately: the figure was withheld until a count had been
+committed, so that a count could not be a copy of an expectation.
+
+That figure is now offered. Accept it, correct it, or ignore it and count the
+notes and coins - and **counting wins over everything**. A denomination count
+is the only number in the whole exercise made by putting hands on money, and
+nothing typed or offered can outrank it.
+
+The sheet records which of the three happened: counted, corrected, or accepted
+as offered. A drawer that balances because somebody emptied it onto a table
+and a drawer that balances because the figure was accepted are different
+findings, and the record says which.
+
+Where the figure cannot be worked out, nothing is filled in and the sheet says
+so. It is never shown as zero, because a sheet that balances by claiming no
+cash came in is worse than one that admits it does not know.
+
 # Four things the counter kept asking for
 
 ## A table written against its own edge

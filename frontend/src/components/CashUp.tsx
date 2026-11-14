@@ -216,6 +216,14 @@ export default function CashUp(
    *  change back. So a box is filled when it has never been touched, and
    *  never again. */
   const [prefilled, setPrefilled] = useState(false);
+  /** What the system says should be in the drawer, offered for the operator
+   *  to accept or correct. `null` where it could not be worked out, which is
+   *  said in words rather than drawn as a zero. */
+  const [offeredCash, setOfferedCash] = useState<number | null>(null);
+  /** The drawer figure as it will be committed, when nobody has counted
+   *  faces. Typed as a string so a half-typed "12." behaves. */
+  const [cashTyped, setCashTyped] = useState("");
+  const [cashTouched, setCashTouched] = useState(false);
 
   /** Whether the tenders nothing came in on are showing.
    *
@@ -236,11 +244,20 @@ export default function CashUp(
   useEffect(() => {
     setRecorded(null); setPrefilled(false); setRecordedUnknown(false);
     let gone = false;
-    api.get<{ rows: Recorded[]; base_currency: string }>(`/api/shifts/${shiftId}/cashup/recorded`)
+    api.get<{ rows: Recorded[]; base_currency: string;
+              expected_cash: number | null;
+              till_no: string; draw_no: string }>(
+      `/api/shifts/${shiftId}/cashup/recorded`)
       .then((r) => {
         if (gone) return;
         setRecorded(r.rows ?? []);
         if (r.base_currency) setBase(r.base_currency);
+        // The two boxes that were retyped every evening out of the record of
+        // the drawer the operator is standing at. Only filled where they are
+        // still empty, so anything already typed is never overwritten.
+        if (r.till_no) setTill((was) => was || r.till_no);
+        if (r.draw_no) setDraw((was) => was || r.draw_no);
+        setOfferedCash(typeof r.expected_cash === "number" ? r.expected_cash : null);
       })
       // Said rather than swallowed, because the difference between "nothing
       // came in on EcoCash" and "we could not find out" is the difference
@@ -267,11 +284,31 @@ export default function CashUp(
   // Shown as the operator counts, because it is their own arithmetic, not the
   // system's opinion. Seeing the drawer total build up is how a miscount gets
   // noticed before it is committed.
-  const countedCash = useMemo(
+  const coinageCash = useMemo(
     () => Object.entries(coins).reduce(
       (sum, [face, n]) => sum + Number(face) * (Number(n) || 0), 0),
     [coins],
   );
+  /** Whether anybody actually counted notes and coins. */
+  const countedFaces = useMemo(
+    () => Object.values(coins).some((n) => Number(n) > 0), [coins]);
+
+  /** THE FIGURE THAT WILL BE COMMITTED, AND WHERE IT CAME FROM.
+   *
+   *  Counting faces wins over everything. It is the only number in the whole
+   *  exercise produced by putting hands on money rather than by arithmetic,
+   *  and the server takes the same view - `coinage` overrides `counted` there
+   *  too, so the two cannot disagree about which is authoritative.
+   *
+   *  Otherwise the operator's own typed figure, and otherwise the one the
+   *  system offered. Three sources, and the sheet says which it used, because
+   *  a variance of zero means something quite different when the figure was
+   *  accepted rather than counted. */
+  const cashSource: "counted" | "typed" | "accepted" =
+    countedFaces ? "counted" : (cashTouched ? "typed" : "accepted");
+  const countedCash = countedFaces
+    ? coinageCash
+    : (cashTouched ? (Number(cashTyped) || 0) : (offeredCash ?? 0));
 
   /** The rows with money on them, then — if asked for — the rest.
    *
@@ -301,8 +338,8 @@ export default function CashUp(
             {Object.keys(others).length > 0 && " plus the other tenders you entered"}.
           </p>
           <p data-said>
-            The expected figure appears once you commit, and the count cannot be
-            entered again afterwards. That is what makes it worth anything.
+It cannot be entered again afterwards, so check it before you
+            commit.
           </p>
         </>
       ),
@@ -316,8 +353,19 @@ export default function CashUp(
       Object.entries(others).forEach(([k, v]) => { if (v) counted[k] = Number(v) || 0; });
       const coinage: Record<string, number> = {};
       Object.entries(coins).forEach(([k, v]) => { if (Number(v)) coinage[k] = Number(v); });
+      // Where nobody counted faces, the drawer figure travels as an ordinary
+      // counted row. The server lets `coinage` override it, so sending both
+      // can never put a typed figure ahead of a real count.
+      if (!countedFaces) counted.cash = countedCash;
       setResult(await api.post<Result>(`/api/shifts/${shiftId}/cashup`, {
-        counted, coinage, currency, notes, till_no: till, draw_no: draw,
+        counted, coinage, currency, till_no: till, draw_no: draw,
+        // WHICH OF THE THREE IT WAS, kept with the count. A variance of zero
+        // on a figure that was accepted rather than counted is not the same
+        // finding as a variance of zero on a drawer somebody emptied onto a
+        // table, and the sheet must not read identically for both.
+        notes: notes.trim()
+          ? `${notes.trim()} | drawer figure ${cashSource}`
+          : `drawer figure ${cashSource}`,
       }));
       toast.ok("Count recorded and the shift is closed.");
       // Deliberately NOT telling the page to reload here. Committing closes the
@@ -609,7 +657,7 @@ export default function CashUp(
     <div className="card">
       <div className="cu-head">
         <div>
-          <HintedHeading hint="Count what is physically there. The expected figure appears after you commit, so the count is yours rather than a copy of ours.">
+          <HintedHeading hint="The drawer figure is filled in from what this till recorded, and the other tenders from their own totals. Correct anything that disagrees with the money or the slip in front of you. Counting notes and coins below overrides the figure entirely.">
             Count the drawer
           </HintedHeading>
         </div>
@@ -644,9 +692,9 @@ export default function CashUp(
           "nothing went wrong" is exactly the sort of thing that has to be
           said where it cannot be missed. */}
       <p data-said className="cu-why muted">
-        Counted by hand — a till records how much cash it took, not which
-        notes, and a count checked against a figure you were shown first is
-        not a count.
+        A till records how much cash it took, not which notes, so the faces
+        cannot be filled in for you. Count what is in front of you here and it
+        is used instead of the figure below, whatever that figure says.
       </p>
       <div className="cu-denoms">
         {/* Which faces exist is the one thing here only the server knows, so the
@@ -680,10 +728,50 @@ export default function CashUp(
           );
         })}
       </div>
+      {/* THE DRAWER FIGURE, OFFERED AND EDITABLE.
+          A cash office retyping figures the system already holds exactly,
+          every evening on every till, is slow enough that it gets done badly.
+          So the figure is offered. What it costs is the blind count, which is
+          why the sheet is careful to say which of the three things happened -
+          counted, corrected, or accepted as offered - rather than printing a
+          zero variance that reads the same either way. */}
       <div className="cu-total">
-        <span>Counted in the drawer</span>
-        <span className="mono">{money(countedCash)}</span>
+        <span>
+          {countedFaces ? "Counted in the drawer" : "Cash in the drawer"}
+          {countedFaces ? (
+            <span className="cu-filled">counted by hand</span>
+          ) : cashTouched ? (
+            <span className="cu-filled">corrected</span>
+          ) : offeredCash !== null ? (
+            <span className="cu-filled">as the till recorded it</span>
+          ) : null}
+        </span>
+        {countedFaces ? (
+          <span className="mono">{money(coinageCash)}</span>
+        ) : (
+          <input
+            className="cu-cash-total mono"
+            type="number"
+            step="0.01"
+            min={0}
+            aria-label="Cash in the drawer"
+            value={cashTouched
+              ? cashTyped
+              : (offeredCash !== null ? offeredCash.toFixed(2) : "")}
+            placeholder={offeredCash === null ? "0.00" : undefined}
+            onFocus={(e) => e.currentTarget.select()}
+            onChange={(e) => { setCashTouched(true); setCashTyped(e.target.value); }}
+          />
+        )}
       </div>
+      {offeredCash === null && !countedFaces && (
+        /* NOT A ZERO. What the drawer should hold could not be worked out,
+           and drawing that as 0.00 is a sheet claiming no cash came in. */
+        <p data-said className="cu-why is-warn">
+          What this till should be holding could not be worked out, so nothing
+          has been filled in. Count the drawer, or enter the figure yourself.
+        </p>
+      )}
 
       <HintedHeading as="h4" className="cu-section" hint="Filled in from what the till recorded on each tender, and editable. Check each one against the statement or totals slip in your hand and change whatever disagrees — a row you change is a row where the two do not match, which is the finding this sheet exists to produce.">
         Other tenders

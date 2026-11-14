@@ -5325,6 +5325,15 @@ img { -webkit-user-drag: none; user-select: none; }
   border: 1px solid var(--line-strong); border-radius: var(--r-md);
   font-weight: 700; font-size: var(--t-lg);
 }
+/* THE DRAWER FIGURE IS NOW TYPED INTO, so it is a field and has to look like
+   one - at the weight and size of the total it replaces, right aligned over
+   the figures above it, and wide enough for a four-figure drawer. A box that
+   reads as a label is a box nobody realises they may correct. */
+.cu-cash-total {
+  width: 9ch; text-align: right;
+  font-weight: 700; font-size: var(--t-lg);
+  font-variant-numeric: tabular-nums;
+}
 .cu-others { display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 /* Two buttons now, so they need spacing rather than both being flush right. */
 .cu-actions {

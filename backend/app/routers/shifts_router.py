@@ -530,6 +530,34 @@ def cashup_recorded(shift_id: int, db: Session = Depends(get_db),
         # THE WHOLE CONTROL, IN ONE LINE.
         if not r["counted_in_drawer"] and not r["is_delivery"]
     ]
+    # WHAT THE DRAWER SHOULD HOLD, OFFERED RATHER THAN WITHHELD.
+    #
+    # This route used to refuse to send it, and the reasoning above still
+    # describes why: a count checked against a figure you were shown first is
+    # not a count, and prefilling the drawer ends the blind count.
+    #
+    # The pharmacy has asked for it twice, explicitly, and it is their
+    # control to spend. What they are weighing against it is real: a cash
+    # office retyping figures the system already holds exactly, every evening,
+    # on every till, is slow enough that it gets done badly.
+    #
+    # So it is offered as a figure to accept or correct, not written into the
+    # note and coin boxes - those stay empty and stay the real count, and a
+    # denomination entered still wins over anything offered here. What the
+    # sheet records is WHICH of the two happened, so a variance of zero can
+    # still be read honestly: counted, or accepted.
+    #
+    # Through `reconcile` with an empty count rather than a second copy of the
+    # arithmetic, so the figure offered is exactly the figure it will be
+    # judged against.
+    try:
+        expected_cash = round(float(cashup_svc.reconcile(
+            db, shift, {})["expected_cash"]), 2)
+    except Exception:                                  # noqa: BLE001
+        # An offer that cannot be worked out is simply not made. The sheet
+        # still counts, which is what it did before this existed.
+        expected_cash = None
+
     return {
         "shift_id": shift.id,
         "base_currency": currency.base_code(),
@@ -537,6 +565,12 @@ def cashup_recorded(shift_id: int, db: Session = Depends(get_db),
         # column nobody used today, because a column that disappears on a quiet
         # day is how an instrument stops being checked at all.
         "rows": rows,
+        "expected_cash": expected_cash,
+        # The two boxes somebody retypes every evening out of the record of
+        # the drawer they are standing at. Allocated when the drawer was
+        # opened, and editable on the sheet exactly as before.
+        "till_no": shift.till_no or "",
+        "draw_no": shift.draw_no or "",
     }
 
 
