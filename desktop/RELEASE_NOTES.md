@@ -1,3 +1,29 @@
+# A medical aid that was never asked, and a shortfall offered to three counters
+
+## A lookup that said the credentials were wrong, and they were not
+
+Member lookups and claim activity at a medical aid switch had been answering
+"the sign-in was refused" since the day the pharmacy went live on their
+production service. Nothing was wrong with the credentials. The address for
+signing in named their server but not the page on it, so every sign-in was
+put to the front door of the host rather than to the service that issues the
+pass - and their answer to that, word for word, is that the authorisation was
+invalid or missing.
+
+Which is what an expired password looks like from a counter. The address is
+completed where it is incomplete now, and a pharmacy whose settings name the
+page already are left exactly as they are.
+
+## A shortfall offered to every counter at once
+
+A bag dispensed by somebody who works across all the branches was saved
+without a branch on it, and a sale with no branch is not hidden from every
+counter - it is shown to all of them. Three tills could each see the same
+money waiting, and none of their cash-ups could account for it.
+
+The dispensary writes the branch itself now, the same way the front shop
+always has, so a bag belongs to the counter that can take the money for it.
+
 # Four things that made somebody wait
 
 ## A calendar that only steps a month is not a calendar
