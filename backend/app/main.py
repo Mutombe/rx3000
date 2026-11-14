@@ -190,6 +190,56 @@ app.add_middleware(RequestSizeLimit)
 app.add_middleware(AuditMiddleware)
 
 
+def keep_the_fault(request: Request, exc: BaseException) -> str:
+    """Write an unhandled error down where somebody can read it. Returns a mark.
+
+    THE MESSAGE PROMISED A LOG THAT DID NOT EXIST.
+
+    "The pharmacy's support log has the detail" was true only of a log file on
+    a hosted server that nobody at a pharmacy can open, and that the person
+    diagnosing it cannot read either. So the one sentence the product says when
+    it has no other answer sent everybody to a place with nothing in it. A
+    counter reported "the support log error" four times in one morning and
+    there was no way to tell which of four faults any of them was.
+
+    So the fault is written to the audit trail, which is in the database the
+    pharmacy already owns, next to the request that caused it - and the
+    response carries a short mark so that "it failed again" can be matched to
+    one row rather than to a morning.
+
+    It can never make things worse: the whole thing is inside a try, and a
+    failure to record a fault must not replace the fault. The original
+    exception is already being logged by the caller either way.
+    """
+    mark = f"{int(time.time() * 1000) % 100_000_000:08d}"
+    try:
+        from .models import AuditLog
+
+        detail = f"{type(exc).__name__}: {exc}".replace("\n", " ")
+        db = SessionLocal()
+        try:
+            db.add(AuditLog(
+                action=(request.method or "")[:10],
+                path=str(request.url.path)[:200],
+                # The type and message, which is what says WHICH fault this is.
+                # Truncated to the column rather than widened: a stack trace
+                # belongs in the server log, and the top line is what names it.
+                summary=f"[{mark}] {detail}"[:200],
+                status_code=500,
+                username=getattr(getattr(request, "state", None),
+                                 "actor_name", "")[:50] or "",
+                user_id=getattr(getattr(request, "state", None),
+                                "actor_id", None),
+                created_at=datetime.utcnow()))
+            db.commit()
+        finally:
+            db.close()
+    except Exception:                                      # noqa: BLE001
+        logging.getLogger("rx5000").exception(
+            "could not record the fault that just happened")
+    return mark
+
+
 class ErrorsKeepTheirHeaders(BaseHTTPMiddleware):
     """Catch an unhandled exception INSIDE the CORS layer.
 
@@ -215,18 +265,21 @@ class ErrorsKeepTheirHeaders(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         try:
             return await call_next(request)
-        except Exception:                                  # noqa: BLE001
+        except Exception as exc:                           # noqa: BLE001
             log_early = logging.getLogger("rx5000")
             log_early.exception("Unhandled error on %s %s",
                                 request.method, request.url.path)
+            mark = keep_the_fault(request, exc)
             return JSONResponse(
                 status_code=500,
                 content={
-                    "detail": "Something went wrong at our end. The pharmacy's "
-                              "support log has the detail.",
+                    "detail": f"Something went wrong at our end. Quote {mark} "
+                              f"to whoever looks after this system and they "
+                              f"can see exactly what it was.",
                     # Enough to find it in the log without putting a stack
                     # trace on a public endpoint.
                     "where": f"{request.method} {request.url.path}",
+                    "mark": mark,
                 })
 
 
@@ -378,10 +431,13 @@ async def unhandled(request: Request, exc: Exception):
     trace on a public endpoint tells an attacker about your dependencies.
     """
     log.exception("Unhandled error on %s %s", request.method, request.url.path)
+    mark = keep_the_fault(request, exc)
     return JSONResponse(
         status_code=500,
-        content={"detail": "Something went wrong at our end. The pharmacy's "
-                           "support log has the detail."},
+        content={"detail": f"Something went wrong at our end. Quote {mark} to "
+                           f"whoever looks after this system and they can see "
+                           f"exactly what it was.",
+                 "mark": mark},
     )
 
 
