@@ -12953,6 +12953,31 @@ table.dt.sub th { font-size: var(--t-xs); }
 .st-foot-cell > b { font-size: var(--t-md); }
 .st-foot-cell.st-lead > b { font-size: var(--t-md); }
 .st-foot-cell.is-bad > b { color: var(--danger); }
+/* GROSS IS A CONTROL, AND LOOKS LIKE THE FIGURE IT IS.
+   Not a button with a border round it: a border round one figure in a row of
+   eight is a claim that the other seven are a different kind of thing, and
+   they are not - they are all figures about this script. It carries the
+   dotted underline this product uses for "this can be changed", and the
+   field it opens into is the same height as the cell it replaces so the
+   strip does not move when it is opened. */
+.st-gross-open {
+  appearance: none; background: none; border: 0; padding: 0;
+  font: inherit; color: inherit; cursor: text;
+  border-bottom: 1px dashed var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.st-gross-open:hover, .st-gross-open:focus-visible {
+  border-bottom-color: var(--accent); color: var(--accent);
+}
+.st-gross-open:disabled { cursor: default; opacity: .6; }
+.st-gross-input {
+  width: 9ch; height: 22px; padding: 0 4px;
+  font-size: var(--t-md); font-weight: 600;
+  text-align: right;
+  border: 1px solid var(--accent); border-radius: var(--r-sm);
+  background: var(--surface); color: var(--ink);
+}
+.st-foot-gross.is-busy > b { color: var(--ink-soft); }
 .st-foot-warn {
   margin-right: auto; display: inline-flex; align-items: center; gap: 4px;
   padding: 0 var(--s3); min-width: 0;

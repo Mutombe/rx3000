@@ -75,7 +75,8 @@ export function useScriptPricing(
   return data;
 }
 
-export default function ScriptTotals({ items, medicalAidId, data: given, variant = "bar" }: {
+export default function ScriptTotals({ items, medicalAidId, data: given,
+                                       variant = "bar", onGross }: {
   /** What is on the script now. Recomputed as it changes. */
   items: { product_id: number; quantity: number; no_claim?: boolean;
            unit_price?: number }[];
@@ -86,8 +87,39 @@ export default function ScriptTotals({ items, medicalAidId, data: given, variant
   /** "footer" is one ruled line under a table: the figures, and nothing that
    *  opens. The rows above it already carry each line's amount and margin. */
   variant?: "bar" | "footer";
+  /** WHAT TO DO WITH A GROSS SOMEBODY TYPES OVER.
+   *
+   *  Given, the Gross figure in the footer becomes a field. The number itself
+   *  is a sum and cannot be stored - there is nowhere in the system for "this
+   *  script is 15.00 because somebody said so" to live, and a total that
+   *  disagreed with the rows above it would be the exact fault the line
+   *  editor was built to remove. So the handler is handed the figure that was
+   *  typed and moves the LINES to make it true, through the price path they
+   *  already go through, with the same authorisation and the same record.
+   *
+   *  Absent, the figure is drawn as it always was. */
+  onGross?: (target: number) => Promise<boolean>;
 }) {
   const [open, setOpen] = useState(false);
+  /** The Gross being typed over, as text, or null when it is just a figure. */
+  const [grossDraft, setGrossDraft] = useState<string | null>(null);
+  const [grossBusy, setGrossBusy] = useState(false);
+
+  async function commitGross() {
+    const typed = Number(grossDraft);
+    setGrossDraft(null);
+    if (!onGross || grossDraft === null || grossDraft.trim() === "") return;
+    if (!Number.isFinite(typed) || typed < 0) return;
+    // Typed back to what it already was is not a change and must not ask
+    // anybody for a password.
+    if (t && Math.abs(typed - t.gross) < 0.005) return;
+    setGrossBusy(true);
+    try {
+      await onGross(typed);
+    } finally {
+      setGrossBusy(false);
+    }
+  }
   const fetched = useScriptPricing(given === undefined ? items : [], medicalAidId);
   const data = given === undefined ? fetched : given;
 
@@ -120,8 +152,51 @@ export default function ScriptTotals({ items, medicalAidId, data: given, variant
             <Warning size={13} weight="fill" /> {data.warning}
           </span>
         )}
-        <span className="st-foot-cell">
-          <span>Gross</span><b><Figure ready={ready} w="8ch">{t && money(t.gross)}</Figure></b>
+        {/* GROSS IS THE ONE FIGURE HERE THAT IS AN INSTRUCTION AS WELL AS A
+            FACT. The rest of the strip is arithmetic about the script - VAT,
+            cost, margin, what the scheme carries - and typing over any of
+            them would be asking the pharmacy to believe something untrue. A
+            gross is what the pharmacy is charging, which is theirs to decide:
+            a round figure for a regular, a total matched to what a patient
+            has in their hand.
+            Typed here it is spread back over the lines in proportion, so
+            every row, the claim, the margin and the till agree with it
+            afterwards. What cannot happen is a total that disagrees with the
+            rows above it. */}
+        <span className={`st-foot-cell st-foot-gross${grossBusy ? " is-busy" : ""}`}>
+          <span>Gross</span>
+          {onGross && t ? (
+            grossDraft !== null ? (
+              <input
+                className="st-gross-input mono"
+                type="number" step="0.01" min={0}
+                autoFocus
+                aria-label="What this script comes to in all"
+                value={grossDraft}
+                onChange={(e) => setGrossDraft(e.target.value)}
+                onFocus={(e) => e.currentTarget.select()}
+                onBlur={() => { void commitGross(); }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") { e.preventDefault(); void commitGross(); }
+                  if (e.key === "Escape") { e.preventDefault(); setGrossDraft(null); }
+                }}
+              />
+            ) : (
+              <b>
+                <button type="button" className="st-gross-open"
+                        disabled={grossBusy}
+                        title={"What this script comes to. Type a figure and "
+                               + "the lines are moved in proportion to make it "
+                               + "true - the same authorisation as changing one "
+                               + "price."}
+                        onClick={() => setGrossDraft(t.gross.toFixed(2))}>
+                  {grossBusy ? "working…" : money(t.gross)}
+                </button>
+              </b>
+            )
+          ) : (
+            <b><Figure ready={ready} w="8ch">{t && money(t.gross)}</Figure></b>
+          )}
         </span>
         {t && t.claim > 0.005 && (
           <span className="st-foot-cell">

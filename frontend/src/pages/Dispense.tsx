@@ -106,6 +106,7 @@ import PatientForm, { draftFrom, draftOf, EMPTY_PATIENT as EMPTY_DRAFT }
   from "../components/PatientForm";
 import NewMedicine, { MedicineDraft } from "../components/NewMedicine";
 import ScriptTotals, { useScriptPricing } from "../components/ScriptTotals";
+import { spreadOverLines } from "../spreadTotal";
 import MarginTag, { shelfMargin } from "../components/MarginTag";
 import { TableSkeleton } from "../components/Skeleton";
 import AdjustStock from "../components/AdjustStock";
@@ -2272,6 +2273,116 @@ export default function Dispense() {
       return true;
     } catch (e) {
       toast.error(errorText(e, "That price could not be authorised."));
+      return false;
+    } finally {
+      setAuthorisingPrice(null);
+    }
+  }
+
+  /** Charge a figure for the whole script, and move the lines to make it so.
+   *
+   *  WHY THE TOTAL IS NOT STORED AS A TOTAL.
+   *
+   *  There is nowhere for it to live. A script is its lines: the till charges
+   *  per line, the claim is built per line, the margin is read per line, and
+   *  the dispensing record is per line. A gross kept beside all that would be
+   *  a second opinion about the same money, and the first screen to read the
+   *  lines instead would quietly disagree with the figure the patient was
+   *  quoted. The dialog's own bill panel was built to avoid exactly that.
+   *
+   *  So the typed figure is spread over the lines in proportion to what each
+   *  already is, and written as ordinary price overrides - the same endpoint,
+   *  the same authorisation, the same audit row as changing one price by
+   *  hand. Afterwards every figure on the screen is arithmetic on the lines
+   *  again, and the total is true because the lines make it true.
+   *
+   *  THE LAST LINE TAKES THE ROUNDING. Four decimal places per unit still
+   *  leaves a penny unaccounted for on three lines out of ten, and a script
+   *  that says 15.00 and adds up to 14.99 is the fault this exists to
+   *  prevent. The remainder lands on the largest line, where it is smallest
+   *  as a proportion of what that line charges.
+   *
+   *  ONE AUTHORISATION, NOT ONE PER LINE. The whole change goes inside a
+   *  single `guarded` call, so a dispenser is asked once, for the script. If
+   *  the first line is allowed without a password and a later one is not, the
+   *  retry writes the first line's override a second time - the same figure,
+   *  twice in the trail. That is a cosmetic cost in a case that needs the
+   *  capability to be per-line, which it is not.
+   */
+  async function setScriptGross(target: number): Promise<boolean> {
+    const now = pricing?.totals?.gross ?? 0;
+    if (!items.length) return false;
+    if (!Number.isFinite(target) || target < 0) {
+      toast.warn("A total has to be a number, and not a negative one.");
+      return false;
+    }
+    if (now <= 0.005) {
+      // Nothing to spread it over in proportion to. Said rather than
+      // silently dividing it equally, which would be this software choosing
+      // what each medicine costs.
+      toast.warn("These lines have no price to work from yet, so a total "
+                 + "cannot be spread over them. Set the prices on the lines.");
+      return false;
+    }
+    if (Math.abs(target - now) < 0.005) return false;
+
+    // What each line must charge for the total to be true, including which
+    // line takes the rounding. In `spreadTotal.ts` rather than here, because
+    // it is the arithmetic the money depends on and a guard has to be able to
+    // run it without a browser.
+    const wanted = spreadOverLines(
+      items.map((it) => ({ each: lineEach(it), quantity: it.quantity })), target);
+    if (!wanted) {
+      toast.warn("These lines have no price to work from yet, so a total "
+                 + "cannot be spread over them. Set the prices on the lines.");
+      return false;
+    }
+
+    setAuthorisingPrice(items[0].product.id);
+    try {
+      const said = await guarded<{ id: number; now: number }[]>(
+        "script.price_set",
+        async (token) => {
+          const written: { id: number; now: number }[] = [];
+          for (let i = 0; i < items.length; i += 1) {
+            const it = items[i];
+            const answer = await api.post<{ id: number; now: number }>(
+              "/api/price-override", {
+                product_id: it.product.id,
+                now: Number(wanted[i].each.toFixed(4)),
+                was: perUnit(it.product),
+                quantity: it.quantity,
+                reason: `Script total set to ${money(target)}`,
+                keep: false,
+              }, token);
+            written.push(answer);
+          }
+          return written;
+        },
+        `This script · ${money(now)} → ${money(target)}`,
+      );
+      if (said === CANCELLED) return false;
+
+      // The script on the worklist is the one being dispensed, so each line's
+      // authorised price has to reach the line that already exists - exactly
+      // as one price set by hand does.
+      if (fromRxRef.current?.id) {
+        for (let i = 0; i < items.length; i += 1) {
+          const it = items[i];
+          if (!it.item_id) continue;
+          await api.post(
+            `/api/prescriptions/${fromRxRef.current.id}/items/${it.item_id}/price`,
+            { price_override_id: said[i].id });
+        }
+      }
+      setItems((list) => list.map((x, j) => (
+        said[j] ? { ...x, price: said[j].now, priceOverrideId: said[j].id } : x
+      )));
+      toast.ok(`This script is now ${money(target)}, spread over `
+               + `${items.length} line${items.length === 1 ? "" : "s"}.`);
+      return true;
+    } catch (e) {
+      toast.error(errorText(e, "That total could not be authorised."));
       return false;
     } finally {
       setAuthorisingPrice(null);
@@ -6799,7 +6910,8 @@ ${d.action}`}
                   Bound to the lines. Delete the last one and it goes with it. */}
               {items.length > 0 && pricing && (
                 <ScriptTotals variant="footer" data={pricing} items={pricedItems}
-                              medicalAidId={patient?.medical_aid_id ?? null} />
+                              medicalAidId={patient?.medical_aid_id ?? null}
+                              onGross={setScriptGross} />
               )}
               </div>
               )}

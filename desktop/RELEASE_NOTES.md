@@ -1,3 +1,30 @@
+# The Gross at the foot of the script is typed into
+
+A total is not a field on anything, and it must not become one: a script is its
+lines. The till charges per line, the claim is built per line, the margin is
+read per line. A gross stored beside all that is a second opinion about the
+same money, and the next screen to add the lines up disagrees with the figure
+the patient was quoted.
+
+So the figure is typed and the lines move. What you type is spread over them in
+proportion to what each already charges, written as ordinary price overrides
+through the same endpoint, the same authorisation and the same trail as
+changing one price by hand - once for the script, not once per line. Afterwards
+every figure on the screen, and the till, is arithmetic on the lines again, and
+they add up to what you typed.
+
+Proved rather than asserted: fifty-nine shapes of script, exact to the penny,
+no line made negative, no quantity moved, and four questions it refuses to
+answer rather than guess - no lines, lines with no price to be proportional to,
+a negative total, and a total that is not a number.
+
+## And a heading is part of its column
+
+Hovering a column heading widens the column exactly as hovering a cell does.
+It was built the other way on the argument that a pointer crossing the
+headings is not work in a column; a heading that cannot be hovered is a dead
+strip along the top of every narrow column.
+
 # A column widens all the way down, and the register leaves as a file
 
 ## The whole column takes the room, and nothing is buried

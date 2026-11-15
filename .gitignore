@@ -69,3 +69,4 @@ dispensing-shorthand*.pdf
 pack-sizes-*.json
 device-agent/.env
 qa/.rail/
+qa/.spread/
