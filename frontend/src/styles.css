@@ -1328,14 +1328,34 @@ td {
   margin-left: calc(var(--s3) * -1);
   margin-right: calc(var(--s3) * -1);
 }
-/* A tick column is sized and centred for its checkbox and is already written
-   to the rail, so the pull-out would take it past the edge. It gives the
-   padding back on the side that is now hanging over. */
-.card > table .bulk-tick:first-child,
-.card > .dt > table .bulk-tick:first-child,
-.card > .dt-scroll > table .bulk-tick:first-child,
-.card > .table-wrap > table .bulk-tick:first-child {
-  padding-left: var(--s3);
+/* A CARD WITH NO PADDING HAS NOTHING TO PULL OUT OF.
+ *
+ * `.datatable` sets `padding: 0` and lets its own toolbar carry the inset -
+ * `.dt-toolbar` is padded `--s4` at the sides - so the rail those columns
+ * answer to is the TOOLBAR's, not the card's edge. Pulled out by a cell's
+ * padding anyway, the table ended up `--s3` OUTSIDE the card on both sides:
+ * the tick column's box hung over the left edge and the actions column's over
+ * the right, and because the card clips, what a person saw was a checkbox
+ * jammed against one edge and a print button jammed against the other. Two
+ * arrows on a screenshot, one on each side, which is what this looks like
+ * from the counter.
+ *
+ * Measured: card 32..1458 with no padding, the tick cell starting at 22 and
+ * the actions cell ending at 1468. Ten pixels out, both sides.
+ *
+ * So it goes the other way here. The table is pushed IN by the difference
+ * between the toolbar's inset and a cell's own padding, which lands the first
+ * column's text on the same rail as the search box above it and the last
+ * column's on the same rail as the record count. The sign is different
+ * because the question is the same one: where is the rail, and is the text on
+ * it. */
+.card.datatable > .dt > table,
+.card.datatable > .dt-scroll > table,
+.card.datatable > table,
+.card.datatable > .table-wrap > table {
+  width: calc(100% - ((var(--s4) - var(--s3)) * 2));
+  margin-left: calc(var(--s4) - var(--s3));
+  margin-right: calc(var(--s4) - var(--s3));
 }
 
 td b, td strong { color: var(--ink); font-weight: 600; }
@@ -11485,10 +11505,8 @@ table.dt.sub th { font-size: var(--t-xs); }
    dispensing label", and a setting that describes itself in terms of another
    setting has to show the answer as well as the rule. */
 .printer-routes { display: flex; flex-direction: column; gap: var(--s2); }
-.printer-routes label {
-  display: grid; gap: var(--s2) var(--s3); align-items: center;
-  grid-template-columns: minmax(11rem, 1.1fr) minmax(10rem, 1fr) minmax(9rem, .9fr);
-}
+/* Laid out with `.fpr-rows`, below: the two were the same three columns
+   written twice and had already drifted apart once. */
 /* ONE LINE PER DOCUMENT. This was a column: the name, and under it a sentence
    saying what that document is. Six of them turned six settings into twelve
    lines of reading, and the sentence is the same on every visit. It is behind
@@ -11496,9 +11514,7 @@ table.dt.sub th { font-size: var(--t-xs); }
 .printer-routes .pr-name { display: flex; align-items: center; }
 .printer-routes .pr-going { font-size: var(--t-base); color: var(--ink-soft); }
 .printer-routes .pr-going em { opacity: .8; }
-@media (max-width: 640px) {
-  .printer-routes label { grid-template-columns: 1fr; }
-}
+
 
 /* ------------------------------------------------- the reader on this till
    Beside the printers because it is the same kind of fact about the same
@@ -11506,23 +11522,39 @@ table.dt.sub th { font-size: var(--t-xs); }
    line is a thing to go and do, and it only renders on a till where one of
    them has not been done. */
 .fpr-again { margin-left: var(--s2); vertical-align: middle; }
-.fpr-needs { display: flex; flex-direction: column; gap: var(--s1); margin: var(--s3) 0 0; }
-.fpr-needs > div { display: grid; gap: 0 var(--s2); grid-template-columns: minmax(14rem, auto) 1fr; }
+/* Inside the icon now, so it is a list in a popover rather than a recipe on
+   a settings screen. It keeps its two columns there. */
+.fpr-needs { display: flex; flex-direction: column; gap: var(--s2); margin: 0; }
+.fpr-needs > div { display: grid; gap: 0; grid-template-columns: 1fr; }
 .fpr-needs dt { font-weight: 600; font-size: var(--t-base); }
 .fpr-needs dd { margin: 0; font-size: var(--t-base); }
-@media (max-width: 640px) {
-  .fpr-needs > div { grid-template-columns: 1fr; }
+
+/* ONE RAIL FOR THE WHOLE MACHINE.
+ *
+ * This is `.printer-routes label`, to the character, and that is the point:
+ * the printer routes, the paper sizes and the reader are three cards on one
+ * page about one machine, and they were each measuring their own label
+ * column - 11rem, 12rem and 14rem - so nothing on the page lined up with
+ * anything else on it. The widths live in one place now and every row on the
+ * page answers to the same three columns: what it is, what it is set to, and
+ * the control that acts on it.
+ */
+.printer-routes label,
+.fpr-rows {
+  display: grid; gap: var(--s2) var(--s3); align-items: center;
+  grid-template-columns: minmax(11rem, 1.1fr) minmax(10rem, 1fr) minmax(9rem, .9fr);
 }
-/* The licence key, laid out as the printer routes lay out a route: a label, the
-   field, and the one button that commits it. */
-.fpr-lic { display: grid; gap: var(--s1) var(--s2); margin: var(--s3) 0 0;
-           grid-template-columns: minmax(12rem, auto) minmax(10rem, 1fr) auto;
-           align-items: center; }
-.fpr-lic label { font-weight: 600; font-size: var(--t-base); }
-.fpr-lic input { width: 100%; }
-.fpr-lic p { grid-column: 1 / -1; margin: 0; }
+.fpr-rows { margin-top: var(--s3); }
+.fpr-rows > .pr-name { font-weight: 600; font-size: var(--t-base); }
+.fpr-rows input { width: 100%; }
+/* The button is the row's last column and fills it, so the Test and the Save
+   are the same width in the same place on two consecutive lines. */
+.fpr-rows > .btn { width: 100%; justify-content: center; }
+.fpr-rows p { grid-column: 1 / -1; margin: 0; }
 @media (max-width: 640px) {
-  .fpr-lic { grid-template-columns: 1fr; }
+  .printer-routes label,
+  .fpr-rows { grid-template-columns: 1fr; }
+  .fpr-rows > .btn { width: auto; }
 }
 
 /* The branch picker, where somebody has a choice. It has to read as the same

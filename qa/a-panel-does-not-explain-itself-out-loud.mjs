@@ -129,6 +129,40 @@ const ANYWHERE_AT_ALL = new RegExp(
   "<p\\b([^<>]*)>" + PROSE + "</p>",
   "gs");
 
+/** A RECIPE LIFTED INTO A CONSTANT IS STILL A RECIPE.
+ *
+ *  Everything above reads prose out of the JSX, so it is blind to prose that
+ *  was moved into a module constant and mapped back in. The fingerprint
+ *  reader's card is how that looks in practice: two paragraphs of what to go
+ *  and install, held in `WHAT_IT_TAKES`, rendered as a `<dl>` on the card.
+ *  It was reported from a till rather than caught here, which is the reason
+ *  this exists.
+ *
+ *  BOTH HALVES ARE NEEDED, and neither works alone. A standing `<dl>` by
+ *  itself is how every detail page in this product lists its facts - 56 of
+ *  them, every one carrying values somebody came to read. A mapped CAPITALS
+ *  constant by itself is how tabs, segments and suggested questions are
+ *  written. It is the PAIR that means reference material: a list, filled from
+ *  a constant, whose entries are sentences rather than labels.
+ *
+ *  Sixty characters rather than the forty-five a paragraph is judged on. A
+ *  list entry is a line in a table of contents, so it has to be a good deal
+ *  longer than that before it is prose somebody has to read past.
+ */
+const A_RECIPE_IN_A_CONSTANT =
+  /<(dl|ul|ol)\b[^>]*>\s*(?:\{\/\*(?:(?!\*\/)[\s\S])*?\*\/\}\s*)*\{\s*([A-Z][A-Z0-9_]*)\.map\(/g;
+
+/** The longest prose string in a module constant of that name, if it holds
+ *  any at all. A constant of short labels answers with nothing and is passed
+ *  over, which is what keeps the tab lists out of this. */
+function proseIn(whole, name) {
+  const decl = new RegExp(
+    "const " + name + "\\s*(?::[^=]+)?=\\s*\\[([\\s\\S]*?)\\n\\]", "m").exec(whole);
+  if (!decl) return "";
+  const longs = [...decl[1].matchAll(/"((?:[^"\\]|\\.){60,})"/g)];
+  return longs.length ? longs[0][1] : "";
+}
+
 function words(markup) {
   return markup.replace(/<[^>]*>/g, "").replace(/&\w+;/g, "'")
                .replace(/\s+/g, " ").trim();
@@ -174,6 +208,21 @@ export function explanations(whole) {
       });
     }
   }
+
+  // And the same thing written as a list filled from a constant.
+  A_RECIPE_IN_A_CONSTANT.lastIndex = 0;
+  let r;
+  while ((r = A_RECIPE_IN_A_CONSTANT.exec(src))) {
+    const said = proseIn(whole, r[2]);
+    if (!said || seen.has(said)) continue;
+    seen.add(said);
+    found.push({
+      shape: `a ${r[1]} filled from ${r[2]}`,
+      heading: "",
+      line: src.slice(0, r.index).split("\n").length,
+      said,
+    });
+  }
   return found;
 }
 
@@ -207,10 +256,26 @@ const PLANT = `
       </p>
     </section>`;
 
+/* And the reader card's install recipe, exactly as it was written before it
+   went behind the icon: the prose in a constant, mapped into a list. */
+const PLANT_RECIPE = `
+const WHAT_IT_TAKES = [
+  ["The reader's own Windows driver", "plug it in and let Windows Update find it, "
+    + "or take it from secugen.com/download"],
+  ["SecuGen's WebAPI service (SgiBioSrv)", "from webapi.secugen.com; it answers "
+    + "on this machine only, on port 8443, or 8000 on an older install"],
+] as const;
+      <dl className="fpr-needs">
+        {WHAT_IT_TAKES.map(([part, how]) => (
+          <div key={part}><dt>{part}</dt><dd className="muted">{how}</dd></div>
+        ))}
+      </dl>`;
+
 function plant() {
-  const caught = explanations(PLANT);
+  const caught = [...explanations(PLANT), ...explanations(PLANT_RECIPE)];
   const shapes = new Set(caught.map((c) => c.shape));
-  const want = ["under a heading", "closing a panel"];
+  const want = ["under a heading", "closing a panel",
+                "a dl filled from WHAT_IT_TAKES"];
   const missed = want.filter((w) => !shapes.has(w));
   if (missed.length) {
     console.log(`FAIL  the plant went unnoticed: ${missed.join(", ")}`);

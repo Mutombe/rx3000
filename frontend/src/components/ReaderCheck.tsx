@@ -135,6 +135,27 @@ export default function ReaderCheck() {
                 + (reader.device_id ? ` · ${reader.device_id}` : "")
               : reader.message
                 || `${reader.driver} is configured and the reader did not answer.`}
+        {/* WHAT TO GO AND INSTALL, BEHIND THE ICON ON THE SENTENCE THAT
+            SAYS IT IS MISSING.
+            It was a two-item list standing open on the card. It only showed
+            on a till with something wrong, which is the right MOMENT - and
+            it is still a recipe, the same two paragraphs every time, under a
+            sentence that has already said what is wrong. Somebody fixing the
+            till reads it once; everybody else reads it on every visit to a
+            screen they came to for something else. So it is one tap from the
+            sentence it belongs to and nowhere otherwise. */}
+        {reader !== undefined && !ready && (
+          <InfoHint label="What this till needs installed">
+            <dl className="fpr-needs">
+              {WHAT_IT_TAKES.map(([part, how]) => (
+                <div key={part}>
+                  <dt>{part}</dt>
+                  <dd className="muted">{how}</dd>
+                </div>
+              ))}
+            </dl>
+          </InfoHint>
+        )}
         {/* WHERE IT IS BEING READ FROM. A figure that changes, so it is not
             folded into the heading's explanation - but it is the answer to a
             question nobody asks twice, so it is not standing on the screen
@@ -155,33 +176,31 @@ export default function ReaderCheck() {
         )}
       </p>
 
-      <div className="dt-filters">
+      {/* ONE RAIL FOR THE WHOLE MACHINE.
+          The printer routes directly above this card lay a route out as a
+          name, the thing it is set to, and the control that acts on it. This
+          card had a loose button on one line and a label-field-button grid on
+          another, each measuring itself, so three cards on one page about one
+          machine put their labels in three different places and their buttons
+          in two. They share the rail now. */}
+      <div className="fpr-rows">
+        <span className="pr-name">Test the reader</span>
+        <span className="pr-going">
+          {busy ? "Waiting for a finger…"
+            : said
+              ? <em className={tone === "ok" ? "tone-ok" : "tone-warn"}>{said}</em>
+              : ready ? "Not tested on this till yet"
+                : "There is nothing here to test"}
+        </span>
         <button type="button" className="btn secondary" onClick={test}
                 disabled={busy || !ready}
                 title={ready ? "Put a finger on the reader and press this"
                   : "No reader on this till"}>
           <Fingerprint size={14} weight="fill" />
-          {busy ? "Place a finger on the reader…" : "Test the reader"}
+          {busy ? "Place a finger…" : "Test"}
         </button>
-        {said && (
-          <span className={tone === "ok" ? "tone-ok small" : "tone-warn small"}>
-            {said}
-          </span>
-        )}
       </div>
 
-      {/* Only where there is something to fix. On a working till this is three
-          lines of installation instructions nobody needs to read again. */}
-      {reader !== undefined && !ready && (
-        <dl className="fpr-needs">
-          {WHAT_IT_TAKES.map(([part, how]) => (
-            <div key={part}>
-              <dt>{part}</dt>
-              <dd className="muted">{how}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
 
       {/* SIXTY DAYS. SecuGen's service captures without a licence key and then
           refuses every scan, so a till that has worked since installation
@@ -189,8 +208,10 @@ export default function ReaderCheck() {
           belongs here beside the printer routes and not in the pharmacy's
           data. */}
       {via() === "shell" && (
-        <div className="fpr-lic">
-          <label htmlFor="fpr-lic">SecuGen licence for this machine</label>
+        <div className="fpr-rows">
+          <label htmlFor="fpr-lic" className="pr-name">
+            SecuGen licence for this machine
+          </label>
           <input id="fpr-lic" type="password" value={licence} autoComplete="off"
                  placeholder="Blank until SecuGen issue one"
                  onChange={(e) => setLicence(e.target.value)} />

@@ -1,3 +1,35 @@
+# The margins come back, and a recipe goes behind its icon
+
+## A table card had ten pixels hanging over each edge
+
+Every list in the product — sales, patients, stock, claims — is drawn in a
+card that carries no padding of its own, because its toolbar carries the
+inset instead. The rule that lines a table's first column up with the heading
+above it was pulling those tables out of a card with nothing to pull out of,
+so the tick column's box hung ten pixels over the left edge and the actions
+column's over the right. The card clips, so what a person saw was a tick box
+jammed against one edge and a print button jammed against the other.
+
+Measured, fixed in one place, and now measured by a guard that builds the
+real shape — a toolbar, a tick column, an actions column — and fails if
+anything is drawn outside the card or off the toolbar's line.
+
+## What the fingerprint reader needs is no longer written on the screen
+
+Two paragraphs about drivers, a Windows service and a port sat on the System
+screen for everybody, for ever, including the tills that have a working
+reader and nobody who will ever install one. It is behind the heading's icon
+now, where the rest of this product's standing explanations live, and the
+guard that sweeps for them has been taught the shape that hid it: prose kept
+in a constant and mapped back into a list.
+
+## Three cards about one machine, one set of columns
+
+The reader's test row, its licence field and the printer routes were three
+different label widths on the same screen. They share one three-column rail
+now, so the names line up, the fields line up and the buttons line up down
+the page.
+
 # A thin column gives itself room
 
 ## The stock button has somewhere to be

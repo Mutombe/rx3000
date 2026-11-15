@@ -60,6 +60,23 @@ if (PLANT) {
     // is exactly what the previous anchor here did after the rule it named
     // was rewritten.
     .replace("  margin-left: calc(var(--s3) * -1);", "");
+  // And the datatable's own pull-out, which is the fault reported from a
+  // till: a card with no padding, pulled out of anyway, so the tick column
+  // hung over its left edge and the print button over its right.
+  const was = css;
+  css = css.replace(
+    "  width: calc(100% - ((var(--s4) - var(--s3)) * 2));\r\n"
+    + "  margin-left: calc(var(--s4) - var(--s3));\r\n"
+    + "  margin-right: calc(var(--s4) - var(--s3));",
+    "  width: calc(100% + (var(--s3) * 2));\r\n"
+    + "  margin-left: calc(var(--s3) * -1);\r\n"
+    + "  margin-right: calc(var(--s3) * -1);");
+  if (css === was) {
+    console.log("FAIL  the plant found nothing to break: the datatable's "
+      + "push-in rule has been rewritten, so this guard is measuring a page "
+      + "it no longer describes");
+    process.exit(1);
+  }
 }
 
 // The markup below is copied from what the components emit: PageHead's
@@ -96,6 +113,32 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8">
         <td class="num"><span data-rightword>$3.00</span></td>
       </tr></tbody>
     </table>
+  </div>
+  <!-- THE CARD THAT WAS WRONG, in the markup DataTable really emits.
+       The datatable class zeroes its own padding and lets the toolbar carry the
+       inset, so this card's rail is the TOOLBAR's - the search box's left
+       edge and the record count's right edge - and not the card's border.
+       The columns at the two ends are the shapes that exist: a tick box
+       first, an icon button last. -->
+  <div class="card datatable" id="dt-card">
+    <div class="dt-toolbar" id="dt-tb">
+      <div class="dt-filters"><input id="dt-search" placeholder="Search"></div>
+      <div class="dt-tools"><span class="muted dt-count" id="dt-count">25 records</span></div>
+    </div>
+    <div class="dt-scroll"><table class="dt dt-normal">
+      <thead><tr>
+        <th class="bulk-tick"><input type="checkbox"></th>
+        <th><span class="th-said">Invoice</span></th>
+        <th class="num"><span class="th-said">Total</span></th>
+        <th class="actions">&nbsp;</th>
+      </tr></thead>
+      <tbody><tr>
+        <td class="bulk-tick"><input type="checkbox" id="dt-tick"></td>
+        <td><span>INV261100003</span></td>
+        <td class="num">$36.09</td>
+        <td class="actions"><button class="icon-btn" id="dt-act">P</button></td>
+      </tr></tbody>
+    </table></div>
   </div>
 </main></div></div></body></html>`;
 
@@ -140,6 +183,40 @@ const measured = await page.evaluate(() => {
     // till register, and every figure in it touching the line. Alignment and
     // breathing room are two requirements and the fix has to meet both, so
     // both are measured.
+    // A CARD WITH NO PADDING ANSWERS TO ITS TOOLBAR.
+    //
+    // Everything above measures a padded card, where the rail is the card's
+    // own. A `.datatable` has no padding at all, so the question becomes: is
+    // anything drawn OUTSIDE the card (the card clips, so a person sees a
+    // control jammed against an edge), and do the controls at the two ends
+    // land on the same line as the search box and the record count above
+    // them. Both halves are measured, because the first fix for the second
+    // caused the first.
+    dt: (() => {
+      const card = document.getElementById("dt-card");
+      const tb = document.getElementById("dt-tb");
+      if (!card || !tb) return null;
+      const ones = (n) => {
+        const b = n.getBoundingClientRect();
+        return { left: Math.round(b.left * 100) / 100,
+                 right: Math.round(b.right * 100) / 100 };
+      };
+      const tbs = getComputedStyle(tb);
+      const tbb = tb.getBoundingClientRect();
+      return {
+        edge: ones(card),
+        rail: {
+          left: Math.round((tbb.left + parseFloat(tbs.paddingLeft)) * 100) / 100,
+          right: Math.round((tbb.right - parseFloat(tbs.paddingRight)) * 100) / 100,
+        },
+        tick: ones(document.getElementById("dt-tick")),
+        act: ones(document.getElementById("dt-act")),
+        boxes: [...card.querySelectorAll("th, td")].map((n) => ({
+          what: n.className || "a column",
+          ...ones(n),
+        })),
+      };
+    })(),
     cells: (() => {
       const row = document.querySelector("tbody tr");
       const kids = row ? [...row.children] : [];
@@ -212,16 +289,63 @@ if (measured.cells) {
   }
 }
 
+// A card clips, so a column drawn past its edge is not merely misaligned:
+// it is a control with nothing left of it, which is what the two arrows on
+// the screenshot pointed at.
+if (measured.dt) {
+  const d = measured.dt;
+  for (const b of d.boxes) {
+    if (b.left < d.edge.left - HAIRLINE) {
+      faults.push(`the ${b.what} column starts at ${b.left}, outside the `
+        + `table card's left edge at ${d.edge.left}, so it is clipped`);
+      break;
+    }
+  }
+  for (const b of d.boxes) {
+    if (b.right > d.edge.right + HAIRLINE) {
+      faults.push(`the ${b.what} column reaches ${b.right}, past the table `
+        + `card's right edge at ${d.edge.right}, so it is clipped`);
+      break;
+    }
+  }
+  // A tick box is centred in its own column, so it sits a few pixels in from
+  // the rail by design. Four pixels is that centring; ten is the pull-out.
+  const NEAR = 4;
+  if (Math.abs(d.tick.left - d.rail.left) > NEAR) {
+    faults.push(`the tick column's box is at ${d.tick.left}, and the search `
+      + `box above it on ${d.rail.left}: the table is not on the toolbar's rail`);
+  }
+  if (Math.abs(d.act.right - d.rail.right) > NEAR) {
+    faults.push(`the last column's button ends at ${d.act.right}, and the `
+      + `record count above it on ${d.rail.right}: the table is not on the `
+      + `toolbar's rail`);
+  }
+}
+
 if (PLANT) {
-  console.log(faults.length
-    ? `ok  planted fault caught: ${faults[0]}`
-    : "FAIL  the head sat 17px left of every card and nothing noticed");
-  process.exit(faults.length ? 0 : 1);
+  // Both halves of the plant have to be named, or one catch covers for the
+  // other and the datatable goes back to being unmeasured.
+  const said = faults.join(" | ");
+  const missed = [
+    ["a word off the word rail", /not on the word rail/i],
+    ["a column outside the table card",
+     /outside the table card|past the table card/i],
+  ].filter(([, re]) => !re.test(said)).map(([w]) => w);
+  console.log(missed.length
+    ? `FAIL  the plant was not caught: ${missed.join("; ")}`
+    : `ok  ${faults.length} planted fault(s) named, first: ${faults[0]}`);
+  process.exit(missed.length ? 1 : 0);
 }
 if (!faults.length) {
   console.log(`ok  boxes on ${measured.boxRail}, words on ${wordRail}, `
     + `${measured.words.length} word(s) and ${measured.boxes.length} box(es) `
     + "measured: one rail each");
+  if (measured.dt) {
+    console.log(`    the table card: nothing outside `
+      + `${measured.dt.edge.left}..${measured.dt.edge.right}, tick box and `
+      + `last button on the toolbar's rail at ${measured.dt.rail.left}..`
+      + `${measured.dt.rail.right}`);
+  }
   process.exit(0);
 }
 console.log(`\nFAIL  ${faults.length} element(s) off their rail\n`);
