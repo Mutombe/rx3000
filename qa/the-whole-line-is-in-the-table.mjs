@@ -359,25 +359,41 @@ async function hoverFaults() {
 
     const THIN = ["rx-item-qty", "rx-item-dx", "rx-item-rpt", "rx-item-days",
                   "rx-item-auto", "rx-item-margin"];
+    // BOTH CELLS OF THE COLUMN GET THE POINTER.
+    //
+    // A heading is part of its column, so hovering one has to widen the
+    // column exactly as hovering a line does - the pharmacy's own words: it
+    // does not matter whether the cell is a header or an inner one. It was
+    // built the other way round first, with the headings deliberately inert,
+    // which left a dead strip along the top of every narrow column and was
+    // reported as the behaviour simply not being there.
+    const WHERE = [
+      ["the line", ".rx-item > .rx-item-head"],
+      ["the heading", ".rx-item-cols"],
+    ];
     for (const col of THIN) {
+     for (const [whose, rowSel] of WHERE) {
       await away();
       const was = await shot();
       const i = was.row.findIndex((b) => b.c === col);
       if (i < 0) { bad.push(`no ${col} cell in the row to put a pointer on`); continue; }
-      const at = await page.evaluate((c) => {
-        const n = document.querySelector(
-          `.rx-item > .rx-item-head > [data-c="${c}"]`);
+      const at = await page.evaluate(([c, sel]) => {
+        const n = document.querySelector(`${sel} > [data-c="${c}"]`);
+        if (!n) return null;
         const r = n.getBoundingClientRect();
         return { x: Math.round(r.left + r.width / 2),
                  y: Math.round(r.top + r.height / 2) };
-      }, col);
+      }, [col, rowSel]);
+      if (!at) { bad.push(`no ${col} cell in ${whose} to put a pointer on`); continue; }
       await point(at.x, at.y);
       const now = await shot();
 
       if (!(now.row[i].width > was.row[i].width)) {
-        bad.push(`${col} takes no room under the pointer (${was.row[i].width}px `
-          + `either way). A number field with the browser's spinner inside `
-          + `${was.row[i].width}px is a control nobody can use`);
+        bad.push(`a pointer on ${whose} of ${col} takes the column no room `
+          + `(${was.row[i].width}px either way). A number field with the `
+          + `browser's spinner inside ${was.row[i].width}px is a control `
+          + `nobody can use, and a heading that widens nothing is a dead `
+          + `strip along the top of the column`);
         continue;
       }
       // 1. The column, not the cell.
@@ -415,8 +431,10 @@ async function hoverFaults() {
       // 4. The table does not move.
       if (Math.abs(now.total - was.total) > 1) {
         bad.push(`the row is ${was.total}px wide and ${now.total}px with `
-          + `${col} open: widening a column must not change the table`);
+          + `${col} open from ${whose}: widening a column must not change `
+          + `the table`);
       }
+     }
     }
     await away();
 

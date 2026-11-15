@@ -12695,67 +12695,76 @@ table.dt.sub th { font-size: var(--t-xs); }
  * The hovered column is tinted down its whole length as it widens, so what
  * happened reads as one column being worked in rather than the table twitching.
  *
+ * A HEADING IS PART OF ITS COLUMN, so hovering one widens it exactly as
+ * hovering a cell does. This was written the other way first, on the argument
+ * that a pointer crossing the headings to read them is not work in a column
+ * and the table re-flowing under it would be noise. The pharmacy's answer was
+ * that it does not matter which cell the hand is on - header or line, the
+ * column is the thing that widens - and they are right: a heading that stays
+ * narrow while the column under it is wide is the fault this design exists to
+ * remove, and a heading that cannot be hovered is a column with a dead strip
+ * along the top of it.
+ *
  * `:not(:empty)` keeps the ruled rows out: those cells carry the class so the
- * columns line up and hold nothing to show. `.rx-item >` keeps the heading
- * row out - a pointer crossing the headings to read them is not work in a
- * column, and the whole table re-flowing under it would be noise.
+ * columns line up and hold nothing to show. It keeps nothing else out - a
+ * heading carries its own name, so it is never empty.
  *
  * All of it is `:has()`, custom properties and `:hover`, so the desktop app -
  * the same Chromium - behaves exactly as the browser does. Where `:has()` is
  * missing nothing widens and the table is simply as it was.
  */
 /* a figure, a 24px shelf button, and room for a number field */
-.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-qty:not(:empty):hover),
-.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-qty.is-editing) {
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-qty:not(:empty):hover),
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-qty.is-editing) {
   --c-qty: 8rem;
 }
-.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-qty:not(:empty):hover) .rx-item-head > .rx-item-qty,
-.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-qty.is-editing) .rx-item-head > .rx-item-qty {
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-qty:not(:empty):hover) .rx-item-head > .rx-item-qty,
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-qty.is-editing) .rx-item-head > .rx-item-qty {
   background: var(--hover);
 }
 /* an ICD-10 code in full, F32.9 or M79.604 */
-.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-dx:not(:empty):hover),
-.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-dx.is-editing) {
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-dx:not(:empty):hover),
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-dx.is-editing) {
   --c-dx: 7.5rem;
 }
-.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-dx:not(:empty):hover) .rx-item-head > .rx-item-dx,
-.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-dx.is-editing) .rx-item-head > .rx-item-dx {
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-dx:not(:empty):hover) .rx-item-head > .rx-item-dx,
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-dx.is-editing) .rx-item-head > .rx-item-dx {
   background: var(--hover);
 }
 /* a number field with the browser's spinner in it */
-.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-rpt:not(:empty):hover),
-.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-rpt.is-editing) {
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-rpt:not(:empty):hover),
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-rpt.is-editing) {
   --c-rpt: 7rem;
 }
-.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-rpt:not(:empty):hover) .rx-item-head > .rx-item-rpt,
-.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-rpt.is-editing) .rx-item-head > .rx-item-rpt {
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-rpt:not(:empty):hover) .rx-item-head > .rx-item-rpt,
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-rpt.is-editing) .rx-item-head > .rx-item-rpt {
   background: var(--hover);
 }
 /* the same, and three digits of duration */
-.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-days:not(:empty):hover),
-.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-days.is-editing) {
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-days:not(:empty):hover),
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-days.is-editing) {
   --c-days: 7rem;
 }
-.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-days:not(:empty):hover) .rx-item-head > .rx-item-days,
-.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-days.is-editing) .rx-item-head > .rx-item-days {
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-days:not(:empty):hover) .rx-item-head > .rx-item-days,
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-days.is-editing) .rx-item-head > .rx-item-days {
   background: var(--hover);
 }
 /* the switch, and why it cannot be set */
-.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-auto:not(:empty):hover),
-.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-auto.is-editing) {
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-auto:not(:empty):hover),
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-auto.is-editing) {
   --c-auto: 6.25rem;
 }
-.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-auto:not(:empty):hover) .rx-item-head > .rx-item-auto,
-.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-auto.is-editing) .rx-item-head > .rx-item-auto {
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-auto:not(:empty):hover) .rx-item-head > .rx-item-auto,
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-auto.is-editing) .rx-item-head > .rx-item-auto {
   background: var(--hover);
 }
 /* the margin and the mark-up behind it */
-.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-margin:not(:empty):hover),
-.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-margin.is-editing) {
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-margin:not(:empty):hover),
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-margin.is-editing) {
   --c-mgn: 6.5rem;
 }
-.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-margin:not(:empty):hover) .rx-item-head > .rx-item-margin,
-.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-margin.is-editing) .rx-item-head > .rx-item-margin {
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-margin:not(:empty):hover) .rx-item-head > .rx-item-margin,
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-margin.is-editing) .rx-item-head > .rx-item-margin {
   background: var(--hover);
 }
 /* Being edited, the cell is a field: it fills the room the column took. */
