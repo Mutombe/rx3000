@@ -25,14 +25,24 @@ export type Dataset =
   | "scripts" | "dispensings" | "will-call" | "repeats-due"
   | "suppliers" | "orders" | "lay-bys" | "drivers" | "shifts"
   | "payables" | "compliance" | "register" | "samples" | "count-sheet"
-  | "leads" | "deals" | "tickets" | "branches";
+  | "leads" | "deals" | "tickets" | "branches" | "till-register";
 
 export default function ExportButton({
-  dataset, label = "Export", className = "btn secondary small",
+  dataset, label = "Export", className = "btn secondary small", params,
+  title,
 }: {
   dataset: Dataset;
   label?: string;
   className?: string;
+  /** WHAT THE SCREEN WAS NARROWED TO, sent with the request.
+   *
+   *  A register narrowed to yesterday and to cash, exported, must produce
+   *  yesterday's cash. Without this the file is the whole dataset and says
+   *  nothing about it, so the person who pressed the button gets a spreadsheet
+   *  that answers a question they did not ask. Empty values are dropped, so a
+   *  filter nobody set is absent rather than blank. */
+  params?: Record<string, string | undefined>;
+  title?: string;
 }) {
   const { fetchFile } = useDownloads();
   const [open, setOpen] = useState(false);
@@ -64,8 +74,12 @@ export default function ExportButton({
     // reasonable conclusion was that the button was broken, and the
     // reasonable response was to press it again.
     setFetching(format);
+    const narrowed = new URLSearchParams({ format });
+    for (const [key, value] of Object.entries(params || {})) {
+      if (value) narrowed.set(key, value);
+    }
     try {
-      await fetchFile(`/api/export/${dataset}?format=${format}`,
+      await fetchFile(`/api/export/${dataset}?${narrowed.toString()}`,
                       `${label} as ${format.toUpperCase()}`,
                       // The extension follows the format, because a PDF that
                       // arrives called `patients.csv` is one Windows opens in
@@ -94,6 +108,7 @@ export default function ExportButton({
       <BusyButton className={`${className}${fetching ? " is-fetching" : ""}`}
                   onClick={() => setOpen((o) => !o)}
                   aria-haspopup="menu" aria-expanded={open}
+                  title={title}
                   aria-busy={!!fetching}>
         <DownloadSimple size={14} /> {label}
         <CaretDown size={10} weight="bold" className="exp-caret" />

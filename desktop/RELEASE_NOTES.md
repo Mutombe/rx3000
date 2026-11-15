@@ -1,35 +1,107 @@
-# The margins come back, and a recipe goes behind its icon
-
-## A table card had ten pixels hanging over each edge
-
-Every list in the product — sales, patients, stock, claims — is drawn in a
-card that carries no padding of its own, because its toolbar carries the
-inset instead. The rule that lines a table's first column up with the heading
-above it was pulling those tables out of a card with nothing to pull out of,
-so the tick column's box hung ten pixels over the left edge and the actions
-column's over the right. The card clips, so what a person saw was a tick box
-jammed against one edge and a print button jammed against the other.
-
-Measured, fixed in one place, and now measured by a guard that builds the
-real shape — a toolbar, a tick column, an actions column — and fails if
-anything is drawn outside the card or off the toolbar's line.
-
-## What the fingerprint reader needs is no longer written on the screen
-
-Two paragraphs about drivers, a Windows service and a port sat on the System
-screen for everybody, for ever, including the tills that have a working
-reader and nobody who will ever install one. It is behind the heading's icon
-now, where the rest of this product's standing explanations live, and the
-guard that sweeps for them has been taught the shape that hid it: prose kept
-in a constant and mapped back into a list.
-
-## Three cards about one machine, one set of columns
-
-The reader's test row, its licence field and the printer routes were three
-different label widths on the same screen. They share one three-column rail
-now, so the names line up, the fields line up and the buttons line up down
-the page.
-
+# A column widens all the way down, and the register leaves as a file
+
+## The whole column takes the room, and nothing is buried
+
+Hovering or opening a narrow cell in the dispensary table used to lift that one
+cell over its neighbours on a shadow, with the rest of the row faded out so a
+half-covered figure could not be misread. It worked and it was the wrong idea:
+a cell on top of other cells buries them, and the heading above it stayed
+narrow while the cell was wide, so the line and its headings disagreed for as
+long as a hand was on it.
+
+The width is a property of the table now. Working in a column re-flows every
+row at once — the heading, the lines, the ruled rows below them — and the two
+fluid columns, Medicine and Directions, give up exactly what the wide one
+takes. The row is the same width before and after, no cell is drawn over
+another, and every column is still there. Momentary arithmetic, not a layer.
+
+Auto and Margin are in it too, which they were not; six narrow columns now
+rather than four.
+
+## The till stops showing a search nobody is running
+
+Type a few letters into the till's medicine box, leave it without picking
+anything, come back and clear it, and the list of medicines would come back by
+itself and stay. Clearing emptied it immediately — but the lookup for the
+letters that had been in the box was still on its way, and when it landed it
+put its own answer in, after the clearing. The slower the connection, the more
+often it happened.
+
+An answer to a question nobody is asking any more is now thrown away, which is
+the guard the patient lookup beside it has always had.
+
+## The last slip, again, without leaving the till
+
+A Print button sits at the right-hand end of the line that says how many
+dispensary sales are waiting to be settled. It prints the last invoice the
+pharmacy settled and names it on itself, so a customer asking for their slip
+back is one press rather than a trip to the register to find the row.
+
+## The register: this month, last month, or two dates you pick
+
+The day chips gain This month and Last month — calendar months, because that is
+what a bookkeeper asks for and the last thirty days answers it with the first
+days of this one as well — and a Dates chip that opens a from and a to. Either
+end on its own is a real question, so neither is required.
+
+And the register leaves as a file: Excel, PDF or CSV of **everything the
+screen is showing**, however many pages that is, with how the money came in
+against each sale. The export in the bar at the bottom still takes exactly the
+rows somebody ticked; this one takes the whole narrowed set. The file is named
+after the days in it — "Till register - 01 to 07 Oct 2026" — rather than the
+day the button was pressed.
+
+## The cash office sheet arrives filled in
+
+Asked for three times, and the reason it was refused twice stands: a till is
+told "forty dollars", never "two twenties", so no record of which notes are in
+a drawer exists anywhere. What the boxes now hold is the till's own expected
+figure divided into the fewest notes and coins that make it — arithmetic, said
+so in words on the sheet, and every box editable.
+
+What is not given up is the record of which happened. A sheet where nobody
+changed a face is marked **accepted**; a face changed by hand makes it a
+**count**, and the count still beats every other figure. That distinction is
+kept on the shift itself rather than in a typed note, because a variance of
+nothing means two completely different things in the two cases.
+
+The sheet also says which shift it is about now — who was on, in at, out at —
+which it never did. A cash office counting in the evening, on a till two people
+have been on, had to take it on trust that the figures belonged to the drawer
+in front of them.
+
+# The margins come back, and a recipe goes behind its icon
+
+## A table card had ten pixels hanging over each edge
+
+Every list in the product — sales, patients, stock, claims — is drawn in a
+card that carries no padding of its own, because its toolbar carries the
+inset instead. The rule that lines a table's first column up with the heading
+above it was pulling those tables out of a card with nothing to pull out of,
+so the tick column's box hung ten pixels over the left edge and the actions
+column's over the right. The card clips, so what a person saw was a tick box
+jammed against one edge and a print button jammed against the other.
+
+Measured, fixed in one place, and now measured by a guard that builds the
+real shape — a toolbar, a tick column, an actions column — and fails if
+anything is drawn outside the card or off the toolbar's line.
+
+## What the fingerprint reader needs is no longer written on the screen
+
+Two paragraphs about drivers, a Windows service and a port sat on the System
+screen for everybody, for ever, including the tills that have a working
+reader and nobody who will ever install one. It is behind the heading's icon
+now, where the rest of this product's standing explanations live, and the
+guard that sweeps for them has been taught the shape that hid it: prose kept
+in a constant and mapped back into a list.
+
+## Three cards about one machine, one set of columns
+
+The reader's test row, its licence field and the printer routes were three
+different label widths on the same screen. They share one three-column rail
+now, so the names line up, the fields line up and the buttons line up down
+the page.
+
 # A thin column gives itself room
 
 ## The stock button has somewhere to be

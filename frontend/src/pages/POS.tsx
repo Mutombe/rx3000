@@ -48,6 +48,7 @@ import { useDoing } from "../components/Doing";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
 import DateField from "../components/DateField";
+import ExportButton from "../components/ExportButton";
 
 type Tab = "till" | "pending" | "history";
 
@@ -157,6 +158,21 @@ export default function POS() {
   const [receipt, setReceipt] = useState<Sale | null>(null);
   const [pending, setPending] = useState<Sale[]>([]);
   const [pendingUnknown, setPendingUnknown] = useState(false);
+  /** THE LAST INVOICE THIS PHARMACY RAISED, so it can be printed again.
+   *
+   *  A reprint is the single commonest thing asked of a till after the money
+   *  is in the drawer: the printer was out of paper, the customer put the slip
+   *  down on the counter, the medical aid wants the copy. It was reachable
+   *  only by going to the register, finding the row and pressing the little
+   *  printer on it - three steps for the thing that is wanted within seconds
+   *  of the sale, when the row in question is almost always the newest one in
+   *  the pharmacy.
+   *
+   *  The newest PAID sale, not the newest sale: a bag still waiting to be
+   *  settled has no receipt to print. Read from the server rather than
+   *  remembered from this session, because the slip somebody is asking about
+   *  may have been rung up at the other till by somebody else. */
+  const [lastPaid, setLastPaid] = useState<Sale | null>(null);
   /** What the cashier is looking for: a script number, an invoice, or a name. */
   const [pendingQ, setPendingQ] = useState("");
   /** Bags still owed for that match a script number typed into the till box. */
@@ -176,6 +192,16 @@ export default function POS() {
    *  So it opens on everything, which is always true, and the day filters are
    *  something somebody applies. */
   const [historyWhen, setHistoryWhen] = useState("");
+  /** A PAIR OF DATES, FOR THE QUESTION THE CHIPS CANNOT ASK.
+   *
+   *  The chips answer "today", "yesterday", "this month" - which is most of
+   *  what a till asks about itself. What they cannot answer is the one an
+   *  accountant asks: the 3rd to the 17th, because that is the period being
+   *  reconciled, or the days somebody worked. Both are kept here and only one
+   *  is in force: picking a chip clears these, and typing a date picks the
+   *  "Dates" chip. */
+  const [historyFrom, setHistoryFrom] = useState("");
+  const [historyTo, setHistoryTo] = useState("");
   const [historyMethod, setHistoryMethod] = useState("");
   const [historyPage, setHistoryPage] = useState(1);
   const [historyPer, setHistoryPer] = useState(25);
@@ -429,6 +455,15 @@ export default function POS() {
   }>>({});
 
   function loadPending() {
+    // Whatever was settled last, for the reprint in the header. It rides on
+    // this load rather than a timer of its own: this already runs when the
+    // page opens, every twenty seconds, and the moment a sale is settled -
+    // which is exactly when the answer changes.
+    api.get<Sale[]>("/api/pos/sales?status=paid&limit=1")
+      .then((r) => setLastPaid(r[0] || null))
+      // A reprint that cannot be offered says so on the button. It is never
+      // allowed to be the reason a till screen fails to load.
+      .catch(() => setLastPaid(null));
     // BOTH STATES THAT ARE STILL OWED FOR.
     // This asked for `pending` alone, so the moment a cashier took part of what
     // was owed the sale became `part_paid` and vanished from the only list that
@@ -521,6 +556,31 @@ export default function POS() {
     // days and this morning.
     if (when === "7d") return { since: new Date(open - 6 * day).toISOString() };
     if (when === "30d") return { since: new Date(open - 29 * day).toISOString() };
+    // A MONTH IS A CALENDAR MONTH, not thirty days. "Last month" is what a
+    // bookkeeper asks for, and answering it with the last thirty days gives
+    // them the first days of this one as well - which is exactly the kind of
+    // quietly wrong figure a reconciliation is supposed to catch.
+    const now = new Date();
+    if (when === "month") {
+      return { since: new Date(now.getFullYear(), now.getMonth(), 1).toISOString() };
+    }
+    if (when === "lastmonth") {
+      return { since: new Date(now.getFullYear(), now.getMonth() - 1, 1).toISOString(),
+               until: new Date(now.getFullYear(), now.getMonth(), 1).toISOString() };
+    }
+    if (when === "custom") {
+      // `until` is exclusive on the server, so the day somebody typed has to
+      // be the day AFTER the one they want included or the last day of their
+      // own range silently falls out of it.
+      const dayAfter = (text: string) => {
+        const [y, m, d] = text.split("-").map(Number);
+        return new Date(y, (m || 1) - 1, (d || 1) + 1).toISOString();
+      };
+      return {
+        since: historyFrom ? new Date(`${historyFrom}T00:00:00`).toISOString() : undefined,
+        until: historyTo ? dayAfter(historyTo) : undefined,
+      };
+    }
     return {};
   }
 
@@ -554,7 +614,8 @@ export default function POS() {
 
   useEffect(() => {
     if (tab === "history") loadHistory();
-  }, [tab, historySearch, historyWhen, historyMethod, historyPage, historyPer]);
+  }, [tab, historySearch, historyWhen, historyFrom, historyTo, historyMethod,
+      historyPage, historyPer]);
 
   /* Narrowing the register puts you back on its first page.
      Without this, filtering to "today" while reading page nine asks for page
@@ -563,7 +624,8 @@ export default function POS() {
      anybody wanted. */
   useEffect(() => {
     setHistoryPage(1);
-  }, [historySearch, historyWhen, historyMethod, historyPer]);
+  }, [historySearch, historyWhen, historyFrom, historyTo, historyMethod,
+      historyPer]);
 
   /* Arriving from the dispensary with a sale to settle.
    *
@@ -689,6 +751,21 @@ export default function POS() {
   const looksLikeScript = (text: string) => /^rx[- ]?\d{3,}$/i.test(text.trim());
 
   useEffect(() => {
+    // AN ANSWER TO A QUESTION NOBODY IS ASKING ANY MORE IS THROWN AWAY.
+    //
+    // This is the residue a cashier reported: type a few letters, leave the
+    // box without picking anything, come back and clear it, and the list of
+    // medicines comes back by itself and stays. Clearing sets the results to
+    // nothing straight away - but the lookup for the letters that were in the
+    // box is still on its way, and when it lands it puts its own answer in,
+    // after the clearing. The slower the connection, the more often it
+    // happens, which is why it was intermittent.
+    //
+    // `stale` closes over this run of the effect. React runs the cleanup
+    // before the next run, so every keystroke and the clearing itself retire
+    // the answer to the keystroke before. The same guard the patient lookup
+    // has had; this box never got it.
+    let stale = false;
     // A script typed in full, rather than scanned. Offered as soon as it is
     // recognisable, so somebody reading the number off a label gets the bag
     // without having to know that the pending tab is where scripts live.
@@ -696,12 +773,14 @@ export default function POS() {
       setResults([]);
       api.get<Sale[]>("/api/pos/sales?status=pending,part_paid&limit=6"
         + `&q=${encodeURIComponent(scan.trim())}`)
-        .then(setScriptHits)
-        .catch(() => setScriptHits([]));
-      return;
+        .then((r) => { if (!stale) setScriptHits(r); })
+        .catch(() => { if (!stale) setScriptHits([]); });
+      return () => { stale = true; };
     }
     setScriptHits([]);
-    if (scan.length < 2) { setResults([]); return; }
+    // And the warning goes with the question: "we could not read that" about
+    // letters no longer in the box is the same residue in words.
+    if (scan.length < 2) { setResults([]); setScanFailed(false); return; }
     // Only what a till may lawfully sell. This searched the whole catalogue,
     // so a cashier could find a prescription medicine, basket it and be
     // refused at the end, or before the server learned to refuse it, not be
@@ -712,8 +791,9 @@ export default function POS() {
       // Unhandled before this, so a failed lookup at a till was a blank result
       // list: a cashier with a queue behind them reads that as "we do not
       // stock it" and sends the customer away.
-      .then((r) => { setResults(r); setScanFailed(false); })
-      .catch(() => { setResults([]); setScanFailed(true); });
+      .then((r) => { if (!stale) { setResults(r); setScanFailed(false); } })
+      .catch(() => { if (!stale) { setResults([]); setScanFailed(true); } });
+    return () => { stale = true; };
   }, [scan]);
 
   // What they owe, looked up when they are linked.
@@ -2034,6 +2114,32 @@ export default function POS() {
                     : "Nothing is waiting to be settled")
               : "Ringing up over the counter"}
           </span>
+          {/* THE LAST SLIP, AGAIN, FROM WHERE THE TILL ALREADY IS.
+              Far right of this line, which is the one piece of furniture on
+              the screen that is on both of the till's two states - so the
+              reprint is in the same place whether somebody is ringing up or
+              settling what the dispensary sent over. It names the invoice it
+              will print, because a button that prints "the last one" without
+              saying which is a button nobody presses twice in a row with any
+              confidence. */}
+          <BusyButton className="btn secondary small till-reprint"
+                      disabled={!lastPaid}
+                      title={lastPaid
+                        ? `Print ${lastPaid.sale_number} again`
+                        : "Nothing has been settled at this till yet, so "
+                          + "there is no slip to print"}
+                      onClick={() => {
+                        if (!lastPaid) return undefined;
+                        // The promise is handed back rather than swallowed:
+                        // BusyButton spins on it, so the slip being prepared
+                        // is visible on the button that was pressed.
+                        return labelRun.sendReceipt(lastPaid, pharmacy)
+                          .then((complaint) => {
+                            if (complaint) toast.warn(complaint);
+                          });
+                      }}>
+            <Printer size={13} weight="bold" /> Print
+          </BusyButton>
         </div>
       )}
 
@@ -2325,16 +2431,61 @@ export default function POS() {
                     which have one. */}
                 <div className="seg" role="group" aria-label="Which days">
                   {[["", "All"], ["today", "Today"], ["yesterday", "Yesterday"],
-                    ["7d", "Last 7 days"], ["30d", "Last 30 days"]].map(
+                    ["7d", "Last 7 days"], ["30d", "Last 30 days"],
+                    ["month", "This month"], ["lastmonth", "Last month"],
+                    ["custom", "Dates"]].map(
                     ([key, label]) => (
                       <button key={key} type="button"
                               className={historyWhen === key ? "on" : ""}
                               aria-pressed={historyWhen === key}
-                              onClick={() => setHistoryWhen(key)}>
+                              onClick={() => {
+                                setHistoryWhen(key);
+                                // A chip and a typed range are the same
+                                // question asked two ways, so choosing one
+                                // puts the other down.
+                                if (key !== "custom") {
+                                  setHistoryFrom(""); setHistoryTo("");
+                                }
+                              }}>
                         {label}
                       </button>
                     ))}
                 </div>
+                {/* THE TWO DATES, ONLY WHEN THEY WERE ASKED FOR. The product's
+                    own calendar, not the browser's: a native date box is drawn
+                    three different ways and the desktop app draws the fourth.
+                    Either end on its own is a real question - everything from
+                    the 3rd, everything up to the 17th - so neither is
+                    required. */}
+                {historyWhen === "custom" && (
+                  <span className="pos-history-dates">
+                    <DateField value={historyFrom} ariaLabel="Sales from"
+                               placeholder="From"
+                               onChange={(e) => { setHistoryFrom(e.target.value);
+                                                  setHistoryWhen("custom"); }} />
+                    <span className="muted small">to</span>
+                    <DateField value={historyTo} ariaLabel="Sales up to and including"
+                               placeholder="To" min={historyFrom || undefined}
+                               onChange={(e) => { setHistoryTo(e.target.value);
+                                                  setHistoryWhen("custom"); }} />
+                  </span>
+                )}
+                {/* AND IT LEAVES AS A FILE, for exactly the days on screen.
+                    The ticked-rows export in the bar below can only take what
+                    is on this page - twenty-five of three hundred - which is
+                    not what "export my week" means. This one asks the server
+                    the same question the screen asked and hands back the lot,
+                    as Excel, PDF or CSV. */}
+                <ExportButton
+                  dataset="till-register"
+                  label="Export"
+                  title="Every sale the register is showing, as a file"
+                  params={{
+                    q: historySearch.trim(),
+                    method: historyMethod,
+                    since: historyRange(historyWhen).since,
+                    until: historyRange(historyWhen).until,
+                  }} />
                 {/* HOW THE MONEY CAME IN, which is the question asked when the
                     drawer does not balance: show me the cash. Read off the
                     tenders server-side, so it means the same thing the How
@@ -2467,6 +2618,14 @@ export default function POS() {
                             : historyWhen === "yesterday" ? "yesterday"
                             : historyWhen === "7d" ? "in the last seven days"
                             : historyWhen === "30d" ? "in the last thirty days"
+                            : historyWhen === "month" ? "this month"
+                            : historyWhen === "lastmonth" ? "last month"
+                            : historyWhen === "custom"
+                              ? (historyFrom && historyTo
+                                  ? `between ${historyFrom} and ${historyTo}`
+                                  : historyFrom ? `from ${historyFrom} onwards`
+                                  : historyTo ? `up to ${historyTo}`
+                                  : "in the dates picked")
                             : "at this till"}${
                           historyMethod ? ` ${paidBySays(historyMethod)}` : ""}${
                           historySearch.trim() ? ` matching "${historySearch.trim()}"` : ""}. `

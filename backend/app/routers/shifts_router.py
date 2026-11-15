@@ -460,6 +460,12 @@ class CountIn(BaseModel):
     notes: str = ""
     till_no: str = ""
     draw_no: str = ""
+    #: "counted" where somebody put their hands on the money, "accepted" where
+    #: they left the figure the till offered, "typed" where they wrote a total
+    #: of their own. The sheet knows which and the record has to keep it: a
+    #: variance of nought means two completely different things in the first
+    #: and second case, and without this they are indistinguishable for ever.
+    cash_source: str = ""
 
 
 @router.get("/{shift_id}/cashup/recorded")
@@ -550,6 +556,7 @@ def cashup_recorded(shift_id: int, db: Session = Depends(get_db),
     # Through `reconcile` with an empty count rather than a second copy of the
     # arithmetic, so the figure offered is exactly the figure it will be
     # judged against.
+    chosen_currency = currency.base_code()
     try:
         expected_cash = round(float(cashup_svc.reconcile(
             db, shift, {})["expected_cash"]), 2)
@@ -558,9 +565,35 @@ def cashup_recorded(shift_id: int, db: Session = Depends(get_db),
         # still counts, which is what it did before this existed.
         expected_cash = None
 
+    # THE BOXES, FILLED IN, FROM THE FIGURE ABOVE.
+    #
+    # Asked for three times by the pharmacy that uses this: the cash office
+    # wants the sheet to arrive filled from the shift they just worked and to
+    # change what disagrees, rather than typing twelve boxes from nothing.
+    # `faces_for` says what this is and is not - it is the expected total
+    # divided into the fewest faces that make it, not a record of the tray.
+    #
+    # Sent as a separate field rather than inside the count, so the sheet can
+    # tell the difference between a box somebody filled and a box we filled,
+    # and can say so when it commits.
+    offered_faces = (cashup_svc.faces_for(expected_cash, chosen_currency)
+                     if expected_cash is not None else None)
+
     return {
         "shift_id": shift.id,
         "base_currency": currency.base_code(),
+        # WHO WAS ON, AND BETWEEN WHICH TWO TIMES.
+        #
+        # The whole sheet is about one window - the one the operator worked -
+        # and the window was the one thing on it the sheet could not say. A
+        # cash office counting at eight in the evening has to know whether
+        # this is the drawer that opened at seven this morning or the one that
+        # opened at two this afternoon, and "the current shift" is not an
+        # answer when two people share a till.
+        "opened_at": (shift.opened_at.isoformat() if shift.opened_at else None),
+        "closed_at": (shift.closed_at.isoformat() if shift.closed_at else None),
+        "operator": (shift.user.full_name if shift.user else ""),
+        "offered_faces": offered_faces,
         # Unfiltered, including the ones at zero. A cash-up sheet keeps a
         # column nobody used today, because a column that disappears on a quiet
         # day is how an instrument stops being checked at all.
@@ -668,7 +701,8 @@ def submit_cashup(
     # whoever was standing there at the time it was done.
     shift.counted_by_id = acting.id
     shift.counted_at = datetime.utcnow()
-    cashup_svc.store(shift, result, body.coinage, body.notes)
+    cashup_svc.store(shift, result, body.coinage, body.notes,
+                     source=body.cash_source)
 
     # Counting the drawer is what ends the shift. Leaving it open afterwards
     # would mean sales could land in a run that has already been reconciled,

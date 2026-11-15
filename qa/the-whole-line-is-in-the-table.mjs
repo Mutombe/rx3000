@@ -296,6 +296,29 @@ async function layoutFaults({ shortRow } = {}) {
  *  again: wider, same left edge, and the HEADER's matching cell not moved at
  *  all - which is what proves the row rose rather than the grid re-flowed.
  */
+/** A COLUMN WIDENS. NOT A CELL, AND NOT A LAYER.
+ *
+ *  Six of these columns are narrower than a control needs, so one of them
+ *  takes room while it is being used. What that has to look like was settled
+ *  from the counter, and it is four things at once:
+ *
+ *    1. THE WHOLE COLUMN, top to bottom. The cell under the hand widens and
+ *       so does its heading and every other row, because they are a column.
+ *       A cell that widens alone leaves the row disagreeing with its own
+ *       headings for as long as a hand is on it.
+ *    2. NOTHING IS COVERED. No cell is drawn over the one before or after it.
+ *       A figure a person came to read must not end up half behind a box -
+ *       `$1,240.00` with its first characters covered reads as `40.00`, at
+ *       full strength, in the same type as every other figure on the row.
+ *    3. NOTHING IS LOST. Every other column is still drawn and still has
+ *       width. The room comes off the two fluid columns, which ellipsise.
+ *    4. THE TABLE DOES NOT MOVE. The row is the same width before and after,
+ *       so the thing is momentary arithmetic inside a fixed box.
+ *
+ *  All four are measured, on all six columns, because the first three can
+ *  each be met while another is broken - and the design that was shipped
+ *  before this met 4 by breaking 1 and 2.
+ */
 async function hoverFaults() {
   const bad = [];
   const css = readFileSync(join(SRC, "styles.css"), "utf8");
@@ -305,60 +328,100 @@ async function hoverFaults() {
     await page.setContent(`<!doctype html><html><head><meta charset="utf-8">
       <style>${css}</style></head><body>${markup()}</body></html>`);
 
-    const box = async (sel) => page.evaluate((s) => {
-      const n = document.querySelector(s);
-      if (!n) return null;
-      const r = n.getBoundingClientRect();
-      return { left: Math.round(r.left), right: Math.round(r.right),
-               width: Math.round(r.width),
-               x: Math.round(r.left + r.width / 2),
-               y: Math.round(r.top + r.height / 2) };
-    }, sel);
+    // Every box in the heading row and in the line, in one read, so the two
+    // can be compared column for column.
+    const shot = () => page.evaluate(() => {
+      const read = (row) => [...row.children].map((n) => {
+        const r = n.getBoundingClientRect();
+        return { c: n.dataset.c || n.className,
+                 left: Math.round(r.left * 10) / 10,
+                 right: Math.round(r.right * 10) / 10,
+                 width: Math.round(r.width * 10) / 10 };
+      });
+      const line = document.querySelector(".rx-item > .rx-item-head");
+      return {
+        head: read(document.querySelector(".rx-item-cols")),
+        row: read(line),
+        total: Math.round(line.getBoundingClientRect().width * 10) / 10,
+      };
+    });
 
     // The pointer is moved to the cell's own middle rather than asked to
     // hover it. Playwright's hover first checks the element can be clicked,
     // and an EMPTY cell in a ruled row cannot - which is exactly the cell
-    // this has to be able to put a pointer on to prove nothing rises out
-    // of it.
-    const point = async (b) => {
-      await page.mouse.move(b.x, b.y);
-      await page.waitForTimeout(120);
+    // this has to be able to put a pointer on to prove it widens nothing.
+    const point = async (x, y) => {
+      await page.mouse.move(x, y);
+      await page.waitForTimeout(220);
     };
+    const away = async () => { await page.mouse.move(2, 2);
+                               await page.waitForTimeout(220); };
 
-    for (const col of ["rx-item-qty", "rx-item-dx", "rx-item-rpt", "rx-item-days"]) {
-      const cell = `.rx-item:not(.rx-item-cols) .rx-item-head > .${col}`;
-      const head = `.rx-item-cols > .${col}`;
-      const was = await box(cell);
-      const headWas = await box(head);
-      if (!was || !headWas) { bad.push(`no ${col} cell to hover`); continue; }
+    const THIN = ["rx-item-qty", "rx-item-dx", "rx-item-rpt", "rx-item-days",
+                  "rx-item-auto", "rx-item-margin"];
+    for (const col of THIN) {
+      await away();
+      const was = await shot();
+      const i = was.row.findIndex((b) => b.c === col);
+      if (i < 0) { bad.push(`no ${col} cell in the row to put a pointer on`); continue; }
+      const at = await page.evaluate((c) => {
+        const n = document.querySelector(
+          `.rx-item > .rx-item-head > [data-c="${c}"]`);
+        const r = n.getBoundingClientRect();
+        return { x: Math.round(r.left + r.width / 2),
+                 y: Math.round(r.top + r.height / 2) };
+      }, col);
+      await point(at.x, at.y);
+      const now = await shot();
 
-      await point(was);
-      const now = await box(cell);
-      const headNow = await box(head);
-
-      if (now.width <= was.width) {
-        bad.push(`${col} does not give itself any room under the pointer `
-          + `(${was.width}px either way). A number input with its spinner in `
-          + `${was.width}px is a control nobody can use`);
+      if (!(now.row[i].width > was.row[i].width)) {
+        bad.push(`${col} takes no room under the pointer (${was.row[i].width}px `
+          + `either way). A number field with the browser's spinner inside `
+          + `${was.row[i].width}px is a control nobody can use`);
+        continue;
       }
-      if (now.left !== was.left) {
-        bad.push(`${col} moves its own left edge by ${now.left - was.left}px `
-          + `when hovered. It is re-flowing the row instead of rising over `
-          + `it, so a pointer near that edge falls out of the cell, the hover `
-          + `ends, and the column flickers under the hand`);
+      // 1. The column, not the cell.
+      if (!(now.head[i].width > was.head[i].width)) {
+        bad.push(`${col} widened to ${now.row[i].width}px and its HEADING `
+          + `stayed at ${now.head[i].width}px. A cell is not a column: the `
+          + `line and the headings above it disagree for as long as a hand `
+          + `is on it`);
       }
-      if (headNow.left !== headWas.left || headNow.width !== headWas.width) {
-        bad.push(`hovering ${col} moved its HEADING from ${headWas.left}px `
-          + `wide ${headWas.width}px to ${headNow.left}px wide `
-          + `${headNow.width}px. The whole table re-flows under the pointer `
-          + `and the row is out of step with its own headings while it does`);
+      if (Math.abs(now.head[i].left - now.row[i].left) > 1
+          || Math.abs(now.head[i].right - now.row[i].right) > 1) {
+        bad.push(`${col} is at ${now.row[i].left}..${now.row[i].right} while `
+          + `its heading is at ${now.head[i].left}..${now.head[i].right}: the `
+          + `column is not widening top to bottom`);
       }
-      await page.mouse.move(2, 2);
-      await page.waitForTimeout(80);
+      // 2. Nothing covered.
+      for (const where of ["row", "head"]) {
+        for (let j = 0; j + 1 < now[where].length; j += 1) {
+          if (now[where][j].right > now[where][j + 1].left + 1) {
+            bad.push(`with ${col} open, ${now[where][j].c} reaches `
+              + `${now[where][j].right} and ${now[where][j + 1].c} begins at `
+              + `${now[where][j + 1].left} in the ${where}: one is drawn over `
+              + `the other, so what is underneath is buried`);
+            break;
+          }
+        }
+      }
+      // 3. Nothing lost.
+      const gone = now.row.filter((b) => b.width < 3).map((b) => b.c);
+      if (gone.length) {
+        bad.push(`with ${col} open, ${gone.join(", ")} has nothing left to be `
+          + `drawn in. Every column stays visible: the room comes off the two `
+          + `fluid columns, which ellipsise`);
+      }
+      // 4. The table does not move.
+      if (Math.abs(now.total - was.total) > 1) {
+        bad.push(`the row is ${was.total}px wide and ${now.total}px with `
+          + `${col} open: widening a column must not change the table`);
+      }
     }
+    await away();
 
     // And a ruled row is not a control: it carries the classes so the columns
-    // line up and has nothing to show, so nothing under the pointer rises.
+    // line up and has nothing to show, so a pointer on one changes nothing.
     await page.evaluate(() => {
       const row = document.querySelector(".rx-item:not(.rx-item-cols)");
       const ruled = row.cloneNode(true);
@@ -368,15 +431,26 @@ async function hoverFaults() {
       });
       row.after(ruled);
     });
-    const ruled = '.rx-item-waiting .rx-item-head > [data-c="ruled-rx-item-dx"]';
-    const rWas = await box(ruled);
-    if (rWas) await point(rWas);
-    const rNow = await box(ruled);
-    if (rWas && rNow && rNow.width !== rWas.width) {
-      bad.push(`an empty cell in a ruled row rises under the pointer `
-        + `(${rWas.width}px to ${rNow.width}px). Those rows carry the column `
-        + `classes so the rules line up and hold nothing to show, so a box `
-        + `lifting out of one is the table claiming to have something there`);
+    const rWas = await shot();
+    const rBox = await page.evaluate(() => {
+      const n = document.querySelector(
+        '.rx-item-waiting .rx-item-head > [data-c="ruled-rx-item-dx"]');
+      if (!n) return null;
+      const r = n.getBoundingClientRect();
+      return { x: Math.round(r.left + r.width / 2),
+               y: Math.round(r.top + r.height / 2) };
+    });
+    if (rBox) {
+      await point(rBox.x, rBox.y);
+      const rNow = await shot();
+      const j = rNow.row.findIndex((b) => b.c === "rx-item-dx");
+      if (Math.abs(rNow.row[j].width - rWas.row[j].width) > 1) {
+        bad.push(`a pointer on an EMPTY cell in a ruled row widened the Dx `
+          + `column (${rWas.row[j].width}px to ${rNow.row[j].width}px). Those `
+          + `rows carry the column classes so the rules line up and hold `
+          + `nothing to show, so re-flowing the table for one is the table `
+          + `claiming there is something there`);
+      }
     }
   } finally {
     await browser.close();
@@ -399,21 +473,27 @@ if (process.argv.includes("--plant")) {
   const caughtRow = shortRow.some((b) => /cell\(s\) and the row has/.test(b)
     || /heading is at/.test(b));
 
-  // The re-flow fault, planted as the stylesheet would really carry it: a
-  // wider track for the hovered column, taken off the flexible ones.
+  // THE PLANT FOR THE HOVER HALF IS THE DESIGN THAT WAS SHIPPED BEFORE IT:
+  // the hovered cell keeps its track and rises over its neighbours on a
+  // shadow. It looks right in a screenshot, the table never moves, and it
+  // buries the two columns beside it while leaving the heading narrow.
   const cssFile = join(SRC, "styles.css");
   const cssWas = readFileSync(cssFile, "utf8");
-  let caughtReflow = false;
+  let caughtRise = false;
+  let riseSaid = "";
   try {
     writeFileSync(cssFile, cssWas + `
-.disp-dense .disp-grid:has(.rx-item-dx:hover) .rx-item-head {
-  grid-template-columns:
-    minmax(0, 1.2fr) 5rem minmax(0, 1.2fr) 9rem 2.5rem 2.75rem 2.75rem
-    5.75rem 4.25rem 5.75rem;
+.disp-dense .disp-grid .rx-item-head > .rx-item-dx:not(:empty):hover {
+  position: relative; z-index: 5; justify-self: start;
+  width: max-content; min-width: calc(100% + 2.75rem); overflow: visible;
+  background: var(--surface); box-shadow: 0 0 0 1px var(--rule);
 }
 `);
     const out = await hoverFaults();
-    caughtReflow = out.some((b) => /moves its own left edge|moved its HEADING/.test(b));
+    const said = out.join(" | ");
+    caughtRise = /is drawn over the other|drawn over/.test(said)
+      && /stayed at|not widening top to bottom/.test(said);
+    if (!caughtRise) riseSaid = said.slice(0, 400);
   } finally {
     writeFileSync(cssFile, cssWas);
   }
@@ -443,13 +523,15 @@ if (process.argv.includes("--plant")) {
   console.log(caughtRow
     ? "  ok   a row one cell short of its header is caught"
     : "  FAIL a row one cell short of its header laid out and nothing noticed");
-  console.log(caughtReflow
-    ? "  ok   a hover that re-flows the table instead of rising over it is caught"
-    : "  FAIL the table re-flowed under the pointer and nothing noticed");
+  console.log(caughtRise
+    ? "  ok   a cell that rises over its neighbours instead of widening its "
+      + "whole column is caught"
+    : "  FAIL a cell rose over the two columns beside it, with its own "
+      + `heading left narrow, and nothing noticed. ${riseSaid}`);
   console.log(caughtDialog
     ? "  ok   the dialog opening itself on every medicine added is caught"
     : `  FAIL the dialog was put back and nothing noticed. ${said}`);
-  process.exit(caughtRow && caughtReflow && caughtDialog ? 0 : 1);
+  process.exit(caughtRow && caughtRise && caughtDialog ? 0 : 1);
 }
 
 const bad = await faults();

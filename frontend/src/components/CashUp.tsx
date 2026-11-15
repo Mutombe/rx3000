@@ -204,6 +204,10 @@ export default function CashUp(
    *  commits. */
   const [recorded, setRecorded] = useState<Recorded[] | null>(null);
   const [recordedUnknown, setRecordedUnknown] = useState(false);
+  /** The faces the till's own figure comes to, offered for the boxes. Null
+   *  where no figure could be worked out, in which case nothing is filled and
+   *  the count is the only number there is. */
+  const [offered, setOffered] = useState<Record<string, number> | null>(null);
   /** The currency the reconciliation is done in. Named by the server rather
    *  than assumed from the sheet's own selector, which chooses which drawer is
    *  being counted and is a different question. */
@@ -221,6 +225,23 @@ export default function CashUp(
    *  to accept or correct. `null` where it could not be worked out, which is
    *  said in words rather than drawn as a zero. */
   const [offeredCash, setOfferedCash] = useState<number | null>(null);
+  /** THE WINDOW THIS SHEET IS ABOUT, and who worked it.
+   *
+   *  The sheet is a document about one stretch of time - the shift the
+   *  operator came in for and went home from - and that was the one thing it
+   *  did not say. Two people sharing a till get two sheets a day, and a cash
+   *  office counting at eight in the evening has to know which drawer is in
+   *  front of them. */
+  const [window_, setWindow] = useState<{
+    opened: string; closed: string; who: string } | null>(null);
+  /** WHETHER A HAND HAS BEEN IN THE FACE BOXES.
+   *
+   *  The boxes arrive filled from the till's own figure, so "a box has a
+   *  number in it" no longer means anybody counted. This does, and it is what
+   *  the record is written from: a sheet that balanced because nothing was
+   *  changed is a different document from one that balanced after a count,
+   *  and the two must never read the same afterwards. */
+  const [facesTouched, setFacesTouched] = useState(false);
   /** The drawer figure as it will be committed, when nobody has counted
    *  faces. Typed as a string so a half-typed "12." behaves. */
   const [cashTyped, setCashTyped] = useState("");
@@ -244,9 +265,13 @@ export default function CashUp(
 
   useEffect(() => {
     setRecorded(null); setPrefilled(false); setRecordedUnknown(false);
+    setFacesTouched(false); setOffered(null); setWindow(null);
     let gone = false;
     api.get<{ rows: Recorded[]; base_currency: string;
               expected_cash: number | null;
+              offered_faces: Record<string, number> | null;
+              opened_at: string | null; closed_at: string | null;
+              operator: string;
               till_no: string; draw_no: string }>(
       `/api/shifts/${shiftId}/cashup/recorded`)
       .then((r) => {
@@ -259,6 +284,10 @@ export default function CashUp(
         if (r.till_no) setTill((was) => was || r.till_no);
         if (r.draw_no) setDraw((was) => was || r.draw_no);
         setOfferedCash(typeof r.expected_cash === "number" ? r.expected_cash : null);
+        setOffered(r.offered_faces || null);
+        setWindow(r.opened_at
+          ? { opened: r.opened_at, closed: r.closed_at || "", who: r.operator || "" }
+          : null);
       })
       // Said rather than swallowed, because the difference between "nothing
       // came in on EcoCash" and "we could not find out" is the difference
@@ -269,6 +298,21 @@ export default function CashUp(
 
   useEffect(() => {
     if (!recorded || prefilled) return;
+    // THE FACES, FILLED IN. Asked for three times by the pharmacy, having
+    // been told twice why they were empty, and it is their control to spend:
+    // what it costs is the blind count, and what it buys is a cash office
+    // that does the sheet properly rather than at speed. Only ever into boxes
+    // nobody has touched - our figure landing back on top of a correction
+    // somebody watched happen is the worst thing a prefill can do.
+    if (offered && Object.keys(offered).length) {
+      setCoins((c) => {
+        const next = { ...c };
+        Object.entries(offered).forEach(([face, many]) => {
+          if (next[face] === undefined) next[face] = String(many);
+        });
+        return next;
+      });
+    }
     setOthers((o) => {
       const next = { ...o };
       recorded.forEach((r) => {
@@ -280,7 +324,8 @@ export default function CashUp(
       return next;
     });
     setPrefilled(true);
-  }, [recorded, prefilled]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recorded, prefilled, offered]);
 
   // Shown as the operator counts, because it is their own arithmetic, not the
   // system's opinion. Seeing the drawer total build up is how a miscount gets
@@ -290,7 +335,7 @@ export default function CashUp(
       (sum, [face, n]) => sum + Number(face) * (Number(n) || 0), 0),
     [coins],
   );
-  /** Whether anybody actually counted notes and coins. */
+  /** Whether there are figures in the face boxes at all - ours or theirs. */
   const countedFaces = useMemo(
     () => Object.values(coins).some((n) => Number(n) > 0), [coins]);
 
@@ -313,6 +358,9 @@ export default function CashUp(
    *  then the count is the only number there is. */
   const [facesOpen, setFacesOpen] = useState(false);
   const facesShown = facesOpen || countedFaces || offeredCash === null;
+  /** Whether what is in those boxes came from us rather than from a hand. */
+  const facesOffered = !facesTouched && !!offered
+    && Object.keys(offered).length > 0;
 
   /** THE FIGURE THAT WILL BE COMMITTED, AND WHERE IT CAME FROM.
    *
@@ -326,7 +374,7 @@ export default function CashUp(
    *  a variance of zero means something quite different when the figure was
    *  accepted rather than counted. */
   const cashSource: "counted" | "typed" | "accepted" =
-    countedFaces ? "counted" : (cashTouched ? "typed" : "accepted");
+    facesTouched ? "counted" : (cashTouched ? "typed" : "accepted");
   const countedCash = countedFaces
     ? coinageCash
     : (cashTouched ? (Number(cashTyped) || 0) : (offeredCash ?? 0));
@@ -380,6 +428,10 @@ It cannot be entered again afterwards, so check it before you
       if (!countedFaces) counted.cash = countedCash;
       setResult(await api.post<Result>(`/api/shifts/${shiftId}/cashup`, {
         counted, coinage, currency, till_no: till, draw_no: draw,
+        // Kept on the record itself and not only in the note, because a
+        // figure that was accepted and a drawer that was counted cannot be
+        // told apart from the numbers afterwards.
+        cash_source: cashSource,
         // WHICH OF THE THREE IT WAS, kept with the count. A variance of zero
         // on a figure that was accepted rather than counted is not the same
         // finding as a variance of zero on a drawer somebody emptied onto a
@@ -678,9 +730,22 @@ It cannot be entered again afterwards, so check it before you
     <div className="card">
       <div className="cu-head">
         <div>
-          <HintedHeading hint="The drawer figure is filled in from what this till recorded, and the other tenders from their own totals. Correct anything that disagrees with the money or the slip in front of you. Counting notes and coins below overrides the figure entirely.">
+          <HintedHeading hint="Every figure on this sheet is filled in from the shift named under this heading - the drawer from what the till recorded, the notes and coins from what that comes to, and each other tender from its own total. Correct anything that disagrees with the money or the slip in front of you. A face you change makes this a count rather than a figure accepted.">
             Count the drawer
           </HintedHeading>
+          {/* WHICH SHIFT, IN WORDS. The sheet is about one window and said so
+              nowhere: a cash office counting in the evening, on a till two
+              people have been on, had to take it on trust that the figures
+              belonged to the drawer in front of them. */}
+          {window_ && (
+            <div className="sub cu-window">
+              {window_.who ? `${window_.who}, ` : ""}
+              in at {fmtDateTime(window_.opened)}
+              {window_.closed
+                ? `, out at ${fmtDateTime(window_.closed)}`
+                : ", still on"}
+            </div>
+          )}
         </div>
         <div className="cu-ident">
           <label className="rr-param">
@@ -719,7 +784,7 @@ It cannot be entered again afterwards, so check it before you
             <CaretDown size={12} weight="bold" aria-hidden="true" />
           </button>
         )}
-        {facesShown && !countedFaces && offeredCash !== null && (
+        {facesShown && !facesTouched && offeredCash !== null && (
           <button type="button" className="cu-faces-open is-open"
                   aria-expanded
                   onClick={() => setFacesOpen(false)}>
@@ -735,9 +800,16 @@ It cannot be entered again afterwards, so check it before you
           "nothing went wrong" is exactly the sort of thing that has to be
           said where it cannot be missed. */}
       <p data-said className="cu-why muted">
-        A till records how much cash it took, not which notes, so the faces
-        cannot be filled in for you. Count what is in front of you here and it
-        is used instead of the figure below, whatever that figure says.
+        {facesOffered
+          ? "These are what the till's own figure comes to, in the fewest "
+            + "notes and coins that make it. It is arithmetic, not a record of "
+            + "the tray: change whatever disagrees with the money in front of "
+            + "you, and a box you change makes this a count."
+          : facesTouched
+            ? "Counted by hand, so this is what the drawer is judged on, "
+              + "whatever the figure below says."
+            : "Count what is in front of you here and it is used instead of "
+              + "the figure below, whatever that figure says."}
       </p>
       <div className="cu-denoms">
         {/* Which faces exist is the one thing here only the server knows, so the
@@ -762,7 +834,10 @@ It cannot be entered again afterwards, so check it before you
                 min={0}
                 inputMode="numeric"
                 value={coins[key] ?? ""}
-                onChange={(e) => setCoins((c) => ({ ...c, [key]: e.target.value }))}
+                onChange={(e) => {
+                  setFacesTouched(true);
+                  setCoins((c) => ({ ...c, [key]: e.target.value }));
+                }}
                 placeholder="0"
               />
               {/* Their own arithmetic, echoed back. Not the system's view. */}
@@ -781,9 +856,11 @@ It cannot be entered again afterwards, so check it before you
           zero variance that reads the same either way. */}
       <div className="cu-total">
         <span>
-          {countedFaces ? "Counted in the drawer" : "Cash in the drawer"}
-          {countedFaces ? (
+          {facesTouched ? "Counted in the drawer" : "Cash in the drawer"}
+          {facesTouched ? (
             <span className="cu-filled">counted by hand</span>
+          ) : facesOffered ? (
+            <span className="cu-filled">as the till recorded it</span>
           ) : cashTouched ? (
             <span className="cu-filled">corrected</span>
           ) : offeredCash !== null ? (

@@ -3002,6 +3002,17 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
 }
 .pos-history-sum b { color: var(--ink); font-weight: 600; }
 
+/* THE TWO DATES, AS ONE CONTROL.
+   A from and a to are one question, so they sit together with the word
+   between them rather than as two fields the toolbar may wrap apart - a range
+   split across two lines reads as two filters and gets half set. The fields
+   are narrow on purpose: a date is ten characters and a box wide enough for a
+   sentence invites one. */
+.pos-history-dates {
+  display: inline-flex; align-items: center; gap: var(--s2);
+}
+.pos-history-dates .df { width: 11rem; }
+
 /* AND ROOM UNDER THE LAST ROW.
    A register is the one screen somebody scrolls to the bottom of, and at the
    bottom the pager sat on the fold: the card's own border was the last pixel
@@ -5359,6 +5370,8 @@ img { -webkit-user-drag: none; user-select: none; }
  * counting - they are clearing a form. So the faces fold, and the heading
  * says what is true of the drawer while they are folded.
  */
+/* Which shift this sheet is about, under the heading that names the act. */
+.cu-window { margin-top: 2px; }
 .cu-faces-head {
   display: flex; align-items: baseline; gap: var(--s3);
   flex-wrap: wrap;
@@ -9225,6 +9238,12 @@ table.dt.sub th { font-size: var(--t-xs); }
   display: flex; align-items: center; gap: var(--s3);
   margin-bottom: var(--s4);
 }
+/* The far right of that line, whatever is said to its left. `auto` rather
+   than `space-between`, because what is in the middle is a sentence whose
+   length changes with the money in it, and a sentence that pushes a control
+   about as the figure grows is a control that is never in the same place
+   twice. */
+.till-reprint { margin-left: auto; }
 
 /* Building up a payment out of the pieces it was actually made of.
    One card per payment, and inside it a fixed three-part row: what it was, in
@@ -12580,21 +12599,43 @@ table.dt.sub th { font-size: var(--t-xs); }
  * (0,2,0) and are beaten by this rule's (0,3,0). They are left alone rather
  * than untangled: they are the pre-grid layout's and changing them moves
  * screens this one does not own. */
+/* ONE TEMPLATE, HELD IN TEN VARIABLES ON THE TABLE ITSELF.
+ *
+ * Every row - the heading included - is its own grid, and they line up
+ * because they all read the same ten variables. That is what makes a column
+ * widening a property of the TABLE rather than of one cell: change `--c-qty`
+ * on `.disp-grid` and all eleven rows re-flow together, from the heading to
+ * the last ruled line. Nothing else can do that; a rule on the cell can only
+ * ever move the cell.
+ *
+ * The two fluid tracks are the only ones that can give width up, which is
+ * why they are the only ones that have to be flexible: Medicine and
+ * Directions ellipsise and carry their full text on hover already. */
+.disp-dense .disp-grid {
+  --c-med: minmax(0, 1.65fr);  /* Medicine - gives room up */
+  --c-qty: 5rem;               /* Qty, with the shelf-count button in it */
+  --c-sig: minmax(0, 1.55fr);  /* Directions - gives room up */
+  --c-dx: 4rem;
+  --c-rpt: 2.5rem;
+  --c-days: 2.75rem;
+  --c-auto: 2.75rem;
+  --c-amt: 5.75rem;
+  --c-mgn: 4.25rem;
+  --c-act: 5.75rem;
+}
 .disp-dense .disp-grid .rx-item-head {
   display: grid;
   grid-template-columns:
-    minmax(0, 1.65fr)   /* Medicine */
-    5rem                /* Qty, with the shelf-count button in it */
-    minmax(0, 1.55fr)   /* Directions */
-    4rem                /* Dx */
-    2.5rem              /* Rpt */
-    2.75rem             /* Days */
-    2.75rem             /* Auto */
-    5.75rem             /* Amount */
-    4.25rem             /* Margin */
-    5.75rem;            /* Action */
+    var(--c-med) var(--c-qty) var(--c-sig) var(--c-dx) var(--c-rpt)
+    var(--c-days) var(--c-auto) var(--c-amt) var(--c-mgn) var(--c-act);
+  /* The adjustment is meant to be seen happening, or a column appears to
+     have been that width all along and the eye re-reads the whole row. */
+  transition: grid-template-columns 120ms ease;
   gap: 0; padding: 0; margin: 0;
   min-height: 34px; border-radius: 0; border-bottom: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .disp-dense .disp-grid .rx-item-head { transition: none; }
 }
 .disp-dense .disp-grid .rx-item-head > * {
   padding: 0 var(--s2);
@@ -12628,94 +12669,97 @@ table.dt.sub th { font-size: var(--t-xs); }
 /* A diagnosis is the one thing on the row the scheme will reject the line for,
    so an empty one is marked. The other three have sensible nothings. */
 .disp-dense .disp-grid .rx-item-dx.is-missing { color: var(--warn); }
-/* ---- A THIN COLUMN GIVES ITSELF ROOM, WITHOUT MOVING THE TABLE ----------
+/* ---- A THIN COLUMN TAKES ITS ROOM FROM THE TABLE, NOT FROM ITS NEIGHBOURS
  *
- * Four of these columns are as narrow as their contents allow, and two things
+ * Six of these columns are as narrow as their contents allow, and two things
  * want more width than that: a hand on the cell, and an edit in it. A number
- * input with its spinner inside 40px is a control you cannot use, and the
- * quantity cell now carries a 24px button beside its figure.
+ * field with the browser's spinner inside 40px is a control nobody can use.
  *
- * THE OBVIOUS WAY IS WRONG, so it is written down. Re-flowing the row - a
- * wider track for the hovered column, the fr columns giving up the
- * difference - moves the hovered cell's own LEFT edge to the left, because
- * Medicine and Directions are both to its left. A pointer sitting near that
- * edge is then outside the cell, the hover ends, the table snaps back, the
- * pointer is inside again: a column that flickers under the hand. It would
- * also put one row's columns out of step with the header for the duration,
- * which is the exact fault `the-whole-line-is-in-the-table` exists to catch.
+ * WHAT THIS IS NOT. The first attempt lifted the hovered cell over its
+ * neighbours on a shadow - it kept its track, grew rightwards, and painted
+ * across the two columns beside it, with the rest of the row faded out so a
+ * half-covered money figure could not be misread. It worked, and it was the
+ * wrong idea: a cell on top of other cells buries them, and a figure a person
+ * came to read disappears under the one they are typing. It also widened one
+ * cell while its own heading stayed narrow, so for as long as a hand was on
+ * it the row and its headings disagreed.
  *
- * So the cell RISES instead. It keeps its track and its left edge, takes the
- * width it needs to the right, and paints over its neighbours with its own
- * background and a shadow. Nothing re-flows, nothing is measured differently,
- * and growing rightwards cannot move the cell out from under the pointer that
- * opened it.
+ * WHAT IT IS. The width is a property of the TABLE. Hovering or opening a
+ * cell in a column re-writes that column's variable on `.disp-grid`, so every
+ * row re-flows at once - the heading, the lines, the ruled rows below them -
+ * and the two fluid columns give up exactly what the wide one takes. The row
+ * is the same width before and after, no cell moves on top of another, and
+ * every column is still drawn. Momentary arithmetic, in other words, and not
+ * a layer.
  *
- * `:not(:empty)` keeps every ruled row out of it: those cells carry the class
- * so the columns line up and hold nothing to show.
+ * The hovered column is tinted down its whole length as it widens, so what
+ * happened reads as one column being worked in rather than the table twitching.
  *
- * All of this is `:hover`, `width: max-content` and `justify-self`, so it
- * behaves the same in the desktop app - which is the same Chromium - as it
- * does in a browser.
+ * `:not(:empty)` keeps the ruled rows out: those cells carry the class so the
+ * columns line up and hold nothing to show. `.rx-item >` keeps the heading
+ * row out - a pointer crossing the headings to read them is not work in a
+ * column, and the whole table re-flowing under it would be noise.
+ *
+ * All of it is `:has()`, custom properties and `:hover`, so the desktop app -
+ * the same Chromium - behaves exactly as the browser does. Where `:has()` is
+ * missing nothing widens and the table is simply as it was.
  */
-.disp-dense .disp-grid .rx-item-head > .rx-item-qty:not(:empty):hover,
-.disp-dense .disp-grid .rx-item-head > .rx-item-dx:not(:empty):hover,
-.disp-dense .disp-grid .rx-item-head > .rx-item-rpt:not(:empty):hover,
-.disp-dense .disp-grid .rx-item-head > .rx-item-days:not(:empty):hover,
-.disp-dense .disp-grid .rx-item-head > .rx-item-qty.is-editing,
-.disp-dense .disp-grid .rx-item-head > .rx-item-dx.is-editing,
-.disp-dense .disp-grid .rx-item-head > .rx-item-rpt.is-editing,
-.disp-dense .disp-grid .rx-item-head > .rx-item-days.is-editing {
-  position: relative; z-index: 5;
-  justify-self: start;
-  /* max-content ALONE buys nothing: these cells hold less than their track,
-     so the content width is under 100% and the floor wins. The floor is what
-     has to move. `width: max-content` is still here for the cell that holds
-     MORE than its track - a long diagnosis code - so it takes what it needs
-     rather than a fixed amount that might not be enough. */
-  width: max-content; min-width: calc(100% + 2.75rem);
-  overflow: visible;
-  background: var(--surface);
-  box-shadow: 0 0 0 1px var(--rule), var(--e2);
-  border-radius: var(--r-sm);
+/* a figure, a 24px shelf button, and room for a number field */
+.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-qty:not(:empty):hover),
+.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-qty.is-editing) {
+  --c-qty: 8rem;
 }
-/* A heading is not a control, and a ruled row is not a cell. Neither rises. */
-.disp-dense .disp-grid > .rx-item-cols > *:hover,
-.disp-dense .rx-item-waiting .rx-item-head > *:hover,
-.disp-dense .rx-item-new .rx-item-head > *:hover {
-  position: static; width: auto; min-width: 0;
-  background: none; box-shadow: none; overflow: hidden;
+.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-qty:not(:empty):hover) .rx-item-head > .rx-item-qty,
+.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-qty.is-editing) .rx-item-head > .rx-item-qty {
+  background: var(--hover);
 }
-/* Being edited, it needs a usable field rather than just its own content's
-   width - a number input is as wide as the browser's spinner says it is. */
-.disp-dense .disp-grid .rx-item-head > .rx-item-rpt.is-editing,
-.disp-dense .disp-grid .rx-item-head > .rx-item-days.is-editing,
-.disp-dense .disp-grid .rx-item-head > .rx-item-qty.is-editing {
-  min-width: 7rem;
+/* an ICD-10 code in full, F32.9 or M79.604 */
+.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-dx:not(:empty):hover),
+.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-dx.is-editing) {
+  --c-dx: 7.5rem;
 }
+.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-dx:not(:empty):hover) .rx-item-head > .rx-item-dx,
+.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-dx.is-editing) .rx-item-head > .rx-item-dx {
+  background: var(--hover);
+}
+/* a number field with the browser's spinner in it */
+.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-rpt:not(:empty):hover),
+.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-rpt.is-editing) {
+  --c-rpt: 7rem;
+}
+.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-rpt:not(:empty):hover) .rx-item-head > .rx-item-rpt,
+.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-rpt.is-editing) .rx-item-head > .rx-item-rpt {
+  background: var(--hover);
+}
+/* the same, and three digits of duration */
+.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-days:not(:empty):hover),
+.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-days.is-editing) {
+  --c-days: 7rem;
+}
+.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-days:not(:empty):hover) .rx-item-head > .rx-item-days,
+.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-days.is-editing) .rx-item-head > .rx-item-days {
+  background: var(--hover);
+}
+/* the switch, and why it cannot be set */
+.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-auto:not(:empty):hover),
+.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-auto.is-editing) {
+  --c-auto: 6.25rem;
+}
+.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-auto:not(:empty):hover) .rx-item-head > .rx-item-auto,
+.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-auto.is-editing) .rx-item-head > .rx-item-auto {
+  background: var(--hover);
+}
+/* the margin and the mark-up behind it */
+.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-margin:not(:empty):hover),
+.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-margin.is-editing) {
+  --c-mgn: 6.5rem;
+}
+.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-margin:not(:empty):hover) .rx-item-head > .rx-item-margin,
+.disp-dense .disp-grid:has(.rx-item > .rx-item-head > .rx-item-margin.is-editing) .rx-item-head > .rx-item-margin {
+  background: var(--hover);
+}
+/* Being edited, the cell is a field: it fills the room the column took. */
 .disp-dense .disp-grid .rx-item-head > .is-editing .cell-input { width: 100%; }
-/* WHAT THE RISEN CELL COVERS GOES QUIET.
- *
- * A cell being edited is wide enough to reach the Amount column, and a money
- * figure half-covered by a box is not a hidden figure - it is a DIFFERENT
- * one. `$1,240.00` with its first three characters behind an input reads as
- * `40.00`, at full strength, in the same type as every other figure on the
- * row. That is the worst thing a table can do.
- *
- * So while one of the thin cells is open the rest of its row goes faint. The
- * row then reads as one cell being worked on, which is what is happening,
- * and nothing underneath can be mistaken for a figure.
- *
- * Only while EDITING, which is a deliberate state. Doing it on hover would
- * have the row flickering every time somebody moved a pointer across it.
- *
- * Where `:has()` is not supported the rule is dropped and the table behaves
- * exactly as it did before - the desktop app is Chromium, so it is. */
-.disp-dense .disp-grid .rx-item-head:has(> .rx-item-qty.is-editing) > *:not(.is-editing),
-.disp-dense .disp-grid .rx-item-head:has(> .rx-item-dx.is-editing) > *:not(.is-editing),
-.disp-dense .disp-grid .rx-item-head:has(> .rx-item-rpt.is-editing) > *:not(.is-editing),
-.disp-dense .disp-grid .rx-item-head:has(> .rx-item-days.is-editing) > *:not(.is-editing) {
-  opacity: .22;
-}
 
 /* A ruled row's Dx cell is a rule, not a control: it carries the class so the
    columns line up and the rows can be counted, and nothing to click at. */

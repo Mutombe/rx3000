@@ -1469,26 +1469,17 @@ def _paid_by(db: Session, chosen: str):
     return or_(*ways) if len(ways) > 1 else ways[0]
 
 
-@router.get("/sales/history")
-def till_history(status: str = "paid", q: str = "", method: str = "",
-                 since: str = "", until: str = "",
-                 page: int = 1, per_page: int = 25,
-                 db: Session = Depends(get_db),
-                 _: User = Depends(get_current_user)):
-    """What this till has taken, a page at a time, with the total always stated.
+def register_query(db: Session, *, status: str = "paid", q: str = "",
+                   method: str = "", since: str = "", until: str = ""):
+    """The register's own query: which sales, narrowed exactly as the screen is.
 
-    SEPARATE FROM `list_sales` ABOVE, DELIBERATELY.
+    SEPARATED SO THE EXPORT CANNOT DISAGREE WITH THE SCREEN.
 
-    That one answers a bare list and is read by the awaiting-payment queue, the
-    shift screens and two reports; changing its shape to an envelope would have
-    rewritten all of them to fix one screen. This is the register: a thing you
-    page through, search, and narrow by day and by how the money came in.
-
-    And it pages for a reason that has already bitten this product once. The
-    history was a `limit=50` with nothing saying so, which on a pharmacy taking
-    two hundred sales a day meant the screen showed the last two and a half
-    hours of trading and looked complete. `services/paging` exists to make that
-    impossible: the count is a second query, never `len(rows)`.
+    A register that can be narrowed to yesterday, to cash, to a name, and then
+    exported, has two chances to mean two different things - and the person
+    exporting it is the last one who would notice. The file and the page run
+    this function, so "what is on my screen" and "what is in my spreadsheet"
+    are one query asked twice.
     """
     query = db.query(Sale).options(*_sale_graph())
 
@@ -1527,6 +1518,32 @@ def till_history(status: str = "paid", q: str = "", method: str = "",
                      func.lower(Patient.last_name).like(like),
                      Sale.id.in_(off_a_script),
                  )))
+    return query
+
+
+@router.get("/sales/history")
+def till_history(status: str = "paid", q: str = "", method: str = "",
+                 since: str = "", until: str = "",
+                 page: int = 1, per_page: int = 25,
+                 db: Session = Depends(get_db),
+                 _: User = Depends(get_current_user)):
+    """What this till has taken, a page at a time, with the total always stated.
+
+    SEPARATE FROM `list_sales` ABOVE, DELIBERATELY.
+
+    That one answers a bare list and is read by the awaiting-payment queue, the
+    shift screens and two reports; changing its shape to an envelope would have
+    rewritten all of them to fix one screen. This is the register: a thing you
+    page through, search, and narrow by day and by how the money came in.
+
+    And it pages for a reason that has already bitten this product once. The
+    history was a `limit=50` with nothing saying so, which on a pharmacy taking
+    two hundred sales a day meant the screen showed the last two and a half
+    hours of trading and looked complete. `services/paging` exists to make that
+    impossible: the count is a second query, never `len(rows)`.
+    """
+    query = register_query(db, status=status, q=q, method=method,
+                           since=since, until=until)
 
     result = paging.page(query.order_by(Sale.created_at.desc()),
                          page=page, per_page=per_page)

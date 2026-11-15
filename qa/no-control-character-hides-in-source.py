@@ -89,9 +89,46 @@ def looked_at() -> list:
     return sorted(set(out))
 
 
+def stray_returns(path: Path) -> list[int]:
+    """Lines holding a carriage return that is not ending the line.
+
+    THE BYTE THIS GUARD COULD NOT SEE.
+
+    Every file here is CRLF on disk. A script that reads one with Python's
+    text mode gets LF, inserts a line it believes is CRLF, and writes it back
+    through a layer that turns every LF into CRLF again - so the inserted
+    lines end `\r\r\n`. Two carriage returns.
+
+    Nothing complains. Git shows the line as changed, the compiler does not
+    care, the browser does not care, and this guard read the file with
+    universal newlines so the extra byte was translated out of existence
+    before it was looked at. It was found by counting bytes by hand, in a file
+    that had already been committed and shipped.
+
+    So this one reads the BYTES. A carriage return belongs immediately before
+    a newline and nowhere else in this repository; anything else is a file an
+    editor or a script has damaged, and the next person to search it, diff it
+    or patch it by anchor will be matching text that is not what they see.
+    """
+    try:
+        raw = path.read_bytes()
+    except OSError:
+        return []
+    bad = []
+    line = 1
+    for index, byte in enumerate(raw):
+        if byte == 0x0A:
+            line += 1
+        elif byte == 0x0D and raw[index + 1:index + 2] != b"\n":
+            bad.append(line)
+    return bad
+
+
 def main() -> int:
     faults = []
     files = looked_at()
+    returns = [(path, lines) for path in files
+               if (lines := stray_returns(path))]
     for path in files:
         try:
             text = path.read_text(encoding="utf-8")
@@ -105,9 +142,21 @@ def main() -> int:
                     continue
                 faults.append((path, number, column, code, line))
 
-    if not faults:
-        print(f"No control character hides in {len(files)} source files.")
+    if not faults and not returns:
+        print(f"No control character hides in {len(files)} source files, "
+              "and every carriage return in them is ending a line.")
         return 0
+
+    for path, lines in returns:
+        where = path.relative_to(ROOT).as_posix()
+        many = ", ".join(str(n) for n in lines[:8])
+        print(f"\n    {where}: a carriage return that is not ending a line, "
+              f"on line(s) {many}{' and more' if len(lines) > 8 else ''}.")
+        print("      Almost certainly a patch that wrote CRLF into text "
+              "Python had already translated to LF. Collapse \\r\\r\\n "
+              "back to \\r\\n.")
+    if returns and not faults:
+        return 1
 
     print("\nA control character is sitting in source where a backslash "
           "escape was meant.\n")

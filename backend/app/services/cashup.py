@@ -84,6 +84,50 @@ def denominations(currency: str) -> list[float]:
     return DENOMINATIONS.get(currency.upper(), DENOMINATIONS["USD"])
 
 
+def faces_for(amount: float, currency: str) -> dict[str, int]:
+    """A figure, broken into the fewest notes and coins that make it.
+
+    WHAT THIS IS, AND WHAT IT IS NOT.
+
+    It is arithmetic on a total the system already knows: $680.82 is six
+    hundreds, a fifty, a twenty, a ten, a fifty cent, a twenty five, a five
+    and two pennies. It is NOT a record of what is in the drawer - no such
+    record exists anywhere in this product, because a till is told "forty
+    dollars" and never "two twenties".
+
+    It is here because the pharmacy asked for the boxes to arrive filled, a
+    third time, having been told twice why they were empty. That is their
+    control to spend and the reason is a real one: a cash office retyping
+    twelve boxes every evening on every till does it badly or not at all.
+
+    What is NOT given up is the record of which happened. The sheet marks a
+    drawer whose faces were left as offered "accepted" rather than "counted",
+    the same distinction it already draws for the typed total, so a variance
+    of nought can still be read honestly afterwards.
+
+    Fewest-first, which is also the order a drawer is laid out in, so what
+    arrives in the boxes is at least the shape somebody checking against the
+    tray is looking at.
+    """
+    left = int(round(max(0.0, float(amount or 0)) * 100))
+    out: dict[str, int] = {}
+    for face in denominations(currency):
+        step = int(round(float(face) * 100))
+        if step <= 0 or left < step:
+            continue
+        many, left = divmod(left, step)
+        if many:
+            # The key is the face as the sheet writes it, so a `0.5` and a
+            # `0.50` cannot become two different boxes.
+            out[_face_key(face)] = many
+    return out
+
+
+def _face_key(face: float) -> str:
+    """`100` and `0.5`, which is what the sheet and `count_from_coinage` use."""
+    return str(int(face)) if float(face).is_integer() else str(face)
+
+
 def count_from_coinage(coinage: dict) -> float:
     """Turn `{"100": 3, "20": 5, "0.5": 2}` into a figure.
 
@@ -634,7 +678,8 @@ def _openings_with_no_sale(db: Session, shift: Shift) -> dict:
     }
 
 
-def store(shift: Shift, result: dict, coinage: dict | None, notes: str) -> None:
+def store(shift: Shift, result: dict, coinage: dict | None, notes: str,
+          source: str = "") -> None:
     """Write the count onto the shift, so it survives the screen it was typed on."""
     shift.counted_cash = result["counted_cash"]
     # A DRAWER WHOSE FLOAT NOBODY COUNTED HAS NO VARIANCE, AND NONE IS WRITTEN.
@@ -658,6 +703,11 @@ def store(shift: Shift, result: dict, coinage: dict | None, notes: str) -> None:
         # whether it was one missing twenty and eight extra singles.
         shift.cashup_json = json.dumps({
             "result": result, "coinage": coinage or {}, "notes": notes,
+            # Counted, accepted or typed. Kept beside the figure because the
+            # figure alone cannot say it, and a sheet that balanced exactly
+            # because nobody changed what was offered is a different document
+            # from one that balanced after a count.
+            "cash_source": source or "",
             "counted_at": datetime.utcnow().isoformat(),
         })
     if notes:

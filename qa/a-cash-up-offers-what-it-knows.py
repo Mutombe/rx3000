@@ -163,10 +163,56 @@ def run() -> int:
          f"the offer is {offered}, not the {TOOK + FLOAT:.2f} the sheet will "
          f"be judged against, so accepting it manufactures a variance")
 
+    # ---- the faces, offered -----------------------------------------------
+    #
+    # THE BOXES ARRIVE FILLED, AND THE RECORD STILL HAS TO BE HONEST.
+    #
+    # The pharmacy asked three times for the notes and coins to be filled in
+    # from the shift rather than typed from nothing, and that is their control
+    # to spend. What may not be given up with it is the distinction between a
+    # drawer somebody counted and a figure somebody left alone, because a
+    # variance of nought means something completely different in each case.
+    #
+    # So two things are measured. The faces have to come to the offered
+    # figure EXACTLY - a decomposition that is a penny out would manufacture a
+    # variance on every till in the country, on the ordinary evening when
+    # nobody changed anything. And the sheet has to decide "counted" from a
+    # hand having been in the boxes, never from the boxes holding numbers,
+    # which after a prefill they always do.
+    faces = offer.get("offered_faces")
+    says(isinstance(faces, dict) and bool(faces),
+         "the notes and coins arrive filled in from the shift",
+         f"the sheet is sent {faces!r} for the faces, so the cash office is "
+         f"back to typing twelve boxes out of a figure the system holds")
+    if isinstance(faces, dict) and faces:
+        from app.services import cashup as _svc
+        made = _svc.count_from_coinage(faces)
+        says(isinstance(offered, (int, float)) and abs(made - offered) < 0.005,
+             f"and they come to {offered:.2f} exactly, the figure they will be "
+             f"judged against",
+             f"the faces offered add up to {made}, not the {offered} the sheet "
+             f"is judged on: an evening where nobody changed a box would show "
+             f"a variance nobody caused")
+
+    sheet_src = (ROOT / "frontend" / "src" / "components" / "CashUp.tsx").read_text(
+        encoding="utf-8")
+    source_rule = re.search(r"const cashSource[^=]*=\s*([^;]+);", sheet_src)
+    says(source_rule is not None and "facesTouched" in source_rule.group(1),
+         "and a filled box is not a count until somebody changes one",
+         "the sheet decides a drawer was counted from the face boxes holding "
+         "numbers, which they now always do - so every accepted figure would "
+         "be recorded as a hand count and the two become indistinguishable "
+         "for ever")
+    says("setFacesTouched(true)" in sheet_src,
+         "which it learns from the box itself, as it is typed into",
+         "nothing sets the touched flag, so no edit to a face can ever be "
+         "told from the figure that was offered")
+
     # ---- accepting it balances -------------------------------------------
     r = client.post(f"/api/shifts/{shift_id}/cashup", headers=head,
                     json={"counted": {"cash": offered}, "coinage": {},
                           "currency": "USD",
+                          "cash_source": "accepted",
                           "notes": "drawer figure accepted",
                           "till_no": "4", "draw_no": "2"})
     says(r.status_code == 200,
@@ -179,6 +225,20 @@ def run() -> int:
              "and it balances, because the offer and the judgement agree",
              f"accepting the figure the sheet itself offered left a variance "
              f"of {done.get('cash_variance')}")
+
+    # AND IT IS ON THE SHIFT, not only in the note somebody typed. A note is
+    # prose; this is read back by a report.
+    from app.database import SessionLocal as _S
+    from app.models import Shift as _Shift
+    _db = _S()
+    try:
+        kept = (_db.get(_Shift, shift_id).cashup_json or "")
+    finally:
+        _db.close()
+    says('"cash_source": "accepted"' in kept.replace("'", '"'),
+         "and the record keeps that it was accepted rather than counted",
+         "the stored cash-up does not say where the drawer figure came from, "
+         f"so nothing afterwards can tell the two apart: {kept[:120]!r}")
 
     # ---- counting still wins ---------------------------------------------
     #

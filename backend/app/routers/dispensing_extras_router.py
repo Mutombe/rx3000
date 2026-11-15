@@ -1079,6 +1079,31 @@ def _plain(value):
     return str(value)
 
 
+#: What a sale was paid with, in the words the register's own How column
+#: uses. Read off the tenders where there are any and off the stored word
+#: where there are not - the same two places `HOW_PAID` reads, because a file
+#: that says "Cash" about a sale the screen called a card is worse than a file
+#: with no column at all.
+_PAID_WORDS = {"cash": "Cash", "card": "Card", "swipe": "Card",
+               "mobile_money": "Mobile money", "ecocash": "Mobile money",
+               "omari": "Mobile money", "innbucks": "Mobile money",
+               "medical_aid": "Medical aid", "loyalty": "Points",
+               "account": "On account", "split": "Split"}
+
+
+def _how_paid_words(sale) -> str:
+    real = [t for t in (sale.tenders or []) if not t.is_change]
+    if real:
+        seen: list[str] = []
+        for t in real:
+            word = _PAID_WORDS.get((t.method or "").lower(), t.method or "")
+            if word and word not in seen:
+                seen.append(word)
+        return " and ".join(seen)
+    stored = (sale.payment_method or "").lower()
+    return _PAID_WORDS.get(stored, stored.replace("_", " ").capitalize())
+
+
 @router.get("/export/{dataset}")
 def export(
     dataset: str,
@@ -1088,6 +1113,13 @@ def export(
     # untruths at once: it is not a spreadsheet, and nobody was asked. Excel
     # is the default because that is what is open on the counter machine.
     format: str = Query("xlsx", pattern="^(xlsx|csv|pdf)$"),
+    # WHAT THE SCREEN WAS SHOWING WHEN THE BUTTON WAS PRESSED.
+    #
+    # A grid that can be narrowed and then exported must export what was
+    # narrowed to, or the file quietly answers a different question. Only the
+    # datasets that have filters on screen read these; the rest ignore them,
+    # which is why they are plain optional strings rather than a model.
+    since: str = "", until: str = "", method: str = "", q: str = "",
     db: Session = Depends(get_db),
 ):
     """Every grid leaves as a spreadsheet.
@@ -1440,6 +1472,36 @@ def export(
                  "first_reply": t.first_response_at, "resolved": t.resolved_at,
                  "satisfaction": t.satisfaction}
                 for t in db.query(Ticket).order_by(Ticket.created_at.desc()).all()]
+    elif dataset == "till-register":
+        # THE SAME QUERY THE REGISTER RAN, asked once more for a file.
+        #
+        # A cashier closing up, a manager reconciling a week, an accountant
+        # who wants last month: all three were served by a screen that could
+        # be narrowed and a Export that could only take the rows they had
+        # ticked on the page in front of them - twenty-five of three hundred.
+        # This takes the whole narrowed set, however many pages it is.
+        from ..models import Branch
+        from .pos_router import register_query
+        sales = (register_query(db, status="paid", q=q, method=method,
+                                since=since, until=until)
+                 .order_by(Sale.created_at.desc()).limit(20000).all())
+        # A sale carries a branch id and no relationship to read the name
+        # through, so the names are fetched once rather than per row - and a
+        # group exporting a month at head office is the case that makes the
+        # difference between one query and three hundred.
+        shops = dict(db.query(Branch.id, Branch.name).all())
+        rows = [{"invoice": s.sale_number, "when": s.created_at,
+                 "customer": (f"{s.patient.first_name} {s.patient.last_name}"
+                              if s.patient else "Walk-in"),
+                 "how_paid": _how_paid_words(s),
+                 "lines": len(s.items or []),
+                 "subtotal": s.subtotal, "vat": s.vat_amount, "total": s.total,
+                 "tendered": s.amount_tendered, "change": s.change_due,
+                 "cashier": (s.settled_by.full_name if s.settled_by
+                             else (s.cashier.full_name if s.cashier else "")),
+                 "branch": shops.get(s.branch_id, ""),
+                 "status": s.status}
+                for s in sales]
     else:
         raise HTTPException(
             status_code=404,
@@ -1461,8 +1523,11 @@ def export(
         where = branches.default_branch(db).name or ""
     except Exception:          # provenance must never fail an export
         where = ""
+    # The days in the file, where the file is about days at all.
+    period = dataset_doc.period_words(since, until) if dataset == "till-register" else ""
     if format == "csv":
-        return _csv(rows, dataset_doc.filename(dataset, "csv", branch=where),
+        return _csv(rows, dataset_doc.filename(dataset, "csv", branch=where,
+                                               period=period),
                     db, dataset=dataset)
     if format == "pdf":
         return Response(
@@ -1471,9 +1536,11 @@ def export(
                                          branch=where),
             media_type="application/pdf",
             headers={"Content-Disposition": "attachment; filename=" + chr(34)
-                     + dataset_doc.filename(dataset, "pdf", branch=where)
+                     + dataset_doc.filename(dataset, "pdf", branch=where,
+                                            period=period)
                      + chr(34)})
-    return _xlsx(rows, dataset_doc.filename(dataset, "xlsx", branch=where),
+    return _xlsx(rows, dataset_doc.filename(dataset, "xlsx", branch=where,
+                                            period=period),
                  db, dataset=dataset)
 
 

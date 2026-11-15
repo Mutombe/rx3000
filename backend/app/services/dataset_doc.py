@@ -134,6 +134,11 @@ CATALOGUE: dict[str, tuple[str, str]] = {
         "Each shift opened and closed, what the drawer should have held and "
         "what it did. A difference is a conversation, and this is the record "
         "it is had against."),
+    "till-register": (
+        "Till register",
+        "Every sale this till has settled, in the days the register was "
+        "showing, with how the money came in and what each sale came to. "
+        "What a shift is reconciled from and what an accountant is sent."),
     "register": (
         "Cash register entries",
         "Every movement through the drawer in order. Read when a shift did "
@@ -182,7 +187,7 @@ DOMAIN: dict[str, str] = {
     "payables": "Accounts", "lay-bys": "Accounts",
     "suppliers": "Purchasing", "orders": "Purchasing",
     "deliveries": "Deliveries", "drivers": "Deliveries",
-    "shifts": "Till", "register": "Till",
+    "shifts": "Till", "register": "Till", "till-register": "Till",
     "leads": "CRM", "deals": "CRM", "tickets": "CRM",
 }
 
@@ -199,6 +204,11 @@ HEADERS: dict[str, str] = {
     "scheme_pays": "Funder pays", "first_reply": "First reply",
     "assigned_to": "Held by", "balance_after": "Balance after",
     "quantity_remaining": "Remaining", "medical_aid": "Funder",
+    # The till register. "Vat" is what the general rule makes of a tax
+    # everybody writes in capitals, and "Change" alone reads as an edit
+    # rather than as coins handed back.
+    "vat": "VAT", "how_paid": "How paid", "lines": "Items",
+    "tendered": "Handed over", "change": "Change given",
 }
 
 #: Keys whose values are money whatever they look like. Inferred types get
@@ -213,6 +223,8 @@ MONEY = {
     "expected", "counted_value", "balance_after", "opening", "closing",
     "takings", "banked", "difference", "deposit", "paid_so_far",
     "still_to_pay", "sales", "stock_value",
+    # The till register: what was handed over and what went back.
+    "subtotal", "tendered", "change",
 }
 
 #: Keys that are a count rather than a measurement of money.
@@ -336,19 +348,58 @@ def as_report(dataset: str, rows: list[dict]) -> Report:
                   purpose=purpose, params=[], columns=columns_for(rows))
 
 
+def period_words(since: str = "", until: str = "") -> str:
+    """"1 to 7 Oct 2026", from two instants, or nothing if neither was given.
+
+    WHY A FILE NAMED AFTER THE DAY IT WAS PRESSED IS NOT ENOUGH.
+
+    A register narrowed to last month and exported on the 15th arrives called
+    "as at 15 Nov", which is the one date that has nothing to do with what is
+    inside it. Three of those in a folder are indistinguishable, and the
+    person who pulled them is the one who has to open each.
+
+    `until` is exclusive everywhere in this product, so the day shown is the
+    one before it: a range that ends at midnight on the 8th is the 7th, and
+    naming it the 8th would claim a day that is not in the file.
+    """
+    def read(text: str):
+        try:
+            return _dt.datetime.fromisoformat((text or "").replace("Z", "+00:00"))
+        except ValueError:
+            return None
+
+    opened, closed = read(since), read(until)
+    if closed:
+        closed = closed - _dt.timedelta(days=1)
+    if opened and closed:
+        if (opened.year, opened.month) == (closed.year, closed.month):
+            return f"{opened:%d} to {closed:%d %b %Y}"
+        return f"{opened:%d %b} to {closed:%d %b %Y}"
+    if opened:
+        return f"from {opened:%d %b %Y}"
+    if closed:
+        return f"up to {closed:%d %b %Y}"
+    return ""
+
+
 def filename(dataset: str, extension: str, *, branch: str = "",
-             generated: _dt.datetime | None = None) -> str:
+             period: str = "", generated: _dt.datetime | None = None) -> str:
     """What the downloaded file is called.
 
     "rx5000-money-owed-2026-11-13.xlsx" is a slug and a stamp. A person
     looking for the debtors' list they pulled last Friday is looking for
     "Money owed to the pharmacy - as at 07 Nov 2026 - Avondale.xlsx", and
     finds it without opening anything.
+
+    `period` replaces that stamp where the export was for a stretch of days
+    rather than for the state of things today - a register, a shift, a
+    month - because then the days IN the file are what somebody is looking
+    for and the day it was pressed is noise.
     """
     generated = generated or _dt.datetime.now()
     title = CATALOGUE.get(dataset, (dataset.replace("-", " ").capitalize(),
                                     ""))[0]
-    parts = [title, f"as at {generated:%d %b %Y}"]
+    parts = [title, period or f"as at {generated:%d %b %Y}"]
     if branch:
         parts.append(branch)
     stem = " - ".join(parts)
