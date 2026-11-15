@@ -438,8 +438,15 @@ async function hoverFaults() {
     }
     await away();
 
-    // And a ruled row is not a control: it carries the classes so the columns
-    // line up and has nothing to show, so a pointer on one changes nothing.
+    // AND A RULED ROW IS STILL THE COLUMN.
+    //
+    // This measured the opposite first: an empty cell was required to widen
+    // nothing, on the argument that a cell with nothing in it has nothing to
+    // show. That was the overlay's rule, where widening meant a box lifting
+    // out of one cell. A column widening is the column making room, and on a
+    // part-filled script most of a narrow column's surface is these rows - so
+    // a hand landing there and nothing happening is the behaviour being
+    // absent, which is how it was reported from the counter.
     await page.evaluate(() => {
       const row = document.querySelector(".rx-item:not(.rx-item-cols)");
       const ruled = row.cloneNode(true);
@@ -462,12 +469,12 @@ async function hoverFaults() {
       await point(rBox.x, rBox.y);
       const rNow = await shot();
       const j = rNow.row.findIndex((b) => b.c === "rx-item-dx");
-      if (Math.abs(rNow.row[j].width - rWas.row[j].width) > 1) {
-        bad.push(`a pointer on an EMPTY cell in a ruled row widened the Dx `
-          + `column (${rWas.row[j].width}px to ${rNow.row[j].width}px). Those `
-          + `rows carry the column classes so the rules line up and hold `
-          + `nothing to show, so re-flowing the table for one is the table `
-          + `claiming there is something there`);
+      if (!(rNow.row[j].width > rWas.row[j].width)) {
+        bad.push(`a pointer on an empty cell in a ruled row left the Dx `
+          + `column at ${rWas.row[j].width}px. Those rows are most of a `
+          + `narrow column's surface on a part-filled script, so a hand `
+          + `landing on one and nothing happening reads as the column `
+          + `widening not being there at all`);
       }
     }
   } finally {
@@ -516,6 +523,26 @@ if (process.argv.includes("--plant")) {
     writeFileSync(cssFile, cssWas);
   }
 
+  // AND THE PLANT FOR THE RULED ROWS IS THE ONE DECLARATION THAT BROKE THEM:
+  // `pointer-events: none` on the waiting row. It was there to stop a ruled
+  // line looking like something you could act on, and it made the pointer
+  // fall through the row to the table behind it - so an empty cell was never
+  // hovered and its column never widened, which is how this was reported
+  // from the counter. It is invisible in any screenshot.
+  let caughtRuled = false;
+  let ruledSaid = "";
+  try {
+    writeFileSync(cssFile, cssWas + `
+.disp-dense .rx-item-waiting { pointer-events: none; }
+`);
+    const out = await hoverFaults();
+    const saidIt = out.join(" | ");
+    caughtRuled = /empty cell in a ruled row/.test(saidIt);
+    if (!caughtRuled) ruledSaid = saidIt.slice(0, 400);
+  } finally {
+    writeFileSync(cssFile, cssWas);
+  }
+
   const was = readFileSync(PAGE, "utf8");
   let caughtDialog = false;
   let said = "";
@@ -546,10 +573,14 @@ if (process.argv.includes("--plant")) {
       + "whole column is caught"
     : "  FAIL a cell rose over the two columns beside it, with its own "
       + `heading left narrow, and nothing noticed. ${riseSaid}`);
+  console.log(caughtRuled
+    ? "  ok   a ruled row that lets the pointer fall through it is caught"
+    : "  FAIL the waiting rows went back to refusing the pointer, so an "
+      + `empty cell widened nothing, and nothing noticed. ${ruledSaid}`);
   console.log(caughtDialog
     ? "  ok   the dialog opening itself on every medicine added is caught"
     : `  FAIL the dialog was put back and nothing noticed. ${said}`);
-  process.exit(caughtRow && caughtRise && caughtDialog ? 0 : 1);
+  process.exit(caughtRow && caughtRise && caughtRuled && caughtDialog ? 0 : 1);
 }
 
 const bad = await faults();

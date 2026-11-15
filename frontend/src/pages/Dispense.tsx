@@ -5336,11 +5336,13 @@ export default function Dispense() {
                   Prescriber, Medicine. And a heading over them said nothing
                   the labels do not. The schedule badge stays, because THAT is not
                   obvious from anything else on the row. */}
-              {needsCompliance && (
-                <div className="disp-lane-badge">
-                  <span className="badge sched">{schedCode(highestSchedule)}</span>
-                </div>
-              )}
+              {/* THE SCHEDULE TAG IS NOT HERE ANY MORE.
+                  It sat on a band of its own under the three fields, which
+                  gave the lane a fourth row and a rounded outline round one
+                  word, and the band is what somebody at the counter saw as
+                  the layout breaking. It is a fact about the MEDICINES on the
+                  script, so it is now at the far end of the Medicine column's
+                  own heading, where the thing it describes is. */}
               {/* FIRST. Who this is for.
                   It is not REQUIRED first, and that is the distinction the
                   old gating lost: somebody buying a cough syrup is still not
@@ -6378,6 +6380,18 @@ export default function Dispense() {
                 <span className="rx-item-name rx-col-edit"
                       title="Double-click to add a medicine">
                   Medicine <PencilSimpleLine size={11} />
+                  {/* AT THE FAR END OF THE COLUMN IT IS ABOUT, and without a
+                      box round it. A border drawn round one word claims that
+                      word is a control; this is a legal classification of
+                      what is on the script, so it is set in the schedule's
+                      own colour and left to be read. */}
+                  {needsCompliance && (
+                    <b className="rx-col-sched"
+                       title={`The strictest schedule on this script is `
+                              + `${schedCode(highestSchedule)}.`}>
+                      {schedCode(highestSchedule)}
+                    </b>
+                  )}
                 </span>
                 <span className="rx-item-qty rx-col-edit" title="Double-click a cell to edit it">
                   Qty <PencilSimpleLine size={11} />

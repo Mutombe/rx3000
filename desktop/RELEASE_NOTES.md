@@ -1,3 +1,33 @@
+# Every cell in a column widens it, and three lines come off the screen
+
+## Including the cells with nothing in them
+
+A hand landing on an empty cell below the script widened no column. The ruled
+rows under the last medicine refused the pointer outright, so it fell straight
+through them to the table behind, and on a part-filled script those rows are
+most of a narrow column's surface - which is why the widening read as not
+being there at all rather than as being selective.
+
+They take the pointer now. The rows still do nothing when they are clicked and
+still do not light up; they are ruling, not controls. But the column they
+belong to is the column they belong to, so working anywhere in it - heading,
+line, or the blank space below - makes the same room.
+
+## The schedule code sits on the column it is about
+
+The strictest schedule on a script was shown on a band of its own under the
+patient's three fields, which gave that panel a fourth row and drew a rounded
+outline round a single word. It is a fact about the medicines, so it is now at
+the far end of the Medicine column's own heading, in the schedule's colour,
+with no box round it.
+
+## And no line under the Gross
+
+The Gross at the foot of the script table carried a dashed underline to say it
+could be typed into: one mark under one figure in a row of figures that are
+all about the same script. It read as damage. The figure answers the hand the
+way everything else that opens on this screen does, and the line is gone.
+
 # The Gross at the foot of the script is typed into
 
 A total is not a field on anything, and it must not become one: a script is its

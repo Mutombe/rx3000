@@ -12270,7 +12270,15 @@ table.dt.sub th { font-size: var(--t-xs); }
 .disp-dense .rx-item-cols > * { border-left-color: var(--line-strong, var(--line)); }
 
 /* Rows waiting to be filled. Ruled like the real ones, and silent. */
-.disp-dense .rx-item-waiting { pointer-events: none; }
+/* A RULED ROW TAKES THE POINTER, and still does nothing when it is clicked.
+   It carried `pointer-events: none`, and that one declaration is why a hand
+   landing on an empty cell below the script widened no column: the pointer
+   fell straight through the row to the table behind it, so the cell was never
+   hovered at all. The row holds no control and no handler - it is aria-hidden
+   and its cells are empty - so letting it take the pointer costs nothing, and
+   the `:hover { background: none }` rules below are what keep it from lighting
+   up like a line somebody could act on. */
+.disp-dense .rx-item-waiting { user-select: none; }
 .disp-dense .rx-item-waiting .rx-item-head { min-height: 30px; cursor: default; }
 .disp-dense .rx-item-waiting .rx-item-head:hover { background: none; }
 
@@ -12542,7 +12550,6 @@ table.dt.sub th { font-size: var(--t-xs); }
 /* No heading over the lane: three labelled fields do not need a fourth label
    above them. The controlled badge keeps its place because that one is not
    obvious from anything else on the row. */
-.disp-dense .sec-patient > .disp-lane-badge { grid-column: 1 / -1; margin-bottom: 2px; }
 
 /* The route tabs, shorter.
    A 30px control inside 3px of padding inside a 1px border came to 38px for
@@ -12644,6 +12651,16 @@ table.dt.sub th { font-size: var(--t-xs); }
   min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
 .disp-dense .disp-grid .rx-item-head > *:first-child { border-left: 0; }
+/* THE STRICTEST SCHEDULE ON THE SCRIPT, at the far end of the column it is
+   about. No border and no pill: a box drawn round one word says that word is
+   a control, and this is a legal classification of what is on the script,
+   which is read and not pressed. `flex: none` so it is never the thing a
+   narrow column shortens - a half-printed schedule code is a wrong one. */
+.rx-col-sched {
+  margin-left: auto; padding-left: var(--s2); flex: none;
+  font-size: var(--t-xs); font-weight: 700; letter-spacing: .02em;
+  color: var(--sched);
+}
 .disp-dense .disp-grid .rx-item-qty,
 .disp-dense .disp-grid .rx-item-money { justify-content: flex-end; }
 .disp-dense .disp-grid .rx-item-margin { justify-content: center; }
@@ -12705,65 +12722,70 @@ table.dt.sub th { font-size: var(--t-xs); }
  * remove, and a heading that cannot be hovered is a column with a dead strip
  * along the top of it.
  *
- * `:not(:empty)` keeps the ruled rows out: those cells carry the class so the
- * columns line up and hold nothing to show. It keeps nothing else out - a
- * heading carries its own name, so it is never empty.
+ * AND EVERY CELL IN THE COLUMN COUNTS, including the ones holding nothing.
+ * The ruled rows below the script were kept out at first, on the argument
+ * that a cell with nothing in it has nothing to show and a box lifting out of
+ * one claims otherwise. That argument belonged to the overlay this replaced.
+ * A column widening is not a claim about one cell - it is the column making
+ * room - and on a part-filled script most of a narrow column's surface IS the
+ * ruled rows, so a hand landing there and nothing happening reads as the
+ * behaviour being absent. Reported from the counter in those words.
  *
  * All of it is `:has()`, custom properties and `:hover`, so the desktop app -
  * the same Chromium - behaves exactly as the browser does. Where `:has()` is
  * missing nothing widens and the table is simply as it was.
  */
 /* a figure, a 24px shelf button, and room for a number field */
-.disp-dense .disp-grid:has(.rx-item-head > .rx-item-qty:not(:empty):hover),
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-qty:hover),
 .disp-dense .disp-grid:has(.rx-item-head > .rx-item-qty.is-editing) {
   --c-qty: 8rem;
 }
-.disp-dense .disp-grid:has(.rx-item-head > .rx-item-qty:not(:empty):hover) .rx-item-head > .rx-item-qty,
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-qty:hover) .rx-item-head > .rx-item-qty,
 .disp-dense .disp-grid:has(.rx-item-head > .rx-item-qty.is-editing) .rx-item-head > .rx-item-qty {
   background: var(--hover);
 }
 /* an ICD-10 code in full, F32.9 or M79.604 */
-.disp-dense .disp-grid:has(.rx-item-head > .rx-item-dx:not(:empty):hover),
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-dx:hover),
 .disp-dense .disp-grid:has(.rx-item-head > .rx-item-dx.is-editing) {
   --c-dx: 7.5rem;
 }
-.disp-dense .disp-grid:has(.rx-item-head > .rx-item-dx:not(:empty):hover) .rx-item-head > .rx-item-dx,
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-dx:hover) .rx-item-head > .rx-item-dx,
 .disp-dense .disp-grid:has(.rx-item-head > .rx-item-dx.is-editing) .rx-item-head > .rx-item-dx {
   background: var(--hover);
 }
 /* a number field with the browser's spinner in it */
-.disp-dense .disp-grid:has(.rx-item-head > .rx-item-rpt:not(:empty):hover),
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-rpt:hover),
 .disp-dense .disp-grid:has(.rx-item-head > .rx-item-rpt.is-editing) {
   --c-rpt: 7rem;
 }
-.disp-dense .disp-grid:has(.rx-item-head > .rx-item-rpt:not(:empty):hover) .rx-item-head > .rx-item-rpt,
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-rpt:hover) .rx-item-head > .rx-item-rpt,
 .disp-dense .disp-grid:has(.rx-item-head > .rx-item-rpt.is-editing) .rx-item-head > .rx-item-rpt {
   background: var(--hover);
 }
 /* the same, and three digits of duration */
-.disp-dense .disp-grid:has(.rx-item-head > .rx-item-days:not(:empty):hover),
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-days:hover),
 .disp-dense .disp-grid:has(.rx-item-head > .rx-item-days.is-editing) {
   --c-days: 7rem;
 }
-.disp-dense .disp-grid:has(.rx-item-head > .rx-item-days:not(:empty):hover) .rx-item-head > .rx-item-days,
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-days:hover) .rx-item-head > .rx-item-days,
 .disp-dense .disp-grid:has(.rx-item-head > .rx-item-days.is-editing) .rx-item-head > .rx-item-days {
   background: var(--hover);
 }
 /* the switch, and why it cannot be set */
-.disp-dense .disp-grid:has(.rx-item-head > .rx-item-auto:not(:empty):hover),
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-auto:hover),
 .disp-dense .disp-grid:has(.rx-item-head > .rx-item-auto.is-editing) {
   --c-auto: 6.25rem;
 }
-.disp-dense .disp-grid:has(.rx-item-head > .rx-item-auto:not(:empty):hover) .rx-item-head > .rx-item-auto,
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-auto:hover) .rx-item-head > .rx-item-auto,
 .disp-dense .disp-grid:has(.rx-item-head > .rx-item-auto.is-editing) .rx-item-head > .rx-item-auto {
   background: var(--hover);
 }
 /* the margin and the mark-up behind it */
-.disp-dense .disp-grid:has(.rx-item-head > .rx-item-margin:not(:empty):hover),
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-margin:hover),
 .disp-dense .disp-grid:has(.rx-item-head > .rx-item-margin.is-editing) {
   --c-mgn: 6.5rem;
 }
-.disp-dense .disp-grid:has(.rx-item-head > .rx-item-margin:not(:empty):hover) .rx-item-head > .rx-item-margin,
+.disp-dense .disp-grid:has(.rx-item-head > .rx-item-margin:hover) .rx-item-head > .rx-item-margin,
 .disp-dense .disp-grid:has(.rx-item-head > .rx-item-margin.is-editing) .rx-item-head > .rx-item-margin {
   background: var(--hover);
 }
@@ -12963,12 +12985,14 @@ table.dt.sub th { font-size: var(--t-xs); }
 .st-gross-open {
   appearance: none; background: none; border: 0; padding: 0;
   font: inherit; color: inherit; cursor: text;
-  border-bottom: 1px dashed var(--ink-soft);
   font-variant-numeric: tabular-nums;
 }
-.st-gross-open:hover, .st-gross-open:focus-visible {
-  border-bottom-color: var(--accent); color: var(--accent);
-}
+/* NO LINE UNDER IT. It carried a dashed underline to say it could be typed
+   into, which is a mark drawn under one figure in a row of eight that are all
+   figures about this script - and it read as damage rather than as an
+   affordance. The figure answers to the hand instead: it lifts on hover, the
+   way every other thing on this screen that can be opened does. */
+.st-gross-open:hover, .st-gross-open:focus-visible { color: var(--accent); }
 .st-gross-open:disabled { cursor: default; opacity: .6; }
 .st-gross-input {
   width: 9ch; height: 22px; padding: 0 4px;
@@ -13558,7 +13582,6 @@ table.dt.sub th { font-size: var(--t-xs); }
 .disp-dense .sec-patient > .disp-medicine { grid-column: 3; grid-row: 1; }
 .disp-dense .sec-patient > .disp-aid { grid-column: 4; grid-row: 1; }
 .disp-dense .sec-patient > .disp-context { grid-column: 1 / -1; grid-row: 2; }
-.disp-dense .sec-patient > .disp-lane-badge { grid-column: 1 / -1; grid-row: 3; }
 .disp-dense .sec-patient > .field:first-of-type:not(.disp-patient-field):not(.disp-medicine) {
   grid-column: auto; grid-row: auto;
 }
@@ -13665,7 +13688,6 @@ button.ctx-chip:hover { background: var(--hover); }
    row one, so an empty lane was two rows with a hole at its top left.
    ======================================================================== */
 .disp-dense .card.sec-patient > .field.disp-patient-field { grid-column: 1; grid-row: 1; }
-.disp-dense .card.sec-patient > .disp-lane-badge { grid-column: 1 / -1; grid-row: 3; }
 
 /* ========================================================================
    THE DIALOGS AS ONE SYSTEM
