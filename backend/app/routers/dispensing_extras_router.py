@@ -1120,6 +1120,10 @@ def export(
     # datasets that have filters on screen read these; the rest ignore them,
     # which is why they are plain optional strings rather than a model.
     since: str = "", until: str = "", method: str = "", q: str = "",
+    # The performance trackers are narrowed by a month or by a window of days
+    # rather than by a pair of dates, because that is how they are read: a
+    # month against the months before it, or the last thirty days.
+    month: str = "", days: int = 30, branch_id: int | None = None,
     db: Session = Depends(get_db),
 ):
     """Every grid leaves as a spreadsheet.
@@ -1502,6 +1506,103 @@ def export(
                  "branch": shops.get(s.branch_id, ""),
                  "status": s.status}
                 for s in sales]
+    elif dataset in ("dispensary-day", "script-by-dispenser"):
+        # THE SAME FIGURES THE SCREEN DREW, asked again for a file.
+        #
+        # Not a second implementation of the arithmetic: both of these call
+        # the service the page calls, so a spreadsheet taken to a board
+        # meeting and the screen it was taken from cannot disagree. The month
+        # defaults to the one the screen defaults to.
+        from ..services import dispensary_performance as perf
+
+        start, through = perf._month_bounds(month or "")
+        today = date.today()
+        if through > today:
+            through = today
+        if dataset == "dispensary-day":
+            rows = [{"day": r["day"], "weekday": r["weekday"],
+                     "dispensary": r["dispensary"], "pos": r["pos"],
+                     "turnover": r["turnover"],
+                     "gross_profit": r["gross_profit"],
+                     "margin": r.get("margin"),
+                     "scripts": r["scripts"],
+                     "pos_transactions": r["pos_transactions"],
+                     "purchases": r["purchases"],
+                     "ibt_value": r.get("ibt_value", 0.0),
+                     "levies": r.get("levies", 0.0)}
+                    for r in perf.days_between(db, start, through,
+                                               branch_id=branch_id)]
+        else:
+            rows = [{"dispenser": r["name"], "days_worked": r["days"],
+                     "scripts": r["scripts"], "items": r["items"],
+                     "scripts_per_day": r["scripts_per_day"],
+                     "items_per_script": r["items_per_script"],
+                     "gross": r["gross"], "profit": r["profit"],
+                     "gross_per_script": r["gross_per_script"],
+                     "margin": r["margin"], "share": r["share"]}
+                    for r in perf._dispensers(db, start, through,
+                                              branch_id=branch_id)]
+    elif dataset == "branch-scorecard":
+        # FLATTENED, BECAUSE A CELL HOLDS A FIGURE.
+        #
+        # The service returns each branch as nested bands - sales, money,
+        # stock, cashup, claims - which is how the screen draws it and not
+        # how a spreadsheet can hold it. Written out as it comes, every one
+        # of those bands lands in a single cell as a Python dictionary:
+        # `{'count': 1310, 'value': 17790.75, ...}`, which cannot be read,
+        # summed or charted, and which made the PDF of it fail outright at
+        # nineteen columns.
+        #
+        # These are the columns somebody reads ACROSS when they are deciding
+        # which shop to ask about this week. Everything else stays on the
+        # screen, where there is room to lay it out.
+        from ..services import branch_scorecard
+
+        said = branch_scorecard.scorecard(db, days=max(1, min(365, days)))
+        rows = []
+        for b in said.get("branches", []):
+            sales = b.get("sales") or {}
+            paid = b.get("money") or {}
+            stock = b.get("stock") or {}
+            drawer = b.get("cashup") or {}
+            script = b.get("dispensing") or {}
+            claims = b.get("claims") or {}
+            rows.append({
+                "branch": b.get("branch"), "code": b.get("code"),
+                "city": b.get("city"), "open": b.get("active"),
+                "sales": sales.get("count"), "taken": sales.get("value"),
+                "average_sale": sales.get("average"),
+                "unsettled": sales.get("pending"),
+                "cash": (paid.get("cash") or {}).get("amount"),
+                "card": (paid.get("card") or {}).get("amount"),
+                "mobile_money": (paid.get("mobile_money") or {}).get("amount"),
+                "medical_aid": (paid.get("medical_aid") or {}).get("amount"),
+                "items_dispensed": script.get("items"),
+                "uncollected": script.get("uncollected"),
+                "controlled": script.get("controlled"),
+                "drawers_counted": drawer.get("shifts_counted"),
+                "drawer_variance": drawer.get("total_variance"),
+                "claims_raised": claims.get("raised"),
+                "claims_settled": claims.get("settled"),
+                "stock_at_cost": stock.get("at_cost"),
+                "short_dated": stock.get("short_dated"),
+            })
+    elif dataset == "branch-movement":
+        # Flattened for the same reason as the scorecard above: whatever the
+        # service nests for the chart, the file gets one figure per cell.
+        from ..services import movement
+
+        rows = []
+        for b in movement.by_branch(db, days=max(1, min(365, days)))["branches"]:
+            flat = {}
+            for key, value in b.items():
+                if isinstance(value, dict):
+                    for inner, figure in value.items():
+                        if not isinstance(figure, (dict, list)):
+                            flat[f"{key}_{inner}"] = figure
+                elif not isinstance(value, list):
+                    flat[key] = value
+            rows.append(flat)
     else:
         raise HTTPException(
             status_code=404,
@@ -1524,7 +1625,17 @@ def export(
     except Exception:          # provenance must never fail an export
         where = ""
     # The days in the file, where the file is about days at all.
-    period = dataset_doc.period_words(since, until) if dataset == "till-register" else ""
+    # The days in the file, where the file is about days at all.
+    if dataset == "till-register":
+        period = dataset_doc.period_words(since, until)
+    elif dataset in ("dispensary-day", "script-by-dispenser"):
+        from ..services import dispensary_performance as _perf
+
+        period = _perf._month_bounds(month or "")[0].strftime("%B %Y")
+    elif dataset in ("branch-scorecard", "branch-movement"):
+        period = f"the last {max(1, min(365, days))} days"
+    else:
+        period = ""
     if format == "csv":
         return _csv(rows, dataset_doc.filename(dataset, "csv", branch=where,
                                                period=period),

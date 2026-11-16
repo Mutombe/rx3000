@@ -1,3 +1,47 @@
+# Every tracker in one place, and every one of them leaves as a file
+
+## Performance
+
+Four screens already measured this pharmacy and they lived four unrelated
+places: the dispensary's own month under Dispensing, stock performance under
+Stock, the branch scorecard off in the group section, and movement by branch
+behind a chart on a page of its own. Somebody asked how the business was doing
+opened a sidebar and guessed.
+
+They are now all on one page, under Insight. Each card says what it measures,
+shows its headline figures so the page is worth opening by itself, and carries
+the way in and the way out side by side. The four screens are unchanged and
+are what the cards open into.
+
+Where a tracker has nothing to measure it says so in words. A pharmacy with
+one branch has no branch comparison to make, and "0 branches" would read as a
+measurement of something.
+
+## And three of the four could not be exported at all
+
+The figures that go in front of a board, a bank or an accountant were being
+retyped out of a screen once a month, because only stock performance had an
+export. All four do now, as Excel, CSV or PDF, and each file carries the window
+the screen was narrowed to - a quarter exported from a quarter is that quarter.
+
+Four new files:
+
+  * **The dispensary, day by day** - every calendar day of the month with what
+    the dispensary and the front shop each took, the margin, the scripts and
+    what was bought in. The days nothing happened are in it too, because on a
+    dispensary that is the finding rather than a gap.
+  * **Scripts by dispenser** - who dispensed what, with the money attributed to
+    whoever dispensed each line first. For workload and for cover, not as a
+    league table.
+  * **Every branch, measured** - each shop over the window, what it took, how
+    the money arrived, what is unsettled and where a drawer did not balance.
+  * **Stock movement by branch** - what moved through each shop and what is
+    sitting still.
+
+The screen and the file are one query, and a guard holds them to it: the
+exported days are summed and checked against the figure the page draws at the
+top of itself, every month, on every build.
+
 # Dispensing is faster, and the claims were never the reason
 
 Dispensing being slow was put down to the claims. Measured, the claims are not

@@ -18,6 +18,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowClockwise } from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
+import ExportButton from "../components/ExportButton";
 import Breadcrumbs from "../components/Breadcrumbs";
 import InfoHint from "../components/InfoHint";
 import { EntityLink } from "../components/Filters";
@@ -167,6 +168,14 @@ export default function BranchPerformance() {
           <Select value={days}
                   onChange={(v) => setParams({ days: v }, { replace: true })}
                   options={WINDOWS} />
+          {/* THE WHOLE GROUP, NOT THIS SHOP ALONE, and the button says so.
+              One branch's figures mean little without the others beside
+              them - "we took eleven thousand" is a fact and "we took eleven
+              thousand against their nineteen" is the conversation - and the
+              row for this shop is in the file either way. */}
+          <ExportButton dataset="branch-scorecard" label="Export all branches"
+                        params={{ days }}
+                        title="Every branch over this window, this one among them" />
           <button className="btn secondary" onClick={load}>
             <ArrowClockwise size={15} className={spinning ? "spin" : ""} /> Refresh
           </button>

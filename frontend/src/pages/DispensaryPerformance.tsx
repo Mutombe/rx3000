@@ -30,6 +30,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ArrowClockwise, Target } from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
+import ExportButton from "../components/ExportButton";
 import PageHead from "../components/PageHead";
 import InfoHint from "../components/InfoHint";
 import Select from "../components/Select";
@@ -259,6 +260,17 @@ export default function DispensaryPerformance() {
         }
         also={
           <>
+            {/* TWO FILES, BECAUSE THIS SCREEN IS TWO TABLES. The month read
+                day by day is what a bank or a board is sent; who dispensed
+                what is an internal question about workload and cover. One
+                button offering both as a single sheet would make whoever
+                wanted the second delete most of the first. */}
+            <ExportButton dataset="dispensary-day" label="The month"
+                          params={{ month: month || undefined }}
+                          title="Every day of this month as a file" />
+            <ExportButton dataset="script-by-dispenser" label="By dispenser"
+                          params={{ month: month || undefined }}
+                          title="Who dispensed what this month, as a file" />
             <button type="button" className="btn secondary" onClick={openTargets}
                     disabled={!data}>
               <Target size={15} weight="bold" /> Targets

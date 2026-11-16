@@ -262,6 +262,9 @@ export const ROUTE_FAMILY: Record<string, Family> = {
   // the same as `/scorecard`. A notification is addressed to somebody and the
   // question it answers is always "who needs to know", the same as a reminder.
   "/dispensary-performance": "money", "/notifications": "person",
+  // The hub over all of them is the same kind of thing as the screens
+  // it opens into, so it carries the same mark rather than a fifth one.
+  "/performance": "money",
 };
 
 /** The class for a named record type, or nothing where it has no single

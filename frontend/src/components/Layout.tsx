@@ -456,6 +456,16 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // stock question and the person asking it is not doing stock. Somebody
       // who owns three shops looks for this beside the analytics, which is
       // where every other "how are we doing" screen already lives.
+      // EVERY TRACKER IN ONE PLACE, which is the thing this section did not
+      // have. The measurements were real and they were in four unrelated
+      // corners of the sidebar - the dispensary's month under Dispensing,
+      // stock performance under Stock, the branch scorecard here - so
+      // "how are we doing" meant opening a menu and guessing. This page
+      // says what is measured, shows each headline, and carries the export
+      // for each one; the four screens below and elsewhere are unchanged
+      // and are what it opens into.
+      { to: "/performance", label: "Performance", page: "Performance",
+        icon: Gauge, needs: "reports.money" },
       { to: "/scorecard", label: "Branch performance", page: "Branch scorecard", icon: ChartBar, tier: 1, groupWide: true },
       { to: "/reports", label: "Reports", icon: ChartLineUp, needs: "reports.money" },
       // What a repeat patient is worth beyond the line, and what to have

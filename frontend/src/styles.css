@@ -8917,6 +8917,47 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
    `grid-auto-flow: column` takes the count from the children, which is where
    the count actually lives. The narrow layouts still wrap, by switching the
    flow back to rows. */
+/* THE PERFORMANCE HUB.
+ *
+ * Four cards, each a tracker: what it measures, its headline figures, the way
+ * in and the way out. Two across on a desk, one on a laptop, because a card
+ * holding four figures and two buttons stops being readable under about 520px
+ * of its own and a hub nobody can read is a sidebar with extra steps.
+ *
+ * The figures inside are the product's own `.wc-bands`, unchanged: a stat on
+ * this page and the same stat on the screen it opens must not be two different
+ * things drawn two different ways. */
+.perf-grid {
+  display: grid; gap: var(--s4);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr));
+  align-items: start;
+}
+.perf-card { display: flex; flex-direction: column; gap: var(--s3); }
+.perf-card-head h3 {
+  display: flex; align-items: center; gap: var(--s2);
+  margin: 0; font-size: var(--t-md);
+}
+.perf-card-head p { margin: var(--s1) 0 0; font-size: var(--t-sm); }
+/* The bands sit inside a card here rather than across a page, so the margin
+   that separates them from the next band belongs to the card's own gap. */
+.perf-card .wc-bands { margin-bottom: 0; }
+/* WHAT IS SAID WHERE THERE IS NOTHING TO MEASURE. A sentence, in the space
+   the figures would have taken, so the card is the same height and the hub
+   does not jump as the four requests land. Never a nought: a pharmacy with
+   one branch has no comparison to make, and "0 branches" reads as a
+   measurement of something. */
+.perf-nothing {
+  margin: 0; padding: var(--s3) var(--s4);
+  border: 1px solid var(--line); border-radius: var(--r-md);
+  background: var(--surface); font-size: var(--t-sm);
+}
+.perf-card-foot {
+  display: flex; align-items: center; gap: var(--s2); margin-top: auto;
+}
+/* The export sits at the far end, away from the way in: they are opposite
+   acts and a pair of buttons side by side invites the wrong one. */
+.perf-card-foot > :last-child { margin-left: auto; }
+
 .wc-bands {
   display: grid; gap: 0; margin-bottom: var(--s5);
   grid-auto-flow: column;

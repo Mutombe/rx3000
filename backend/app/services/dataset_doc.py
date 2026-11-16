@@ -134,6 +134,28 @@ CATALOGUE: dict[str, tuple[str, str]] = {
         "Each shift opened and closed, what the drawer should have held and "
         "what it did. A difference is a conversation, and this is the record "
         "it is had against."),
+    "dispensary-day": (
+        "The dispensary, day by day",
+        "Every calendar day of the month with what the dispensary and the "
+        "front shop each took, what it cost, what was bought in and how many "
+        "scripts went out. The days nothing happened are here too, because on "
+        "a dispensary that is the finding rather than a gap."),
+    "script-by-dispenser": (
+        "Scripts by dispenser",
+        "Who dispensed what over the period, with the money attributed to "
+        "whoever dispensed each line FIRST - a line is charged once and can "
+        "only be credited once. Read for workload and for cover, not as a "
+        "league table: a dispenser on the controlled register all week has "
+        "fewer scripts and a harder day."),
+    "branch-scorecard": (
+        "Every branch, measured",
+        "Each shop over the window, with what it took, how the money arrived, "
+        "what is still unsettled and where a drawer did not balance. The "
+        "group view that says which conversation to have this week."),
+    "branch-movement": (
+        "Stock movement by branch",
+        "What moved through each branch over the window - in, out, and what "
+        "is sitting still. Where the buying decisions are made from."),
     "till-register": (
         "Till register",
         "Every sale this till has settled, in the days the register was "
@@ -188,6 +210,8 @@ DOMAIN: dict[str, str] = {
     "suppliers": "Purchasing", "orders": "Purchasing",
     "deliveries": "Deliveries", "drivers": "Deliveries",
     "shifts": "Till", "register": "Till", "till-register": "Till",
+    "dispensary-day": "Performance", "script-by-dispenser": "Performance",
+    "branch-scorecard": "Performance", "branch-movement": "Performance",
     "leads": "CRM", "deals": "CRM", "tickets": "CRM",
 }
 
@@ -195,6 +219,18 @@ DOMAIN: dict[str, str] = {
 #: called `on_hand` is "On hand", which the general rule gets right; one
 #: called `cod_amount` is not "Cod Amount".
 HEADERS: dict[str, str] = {
+    # The performance trackers.
+    "taken": "Taken", "average_sale": "Average sale",
+    "unsettled": "Not settled", "mobile_money": "Mobile money",
+    "medical_aid": "Medical aid", "items_dispensed": "Items dispensed",
+    "drawers_counted": "Drawers counted", "drawer_variance": "Out by",
+    "claims_raised": "Claims raised", "claims_settled": "Claims settled",
+    "stock_at_cost": "Stock at cost", "short_dated": "Short dated",
+    "gross_profit": "Gross profit", "pos": "Front shop",
+    "pos_transactions": "Counter sales", "ibt_value": "Branch transfers",
+    "scripts_per_day": "Scripts a day", "items_per_script": "Items a script",
+    "gross_per_script": "Value a script", "days_worked": "Days worked",
+    "share": "Share of scripts",
     "nappi_code": "Code", "id_number": "ID number",
     "date_of_birth": "Date of birth", "member_number": "Member number",
     "dependent_code": "Dependant code", "chronic_conditions": "Conditions",

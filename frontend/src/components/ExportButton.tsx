@@ -25,7 +25,9 @@ export type Dataset =
   | "scripts" | "dispensings" | "will-call" | "repeats-due"
   | "suppliers" | "orders" | "lay-bys" | "drivers" | "shifts"
   | "payables" | "compliance" | "register" | "samples" | "count-sheet"
-  | "leads" | "deals" | "tickets" | "branches" | "till-register";
+  | "leads" | "deals" | "tickets" | "branches" | "till-register"
+  | "dispensary-day" | "script-by-dispenser" | "branch-scorecard"
+  | "branch-movement";
 
 export default function ExportButton({
   dataset, label = "Export", className = "btn secondary small", params,
