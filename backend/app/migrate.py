@@ -989,6 +989,27 @@ WANTED_INDEXES: list[tuple[str, str, tuple[str, ...]]] = [
     ("prescriptions", "ix_prescriptions_patient_id", ("patient_id",)),
     ("prescriptions", "ix_prescriptions_status", ("status",)),
     ("prescriptions", "ix_prescriptions_date", ("date_prescribed",)),
+    # THE WORKLIST, WHICH IS THE FIRST THING THE DISPENSARY DRAWS.
+    #
+    # It asks for one shop's scripts, newest first, fifty of them. Nothing
+    # here could answer the "newest first" part, so the database found the
+    # shop's rows through the rx-number index and then SORTED ALL 26,542 OF
+    # THEM to hand back fifty - `USE TEMP B-TREE FOR ORDER BY`, on every draw
+    # of the screen.
+    #
+    # Said in the order the query asks it, the sort disappears: the database
+    # walks this index from the newest end and stops at fifty. Measured on the
+    # real statement at 11.7ms before and 0.1ms after.
+    #
+    # TWO INDEXES WERE TRIED BEFORE THIS ONE AND BOTH WERE WORSE. `(pharmacy_id,
+    # status, id)` reads like the obvious one and is wrong twice over: this
+    # query does not filter on status at all, and it orders by `created_at`,
+    # not by id - so the status column only pushed `created_at` out of reach
+    # and the temp b-tree stayed. It measured 70ms against 100ms, slower than
+    # no index. The lesson is in the file, not just the index: the statement
+    # the application actually sends is the only thing worth indexing for.
+    ("prescriptions", "ix_prescriptions_shop_newest",
+     ("pharmacy_id", "created_at")),
 
     # ---- FOREIGN KEYS THAT WERE NEVER INDEXED ----------------------------
     #

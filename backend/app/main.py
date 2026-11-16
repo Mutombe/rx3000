@@ -1,5 +1,6 @@
 import logging
 import time
+from importlib import import_module
 from datetime import datetime
 from pathlib import Path
 import os
@@ -152,6 +153,38 @@ async def lifespan(app: FastAPI):
     finally:
         db.close()
         _tenancy.reset_current_pharmacy(_tenant_token)
+    # EVERY MODULE A COUNTER NEEDS, IN BEFORE THE COUNTER OPENS.
+    #
+    # Most of the services below are imported inside the handler that uses
+    # them, because importing them at the top of a router makes a cycle. That
+    # is the right shape for the code and the wrong shape for the first person
+    # to use it after a restart: measured, capturing the first script of the
+    # morning cost 546ms against 78ms for the second, and all of the
+    # difference was imports.
+    #
+    # Nothing is imported here that is not already imported somewhere below -
+    # this only decides WHEN, and boot is the moment nobody is waiting. A
+    # module that cannot be imported at boot is not fatal: it will be imported
+    # on first use exactly as it is today.
+    _warm = 0
+    for module in (
+            ".services.scripts", ".services.sig", ".services.claim_form",
+            ".services.claim_form_rx", ".services.claim_copy",
+            ".services.claim_switch", ".services.claims_engine",
+            ".services.dispense_attempts", ".services.script_cancel",
+            ".services.pharmacy_identity", ".services.barcodes",
+            ".services.counselling", ".services.messages",
+            ".services.schedule_policy", ".services.holds",
+            ".services.member_standing", ".services.to_follows",
+            ".services.labels", ".services.nav_counts", ".concurrency",
+    ):
+        try:
+            import_module(module, __package__)
+            _warm += 1
+        except Exception:  # noqa: BLE001 - a warm-up never stops a boot
+            log.debug("Could not warm %s; it will import on first use", module)
+    log.info("Warmed %s dispensary module(s)", _warm)
+
     scheduler.start()
     yield
     # The audit rows that were still being written when this began. They are
@@ -441,6 +474,18 @@ async def unhandled(request: Request, exc: Exception):
     )
 
 
+#: The last answer `_code_stamp` worked out, and when.
+_STAMP_SAID: dict = {}
+_STAMP_AT: float = 0.0
+
+#: How long that answer stands for.
+#:
+#: NOT A GUESS AT HOW OFTEN CODE CHANGES - a bound on how long this may be
+#: wrong by. Half a minute is far shorter than any deploy takes to go round,
+#: and far longer than the gap between two tills asking.
+_STAMP_FOR = 30.0
+
+
 def _code_stamp() -> dict:
     """When the code this process is running was last written.
 
@@ -452,7 +497,19 @@ def _code_stamp() -> dict:
     The newest mtime across the app is a good enough stamp and needs no build
     tooling: it is exactly the question being asked — is this process older than
     the code on disk?
+
+    WORKED OUT AT MOST TWICE A MINUTE, THOUGH. The front end polls /api/health
+    on a timer from every till in every shop, and answering it walks 292 source
+    files and stats each one: measured at 20-34ms of the server's time, per
+    till, per tick, for a fact that changes when somebody deploys. So the
+    answer stands for `_STAMP_FOR` seconds. What it costs is being up to half a
+    minute late in saying the code moved, which is nothing against how long a
+    deploy takes; what it buys is the poll becoming free.
     """
+    global _STAMP_SAID, _STAMP_AT
+    now = time.time()
+    if _STAMP_SAID and now - _STAMP_AT < _STAMP_FOR:
+        return dict(_STAMP_SAID)
     here = Path(__file__).resolve().parent
     newest = 0.0
     for path in here.rglob("*.py"):
@@ -462,7 +519,7 @@ def _code_stamp() -> dict:
             newest = max(newest, path.stat().st_mtime)
         except OSError:
             continue
-    return {
+    _STAMP_SAID = {
         "code_written_at": datetime.utcfromtimestamp(newest).isoformat() + "Z" if newest else None,
         "process_started_at": _STARTED.isoformat() + "Z",
         # The comparison a caller actually wants, made here rather than left to
@@ -471,6 +528,8 @@ def _code_stamp() -> dict:
         # of slack: writing a file during startup is not staleness.
         "running_stale_code": bool(newest and newest > _STARTED_EPOCH + 1),
     }
+    _STAMP_AT = now
+    return dict(_STAMP_SAID)
 
 
 @app.get("/api/health")

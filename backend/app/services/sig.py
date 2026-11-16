@@ -51,7 +51,7 @@ import re
 
 from sqlalchemy.orm import Session
 
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 
 from ..models import DosageAbbreviation
 
@@ -288,6 +288,7 @@ def seed_if_empty(db: Session) -> int:
                                   meaning=meaning, category=category,
                                   caution=caution))
     db.commit()
+    forget_shipped()
     return len(SEED)
 
 
@@ -342,6 +343,12 @@ def refresh(db: Session) -> dict[str, list[str]]:
             retired.append(f"{code} -> {replacement}")
 
     db.commit()
+    # THE ONE EDIT THE FINGERPRINT CANNOT SEE. Adding and retiring change the
+    # count or the highest id, so `_stamp` catches them on the next request.
+    # A corrected expansion changes neither - same row, same id, new words -
+    # so this says so outright. `refresh` runs at migration, before anything
+    # is being served, which is why one process saying it is enough.
+    forget_shipped()
     return {"added": added, "corrected": corrected, "retired": retired}
 
 
@@ -357,12 +364,80 @@ def flipped(code: str) -> str:
     return text[1:] + text[0] if re.fullmatch(r"\d[a-z]+", text) else ""
 
 
+#: THE SHIPPED BOOK, READ ONCE PER PROCESS INSTEAD OF ONCE PER LINE.
+#:
+#: Measured before this existed: capturing a one-line script cost 78ms, of
+#: which 65 were in here - `expand` built the whole book from the database for
+#: every line, as 444 fully instrumented ORM objects, and `book_for` built it
+#: again underneath. A five-line script did that ten times. Four milliseconds
+#: of it was the database; the rest was Python making objects to throw away.
+#:
+#: It is safe to hold because of what this table IS. `DosageAbbreviation` has
+#: no `TenantMixin` - it is the book this software ships, identical for every
+#: pharmacy, and nothing edits a row of it at runtime. A pharmacy's own
+#: wording lives in `DosageAbbreviationOverride`, which is tenant-scoped and
+#: is NOT cached here: it is read per request, so somebody changing their own
+#: wording sees it on the next label, as they always have.
+#:
+#: Rows added or retired are still picked up: `_stamp` is one cheap aggregate
+#: that changes when the set does, and the whole book is rebuilt when it does.
+_SHIPPED: dict[str, dict] | None = None
+_SHIPPED_STAMP: tuple | None = None
+
+
+def _stamp(db: Session) -> tuple:
+    """A cheap fingerprint of the shipped book, asked once per request."""
+    held = db.info.get("sig_stamp")
+    if held is None:
+        held = tuple(db.query(func.count(DosageAbbreviation.id),
+                              func.max(DosageAbbreviation.id))
+                       .filter(DosageAbbreviation.active).one())
+        db.info["sig_stamp"] = held
+    return held
+
+
+def shipped(db: Session) -> dict[str, dict]:
+    """The codes this software ships, keyed by lower-case code.
+
+    The returned dictionary is SHARED. Callers build their own from it and
+    never write into it - see `table` and `book_for`, which both do.
+    """
+    global _SHIPPED, _SHIPPED_STAMP
+    now = _stamp(db)
+    if _SHIPPED is None or _SHIPPED_STAMP != now:
+        _SHIPPED = {
+            code.lower(): {
+                "code": code, "expansion": expansion,
+                "meaning": meaning or "", "category": category or "",
+                "caution": caution or "",
+            }
+            for code, expansion, meaning, category, caution in db.query(
+                DosageAbbreviation.code, DosageAbbreviation.expansion,
+                DosageAbbreviation.meaning, DosageAbbreviation.category,
+                DosageAbbreviation.caution)
+            .filter(DosageAbbreviation.active).all()
+        }
+        _SHIPPED_STAMP = now
+    return _SHIPPED
+
+
+def forget_shipped() -> None:
+    """Drop the held book. For the seeding paths, which do edit the rows."""
+    global _SHIPPED, _SHIPPED_STAMP
+    _SHIPPED, _SHIPPED_STAMP = None, None
+
+
 def table(db: Session, *, user_id: int | None = None,
           branch_id: int | None = None) -> dict[str, str]:
-    codes = {
-        row.code.lower(): row.expansion
-        for row in db.query(DosageAbbreviation).filter(DosageAbbreviation.active).all()
-    }
+    # ONE BUILD PER REQUEST. A session is created per request and closed with
+    # it, so this holds for exactly as long as the work it serves - no shorter,
+    # which would mean building it per line again, and no longer, which would
+    # mean one dispenser's overrides reaching another.
+    key = ("sig_table", user_id, branch_id)
+    held = db.info.get(key)
+    if held is not None:
+        return held
+    codes = {code: row["expansion"] for code, row in shipped(db).items()}
     # WHOSE WORDING ACTUALLY PRINTS. Without this the personalisation screen is
     # decoration: a dispenser could change what `bd` says, see it listed as
     # changed, and still have the installed wording come out on the label. The
@@ -384,6 +459,7 @@ def table(db: Session, *, user_id: int | None = None,
         other = flipped(code)
         if other and other not in codes:
             codes[other] = expansion
+    db.info[key] = codes
     return codes
 
 
@@ -474,15 +550,15 @@ def book(db: Session, *, user_id: int | None = None,
     what this software ships. Unscoped it is the shipped book, which is what
     the printed sheet wants.
     """
-    rows = db.query(DosageAbbreviation).filter(DosageAbbreviation.active).all()
+    rows = list(shipped(db).values())
     # Curated order, not alphabetical. Sorting by code put "10ml, 15ml, 1c, 1d"
     # at the head of the quantities, which is what a string sort does to numbers
     # and no help to anybody reading down the page. The order in SEED is the one
     # a dispenser composes in — numerals, then tablets, then capsules, then
     # liquids, and a pharmacy's own additions follow alphabetically after.
     position = {code: i for i, (code, *_) in enumerate(SEED)}
-    rows.sort(key=lambda r: (position.get(r.code.lower(), len(SEED)),
-                             r.code.lower()))
+    rows.sort(key=lambda r: (position.get(r["code"].lower(), len(SEED)),
+                             r["code"].lower()))
     # The order a direction is composed in, then the things that hang off it.
     # `indication`, `caution`, `dispensary` and `greeting` arrived with the
     # Proppharm vocabulary — see services/proppharm.py. They sit after the four
@@ -498,22 +574,22 @@ def book(db: Session, *, user_id: int | None = None,
     groups: dict[str, list[dict]] = {}
     shown = 0
     for row in rows:
-        over = mine.get(row.code.lower())
+        over = mine.get(row["code"].lower())
         # HIDDEN IS HIDDEN. A dispenser who never wants `azo` offered should
         # not have to read past it, and a code they hid is not in their book.
         if over and over.get("hidden"):
             continue
         shown += 1
         groups.setdefault(
-            (over or {}).get("category") or row.category or "other", []).append({
-                "code": row.code,
-                "expansion": (over or {}).get("expansion") or row.expansion,
-                "meaning": (over or {}).get("meaning") or row.meaning or "",
-                "caution": (over or {}).get("caution") or row.caution or "",
+            (over or {}).get("category") or row["category"] or "other", []).append({
+                "code": row["code"],
+                "expansion": (over or {}).get("expansion") or row["expansion"],
+                "meaning": (over or {}).get("meaning") or row["meaning"] or "",
+                "caution": (over or {}).get("caution") or row["caution"] or "",
                 # WHERE THIS WORDING CAME FROM, so the configuration screen can
                 # say which lines are the dispenser's own and which are not.
                 "scope": (over or {}).get("scope", "the standard book"),
-                "standard": row.expansion,
+                "standard": row["expansion"],
             })
     ordered = {k: groups[k] for k in order if k in groups}
     ordered.update({k: v for k, v in groups.items() if k not in order})
@@ -588,15 +664,12 @@ def book_for(db: Session, *, user_id: int | None = None,
     """
     from ..models import DosageAbbreviationOverride
 
-    book: dict[str, dict] = {}
-    for row in db.query(DosageAbbreviation).filter(
-            DosageAbbreviation.active).all():
-        book[row.code.lower()] = {
-            "code": row.code, "expansion": row.expansion,
-            "meaning": row.meaning or "", "category": row.category or "",
-            "caution": row.caution or "", "scope": "the standard book",
-            "hidden": False,
-        }
+    # Built from the held copy, and each entry copied rather than referenced:
+    # what is written below is this caller's book, not everybody's.
+    book: dict[str, dict] = {
+        code: {**row, "scope": "the standard book", "hidden": False}
+        for code, row in shipped(db).items()
+    }
 
     # `IN (1, NULL)` NEVER MATCHES THE NULL ROWS, which is how this was first
     # written and why only the narrowest override appeared to work. SQL does

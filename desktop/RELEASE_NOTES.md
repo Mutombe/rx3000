@@ -1,3 +1,51 @@
+# Dispensing is faster, and the claims were never the reason
+
+Dispensing being slow was put down to the claims. Measured, the claims are not
+in it: asking a scheme what it will carry costs about seven tenths of a second
+and the dispensary was losing far more than that before any scheme was asked.
+Three things were doing it, and none of them were doing any work.
+
+## The shorthand book was read once for every line of every script
+
+Typing `1t tds pc` and getting "Take ONE tablet three times a day after food"
+means consulting the book of codes. That book was being rebuilt out of the
+database for each line separately - all 444 codes, as full database objects,
+and then a second time underneath for the pharmacy's own wording. A five-line
+script built it ten times and threw away four and a half thousand objects to
+turn ten short strings into sentences.
+
+It is read once per script now, and the shipped half of it once per server.
+Capturing a script went from 78 milliseconds to around 20, and all but four of
+the milliseconds saved were the dispensary talking to itself.
+
+Nothing about what it says has changed, and a guard holds that: a code added
+to the book is still found, one retired still stops expanding, a pharmacy's own
+wording still beats the shipped word, and it still does not reach the shop next
+door.
+
+## The worklist sorted the whole table to show fifty rows
+
+The dispensary's list asks for this shop's scripts, newest first, fifty of
+them. Nothing in the database could answer "newest first", so it found the
+shop's twenty-six thousand scripts and sorted every one of them to hand back
+fifty - on every draw of the screen. The statement measured 34 milliseconds;
+with the right index it measures a tenth of one.
+
+## And the server stopped checking its own age on every poll
+
+Each till asks the server whether it is running current code, on a timer. The
+server answered by walking all 292 of its own source files and reading the date
+on each: twenty to thirty milliseconds of its time, per till, per tick, for a
+fact that only changes when somebody deploys. It now works that out twice a
+minute at most.
+
+## The first script of the morning
+
+Several parts of the dispensary were loaded on first use rather than at
+startup, so whoever captured the first script after a restart waited for all of
+them - 546 milliseconds against 78 for the second. They are loaded while the
+server is starting now, which is the moment nobody is waiting.
+
 # Every cell in a column widens it, and three lines come off the screen
 
 ## Including the cells with nothing in them

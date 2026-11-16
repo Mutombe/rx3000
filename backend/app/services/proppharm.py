@@ -43,6 +43,7 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from ..models import DosageAbbreviation
+from . import sig
 
 #: code, what prints, provenance, category, caution
 #:
@@ -547,4 +548,8 @@ def seed(db: Session) -> dict[str, list[str]]:
         kept.append(code)
 
     db.commit()
+    # This rewrites `aa` in place, which changes no count and no id, so the
+    # held copy of the shipped book is dropped rather than left to a
+    # fingerprint that cannot see the difference. See services/sig.shipped.
+    sig.forget_shipped()
     return {"added": added, "already known": kept}
