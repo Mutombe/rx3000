@@ -161,7 +161,16 @@ def scorecard(db: Session, *, days: int = 30) -> dict:
                  # Only a closed shift has been counted, so only a closed shift
                  # can have balanced. Including open ones in the denominator
                  # made a branch mid-morning look like it could not count money.
-                 func.sum(case((Shift.status != "open", 1), else_=0)))
+                 func.sum(case((Shift.status != "open", 1), else_=0)),
+                 # OVER AND SHORT, SEPARATELY, and never netted. A till forty
+                 # over and another forty short is not a shop that balanced,
+                 # and a net of nought is exactly what it would report. The
+                 # two directions also mean different things: short is money
+                 # gone, over is money taken and not rung up.
+                 func.coalesce(func.sum(case((Shift.variance > 0, Shift.variance),
+                                             else_=0.0)), 0.0),
+                 func.coalesce(func.sum(case((Shift.variance < 0, Shift.variance),
+                                             else_=0.0)), 0.0))
         .filter(Shift.opened_at >= since)
         .group_by(Shift.branch_id))
 
@@ -281,7 +290,7 @@ def scorecard(db: Session, *, days: int = 30) -> dict:
     for branch_id, row in out.items():
         s = sales.get(branch_id, (0, 0.0, 0, 0))
         st = stock.get(branch_id, (0, 0, 0.0, 0))
-        sh = shifts.get(branch_id, (0, 0, 0, 0.0, 0, 0, 0))
+        sh = shifts.get(branch_id, (0, 0, 0, 0.0, 0, 0, 0, 0.0, 0.0))
         dp = dispensed.get(branch_id, (0, 0, 0, 0))
         oc = otc.get(branch_id, (0, 0, 0))
         cl = claims.get(branch_id, (0, 0.0, 0.0, 0, 0))
@@ -329,6 +338,12 @@ def scorecard(db: Session, *, days: int = 30) -> dict:
                 # cent. None when nothing has been counted yet, which is not
                 # nought per cent, and must not read as it.
                 "accuracy": (round(100.0 * (sh[4] or 0) / sh[6], 1) if sh[6] else None),
+                # See the note on the query: three figures, because one of
+                # them can be nought while the other two are not.
+                "over": round(float(sh[7] or 0.0), 2) if len(sh) > 7 else 0.0,
+                "short": round(abs(float(sh[8] or 0.0)), 2) if len(sh) > 8 else 0.0,
+                "net": round(float(sh[7] or 0.0) + float(sh[8] or 0.0), 2)
+                       if len(sh) > 8 else 0.0,
             },
             "dispensing": {
                 "items": dp[0], "uncollected": dp[1] or 0,

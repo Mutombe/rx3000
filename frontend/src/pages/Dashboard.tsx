@@ -42,7 +42,13 @@ interface Day {
 interface Branch {
   branch_id: number; branch: string; value: number; count: number;
   average: number; cashup_accuracy: number | null; variance: number;
+  over: number; short: number;
   scripts: number; claims_recovered: number | null; share: number;
+}
+interface Drawers {
+  counted: number; exact: number; out_by: number; over: number;
+  short: number; net: number; accuracy: number | null;
+  worst_branch: string | null; worst_value: number; said: string;
 }
 interface Split {
   reason: string; count: number; value: number; share: number; fix: string;
@@ -62,6 +68,7 @@ interface Data {
   };
   money: { owed_to_us: number; owed_to_us_count: number;
            claims_recovered: number | null };
+  drawers: Drawers;
   shelf: { short_lines: number; reorder_cost: number;
            expiring_batches: number; expiring_value: number };
   actions: { what: string; worth: number; do: string; to: string; tone: string }[];
@@ -263,6 +270,59 @@ export default function Dashboard() {
             </div>
           </div>
 
+          {/* WHAT THE DRAWERS ARE OUT BY, asked for by name.
+           *
+           * The branch table below has carried a cash-up ACCURACY percentage
+           * for a while, which answers "are they careful" and does not answer
+           * "how much money is unaccounted for". That figure existed in the
+           * service and was drawn nowhere.
+           *
+           * Three figures rather than one, and the net is the smallest of
+           * them deliberately: a till forty over and another forty short nets
+           * to nothing, which is not a shop that balanced. `Out by` is the
+           * sum of the sizes and is the one that cannot flatter, so it leads.
+           */}
+          <div className="card">
+            <div className="card-head">
+              <div>
+                <h3>What the drawers are out by</h3>
+                <span className="muted small">
+                  <Figure ready={!!data} w="44ch">{data?.drawers.said}</Figure>
+                </span>
+              </div>
+              <Link to="/shifts" className="btn secondary small">
+                Read the shifts
+              </Link>
+            </div>
+            <div className="wl-stats">
+              <div className={`wl-stat${data && data.drawers.out_by > 0.005
+                                        ? " is-urgent" : ""}`}>
+                <b><Figure ready={!!data} w="9ch">
+                  {data && money(data.drawers.out_by)}
+                </Figure></b>
+                <span>Out by, either way</span>
+              </div>
+              <div className="wl-stat">
+                <b><Figure ready={!!data} w="9ch">
+                  {data && money(data.drawers.over)}
+                </Figure></b>
+                <span>Over</span>
+              </div>
+              <div className="wl-stat">
+                <b><Figure ready={!!data} w="9ch">
+                  {data && money(data.drawers.short)}
+                </Figure></b>
+                <span>Short</span>
+              </div>
+              <div className="wl-stat">
+                <b><Figure ready={!!data} w="5ch">
+                  {data && `${data.drawers.exact} of ${data.drawers.counted}`}
+                </Figure></b>
+                <span>Balanced to the cent</span>
+              </div>
+            </div>
+          </div>
+
           {/* Which shop is working. Not which is busiest: the branch taking
               the most money is not always the one earning it, so the average
               sale and the cash-up sit beside the total. */}
@@ -305,12 +365,13 @@ export default function Dashboard() {
                     <Th className="num db-avg">Average sale</Th>
                     <Th className="num">Scripts</Th>
                     <Th className="num db-drawer">Drawer</Th>
+                    <Th className="num">Out by</Th>
                     <th style={{ width: "12rem" }} />
                   </tr>
                 </thead>
                 {!data ? (
-                  <GhostRows cols={8} rows={4}
-                             widths={["70%", "50%", "35%", "35%", "50%", "35%", "40%", "80%"]} />
+                  <GhostRows cols={9} rows={4}
+                             widths={["70%", "50%", "35%", "35%", "50%", "35%", "40%", "40%", "80%"]} />
                 ) : (
                 <tbody>
                   {data.branches.map((b) => {
@@ -334,6 +395,14 @@ export default function Dashboard() {
                                 ? "ok" : b.cashup_accuracy >= 80 ? "warn" : "bad"}`}>
                                 {b.cashup_accuracy}%
                               </span>}
+                        </td>
+                        <td className="num">
+                          {/* THE MONEY, BESIDE THE PERCENTAGE. "88%" and
+                              "out by 4.20" are two different conversations
+                              and only the second one is about money. */}
+                          {b.cashup_accuracy === null
+                            ? <span className="muted">Not counted</span>
+                            : money(b.variance)}
                         </td>
                         <td>
                           {/* Against the best branch, so the bar is a

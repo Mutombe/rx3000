@@ -62,6 +62,7 @@ from .routers import (
     instruments_router,
     recon_router,
     seasons_router,
+    performance_router,
     compliance_router,
     hq_router,
     order_formats_router,
@@ -426,6 +427,7 @@ for router_module in (
     instruments_router,
     recon_router,
     seasons_router,
+    performance_router,
     compliance_router,
     hq_router,
     order_formats_router, rfq_router,
@@ -442,6 +444,7 @@ app.include_router(leads_router.public)  # unauthenticated web-to-lead / web-to-
 app.include_router(price_rules_router.router)
 app.include_router(transfer_notes_router.router)  # stock between shops
 app.include_router(notifications_router.router)  # the bell
+app.include_router(performance_router.money)  # recording what was spent
 app.include_router(order_formats_router.orders)  # an order as a file
 app.include_router(order_formats_router.catalogue)  # their codes for our lines
 

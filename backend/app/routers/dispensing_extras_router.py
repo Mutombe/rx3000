@@ -1603,6 +1603,70 @@ def export(
                 elif not isinstance(value, list):
                     flat[key] = value
             rows.append(flat)
+    elif dataset == "branch-targets":
+        from ..services import branch_targets
+
+        want = month or branch_targets.this_month()
+        rows = [{
+            "branch": r["branch"], "code": r["code"],
+            "period_code": r["period"] if "period" in r else want,
+            "measure": r["label"],
+            # NOT SET IS NOT NOUGHT, and a spreadsheet cell is exactly where
+            # that distinction gets lost. The words go in the cell.
+            "target": (r["value"] if r["value"] is not None
+                       else "Not set for this shop"),
+            "group_figure": r["group"],
+            "basis": {"shared": "Share of the group's figure",
+                      "typed": "Typed for this shop",
+                      "carried": "Carried from last month"}.get(r["basis"] or "",
+                                                                "Not set"),
+            "set_by": r["set_by"] or "",
+        } for r in branch_targets.current(db, period=want)]
+    elif dataset == "patient-requests":
+        from ..services import patient_requests
+
+        rows = patient_requests.export_rows(db, days=max(1, min(365, days)))
+    elif dataset == "request-turnaround":
+        from ..services import patient_requests
+
+        rows = patient_requests.turnaround_rows(db, days=max(1, min(365, days)))
+    elif dataset == "expenses-vs-sales":
+        from ..services import expenses as expenses_service
+
+        rows = expenses_service.export_rows(db, days=max(1, min(365, days)),
+                                            branch_id=branch_id)
+    elif dataset == "cashup-variance":
+        from ..services import branch_scorecard
+
+        said = branch_scorecard.scorecard(db, days=max(1, min(365, days)))
+        rows = []
+        for b in said.get("branches", []):
+            drawer = b.get("cashup") or {}
+            counted = drawer.get("shifts_counted") or 0
+            rows.append({
+                "branch": b.get("branch"), "code": b.get("code"),
+                "drawers_counted": counted,
+                "drawers_balanced": drawer.get("exact") or 0,
+                # A rate over nothing counted is not nought per cent; it is
+                # nobody having looked, and the cell says which.
+                "accuracy": (drawer.get("accuracy")
+                             if counted else "No drawer counted"),
+                "over": drawer.get("over") or 0.0,
+                "short": drawer.get("short") or 0.0,
+                "out_by": drawer.get("total_variance") or 0.0,
+                "net": drawer.get("net") or 0.0,
+            })
+    elif dataset == "historic-months":
+        from ..services import history_load
+
+        rows = [{
+            "period_code": r["period"], "branch": r["branch"],
+            "turnover": r["turnover"], "dispensary": r["dispensary"],
+            "pos": r["pos"], "cost": r["cost"],
+            "gross_profit_value": r["gross_profit"], "margin": r["margin"],
+            "scripts": r["scripts"], "purchases": r["purchases"],
+            "source": r["source"],
+        } for r in history_load.months(db, branch_id=branch_id)]
     else:
         raise HTTPException(
             status_code=404,

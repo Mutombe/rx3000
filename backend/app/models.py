@@ -6947,3 +6947,182 @@ class NotificationSeen(Base, TenantMixin):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False,
                      index=True)
     seen_at = Column(DateTime, default=datetime.utcnow)
+
+
+# ---------------------------------------------------------------------------
+# Targets, and the months that happened before this software
+# ---------------------------------------------------------------------------
+
+class BranchTarget(Base, TenantMixin):
+    """What one branch promised for one month, and who promised it.
+
+    WHY THIS IS NOT A CONFIG KEY
+
+    Targets already existed, as seven rows in `config`:
+    `dispensary.target.turnover_month` and the rest. One figure per pharmacy,
+    rewritten in place whenever anybody changed it. That shape answers "what
+    is the target" and cannot answer either of the two questions a group
+    actually asks:
+
+        which branch is this target for
+        what was the target in September, now that September is over
+
+    Both matter the moment there is more than one shop. A group target of
+    forty thousand is not a target for the shop that takes six per cent of
+    it, and grading that shop against the group's figure marks it failing
+    every month it exists. And a target rewritten in place takes last
+    month's promise with it, so a month closed at ninety-four per cent of
+    target becomes a month closed at whatever the figure happens to be now.
+
+    So: one row per branch, per month, per measure. Nothing is overwritten
+    when next month's figures are set, and the row carries who set it.
+
+    WHAT `basis` IS FOR
+
+    A figure head office typed and a figure the system worked out are not the
+    same promise, and a branch manager reading "your target is 4,812.50"
+    deserves to know which it is. `shared` means it came out of a group total
+    split across the shops; `typed` means a person chose that number for that
+    shop; `carried` means last month's figure was kept.
+    """
+    __tablename__ = "branch_targets"
+    __table_args__ = (
+        UniqueConstraint("pharmacy_id", "branch_id", "period_code", "key",
+                         name="uq_branch_target"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    branch_id = Column(Integer, ForeignKey("branches.id"), nullable=False,
+                       index=True)
+    #: YYYY-MM. The month the promise is about, not the month it was made in.
+    period_code = Column(String(7), nullable=False, index=True)
+    #: One of dispensary_performance.TARGET_KEYS.
+    key = Column(String(30), nullable=False, index=True)
+    value = Column(Float, nullable=False, default=0.0)
+    #: typed | shared | carried. See the note above.
+    basis = Column(String(10), default="typed")
+    #: What the group figure was, when this was a share of one. Kept so the
+    #: split can be read back and checked: eight branch targets that do not
+    #: add up to the group's is the fault this column exists to expose.
+    group_value = Column(Float, nullable=True)
+    note = Column(String(200), default="")
+    set_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    set_at = Column(DateTime, default=datetime.utcnow)
+
+    branch = relationship("Branch")
+    set_by = relationship("User")
+
+
+class HistoricMonth(Base, TenantMixin):
+    """A month this pharmacy traded through, before it traded through here.
+
+    WHY A TABLE AND NOT AN IMPORT INTO `sales`
+
+    Care Xpress went live on 12 November 2026 and has been in business for
+    years. Every tracker in this product measures sales, dispensings and
+    receipts, so every tracker starts in November - which makes a September
+    comparison impossible and makes this month look like the best month the
+    business has ever had.
+
+    The tempting fix is to import the old system's sales as sales. It is the
+    wrong fix and it is not reversible: invented sale rows carry invented
+    line items, invented batches and invented stock movements, they reconcile
+    to nothing, they appear in the VAT return, in the fiscal day, in every
+    audit trail and in the debtors' ledger, and no later reader can tell them
+    from the real ones.
+
+    So a historic month is its own kind of thing, with its own table, and it
+    is what it actually is: a HEADLINE, typed or loaded from a file, for a
+    month nobody here measured. It can be charted beside a measured month and
+    it can never be mistaken for one, because a measured month comes out of
+    `sales` and this does not.
+
+    `branch_id` is null for a figure that belongs to the whole pharmacy,
+    which is what most old systems can export.
+    """
+    __tablename__ = "historic_months"
+
+    id = Column(Integer, primary_key=True)
+    branch_id = Column(Integer, ForeignKey("branches.id"), nullable=True,
+                       index=True)
+    #: YYYY-MM.
+    period_code = Column(String(7), nullable=False, index=True)
+
+    #: The figures a monthly summary from any pharmacy system carries. Every
+    #: one of them is nullable, and null means THE FILE DID NOT SAY - which
+    #: is a different fact from nought and is reported as one.
+    turnover = Column(Float, nullable=True)
+    dispensary = Column(Float, nullable=True)
+    pos = Column(Float, nullable=True)
+    cost = Column(Float, nullable=True)
+    gross_profit = Column(Float, nullable=True)
+    scripts = Column(Integer, nullable=True)
+    purchases = Column(Float, nullable=True)
+
+    #: Where it came from, in the words of whoever loaded it: the file's own
+    #: name, or "typed in". A figure with no provenance is a rumour.
+    source = Column(String(160), default="")
+    notes = Column(Text, default="")
+    loaded_at = Column(DateTime, default=datetime.utcnow)
+    loaded_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+
+    branch = relationship("Branch")
+    loaded_by = relationship("User")
+
+
+class Expense(Base, TenantMixin):
+    """Money the pharmacy spent that was not stock.
+
+    WHY THIS EXISTS WHEN THERE IS A LEDGER
+
+    There is a full double-entry ledger here, with a chart of accounts that
+    already carries Salaries and wages, Rent, Electricity and water,
+    Telephone and internet, Licences and subscriptions, Repairs and
+    maintenance, Depreciation and Bank charges. Expenses are not missing from
+    this product; a WAY TO RECORD ONE is.
+
+    The only door into those accounts is `POST /api/ledger/entries`, which
+    takes a balanced journal: two lines, debits equal to credits, the right
+    account code on each side. A branch manager paying the landlord does not
+    have that, should not need it, and will not use it. So Fungi's "assess
+    expenses versus sales" could not be answered - not because the question
+    is hard, but because nothing on the expense side was ever written down.
+
+    This is the counter's version of that journal. It records what a person
+    knows: what it was for, how much, which branch, who paid it and what the
+    receipt says. `posting.py` turns it into the journal entry, against the
+    account `category` names, so the ledger stays the single source of truth
+    and this stays the single way an ordinary person gets something into it.
+
+    A row that has been posted carries `journal_reference`, and that is what
+    stops it being posted twice.
+    """
+    __tablename__ = "expenses"
+
+    id = Column(Integer, primary_key=True)
+    reference = Column(String(30), nullable=False, index=True)
+    branch_id = Column(Integer, ForeignKey("branches.id"), nullable=True,
+                       index=True)
+    spent_on = Column(Date, default=date.today, nullable=False, index=True)
+    #: The expense account this belongs to, by its code in the chart of
+    #: accounts. Not a free-text category: a category somebody types is a
+    #: category nobody can total, and the chart already names them.
+    account_code = Column(String(10), nullable=False, index=True)
+    description = Column(String(200), default="")
+    amount = Column(Float, nullable=False, default=0.0)
+    currency_code = Column(String(5), default="USD")
+    #: cash | bank | card | mobile_money | credit. How it left, because an
+    #: expense paid from the drawer is also a reason the drawer is short.
+    paid_how = Column(String(16), default="cash", index=True)
+    supplier_id = Column(Integer, ForeignKey("suppliers.id"), nullable=True)
+    reference_number = Column(String(60), default="")
+    #: recorded | posted | void
+    status = Column(String(12), default="recorded", index=True)
+    journal_reference = Column(String(30), default="", index=True)
+    notes = Column(Text, default="")
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    created_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+
+    branch = relationship("Branch")
+    supplier = relationship("Supplier")
+    created_by = relationship("User")

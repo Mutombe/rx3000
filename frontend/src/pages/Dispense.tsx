@@ -7,6 +7,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Said, api, errorText, fmtDate, fmtDateTime, fmtWhen, money } from "../api";
 import { usePatientSearch } from "../hooks/usePatientSearch";
 import { closeTo, matches } from "../searching";
+import { useLaneList } from "../hooks/useLaneList";
 import { useSession } from "../session";
 import { clearScriptDraft, readScriptDraft, writeScriptDraft } from "../hooks/scriptDraft";
 import { printDocument } from "../document";
@@ -674,6 +675,61 @@ export default function Dispense() {
   /* The wider read, streamed. The deterministic screen above it is the one that
      runs on every basket change and holds the dispense button; this one sees the
      whole history, the allergies and the chronic conditions, and is advisory. */
+  /* ----------------------------------------------------------------------
+     THE CHAIN. One script, captured without reaching for the mouse once.
+
+     Every lane here asked its question with a search box and answered it
+     with a list that only a CLICK could take. So the dispenser typed a
+     surname with both hands, let go, aimed at a row, came back for the
+     prescriber, let go again. Three times before a medicine is on the
+     script, and the medicine list was the same.
+
+     The matches are now walked with the arrows and taken with Enter, which
+     is what `CellMedicineSearch` inside the table has always done - so the
+     gesture is not new, it is finally everywhere. What each pick does next
+     is `laneAdvance`, which was already here and already right.
+
+     The prescriber's matches are worked out HERE rather than inside the JSX
+     where they used to live, because a list the keyboard can walk is a list
+     two places have to agree about: the rows being drawn and the row the
+     cursor is on. One `useMemo`, read by both.
+  ---------------------------------------------------------------------- */
+  const doctorHay = (d: Doctor) => [d.name, d.practice_number,
+    d.ahfoz_number, d.speciality, d.phone].filter(Boolean).join(" ");
+  const doctorHits = useMemo(
+    () => (doctorQ.trim().length >= 2
+      ? doctors.filter((d) => matches(doctorQ, doctorHay(d))).slice(0, 8)
+      : []),
+    [doctorQ, doctors]);
+  const doctorNear = useMemo(
+    () => (doctorQ.trim().length >= 2 && doctorHits.length === 0
+      ? closeTo(doctorQ, doctors, (d) => d.name || "", 3)
+      : []),
+    [doctorQ, doctors, doctorHits]);
+
+  /** Taking a patient, from wherever they were taken from. Written once: the
+   *  exact match and the near miss are the same act, and when they were two
+   *  copies of one line only one of them learned to advance the lane. */
+  function choosePatient(p: Patient) {
+    setPatient(p);
+    clearPatients();
+    setIdNumber(p.id_number);
+    laneAdvance("patient");
+  }
+  function chooseDoctor(d: Doctor) {
+    setDoctorId(d.id);
+    setDoctorQ("");
+    laneAdvance("doctor");
+  }
+
+  const patientList = useLaneList(
+    patients.length ? patients : patientsNear, choosePatient);
+  const doctorList = useLaneList(
+    doctorHits.length ? doctorHits : doctorNear, chooseDoctor);
+  const productList = useLaneList(
+    productResults.length ? productResults : productsNear,
+    (p: Product) => addItem(p));
+
   const aiCheck = useAiStream();
   const aiShown = useTypewriter(aiCheck.text, aiCheck.streaming);
   function checkInteractions() {
@@ -2577,6 +2633,17 @@ export default function Dispense() {
     const it = items[idx];
     const amount = Number(priceDraft);
     const qty = Math.max(1, it?.quantity || 1);
+    // A FIGURE NOBODY CHANGED IS NOT A PRICE OVERRIDE. The cell opens
+    // pre-filled with what the line already comes to, so tabbing through it -
+    // or closing it untouched - sent the same number back as an authorised
+    // change, which asks for a code and writes an override saying the price
+    // was altered. To the cent, because the cell shows two decimals and the
+    // stored price often carries more.
+    const already = lineEach(it) * (it?.quantity || 0);
+    if (it && Number.isFinite(amount) && Math.abs(amount - already) < 0.005) {
+      setPriceDraft("");
+      return;
+    }
     if (it && priceDraft.trim() !== "" && Number.isFinite(amount)) {
       void setLinePrice(idx, { each: amount / qty, keep: false,
                                reason: "Rounded at the counter" });
@@ -2678,10 +2745,54 @@ export default function Dispense() {
     startCellEdit(it, idx, CELL_ORDER[at]);
   }
 
+  /** The cells Enter walks on a line being captured, in reading order.
+   *
+   *  NOT `CELL_ORDER`, and the difference is the whole reason this list
+   *  exists. That order includes the medicine itself, which has already been
+   *  chosen by the time any of this runs, and the money, which is not a
+   *  capture field at all: typing in it asks for an authorisation code and
+   *  records a price override against the line. A chain that walked Enter
+   *  into the money cell would raise a code prompt on every line of every
+   *  script, simply because somebody pressed Enter four times. Tab still
+   *  reaches it, as it always did, because changing a price is a deliberate
+   *  act and deserves a deliberate key.
+   *
+   *  Repeats drop out of the chain on a schedule that forbids them. A cell
+   *  that can only hold nought is a stop on the way to nowhere.
+   */
+  function captureChain(it: DraftItem): CellCol[] {
+    const chain: CellCol[] = ["qty", "sig"];
+    if (maxRepeatsFor(it) > 0) chain.push("repeats");
+    chain.push("days");
+    return chain;
+  }
+
+  /** Enter inside a cell: the next cell, or the next medicine.
+   *
+   *  The end of a line is the beginning of the next one, so the last cell
+   *  hands the cursor back to the medicine box. Which is also what makes the
+   *  flow terminate: the box is then empty, and an Enter on an empty medicine
+   *  box is what finishes the script. Hold Enter down from the patient field
+   *  and the whole capture walks itself, stopping only where something is
+   *  genuinely unanswered.
+   */
+  function enterChain(it: DraftItem, idx: number, col: CellCol) {
+    const chain = captureChain(it);
+    const at = chain.indexOf(col);
+    if (at >= 0 && at < chain.length - 1) {
+      tidyCell(idx, col);
+      startCellEdit(it, idx, chain[at + 1]);
+      return;
+    }
+    finishCellEdit(idx, col);
+    window.setTimeout(() => document
+      .querySelector<HTMLElement>("[data-hk='product']")?.focus(), 30);
+  }
+
   function cellKeys(e: ReactKeyboardEvent<HTMLInputElement>, it: DraftItem, idx: number, col: CellCol) {
     // Handled here and marked used, so the page's Escape (which clears the
     // script when nothing is open) never sees it.
-    if (e.key === "Enter") { e.preventDefault(); finishCellEdit(idx, col); return; }
+    if (e.key === "Enter") { e.preventDefault(); enterChain(it, idx, col); return; }
     if (e.key === "Escape") { e.preventDefault(); cancelCellEdit(idx); return; }
     if (e.key === "Tab") { e.preventDefault(); moveCellEdit(it, idx, col, e.shiftKey ? -1 : 1); }
   }
@@ -2783,6 +2894,25 @@ export default function Dispense() {
         },
       });
     if (!saved) setNewDoctor(draft);
+  }
+
+  /** Enter on an empty medicine box: this script is as long as it is going
+   *  to be.
+   *
+   *  It does NOT open Pay and dispense directly. `takeMeThere` is the
+   *  screen's own answer to "what is left", and it is the right answer here
+   *  too: a script with no prescriber goes to the prescriber, one whose
+   *  warnings are unacknowledged goes to the warnings, and one with nothing
+   *  outstanding opens the dialog. So the same Enter means "carry on" all the
+   *  way through and lands on the one thing that still needs a person.
+   *
+   *  Guarded on there being a script at all, because `takeMeThere` with an
+   *  empty basket sends the cursor straight back to the medicine box, and an
+   *  Enter that does nothing visible reads as a key that is not working.
+   */
+  function endOfTheLine() {
+    if (!patient || items.length === 0) return;
+    takeMeThere();
   }
 
   function takeMeThere() {
@@ -3001,6 +3131,28 @@ export default function Dispense() {
    *  The timeout is for React: the pick sets state, and the field being moved
    *  to may not have rendered yet on the tick the click is handled.
    */
+  /** THE CURSOR STARTS WHERE THE WORK STARTS.
+   *
+   *  The console opened with the focus on the document body, so the first
+   *  thing anybody did on this screen was click into the patient field. It
+   *  is the first link of the chain and it was missing.
+   *
+   *  Three guards, all of them about not stealing a focus somebody else
+   *  wanted. A script opened off the worklist arrives with a patient and
+   *  lines already on it, and the dispenser is not looking for the patient
+   *  box. Anything already focused is left alone. And it runs once.
+   */
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      const live = document.activeElement;
+      if (live && live !== document.body && live.tagName !== "HTML") return;
+      if (patientRef.current || itemsRef.current.length) return;
+      document.querySelector<HTMLElement>("[data-hk='patient']")?.focus();
+    }, 160);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   function laneAdvance(filled: "patient" | "doctor") {
     window.setTimeout(() => {
       const go = (sel: string) => {
@@ -3355,12 +3507,20 @@ export default function Dispense() {
     // it is a second place to do what the row already does, and it arrives
     // between a dispenser and the next medicine they were about to scan.
     //
-    // The directions cell takes the focus instead, which is where the typing
-    // was going anyway. The pencil still opens the full editor for the
-    // things a cell genuinely cannot hold: margin, keeping a price for good,
-    // the scheme's own code.
+    // THE QUANTITY TAKES THE FOCUS, and the directions follow it.
+    //
+    // It was the directions, on the grounds that they are the field with the
+    // most typing in it. But the quantity is the field that is WRONG most
+    // often: every line opens on 1, and a line of thirty tablets dispensed as
+    // one is a short supply that nobody sees until the patient comes back.
+    // The directions are one Enter away and the suggestion is usually already
+    // sitting in them, so the chain costs the typing nothing and puts the
+    // first keystroke where the first mistake is.
+    //
+    // The pencil still opens the full editor for the things a cell genuinely
+    // cannot hold: margin, keeping a price for good, the scheme's own code.
     startCellEdit({ product: p, quantity: 1, dosage_instructions: "" } as DraftItem,
-                  items.length, "sig");
+                  items.length, "qty");
     setProductQ(""); setProductResults([]); aiCheck.reset();
 
     // THE DIRECTIONS THIS PHARMACY USUALLY WRITES, FETCHED AS THE LINE OPENS.
@@ -5424,7 +5584,12 @@ export default function Dispense() {
                       value={patientQ}
                       onFocus={() => setLaneFocus("patient")}
                       onBlur={() => setLaneFocus(null)}
-                      onChange={(e) => setPatientQ(e.target.value)} />
+                      onChange={(e) => setPatientQ(e.target.value)}
+                      // The arrows walk the matches and Enter takes one. The
+                      // blur is deliberately NOT cancelled here: these rows
+                      // are plain divs under the field rather than a menu, so
+                      // nothing closes out from under the keyboard.
+                      onKeyDown={(e) => { patientList.keys(e); }} />
                     <UserCircle className="lane-icon tone-person" size={15} weight="bold" aria-hidden="true" />
                   </div>
                   {/* The end of the search is the beginning of the work.
@@ -5456,9 +5621,11 @@ export default function Dispense() {
                   {patients.length === 0 && patientsNear.length > 0 && (
                     <div className="pick-mean">Do you mean</div>
                   )}
-                  {patients.length === 0 && patientsNear.map((p) => (
-                    <div key={`near-${p.id}`} className="product-pick is-near"
-                      onClick={() => { setPatient(p); clearPatients(); setIdNumber(p.id_number); laneAdvance("patient"); }}>
+                  {patients.length === 0 && patientsNear.map((p, i) => (
+                    <div key={`near-${p.id}`}
+                      className={`product-pick is-near${patientList.row(i).className}`}
+                      onMouseEnter={patientList.row(i).onMouseEnter}
+                      onClick={() => choosePatient(p)}>
                       <span>
                         <b>{p.last_name}, {p.first_name}</b>
                         {p.profile_number && <span className="muted mono"> {p.profile_number}</span>}
@@ -5476,9 +5643,11 @@ export default function Dispense() {
                       </button>
                     </div>
                   )}
-                  {patients.map((p) => (
-                    <div key={p.id} className="product-pick"
-                      onClick={() => { setPatient(p); clearPatients(); setIdNumber(p.id_number); laneAdvance("patient"); }}>
+                  {patients.map((p, i) => (
+                    <div key={p.id}
+                      className={`product-pick${patientList.row(i).className}`}
+                      onMouseEnter={patientList.row(i).onMouseEnter}
+                      onClick={() => choosePatient(p)}>
                       <span>
                         <b>{p.last_name}, {p.first_name}</b>
                         {p.profile_number && <span className="muted mono"> {p.profile_number}</span>}
@@ -5566,7 +5735,8 @@ export default function Dispense() {
                       value={doctorQ}
                       onFocus={() => setLaneFocus("doctor")}
                       onBlur={() => setLaneFocus(null)}
-                      onChange={(e) => setDoctorQ(e.target.value)} />
+                      onChange={(e) => setDoctorQ(e.target.value)}
+                      onKeyDown={(e) => { doctorList.keys(e); }} />
                     <Stethoscope className="lane-icon tone-prescriber" size={15} weight="bold" aria-hidden="true" />
                   </div>
                 );
@@ -5579,15 +5749,11 @@ export default function Dispense() {
                    whether their prescriber existed. The speciality and the
                    telephone number are here because "the paediatrician at
                    Avenues" is how a counter actually describes one. */
-                const hay = (d: Doctor) => [d.name, d.practice_number,
-                  d.ahfoz_number, d.speciality, d.phone]
-                  .filter(Boolean).join(" ");
-                const hits = doctors
-                  .filter((d) => matches(doctorQ, hay(d)))
-                  .slice(0, 8);
-                /* And the near miss, from the list already in hand. */
-                const near = hits.length ? []
-                  : closeTo(doctorQ, doctors, (d) => d.name || "", 3);
+                /* Worked out above, where the keyboard can read them too.
+                   A list the arrows walk has to be the same list that is
+                   drawn, and two computations of it would drift. */
+                const hits = doctorHits;
+                const near = doctorNear;
                 if (hits.length === 0 && doctorsUnknown) {
                   /* "No prescriber matches" plus an Add them button, on a list
                      that was never read, is how a duplicate prescriber gets
@@ -5618,10 +5784,11 @@ export default function Dispense() {
                       {near.length > 0 && (
                         <div className="pick-mean">Do you mean</div>
                       )}
-                      {near.map((d) => (
+                      {near.map((d, i) => (
                         <div key={`near-${d.id}`}
-                             className="product-pick doc-pick is-near"
-                             onClick={() => { setDoctorId(d.id); setDoctorQ(""); laneAdvance("doctor"); }}>
+                             className={`product-pick doc-pick is-near${doctorList.row(i).className}`}
+                             onMouseEnter={doctorList.row(i).onMouseEnter}
+                             onClick={() => chooseDoctor(d)}>
                           <span>
                             <b>{d.name}</b>
                             {d.phone && <span className="muted"> · {d.phone}</span>}
@@ -5666,9 +5833,11 @@ export default function Dispense() {
                     </>
                   );
                 }
-                return hits.map((d) => (
-                  <div key={d.id} className="product-pick doc-pick"
-                       onClick={() => { setDoctorId(d.id); setDoctorQ(""); laneAdvance("doctor"); }}>
+                return hits.map((d, i) => (
+                  <div key={d.id}
+                       className={`product-pick doc-pick${doctorList.row(i).className}`}
+                       onMouseEnter={doctorList.row(i).onMouseEnter}
+                       onClick={() => chooseDoctor(d)}>
                     <span>
                       <b>{d.name}</b>
                       {d.phone && <span className="muted"> · {d.phone}</span>}
@@ -5725,6 +5894,22 @@ export default function Dispense() {
                       const code = productQ.trim();
                       setProductQ("");
                       scanPack(code);
+                      return;
+                    }
+                    // The arrows walk the matches; Enter takes the one under
+                    // the cursor.
+                    if (productList.keys(e)) return;
+                    // AND AN ENTER WITH NOTHING TO TAKE IS THE END OF THE
+                    // SCRIPT. The box is empty, the dispenser has stopped
+                    // typing medicines, and the next thing they were going to
+                    // do is reach for the mouse and press Finish. This is
+                    // that press. `endOfTheLine` goes wherever the script is
+                    // still unanswered and opens Pay and dispense when it is
+                    // not, so holding Enter down walks the whole capture and
+                    // stops at the one question that is left.
+                    if (e.key === "Enter" && !productQ.trim()) {
+                      e.preventDefault();
+                      endOfTheLine();
                     }
                   }} />
                 {/* The camera, for a counter that has no scanner on it. A
@@ -5806,8 +5991,10 @@ export default function Dispense() {
                && productsNear.length > 0 && (
                 <div className="pick-mean">Do you mean</div>
               )}
-              {productResults.length === 0 && productsNear.map((p) => (
-                <div key={`near-${p.id}`} className="product-pick is-near"
+              {productResults.length === 0 && productsNear.map((p, i) => (
+                <div key={`near-${p.id}`}
+                     className={`product-pick is-near${productList.row(i).className}`}
+                     onMouseEnter={productList.row(i).onMouseEnter}
                      onClick={() => addItem(p)}>
                   <span>
                     <b>{p.name}</b> {p.strength} <span className="muted">{p.dosage_form}</span>
@@ -5828,8 +6015,11 @@ export default function Dispense() {
                   </button>
                 </div>
               )}
-              {productResults.map((p) => (
-                <div key={p.id} className="product-pick" onClick={() => addItem(p)}>
+              {productResults.map((p, i) => (
+                <div key={p.id}
+                     className={`product-pick${productList.row(i).className}`}
+                     onMouseEnter={productList.row(i).onMouseEnter}
+                     onClick={() => addItem(p)}>
                   <span>
                     <b>{p.name}</b> {p.strength} <span className="muted">{p.dosage_form}</span>
                     <span className={`badge ${routeForSchedule(p.schedule) === "controlled" ? "danger" : "muted"} set-beside`}>{schedCode(p.schedule)}</span>
@@ -6134,10 +6324,16 @@ export default function Dispense() {
                             <dl className="ed-facts">
                               <dt>In stock</dt>
                               <dd className={onHand < (it.quantity || 0) ? "is-bad" : ""}>
+                                {/* The count, and the way to correct it.
+                                    It is a button, drawn as one, so what it
+                                    does is on the screen rather than on a
+                                    hover nobody on a touch screen can
+                                    reach. */}
                                 <button type="button" className="ed-stock"
-                                        title="Correct what this branch holds"
+                                        aria-label={`${onHand} in stock. Correct what this branch holds`}
                                         onClick={() => { setEditing(null); setAdjusting(it.product); }}>
                                   {onHand}
+                                  <PencilSimpleLine size={10} weight="bold" aria-hidden="true" />
                                 </button>
                               </dd>
                               {/* Both typed where they are shown. A price is
@@ -6147,8 +6343,8 @@ export default function Dispense() {
                                   "change" below. */}
                               <dt>Each</dt>
                               <dd className="ed-money"
-                                  onDoubleClick={() => startRailEdit("each", each, it.quantity || 1)}
-                                  title="Double-click to change the price">
+                                  onClick={() => { if (railEdit !== "each") startRailEdit("each", each, it.quantity || 1); }}
+                                  onDoubleClick={() => startRailEdit("each", each, it.quantity || 1)}>
                                 {railEdit === "each" ? (
                                   <input className="ed-money-input" autoFocus
                                          inputMode="decimal"
@@ -6178,8 +6374,8 @@ export default function Dispense() {
                               <>
                               <dt>Line total</dt>
                               <dd className="ed-money"
-                                  onDoubleClick={() => startRailEdit("line", each, it.quantity || 1)}
-                                  title="Double-click to change what this line comes to">
+                                  onClick={() => { if (railEdit !== "line") startRailEdit("line", each, it.quantity || 1); }}
+                                  onDoubleClick={() => startRailEdit("line", each, it.quantity || 1)}>
                                 {railEdit === "line" ? (
                                   <input className="ed-money-input" autoFocus
                                          inputMode="decimal"
@@ -6209,11 +6405,8 @@ export default function Dispense() {
                                     <>
                                       <dt>Claimed</dt>
                                       <dd className={`ed-money${it.claim !== undefined ? " is-hand-set" : ""}`}
-                                          onDoubleClick={() => startRailEdit("claim", priced.claim, 1)}
-                                          title={it.claim !== undefined
-                                            ? `Set by hand. ${schemeName} normally covers more; `
-                                              + "the patient is paying the difference."
-                                            : "Double-click to change what the scheme is asked for"}>
+                                          onClick={() => { if (railEdit !== "claim") startRailEdit("claim", priced.claim, 1); }}
+                                          onDoubleClick={() => startRailEdit("claim", priced.claim, 1)}>
                                         {railEdit === "claim" ? (
                                           <input className="ed-money-input" autoFocus
                                                  inputMode="decimal"
@@ -6227,6 +6420,16 @@ export default function Dispense() {
                                                  }} />
                                         ) : money(priced.claim)}
                                       </dd>
+                                      {it.claim !== undefined && (
+                                        <>
+                                          <dt />
+                                          <dd className="ed-hand-said">
+                                            Set by hand. {schemeName} normally
+                                            covers more and the patient is
+                                            paying the difference.
+                                          </dd>
+                                        </>
+                                      )}
                                       {/* What the patient is left with. The two
                                           move together the moment one is set by
                                           hand, and a claim shown without its
@@ -8345,7 +8548,6 @@ ${d.action}`}
                                 {pricing || split ? (
                                   <button type="button" className="fin-figure"
                                           aria-expanded={billOpen === "gross"}
-                                          title="What each line comes to. Open it to change one."
                                           onClick={() => { setBillEdit(null);
                                             setBillOpen(billOpen === "gross" ? null : "gross"); }}>
                                     {money(gross)}
@@ -8385,15 +8587,6 @@ ${d.action}`}
                                   <dd>
                                     <button type="button" className="fin-figure"
                                             aria-expanded={billOpen === "claim"}
-                                            title={(split?.will_reach_funder === false
-                                              // The hover said "asked for" on a
-                                              // claim nobody is asked. The lines
-                                              // are still worth opening and still
-                                              // decide the patient's share.
-                                              ? "What this pharmacy worked out, line by line. "
-                                                + "Open it to change one. The patient covers the difference."
-                                              : `What ${split!.scheme || "the scheme"} is asked for, line by line. `
-                                                + "Open it to change one. The patient covers the difference.")}
                                             onClick={() => { setBillEdit(null);
                                               setBillOpen(billOpen === "claim" ? null : "claim"); }}>
                                       {money(estimated
@@ -8457,7 +8650,6 @@ ${d.action}`}
                                                }} />
                                       ) : (
                                         <button type="button" className="fin-breakdown-fig"
-                                                title="Type a new figure. It needs a code."
                                                 onClick={() => {
                                                   setBillEdit(idx);
                                                   setBillDraft(shown.toFixed(2));

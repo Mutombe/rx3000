@@ -23,7 +23,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  ArrowClockwise, ArrowSquareOut, ChartBar, ChartLineUp, Package, Users,
+  ArrowClockwise, ArrowSquareOut, ChartBar, ChartLineUp, Clock, Package,
+  Receipt, Scales, Target, Users, Vault,
 } from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
 import ExportButton, { Dataset } from "../components/ExportButton";
@@ -119,6 +120,24 @@ interface MovementSaid {
   group: Record<string, number>;
   headline: string;
 }
+interface RequestsSaid {
+  asked: number; supplied: number; missed: number; still_open: number;
+  missed_value: number;
+  turnaround: {
+    answered_median_hours: number | null;
+    in_hand_median_hours: number | null;
+    in_hand_of: number;
+    said: string;
+  };
+}
+interface SpendSaid {
+  sales: number; operating_expenses: number; net_profit: number;
+  expense_rate: number | null; recorded: boolean; said: string;
+}
+interface TargetsSaid {
+  period: string; shops: number; planned: number; measures: number;
+  said: string; adds_up: boolean;
+}
 
 export default function Performance() {
   const [days, setDays] = useState("30");
@@ -129,6 +148,9 @@ export default function Performance() {
   const [dispensary, setDispensary] = useState<DispensaryMonth | null>(null);
   const [card, setCard] = useState<ScorecardSaid | null>(null);
   const [moved, setMoved] = useState<MovementSaid | null>(null);
+  const [asked, setAsked] = useState<RequestsSaid | null>(null);
+  const [spend, setSpend] = useState<SpendSaid | null>(null);
+  const [aiming, setAiming] = useState<TargetsSaid | null>(null);
 
   const load = useCallback(() => {
     setSpinning(true);
@@ -144,6 +166,11 @@ export default function Performance() {
       api.get<ScorecardSaid>(`/api/scorecard?days=${days}`).then(setCard),
       api.get<MovementSaid>(`/api/insight/movement/branches?days=${days}`)
         .then(setMoved),
+      api.get<RequestsSaid>(`/api/insight/patient-requests?days=${days}`)
+        .then(setAsked),
+      api.get<SpendSaid>(`/api/insight/expenses?days=${days}`).then(setSpend),
+      api.get<{ summary: TargetsSaid }>("/api/insight/targets")
+        .then((d) => setAiming(d.summary)),
     ];
     Promise.allSettled(all).then((out) => {
       const fell = out.find((r) => r.status === "rejected");
@@ -155,6 +182,19 @@ export default function Performance() {
     });
   }, [days, month]);
   useEffect(() => { load(); }, [load]);
+
+  const drawers = card?.branches as unknown as
+    { branch: string; cashup?: { shifts_counted: number; exact: number;
+                                 total_variance: number; over: number;
+                                 short: number } }[] | undefined;
+  const counted = (drawers || []).reduce(
+    (n, b) => n + (b.cashup?.shifts_counted || 0), 0);
+  const outBy = Math.round((drawers || []).reduce(
+    (n, b) => n + (b.cashup?.total_variance || 0), 0) * 100) / 100;
+  const over = Math.round((drawers || []).reduce(
+    (n, b) => n + (b.cashup?.over || 0), 0) * 100) / 100;
+  const short = Math.round((drawers || []).reduce(
+    (n, b) => n + (b.cashup?.short || 0), 0) * 100) / 100;
 
   const mtd = dispensary?.mtd;
   const totals = card?.totals ?? {};
@@ -242,6 +282,143 @@ export default function Performance() {
                 value={totals.sales_count ?? 0} />
           <Stat ready={!!card} wide="9ch" label="Stock at cost"
                 value={money(totals.stock_at_cost ?? 0)} />
+        </Tracker>
+
+        {/* ---------------------------------------------- the month end */}
+        <Tracker
+          title="What each branch is aiming at"
+          what="The month's target, shared across the shops that have to meet
+                it. A shop with no figure of its own is being graded against
+                the group's."
+          icon={<Target size={18} />}
+          to="/targets"
+          dataset="branch-targets"
+          nothing={aiming && aiming.shops < 2
+            ? "This pharmacy has one shop, so there is nothing to share out. "
+              + "Its targets are the pharmacy's own and are set under "
+              + "Dispensary performance."
+            : undefined}
+        >
+          <Stat ready={!!aiming} wide="7ch" label="Month"
+                value={aiming?.period ?? null} />
+          <Stat ready={!!aiming} wide="4ch" label="Shops"
+                value={aiming?.shops ?? 0} />
+          <Stat ready={!!aiming} wide="6ch" label="Measures set for every shop"
+                value={aiming ? `${aiming.planned} of ${aiming.measures}` : null} />
+          <Stat ready={!!aiming} wide="18ch" label="Where it stands"
+                value={aiming?.said ?? null} />
+        </Tracker>
+
+        {/* ------------------------------------------- what patients asked for */}
+        <Tracker
+          title="Requests that did not become a supply"
+          what="What patients asked for through the app and did not get, and
+                what it was worth. Kept apart by reason, because only one of
+                the three is anybody's to fix."
+          icon={<Users size={18} />}
+          to="/repeats"
+          dataset="patient-requests"
+          params={{ days }}
+          nothing={asked && !asked.asked
+            ? "Nobody has asked for a repeat through the app in this window. "
+              + "That is a fact about the app rather than about the repeat "
+              + "book: what fell due and was never collected is on the repeat "
+              + "tracker."
+            : undefined}
+        >
+          <Stat ready={!!asked} wide="5ch" label="Asked for"
+                value={asked?.asked ?? 0} />
+          <Stat ready={!!asked} wide="5ch" label="Did not arrive"
+                value={asked?.missed ?? 0} />
+          <Stat ready={!!asked} wide="9ch" label="What that was worth"
+                value={asked ? money(asked.missed_value) : 0} />
+          <Stat ready={!!asked} wide="5ch" label="Still open"
+                value={asked?.still_open ?? 0} />
+        </Tracker>
+
+        {/* ------------------------------------------------- how long they wait */}
+        <Tracker
+          title="How long patients wait"
+          what="Asked to answered, and asked to the medicine actually being
+                handed over. Read the usual wait rather than the average: one
+                long weekend drags a mean past two days."
+          icon={<Clock size={18} />}
+          to="/repeats"
+          dataset="request-turnaround"
+          params={{ days }}
+          nothing={asked && !asked.turnaround.in_hand_of
+            ? asked.turnaround.said
+            : undefined}
+        >
+          <Stat ready={!!asked} wide="6ch" label="Usually answered within"
+                value={asked?.turnaround.answered_median_hours !== null
+                  && asked?.turnaround.answered_median_hours !== undefined
+                  ? `${asked.turnaround.answered_median_hours}h` : null} />
+          <Stat ready={!!asked} wide="6ch" label="Usually in hand within"
+                value={asked?.turnaround.in_hand_median_hours !== null
+                  && asked?.turnaround.in_hand_median_hours !== undefined
+                  ? `${asked.turnaround.in_hand_median_hours}h` : null} />
+          <Stat ready={!!asked} wide="5ch" label="Measured over"
+                value={asked?.turnaround.in_hand_of ?? 0} />
+        </Tracker>
+
+        {/* ------------------------------------------------ spent against taken */}
+        <Tracker
+          title="Spent, against taken"
+          what="Every expense account with something posted to it, against
+                what came through the till over the same window."
+          icon={<Scales size={18} />}
+          to="/expenses"
+          dataset="expenses-vs-sales"
+          params={{ days }}
+          nothing={spend && !spend.recorded ? spend.said : undefined}
+        >
+          <Stat ready={!!spend} wide="9ch" label="Taken"
+                value={spend ? money(spend.sales) : 0} />
+          <Stat ready={!!spend} wide="9ch" label="Spent on running it"
+                value={spend ? money(spend.operating_expenses) : 0} />
+          <Stat ready={!!spend} wide="5ch" label="Share of the till"
+                value={spend?.expense_rate !== null && spend?.expense_rate !== undefined
+                  ? `${spend.expense_rate}%` : null} />
+          <Stat ready={!!spend} wide="9ch" label="Left after expenses"
+                value={spend ? money(spend.net_profit) : 0} />
+        </Tracker>
+
+        {/* ------------------------------------------------------- the drawers */}
+        <Tracker
+          title="What the drawers are out by"
+          what="Every counted drawer in the group. Over and short are never
+                netted: forty over at one till and forty short at another is
+                two mistakes worth eighty dollars."
+          icon={<Vault size={18} />}
+          to="/shifts"
+          dataset="cashup-variance"
+          params={{ days }}
+          nothing={card && !counted
+            ? "No drawer has been counted in this window, so nothing here "
+              + "says the money is right - only that nobody has checked."
+            : undefined}
+        >
+          <Stat ready={!!card} wide="9ch" label="Out by, either way"
+                value={money(outBy)} />
+          <Stat ready={!!card} wide="9ch" label="Over" value={money(over)} />
+          <Stat ready={!!card} wide="9ch" label="Short" value={money(short)} />
+          <Stat ready={!!card} wide="5ch" label="Drawers counted"
+                value={counted} />
+        </Tracker>
+
+        {/* ------------------------------------------------- months before us */}
+        <Tracker
+          title="Months from the old system"
+          what="Headline figures for months this software did not measure.
+                They draw beside a measured month and are never mixed with
+                one."
+          icon={<Receipt size={18} />}
+          to="/targets"
+          dataset="historic-months"
+        >
+          <Stat ready wide="24ch" label="What this is"
+                value="Loaded from an export, not measured here" />
         </Tracker>
 
         <Tracker

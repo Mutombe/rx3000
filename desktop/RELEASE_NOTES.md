@@ -1,3 +1,96 @@
+# The whole script on the keyboard, and the month end on a screen
+
+## A script and a basket can now be finished without the mouse
+
+The cursor arrived in the patient box on its own and after that every single
+step was a click: picking the patient out of the matches, picking the
+prescriber, picking the medicine, opening the quantity, opening Pay and
+dispense. Forty scripts a morning is several hundred moves between the
+keyboard and the mouse for nothing.
+
+The arrows now walk every match list on both screens and Enter takes the one
+under the cursor. Picking a patient moves to the prescriber, picking a
+prescriber moves to the medicine, and a medicine opens on its quantity - the
+quantity, not the directions, because the quantity is where a short supply
+happens and the directions are usually already right. Enter walks the line
+from there, and the last cell hands the cursor back to the medicine box. So an
+Enter on an empty medicine box is the end of the script: it opens Pay and
+dispense, or goes to whatever is still unanswered. Hold Enter down from the
+patient field and the whole capture walks itself, stopping only at a real
+question.
+
+The till works the same way. One list under the scan box holds the scripts
+waiting and the products found; the arrows walk it and Enter takes one. An
+Enter on an empty box with something in the basket takes the money.
+
+Two things it deliberately will not do. Enter never walks into the unit price
+or the line total, because changing a price asks for an authorisation code and
+nobody should be asked for one because they held a key down - the pencil and
+Tab still reach them. And a pack read by a SCANNER leaves the cursor in the
+scan box, because a scanner types into whatever is focused; only a row picked
+by hand opens its quantity.
+
+## The month end, which was seven numbers for the whole group
+
+A target was one figure for the pharmacy, rewritten in place. That grades the
+smallest shop against the largest shop's number, and setting December's target
+destroyed the record of what November's was.
+
+Targets are now set per shop per month. Head office types the group's figure
+and it is shared out by what each shop actually took over the three months
+before - a proposal, in a form, with every figure typed over, marked as shared
+or typed so a later reader can tell which. A rate is not divided: a 50% margin
+is the same promise at every counter. A shop with no trade behind it is asked
+for an equal slice rather than nothing. Last month can be carried into this
+one in a click, which is the commonest month end there is.
+
+## What patients asked for and did not get
+
+Every repeat requested through the app that did not become a supply, with what
+it was worth. Kept apart by reason, because only one of the three is anybody's
+to fix: nobody answered, the pharmacy said no, the patient changed their mind.
+Beside it, how long people wait - asked to answered, and asked to the medicine
+actually in their hands, as the usual wait rather than the average, because one
+long weekend drags a mean past two days.
+
+## Expenses, and what they come to against the till
+
+An expense can be recorded against an account, from petty cash, the bank, a
+card, mobile money or on credit, and it posts itself. The tracker reads the
+JOURNAL rather than this form, so a pharmacy whose bookkeeper already posts
+salaries properly is not told it spends nothing on salaries.
+
+## What the drawers are out by
+
+The dashboard carried a cash-up accuracy percentage, which answers "are they
+careful" and does not answer "how much money is unaccounted for". It now says
+both, and over and short are never netted: forty over at one till and forty
+short at another is two mistakes worth eighty dollars, not a shop that
+balanced.
+
+## Purchases now count what actually arrived
+
+Stock from the hub was invisible. A branch supplied from 52 Chinamano showed a
+purchases figure near nought beside a shelf that was visibly filling up.
+Transfers in are now counted at the shop that received them, valued at cost
+and dated by when they arrived - and never at group level, because nothing is
+bought when the group moves its own stock. Supplier invoices with no goods
+receipt behind them are counted too, and ones a receipt already covers are
+not, which would have doubled every ordinary delivery.
+
+## Months from before this software
+
+September and October can be loaded from the old system's export. They are
+their own kind of record and never sales: invented sale rows would reach the
+VAT return, the fiscal day, the debtors' ledger and every audit trail, and no
+later reader could tell them from the real ones. A figure the file did not
+give stays missing and says so, because a blank cell reads as nought to every
+pair of eyes and to every SUM written under it.
+
+Six new exports, as Excel, CSV or PDF: branch targets, patient requests,
+request turnaround, expenses against sales, cash-up variance and the historic
+months.
+
 # Every tracker in one place, and every one of them leaves as a file
 
 ## Performance

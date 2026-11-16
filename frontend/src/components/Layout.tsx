@@ -55,6 +55,7 @@ import {
   Warning,
   TrendUp,
   Gauge,
+  Target,
 } from "@phosphor-icons/react";
 import React, { ReactNode, useEffect, useRef, useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
@@ -466,6 +467,18 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // and are what it opens into.
       { to: "/performance", label: "Performance", page: "Performance",
         icon: Gauge, needs: "reports.money" },
+      // THE MONTH END, which is a job rather than a report and belongs beside
+      // the trackers it governs. Everything on Performance grades a shop
+      // against a figure, and this is where that figure is decided - and
+      // where the months before this software are loaded, because a target
+      // for December is argued about by reading September.
+      { to: "/targets", label: "Targets and month end", page: "Targets",
+        icon: Target, needs: "reports.money" },
+      // WHAT WAS SPENT. The counter half is recording one; the management
+      // half is reading them against the till, which is why it sits here
+      // rather than under the ledger.
+      { to: "/expenses", label: "Expenses", page: "Expenses",
+        icon: Receipt, needs: "reports.money" },
       { to: "/scorecard", label: "Branch performance", page: "Branch scorecard", icon: ChartBar, tier: 1, groupWide: true },
       { to: "/reports", label: "Reports", icon: ChartLineUp, needs: "reports.money" },
       // What a repeat patient is worth beyond the line, and what to have

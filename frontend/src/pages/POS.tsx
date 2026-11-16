@@ -1,7 +1,7 @@
 import { collectedOn, howItWasPaid, methodWords, patientOwesOn } from "../howPaid";
 import PaidBadge from "../components/PaidBadge";
 import ModalClose from "../components/ModalClose";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useScheduleCodes } from "../schedules";
 import NoSale from "../components/NoSale";
 import { useToast } from "../components/Toast";
@@ -15,6 +15,7 @@ import { actingPersonId, api, dayStart, fmtDate, fmtDateTime, money, errorText,
 import { usePatientSearch } from "../hooks/usePatientSearch";
 import PageTabs, { TabDef, usePageTabs } from "../components/PageTabs";
 import { ScanBar, ScanResult } from "../components/Scanner";
+import { useLaneList } from "../hooks/useLaneList";
 import { useScanFeed } from "../components/ScannerHub";
 import { useConnection } from "../components/Connection";
 import * as queue from "../offline/queue";
@@ -933,7 +934,14 @@ export default function POS() {
     }
   }
 
-  function addToCart(p: Product, units = 1) {
+  /** Where the cursor goes after a line is added.
+   *
+   *  "scan" is the default and means STAY IN THE BOX, because the next thing
+   *  to happen is another barcode and a scanner types wherever the focus is.
+   *  "hand" means the cashier chose this row with their fingers, so the next
+   *  thing is how many of them - and that is the field that gets the cursor.
+   */
+  function addToCart(p: Product, units = 1, how: "scan" | "hand" = "scan") {
     // An outer carton scans as one code and means a case. `quantity_multiplier`
     // is where that pack size arrives.
     const step = Math.max(1, units);
@@ -964,8 +972,49 @@ export default function POS() {
     });
     setScan("");
     setResults([]);
+    if (how === "hand") {
+      // The line is not on the screen yet - setCart has only just been
+      // called - so this waits a tick for React to draw it.
+      const id = p.id;
+      window.setTimeout(() => {
+        const box = document.getElementById(`till-qty-${id}`);
+        if (box) (box as HTMLInputElement).focus();
+        else scanRef.current?.focus();
+      }, 40);
+      return;
+    }
     scanRef.current?.focus();
   }
+
+  /* ----------------------------------------------------------------------
+     EVERYTHING UNDER THE BOX IS ONE LIST.
+
+     The till answers a typed phrase with two kinds of row - scripts waiting
+     to be paid for, and products to ring up - drawn one after the other.
+     They look like one list to the person reading them, so they are one list
+     to the arrows: scripts first, because that is the order they are drawn
+     in, and Enter takes whichever row the cursor is on.
+
+     Two lists with two cursors would mean a down arrow that stops dead
+     halfway down something that looks continuous, which is worse than no
+     arrows at all.
+  ---------------------------------------------------------------------- */
+  type TillOffer =
+    | { kind: "script"; sale: Sale }
+    | { kind: "product"; product: Product };
+  const offers: TillOffer[] = useMemo(() => [
+    ...scriptHits.map((s) => ({ kind: "script" as const, sale: s })),
+    ...results.map((p) => ({ kind: "product" as const, product: p })),
+  ], [scriptHits, results]);
+
+  const tillList = useLaneList(offers, (offer: TillOffer) => {
+    if (offer.kind === "script") {
+      setSettling({ sale: offer.sale, method: "cash" });
+      setScan("");
+      return;
+    }
+    addToCart(offer.product, 1, "hand");
+  });
 
   /** How many dispensable units one of these is sold as. 1 means the pack is
    *  the unit, which is most of an OTC shelf. */
@@ -2677,6 +2726,22 @@ export default function POS() {
               // acted on it. A placeholder that names two of the three things
               // it accepts is a feature nobody finds.
               placeholder="Scan a pack or a script, or type a product or Rx number…"
+              /* THE WHOLE SALE, ON ONE KEY.
+                 Down and up walk whatever the box has found; Enter takes it.
+                 And an Enter on an EMPTY box is the end of the basket - the
+                 cashier has stopped putting things in it and the next thing
+                 they were going to do is find the payment button. This is
+                 that button. It does nothing on an empty basket, so a stray
+                 Enter at an idle till opens nothing. */
+              onKeys={(e) => {
+                if (tillList.keys(e)) return true;
+                if (e.key === "Enter" && !scan.trim() && cart.length > 0) {
+                  e.preventDefault();
+                  completeSale();
+                  return true;
+                }
+                return false;
+              }}
               cameraTitle="Scan items"
               // The basket travels with the camera. Scanning a trolley of
               // front-shop items without seeing what has gone in is how you
@@ -2710,8 +2775,10 @@ export default function POS() {
                 question — what is this thing in my hand — and a second search
                 box for scripts would make the cashier decide which kind of
                 thing they are holding before they are allowed to look it up. */}
-            {scriptHits.map((s) => (
-              <div key={`rx${s.id}`} className="product-pick"
+            {scriptHits.map((s, i) => (
+              <div key={`rx${s.id}`}
+                   className={`product-pick${tillList.row(i).className}`}
+                   onMouseEnter={tillList.row(i).onMouseEnter}
                    onClick={() => { setSettling({ sale: s, method: "cash" }); setScan(""); }}>
                 <span>
                   <b>{s.rx_number || s.sale_number}</b>{" "}
@@ -2733,8 +2800,11 @@ export default function POS() {
                 </span>
               </div>
             )}
-            {results.map((p) => (
-              <div key={p.id} className="product-pick" onClick={() => addToCart(p)}>
+            {results.map((p, i) => (
+              <div key={p.id}
+                   className={`product-pick${tillList.row(scriptHits.length + i).className}`}
+                   onMouseEnter={tillList.row(scriptHits.length + i).onMouseEnter}
+                   onClick={() => addToCart(p, 1, "hand")}>
                 <span>
                   <b>{p.name}</b> {p.strength}
                   {p.category === "airtime" && <span className="badge set-beside">airtime</span>}
@@ -2838,9 +2908,21 @@ export default function POS() {
                   </span>
                   <span className="num">
                     <input className="cell-input is-num" type="number" min={1}
+                           id={`till-qty-${l.product.id}`}
                            aria-label={`Quantity of ${l.product.name}`}
                            value={l.quantity}
                            onFocus={(e) => e.currentTarget.select()}
+                           /* AND BACK TO THE BOX. This is the end of one
+                              line, and the beginning of the next is the scan
+                              box - which is also where the scanner has to be
+                              pointing before the next pack is passed over
+                              it. Escape comes back the same way without
+                              waiting for the number to be finished. */
+                           onKeyDown={(e) => {
+                             if (e.key !== "Enter" && e.key !== "Escape") return;
+                             e.preventDefault();
+                             scanRef.current?.focus();
+                           }}
                            onChange={(e) => setCart(cart.map((c) => c.product.id === l.product.id
                              ? { ...c, quantity: Math.max(1, Number(e.target.value)) } : c))} />
                   </span>
@@ -2850,10 +2932,17 @@ export default function POS() {
                       drawer goes short. */}
                   <span className={`num till-price${tillPricing === l.product.id ? " is-busy" : ""}`
                           + (l.price !== undefined ? " is-hand-set" : "")}
+                        /* One click, like every other editable figure in
+                           this product since the hover boxes came off them.
+                           The instruction that used to be here - "Double-
+                           click to change this price" - existed only because
+                           the gesture was hidden; the asterisk beside a
+                           hand-set figure is a FACT and stays. */
+                        onClick={() => { if (priceEdit !== l.product.id) startPriceEdit(l); }}
                         onDoubleClick={() => startPriceEdit(l)}
                         title={l.price !== undefined
                           ? `Set by hand. The shelf price is ${money(l.product.unit_price)}.`
-                          : "Double-click to change this price. It needs a code."}>
+                          : undefined}>
                     {priceEdit === l.product.id ? (
                       <input className="cell-input is-num" type="number" min={0} step="0.01"
                              autoFocus

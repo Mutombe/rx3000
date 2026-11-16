@@ -16641,7 +16641,34 @@ button.fin-ack { cursor: pointer; }
 /* A figure on the rail that somebody set by hand, as against one the rule
    worked out. Marked rather than announced: the row still reads as a number,
    and the tooltip says who moved it and what the patient is covering. */
-.ed-money.is-hand-set { font-weight: 600; text-decoration: underline dotted; }
+/* A HAND-SET FIGURE IS MARKED, NOT CARVED. It carried a dotted underline,
+   which is the same decoration this product has already taken off the gross
+   figure for the same reason: a line drawn under a number reads as a rule
+   about the number rather than as a note about where it came from. The
+   warning colour says it, the same way the script line says it, and the
+   sentence under it says what it means. */
+.ed-money.is-hand-set { font-weight: 700; color: var(--warn); }
+.ed-facts dd.ed-hand-said {
+  text-align: right; font-weight: 400; font-size: var(--t-xs);
+  color: var(--ink-soft); line-height: 1.35; padding-top: 2px;
+}
+/* The stock count says it is a button by carrying the same pencil every
+   other editable figure on this screen carries. */
+.ed-stock { display: inline-flex; align-items: center; gap: 4px; }
+.ed-stock svg { opacity: 0; transition: opacity var(--m) var(--m-ease); }
+.ed-stock:hover svg, .ed-stock:focus-visible svg { opacity: .65; }
+/* And the two money cells take a single click, so the sunk panel and the
+   text cursor they already drew under the pointer are the truth. */
+.ed-money { cursor: text; }
+
+/* THE ROW THE KEYBOARD IS ON, in every lane that offers matches. Without it
+   the arrows moved an invisible cursor: the list looked identical whichever
+   row Enter was about to take, which is worse than no keyboard at all. */
+.product-pick.is-on {
+  background: var(--hover);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
 
 /* THE STOCK ITEM'S OWN ACTIONS AND FLAGS.
    Under the figures rather than beside them: what to do about a count comes

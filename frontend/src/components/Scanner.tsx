@@ -633,6 +633,16 @@ interface ScanBarProps {
   onValueChange?: (next: string) => void;
   /** For screens with a "focus the scan box" hotkey. */
   inputRef?: React.RefObject<HTMLInputElement>;
+  /** The screen's own key handling, offered the key BEFORE the box acts on
+   *  it. Return true to say "handled, stop".
+   *
+   *  The box's own Enter means "resolve what is typed as a code", which is
+   *  right when something is typed and wrong in the two cases a screen may
+   *  want: a list of matches under the box that the arrows are walking, and
+   *  an Enter on an empty box, which on a till means "that is the basket,
+   *  take the money". Neither can be expressed by the box, because neither
+   *  is about codes. */
+  onKeys?: (e: React.KeyboardEvent<HTMLInputElement>) => boolean;
   /** Rendered under the viewfinder while the camera is open — the basket, the
    *  delivery so far. Without it the operator is scanning blind. */
   cameraFeed?: React.ReactNode;
@@ -705,7 +715,7 @@ export function ScanBar({
   onResolved, context, branchId, orderId,
   placeholder = "Scan a barcode, or type a code or name…",
   enabled = true, autoFocus = false, value, onValueChange, inputRef: externalRef,
-  cameraFeed, cameraTitle, onCorrect, onMiss, onNew,
+  cameraFeed, cameraTitle, onCorrect, onMiss, onNew, onKeys,
 }: ScanBarProps) {
   const toast = useToast();
   const { online } = useConnection();
@@ -906,6 +916,8 @@ export function ScanBar({
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
           onKeyDown={(e) => {
+            // The screen first: see `onKeys`.
+            if (onKeys?.(e)) return;
             if (e.key === "Enter") {
               e.preventDefault();
               handle(typed);

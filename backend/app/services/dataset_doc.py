@@ -140,6 +140,47 @@ CATALOGUE: dict[str, tuple[str, str]] = {
         "front shop each took, what it cost, what was bought in and how many "
         "scripts went out. The days nothing happened are here too, because on "
         "a dispensary that is the finding rather than a gap."),
+    "branch-targets": (
+        "What each branch is aiming at",
+        "This month's target for every shop and every measure, with what the "
+        "group's own figure is beside it. A shop showing the group's number "
+        "has no target of its own set yet, and is being graded against a "
+        "figure that was never about it."),
+    "patient-requests": (
+        "Requests that did not become a supply",
+        "Every repeat a patient asked for through the app that they did not "
+        "get, worth most first, with which of the three reasons it was: "
+        "nobody answered, the pharmacy said no, or the patient cancelled. "
+        "Only the first of those is anybody's to fix, and they are kept "
+        "apart for that reason."),
+    "request-turnaround": (
+        "How long patients waited",
+        "Asked to answered, and asked to the medicine actually being handed "
+        "over, as a median and a mean. The median is the one to read: a "
+        "single request left over a long weekend drags a mean past two days "
+        "and makes a responsive month look like a bad one. Each row says how "
+        "many requests it was measured over."),
+    "expenses-vs-sales": (
+        "What was spent, against what was taken",
+        "Every expense account with something posted to it over the window, "
+        "what it came to, and what share of the till it was. Read off the "
+        "journal rather than off any one screen, so an expense a bookkeeper "
+        "posted directly is counted the same as one recorded at the "
+        "counter."),
+    "cashup-variance": (
+        "What the drawers are out by",
+        "Each shop's counted drawers over the window: how many balanced to "
+        "the cent, how much they were over, how much short, and the size of "
+        "the error either way. Over and short are never netted - a till "
+        "forty over and another forty short is two mistakes worth eighty "
+        "dollars and a net of nothing."),
+    "historic-months": (
+        "Months loaded from the old system",
+        "Figures for months this software did not measure, loaded from an "
+        "export of whatever the pharmacy used before. Every row says where "
+        "it came from. These are headlines rather than measurements, and "
+        "nothing in them reconciles to a till, because no till here rang "
+        "them up."),
     "script-by-dispenser": (
         "Scripts by dispenser",
         "Who dispensed what over the period, with the money attributed to "
@@ -212,6 +253,9 @@ DOMAIN: dict[str, str] = {
     "shifts": "Till", "register": "Till", "till-register": "Till",
     "dispensary-day": "Performance", "script-by-dispenser": "Performance",
     "branch-scorecard": "Performance", "branch-movement": "Performance",
+    "branch-targets": "Performance", "patient-requests": "Performance",
+    "request-turnaround": "Performance", "expenses-vs-sales": "Performance",
+    "cashup-variance": "Performance", "historic-months": "Performance",
     "leads": "CRM", "deals": "CRM", "tickets": "CRM",
 }
 
@@ -220,6 +264,12 @@ DOMAIN: dict[str, str] = {
 #: called `cod_amount` is not "Cod Amount".
 HEADERS: dict[str, str] = {
     # The performance trackers.
+    "measured_over": "Measured over", "median_hours": "Usual wait (hours)",
+    "mean_hours": "Average wait (hours)", "share_of_sales": "Share of sales",
+    "waiting_days": "Waiting (days)", "asked_on": "Asked on",
+    "out_by": "Out by", "drawers_balanced": "Balanced to the cent",
+    "period_code": "Month", "set_by": "Set by", "group_figure": "Group figure",
+    "gross_profit_value": "Gross profit",
     "taken": "Taken", "average_sale": "Average sale",
     "unsettled": "Not settled", "mobile_money": "Mobile money",
     "medical_aid": "Medical aid", "items_dispensed": "Items dispensed",

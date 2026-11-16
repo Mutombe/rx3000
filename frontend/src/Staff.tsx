@@ -20,6 +20,8 @@ const ClaimBatchDetail = lazy(() => import("./pages/ClaimBatchDetail"));
 const WaybillDetail = lazy(() => import("./pages/WaybillDetail"));
 const DispensingHistory = lazy(() => import("./pages/DispensingHistory"));
 const Performance = lazy(() => import("./pages/Performance"));
+const Targets = lazy(() => import("./pages/Targets"));
+const Expenses = lazy(() => import("./pages/Expenses"));
 const DispensaryPerformance = lazy(() => import("./pages/DispensaryPerformance"));
 const MoneyOwed = lazy(() => import("./pages/MoneyOwed"));
 const WillCallBag = lazy(() => import("./pages/WillCallBag"));
@@ -252,6 +254,8 @@ export default function Staff() {
                 <Route path="/payables" element={<Payables />} />
                 <Route path="/dispensing-history" element={<DispensingHistory />} />
                 <Route path="/performance" element={<Performance />} />
+                <Route path="/targets" element={<Targets />} />
+                <Route path="/expenses" element={<Expenses />} />
                 <Route path="/dispensary-performance" element={<DispensaryPerformance />} />
                 <Route path="/dispensary/operations" element={<DispensaryOperations />} />
                 <Route path="/dispensings/:id" element={<DispensingDetail />} />

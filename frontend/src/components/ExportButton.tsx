@@ -27,7 +27,9 @@ export type Dataset =
   | "payables" | "compliance" | "register" | "samples" | "count-sheet"
   | "leads" | "deals" | "tickets" | "branches" | "till-register"
   | "dispensary-day" | "script-by-dispenser" | "branch-scorecard"
-  | "branch-movement";
+  | "branch-movement" | "branch-targets" | "patient-requests"
+  | "request-turnaround" | "expenses-vs-sales" | "cashup-variance"
+  | "historic-months";
 
 export default function ExportButton({
   dataset, label = "Export", className = "btn secondary small", params,

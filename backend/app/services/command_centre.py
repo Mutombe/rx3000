@@ -41,6 +41,45 @@ def _money(v) -> float:
     return round(float(v or 0.0), 2)
 
 
+def _drawers(branches: list[dict]) -> dict:
+    """Every counted drawer in the group, added up the honest way."""
+    counted = sum(b["cashup"]["shifts_counted"] or 0 for b in branches)
+    exact = sum(b["cashup"]["exact"] or 0 for b in branches)
+    over = round(sum(b["cashup"].get("over", 0.0) for b in branches), 2)
+    short = round(sum(b["cashup"].get("short", 0.0) for b in branches), 2)
+    out_by = round(sum(b["cashup"]["total_variance"] or 0.0
+                       for b in branches), 2)
+    worst = max(branches,
+                key=lambda b: b["cashup"]["total_variance"] or 0.0,
+                default=None)
+    return {
+        "counted": counted,
+        "exact": exact,
+        "out_by": out_by,
+        "over": over,
+        "short": short,
+        "net": round(over - short, 2),
+        # NONE, NOT NOUGHT, where nothing has been counted. A shop whose
+        # tills have not been cashed up has not balanced perfectly; nobody
+        # has looked, and those are different states.
+        "accuracy": round(100.0 * exact / counted, 1) if counted else None,
+        "worst_branch": (worst or {}).get("branch")
+            if worst and (worst["cashup"]["total_variance"] or 0) > 0.005 else None,
+        "worst_value": round((worst or {}).get("cashup", {})
+                             .get("total_variance", 0.0) or 0.0, 2)
+            if worst else 0.0,
+        "said": (
+            "No drawer has been counted in this window, so nothing here says "
+            "the money is right - only that nobody has checked."
+            if not counted else
+            "Every counted drawer balanced to the cent."
+            if out_by < 0.005 else
+            "%d of %d counted drawers balanced to the cent. The rest are out "
+            "by %.2f in total: %.2f over and %.2f short."
+            % (exact, counted, out_by, over, short)),
+    }
+
+
 def _trend(now: float, before: float) -> dict:
     """This period against the last, said as a direction and a share.
 
@@ -115,6 +154,8 @@ def overview(db: Session, *, days: int = 14) -> dict:
         # this week.
         "cashup_accuracy": b["cashup"]["accuracy"],
         "variance": b["cashup"]["total_variance"],
+        "over": b["cashup"].get("over", 0.0),
+        "short": b["cashup"].get("short", 0.0),
         "scripts": b["dispensing"]["items"],
         "claims_recovered": b["claims"]["recovery"],
     } for b in board.get("branches", [])]
@@ -191,6 +232,19 @@ def overview(db: Session, *, days: int = 14) -> dict:
             "owed_to_us_count": int(owed_count),
             "claims_recovered": board.get("claims_recovery"),
         },
+        # ---- WHAT THE DRAWERS ARE OUT BY --------------------------------
+        #
+        # Asked for by name. The branch table has carried a cash-up ACCURACY
+        # percentage for a while, which answers "are they careful" and does
+        # not answer "how much money is unaccounted for" - and the money
+        # figure was computed by the scorecard and drawn nowhere.
+        #
+        # Three figures, never one. Over and short do not cancel: a till
+        # forty over and another forty short is two mistakes worth eighty
+        # dollars and a net of nought, and the net is the number that would
+        # have been on the screen. `out_by` is the sum of the sizes, which is
+        # the one that cannot flatter, and it is the headline.
+        "drawers": _drawers(board.get("branches", [])),
         "shelf": {
             "short_lines": int(short[0] or 0),
             "reorder_cost": _money(short[1]),

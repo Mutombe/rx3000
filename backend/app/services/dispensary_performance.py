@@ -43,8 +43,8 @@ from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from ..models import (BranchTransfer, Claim, Dispensing, GoodsReceipt,
-                      Prescription, PrescriptionItem, Product, Sale, SaleItem,
-                      User)
+                      Prescription, PrescriptionItem, Product, PurchaseOrder,
+                      Sale, SaleItem, SupplierInvoice, User)
 from . import config
 
 # --------------------------------------------------------------- the targets
@@ -219,14 +219,95 @@ def _pos_transactions_by_day(db: Session, start: date, end: date,
 
 
 def _purchases_by_day(db: Session, start: date, end: date, branch_id=None) -> dict:
-    """Goods received, at what the receipt says they cost."""
+    """What came in, however it came in: receipts, transfers and bare invoices.
+
+    See the long note at the head of this change in the repository history.
+    Three sources, each kept as its own figure as well as rolled into the
+    total, because a shop supplied by the hub and a shop buying direct have
+    the same purchases figure and nothing else in common.
+    """
+    out: dict[str, dict] = {}
+
+    def at(iso: str) -> dict:
+        return out.setdefault(iso, {"purchases": 0.0, "receipts": 0,
+                                    "goods_received": 0.0, "ibt_in_value": 0.0,
+                                    "ibts_in": 0, "invoiced": 0.0,
+                                    "invoices": 0})
+
+    # ---- stock booked in against a receipt --------------------------------
     day = func.date(GoodsReceipt.received_at)
     query = (db.query(day, func.sum(GoodsReceipt.goods_total), func.count(GoodsReceipt.id))
              .filter(day >= start, day <= end))
     if branch_id:
         query = query.filter(GoodsReceipt.branch_id == int(branch_id))
-    return {str(d): {"purchases": round(float(v or 0), 2), "receipts": int(n or 0)}
-            for d, v, n in query.group_by(day).all()}
+    for d, value, n in query.group_by(day).all():
+        row = at(str(d))
+        row["goods_received"] = round(float(value or 0), 2)
+        row["receipts"] = int(n or 0)
+
+    # ---- stock that arrived from another shop -----------------------------
+    #
+    # Only in a branch view. Nothing is bought when the group moves its own
+    # stock, so this would make the pharmacy-wide purchases figure larger
+    # than the money the pharmacy actually spent.
+    #
+    # Valued at cost and counted on the day it was RECEIVED, not despatched:
+    # it is a purchase to the shop that got it, and the shop that got it got
+    # it when it arrived. The outgoing side is unchanged and still reported
+    # as `ibt_value` against the sending branch, which is movement rather
+    # than trade.
+    if branch_id:
+        when = func.date(BranchTransfer.received_at)
+        moved = (db.query(when,
+                          func.sum(func.coalesce(Product.cost_price, 0)
+                                   * BranchTransfer.quantity_received),
+                          func.count(BranchTransfer.id))
+                 .join(Product, Product.id == BranchTransfer.product_id)
+                 .filter(BranchTransfer.received_at.isnot(None))
+                 .filter(when >= start, when <= end)
+                 .filter(BranchTransfer.to_branch_id == int(branch_id))
+                 .group_by(when).all())
+        for d, value, n in moved:
+            row = at(str(d))
+            row["ibt_in_value"] = round(float(value or 0), 2)
+            row["ibts_in"] = int(n or 0)
+
+    # ---- and invoices nothing was booked in against -----------------------
+    #
+    # A supplier invoice ordinarily has a GRV pointing at it, and that GRV is
+    # already counted above. Counting the invoice as well would double every
+    # delivery in the shop. So only the ones no receipt refers to are added:
+    # a wholesaler's delivery put straight on the shelf, a bill that arrived
+    # without stock behind it.
+    billed = (db.query(SupplierInvoice.id)
+              .join(GoodsReceipt, GoodsReceipt.invoice_id == SupplierInvoice.id)
+              .subquery())
+    invoices = (db.query(SupplierInvoice.invoice_date,
+                         func.sum(SupplierInvoice.total),
+                         func.count(SupplierInvoice.id))
+                .filter(SupplierInvoice.invoice_date >= start,
+                        SupplierInvoice.invoice_date <= end)
+                .filter(SupplierInvoice.status != "queried")
+                .filter(~SupplierInvoice.id.in_(db.query(billed.c.id))))
+    if branch_id:
+        # An invoice carries no branch of its own; the order it bills for
+        # does. One with no order behind it cannot be placed at a shop and is
+        # left out of a branch view rather than counted at every shop.
+        invoices = (invoices
+                    .join(PurchaseOrder,
+                          PurchaseOrder.id == SupplierInvoice.order_id)
+                    .filter(PurchaseOrder.branch_id == int(branch_id)))
+    for d, value, n in invoices.group_by(SupplierInvoice.invoice_date).all():
+        if not d:
+            continue
+        row = at(str(d))
+        row["invoiced"] = round(float(value or 0), 2)
+        row["invoices"] = int(n or 0)
+
+    for row in out.values():
+        row["purchases"] = round(row["goods_received"] + row["ibt_in_value"]
+                                 + row["invoiced"], 2)
+    return out
 
 
 def _transfers_by_day(db: Session, start: date, end: date, branch_id=None) -> dict:
@@ -286,6 +367,10 @@ def _blank_day(iso: str) -> dict:
             "pos": 0.0, "pos_cost": 0.0, "scripts": 0, "lines": 0,
             "linked_lines": 0, "sale_lines": 0,
             "pos_transactions": 0, "purchases": 0.0, "receipts": 0,
+            # The three things `purchases` is now made of, kept apart. See
+            # `_purchases_by_day`.
+            "goods_received": 0.0, "ibt_in_value": 0.0, "ibts_in": 0,
+            "invoiced": 0.0, "invoices": 0,
             "ibt_value": 0.0, "ibts": 0, "claims": 0, "levies": 0.0,
             "claimed": {}}
 
@@ -377,9 +462,11 @@ def _total(rows: list[dict]) -> dict:
     """
     out = _blank_day("")
     for key in ("dispensary", "dispensary_cost", "pos", "pos_cost",
-                "purchases", "ibt_value", "levies"):
+                "purchases", "goods_received", "ibt_in_value", "invoiced",
+                "ibt_value", "levies"):
         out[key] = round(sum(r[key] for r in rows), 2)
     for key in ("scripts", "lines", "pos_transactions", "receipts",
+                "ibts_in", "invoices",
                 "ibts", "claims", "linked_lines", "sale_lines"):
         out[key] = sum(r[key] for r in rows)
     claimed: dict = {}
