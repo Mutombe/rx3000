@@ -108,3 +108,28 @@ before they commit rather than after. Not a dropdown of staff: the person
 most likely to be counting a van in is a till operator, who may not read a
 staff list — and letting whoever is at the keyboard record a colleague as
 having taken delivery is a worse record than no choice at all.
+
+## The till asks for the cash before it bills
+
+A cashier who left **Amount tendered** blank was told so by the server —
+which means she found out *after* the press, with the customer in front of
+her, in a sentence about amounts that reads as the sale being refused rather
+than a note about a field. The screen knew the whole time.
+
+Now the answer is at the field before the press, and the sale is held back
+rather than sent to be refused — the same way the pack expiry already works.
+
+**A blank was not nothing.** Left empty, the till sent the exact amount due,
+so the sale went through recording that precisely the right money was handed
+over, which is the one thing nobody knows. The till reading then reconciled
+against a figure the cashier never typed, and a drawer over or short by the
+change had no explanation in it anywhere.
+
+**Short cash says what to do.** Taking twenty of fifty-seven is a part
+payment, which this product does — on the bag the sale leaves waiting, not on
+the new sale. The message says that, instead of stating the arithmetic.
+
+And it is asked **above the offline branch**, which is where it matters most:
+a sale rung up with the line down went into the queue, replayed as nought
+tendered, and was refused for being short minutes or hours after the customer
+had walked out with the goods.

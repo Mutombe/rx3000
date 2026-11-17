@@ -1226,6 +1226,47 @@ export default function POS() {
     return "";
   }
 
+  /** What is wrong with the cash on the counter, in words, or nothing.
+   *
+   *  WHY THIS IS ASKED BEFORE THE PRESS AND NOT AFTER IT.
+   *
+   *  A cashier who leaves this blank and bills the sale was told so by the
+   *  server, which means she found out with the customer in front of her,
+   *  after the press, in a sentence about amounts that reads as a refusal of
+   *  the sale rather than a note about a field. The screen knew the whole
+   *  time. It is the same reasoning as the pack expiry above: held back
+   *  rather than sent to be refused.
+   *
+   *  A BLANK IS NOT NOTHING. Left empty the till sent the exact amount due,
+   *  so the sale went through and the drawer recorded that precisely the
+   *  right money was handed over - which is the one thing nobody knows. The
+   *  till reading then reconciles against a figure the cashier never typed,
+   *  and a drawer that is over or short by the change has no explanation in
+   *  it anywhere. So it is asked for rather than assumed.
+   *
+   *  SHORT IS ALSO ASKED ABOUT, because the server refuses it outright on a
+   *  new sale: taking twenty of fifty-seven is a part payment, which is a
+   *  thing this product does - on a bag that is already waiting, not here.
+   *  Saying so at the field is the difference between a cashier who knows
+   *  what to do next and one reading an arithmetic error.
+   */
+  function tenderProblem(): string {
+    if (splitMode || payMethod !== "cash" || payable <= 0) return "";
+    if (tendered.trim() === "") {
+      return "Enter what the customer handed over before billing this.";
+    }
+    const given = Number(tendered);
+    if (!Number.isFinite(given) || given <= 0) {
+      return "Enter what the customer handed over before billing this.";
+    }
+    if (given + 0.005 < payable) {
+      return `That is ${money(payable - given)} short of ${money(payable)}. `
+        + "Take the full amount, or ring the sale up and take a part payment "
+        + "off the bag it leaves waiting.";
+    }
+    return "";
+  }
+
   /* Keys at the till.
    *
    * A cashier's hands are on the scanner and the keypad, not the mouse, and a
@@ -1449,6 +1490,20 @@ export default function POS() {
         return;
       }
       void addToWaitingBag(addingTo);
+      return;
+    }
+    // THE CASH IS ASKED ABOUT ABOVE THE OFFLINE BRANCH, which is where it
+    // matters most. Offline the sale goes into the queue and is replayed
+    // later; a blank tendered amount replays as nought, the server refuses
+    // the whole sale for being short, and that refusal surfaces minutes or
+    // hours after the customer has walked out with the goods. This check
+    // needs nothing but the screen, so there is no reason to skip it when
+    // the line is down - and every reason not to.
+    const cash = tenderProblem();
+    if (cash) {
+      toast.warn(cash);
+      window.setTimeout(
+        () => document.getElementById("till-tendered")?.focus(), 40);
       return;
     }
     if (!online) return checkoutOffline();
@@ -3231,10 +3286,23 @@ export default function POS() {
             )}
             {!splitMode && payMethod === "cash" && (
               <div className="field">
-                <label>Amount tendered</label>
-                <input type="number" step="0.01" value={tendered} onChange={(e) => setTendered(e.target.value)} placeholder="0.00" />
-                {Number(tendered) >= payable && payable > 0 && (
-                  <div className="muted set-close">Change: <b>{money(Number(tendered) - payable)}</b></div>
+                <label htmlFor="till-tendered">Amount tendered</label>
+                <input id="till-tendered" type="number" step="0.01"
+                  value={tendered}
+                  onChange={(e) => setTendered(e.target.value)}
+                  placeholder="0.00" />
+                {Number(tendered) >= payable && payable > 0 ? (
+                  <div className="muted set-close">
+                    Change: <b>{money(Number(tendered) - payable)}</b>
+                  </div>
+                ) : (
+                  /* THE ANSWER IS HERE BEFORE THE PRESS. Not a red field and
+                     not a refusal: a blank one is simply a question nobody
+                     has answered yet, and the cashier is mid-sale. It reads
+                     as the next thing to do, which is what it is. */
+                  tenderProblem() !== "" && (
+                    <div className="muted set-close">{tenderProblem()}</div>
+                  )
                 )}
               </div>
             )}
