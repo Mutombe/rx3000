@@ -1,51 +1,49 @@
-# A sticker now goes out in the language the roll speaks
+# A claim is no longer held at the counter over a fund code
 
-## The fault
+## What was happening
 
-The dispensing label always asked the roll what language it speaks, and sent
-ZPL to a Zebra, a picture to a page printer, text only where text was wanted.
+A patient on "First Mutual Health" was dispensed four chronic medicines and the
+dispensary printed this, with the bag packed and the patient waiting:
 
-Every other sticker — the price quote, the delivery label, the barcode — asked
-nothing. They were always sent as ESC/POS text.
+> Nothing has been sent yet. First Mutual Health has no NH263 fund code, so
+> this was worked out here. First Mutual Health ZWG does reach First Mutual
+> Health, as First Mutual Health. Move this patient onto it and claims go.
 
-On a roll driven as ZPL that is not a language the printer has. It takes the
-job, prints nothing, and says nothing. Worse, an unfinished command can leave
-it waiting for the rest of something that is never coming, and then every job
-behind it waits too — the dispensing label included, and the test label in the
-printer settings.
+Every clause of that was true and the whole thing was wrong.
 
-So printing one price quote could stop the dispensary printing altogether,
-with a success message on screen every time, because the spooler had accepted
-all of it.
+The fund code was never missing. NH263's register holds **61 funds** and this
+software holds all of them, including **all thirteen** of First Mutual's. What
+happened is that exactly one of those thirteen is named plainly "First Mutual
+Health", and it is **ZWG** — every plainly-named society fund in that register
+is. A pharmacy carrying its patients on a US dollar row therefore matched
+nothing, and a currency check refused the only fund that fits.
 
-## The fix
+That check was guarding against something that does not exist. **An NH263 claim
+carries no currency field.** The fund decides the currency and the claim
+converts into it before it goes — the code that builds the request has said so
+all along. There was never a wrong currency to be paid in.
 
-A sticker kind now resolves the roll's language before it sends anything, the
-same way the dispensing label always has. The price quote, delivery label and
-barcode are drawn and sent as the roll expects.
+## What changed
 
-A receipt is deliberately untouched: a receipt printer speaks ESC/POS and
-there is no ambiguity about it. Nor is a slip that carries a drawer kick — the
-pulse is bytes riding on the end of that stream, and a picture has nowhere to
-put it.
+**One fund is not a choice, so it is not a question.** Where a scheme has
+exactly one fund, the claim goes to it and the figures convert. Where it has
+several and none is in the sale's currency, that is genuinely ambiguous — two
+vaults hold different money — and it still says so, in one line.
 
-`qa/a-sticker-speaks-the-rolls-language.py` fails if any sticker kind stops
-asking.
+**A scheme with no fund of its own now reaches its administrator.** The
+administrator is what a scheme's name identifies, and the software was already
+finding the sibling row that reaches them — then asking a dispenser to go and
+act on what it already knew, at a counter, over a code that has nothing to do
+with the patient in front of them. It routes instead, and says nothing: a claim
+that goes has nothing to explain.
 
-## The quote label is back
+A fund that reaches nobody — switched off, on the simulator, or belonging to
+another administrator — is still refused, out loud. Filing a claim with
+somebody who will never answer it is worse than holding it, because it stops
+looking held.
 
-One label for the whole script, every line numbered, the scheme's position
-across the top and the shop's name at the bottom, running onto a second label
-where the script is long — their old system's layout, which the counter staff
-can already read at a glance.
+`qa/a-claim-is-not-held-over-a-fund-code.py` holds all of it.
 
-## And the print message names the printer
+## Also in this build
 
-"Printed." claimed something the app cannot know: the shell only learns that
-the spooler accepted the job. It now says **"Sent to _[printer]_."** If nothing
-appears, that name is where to look.
-
-## If a till is still silent
-
-A printer left mid-command stays stuck until it is reset. Power-cycle the label
-roll, or clear its queue, once — after that this cannot happen again.
+The sticker fix from 1.8.20 stands, and the print message names the printer.

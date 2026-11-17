@@ -136,6 +136,13 @@ def route_in(db: Session, patient: Patient, currency: str) -> Route:
                        Funder.active.is_(True))
                .order_by(Funder.id).all())
     if not funders:
+        # THE ADMINISTRATOR ANSWERS, SO ASK THEM, rather than holding the
+        # claim here and telling a dispenser to go and edit a patient record.
+        # See `kin_funder` - the message that used to appear here is the whole
+        # reason this branch exists.
+        kin = kin_funder(db, patient.medical_aid)
+        if kin is not None:
+            return Route(funder=kin, linked=True)
         return Route(said=_unrouted(db, patient))
     return decide(funders, currency)
 
@@ -160,13 +167,46 @@ def decide(funders: list, currency: str) -> Route:
         matching = [f for f in funders
                     if (f.currency_code or "").upper() == currency]
         if not matching:
-            held = ", ".join(sorted({(f.currency_code or "?").upper()
-                                     for f in funders}))
-            return Route(said=(
-                f"This sale is in {currency} and the switch knows this scheme "
-                f"only in {held}. A claim in the wrong currency would be paid "
-                "in the wrong currency, so it was not sent."), linked=True)
-        funders = matching
+            # A CLAIM CARRIES NO CURRENCY, SO THERE IS NO WRONG ONE TO PAY IN.
+            #
+            # This refused the claim and said "a claim in the wrong currency
+            # would be paid in the wrong currency". `payload` directly below
+            # says the opposite, and it is the one that builds the request:
+            # NH263's claim has no currency field, so the fund decides, and
+            # `currency.for_a_claim` converts the whole claim into the fund's
+            # own currency before it goes. There was never a currency on the
+            # wire for the two to disagree about.
+            #
+            # WHAT IT COST. Their register publishes 61 funds and exactly one
+            # is called plainly "First Mutual Health": it is ZWG, because
+            # every plain society fund there is. A pharmacy carrying its
+            # patients on a USD "First Mutual Health" row therefore matched
+            # nothing, and a dispensary with the bag packed was told at the
+            # counter that the scheme had "no NH263 fund code" - about a
+            # funder whose thirteen codes we hold in full. The code was never
+            # missing. This check refused the only one that fits.
+            #
+            # ONE FUND IS NOT A CHOICE, SO IT IS NOT A QUESTION. Where the
+            # scheme has exactly one fund, that fund is where the claim goes
+            # and the figures convert into it.
+            if len(funders) == 1:
+                funders = list(funders)
+            else:
+                # SEVERAL, IN A CURRENCY THIS SALE IS NOT IN, IS GENUINELY
+                # AMBIGUOUS - a USD vault and a ZWG vault under one name hold
+                # different money and picking for somebody would be guessing
+                # with their benefit. Said in one line, because the counter
+                # cannot settle it either way.
+                held = ", ".join(sorted({(f.currency_code or "?").upper()
+                                         for f in funders}))
+                return Route(said=(
+                    f"This sale is in {currency} and this scheme has several "
+                    f"funds, none of them in that currency ({held}). A claim "
+                    f"converts into its fund's currency, so with more than "
+                    f"one there is no way to tell which vault it belongs "
+                    f"to."), linked=True)
+        else:
+            funders = matching
     elif len(funders) > 1:
         return Route(said=(
             "This sale does not say which currency it is in and the switch "
@@ -187,6 +227,77 @@ def decide(funders: list, currency: str) -> Route:
                            "which adjudicates here and files nothing with "
                            "anybody."), linked=True)
     return Route(funder=funder, linked=True)
+
+
+def kin_funder(db: Session, scheme) -> Funder | None:
+    """The fund that reaches this scheme's administrator, on a sibling row.
+
+    WHY A CLAIM IS NO LONGER HELD OVER A FUND CODE.
+
+    `_unrouted` already found this row. It looked up the administrator from the
+    scheme's name, found the sibling scheme whose fund reaches them, and then
+    returned a sentence telling the dispenser to move the patient onto it -
+    with the medicine bagged and the patient watching. The system knew the
+    answer and asked a person to carry it out, which is the one thing this
+    product is not supposed to do.
+
+    And the instruction could not be followed anyway. One fund answers for one
+    scheme, so the fund cannot be moved onto the row the patients are on; and
+    moving the patient means editing their record at a till over a code that
+    has nothing to do with them. Meanwhile the claim sat here as "worked out
+    locally" - which is a real-time scheme excluded from batching, so nothing
+    would ever pick it up.
+
+    WHAT THE FUND CODE ACTUALLY DECIDES. Not who answers - the ADMINISTRATOR
+    answers, and `fund_discovery._administrator` is how we know which one. The
+    fund code decides the verdict and the currency the funder settles in; an
+    NH263 claim carries no currency field of its own. So a USD sale on a
+    scheme whose only registered fund is ZWG is not a claim in the wrong
+    currency - it is a claim whose fund converts, which is what the register
+    says that fund is for.
+
+    SO THE CLAIM GOES, AND NOTHING IS SAID AT THE COUNTER. A lookup the
+    administrator answers carries no prose; the route is on the claim's trail,
+    where somebody reconciling can see it, and not in front of a patient.
+
+    Returns `None` where no sibling reaches them, which is the genuine
+    configuration fault `_unrouted` still explains.
+    """
+    if scheme is None:
+        return None
+    from . import fund_discovery
+    try:
+        admin_code, _who = fund_discovery._administrator(scheme)
+    except Exception:                                          # noqa: BLE001
+        return None
+    if not admin_code:
+        return None
+
+    # BY THE ADMINISTRATOR'S OWN CODE, NEVER BY THE NAME. The name is the
+    # thing that failed to match in the first place - a plain "First Mutual
+    # Health" against a register that holds "First Mutual Health ZWG".
+    # No join: the sibling scheme's own row is not needed, only that the fund
+    # belongs to a different one.
+    kin = (db.query(Funder)
+           .filter(func.upper(Funder.switch_funder_code) == admin_code.upper(),
+                   Funder.active.is_(True),
+                   Funder.medical_aid_id != scheme.id)
+           .order_by(Funder.id).all())
+    # A FUND IN THE SCHEME'S OWN CURRENCY FIRST, where the administrator
+    # publishes more than one. FMH publishes thirteen; taking whichever row
+    # was created first would be a coin toss between vaults.
+    want = (getattr(scheme, "currency_code", "") or "").upper()
+    if want:
+        kin.sort(key=lambda f: (f.currency_code or "").upper() != want)
+    for funder in kin:
+        adapter = gateway.ADAPTERS.get((funder.switch_id or "").upper())
+        # A fund with no adapter, or one pointed at the simulator, reaches
+        # nobody either - taking it would turn a held claim into a claim that
+        # looks filed and is not. `decide` refuses both for the same reason.
+        if adapter is None or adapter.switch_id == "SIMULATOR":
+            continue
+        return funder
+    return None
 
 
 def readiness(db: Session, scheme, currency: str = "") -> Route:
@@ -262,7 +373,13 @@ def count_that_cannot_claim(db: Session) -> int:
     for scheme_id, scheme in schemes.items():
         held = funds.get(scheme_id)
         if not held:
-            total += 1          # no fund at all, and no need to say why here
+            # A scheme with no fund of its own may still reach its
+            # administrator through a sibling's, and since `route_in` now
+            # sends those, counting them here would put a number on the
+            # sidebar that the counter disagrees with. One query per such
+            # scheme, and only for schemes somebody carries a card for.
+            if kin_funder(db, scheme) is None:
+                total += 1
         elif not decide(held, scheme.currency_code or "").usable:
             total += 1          # linked, and the counter would refuse it
     return total
@@ -548,11 +665,16 @@ def _unrouted(db: Session, patient: Patient) -> str:
                              MedicalAid.id != scheme.id)
                      .first())
             if kin is not None:
+                # REACHED ONLY WHERE THAT FUND CANNOT CARRY A CLAIM EITHER -
+                # no adapter, or the simulator. `route_in` sends it otherwise
+                # and says nothing, so the sentence that used to stand here,
+                # telling a dispenser to move the patient at the counter, is
+                # gone. See `kin_funder`.
                 other, their_funder = kin
-                return (f"{name} has no NH263 fund code, so this was worked "
-                        f"out here. {other.name} does reach {administrator}, "
-                        f"as {their_funder.name}. Move this patient onto it "
-                        f"and claims go.")
+                return (f"{name} has no NH263 fund code. {other.name} reaches "
+                        f"{administrator} as {their_funder.name}, but that "
+                        f"fund cannot carry a claim either, so this was "
+                        f"worked out here.")
         if administrator:
             return (f"{name} has no NH263 fund code, so this was worked out "
                     f"here. Ask {administrator} which fund this member is on: "

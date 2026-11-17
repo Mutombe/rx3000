@@ -92,8 +92,13 @@ with tenancy.unscoped(), branch_scope.every_branch():
         db.flush()
         return s
 
+    #: `funder_id` is unique, and a scheme may now need two funds in ONE
+    #: currency - the ambiguous case. So the key counts rather than describing.
+    nth = [0]
+
     def fund_for(scheme, *, switch="HEALTH_263", currency="USD", code="NX0001"):
-        f = models.Funder(funder_id=f"F{scheme.id}-{switch}-{currency}",
+        nth[0] += 1
+        f = models.Funder(funder_id=f"F{scheme.id}-{switch}-{currency}-{nth[0]}",
                           name=f"{scheme.name} fund", switch_id=switch,
                           medical_aid_id=scheme.id, currency_code=currency,
                           switch_fund_code=code, active=True)
@@ -107,8 +112,24 @@ with tenancy.unscoped(), branch_scope.every_branch():
 
     no_code = scheme_of("Cimas Usd Manual", patients=40)
 
+    # TWO VAULTS AND NEITHER IN THE SALE'S CURRENCY IS THE AMBIGUOUS CASE,
+    # and it is the only one of these that is still a refusal.
+    #
+    # It used to be one fund, and one fund in the other currency used to be
+    # refused too - which is what put a dispensary in front of a patient
+    # being told that "First Mutual Health" had no fund code, about a funder
+    # whose thirteen codes the register publishes in full. Their register
+    # holds exactly one plainly-named First Mutual fund and it is ZWG, so a
+    # pharmacy carrying its patients on a USD row matched nothing. An NH263
+    # claim has no currency field - `payload` says so and does the
+    # conversion - so there was no wrong currency to be paid in. See
+    # `one_vault_other_money` below for what that case does now.
     wrong_money = scheme_of("First Mutual Health USD", patients=25)
     fund_for(wrong_money, currency="ZWG")
+    fund_for(wrong_money, currency="ZWG")
+
+    one_vault_other_money = scheme_of("Lone Fund Health USD", patients=11)
+    fund_for(one_vault_other_money, currency="ZWG")
 
     pretend = scheme_of("Simulated Health", patients=7)
     fund_for(pretend, switch="SIMULATOR")
@@ -134,6 +155,13 @@ with tenancy.unscoped(), branch_scope.every_branch():
           "the simulator is named as the reason, not reported as a route")
     check("currency" in claim_switch.readiness(db, wrong_money).said.lower(),
           "the currency clash is named in words")
+
+    # AND THE SINGLE FUND IN THE OTHER CURRENCY CLAIMS, because one fund is
+    # not a choice and the claim converts into it. This is the assertion that
+    # stands where a counter used to be told a fund code was missing.
+    check(claim_switch.readiness(db, one_vault_other_money,
+                                 "USD").usable,
+          "a scheme with one fund, held in the other currency, still claims")
     check("fund code" in claim_switch.readiness(db, no_code).said.lower(),
           "the missing fund code is named in words")
 
