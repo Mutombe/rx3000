@@ -562,10 +562,73 @@ def is_the_same_person(theirs: dict, ours: dict | None) -> bool | None:
     # the normal case and says nothing on its own: Emmah and Gwatiringa are
     # both MUZVIDZIWA. It is the given name that tells them apart.
     if last is False or first is False:
+        # UNLESS IT IS THE SAME TWO NAMES IN THE OTHER TWO BOXES.
+        #
+        # Which box each word was typed into is not a fact about the patient.
+        # A counter handed a card reading MUZVIDZIWA EMMAH types it in the
+        # order it is printed, and this then compared MUZVIDZIWA against
+        # EMMAH, found no agreement, and said the funder had answered about
+        # somebody else - naming, as the somebody else, the patient's own two
+        # names. It is the loudest refusal this product makes, it stops a
+        # claim, and it was triggered by nothing but data entry.
+        #
+        # BOTH WAYS ROUND MUST AGREE, which is what keeps Emmah safe. Crossed
+        # over, GWATIRINGA still does not match MUZVIDZIWA, so a different
+        # beneficiary on a shared surname stays a refusal. Only a genuine
+        # swap - each of our words agreeing with the other field of theirs -
+        # passes, and a swap is the one disagreement that proves the names are
+        # the same rather than different.
+        if (shares(our_first, their_last) and shares(our_last, their_first)):
+            return True
         return False
     if last or first:
         return True
     return None
+
+
+def names_are_swapped(theirs: dict, ours: dict | None) -> bool:
+    """Whether the record holds the right two names in the wrong two boxes.
+
+    Separated from the verdict above so the record can be PUT RIGHT rather
+    than merely tolerated. `is_the_same_person` now sees past a swap, which
+    stops the false accusation - but a record with the surname in the given
+    name box goes on being wrong everywhere else it is read: on a label, on a
+    claim, in a search for the patient next month, and in the funder's own
+    name-matching the next time somebody looks them up by name.
+
+    True only where each of our two words agrees with the OTHER field of
+    theirs, and the straight reading does not work. Which is to say: only
+    where their reply is itself the evidence of which way round it goes.
+    """
+    if is_the_same_person(theirs, ours) is not True:
+        return False
+
+    def words(mapping, *keys):
+        for key in keys:
+            found = _tokens(mapping.get(key))
+            if found:
+                return found
+        return []
+
+    our_last = words(ours, "last_name", "surname")
+    our_first = words(ours, "first_name", "firstName")
+    their_last = words(theirs, "last_name", "surname")
+    their_first = words(theirs, "first_name", "firstName")
+    if not (our_last and our_first and their_last and their_first):
+        return False
+
+    def shares(mine, yours):
+        for a in mine:
+            for b in yours:
+                if a == b or (len(a) >= 4 and len(b) >= 4
+                              and (a.startswith(b) or b.startswith(a))):
+                    return True
+        return False
+
+    # Straight already works: nothing to put right, whatever else is true.
+    if shares(our_last, their_last) or shares(our_first, their_first):
+        return False
+    return bool(shares(our_first, their_last) and shares(our_last, their_first))
 
 
 def _gender(value) -> str:

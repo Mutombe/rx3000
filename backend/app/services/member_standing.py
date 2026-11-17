@@ -37,7 +37,7 @@ from datetime import datetime
 
 from sqlalchemy.orm import Session
 
-from . import biometric_mode, claim_switch, gateway, nexus
+from . import biometric_mode, claim_switch, gateway, nexus, nexus_member
 
 log = logging.getLogger(__name__)
 
@@ -788,6 +788,36 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
                 f"{answered_under or 'none'}, not the "
                 f"{filed or 'blank one'} on file, so the record has been "
                 f"corrected to match their answer.").strip()
+
+    # AND IF THE TWO NAMES ARE IN THE WRONG TWO BOXES, SO IS THAT.
+    #
+    # A card printed MUZVIDZIWA EMMAH gets typed in the order it is printed,
+    # and the record then holds the right two names the wrong way round. The
+    # lookup no longer calls that a different person - see
+    # `nexus_member.names_are_swapped` - but a record left that way goes on
+    # being wrong everywhere else it is read: on the label, on the claim, in
+    # next month's search for the patient, and in the funder's own matching
+    # the next time anybody looks them up by name.
+    #
+    # NOTHING OF THEIRS IS COPIED IN. The two values already on the record
+    # change places and that is all, so their spelling cannot overwrite ours
+    # and no name can be invented - which also means a rehearsal estate
+    # answering with a generated person cannot touch a real patient's name,
+    # because a generated name does not agree with ours either way round.
+    if not nexus.conformance() and nexus_member.names_are_swapped(
+            said_by_them.get("member") or {},
+            {"first_name": getattr(patient, "first_name", ""),
+             "last_name": getattr(patient, "last_name", "")}):
+        patient.first_name, patient.last_name = (
+            patient.last_name, patient.first_name)
+        db.commit()
+        # Said out loud, like the dependant code above: somebody holding the
+        # card should know the record has been changed, and which way round it
+        # now reads.
+        says = (f"{says} This record had the two names the other way round, "
+                f"which is why {name} looked like an answer about somebody "
+                f"else. It now reads "
+                f"{patient.first_name} {patient.last_name}.").strip()
 
     # THEIR WORD ON THE PRINTS, KEPT, BECAUSE THE CLAIM CANNOT ASK FOR IT.
     #
