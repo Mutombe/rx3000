@@ -16469,6 +16469,19 @@ button.fin-ack { cursor: pointer; }
   grid-template-columns: 1fr; height: auto; max-height: min(30rem, 62vh);
   overflow: hidden;
 }
+/* HUNTING: nothing chosen yet, so there is no second column and the search
+   and its results have the dialog to themselves.
+   CENTRED BY THE GRID, never by a nudge: `justify-content` puts the one
+   column in the middle of the track, so the gap left and right is the same
+   number by construction and stays the same at every width. A search box run
+   out to the full 58rem of the dialog reads as a page rather than a way in,
+   so the column is held to a width a script number and a patient's name sit
+   comfortably in. */
+.alt-split.alt-hunting {
+  grid-template-columns: minmax(0, 34rem);
+  justify-content: center;
+  padding-top: var(--s4);
+}
 .alt-find { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .alt-search {
   display: flex; align-items: center; gap: var(--s2);
@@ -16516,10 +16529,14 @@ button.fin-ack { cursor: pointer; }
 .alt-work { min-width: 0; min-height: 0; overflow-y: auto; overflow-x: clip; padding-right: 2px; }
 /* The placeholder is a note, not a splash screen. Centred in half a modal it
    read as the dialog having failed to load something. */
+/* What is left here is a real answer - the script would not open, or it is
+   still opening - so it is centred in the pane it owns, both ways. The dashed
+   box has gone with the placeholder: a border round a sentence claims it is a
+   region of the screen, and it is a note. */
 .alt-work > .alt-empty {
-  display: flex; flex-direction: column; justify-content: center;
-  height: 100%; text-align: left; margin: 0; padding: 0 var(--s3);
-  border: 1px dashed var(--line); border-radius: var(--r-md);
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  height: 100%; text-align: center; margin: 0; padding: 0 var(--s3);
 }
 .alt-chosen { font-size: var(--t-md); margin-bottom: var(--s3); overflow-wrap: anywhere; }
 
@@ -20008,12 +20025,35 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
   margin: var(--s4) 0 0; padding: var(--s3) 0 0;
   background: transparent;
 }
+/* ONE ROW, AND PRINT IS ON IT.
+   The row is a flex line that does not wrap, so on the console - where this
+   sits in the working area rather than across a dialog - the tick, Keep,
+   Copies and Print together ran past the right-hand edge and PRINT WAS THE
+   ONE PUSHED OFF, because it is last. A button that is off the screen is a
+   button that is not there.
+   The label is shorter and the tick has lost its padding, which is what
+   makes one line fit: measured at the console's width, the four of them
+   come to about 500px in a 736px row.
+
+   NO `flex-wrap` AND NO `margin-left: auto` HERE, both of which were tried
+   and measured: an auto margin inside a wrapping flex line eats the whole
+   of the free space, so Print was pushed onto a line of its own and the
+   footer went to THREE rows - further from one line than what it replaced.
+   `.ft-tools` already carries `margin-right: auto`, which is the one that
+   holds the group left and the rest right.
+
+   What is left is the group being allowed to shrink, so a narrow console
+   squeezes the row rather than pushing its last button out of sight. */
+.ft-inline .ft-tools { min-width: 0; }
 /* A TICK, AT THE SAME HEIGHT AS THE BUTTON BESIDE IT. The row holds controls
    of one height everywhere else in this product and a bare label would sit a
    few pixels high in it. */
 .ft-shop {
   display: inline-flex; align-items: center; gap: 8px;
-  padding: 0 var(--s3); min-height: var(--control);
+  /* No side padding. It is a tick with a label, not a button, and the
+     indent it used to carry was a button's worth of space on the one row
+     that had none to spare. */
+  padding: 0; min-height: var(--control);
   color: var(--ink); white-space: nowrap; cursor: pointer;
 }
 .ft-shop input { margin: 0; }

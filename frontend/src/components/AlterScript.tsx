@@ -257,7 +257,11 @@ export default function AlterScript({ onClose, onAltered, rxId,
           </InfoHint>
         </h2>
 
-        <div className={`alt-split${only ? " alt-one" : ""}`}>
+        {/* HUNTING: a search and what it found, and the whole dialog is
+            theirs. Opened on one script there is no search; with a script
+            chosen the lines take the right-hand pane. */}
+        <div className={`alt-split${only ? " alt-one" : ""}`
+                        + `${!only && !rx ? " alt-hunting" : ""}`}>
           {/* FIND IT. Live, and showing the most recent before a key is
               pressed, because the script being corrected is usually the one
               just captured. Not drawn at all when the caller already knows
@@ -311,8 +315,13 @@ export default function AlterScript({ onClose, onAltered, rxId,
           </div>
           )}
 
-          {/* CORRECT IT. Nothing here until a script is chosen, so the form is
-              never a set of boxes with no subject. */}
+          {/* CORRECT IT. Not drawn at all until there is a script to
+              correct, so the space belongs to the search and what it found.
+              It used to hold "Choose a script on the left", which is a
+              sentence describing the dialog to somebody already using it -
+              furniture by the second visit, and it was taking half the width
+              from the results. */}
+          {(rx || failed || only) && (
           <div className="alt-work">
             {!rx ? (
               failed ? (
@@ -324,21 +333,13 @@ export default function AlterScript({ onClose, onAltered, rxId,
                     the script's own page.
                   </p>
                 </div>
-              ) : only ? (
-                /* Not "choose a script on the left": there is no left, and the
-                   script is on its way. */
+              ) : (
+                /* Opened on one script: there is no list to choose from and
+                   the script is on its way. */
                 <div className="empty alt-empty">
                   <b>Opening the script</b>
                   <p>Its lines appear here in a moment.</p>
                 </div>
-              ) : (
-              <div className="empty alt-empty">
-                <b>Choose a script on the left</b>
-                <p>
-                  Its lines appear here. The ones already dispensed are shown
-                  and cannot be corrected.
-                </p>
-              </div>
               )
             ) : (
               <>
@@ -416,6 +417,7 @@ export default function AlterScript({ onClose, onAltered, rxId,
               </>
             )}
           </div>
+          )}
         </div>
 
         <div className="modal-actions">

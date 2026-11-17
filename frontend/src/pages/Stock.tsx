@@ -1,4 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { looksLikeCode } from "../codeShape";
 import { useScheduleCodes } from "../schedules";
 import ModalClose from "../components/ModalClose";
 import { useToast } from "../components/Toast";
@@ -339,6 +340,62 @@ export default function Stock() {
   const session = useSession();
   const mayRetire = session.can("stock.deactivate");
   const [filters, setFilters] = useState<FilterState>(emptyFilters);
+
+  /** The one field: it searches while you type and scans on Enter.
+   *
+   *  WHY THERE IS ONLY ONE NOW.
+   *
+   *  There were two, stacked - a scan bar above the table and a search box
+   *  in it - and they take the same gesture into the same kind of box. An
+   *  operator standing at the shelf with a pack in one hand had to decide
+   *  which of two boxes the pack went in, and the one with the cursor in it
+   *  was as likely as not to be the wrong one. A wedge scanner makes that
+   *  worse: it types into whatever has focus, so the pack landed in the
+   *  search box and filtered the table to nothing instead of opening the
+   *  adjustment.
+   *
+   *  Nothing is chosen or switched. Every keystroke narrows the list, which
+   *  is what typing a name is for; Enter on something code-shaped resolves
+   *  it as a pack and opens the adjustment, which is what a scanner sends
+   *  without being asked. `looksLikeCode` is the whole of the decision and
+   *  the dispensary bench asks the same question of the same function.
+   *
+   *  Enter on a name is swallowed deliberately. Resolving "amoxicillin"
+   *  against the catalogue's barcodes misses, and a miss here offers to
+   *  create a product - so a pharmacist pressing Enter after typing a name
+   *  would be asked whether to add a seventeen-thousandth line.
+   */
+  const productSearch = (
+    <ScanBar
+      /* Driving the table's own filter, so Clear and the selects beside it
+         still mean what they say. */
+      value={filters.q}
+      onValueChange={(q) => setFilters((f) => ({ ...f, q }))}
+      /* Handed over rather than answered in the bar: this screen can also
+         create the line, and the two answers belong in one decision. */
+      onMiss={setUnknown}
+      context="stock"
+      onResolved={onScanned}
+      placeholder="Search or scan: name, AHFoZ code, barcode…"
+      onKeys={(e) => {
+        // Prose on Enter is not a scan. Swallowed here rather than in the
+        // bar, because the bar cannot know that a miss on this screen opens
+        // a "shall I create it" panel.
+        if (e.key === "Enter" && !looksLikeCode(filters.q)) {
+          e.preventDefault();
+          return true;
+        }
+        return false;
+      }}
+      /* Off while a dialog owns the screen. A pack scanned over the product
+         form used to be read by this bar, resolved against the catalogue and
+         answered BEHIND the form - so the operator saw nothing happen, and
+         the code they were holding the machine for never reached the field
+         two inches in front of them. */
+      enabled={!adjusting && !showForm}
+    />
+  );
+
   const [moveFilters, setMoveFilters] = useState<FilterState>(emptyFilters);
 
   // The catalogue search hits the API (it can match NAPPI codes the client
@@ -1032,29 +1089,10 @@ export default function Stock() {
         />
       )}
 
-      {tab === "products" && (
-        <div className="stock-scan-row" style={{ marginBottom: "var(--s3)" }}>
-          <ScanBar
-            /* Handed over rather than answered in the bar: this screen can
-               also create the line, and the two answers belong in one
-               decision. */
-            onMiss={setUnknown}
-            context="stock"
-            onResolved={onScanned}
-            placeholder="Scan a pack to adjust it, or type a code…"
-            /* Off while a dialog owns the screen. A pack scanned over the
-               product form used to be read by this bar, resolved against the
-               catalogue and answered BEHIND the form - so the operator saw
-               nothing happen, and the code they were holding the machine for
-               never reached the field two inches in front of them. */
-            enabled={!adjusting && !showForm}
-          />
-          {/* Checking a shelf is done at the shelf. The counter scanner is on
-              a cable at the till, so without this the only way to look
-              something up while standing in front of it was to carry the box
-              back to the machine. */}
-        </div>
-      )}
+      {/* THE SCAN BAR USED TO STAND HERE, above the table and above the
+          search box - two fields, stacked, and an operator holding a pack
+          had to pick the right one of them first. It is now the search box
+          itself: see `productSearch` below. */}
 
       {tab === "products" && (
         <DataTable
@@ -1089,7 +1127,7 @@ export default function Stock() {
               <FilterBar
                 value={filters}
                 onChange={setFilters}
-                placeholder="Search name / AHFoZ code / barcode…"
+                searchControl={productSearch}
                 dimensions={[
                   // Titled, not the raw column value. `front_shop` became
                   // "front shop" in the filter while the form beside it offered

@@ -5,6 +5,7 @@ import ModalClose from "../components/ModalClose";
 import DispensaryWorklist, { WorklistPanel } from "../components/DispensaryWorklist";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Said, api, errorText, fmtDate, fmtDateTime, fmtWhen, money } from "../api";
+import { looksLikeCode } from "../codeShape";
 import { usePatientSearch } from "../hooks/usePatientSearch";
 import { closeTo, matches } from "../searching";
 import { useLaneList } from "../hooks/useLaneList";
@@ -160,17 +161,9 @@ function localIsoDate(d = new Date()): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-/** Whether what arrived in the medicine box is a scanned code rather than a name.
- *
- *  A wedge scanner types the code and presses Enter, into whatever has the
- *  cursor. A person looking for a medicine types letters. Eight to fourteen
- *  digits is a retail barcode (EAN-8 up to GTIN-14); a GS1 string carries an
- *  application identifier or the group separator. Anything else is a search. */
-function looksLikeCode(text: string): boolean {
-  const t = text.trim();
-  if (t.startsWith("(01)") || t.startsWith("]C1") || t.includes("")) return true;
-  return /^\d{8,14}$/.test(t);
-}
+/* `looksLikeCode` now lives in ../codeShape, because the inventory
+   screen's one search-and-scan field asks the same question and two
+   answers to "is this a barcode" on two screens is two behaviours. */
 
 /* The initials box, which said the least of any field on the screen: a label
    reading "Checked by" next to a box whose placeholder read "Initials" — two
@@ -1626,6 +1619,18 @@ export default function Dispense() {
 
   /** Start again, cleanly. */
   function newScript() {
+    // THE WORKING AREA GOES BACK TO THE SCRIPT.
+    //
+    // The console has one working area and lends it to whatever is being
+    // done - a typed label, the claim it just made, or the lines themselves.
+    // What it did not do was take it back: pressing New script with a label
+    // on the table cleared the script underneath and left the label sitting
+    // where the lines belong, so the screen had answered a different
+    // question from the one just asked and there was no obvious way back.
+    //
+    // Asking for a job releases the one before it. Nothing to decide and
+    // nothing to close first.
+    setTyping(false);
     clearScriptDraft();
     setItems([]); setPatient(null); setPatientQ(""); setDoneSale(null);
     setCapture(null);
@@ -3399,7 +3404,10 @@ export default function Dispense() {
     { id: "dispense.new-quote", title: "New quote", group: "Start",
       keys: "Ctrl+Q", run: () => { newScript(); setQuoting(true); } },
     { id: "dispense.alter", title: "Alter this script", short: "Alter",
-      group: "Start", keys: "F7", run: () => setAltering(true) },
+      /* The label gives the table up: the script being corrected is about
+         to be drawn there. See `newScript`. */
+      group: "Start", keys: "F7",
+      run: () => { setTyping(false); setAltering(true); } },
     { id: "dispense.new-patient", title: "Register a new patient",
       group: "Start", keys: "Ctrl+Shift+N", run: () => setNewPatient(true) },
     // ---- working the script ------------------------------------------
@@ -4140,12 +4148,17 @@ export default function Dispense() {
     })();
   }, [params]);
 
+  /* Whatever was on the table, a script arriving takes it: see
+     `newScript`. This is the landing point for the worklist and for the
+     alter dialog's handover, so a label typed a moment ago must not be
+     left holding the lines' own space. */
   async function openQueued(row: { patient_id: number | null; prescription_id: number;
                                    schedule: number }) {
     if (!row.patient_id) {
       toast.warn("That line has no patient");
       return;
     }
+    setTyping(false);
     try {
       const [p, rx] = await Promise.all([
         api.get<Patient>(`/api/patients/${row.patient_id}`),
@@ -5621,7 +5634,8 @@ export default function Dispense() {
           <button className="btn secondary" onClick={() => { newScript(); setQuoting(true); }}>
             <Receipt size={14} /> New quote
           </button>
-          <button className="btn secondary" onClick={() => setAltering(true)}
+          <button className="btn secondary"
+                  onClick={() => { setTyping(false); setAltering(true); }}
                   title={fromRx && !fromRx.draft
                     ? `Correct what is still outstanding on ${fromRx.number}`
                     : "Find a captured script and correct it"}>

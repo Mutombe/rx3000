@@ -354,7 +354,11 @@ export default function FreetypeLabel(
               <input type="checkbox" checked={shopLines.length > 0}
                      onChange={(e) => (e.target.checked
                        ? addCompany() : removeCompany())} />
-              <Buildings size={14} /> Add the pharmacy's details
+              {/* Four words shorter. It shares a row with Keep, Copies and
+                  Print, and the sentence was the reason that row did not
+                  fit. The icon and the tick already say it is an addition
+                  and that it is on. */}
+              <Buildings size={14} /> Pharmacy details
             </label>
             <button type="button" className="btn secondary"
                     disabled={description.trim().length < 2 || used === 0}

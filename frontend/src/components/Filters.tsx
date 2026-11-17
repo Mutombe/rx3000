@@ -87,7 +87,7 @@ export function FilterToggle({ checked, onChange, children, hint }: {
   );
 }
 
-export function FilterBar({ value, onChange, placeholder, showDates, dimensions, extras, children }: {
+export function FilterBar({ value, onChange, placeholder, showDates, dimensions, extras, searchControl, children }: {
   value: FilterState;
   onChange: (next: FilterState) => void;
   placeholder?: string;
@@ -102,6 +102,18 @@ export function FilterBar({ value, onChange, placeholder, showDates, dimensions,
    *  and pressing Clear when it did appear left that toggle on. A control
    *  that says it clears the filters has to clear the filters. */
   extras?: { active: boolean; clear: () => void };
+  /** A field to use INSTEAD of the plain search box, for a screen whose
+   *  search does more than search.
+   *
+   *  Inventory's does: the same box takes a scanned pack, so it is a
+   *  `ScanBar` driving `value.q` as it types. Before this it was a second
+   *  bar stacked above the table, and an operator holding a pack had two
+   *  boxes in front of them, one of which was the wrong one.
+   *
+   *  It must still be the thing that fills `value.q`, or Clear and the
+   *  dimension selects beside it would be filtering against a box nobody
+   *  can see. */
+  searchControl?: ReactNode;
   children?: ReactNode;
 }) {
   const set = (patch: Partial<FilterState>) => onChange({ ...value, ...patch });
@@ -109,13 +121,15 @@ export function FilterBar({ value, onChange, placeholder, showDates, dimensions,
 
   return (
     <>
-      <input
-        type="search"
-        className="filter-search"
-        placeholder={placeholder ?? "Search…"}
-        value={value.q}
-        onChange={(e) => set({ q: e.target.value })}
-      />
+      {searchControl ?? (
+        <input
+          type="search"
+          className="filter-search"
+          placeholder={placeholder ?? "Search…"}
+          value={value.q}
+          onChange={(e) => set({ q: e.target.value })}
+        />
+      )}
       {showDates && (
         <span className="filter-range">
           <DateField value={value.from} onChange={(e) => set({ from: e.target.value })} title="From" />
