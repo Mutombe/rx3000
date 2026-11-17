@@ -118,7 +118,83 @@ def route(db: Session, patient: Patient, sale: Sale) -> Route:
     between them. `sale` is still taken because every caller has one and a
     later rule may need it, but the currency no longer comes off it.
     """
-    return route_in(db, patient, currency.for_a_patient(db, patient))
+    answered = route_in(db, patient, currency.for_a_patient(db, patient))
+    if answered.usable:
+        return answered
+
+    # AND IF OUR OWN TABLE CANNOT SAY WHICH FUND, THEIRS CAN.
+    #
+    # Everything above is this pharmacy's own setup, and a claim held because
+    # of it is a claim held for a reason the patient had nothing to do with.
+    # The scheme's name always identifies the ADMINISTRATOR, and their
+    # platform will say which of their funds this member is actually on - in
+    # one call, section 8.2, the same call the standing mark already makes.
+    #
+    # So the fund stops being something to infer. It is a fact to be fetched,
+    # and it comes from the only party entitled to state it.
+    #
+    # ONLY HERE, AND NOT IN `route_in`. This is the claim-sending path and it
+    # already costs a round trip; `route_in` is also what the sidebar badge
+    # and the dispensary's estimate ask, and putting a network call behind a
+    # badge that refreshes on every navigation is how a counter comes to wait
+    # on sixteen funders to draw a number nobody asked for.
+    theirs = member_fund(db, patient, sale)
+    if theirs is not None:
+        return theirs
+    return answered
+
+
+def member_fund(db: Session, patient: Patient, sale: Sale) -> Route | None:
+    """The fund the funder themselves say this member is on.
+
+    Returns `None` where the question could not be put or was not answered,
+    and the caller keeps whatever its own table concluded.
+
+    WHY THIS IS NOT A GUESS, which is the whole reason it exists. The first
+    attempt at routing an unlinked scheme took the administrator's first fund,
+    and against the live register that sent a Northern Alliance member to
+    Alliance Health Options - a different society - and a Nyaradzo member to
+    BonVie Platinum. The administrator answers a lookup; the FUND decides the
+    verdict, so an administrator-shaped guess is a claim adjudicated against
+    the wrong benefit and settled to the wrong account.
+
+    This asks instead. `fund_discovery.ask_the_funder` sends the membership
+    under the administrator's code with NO fund code, precisely so the fund in
+    the reply is theirs rather than ours echoed back, and every one of their
+    sixty-one funds already has a row in this table - so there is nothing to
+    create and nothing to link. The claim goes to the fund they named.
+
+    Their refusals are left to the caller's own sentence. A lookup that
+    reaches them and finds no beneficiary is a fact about the card, not about
+    this routing, and `member_standing` is where a counter is told about it.
+    """
+    scheme = getattr(patient, "medical_aid", None)
+    if scheme is None:
+        return None
+    from . import fund_discovery
+    try:
+        asked = fund_discovery.ask_the_funder(db, scheme, patient,
+                                              provider(db, sale))
+    except Exception:                                      # noqa: BLE001
+        # Every failure here is a reason the claim stays where it was, and
+        # every one of them is already said in words by whatever the caller
+        # had concluded. Swallowed rather than raised: a lookup that cannot be
+        # put must not take the dispensing down with it.
+        return None
+
+    code = (asked.get("fund_code") or "").strip().upper()
+    if not code:
+        return None
+    row = (db.query(Funder)
+           .filter(func.upper(Funder.switch_fund_code) == code,
+                   Funder.active.is_(True))
+           .order_by(Funder.id).first())
+    if row is None:
+        return None
+    adapter = gateway.ADAPTERS.get((row.switch_id or "").upper())
+    if adapter is None or adapter.switch_id == "SIMULATOR":
+        return None
+    return Route(funder=row, linked=True)
 
 
 def route_in(db: Session, patient: Patient, currency: str) -> Route:
@@ -283,21 +359,39 @@ def kin_funder(db: Session, scheme) -> Funder | None:
                    Funder.active.is_(True),
                    Funder.medical_aid_id != scheme.id)
            .order_by(Funder.id).all())
-    # A FUND IN THE SCHEME'S OWN CURRENCY FIRST, where the administrator
-    # publishes more than one. FMH publishes thirteen; taking whichever row
-    # was created first would be a coin toss between vaults.
-    want = (getattr(scheme, "currency_code", "") or "").upper()
-    if want:
-        kin.sort(key=lambda f: (f.currency_code or "").upper() != want)
-    for funder in kin:
-        adapter = gateway.ADAPTERS.get((funder.switch_id or "").upper())
-        # A fund with no adapter, or one pointed at the simulator, reaches
-        # nobody either - taking it would turn a held claim into a claim that
-        # looks filed and is not. `decide` refuses both for the same reason.
-        if adapter is None or adapter.switch_id == "SIMULATOR":
-            continue
-        return funder
-    return None
+    # ONE FUND, OR NOTHING. THIS IS THE CORRECTION THAT MATTERS.
+    #
+    # The first version of this took the administrator's first fund. Run
+    # against the live register that sent "Northern Usd Biometric" to Alliance
+    # Health Options - a DIFFERENT SOCIETY from Northern Alliance, both
+    # administered by AHA - and "Nyaradzo Medical Aid", twenty-six cards, to
+    # BonVie Platinum while "BonVie Nyaradzo Fund" sat unused.
+    #
+    # The administrator answers a lookup. THE FUND DECIDES THE VERDICT. So
+    # getting the administrator right and the fund wrong is not most of the
+    # way there: it is a claim adjudicated against the wrong benefit and
+    # settled to the wrong account, found on a remittance a month later -
+    # exactly what `nexus_funders.load` refuses to risk by matching on names.
+    # Held at a counter is the better failure, because somebody sees it.
+    #
+    # So the fund has to be the only candidate there is. Where the
+    # administrator publishes several, the scheme needs pointing at one by a
+    # person, once, and `_unrouted` says so.
+    # AND NOT BY CURRENCY EITHER, which was the second version of this and
+    # the same mistake in a better disguise. Preferring the fund whose
+    # currency matches the scheme's looks like narrowing on a fact; against
+    # FMH's thirteen funds it picks "FMH Gold USD" for a plain First Mutual
+    # member, because Gold happens to be the dollar one. A product fund is
+    # not the society's fund, and the member is not on it.
+    #
+    # So: exactly one candidate, or nothing. Where the administrator publishes
+    # several, `route` asks THEM which fund the member is on - see
+    # `member_fund` - and that answer is a fact rather than a preference.
+    usable = [f for f in kin
+              if (gateway.ADAPTERS.get((f.switch_id or "").upper()) is not None
+                  and gateway.ADAPTERS[(f.switch_id or "").upper()].switch_id
+                  != "SIMULATOR")]
+    return usable[0] if len(usable) == 1 else None
 
 
 def readiness(db: Session, scheme, currency: str = "") -> Route:

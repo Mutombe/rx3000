@@ -1,49 +1,52 @@
-# A claim is no longer held at the counter over a fund code
+# A claim is not held over which fund it belongs to
 
-## What was happening
+Backend only. Nothing for a till to download.
 
-A patient on "First Mutual Health" was dispensed four chronic medicines and the
-dispensary printed this, with the bag packed and the patient waiting:
+## What a dispensary was being told
 
-> Nothing has been sent yet. First Mutual Health has no NH263 fund code, so
-> this was worked out here. First Mutual Health ZWG does reach First Mutual
-> Health, as First Mutual Health. Move this patient onto it and claims go.
+> First Mutual Health has no NH263 fund code, so this was worked out here.
+> Move this patient onto it and claims go.
 
-Every clause of that was true and the whole thing was wrong.
+The fund code was never missing. Their register publishes **61 funds** and this
+software holds every one, First Mutual's thirteen included. What was missing
+was the link from this pharmacy's own scheme rows to them — and that is not
+something a dispenser should meet at a counter with a bag packed.
 
-The fund code was never missing. NH263's register holds **61 funds** and this
-software holds all of them, including **all thirteen** of First Mutual's. What
-happened is that exactly one of those thirteen is named plainly "First Mutual
-Health", and it is **ZWG** — every plainly-named society fund in that register
-is. A pharmacy carrying its patients on a US dollar row therefore matched
-nothing, and a currency check refused the only fund that fits.
+## Three things now stand between a patient and a held claim
 
-That check was guarding against something that does not exist. **An NH263 claim
-carries no currency field.** The fund decides the currency and the claim
-converts into it before it goes — the code that builds the request has said so
-all along. There was never a wrong currency to be paid in.
+**One fund is not a choice.** Where a scheme has exactly one fund, the claim
+goes to it and the figures convert. An NH263 claim carries no currency field —
+the fund decides and the claim converts into it — so a dollar sale on a scheme
+whose only fund is ZWG was never a claim in the wrong currency. It was refused
+for years anyway.
 
-## What changed
+**A scheme with no fund of its own reaches its administrator** — but only where
+the administrator publishes exactly one candidate fund.
 
-**One fund is not a choice, so it is not a question.** Where a scheme has
-exactly one fund, the claim goes to it and the figures convert. Where it has
-several and none is in the sale's currency, that is genuinely ambiguous — two
-vaults hold different money — and it still says so, in one line.
+**And where they publish several, we ask them.** Their platform says which fund
+this member is actually on, in one call, and the claim goes to the fund they
+name.
 
-**A scheme with no fund of its own now reaches its administrator.** The
-administrator is what a scheme's name identifies, and the software was already
-finding the sibling row that reaches them — then asking a dispenser to go and
-act on what it already knew, at a counter, over a code that has nothing to do
-with the patient in front of them. It routes instead, and says nothing: a claim
-that goes has nothing to explain.
+## The mistake that nearly shipped, and why it did not
 
-A fund that reaches nobody — switched off, on the simulator, or belonging to
-another administrator — is still refused, out loud. Filing a claim with
-somebody who will never answer it is worse than holding it, because it stops
-looking held.
+The first version of the administrator fallback took the administrator's first
+fund. Run against the live register it sent a **Northern Alliance** member to
+**Alliance Health Options** — a different society under the same administrator —
+and a **Nyaradzo** member to **BonVie Platinum** while the Nyaradzo fund sat
+unused. The second version preferred the fund in the scheme's own currency, and
+picked **FMH Gold** for a plain First Mutual member because Gold happens to be
+the dollar one.
 
-`qa/a-claim-is-not-held-over-a-fund-code.py` holds all of it.
+The administrator answers a lookup. **The fund decides the verdict.** Right
+administrator and wrong fund is not most of the way there — it is a claim
+adjudicated against the wrong benefit and settled to the wrong account, found
+on a remittance a month later. Held at a counter is the better failure, because
+somebody sees it.
 
-## Also in this build
+So the fallback now takes one candidate or none, and everything else is asked
+of the funder rather than inferred here.
 
-The sticker fix from 1.8.20 stands, and the print message names the printer.
+`qa/a-claim-is-not-held-over-a-fund-code.py` holds all of it, including that
+the lookup stays out of the sidebar badge's path — that badge refreshes on
+every navigation, and a counter must never wait on sixteen funders to draw a
+number nobody asked for.

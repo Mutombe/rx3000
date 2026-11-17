@@ -208,7 +208,73 @@ def faults() -> list[str]:
         finally:
             db.close()
 
+    # 5. AND ONE FUND, OR NOTHING. THE CORRECTION THAT COST THE MOST.
+    #
+    # The first version of `kin_funder` took the administrator's first fund.
+    # Run against their live register that sent a NORTHERN ALLIANCE member to
+    # ALLIANCE HEALTH OPTIONS - a different society, same administrator - and
+    # a Nyaradzo member to BonVie Platinum while the Nyaradzo fund sat unused.
+    # Right administrator, wrong fund, and the fund is what decides the
+    # verdict: a claim adjudicated against the wrong benefit and settled to
+    # the wrong account. Held at a counter is the better failure, because
+    # somebody sees it. So where the administrator publishes more than one
+    # candidate, this must refuse.
+    db, carried, coded, patient = build()
+    try:
+        from app.models import Funder, MedicalAid
+        with tenancy.unscoped(), branch_scope.every_branch():
+            # A SECOND fund under the same administrator, on a third scheme.
+            other = models_medical_aid(db, "FMH Gold USD", "USD")
+            db.add(models_funder(other.id, "FMH Gold USD", "USD"))
+            db.commit()
+        route = claim_switch.route_in(db, patient, "USD")
+        if route.usable:
+            bad.append(
+                "Two funds under one administrator and a claim was still "
+                "routed to one of them. FMH publishes thirteen; picking for "
+                "somebody is a claim against the wrong benefit, settled to "
+                "the wrong account and found on a remittance a month later.")
+    finally:
+        db.close()
+
+    # 6. THE LOOKUP EXISTS, AND IT IS NOT IN THE BADGE'S PATH.
+    #
+    # What replaces the guess is asking the funder which fund the member is
+    # actually on - `route` does it, because that is the claim-sending path
+    # and already costs a round trip. `route_in` must stay network-free: the
+    # sidebar badge asks it on every navigation and on a timer.
+    import inspect
+    if "member_fund" not in inspect.getsource(claim_switch.route):
+        bad.append(
+            "claim_switch.route no longer asks the funder which fund the "
+            "member is on, so an unlinked scheme is back to being held at a "
+            "counter over this pharmacy's own setup.")
+    if "member_fund" in inspect.getsource(claim_switch.route_in):
+        bad.append(
+            "route_in asks the funder. That is the sidebar badge's own "
+            "question, asked on every navigation and on a timer, so a counter "
+            "would wait on sixteen funders to draw a number nobody asked for.")
+
     return bad
+
+
+def models_medical_aid(db, name: str, currency: str):
+    """A third scheme, to make the administrator ambiguous."""
+    global _NTH
+    _NTH += 1
+    aid = models.MedicalAid(name=name, scheme_code=f"X{_NTH}",
+                            currency_code=currency, active=True)
+    db.add(aid)
+    db.flush()
+    return aid
+
+
+def models_funder(scheme_id: int, name: str, currency: str):
+    return models.Funder(
+        funder_id=f"KIN{scheme_id}-{currency}", name=name,
+        switch_id=REAL_SWITCH, switch_funder_code=ADMIN_CODE,
+        switch_fund_code=f"ALT{scheme_id}", currency_code=currency,
+        medical_aid_id=scheme_id, active=True)
 
 
 def report(bad: list[str]) -> int:
