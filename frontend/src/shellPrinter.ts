@@ -9,6 +9,7 @@
  *  roll is plugged into this till and called whatever Windows calls it here.
  *  It is kept in local storage for that reason, and nowhere near the database.
  */
+import { rasteriseLines } from "./linesRaster";
 import type { PharmacyIdentity } from "./hooks/usePharmacy";
 import { Said } from "./api";
 import { labelLines, receiptLines } from "./deviceAgent";
@@ -16,7 +17,8 @@ import { drawerPulse, render, type Line, type Raster, dotsAcross, rasterise,
          MARGIN_CHARS } from "./escpos";
 import { tookCash } from "./howPaid";
 import { barcodePdf, labelPdf } from "./labelPdf";
-import { labelZpl, rasterise as rasteriseLabel, zplBytes } from "./labelZpl";
+import { graphicField, labelZpl, rasterise as rasteriseLabel, zplBytes }
+  from "./labelZpl";
 import { readStored, writeStored } from "./storage";
 import type { Label, Sale } from "./types";
 
@@ -594,11 +596,98 @@ export async function routeFor(kind: DocKind): Promise<string> {
  *  `kind` chooses the printer. It defaults to the dispensing label so every
  *  existing caller keeps its behaviour without being edited.
  */
+/** The kinds that come off the label roll as stickers.
+ *
+ *  A receipt is not one of them, and that is the whole point of the list: a
+ *  receipt printer is an ESC/POS printer and there is no ambiguity about its
+ *  language, so nothing below may touch it. These four are stickers, and a
+ *  sticker speaks whatever the roll speaks.
+ */
+const STICKER_KINDS: DocKind[] = ["label", "price", "delivery", "barcode"];
+
+/** A STICKER FOLLOWS THE ROLL'S OWN LANGUAGE. THE COST OF IT NOT DOING SO.
+ *
+ *  `printLines` renders ESC/POS and sends it RAW, which is right for a receipt
+ *  and was applied to every sticker that was not the dispensing label. The
+ *  dispensing label alone asked `resolvedLabelMode` first, through
+ *  `printLabelsDirect`; the price, delivery and barcode stickers asked
+ *  nothing.
+ *
+ *  On a roll driven as ZPL, ESC/POS is not a language the printer has. It
+ *  takes the job, prints nothing, says nothing — `printerFor` has a paragraph
+ *  about exactly this — and an unterminated escape can leave it waiting for
+ *  the rest of a command that is never coming, with every job behind it queued
+ *  behind the stuck one. The dispensing label then stops printing too, and so
+ *  does the test label in the printer settings, and nothing on screen is
+ *  wrong: the spooler accepted all of it.
+ *
+ *  So this draws the lines, as the designed sticker is drawn, and sends them
+ *  the way the roll is already being spoken to.
+ */
+async function printStickerAsPicture(printer: string, lines: Line[],
+                                     copies: number,
+                                     mode: "zpl" | "page"): Promise<number> {
+  const paper = sticker();
+  const info = describe(printer);
+  const dpi = mode === "zpl" ? dpiOf(printer, info.driver)
+    : pageDpi(printer, info.driver);
+  const pictures = rasteriseLines(lines, paper, textWidth(), dpi);
+  let done = 0;
+  for (let i = 0; i < Math.max(1, copies); i += 1) {
+    for (const picture of pictures) {
+      if (mode === "zpl") {
+        await invoke<number>("print_raw", {
+          printer,
+          data: Array.from(zplBytes([
+            "^XA", "^LH0,0",
+            `^PW${picture.width}`, `^LL${picture.height}`,
+            "^FO0,0", graphicField(picture), "^FS", "^XZ",
+          ].join("\n"))),
+        });
+      } else {
+        await invoke<void>("print_raster", {
+          printer,
+          width: picture.width,
+          height: picture.height,
+          wideMm: paper.wide,
+          tallMm: paper.tall,
+          bits: Array.from(flatten(picture)),
+        });
+      }
+      done += 1;
+    }
+  }
+  return done;
+}
+
 export async function printLines(lines: Line[], copies = 1,
                                  kind: DocKind = "label",
                                  openDrawer = false): Promise<number> {
   const printer = await routeFor(kind);
   if (!printer) throw noPrinter(kind);
+  // A sticker goes out in the roll's language, whatever that is. Never when a
+  // drawer kick is riding on the job: that is a receipt, the pulse is ESC/POS
+  // bytes on the end of an ESC/POS stream, and a picture has nowhere to put
+  // it. See `STICKER_KINDS` and `printStickerAsPicture`.
+  if (!openDrawer && STICKER_KINDS.includes(kind)) {
+    // The driver is unknown until Windows has been asked, and the language
+    // would otherwise be guessed from the printer's name. One enumeration per
+    // run, as `printLabelsDirect` does it, for the same reason.
+    if (known.length === 0) await listPrinterInfo();
+    const mode = resolvedLabelMode(printer);
+    if (mode !== "raw") {
+      try {
+        return await printStickerAsPicture(printer, lines, copies, mode);
+      } catch (e) {
+        // A SHELL THAT PREDATES `print_raster`, or a machine with no canvas.
+        //
+        // Falling through to ESC/POS is the old behaviour, which is wrong on a
+        // ZPL roll — but a pharmacy mid-upgrade is better served by the route
+        // that at least worked on its page printers than by no sticker at all.
+        if (mode === "zpl" || !unknownCommand(e)) throw e;
+      }
+    }
+  }
   const width = textWidth();
   const payload = Array.from(render(lines, width));
   // ON THE END OF THE SAME JOB, not a second one. The drawer's coil hangs off

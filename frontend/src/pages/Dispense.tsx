@@ -84,7 +84,7 @@ import PrintMenu, { type PrintAction } from "../components/PrintMenu";
 import FreetypeLabel from "../components/FreetypeLabel";
 import * as roll from "../shellPrinter";
 import * as labelRun from "../labelRun";
-import { deliveryLabelLines, priceLabelLines } from "../deviceAgent";
+import { deliveryLabelLines, quoteLabelLines } from "../deviceAgent";
 import type { Line } from "../escpos";
 import { labelLines } from "../deviceAgent";
 import {
@@ -3680,27 +3680,69 @@ export default function Dispense() {
     } finally { setPrinting(false); }
   }
 
-  /** What the basket on screen would cost, before anything is dispensed.
+  /** The whole script priced on a label, to go in the bag with the script.
    *
-   *  Deliberately reads the lines being built rather than a dispensed script:
-   *  the person asking is deciding whether to go ahead, which is a question
-   *  asked BEFORE the medicine leaves the shelf, not after. */
+   *  WHAT CHANGED AND WHY. This used to print ONE LABEL PER MEDICINE: a
+   *  ten-line script came off the roll as ten stickers, each saying "PRICE
+   *  QUOTE" and one figure, and the patient was handed a fistful of them with
+   *  no total anywhere. A quote is a statement about a script, not about a
+   *  box, and the pharmacy's previous system had it right — one label, every
+   *  line numbered, the scheme's position across the top and the shop's name
+   *  at the bottom, running onto a second label where the script is long.
+   *
+   *  PRICED THROUGH THE SAME ENDPOINT THE TILL USES, on the patient's own
+   *  scheme. `lineEach` is the dispensary's own working and would have been a
+   *  second arrangement of the same arithmetic: the day the two disagreed,
+   *  this label would quote a figure the counter then refused. The paper
+   *  quotation beside it already prices this way, and now both say the same
+   *  thing because both ask the same question.
+   */
   async function printPriceQuote() {
-    const width = roll.textWidth();
-    const lines: Line[] = [];
-    for (const it of items) {
-      const each = lineEach(it);
-      lines.push(...priceLabelLines({
-        product_name: it.product.name,
-        strength: it.product.strength ?? "",
-        pack_size: it.product.pack_size ?? "",
-        quantity: it.quantity,
-        unit_price: each,
-        line_total: each * it.quantity,
-      }, width));
-    }
-    if (!lines.length) { toast.warn("Nothing on the script to price."); return; }
-    await printRoll("price", lines);
+    if (!items.length) { toast.warn("Nothing on the script to price."); return; }
+    setPrinting(true);
+    try {
+      const priced = await Promise.all(items.map(async (line: any) => {
+        const q = await api.post<any>("/api/quick-price", {
+          product_id: line.product.id,
+          quantity: line.quantity,
+          medical_aid_id: patient?.medical_aid_id ?? null,
+        });
+        return { line, q };
+      }));
+      const head = await letterhead();
+      // `scheme_price` where there is a scheme - the regulated price including
+      // the dispensing fee - and the shelf price where there is not. The same
+      // choice the printed quotation makes, for the same reason.
+      const lineTotal = (q: any) => (q.scheme ? q.scheme_price : q.cash_price) ?? 0;
+      const gross = priced.reduce((n, r) => n + lineTotal(r.q), 0);
+      const levy = priced.reduce((n, r) => n + (r.q.patient_pays ?? lineTotal(r.q)), 0);
+      const admin = priced.reduce((n, r) => n + (r.q.dispensing_fee ?? 0), 0);
+      const lines = quoteLabelLines({
+        lines: priced.map(({ line, q }) => ({
+          name: `${line.product.name} ${line.product.strength ?? ""}`.trim(),
+          quantity: line.quantity,
+          price: lineTotal(q),
+        })),
+        admin, gross, levy,
+        scheme: patient?.medical_aid?.name ?? "",
+        patient: patient
+          ? `${patient.first_name} ${patient.last_name}`.trim() : "",
+        rx_number: fromRx?.number ?? "",
+        quoted_by: session.me?.full_name || session.me?.username || "",
+        // The same fortnight the printed quotation gives, from one number, so
+        // the label and the sheet cannot promise different things.
+        holds_days: QUOTE_HOLDS_DAYS,
+        pharmacy_name: head.display_name || head.legal_name || "",
+        pharmacy_address: (head.address ?? []).join(", "),
+        pharmacy_phone: head.phone ?? "",
+        // Nothing is written by pricing a basket, and the label says so
+        // rather than letting a patient believe the pharmacy is holding it.
+        stored: false,
+      }, roll.textWidth());
+      await printRoll("price", lines);
+    } catch (e) {
+      toast.error(errorText(e, "That quote could not be priced."));
+    } finally { setPrinting(false); }
   }
 
   async function printDeliveryLabel(rxNumber?: string) {
