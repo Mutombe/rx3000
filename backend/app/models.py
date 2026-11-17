@@ -5117,6 +5117,22 @@ class TransferNote(Base, TenantMixin):
     security_signed_at = Column(DateTime, nullable=True)
     company_reference = Column(String(40), default="")
 
+    #: A PHOTOGRAPH OF THE PAPER, which is optional and is not the record.
+    #:
+    #: The branches already fill in an IBT note by hand and sign it, and that
+    #: sheet is what gets waved in a disagreement three weeks later. The
+    #: system holds the counts, the names and the times; what it cannot hold
+    #: is the driver's and the security guard's wet signatures. So the
+    #: receiving end may hang the photograph on the note.
+    #:
+    #: Optional on purpose. A required photograph means a count sheet that
+    #: cannot be submitted because somebody's phone is flat, and the count is
+    #: the thing worth having. It points at `script_documents`, which is
+    #: already a general file store with its own size limit, hash and
+    #: mime-type handling - a second one would be a second thing to get wrong.
+    paper_document_id = Column(Integer, ForeignKey("script_documents.id"),
+                               nullable=True)
+
     #: WHO AUTHORISED IT FROM OUTSIDE THE BRANCH, where somebody despatched
     #: stock from a shop they do not work in. Ordinarily null. The check is in
     #: `branches.despatch`; this is the record of the override being used, so

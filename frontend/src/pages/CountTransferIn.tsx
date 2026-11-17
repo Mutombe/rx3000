@@ -27,13 +27,15 @@
  * usually the one who would be blamed.
  */
 import {
-  ArrowLeft, Check, ClipboardText, Printer, Warning,
+  ArrowLeft, Check, ClipboardText, Paperclip, Printer, Warning,
 } from "@phosphor-icons/react";
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import { api, errorText, currentCurrency } from "../api";
+import DateField from "../components/DateField";
 import { letterhead } from "../letterhead";
+import { useSession } from "../session";
 import { printReceiptNote, printTransferNote } from "../transferPaper";
 
 type Line = {
@@ -48,6 +50,8 @@ type Line = {
   status: string;
   cost: number | null;
   retail: number | null;
+  /** The lot travelled with no expiry on it, so this sheet has to ask. */
+  needs_expiry?: boolean;
 };
 
 type Note = {
@@ -67,6 +71,7 @@ type Note = {
   counted_at: string | null;
   raised_by: string;
   counted_by: string;
+  paper_document_id?: number | null;
   lines: Line[];
 };
 
@@ -82,6 +87,12 @@ export default function CountTransferIn() {
   // yet" apart from nought, and that distinction is the point of the screen.
   const [counts, setCounts] = useState<Record<number, string>>({});
   const [whys, setWhys] = useState<Record<number, string>>({});
+  /** The expiry read off the pack, for a lot that travelled without one. */
+  const [dates, setDates] = useState<Record<number, string>>({});
+  const [filing, setFiling] = useState(false);
+  /** Whose name goes on the receipt. Known, so it is shown and not asked. */
+  const { me: who } = useSession();
+  const me = who?.full_name || who?.username || "you";
 
   useEffect(() => {
     let alive = true;
@@ -107,8 +118,22 @@ export default function CountTransferIn() {
       entered += 1;
       if (Number(raw) !== line.sent) disagreeing += 1;
     }
-    return { entered, disagreeing, all: entered === lines.length };
-  }, [counts, lines]);
+    // A DATE THE SHEET ASKED FOR IS PART OF THE COUNT.
+    //
+    // Not a nicety: a line booked in with no expiry goes onto the shelf
+    // where the branch figure will not count it and the counter will not
+    // dispense it. Leaving it optional here means the one person holding
+    // the pack walks away and nobody can supply it afterwards.
+    const undated = lines.filter(
+      (l) => l.needs_expiry
+        && (counts[l.id] ?? "").trim() !== ""
+        && Number(counts[l.id]) > 0
+        && (dates[l.id] ?? "").trim() === "");
+    return {
+      entered, disagreeing, undated,
+      all: entered === lines.length && undated.length === 0,
+    };
+  }, [counts, dates, lines]);
 
   function set(lineId: number, value: string) {
     // Digits only, and no sign. A negative arrival is not a thing, and a
@@ -140,6 +165,11 @@ export default function CountTransferIn() {
             lines.map((l) => [l.id, Number(counts[l.id])])),
           notes: Object.fromEntries(
             Object.entries(whys).filter(([, v]) => v.trim() !== "")),
+          // The dates read off the packs. Who received it is the signed-in
+          // person, which the server takes from the request rather than
+          // being told by the screen.
+          expiries: Object.fromEntries(
+            Object.entries(dates).filter(([, v]) => v.trim() !== "")),
         });
       setSaid(got.says || "Counted.");
       // Reloaded rather than navigated away: the sentence about what did not
@@ -152,6 +182,49 @@ export default function CountTransferIn() {
     } finally {
       setBusy(false);
     }
+  }
+
+  /**
+   * THE PHOTOGRAPH OF THE SHEET THEY SIGNED.
+   *
+   * The branches fill in an IBT note by hand and sign it, and that sheet is
+   * what gets produced in a disagreement three weeks later. The system holds
+   * the counts, the names and the times; what it cannot hold is the driver's
+   * and the guard's wet signatures. So the picture is kept beside the record
+   * rather than instead of it.
+   *
+   * Optional on purpose, and no modal: the file picker opens on the press
+   * and the row says what happened. A required photograph means a count that
+   * cannot be recorded because a phone is flat, and the count is the thing
+   * worth having.
+   */
+  function attachThePaper() {
+    if (filing) return;
+    const picker = document.createElement("input");
+    picker.type = "file";
+    // A photograph or a scan, which is what these are. Not restricted
+    // further than that: somebody with a flatbed produces a PDF.
+    picker.accept = "image/*,application/pdf";
+    picker.onchange = async () => {
+      const file = picker.files?.[0];
+      if (!file) return;
+      setFiling(true);
+      setSaid("");
+      try {
+        const form = new FormData();
+        form.append("file", file);
+        const got = await api.post<{ said?: string }>(
+          `/api/transfers/notes/${id}/paper`, form);
+        setSaid(got.said || "The sheet is filed against this note.");
+        const again = await api.get<Note>(`/api/transfers/notes/${id}`);
+        setNote(again);
+      } catch (e: any) {
+        setSaid(errorText(e, "That picture could not be filed."));
+      } finally {
+        setFiling(false);
+      }
+    };
+    picker.click();
   }
 
   /**
@@ -233,6 +306,17 @@ export default function CountTransferIn() {
               <Check size={15} /> Everything as sent
             </button>
           )}
+          {note && (
+            <button className="btn ghost" onClick={attachThePaper}
+                    disabled={filing}>
+              <Paperclip size={15} />{" "}
+              {filing
+                ? "Filing the sheet…"
+                : note.paper_document_id
+                  ? "Replace the signed sheet"
+                  : "Attach the signed sheet"}
+            </button>
+          )}
         </div>
       </div>
 
@@ -309,6 +393,28 @@ export default function CountTransferIn() {
                           </button>
                         </div>
                       )}
+                      {/* THE DATE OFF THE PACK, only where the lot came
+                          without one. Here rather than on its own screen
+                          because this is the one moment somebody is holding
+                          the box: a lot booked in undated goes onto the
+                          shelf where the branch figure will not count it and
+                          the counter will not dispense it, and by then
+                          nobody can read the date off anything. */}
+                      {!done && line.needs_expiry
+                        && Number(counts[line.id] ?? 0) > 0 && (
+                        <label className="count-expiry">
+                          <span>
+                            This lot travelled with no expiry. Read it off the
+                            pack.
+                          </span>
+                          <DateField
+                            ariaLabel={`Expiry printed on ${line.product}`}
+                            value={dates[line.id] ?? ""}
+                            onChange={(e) => setDates(
+                              (was) => ({ ...was, [line.id]: e.target.value }))}
+                          />
+                        </label>
+                      )}
                     </td>
                     <td>
                       {done ? (
@@ -357,14 +463,28 @@ export default function CountTransferIn() {
               ) : (
                 <p>Every line matches what was sent.</p>
               )
-            ) : (
+            ) : state.entered < lines.length ? (
               <p className="muted">
                 {lines.length - state.entered} line
                 {lines.length - state.entered === 1 ? "" : "s"} still to
                 count. Enter <strong>0</strong> where none of a line arrived.
               </p>
+            ) : (
+              <p className="muted">
+                {state.undated.length === 1
+                  ? `${state.undated[0].product} travelled with no expiry on
+                     it, so read the date off the pack before recording.`
+                  : `${state.undated.length} lines travelled with no expiry
+                     on them, so read the dates off the packs before
+                     recording.`}{" "}
+                Stock booked in without one sits on the shelf where the
+                counter cannot dispense it.
+              </p>
             )}
           </div>
+          <p className="sheet-receiver">
+            Received by <strong>{me}</strong>
+          </p>
           <button
             className="btn primary"
             disabled={!state.all || busy}

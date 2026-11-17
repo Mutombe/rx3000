@@ -24,8 +24,8 @@ transfer that needed one, which is the thing that was impossible before.
 """
 from __future__ import annotations
 
-from fastapi import (APIRouter, Body, Depends, Header, HTTPException,
-                     Request)
+from fastapi import (APIRouter, Body, Depends, File, Form, Header,
+                     HTTPException, Request, UploadFile)
 from sqlalchemy.orm import Session, joinedload
 
 from .. import branch_scope
@@ -60,6 +60,16 @@ def _shape_line(line) -> dict:
         "on_shelf": int(line.quantity_received or 0),
         "status": line.status,
         "batches": line.drawn_lines(),
+        # WHETHER THE COUNT SHEET HAS TO ASK FOR AN EXPIRY.
+        #
+        # A lot that travels without a date lands on the shelf undispensable:
+        # the branch figure leaves undated stock out of what is sellable and
+        # the FEFO walk refuses it by name. The one moment anybody is holding
+        # the pack with the date printed on it is when they are counting it
+        # in, so that is where it is asked - and the sheet can only ask if it
+        # knows, which is this.
+        "needs_expiry": any(not (part or {}).get("expiry_date")
+                            for part in (line.drawn_lines() or [])),
     }
 
 
@@ -107,6 +117,9 @@ def _shape(note: TransferNote, db: Session, *,
         "raised_by": _name_of(db, note.raised_by_id),
         "counted_by": _name_of(db, note.counted_by_id),
         "despatched_by": _name_of(db, note.despatched_by_id),
+        # The photograph of the handwritten sheet, where somebody took one.
+        # An id and not the bytes: a list of notes must not carry pictures.
+        "paper_document_id": note.paper_document_id,
     }
     if with_lines:
         said["lines"] = [_shape_line(ln) for ln in note.lines]
@@ -280,7 +293,8 @@ def count_note(note_id: int, body: dict = Body(...),
                user: User = Depends(requires("stock.count_in"))):
     """Record what arrived, line by line.
 
-    The body is `{"counts": {line_id: number}, "notes": {...}, "kinds": {...}}`.
+    The body is `{"counts": {line_id: number}, "notes": {...}, "kinds": {...},
+    "expiries": {line_id: "YYYY-MM-DD"}, "received_by_id": n}`.
     Every line must carry a count; see `transfer_notes.count_in` for why a
     line left out is not a line counted as nought.
     """
@@ -306,13 +320,97 @@ def count_note(note_id: int, body: dict = Body(...),
             return transfer_notes.count_in(
                 db, note_id=note_id, counts=_ints(body.get("counts")),
                 user=user, line_notes=_strs(body.get("notes")),
-                kinds=_strs(body.get("kinds")))
+                kinds=_strs(body.get("kinds")),
+                # The expiry read off the pack for a line the manifest could
+                # not date, and who actually took delivery.
+                expiries=_strs(body.get("expiries")),
+                received_by_id=(int(body["received_by_id"])
+                                if str(body.get("received_by_id") or "").strip()
+                                else None))
         except transfer_notes.TransferError as exc:
             raise HTTPException(400, str(exc)) from exc
         except (TypeError, ValueError):
             raise HTTPException(
                 400, "Every count has to be a whole number. Enter nought "
                      "where none of that line arrived.")
+
+
+@router.post("/notes/{note_id}/agree")
+def agree_note(note_id: int, db: Session = Depends(get_db),
+               user: User = Depends(requires("stock.transfer"))):
+    """The shop holding the stock agrees a note the other shop asked for.
+
+    `stock.transfer` and not `stock.approve`, because this IS the despatch:
+    agreeing is the act that draws the stock off this shop's shelf. Whoever
+    may send stock may agree to send it.
+    """
+    with branch_scope.every_branch():
+        try:
+            return transfer_notes.agree(db, note_id=note_id, user=user)
+        except transfer_notes.TransferError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+
+@router.post("/notes/{note_id}/turn-down")
+def turn_down_note(note_id: int, body: dict = Body(default={}),
+                   db: Session = Depends(get_db),
+                   user: User = Depends(requires("stock.transfer"))):
+    """The shop holding the stock says no. Nothing has moved."""
+    with branch_scope.every_branch():
+        try:
+            return transfer_notes.turn_down(
+                db, note_id=note_id, user=user,
+                why=str(body.get("why") or ""))
+        except transfer_notes.TransferError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+
+@router.post("/notes/{note_id}/paper")
+async def attach_the_paper(note_id: int, file: UploadFile = File(...),
+                           note: str = Form(default=""),
+                           db: Session = Depends(get_db),
+                           user: User = Depends(requires("stock.count_in"))):
+    """Hang a photograph of the handwritten sheet on the note.
+
+    OPTIONAL, AND NOT THE RECORD. The counts, the names and the times are in
+    the note. What the system cannot hold is the driver's and the guard's wet
+    signatures on the branches' own IBT sheet, and that sheet is what gets
+    produced in a disagreement weeks later. So the picture is kept beside the
+    record rather than instead of it.
+
+    The receiving end attaches it, which is why this is `stock.count_in`:
+    they are the ones holding the paper when the van leaves.
+    """
+    from ..services import script_documents
+
+    with branch_scope.every_branch():
+        try:
+            held = transfer_notes.load(db, note_id)
+        except transfer_notes.TransferError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        try:
+            transfer_notes.refuse_unless_theirs(
+                db, user, held.to_branch_id, doing="file the paper for")
+        except transfer_notes.TransferError as exc:
+            raise HTTPException(403, str(exc)) from exc
+
+        raw_file = await file.read()
+        try:
+            document = script_documents.take(
+                db, content=raw_file, file_name=file.filename or "ibt-note",
+                mime_type=file.content_type or "", kind="transfer_note",
+                note=(note or f"The paper behind {held.reference}")[:300],
+                user=user)
+        except script_documents.DocumentError as exc:
+            raise HTTPException(exc.status, exc.said) from None
+
+        held.paper_document_id = document.id
+        db.commit()
+        return {
+            "id": held.id, "reference": held.reference,
+            "paper_document_id": document.id,
+            "said": f"The sheet is filed against {held.reference}.",
+        }
 
 
 @router.get("/discrepancies")

@@ -39,7 +39,7 @@ than stock nobody has opened plus every disagreement nobody ever settled.
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy.orm import Session, joinedload
 
@@ -221,13 +221,21 @@ def _tell_about(db: Session, note: TransferNote, lines: list) -> None:
 
     try:
         if note.status == "requested":
+            # WHO IS ASKING WHOM, which this had the wrong way round.
+            #
+            # A request is raised by the shop that WANTS the stock, so
+            # "<sender> wants to send" named the wrong branch as the one
+            # asking - and it went to everybody holding `stock.approve`
+            # across the group rather than to the shop being asked. The shop
+            # that has to decide is the one holding the stock, and it is the
+            # only shop that can.
             notifications.tell(
                 db, kind="transfer.awaiting_approval",
-                capability="stock.approve",
-                title=f"{note.reference} is waiting to be agreed",
-                body=(f"{note.from_branch.name} wants to send "
-                      f"{len(lines)} line(s) to {note.to_branch.name}. "
-                      f"Nothing has left the shelf yet."),
+                branch_id=note.from_branch_id,
+                title=f"{note.to_branch.name} is asking you for stock",
+                body=(f"{note.reference}: {len(lines)} line(s). Nothing has "
+                      f"left your shelf - agreeing it is what draws the "
+                      f"stock, and it re-checks what you actually have."),
                 entity_type="transfer_note", entity_id=note.id,
                 urgency="needs_attention")
             return
@@ -239,6 +247,198 @@ def _tell_about(db: Session, note: TransferNote, lines: list) -> None:
             entity_type="transfer_note", entity_id=note.id)
     except Exception:                                          # noqa: BLE001
         pass
+
+
+def _put_back(db: Session, line) -> None:
+    """Return a drawn line's stock to the batches it came off.
+
+    The inverse of a recorded fact rather than a guess: `drawn_json` says
+    which lot gave how much, so this credits exactly those rows and nothing
+    else. Used only when a note cannot be agreed in full - see `agree`.
+
+    A batch that has since been deleted is skipped rather than recreated. It
+    cannot happen in the window this covers, and inventing a lot row to hold
+    returned stock would be a worse record than being one short.
+    """
+    from . import branches as _branches
+    from ..models import StockBatch
+
+    for part in (line.drawn_lines() or []):
+        number = str(part.get("batch_number") or "")
+        quantity = int(part.get("quantity") or 0)
+        if quantity <= 0:
+            continue
+        batch = (db.query(StockBatch)
+                 .filter(StockBatch.product_id == line.product_id,
+                         StockBatch.branch_id == line.from_branch_id,
+                         StockBatch.batch_number == number)
+                 .first())
+        if batch is not None:
+            batch.quantity_remaining = (batch.quantity_remaining or 0) + quantity
+    line.status = "requested"
+    line.drawn_json = ""
+    line.approved_by_id = None
+    line.approved_at = None
+    line.despatched_by_id = None
+    line.despatched_at = None
+    _ = _branches
+
+
+def agree(db: Session, *, note_id: int, user: User) -> dict:
+    """The holding shop agrees a note the receiving shop asked for.
+
+    EITHER SIDE MAY START A TRANSFER, AND THE OTHER CONFIRMS.
+
+    Raising a note despatches it: the shop holding the stock says what left,
+    and the shop receiving it counts what arrived. That is one direction. The
+    other is a shop with an empty shelf and somebody at the counter asking
+    for what another branch has - and until it is agreed nothing has moved,
+    because drawing stock off somebody else's shelf on their behalf is the
+    one thing the two-sided design exists to prevent.
+
+    So a request waits here, and this is the shop being asked saying yes. It
+    is their act, at their end, with their name on it.
+
+    EVERY LINE GOES THROUGH `branches.approve_transfer`, which re-checks what
+    is on the shelf rather than trusting the figure that was true when the
+    request was raised. Days may pass, and the sending branch has been
+    dispensing from those shelves the whole time.
+
+    ALL OR NOTHING. A note half agreed is a van loaded with some of a
+    document, and a receiving end counting against a manifest that no longer
+    describes what was sent is exactly the disagreement this module exists to
+    stop manufacturing.
+    """
+    from . import branches as _branches
+
+    concurrency.serialise(db, f"transfer-note-{int(note_id)}")
+    note = load(db, note_id)
+    if note.status != "requested":
+        raise TransferError(
+            f"{note.reference} is already {note.status}, so there is nothing "
+            "left to agree. A note is agreed once.")
+    refuse_unless_theirs(db, user, note.from_branch_id,
+                         doing="send this stock")
+
+    lines = list(note.lines)
+    if not lines:
+        raise TransferError(
+            f"{note.reference} has no lines on it, so there is nothing "
+            "to send.")
+
+    # EVERY LINE IS CHECKED BEFORE ANY LINE IS DRAWN.
+    #
+    # The first version of this approved the lines in a loop and undid them
+    # if one failed, which does not work and was caught by the guard: each
+    # `approve_transfer` commits, so there is no transaction left to roll
+    # back, and `refuse_transfer` only answers for a line still in
+    # `requested` - so the lines that had gone through stayed gone and the
+    # error said nothing had been sent. Four units left a shelf and the
+    # sentence on the screen said they had not.
+    #
+    # Asking first is also the better answer for the person reading it: they
+    # are told what is short while the note is still a note, rather than
+    # being told that something was put back.
+    short = []
+    for line in lines:
+        want = int(line.quantity or 0)
+        have = _branches.on_hand(db, line.product_id, note.from_branch_id)
+        if have < want:
+            name = getattr(line.product, "name", None) or "that line"
+            short.append(f"{name}: {want} asked for, {have} here now")
+    if short:
+        raise TransferError(
+            f"Nothing has been sent, so {note.reference} is still a request. "
+            "Stock has moved since it was asked for - "
+            + "; ".join(short[:3])
+            + (f" and {len(short) - 3} more line(s)." if len(short) > 3
+               else ".")
+            + " Reduce the note or turn it down.")
+
+    # And now the draw, through the one door onto the shelf. A line can still
+    # fail here if somebody dispenses between the check above and this loop,
+    # which is a real race and a narrow one; what went is put back from
+    # `drawn_json`, which records exactly which batches gave how much.
+    sent = []
+    for line in lines:
+        try:
+            _branches.approve_transfer(db, transfer_id=line.id,
+                                       user_id=user.id)
+            sent.append(line)
+        except _branches.BranchError as exc:
+            for done in sent:
+                _put_back(db, done)
+            db.commit()
+            raise TransferError(
+                f"Nothing has been sent and {note.reference} is still a "
+                f"request. {exc} Somebody dispensed from that shelf while "
+                "this was being agreed, so the lines that had gone through "
+                "were put back.") from exc
+
+    note.status = "despatched"
+    note.despatched_by_id = user.id
+    note.authorised_by_id = user.id
+    note.despatched_at = datetime.utcnow()
+    db.commit()
+    db.refresh(note)
+    _tell_about(db, note, lines)
+    return {
+        "id": note.id, "reference": note.reference, "status": note.status,
+        "said": (f"{note.reference} agreed and on its way to "
+                 f"{note.to_branch.name}. {len(lines)} line(s) are off your "
+                 f"shelf; they count it in at their end."),
+    }
+
+
+def turn_down(db: Session, *, note_id: int, user: User, why: str = "") -> dict:
+    """The holding shop says no. Nothing has moved, so nothing moves back.
+
+    A refusal is a normal answer, not a failure: the usual reason is that the
+    stock is no longer there or is needed where it is. It carries a reason so
+    the asking shop reads an answer instead of watching a request go quiet,
+    which is what makes somebody pick up the phone.
+    """
+    from . import branches as _branches
+
+    concurrency.serialise(db, f"transfer-note-{int(note_id)}")
+    note = load(db, note_id)
+    if note.status != "requested":
+        raise TransferError(
+            f"{note.reference} is already {note.status}. Stock that has left "
+            "cannot be turned down: it is counted in and settled at the far "
+            "end instead.")
+    refuse_unless_theirs(db, user, note.from_branch_id,
+                         doing="turn this down")
+
+    for line in list(note.lines):
+        try:
+            _branches.refuse_transfer(db, transfer_id=line.id,
+                                      user_id=user.id, why=why)
+        except _branches.BranchError:
+            pass
+    note.status = "cancelled"
+    who = user.full_name or user.username
+    note.notes = ((note.notes or "") + (" " if note.notes else "")
+                  + f"Turned down by {who}."
+                  + (f" {why.strip()}" if why.strip() else ""))[:4000]
+    db.commit()
+    db.refresh(note)
+    try:
+        from . import notifications
+        notifications.tell(
+            db, kind="transfer.turned_down", branch_id=note.to_branch_id,
+            title=f"{note.from_branch.name} cannot send {note.reference}",
+            body=((why.strip() or "No reason was given.")
+                  + " Nothing has moved. Ask another branch, or ask again."),
+            entity_type="transfer_note", entity_id=note.id,
+            urgency="needs_attention")
+    except Exception:                                          # noqa: BLE001
+        pass
+    return {
+        "id": note.id, "reference": note.reference, "status": note.status,
+        "said": (f"{note.reference} turned down. Nothing left your shelf, "
+                 f"and {note.to_branch.name} has been told."),
+    }
 
 
 def load(db: Session, note_id: int) -> TransferNote:
@@ -253,9 +453,32 @@ def load(db: Session, note_id: int) -> TransferNote:
 
 # ------------------------------------------------------------ the count --
 
+def _a_date(said: str, product_id: int | None = None) -> date | None:
+    """An expiry as typed, or nothing, and never a wrong date read as a right one.
+
+    An unparseable date must not fall through as None. None means "the
+    manifest did not say", which books the stock in undated - so a typo in
+    this field would be indistinguishable from leaving it blank, and the
+    stock would land on the shelf unable to be dispensed with nobody told
+    why. A date that cannot be read is said out loud instead.
+    """
+    text = str(said or "").strip()
+    if not text:
+        return None
+    try:
+        return date.fromisoformat(text[:10])
+    except ValueError as exc:
+        raise TransferError(
+            f"{text!r} is not a date this can read. An expiry is entered as "
+            "the year, the month and the day - 2027-06-30 for the end of "
+            "June 2027.") from exc
+
+
 def count_in(db: Session, *, note_id: int, counts: dict[int, int],
              user: User, line_notes: dict[int, str] | None = None,
-             kinds: dict[int, str] | None = None) -> dict:
+             kinds: dict[int, str] | None = None,
+             expiries: dict[int, str] | None = None,
+             received_by_id: int | None = None) -> dict:
     """Record what somebody counted, line by line, and book it in.
 
     `counts` maps line id to the number counted. Every line on the note must
@@ -308,13 +531,24 @@ def count_in(db: Session, *, note_id: int, counts: dict[int, int],
         # and the movement row all stay where they were.
         if counted > 0:
             try:
-                _branches.receive(db, transfer_id=line.id, user_id=user.id,
-                                  quantity=min(counted, sent))
+                # The expiry the receiver read off the pack, for a line whose
+                # manifest carries none. Without it the stock lands on the
+                # shelf undispensable; see `branches.receive`.
+                said = (expiries or {}).get(line.id) or ""
+                _branches.receive(
+                    db, transfer_id=line.id, user_id=user.id,
+                    quantity=min(counted, sent),
+                    expiry=_a_date(said, line.product_id))
             except _branches.BranchError as exc:
                 raise TransferError(str(exc)) from exc
         if counted <= sent:
             line.status = "received"
-        line.received_by_id = user.id
+        # WHO TOOK DELIVERY, which is not always who is typing. The person
+        # who signed for the boxes may be on the floor with the trolley while
+        # somebody else enters the sheet, and the note is the record that is
+        # read back later in an argument about what arrived. So the receiver
+        # is named, and defaults to whoever is at the keyboard.
+        line.received_by_id = received_by_id or user.id
         line.received_at = datetime.utcnow()
 
         kind = (kinds or {}).get(line.id) or ""
@@ -331,7 +565,7 @@ def count_in(db: Session, *, note_id: int, counts: dict[int, int],
             db.add(row)
             disagreements.append(row)
 
-    note.counted_by_id = user.id
+    note.counted_by_id = received_by_id or user.id
     note.counted_at = datetime.utcnow()
     # COUNTED, NOT IN TRANSIT. The boxes have been opened. Whether the two
     # shops agree about what was in them is a separate question with its own

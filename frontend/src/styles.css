@@ -21626,6 +21626,76 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
 .sheet-foot p { margin: 0; font-size: var(--t-sm); line-height: 1.5;
                 max-width: 44rem; }
 
+/* THE EXPIRY A LOT TRAVELLED WITHOUT, asked for on the row it belongs to.
+ *
+ * Under the count rather than beside it: the row is already ten columns wide
+ * on a counter screen, and a date field squeezed into the count cell makes
+ * both of them unusable. It appears only on the lines that need one, which
+ * is ordinarily none of them.
+ *
+ * No border around it. A box drawn round one field in a table of fields is a
+ * claim that this one is different in kind, and it is not - it is the same
+ * question asked later. The sentence above it is what marks it out. */
+.count-expiry {
+  display: flex; flex-direction: column; align-items: flex-end;
+  gap: var(--s1); margin-top: var(--s2);
+}
+.count-expiry > span {
+  font-size: var(--t-xs); color: var(--text-dim); text-align: right;
+  max-width: 18rem; line-height: 1.4;
+}
+
+/* Who the receipt will be in the name of. A fact, not a field: the system
+ * knows who is signed in, so it says so rather than asking. */
+.sheet-receiver {
+  margin: 0; font-size: var(--t-sm); color: var(--text-dim);
+}
+.sheet-receiver strong { color: var(--text); }
+
+/* ---- a note in the waiting list, with its own lines under it ----------- *
+ *
+ * The document is the row that acts and the lines are what it contains, so
+ * the lines are recessed rather than bordered off: a second border inside a
+ * table row reads as a second table. */
+.asked-doc > td { border-top: 1px solid var(--line); }
+.asked-doc-line > td {
+  padding-top: var(--s1); padding-bottom: var(--s1);
+  font-size: var(--t-sm); color: var(--text-dim); border-top: 0;
+}
+
+/* ---- the transfer feed ------------------------------------------------- *
+ *
+ * A card per note, for the same reason the differences screen is cards: what
+ * has to be read is a sentence about where the stock is, not a column of
+ * references to skim. */
+.feed-note { padding: var(--s4); display: flex; flex-direction: column;
+             gap: var(--s3); }
+.feed-note-head {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: var(--s4); flex-wrap: wrap;
+}
+.feed-note-head > div { min-width: 0; }
+.feed-note-standing {
+  margin: var(--s1) 0 0; font-size: var(--t-sm); line-height: 1.5;
+  max-width: 44rem;
+}
+.feed-note-when {
+  font-size: var(--t-xs); color: var(--text-dim); white-space: nowrap;
+}
+.feed-note-lines { margin: 0; padding: 0; list-style: none;
+                   display: flex; flex-direction: column; gap: var(--s1); }
+.feed-note-lines > li {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: var(--s3); font-size: var(--t-sm); min-width: 0;
+}
+/* The flex-shrink trap: the medicine name is its own element between a
+ * min-width:0 row and nothing, so without this it refuses to go narrower
+ * than its text and paints out past the card. */
+.feed-note-lines > li > span { min-width: 0; overflow: hidden;
+                               text-overflow: ellipsis; white-space: nowrap; }
+.feed-note-lines > li > span:last-child { color: var(--text-dim);
+                                          flex: 0 0 auto; }
+
 /* ---- a difference between two branches --------------------------------- *
  *
  * Deliberately a card per row rather than a table. A table invites skimming

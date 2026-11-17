@@ -149,6 +149,7 @@ const Branches = lazy(() => import("./pages/Branches"));
 const CountTransferIn = lazy(() => import("./pages/CountTransferIn"));
 const RaiseTransferNote = lazy(() => import("./pages/RaiseTransferNote"));
 const TransferDifferences = lazy(() => import("./pages/TransferDifferences"));
+const TransferFeed = lazy(() => import("./pages/TransferFeed"));
 const Notifications = lazy(() => import("./pages/Notifications"));
 const Stock = lazy(() => import("./pages/Stock"));
 const System = lazy(() => import("./pages/System"));
@@ -306,6 +307,10 @@ export default function Staff() {
                 <Route path="/scorecard" element={<Scorecard />} />
                 <Route path="/branches/transfers/new" element={<RaiseTransferNote />} />
                 <Route path="/branches/differences" element={<TransferDifferences />} />
+                {/* Registered ABOVE "/branches/transfers/:id", or "feed"
+                    would be read as a note id and the page would ask the
+                    server for note "feed". */}
+                <Route path="/branches/transfers" element={<TransferFeed />} />
                 <Route path="/branches/transfers/:id" element={<CountTransferIn />} />
                 <Route path="/notifications" element={<Notifications />} />
                 <Route path="/branches/:id" element={<BranchDetail />} />

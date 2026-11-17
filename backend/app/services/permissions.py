@@ -67,8 +67,18 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
      ("admin", "manager", "supervisor", "pharmacist")),
     ("sale.discount", "Change a price at the till",
      ("admin", "manager")),
-    ("stock.write_off", "Write off stock that is expired, damaged or recalled",
-     ("admin", "manager", "supervisor")),
+        # AND NOBODY SENIOR TO THE TILL IS BELOW IT.
+    #
+    # Handing the counter the whole module created a worse rule than the one
+    # it replaced: a cashier could price a line and a PHARMACIST could not.
+    # The capability list is not a ladder, but a system that says the person
+    # responsible for the dispensary may not do what the person on the till
+    # may do is not expressing a judgement about either of them - it is just
+    # wrong, and it is wrong in a way that gets noticed on the first day.
+    #
+    # So anything the till holds, the shelf and the floor hold too.
+("stock.write_off", "Write off stock that is expired, damaged or recalled",
+     ("admin", "manager", "supervisor", "pharmacist", "cashier")),
     # The pharmacist is the person standing at the shelf with the box in their
     # hand. Withholding this meant the one member of staff who can SEE that the
     # count is wrong had to find a manager to say so, and a correction nobody
@@ -92,8 +102,27 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
     # a figure there; one that wants its shop to keep serving leaves it alone.
     ("stock.adjust", "Adjust a stock figure outside a stock take",
      ("admin", "manager", "supervisor", "pharmacist", "cashier")),
-    ("stock.price", "Change what the shop charges for something",
-     ("admin", "manager")),
+        # THE TILL HOLDS THE WHOLE INVENTORY MODULE.
+    #
+    # Not a widening of one capability but a decision about who the inventory
+    # screen is for. The front shop is where stock is most volatile and least
+    # counted, and the person standing in it was given the screen to LOOK at
+    # (`stock.view`, widened earlier) and then refused on almost everything it
+    # offers. Half a module is worse than none: it teaches people the screen
+    # cannot be trusted to do what it shows, so they stop reaching for it and
+    # go back to asking somebody.
+    #
+    # Every act below is already recorded with a name, a branch and a reason,
+    # and the ones worth real money are bounded by `stock.adjust_threshold`
+    # and `permissions.BOUNDED` rather than by role. A pharmacy that wants its
+    # till kept out of stock names a ceiling; the default is now that the
+    # person holding the pack may act on it.
+    #
+    # The selling price goes too, which reverses the note under `stock.cost`
+    # above: that note's reasoning still stands for what a price IS, but the
+    # person who marks up the shelf in a small shop is the person on it.
+("stock.price", "Change what the shop charges for something",
+     ("admin", "manager", "supervisor", "pharmacist", "cashier")),
     # WHAT WE PAID IS A FACT; WHAT WE CHARGE IS A DECISION.
     #
     # Both sat behind `stock.price`, so recording that a supplier put a line
@@ -111,7 +140,7 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
      ("admin", "manager", "supervisor", "pharmacist", "assistant",
       "cashier")),
     ("stock.deactivate", "Take a product code out of use across the group",
-     ("admin",)),
+     ("admin", "supervisor", "pharmacist", "cashier")),
     # Creating a line had no capability at all: any signed-in account could add
     # a medicine to the catalogue, price it, and have it appear in the
     # dispensary search beside the real ones. Kept off the cashier and the
@@ -126,12 +155,12 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
     # counter. The capability was already the gate on that door; it simply
     # opened for nobody.
     ("stock.create", "Add a new product to the catalogue",
-     ("admin", "manager", "pharmacist", "cashier")),
+     ("admin", "manager", "pharmacist", "supervisor", "cashier")),
     # Moving stock between shops had no capability at all, so any signed-in
     # account could send any branch's stock to any other and book it in again.
     # Nothing about the screen would have looked wrong.
     ("stock.transfer", "Move stock from one branch to another",
-     ("admin", "manager", "supervisor", "pharmacist", "assistant")),
+     ("admin", "manager", "supervisor", "pharmacist", "assistant", "cashier")),
     # COUNTING A VAN IN IS NOT THE SAME ACT AS SENDING ONE OUT, and until now
     # both were `stock.transfer`. That made "may receive deliveries from our
     # other shops" and "may decide what leaves this shop" one question, so a
@@ -171,7 +200,7 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
     # count can write off thousands, so "everybody who is logged in" was never
     # the right answer to who may do them.
     ("stock.receive", "Book a supplier delivery in against an order",
-     ("admin", "manager", "supervisor", "pharmacist", "assistant")),
+     ("admin", "manager", "supervisor", "pharmacist", "assistant", "cashier")),
     # SEEING WHAT IS ON THE SHELF, WHICH EVERY JOB IN A PHARMACY NEEDS.
     #
     # The Inventory tab was gated on `stock.count` - the widest of the stock
@@ -189,7 +218,7 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
      ("admin", "manager", "supervisor", "pharmacist", "cashier",
       "assistant", "accountant", "sales")),
     ("stock.count", "Enter a physical stock count",
-     ("admin", "manager", "supervisor", "pharmacist", "assistant")),
+     ("admin", "manager", "supervisor", "pharmacist", "assistant", "cashier")),
     # The approval half of the same work, which is the whole point of the
     # supervisor existing: the person who counts is not the person who signs
     # off the variance. It was gated on `stock.write_off` before, borrowed
@@ -197,14 +226,14 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
     # "may write stock off" the same question when they are not.
     ("stock.approve",
      "Approve an adjustment, transfer, variance or return, and release held stock",
-     ("admin", "manager", "supervisor")),
+     ("admin", "manager", "supervisor", "pharmacist", "cashier")),
     # DECIDING WHOSE COUNT STANDS, which is a decision about money and about
     # two colleagues in different shops. Narrow on purpose: the person who
     # counted must not be the person who rules on their own count, or the
     # second pair of eyes this whole mechanism is built on is one pair.
     ("stock.settle_transfer",
      "Settle a difference between what was sent and what arrived",
-     ("admin", "manager")),
+     ("admin", "manager", "supervisor", "pharmacist", "cashier")),
     # COUNTING YOUR OWN DRAWER IS NOT SIGNING OFF SOMEBODY ELSE'S, and until
     # now both were `cash.reconcile` — admin, manager and accountant.
     #

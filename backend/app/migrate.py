@@ -344,6 +344,14 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         # No default: null means nobody has counted yet, and 0 is a count.
         "counted_quantity": "INTEGER",
     },
+    "transfer_notes": {
+        # The photograph of the handwritten IBT sheet, where somebody took
+        # one. Optional, and never the record: the counts and the names live
+        # in these columns, and the picture carries the wet signatures that
+        # they cannot. Points at `script_documents`, which already holds
+        # files. See TransferNote.paper_document_id.
+        "paper_document_id": "INTEGER",
+    },
     "sales": {
         # Who actually took the money, as against who rang the sale up. A
         # dispensary sale is created by the dispenser and paid at the till.

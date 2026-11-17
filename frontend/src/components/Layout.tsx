@@ -328,6 +328,21 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       { to: "/recall", label: "Recall", icon: Siren, needs: STOCK },
       { to: "/branches", label: "Branches", icon: Storefront,
         needs: STOCK_SIGNS },
+      // WHAT IS MOVING BETWEEN THE SHOPS, which had no entry at all.
+      //
+      // Raising a note was a screen, counting one in was a screen, and the
+      // differences were a screen - and there was nowhere that listed the
+      // transfers themselves. To find out whether anything was in flight you
+      // opened Branches and read two tables answering neighbouring
+      // questions, so a note somebody asked for and nobody looked at was
+      // invisible until it aged into a stocktake.
+      //
+      // `stock.count_in` rather than the manager's half: the people who need
+      // this are the ones counting a van in and the ones being asked for
+      // stock, which is the floor.
+      { to: "/branches/transfers", label: "Branch transfers",
+        page: "Stock between branches", icon: ArrowsLeftRight,
+        needs: "stock.count_in" },
       // Its own entry rather than a tab inside Branches, because it is the
       // one screen head office opens to ask a question ABOUT the branches
       // rather than to manage one, and a difference nobody can find is a

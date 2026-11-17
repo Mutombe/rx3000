@@ -16,7 +16,7 @@
  *  bus is not on either shelf, and a system that moves it instantly cannot explain
  *  the shortfall when it never turns up.
  */
-import { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { api, errorText, fmtDate , sentence, money } from "../api";
 import ModalClose from "../components/ModalClose";
 import { useConfirm } from "../components/Confirm";
@@ -89,6 +89,9 @@ interface Asked {
   id: number; reference: string; from_branch: string; to_branch: string;
   product_id: number; product: string; quantity: number;
   notes: string; value: number;
+  /** The document this line is on. Null on transfers older than notes. */
+  note_id: number | null;
+  from_branch_id: number;
 }
 
 export default function Branches() {
@@ -268,6 +271,50 @@ export default function Branches() {
         : "That transfer could not be refused."));
     }
   }
+
+  /**
+   * A WHOLE DOCUMENT, AGREED OR TURNED DOWN IN ONE PRESS.
+   *
+   * The list below is lines, because that is what is waiting. But a note
+   * with fourteen lines on it was fourteen rows and fourteen presses, and
+   * agreeing eleven of them loads a van with part of a document - the far
+   * end then counts against a manifest that does not describe what arrived,
+   * which is the disagreement this whole module exists to stop making.
+   *
+   * So where the lines belong to a note, the note is the unit. The server
+   * refuses the lot if any line is short rather than sending what it can.
+   */
+  async function decideNote(noteId: number, how: "agree" | "turn-down") {
+    try {
+      const said = await api.post<{ said: string }>(
+        `/api/transfers/notes/${noteId}/${how}`, {});
+      toast.ok(said.said);
+      load();
+    } catch (e) {
+      toast.error(errorText(e, how === "agree"
+        ? "That note could not be sent."
+        : "That note could not be turned down."));
+    }
+  }
+
+  /** The waiting lines, gathered into the documents they are lines of. */
+  const askedDocs = useMemo(() => {
+    const docs = new Map<number, { note_id: number; reference: string;
+                                   from_branch: string; to_branch: string;
+                                   lines: Asked[]; value: number }>();
+    const loose: Asked[] = [];
+    for (const a of asked) {
+      if (!a.note_id) { loose.push(a); continue; }
+      const had = docs.get(a.note_id);
+      if (had) { had.lines.push(a); had.value += a.value; continue; }
+      docs.set(a.note_id, {
+        note_id: a.note_id, reference: a.reference,
+        from_branch: a.from_branch, to_branch: a.to_branch,
+        lines: [a], value: a.value,
+      });
+    }
+    return { docs: [...docs.values()], loose };
+  }, [asked]);
 
   useEffect(() => {
     if (!askedFor) return;
@@ -509,7 +556,69 @@ export default function Branches() {
                 </tr>
               </thead>
               <tbody>
-                {asked.map((a) => (
+                {/* A DOCUMENT AT A TIME, where the lines are on one. Its
+                    own lines are listed under it so whoever decides can see
+                    what they are agreeing to, and the two buttons sit on the
+                    document's row because the document is what they act on:
+                    the server sends all of it or none of it. */}
+                {askedDocs.docs.map((doc) => (
+                  <React.Fragment key={`note-${doc.note_id}`}>
+                    <tr className="asked-doc">
+                  {pick.cell(doc.lines[0])}
+                      <td className="mono">{doc.reference}</td>
+                      <td>
+                        <strong>
+                          {doc.lines.length} line
+                          {doc.lines.length === 1 ? "" : "s"} on one note
+                        </strong>
+                        {doc.lines[0].notes && (
+                          <div className="muted small">
+                            {doc.lines[0].notes}
+                          </div>
+                        )}
+                      </td>
+                      <td className="num">
+                        {doc.lines.reduce((n, l) => n + l.quantity, 0)}
+                      </td>
+                      <td className="num">{money(doc.value)}</td>
+                      <td>{doc.from_branch}</td>
+                      <td>{doc.to_branch}</td>
+                      <td className="actions">
+                        <BusyButton
+                          className="btn sm primary"
+                          busyLabel="Sending it..."
+                          onClick={() => decideNote(doc.note_id, "agree")}
+                        >
+                          <Check size={14} weight="bold" /> Agree and send
+                        </BusyButton>
+                        <BusyButton
+                          className="btn sm ghost"
+                          busyLabel="Turning it down..."
+                          onClick={() => decideNote(doc.note_id, "turn-down")}
+                        >
+                          <Prohibit size={14} weight="bold" /> Turn down
+                        </BusyButton>
+                      </td>
+                    </tr>
+                    {doc.lines.map((a) => (
+                      <tr key={a.id} className="asked-doc-line">
+                    {pick.cell(a)}
+                        <td />
+                        <td>
+                          <EntityLink kind="product" id={a.product_id}>
+                            {a.product}
+                          </EntityLink>
+                        </td>
+                        <td className="num">{a.quantity}</td>
+                        <td className="num">{money(a.value)}</td>
+                        <td colSpan={3} />
+                      </tr>
+                    ))}
+                  </React.Fragment>
+                ))}
+                {/* And every transfer raised before notes existed, which
+                    genuinely is one line and keeps its own two buttons. */}
+                {askedDocs.loose.map((a) => (
                   <tr key={a.id}>
                 {pick.cell(a)}
                     <td className="mono">{a.reference}</td>
@@ -524,15 +633,19 @@ export default function Branches() {
                     <td>{a.from_branch}</td>
                     <td>{a.to_branch}</td>
                     <td className="actions">
-                      <BusyButton className="btn sm primary"
-                                  busyLabel="Sending it…"
-                                  onClick={() => decide(a, "approve")}><Check size={14} weight="bold" /> 
-                        Agree and send
+                      <BusyButton
+                        className="btn sm primary"
+                        busyLabel="Sending it..."
+                        onClick={() => decide(a, "approve")}
+                      >
+                        <Check size={14} weight="bold" /> Agree and send
                       </BusyButton>
-                      <BusyButton className="btn sm ghost"
-                                  busyLabel="Refusing…"
-                                  onClick={() => decide(a, "refuse")}><Prohibit size={14} weight="bold" /> 
-                        Refuse
+                      <BusyButton
+                        className="btn sm ghost"
+                        busyLabel="Refusing..."
+                        onClick={() => decide(a, "refuse")}
+                      >
+                        <Prohibit size={14} weight="bold" /> Refuse
                       </BusyButton>
                     </td>
                   </tr>

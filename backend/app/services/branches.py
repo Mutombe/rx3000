@@ -190,12 +190,27 @@ def on_hand_many(db: Session, product_ids, branch_id: int | None,
         query = query.filter(StockBatch.branch_id == branch_id)
     if sellable_only:
         query = query.filter(StockBatch.status != "quarantined")
-        # Undated stock counts as sellable. It is most of an imported opening
-        # balance, the FEFO walk takes it, and excluding it here would report
-        # nothing on hand for a catalogue that has only just been brought in.
-        query = query.filter(
-            (StockBatch.expiry_date.is_(None))
-            | (StockBatch.expiry_date >= date.today()))
+        # UNDATED STOCK IS NOT SELLABLE, WHATEVER THIS USED TO SAY.
+        #
+        # It said the opposite, on the grounds that "the FEFO walk takes it".
+        # The walk does not take it. It refuses it by name - "4 unit(s) have
+        # no expiry date recorded. Enter the expiry printed on the pack to
+        # dispense them" - which is the exact failure the `sellable_only`
+        # argument exists to prevent: a screen promising five that the
+        # counter then refuses for stock it could see and could not use.
+        #
+        # Measured, not reasoned about: 10 units at one branch, 4 transferred
+        # undated, `on_hand` answered 4 at the destination and
+        # `consume_stock_fefo` answered "0 available at this branch" in the
+        # same breath. With a date on the batch both answered 4.
+        #
+        # The old note's fear - that a freshly imported catalogue would read
+        # as empty - is real in principle and empty in fact: every one of the
+        # 3,624 batches holding stock across the live estate carries a date,
+        # so nothing on any screen moves. What changes is that undated stock
+        # can no longer be counted as available, which it never was.
+        query = query.filter(StockBatch.expiry_date.isnot(None),
+                             StockBatch.expiry_date >= date.today())
     held = {pid: int(qty or 0) for pid, qty in query.group_by(StockBatch.product_id).all()}
     # Every product asked about gets an answer. A missing key reads as "not
     # known" and a zero reads as "none here", and the caller almost always
@@ -425,7 +440,8 @@ def despatch(db: Session, *, from_branch_id: int, to_branch_id: int,
 
 
 def receive(db: Session, *, transfer_id: int, user_id: int | None,
-            quantity: int | None = None) -> BranchTransfer:
+            quantity: int | None = None,
+            expiry: date | None = None) -> BranchTransfer:
     """Book in stock that has arrived at the destination branch.
 
     PART OF IT, IF THAT IS WHAT ARRIVED
@@ -524,8 +540,22 @@ def receive(db: Session, *, transfer_id: int, user_id: int | None,
             break
 
     for line in arriving:
-        expiry = line.get("expiry_date")
-        wanted = date.fromisoformat(expiry) if expiry else None
+        # THE DATE THE RECEIVER READ OFF THE PACK, where the manifest has none.
+        #
+        # A batch booked in with no expiry is stock that cannot be dispensed.
+        # `on_hand` leaves undated stock out of what is sellable and the FEFO
+        # walk refuses it by name - so an undated receipt puts boxes on the
+        # shelf, counts them in the valuation, and then tells the counter
+        # there are none. The transfer is the one moment somebody is holding
+        # the pack with the date printed on it, so that is where it is asked.
+        #
+        # It is asked and not demanded. `drawn` is empty on transfers raised
+        # before the manifest existed, and refusing to book in stock that is
+        # physically standing in the shop would be the worse fault of the two.
+        # The sheet makes it a required field where it applies; this keeps the
+        # door open for the rest.
+        said = line.get("expiry_date")
+        wanted = date.fromisoformat(said) if said else expiry
         number = (f"{line.get('batch_number')}" if line.get("batch_number")
                   else f"{transfer.reference}")[:50]
 
@@ -607,8 +637,19 @@ def awaiting_approval(db: Session) -> list[dict]:
     for t in rows:
         out.append({
             "id": t.id, "reference": t.reference,
+            # WHICH DOCUMENT THIS LINE IS ON.
+            #
+            # Without it the screen can only offer "agree" a line at a time,
+            # and a fourteen-line note agreed in fourteen presses is a van
+            # loaded with some of a document - the far end then counting
+            # against a manifest that does not describe what was sent. With
+            # it, the screen groups the lines and agrees the note, which is
+            # all or nothing. Null for every transfer raised before notes
+            # existed, and those keep the per-line buttons.
+            "note_id": t.note_id,
             "from_branch": t.from_branch.name if t.from_branch else "",
             "to_branch": t.to_branch.name if t.to_branch else "",
+            "from_branch_id": t.from_branch_id,
             "product_id": t.product_id,
             "product": t.product.name if t.product else "",
             "quantity": t.quantity,
