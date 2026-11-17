@@ -6,8 +6,9 @@ The sidebar badge asked the register one question per scheme, inside a loop,
 on a count that refreshes on every navigation and again on a ninety-second
 timer. Measured on the development register: ten statements out of the fifteen
 the whole sidebar sent. The live estate carries 38 schemes over 61 funds and
-the register sits in another region, so what was being paid for was the
-journey - ten of them, per screen, all day.
+the hosted database is in us-east-2, so what was being paid for was the
+journey - ten of them, per screen, all day. What one journey costs there was
+not measured; that there were ten of them was.
 
 So the loop now asks `kin_funders_for` once. And this file is the reason that
 is allowed to be true.

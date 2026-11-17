@@ -80,10 +80,21 @@ the same query, back to back. An effect with a dependency still fires on the
 first render; it is not an "on change" hook. One of them is gone, and nothing
 is delayed by removing it.
 
-## What this does not fix
+## What this does not fix, and what is not yet known
 
 The 220ms floor per request is the hosting platform, not this code, and no
-change in here can move it. The database sits in **us-east-2** while the tills
-are in Zimbabwe. The remaining large win is not a code change: it is putting
-the server and the database in the same place, which would come off *every*
-request at once.
+change in here can move it.
+
+**And one number here is a count, not a stopwatch.** Cutting the sidebar from
+15 statements to 6 and the search from 9 to 5 is measured. What one statement
+costs between the hosted server and the hosted database is **not** measured:
+there is no way in to the hosted API from a developer's machine to time it,
+and the one endpoint whose production timing was in hand turned out to issue
+no statements at all. So nine fewer journeys per screen is a fact, and what
+those nine were costing is not.
+
+The database is in **us-east-2** while the tills are in Zimbabwe. If the
+server is not also in us-east-2, every statement is a journey across the
+continent and those nine mattered a great deal; if it is, they mattered much
+less. That is worth finding out before any further database work, because it
+decides whether the next win is in the code at all.

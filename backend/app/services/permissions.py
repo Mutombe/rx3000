@@ -503,9 +503,16 @@ def role_matrix_rows(db: Session) -> dict[tuple[str, str], bool]:
     search asked it three times, so nine statements went to the database and
     six of them were these two tables being asked the identical question over
     again. Measured, on the real search: statements 2 to 7 of 9.
-    That is invisible on a database on the same machine and it is not
-    invisible on a hosted one in another region, where every statement is its
-    own journey - about 60ms of a dispenser's time, per repeat, per keystroke.
+    That is invisible on a database on the same machine, where a statement
+    costs microseconds. On the hosted estate it is not: the database is in
+    us-east-2 and every statement is its own journey to it.
+
+    HOW MUCH THAT COSTS WAS NOT MEASURED, and this comment will not pretend
+    otherwise - there is no way in to the hosted API from a developer's
+    machine to time it. What is measured is the COUNT: six of the medicine
+    search's nine statements were these two tables answering the same
+    question. Four fewer journeys per keystroke, each worth whatever one
+    journey is worth there.
     """
     from ..models import RolePermission
 

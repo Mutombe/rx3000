@@ -421,11 +421,14 @@ def kin_funders_for(db: Session, schemes) -> dict:
     sidebar sent; the live estate carries 38 schemes over 61 funds, so it is
     worse there, on every screen, all day.
 
-    Each of those statements was fast. That is not the point: the register
-    sits in another region, so what is being paid for is the journey and not
+    Each of those statements was fast. That is not the point: the hosted
+    database is in us-east-2, so what is being paid for is the journey and not
     the query, and ten journeys cost the same whether they read one row or a
-    thousand. The whole active register is 61 rows - fetched once, grouped by
-    the administrator's code, and the loop then asks a dictionary.
+    thousand. What one journey costs there was not measured and is not
+    guessed at here; nine fewer of them is the measured change.
+
+    The whole active register is 61 rows - fetched once, grouped by the
+    administrator's code, and the loop then asks a dictionary.
 
     Returns {scheme.id: Funder | None}, by the same rule, for every scheme
     handed in.
