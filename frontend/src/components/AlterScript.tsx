@@ -53,6 +53,7 @@ interface Found {
   draft_ref: string;
   patient: string;
   doctor: string;
+  patient_id: number | null;
   items: number;
   dispensed_count: number;
   alterations: number;
@@ -70,9 +71,27 @@ function when(iso: string): string {
     : d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
 }
 
-export default function AlterScript({ onClose, onAltered, rxId }: {
+export default function AlterScript({ onClose, onAltered, rxId,
+                                      onOpenInConsole }: {
   onClose: () => void;
   onAltered?: () => void;
+  /** Put the script on the dispensary console instead of editing it here.
+   *
+   *  WHY THE EDITOR IS NOT WHERE THE EDITING SHOULD HAPPEN.
+   *
+   *  This dialog could change one line of one script: pick the line, type a
+   *  quantity, type a dosage, type a reason, enter a code. The console does
+   *  all of that already, on every line at once, with the shelf figures, the
+   *  interactions, the diagnosis and the prices beside it - because that is
+   *  the screen the work is done on. A second, smaller editor for the same
+   *  script was a second place for the two to disagree.
+   *
+   *  So picking a script hands it to the console and closes. Nothing is
+   *  created: the same script, its own number, its own line ids. That last
+   *  part is what stops "those lines are not on this script" being said to
+   *  somebody whose only crime was wanting to help the person in the queue.
+   */
+  onOpenInConsole?: (rxId: number, patientId: number | null) => void;
   /** THE SCRIPT IS ALREADY KNOWN, so do not make somebody find it.
    *
    *  Opened from a dispensing on the history, or from the script's own page,
@@ -175,7 +194,16 @@ export default function AlterScript({ onClose, onAltered, rxId }: {
     }
   }
 
-  const open = (found: Found) => openId(found.id);
+  const open = (found: Found) => {
+    if (onOpenInConsole) {
+      // Straight to the console. The patient comes off the row rather than
+      // from a second request: the picker already asked for it.
+      onOpenInConsole(found.id, found.patient_id ?? null);
+      onClose();
+      return;
+    }
+    void openId(found.id);
+  };
 
   async function save() {
     if (!rx || !itemId) return;

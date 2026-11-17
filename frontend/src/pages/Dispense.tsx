@@ -7431,14 +7431,24 @@ ${d.action}`}
                   each taking its share - so the last row's own bottom edge IS
                   the floor, and a filler would only add the partial band this
                   was meant to remove. */}
-              </div>
               {/* The table's own last row: what the columns above add up to.
-                  Bound to the lines. Delete the last one and it goes with it. */}
+                  Bound to the lines. Delete the last one and it goes with it.
+
+                  INSIDE `.disp-grid`, AND THAT IS WHAT MAKES IT LINE UP.
+                  It sat outside, as a sibling, so it could not read the ten
+                  `--c-*` column variables at all and laid itself out as a
+                  flex strip of whatever width each figure happened to be.
+                  Moving it in gives it the same definition every other row
+                  reads - including the `:has()` widenings, which are set on
+                  `.disp-grid` itself, so a column that grows under the
+                  pointer takes the footer cell with it instead of leaving
+                  the two out of true exactly while somebody is looking. */}
               {items.length > 0 && pricing && (
                 <ScriptTotals variant="footer" data={pricing} items={pricedItems}
                               medicalAidId={patient?.medical_aid_id ?? null}
                               onGross={setScriptGross} />
               )}
+              </div>
               </div>
               )}
             </div>
@@ -9871,9 +9881,25 @@ ${d.action}`}
          * corrected is already on the counter in front of you. With nothing
          * open — a fresh capture, a quote, a draft that has no number yet —
          * there is no subject, and the picker is the way in. */
-        <AlterScript rxId={fromRx && !fromRx.draft ? fromRx.id : undefined}
-                     onClose={() => setAltering(false)}
-                     onAltered={() => setWorklistNonce((n) => n + 1)} />
+        /* THE PICKER HANDS THE SCRIPT TO THIS SCREEN.
+         *
+         * `rxId` is deliberately not passed any more. It used to mean "the
+         * script on the counter is the subject, do not make them search" -
+         * which was right while the correction happened inside the dialog.
+         * It does not now: the dialog's job is to FIND a script, and the one
+         * already open is the one case where there is nothing to find.
+         *
+         * `openQueued` is the same path the worklist uses, so this is not a
+         * new way to load a script: same patient, same lines WITH THEIR OWN
+         * ITEM IDS, same Rx number. Nothing is created, so there is no new
+         * number to explain and no line that belongs to a different script.
+         */
+        <AlterScript onClose={() => setAltering(false)}
+                     onAltered={() => setWorklistNonce((n) => n + 1)}
+                     onOpenInConsole={(id, patientId) => {
+                       void openQueued({ patient_id: patientId,
+                                         prescription_id: id, schedule: 0 });
+                     }} />
       )}
 
       {/* Correcting the shelf, from the search row or from the line editor.

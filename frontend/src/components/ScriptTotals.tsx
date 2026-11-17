@@ -198,37 +198,20 @@ export default function ScriptTotals({ items, medicalAidId, data: given,
             <b><Figure ready={ready} w="8ch">{t && money(t.gross)}</Figure></b>
           )}
         </span>
-        {t && t.claim > 0.005 && (
-          <span className="st-foot-cell">
-            <span>{data?.scheme || "Scheme"} pays</span><b>{money(t.claim)}</b>
-          </span>
-        )}
-        {/* NOT "SHORTFALL", which this said on every scheme script from the
-            first line typed. The strip is read while the script is being
-            built: no claim has been sent, nothing has been refused, and the
-            figure is what the pharmacy expects of the patient rather than
-            what a funder turned down. The word belongs after the answer. */}
-        <span className="st-foot-cell st-lead" title={BEFORE_THE_CLAIM}>
-          <span>{PATIENT_BEFORE_CLAIM}</span>
-          <b><Figure ready={ready} w="8ch">{t && money(t.patient_pays)}</Figure></b>
+        <span className={`st-foot-cell st-foot-cost`}>
+          <span>Cost</span>
+          <b><Figure ready={ready} w="8ch">{t && money(t.cost)}</Figure></b>
         </span>
-        {t && t.levy > 0.005 && (
-          <span className="st-foot-cell"><span>{TERMS.levy}</span><b>{money(t.levy)}</b></span>
-        )}
-        {t && t.surcharge > 0.005 && (
-          <span className="st-foot-cell">
-            <span>{TERMS.aboveRate}</span><b>{money(t.surcharge)}</b>
-          </span>
-        )}
-        <span className="st-foot-cell">
-          <span>VAT</span><b><Figure ready={ready} w="7ch">{t && money(t.vat)}</Figure></b>
-        </span>
-        <span className="st-foot-cell">
-          <span>Cost</span><b><Figure ready={ready} w="8ch">{t && money(t.cost)}</Figure></b>
-        </span>
-        <span className={`st-foot-cell${t && t.profit < 0 ? " is-bad" : ""}`}>
+        {/* THE AMOUNT ONLY. The percentage was the second half of this cell
+            and it is the half nobody acts on: a dispenser deciding whether a
+            script is worth doing reads the money, and the percentage made the
+            cell too wide to sit on the Margin column it belongs under. It is
+            still on every line's own margin tag, where a proportion is about
+            one medicine and means something. */}
+        <span className={`st-foot-cell st-foot-margin${
+          t && t.profit < 0 ? " is-bad" : ""}`}>
           <span>Margin</span>
-          <b><Figure ready={ready} w="12ch">{t && <>{money(t.profit)} · {t.profit_percent}%</>}</Figure></b>
+          <b><Figure ready={ready} w="8ch">{t && money(t.profit)}</Figure></b>
         </span>
       </div>
     );
