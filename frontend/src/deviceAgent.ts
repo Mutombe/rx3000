@@ -502,6 +502,60 @@ function wrapTo(text: string, w: number): string[] {
   return out;
 }
 
+/** What one line would cost, for somebody deciding whether to buy it.
+ *
+ *  A quotation, not a dispensing label, and it says so at the top. The
+ *  distinction is not decorative: a sticker carrying a price and no directions,
+ *  stuck to a box, is a patient who has been handed medicine and told nothing
+ *  about how to take it. It is printed to be handed over, or to sit on a shelf
+ *  edge, and never to go on a container.
+ */
+export function priceLabelLines(o: {
+  product_name: string; strength?: string; pack_size?: string;
+  quantity: number; unit_price: number; line_total: number;
+  pharmacy_name?: string; quoted_at?: string;
+}, width = 32): Line[] {
+  const lines: Line[] = [];
+  lines.push({ text: "PRICE QUOTE".padStart((width + 11) / 2 | 0), bold: true });
+  lines.push({ text: "-".repeat(width) });
+
+  for (const row of wrapTo(`${o.product_name} ${o.strength ?? ""}`.trim(), width)) {
+    lines.push({ text: row, bold: true });
+  }
+  if (o.pack_size) lines.push({ text: `Pack. ${o.pack_size}`.slice(0, width) });
+
+  lines.push({ text: "" });
+  // The figure the decision is made on, in the largest glyphs the roll has.
+  // Half width, because double-height characters are also double-wide.
+  const money = `$${o.line_total.toFixed(2)}`;
+  lines.push({ text: money, bold: true, double: true });
+  lines.push({
+    text: `${o.quantity} @ $${o.unit_price.toFixed(2)} each`.slice(0, width),
+  });
+
+  lines.push({ text: "-".repeat(width) });
+  // Dated, because a quote that outlives its price is worse than no quote: a
+  // patient returns in March with a sticker from January and an argument.
+  const when = new Date(o.quoted_at ?? Date.now());
+  lines.push({ text: `Quoted ${when.toLocaleDateString("en-GB")}`.slice(0, width) });
+  lines.push({ text: "Not a dispensing label.", bold: true });
+  lines.push({ text: "Price may change.", feed: 3 });
+  return lines;
+}
+
+/* NOT WIRED TO ANYTHING RIGHT NOW, AND THAT IS DELIBERATE.
+ *
+ * `quoteLabelLines` below is the whole-script quote the pharmacy asked for,
+ * and it was briefly what the dispensary's price label printed. The
+ * dispensary then stopped printing, so the dispensary was put back on
+ * `priceLabelLines` above - exactly what it printed before - rather than left
+ * on a new builder while the cause was still open. This stays here, built and
+ * type-checked, and goes back on the roll once the printing fault is settled.
+ *
+ * Nothing calls it. That is a thing this codebase otherwise refuses, so it is
+ * said out loud here instead of being discovered later.
+ */
+
 /** How many priced lines fit on one label before it runs onto another.
  *
  *  Six, because that is what the pharmacy's previous system printed and what

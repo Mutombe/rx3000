@@ -640,6 +640,23 @@ export async function printRawBytes(bytes: Uint8Array | ArrayBuffer,
   await invoke<number>("print_raw", { printer, data });
 }
 
+/** The name of the printer a kind is actually routed to, or "".
+ *
+ *  So a screen can SAY where it sent something. Every success message in this
+ *  app that claims a document printed is really claiming the spooler accepted
+ *  it, and the two part company exactly when somebody needs to know: a paused
+ *  queue, an offline roll, or a route left pointing at a printer that is not
+ *  the one on the counter. Naming the destination turns "nothing came out"
+ *  from a mystery into a sentence somebody can act on.
+ */
+export async function routedName(kind: DocKind = "label"): Promise<string> {
+  try {
+    return (await routeFor(kind)) || "";
+  } catch {
+    return "";
+  }
+}
+
 /** Which pin this till's drawer is wired to. Two unless somebody said five. */
 export function drawerPin(): 2 | 5 {
   return readStored(DRAWER_PIN) === "5" ? 5 : 2;
