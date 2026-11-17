@@ -18,7 +18,7 @@
  *     that medicine will ever appear on, so it is kept against the product and
  *     the next dispenser is answered — the way an unrecognised barcode is.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Info, Warning } from "@phosphor-icons/react";
 import { api, errorText } from "../api";
 import { useToast } from "./Toast";
@@ -209,8 +209,30 @@ export default function SchemeCodeField({
     return () => { live = false; };
   }, [productId, missing, open, compact]);
 
+  /** What was last sent, so blur does not send it again.
+   *
+   *  THIS FIELD SAVED TWICE, AND THE SECOND ONE 500ed.
+   *
+   *  Enter saves, and the success then closes the field - which blurs it,
+   *  which saves. `busy` did not stop it: the flag is false again by the time
+   *  blur arrives, and the guard below compared against `known`, a prop that
+   *  has not refreshed yet, so the new code still looked like a change. Where
+   *  the two requests overlapped they both inserted, one lost the unique
+   *  constraint, and the counter got a success toast and "Something went
+   *  wrong at our end" about the same keystroke.
+   *
+   *  The server no longer breaks on the race - see `scheme_codes.remember` -
+   *  but the second request should not be made at all. It is the same
+   *  sentence said twice to somebody who typed once.
+   */
+  const sent = useRef<string | null>(null);
+
   async function take(code: string) {
     setTyped(code);
+    // Tapping the book's offer closes the field too, so this is the same
+    // double-send as Enter and is marked the same way before it goes.
+    if (busy || sent.current === code.trim()) return;
+    sent.current = code.trim();
     setBusy(true);
     try {
       const said = await rememberCode(medicalAidId, productId, code);
@@ -220,14 +242,19 @@ export default function SchemeCodeField({
     } catch (e) {
       toast.error(errorText(e));
       setTyped(known?.code ?? "");
+      sent.current = null;
     } finally {
       setBusy(false);
     }
   }
 
+
   async function save() {
     const next = typed.trim();
     if (next === (known?.code ?? "").trim()) { setOpen(false); return; }
+    // Already sent, or being sent. Either way it is said.
+    if (busy || sent.current === next) { setOpen(false); return; }
+    sent.current = next;
     setBusy(true);
     try {
       const said = await rememberCode(medicalAidId, productId, next);
@@ -237,6 +264,9 @@ export default function SchemeCodeField({
     } catch (e) {
       toast.error(errorText(e));
       setTyped(known?.code ?? "");
+      // It did not land, so it is not sent. Retyping the same digits must be
+      // allowed to try again.
+      sent.current = null;
     } finally {
       setBusy(false);
     }

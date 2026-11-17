@@ -20,6 +20,8 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from sqlalchemy.exc import IntegrityError
+
 from sqlalchemy.orm import Session
 
 from ..models import MedicalAid, Product, SchemeProductCode, User
@@ -166,7 +168,42 @@ def remember(db: Session, *, medical_aid_id: int, product_id: int, code: str,
     row.source = source
     row.set_by_id = user.id if user else None
     row.updated_at = datetime.utcnow()
-    db.commit()
+    # TEACHING THE SAME CODE TWICE MUST NOT BE AN ERROR.
+    #
+    # `uq_scheme_product_code` is unique on (medical_aid_id, product_id), and
+    # the read above happens before the write. Two saves of the same line that
+    # overlap - the counter's field fires on Enter AND on blur, and two tills
+    # can be taught the same medicine in the same second - both read nothing,
+    # both insert, and the loser got "Something went wrong at our end". Three
+    # of those in the trail on 2026-11-17 within two minutes, all on scheme 6,
+    # while somebody worked down a list. The code WAS saved by the sibling
+    # request, so the screen showed a success and a fault together, which is
+    # the worst thing a screen can say.
+    #
+    # Nothing here needs a lock. The constraint has already decided who holds
+    # the row; this re-reads it and writes the same answer onto it, so both
+    # callers end up having said what they came to say. The last writer wins,
+    # which is what a dispenser typing a code off the box expects.
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        held = (db.query(SchemeProductCode)
+                .filter(SchemeProductCode.medical_aid_id == medical_aid_id,
+                        SchemeProductCode.product_id == product_id).first())
+        if held is None:
+            # Not the race, then: something else about this row is refused and
+            # saying so is better than reporting a success nobody got.
+            raise
+        held.code = code
+        held.source = source
+        held.set_by_id = user.id if user else None
+        held.updated_at = datetime.utcnow()
+        if pharmacy_id is not None and getattr(held, "pharmacy_id", None) is None:
+            held.pharmacy_id = pharmacy_id
+        db.commit()
+        db.refresh(held)
+        return held
     db.refresh(row)
     return row
 

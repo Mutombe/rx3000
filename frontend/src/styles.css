@@ -13858,7 +13858,25 @@ button.ctx-chip:hover { background: var(--hover); }
   font-size: var(--t-lg); gap: var(--s3); min-height: 3.25rem; flex-wrap: nowrap;
 }
 .disp-finish.is-settle { max-width: 48rem; }
-.disp-finish.is-pay { max-width: 60rem; }
+
+/* PAY AND DISPENSE GETS THE ROOM, because the scrolling was the complaint.
+   Asked for: about a fifth more of both, and nothing inside it scrolling
+   unless the script itself is long.
+
+   60rem -> 72rem is the fifth, and it is the half that actually helps: the
+   dialog's sections sit side by side at this width instead of stacking, which
+   is what put the Dispense button below the fold on a short screen.
+
+   HEIGHT IS HONEST ABOUT THE SCREEN. `.modal` caps every dialog at
+   min(90vh, 52rem), and on the 1366x768 counter screens 90vh is 691px while
+   52rem is 832 - so the rem is not what is binding there and raising it alone
+   would have changed nothing visible. Both go up: 62rem for the big monitors
+   in the office, and 94vh for the counter, which is as far as a dialog can go
+   before it is touching the window and looks broken rather than large. */
+.disp-finish.is-pay {
+  max-width: 72rem;
+  max-height: min(94vh, 62rem);
+}
 
 /* The steps: where you are, and the way back. */
 .fin-steps {

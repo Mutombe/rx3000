@@ -995,15 +995,48 @@ export default function Dispense() {
     api.get<typeof schemes>("/api/medical-aids").then(setSchemes).catch(() => setSchemes([]));
   }, [payHow]);
 
+  /** Whether somebody has typed in the card fields on Finish themselves.
+   *
+   *  Kept so the record can keep filling them without ever overwriting a
+   *  person. See the effect below for why that is two different things.
+   */
+  const [aidTouched, setAidTouched] = useState(false);
   // Whatever the patient's record holds, as the starting point: most members
   // show the same card every month, and retyping it is where numbers go wrong.
+  //
+  // WATCHED ON THE CARD, NOT JUST THE PATIENT'S ID.
+  //
+  // This ran on `[patient?.id]` alone, so it filled in for a patient who was
+  // CHOSEN and never for one who was CHANGED. Add a brand new patient and the
+  // id goes from nothing to something, the effect runs, and the card is there.
+  // Open that same patient, put their medical aid on, and the id has not
+  // moved - so Finish went on showing no scheme, no member number and 00,
+  // about a record that now holds all three. Which is the one case where the
+  // dispenser has just read the card out, and the only reason to be in that
+  // dialog typing it again. The same for switching a scheme and coming back.
+  //
+  // AND IT STILL MUST NOT OVERWRITE A PERSON. The record is a starting point;
+  // what is typed here is a card in a hand, and it wins. So the fill is held
+  // back the moment anybody edits one of the three - the same way `agreedPay`
+  // keeps `agreedTouched` - and a different patient makes it a starting point
+  // again.
   useEffect(() => {
-    setAidScheme(patient?.medical_aid_id ?? "");
-    setAidMember(patient?.medical_aid_number ?? "");
-    setAidDep(patient?.dependent_code || "00");
+    setAidTouched(false);
+    // WHETHER TO CLAIM IS ABOUT THE PATIENT, not about the digits on the
+    // card, so it is answered afresh for a new patient and left alone when an
+    // existing one's record is corrected. Putting it in the effect below
+    // would mean a dispenser who chose to hold the claim had that choice
+    // quietly undone by somebody fixing a member number.
     setAidWhen("now");
     setAidHoldReason("");
   }, [patient?.id]);
+  useEffect(() => {
+    if (aidTouched) return;
+    setAidScheme(patient?.medical_aid_id ?? "");
+    setAidMember(patient?.medical_aid_number ?? "");
+    setAidDep(patient?.dependent_code || "00");
+  }, [patient?.id, patient?.medical_aid_id, patient?.medical_aid_number,
+      patient?.dependent_code, aidTouched]);
   const [currencyState, setCurrencyState] = useState<any>(null);
   /** What the patient will actually hand over, once the claim is off it. */
   const [dueNow, setDueNow] = useState(0);
@@ -4660,6 +4693,9 @@ export default function Dispense() {
         setDeliverTo(before.deliverTo); setDeliveryFee(before.deliveryFee);
         setPrintPick(before.printPick); setAidScheme(before.aidScheme);
         setAidMember(before.aidMember); setAidDep(before.aidDep);
+        // Back exactly as it was includes the card: held, so the fill from
+        // the record cannot reach in and change one of these three back.
+        setAidTouched(true);
         setAidWhen(before.aidWhen); setAidHoldReason(before.aidHoldReason);
         setWorklistNonce((n) => n + 1);
       },
@@ -8266,7 +8302,8 @@ ${d.action}`}
                                   <Select
                                     id="aid-scheme" ariaLabel="Scheme"
                                     value={String(aidScheme)}
-                                    onChange={(v) => setAidScheme(v === "" ? "" : Number(v))}
+                                    onChange={(v) => { setAidTouched(true);
+                                      setAidScheme(v === "" ? "" : Number(v)); }}
                                     options={[
                                       { value: "", label: schemes.length ? "Choose the scheme…" : "Loading schemes…" },
                                       ...schemes.map((m) => ({ value: String(m.id), label: m.name })),
@@ -8277,14 +8314,16 @@ ${d.action}`}
                                   <label htmlFor="aid-member">Member no.</label>
                                   <input id="aid-member" value={aidMember} maxLength={40}
                                          placeholder="From the card"
-                                         onChange={(e) => setAidMember(e.target.value)} />
+                                         onChange={(e) => { setAidTouched(true);
+                                           setAidMember(e.target.value); }} />
                                 </div>
                                 <div className="field">
                                   <label htmlFor="aid-dep">Dep.</label>
                                   <input id="aid-dep" value={aidDep} maxLength={10} placeholder="00"
                                          onFocus={takesOver}
                                          title="Dependant code. 00 for the principal member"
-                                         onChange={(e) => setAidDep(e.target.value)} />
+                                         onChange={(e) => { setAidTouched(true);
+                                           setAidDep(e.target.value); }} />
                                 </div>
                               </div>
                               <div className="fin-aid-row">

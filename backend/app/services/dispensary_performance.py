@@ -626,13 +626,43 @@ def _dispensers(db: Session, start: date, end: date, branch_id=None) -> list[dic
 
 # ------------------------------------------------------------ the whole thing
 
+def _this_month() -> str:
+    """The month the performance screen opens on, as these functions want it.
+
+    THE DEFAULT LIVED IN ONE CALLER AND THE OTHERS CRASHED.
+
+    `performance()` works out today's month before it asks for bounds, so the
+    screen has always been fine. The export routes do not: they pass
+    `month or ""` straight through, `"".split("-")[:2]` is `[""]`, and
+    `int("")` raises - which the user meets as "Something went wrong at our
+    end" on the Download button, with nothing on the screen having gone
+    wrong. Two faults in the trail, 2026-11-17, ten seconds apart: the day
+    sheet and the per-dispenser sheet.
+
+    So the default belongs HERE, beside the parsing, where every caller gets
+    it rather than every caller having to remember it.
+    """
+    today = date.today()
+    return "%04d-%02d" % (today.year, today.month)
+
+
 def _month_bounds(month: str) -> tuple[date, date]:
-    year, mon = (int(part) for part in month.split("-")[:2])
+    """First and last day of a `YYYY-MM`. Nothing given means this month."""
+    parts = [p for p in str(month or "").split("-")[:2] if p.strip().isdigit()]
+    if len(parts) < 2:
+        parts = _this_month().split("-")
+    year, mon = int(parts[0]), int(parts[1])
+    # A month outside 1-12 is a typed query string, not a date. Answering the
+    # current month is right for a blank; answering December for "2026-13"
+    # would be inventing a period and putting a figure under it.
+    if not 1 <= mon <= 12:
+        raise ValueError(f"{month!r} is not a month. It reads YYYY-MM.")
     return date(year, mon, 1), date(year, mon, calendar.monthrange(year, mon)[1])
 
 
 def _months_before(month: str, count: int) -> list[str]:
-    year, mon = (int(part) for part in month.split("-")[:2])
+    year, mon = (int(part) for part in _month_bounds(month)[0]
+                 .strftime("%Y-%m").split("-")[:2])
     out = []
     for _ in range(count):
         mon -= 1
