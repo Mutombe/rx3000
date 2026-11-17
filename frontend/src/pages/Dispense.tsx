@@ -1010,19 +1010,23 @@ export default function Dispense() {
   /** THE SHORTFALL, ROUNDED TO SOMETHING A COUNTER CAN TAKE.
    *
    *  A scheme settles to the cent and there are no coins here, so a shortfall
-   *  of 7.37 cannot be collected as 7.37 by anybody. The dialog is raised at
-   *  the moment of dispensing, which is the only moment at which the person
-   *  who can see the whole transaction is still looking at it, and the answer
-   *  travels with the sale: `round_to` on the dispense, applied by the server
-   *  against the figure the adjudication actually left.
+   *  of 7.37 cannot be collected as 7.37 by anybody.
    *
-   *  Refs rather than state for the answer, because `createAndDispense` reads
-   *  it immediately after the dialog closes and a state write would not have
-   *  landed by then. `asked` is per script: once this script has been through
-   *  the dialog it is not asked again, including on a retry after a refusal. */
-  const [roundAsk, setRoundAsk] = useState<number | null>(null);
-  const roundTo = useRef<number | null>(null);
-  const roundAsked = useRef(false);
+   *  ASKED AFTER THE CLAIM, NOT BEFORE IT. This used to be raised at the
+   *  moment of dispensing and the answer travelled with the sale as
+   *  `round_to`. The figure it showed was this screen's ESTIMATE of the
+   *  patient's share, worked out from the scheme's rules before the claim had
+   *  been anywhere - so a pharmacist chose a round number for a shortfall
+   *  that did not exist yet, said it to the patient, and was told afterwards
+   *  that the funder had left a figure too far from it for the rounding to
+   *  stand.
+   *
+   *  A shortfall is what is left after the funder answers. Now the claim goes
+   *  first and this is raised from its result, against the server's own
+   *  figure - and not raised at all where there is nothing to ask: paid in
+   *  full, already round, or no limit set. */
+  const [roundFor, setRoundFor] = useState<
+    { saleId: number; exact: number; said: string } | null>(null);
   /** How far this pharmacy allows the counter's figure to move. Zero switches
    *  the dialog off entirely, which is how dispensing worked before it. Read
    *  once, because it is a setting and not a fact about a script. */
@@ -4411,12 +4415,25 @@ export default function Dispense() {
     //
     // Opened once per script. The answer is held in a ref and the function is
     // re-entered, so the dispensing carries on exactly as it would have.
-    if (!roundAsked.current && roundLimit > 0 && schemeCarries
-        && dueNow > 0.005
-        && Math.round(dueNow * 100) % 10 !== 0) {
-      setRoundAsk(Math.round(dueNow * 100) / 100);
-      return;
-    }
+    // THE ROUNDING PROMPT USED TO BE HERE, AND THE FIGURE WAS A GUESS.
+    //
+    // `dueNow` at this point is OUR estimate of the patient's share, worked
+    // out from the scheme's levy and co-payment rules before the claim has
+    // been anywhere. The funder has not adjudicated it. A pharmacist was
+    // being asked to choose a round number for a shortfall that did not exist
+    // yet, and then told afterwards - by `rounding_said` - that the real
+    // figure had landed too far from the number they had already said out
+    // loud to the patient.
+    //
+    // A shortfall is what is left AFTER the funder answers. So the prompt
+    // belongs after the claim result, where the figure is theirs and final,
+    // and it does not belong at all when the claim is paid in full (no
+    // shortfall) or when the shortfall is already something a drawer can make.
+    // `POST /api/sales/{id}/rounding` applies it to the sale that now exists,
+    // which is the same act from the other end of the shop - and it REFUSES a
+    // figure that is too far rather than silently keeping the exact one.
+    //
+    // See the `done:` callback below.
 
     // What the screen would have to become again, if this does not happen.
     const before = {
@@ -4442,8 +4459,6 @@ export default function Dispense() {
     // is asked for itself. Cleared here with everything else rather than in
     // the dialog, so a dispensing that is retried after a refusal keeps the
     // answer the dispenser already gave.
-    roundTo.current = null;
-    roundAsked.current = false;
     setWorklistNonce((n) => n + 1);
 
     // A script created by a first attempt is dispensed by the second, never
@@ -4515,6 +4530,23 @@ export default function Dispense() {
           // nothing here that the bar does not already say.
           return;
         } else if (owed > 0.005) {
+          // NOW THE SHORTFALL IS REAL, SO NOW IT CAN BE ROUNDED.
+          //
+          // `owed` is the server's figure after adjudication - what the funder
+          // actually left the patient - not the estimate the dialog used to
+          // round before the claim had been anywhere.
+          //
+          // Three conditions, and each one removes a prompt that used to
+          // appear for nothing:
+          //   paid in full      there is no shortfall, so nothing to round;
+          //                     this branch is not even reached
+          //   already round     7.40 wants nothing done to it
+          //   no limit set      the pharmacy has not said how far it may move
+          if (roundLimit > 0 && Math.round(owed * 100) % 10 !== 0
+              && made?.id) {
+            setRoundFor({ saleId: made.id, exact: Math.round(owed * 100) / 100,
+                          said: made.sale_number || "" });
+          }
           // WHAT THE SCHEME PAID, BEFORE WHAT IS LEFT TO COLLECT.
           //
           // Asked for from the counter: "the toast should also say how much
@@ -4691,7 +4723,6 @@ export default function Dispense() {
         // difference against what the adjudication actually left, which is the
         // only figure the till will collect. Null on every script nobody
         // rounded, which is every cash sale and every round shortfall.
-        round_to: roundTo.current,
         // What the patient said at the counter, for the cashier to read.
         agreed_payment: agreedPay,
         // The code scanned for each line, keyed by the script's own item ids,
@@ -9796,17 +9827,30 @@ ${d.action}`}
           Answered, the dispensing carries straight on with the figure. Backed
           out of, nothing has happened yet and nothing is undone — the script
           is still on the screen. */}
-      {roundAsk !== null && (
+      {/* THE SHORTFALL THE FUNDER ACTUALLY LEFT, after the claim has been
+          captured and answered. Nothing is undone by closing it: the medicine
+          has gone, the sale is waiting at the till, and the exact figure
+          stands unless somebody moves it.
+
+          `POST /api/sales/{id}/rounding` refuses a figure further than the
+          pharmacy allows, which is right from here - unlike the old prompt,
+          this one is answered with the real number in front of the person
+          answering, so a refusal is information rather than a dead end. */}
+      {roundFor !== null && (
         <RoundToTill
-          exact={roundAsk}
+          exact={roundFor.exact}
           who={patient ? `${patient.first_name} ${patient.last_name}`.trim() : ""}
           onDone={(to) => {
-            roundTo.current = to;
-            roundAsked.current = true;
-            setRoundAsk(null);
-            createAndDispense();
+            const { saleId, said } = roundFor;
+            setRoundFor(null);
+            if (to === null) return;          // the exact figure stands
+            void api.post(`/api/sales/${saleId}/rounding`, { to })
+              .then(() => toast.ok(
+                `${said || "That sale"} is ${money(to)} at the till.`))
+              .catch((e) => toast.warn(errorText(
+                e, "That figure could not be used, so the exact one stands.")));
           }}
-          onCancel={() => setRoundAsk(null)}
+          onCancel={() => setRoundFor(null)}
         />
       )}
 

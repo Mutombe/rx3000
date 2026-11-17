@@ -1,41 +1,42 @@
-# Your code works at any till
+# The shortfall is rounded after the funder answers
 
 ## What was wrong
 
-Signed in as Vanessa, Anesu typed his own four digits to authorise something
-and got **"wrong code"**. The code was perfectly good. It was being asked of
-the wrong person.
+The rounding dialog opened **before the claim had been anywhere.**
 
-The prompt only offered the list of colleagues — *"Who is approving this?"* —
-for the four actions that **require** a second person. For the other sixteen it
-assumed you were approving your own act, sent no name, and the server checked
-the typed code against **whoever was signed in**.
+The figure it showed was the dispensary's own estimate of the patient's share,
+worked out from the scheme's levy and co-payment rules. NH263 had not
+adjudicated anything. So a pharmacist chose a round number for a shortfall that
+did not exist yet, said it to the patient — and was told afterwards that the
+funder had left a figure too far from it for the rounding to stand.
 
-`self_approval` means "you *may* approve your own". It was never meant to mean
-"only the signed-in account may be checked". A till is a shared machine: who
-signed in this morning is not a fact about who is standing there now.
+The exact figure then stood, and the number the patient had already been given
+was wrong.
 
 ## Now
 
-**The names are always there.** The signed-in person is preselected, so
-approving your own act costs exactly what it did — type the code, no extra tap.
-**"Somebody else"** is one tap away, and then any colleague who may authorise
-that act enters their own code and the record names them.
+The claim goes first. The dialog is raised **from the claim result**, against
+the server's own figure — what the funder actually left.
 
-So Vanessa can serve a patient at Sandalamu's till, enter her own code when the
-act needs one, and the trail says Vanessa.
+Which also means it stops appearing when there is nothing to ask:
 
-## And no two people share a code
+- **Paid in full** — no shortfall, so no dialog at all.
+- **Already round** — $7.40 wants nothing done to it.
+- **Rounded** — straight to the till, as before.
+- **A shortfall that is not round** — the dialog, on the real number, and the
+  pharmacist rounds it if they want to.
 
-Nothing stopped it. Two staff on the same four digits breaks the one thing the
-code is for: both pass the prompt, the record names whichever account the
-screen happened to be asking about, and nobody doubts it — which is worse than
-no record at all.
+Nothing is undone by closing it: the medicine has gone, the sale is waiting at
+the till, and the exact figure stands unless somebody moves it.
 
-Setting a code that somebody else already uses is now refused, and says so.
+One further difference. The old prompt was answered before the claim, so a
+figure the pharmacy did not allow could only be reported afterwards. This one
+is answered with the real number on screen, so a figure that is too far away is
+**refused there and then** and another can be chosen.
 
-## A refused code says whose it was checked against
+## Guarded
 
-"That code is wrong" sent people hunting for a fault in a good code. The
-refusal now names the account it was checked against and says what to do:
-choose the right name first.
+`qa/a-shortfall-is-rounded-after-the-funder-answers.py` fails if the estimate
+is ever rounded again, if the answer goes back to travelling with the dispense,
+or if the dialog appears where there is no shortfall, no limit, or nothing to
+round.
