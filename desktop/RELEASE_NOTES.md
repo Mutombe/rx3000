@@ -1,3 +1,47 @@
+# Figures that stay in their own box, and charts that tell the truth
+
+## The performance cards were a mess, and it was one mistake repeated
+
+A standing sentence was being drawn as if it were a figure: "Nothing has been
+set for this month yet, so every shop is being graded against the pharmacy's
+own figure" rendered in huge bold type inside a quarter-width column, forty
+words wrapped over eleven lines and clipped at both edges, in a card twice the
+height of the two beside it. Four cards did it.
+
+A sentence now sits under the figures at reading size, across the whole card,
+where a sentence belongs. Only figures go in the figure tiles.
+
+Underneath that, two layout faults. A figure could spill out of its own cell
+and draw over its neighbour, so "$18,950.31" and "89" read as one impossible
+number. And the strip decided how many columns to use by measuring the WINDOW,
+when what matters is the card: a card in a three-up grid is about 500px wide on
+the largest monitor, and four money figures have never fitted across it. Two
+columns inside a performance card now, always, so four tiles make a square and
+everything lines up with everything else.
+
+## The charts on the exported PDFs were drawing things that were not there
+
+Nothing about the numbers was wrong. The pictures were.
+
+The pie was a tilted disc with a wall under it. Tilting a disc squashes it, so
+a slice stopped covering the share it stood for, and the wall belonged to
+whichever slice happened to be nearest the reader. Three branches on exactly a
+third each drew as three visibly different wedges, above three labels that all
+read "33%". The shading was also on the wrong side of the disc, which is where
+those dark wedges in the rim came from. It is now a single bar split into its
+parts - length is the one thing people read accurately.
+
+The columns had a lit top drawn six points above the value they marked, so
+every column overstated itself and the tallest overstated itself most. They are
+flat now, rounded at the top and square on the axis they are measured from.
+
+And three equal shares printed "33%, 33%, 33%", which adds to 99. Shares are
+now apportioned so they always come to a hundred.
+
+A chart of parts that are all the same size is no longer drawn at all. An equal
+split is what a target NOBODY HAS SET looks like, and drawing it reads as a
+finding about the business rather than a gap in the paperwork.
+
 # The whole script on the keyboard, and the month end on a screen
 
 ## A script and a basket can now be finished without the mouse
