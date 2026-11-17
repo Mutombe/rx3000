@@ -39,6 +39,7 @@ import { useToast } from "../components/Toast";
 import ExportButton from "../components/ExportButton";
 import PageHead from "../components/PageHead";
 import Select from "../components/Select";
+import FileDrop from "../components/FileDrop";
 import Th from "../components/Th";
 
 interface Row {
@@ -90,6 +91,17 @@ function nextMonth(): string {
 
 /** What a figure means, by the measure it belongs to. A percentage drawn as
  *  money is the one mistake on this screen nobody would catch. */
+/** "2026-12" as a person says it. A period code is a key for a URL, not
+ *  something anybody reads off a heading. */
+function monthName(period: string): string {
+  const [y, m] = (period || "").split("-");
+  const names = ["January", "February", "March", "April", "May", "June",
+                 "July", "August", "September", "October", "November",
+                 "December"];
+  const at = Number(m) - 1;
+  return names[at] ? `${names[at]} ${y}` : period;
+}
+
 function asFigure(kind: string, value: number | null): string {
   if (value === null) return "Not set";
   if (kind === "money") return money(value);
@@ -114,7 +126,7 @@ export default function Targets() {
 
   const [loaded, setLoaded] = useState<Loaded[]>([]);
   const [reading, setReading] = useState(false);
-  const file = useRef<HTMLInputElement>(null);
+  const [chosen, setChosen] = useState<File | null>(null);
 
   const load = useCallback(() => {
     setSpinning(true);
@@ -175,7 +187,6 @@ export default function Targets() {
   }
 
   function upload(write: boolean) {
-    const chosen = file.current?.files?.[0];
     if (!chosen) { toast.warn("Choose the file from the old system first."); return; }
     const body = new FormData();
     body.append("file", chosen);
@@ -240,7 +251,8 @@ export default function Targets() {
       <div className="card">
         <div className="card-head">
           <div>
-            <h3><CalendarBlank size={17} /> {period}</h3>
+            {/* "2026-12" is a key. Nobody says a period code out loud. */}
+            <h3><CalendarBlank size={17} /> {monthName(period)}</h3>
             <span className="muted small">
               <Figure ready={!!summary} w="40ch">{summary?.said}</Figure>
             </span>
@@ -398,9 +410,19 @@ export default function Targets() {
                                       : "Typed for this shop"}
                                 </div>
                               </>
-                            : <span className="muted">
-                                Not set &middot; graded on {asFigure(m.kind, m.group)}
-                              </span>}
+                            /* TWO LINES, NOT ONE LONG ONE. "Not set ·
+                               graded on $40,000" is 27 characters in a
+                               column one of eight, so every cell in the
+                               table truncated to "Not set · graded on
+                               $40,0…" and the table grew a scrollbar. The
+                               shape is the same as the set case above it:
+                               the figure, and under it where it came from. */
+                            : <>
+                                <span className="muted">Not set</span>
+                                <div className="muted small">
+                                  graded on {asFigure(m.kind, m.group)}
+                                </div>
+                              </>}
                         </td>
                       );
                     })}
@@ -427,15 +449,32 @@ export default function Targets() {
           <ExportButton dataset="historic-months"
                         title="Every loaded month as a file" />
         </div>
+        {/* THE HOUSE FILE FIELD, not the browser's.
+         *
+         * This was a bare `<input type="file">`, whose own component's notes
+         * describe exactly what is wrong with it: a grey button reading "No
+         * file chosen" that cannot be styled, says nothing about what it
+         * accepts, and gives nowhere to drop the export somebody has just
+         * pulled out of the old system. Every other file on this product
+         * goes through `FileDrop`; this one was the exception and looked it.
+         */}
+        <FileDrop accept=".csv,.xlsx,.xlsm,.txt"
+                  label="The monthly export from the old system"
+                  hint="One row a month, or one row a month per shop."
+                  raw
+                  onFile={(_text, _name, picked) => setChosen(picked || null)} />
         <div className="toolbar">
-          <input ref={file} type="file"
-                 accept=".csv,.xlsx,.xlsm,.txt"
-                 aria-label="The monthly export from the old system" />
-          <button className="btn secondary" disabled={reading}
+          <span className="muted small">
+            {chosen
+              ? <>Ready to read <b>{chosen.name}</b>.</>
+              : "Nothing chosen yet."}
+          </span>
+          <span className="spacer" />
+          <button className="btn secondary" disabled={reading || !chosen}
                   onClick={() => upload(false)}>
             Read it first
           </button>
-          <button className="btn primary" disabled={reading}
+          <button className="btn primary" disabled={reading || !chosen}
                   onClick={() => upload(true)}>
             <FileArrowUp size={15} weight="bold" /> Load
           </button>

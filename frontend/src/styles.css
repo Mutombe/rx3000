@@ -3108,13 +3108,31 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
  * Sized to the widest thing it holds, which for a payment method or a status
  * is a couple of words, with a floor so a one-word value does not make a
  * control too small to aim at. */
-.dt-filters .sel-trigger {
+/* ALL THREE RAILS, not just this one. The cap was written for `.dt-filters`
+   and the identical fault sat in `.toolbar` untouched for as long: the month
+   end screen drew its measure dropdown across the whole card with its caret
+   stranded at the far right edge, the group's figure box underneath it, and
+   "Work out the split" laid over the two. The same component, the same rail
+   system, the same bug, on a rail nobody had thought to name here.
+
+   `symmetry-is-a-rule-not-a-polish`: the rule goes on the rails, not on the
+   screen that noticed. */
+:is(.filter-bar, .dt-filters, .toolbar) .sel-trigger {
   width: auto; min-width: 9.5rem; max-width: 14rem;
   height: auto; padding: 6px var(--s3);
 }
 /* The caret sits beside the value instead of being pushed to a far edge by a
    `flex: 1` value in a box three times wider than its contents. */
-.dt-filters .sel-trigger .sel-value { flex: 0 1 auto; }
+:is(.filter-bar, .dt-filters, .toolbar) .sel-trigger .sel-value {
+  flex: 0 1 auto;
+}
+/* And a plain text box in a rail is sized by what it holds rather than by a
+   hundred percent of the rail. A search is the one that grows, and it has its
+   own rules further down. */
+:is(.filter-bar, .dt-filters, .toolbar)
+  > input:not([type="search"]):not([type="checkbox"]) {
+  width: auto; min-width: 7rem;
+}
 .dt-filters input[type="checkbox"] { padding: 0; }
 /* A label in a filter bar wraps its control rather than sitting above it, and
    without this the two overlap: "Within" was printed underneath the dropdown
@@ -9771,6 +9789,22 @@ table.dt.sub th { font-size: var(--t-xs); }
 .bp-headline span { font-size: var(--t-xs); color: var(--ink-soft); }
 .bp-figures {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  /* AND IT WRAPS, which this rule has always meant and never said.
+   *
+   * `.bp-figures` is also in the shared band-strip rule far above, which
+   * sets `grid-auto-flow: column`. That property is not mentioned here, so
+   * it survived - and with it set, the eight tiles below go into ONE row as
+   * implicit columns and the `auto-fit` template above is never consulted.
+   *
+   * A branch card is a third of the page. Eight tiles in one row of it gave
+   * them about 45px each: "Medical aid" wrapped onto three lines and
+   * "Stock at cost" printed "$20:" because the rest did not fit. Two of the
+   * eight were legible and the other six were a smear.
+   *
+   * The `auto-fit` above is the right tool and wants only to be allowed to
+   * work: it measures the CARD rather than the window, which is the whole
+   * difference on a screen whose cards are narrow at every window size. */
+  grid-auto-flow: row;
   gap: var(--s2) var(--s3);
   padding-top: var(--s3); border-top: 1px solid var(--line);
 }

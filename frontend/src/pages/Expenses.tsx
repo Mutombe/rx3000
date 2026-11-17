@@ -29,6 +29,7 @@ import ExportButton from "../components/ExportButton";
 import ModalClose from "../components/ModalClose";
 import PageHead from "../components/PageHead";
 import Select from "../components/Select";
+import DateField from "../components/DateField";
 import Th from "../components/Th";
 
 const WINDOWS = [
@@ -314,8 +315,13 @@ export default function Expenses() {
               </div>
               <div className="field">
                 <label htmlFor="ex-when">When</label>
-                <input id="ex-when" type="date" value={form.spent_on}
-                       onChange={(e) => setForm({ ...form, spent_on: e.target.value })} />
+                {/* The house date field, not the browser's. A native
+                    calendar is a different height and a different shape on
+                    every platform, and this product does not let one
+                    through anywhere - see `one-control-one-height`. */}
+                <DateField id="ex-when" value={form.spent_on}
+                           onChange={(e) => setForm({ ...form,
+                                                      spent_on: e.target.value })} />
               </div>
               <div className="field">
                 <label htmlFor="ex-how">How it was paid</label>

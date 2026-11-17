@@ -1,3 +1,38 @@
+# The month end screen, and eight figures that would not fit
+
+## The branch scorecard was squeezing half its figures into a smear
+
+Each shop's card carries eight figures, and all eight were being forced into
+one row of a card a third of the page wide: about forty-five pixels each.
+"Medical aid" wrapped onto three lines, "Stock at cost" printed "$20:" and gave
+up, and only the first two of the eight could actually be read.
+
+They wrap now, two across, and every figure is whole. The rule to do it was
+already written and had been quietly overruled by another one for as long as
+both have existed.
+
+## And the month end screen had a dropdown lying across it
+
+The measure picker was drawing itself across the entire width of the card with
+its arrow stranded at the far right edge, the group's figure box underneath it,
+and "Work out the split" sitting on top of the two. The same fault had been
+found and fixed once before on the filter bars; the month end screen uses a
+different rail and never got the fix. It does now, and so does every other rail
+in the product.
+
+The file picker on that screen was the browser's own grey "No file chosen"
+button - the one control of its kind left anywhere in the product. It is now
+the same file field as everywhere else: it says what it accepts, it takes a
+file dropped onto it, and it shows what it read.
+
+The table under it put "Not set · graded on $40,000" in a single cell one of
+eight, so every cell truncated and the table grew a scrollbar. It reads over
+two lines now, the same shape as the cells that do have a figure.
+
+Small things: the month is written "December 2026" rather than "2026-12",
+wherever it appears. And the date box on the expenses form was a native
+calendar, which this product does not allow anywhere.
+
 # Figures that stay in their own box, and charts that tell the truth
 
 ## The performance cards were a mess, and it was one mistake repeated
