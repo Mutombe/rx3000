@@ -54,6 +54,62 @@ def expiry_needed(lines: list[dict] = Body(..., embed=True),
     return pack_dates.needed(db, _branch_of(db, user), wanted)
 
 
+@router.post("/stock-check")
+def stock_check(lines: list[dict] = Body(..., embed=True),
+                db: Session = Depends(get_db),
+                user: User = Depends(get_current_user)):
+    """What this branch's shelf cannot supply, asked BEFORE Finish.
+
+    WHY THIS EXISTS. A line with nothing on the shelf was discovered by
+    `helpers.take_stock` raising a 400 from inside the dispense - which is
+    after the compliance record, the scanning, the initials, the counselling
+    and the claim decision, with a patient at the counter. The dispenser was
+    then told to go and adjust stock and come back, and the script they had
+    just built was in a state nobody wanted.
+
+    A shelf figure is knowable the moment a line is added, so it is asked for
+    then, on the same debounce as the expiry question. The quantity is in
+    units, as dispensed.
+
+    ONLY WHAT IS SHORT COMES BACK. A line the shelf covers needs no answer and
+    an empty list means Finish has nothing to object to, which is the ordinary
+    case and should cost the screen nothing to read.
+    """
+    from ..models import Product
+    from ..services import branches as _branches
+
+    branch_id = _branch_of(db, user)
+    ids, want = [], {}
+    for line in lines:
+        pid = int(line.get("product_id") or 0)
+        if pid:
+            ids.append(pid)
+            want[pid] = want.get(pid, 0) + int(line.get("quantity") or 0)
+    if not ids:
+        return []
+
+    # `sellable_only`, because that is the stock a dispensing can actually
+    # draw on: quarantined and expired lots are on the shelf and are not
+    # available, and a Finish button cleared against a figure that counts them
+    # would fail at `take_stock` anyway - which is the failure this route
+    # exists to move earlier.
+    held = _branches.on_hand_many(db, ids, branch_id, sellable_only=True)
+    short = []
+    for pid, wanted in want.items():
+        on_hand = int((held or {}).get(pid, 0) or 0)
+        if on_hand >= wanted:
+            continue
+        product = db.get(Product, pid)
+        short.append({
+            "product_id": pid,
+            "name": product.name if product is not None else f"#{pid}",
+            "wanted": wanted,
+            "on_hand": on_hand,
+            "short": wanted - on_hand,
+        })
+    return short
+
+
 #: Everything a box of medicine is known by, which is what a dispenser types.
 #:
 #: Only the name was searched, and the phrase was compared against it whole.

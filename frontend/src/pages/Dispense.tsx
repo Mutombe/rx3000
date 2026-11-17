@@ -1417,13 +1417,35 @@ export default function Dispense() {
   const [expiryNeeded, setExpiryNeeded] = useState<
     { product_id: number; name: string; needed_units: number; dated_units: number; undated_units: number }[]>([]);
   const [packExpiry, setPackExpiry] = useState<Record<number, string>>({});
+  /** Lines this branch's shelf cannot cover, asked on the same debounce.
+   *
+   *  WHY, AND WHY HERE. A line with nothing on the shelf used to be found by
+   *  `take_stock` from inside the dispense - so the refusal arrived AFTER the
+   *  compliance record, the scanning, the initials, the counselling and the
+   *  claim decision, with a patient at the counter and a half-built script on
+   *  the screen. The dispenser was told to go and adjust stock and come back.
+   *
+   *  A shelf figure is knowable the moment a line is added. So it is asked for
+   *  then, beside the expiry question and on its debounce, and it is said on
+   *  the line and in `blockedBecause` - which means Finish is never the thing
+   *  that tells somebody the shelf is empty. */
+  const [shortStock, setShortStock] = useState<
+    { product_id: number; name: string; wanted: number; on_hand: number;
+      short: number }[]>([]);
   const stockKey = items.map((i) => `${i.product.id}:${i.quantity}`).join(",");
   useEffect(() => {
-    if (!items.length) { setExpiryNeeded([]); return; }
+    if (!items.length) { setExpiryNeeded([]); setShortStock([]); return; }
     const t = window.setTimeout(() => {
-      api.post<typeof expiryNeeded>("/api/dispensing/expiry-needed", {
-        lines: items.map((i) => ({ product_id: i.product.id, quantity: i.quantity })),
-      }).then(setExpiryNeeded).catch(() => setExpiryNeeded([]));
+      const lines = items.map((i) => ({ product_id: i.product.id,
+                                        quantity: i.quantity }));
+      api.post<typeof expiryNeeded>("/api/dispensing/expiry-needed", { lines })
+        .then(setExpiryNeeded).catch(() => setExpiryNeeded([]));
+      // Separately, so neither question can take the other down. A shelf
+      // figure that will not load must not stop a dispensing - the server
+      // still checks it, and this is here to say it sooner, not to be the
+      // only one who knows.
+      api.post<typeof shortStock>("/api/dispensing/stock-check", { lines })
+        .then(setShortStock).catch(() => setShortStock([]));
     }, 250);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3431,6 +3453,20 @@ export default function Dispense() {
     if (needsCompliance && !complianceDone)
       return `Complete the compliance record for ${activePolicy?.label ?? "this controlled substance"}.`;
     if (blocked) return "Acknowledge the blocking warning first.";
+    // BEFORE THE PACKS ARE SCANNED, because a line the shelf cannot cover is
+    // not a line anybody should be scanning packs for. This was discovered by
+    // the server at Finish, after all of it.
+    if (shortStock.length) {
+      const first = shortStock[0];
+      return shortStock.length === 1
+        ? (first.on_hand === 0
+            ? `There is none of ${first.name} on this branch's shelf. Take the `
+              + `line off, send it to another branch, or book the stock in.`
+            : `There are ${first.on_hand} of ${first.name} on the shelf and `
+              + `this line wants ${first.wanted}.`)
+        : `${shortStock.length} lines want more than the shelf holds, `
+          + `starting with ${first.name}.`;
+    }
     // Before the initials: the packs are picked and scanned, then checked and
     // signed for. Named after them, the count of unscanned packs stayed hidden
     // behind a request for initials until somebody had already signed.
@@ -4634,7 +4670,7 @@ export default function Dispense() {
   async function dispenseTheScript(
     before: any,
     already: { id: number; rx: any } | null,
-    remember: (made: { id: number; rx: any }) => void,
+    remember: (made: { id: number; rx: any } | null) => void,
   ) {
     const { patient, doctorId, items, scanChecks, packExpiry, payHow } = before as {
       patient: Patient; doctorId: number | ""; items: DraftItem[];
@@ -4682,6 +4718,10 @@ export default function Dispense() {
       // for one patient and spent three numbers. The screen now takes the saved
       // script as its own, so a retry dispenses that one, and the worklist
       // shows the one script that is genuinely still waiting.
+      // THE SCRIPT THIS ATTEMPT CREATED, so a refusal can give its number
+      // back. Null where the script was already on the worklist: that one is
+      // somebody else's record and was not taken for this attempt.
+      const mine: { id: number } | null = already ? null : { id: rx.id };
       if (!already) {
         // Remembered, so a Try again dispenses this script rather than making
         // another one for the same patient.
@@ -4693,6 +4733,24 @@ export default function Dispense() {
         setFromRx({ id: rx.id, number: rx.rx_number ?? `#${rx.id}`, draft: false });
         adoptIds(rx);
       }
+      // EVERYTHING FROM HERE CAN FAIL, AND A FAILURE MUST NOT KEEP THE NUMBER.
+      //
+      // A script is written and then dispensed as two calls, so a refusal in
+      // the second used to leave a numbered, undispensed script behind. The
+      // dispenser - whose intention has not changed - pressed Dispense again
+      // with the same medicines on screen and was told the lines do not
+      // belong to that script. They were being asked to do paperwork about a
+      // number they never chose, in front of a patient, for a dispensing that
+      // never happened.
+      //
+      // `DELETE /unused` gives the number back, and refuses to if anything at
+      // all happened against the script - stock out, a sale, a claim. So this
+      // cannot throw away a record, only a scrap.
+      //
+      // The original refusal is re-thrown untouched: the dispenser needs to
+      // know why it failed, and the number going back is housekeeping they
+      // should never have to think about.
+      try {
       // AND EVERY AUTHORISED PRICE REACHES THE SCRIPT BEFORE STOCK MOVES.
       await carryTheOverrides(rx, items);
       const onScreen = new Set(items.map((i) => i.product.id));
@@ -4914,6 +4972,30 @@ export default function Dispense() {
       }
       setWorklistNonce((n) => n + 1);
       return finished;
+      } catch (e) {
+        // THE NUMBER GOES BACK, AND THE REFUSAL GOES ON.
+        //
+        // Only the script THIS attempt wrote, and only through `/unused`,
+        // which refuses while anything exists against it. If giving it back
+        // fails there is nothing to say: the dispenser's problem is the
+        // refusal below, not our housekeeping, and a second sentence about a
+        // number would bury the first.
+        if (mine) {
+          try {
+            await api.delete(`/api/prescriptions/${mine.id}/unused`);
+            // Off the screen with it, or the next attempt dispenses the
+            // script that no longer exists - which is the "lines do not
+            // belong to this script" error wearing a different hat.
+            setFromRx(before.fromRx ?? null);
+            // And out of the retry's hands: `remember` is how a retry finds
+            // the script to dispense, so a script that no longer exists has
+            // to be un-remembered or the next press asks the server about a
+            // row that is gone.
+            remember(null);
+          } catch { /* it keeps its number; see above */ }
+        }
+        throw e;
+      }
     }
   }
 

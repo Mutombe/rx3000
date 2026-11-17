@@ -1,42 +1,36 @@
-# The shortfall is rounded after the funder answers
+# The shelf is checked before Finish, and a refusal keeps no number
 
-## What was wrong
+## An empty shelf is no longer discovered at the Finish button
 
-The rounding dialog opened **before the claim had been anywhere.**
+A line with nothing on it was found by the server **inside** the dispensing —
+after the compliance record, the scanning, the initials, the counselling and
+the claim decision, with a patient at the counter. The dispenser was then told
+to go and adjust stock and come back.
 
-The figure it showed was the dispensary's own estimate of the patient's share,
-worked out from the scheme's levy and co-payment rules. NH263 had not
-adjudicated anything. So a pharmacist chose a round number for a shortfall that
-did not exist yet, said it to the patient — and was told afterwards that the
-funder had left a figure too far from it for the rounding to stand.
+A shelf figure is knowable the moment a line is added. So it is asked for then,
+beside the expiry question, and Finish says it plainly:
 
-The exact figure then stood, and the number the patient had already been given
-was wrong.
+> There is none of Amoxicillin 500mg on this branch's shelf. Take the line off,
+> send it to another branch, or book the stock in.
 
-## Now
+Finish is never again the thing that tells somebody the shelf is empty.
 
-The claim goes first. The dialog is raised **from the claim result**, against
-the server's own figure — what the funder actually left.
+## A dispensing that did not happen gives its number back
 
-Which also means it stops appearing when there is nothing to ask:
+A script is written and then dispensed as two calls, and the Rx number is taken
+by the first. So a refusal in the second left a **numbered, undispensed script**
+behind. Press Dispense again — with the same medicines on screen, because the
+intention has not changed — and you were told the lines do not belong to that
+script.
 
-- **Paid in full** — no shortfall, so no dialog at all.
-- **Already round** — $7.40 wants nothing done to it.
-- **Rounded** — straight to the till, as before.
-- **A shortfall that is not round** — the dialog, on the real number, and the
-  pharmacist rounds it if they want to.
+That was paperwork about a number nobody chose, in front of a patient, for a
+dispensing that never happened.
 
-Nothing is undone by closing it: the medicine has gone, the sale is waiting at
-the till, and the exact figure stands unless somebody moves it.
+**The number now goes back.** The next attempt is handed the same fresh number,
+nothing is renumbered, and no gap is left in the register.
 
-One further difference. The old prompt was answered before the claim, so a
-figure the pharmacy did not allow could only be reported afterwards. This one
-is answered with the real number on screen, so a figure that is too far away is
-**refused there and then** and another can be chosen.
-
-## Guarded
-
-`qa/a-shortfall-is-rounded-after-the-funder-answers.py` fails if the estimate
-is ever rounded again, if the answer goes back to travelling with the dispense,
-or if the dialog appears where there is no shortfall, no limit, or nothing to
-round.
+It is refused if anything at all happened against the script — medicine out, a
+sale raised, a claim sent. A script that went anywhere is a record and keeps its
+number; only a scrap is thrown away. And the refusal that caused it is still
+reported exactly as before: why it failed is the dispenser's business, the
+number is not.

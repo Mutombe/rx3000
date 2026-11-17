@@ -2018,6 +2018,78 @@ def finalise(rx_id: int, db: Session = Depends(get_db),
     return rx
 
 
+@router.delete("/prescriptions/{rx_id}/unused")
+def give_back_the_number(rx_id: int, db: Session = Depends(get_db),
+                         user: User = Depends(get_current_user)):
+    """Give an Rx number back, because the dispensing it was taken for failed.
+
+    WHY A NUMBER MUST NOT SURVIVE A FAILED DISPENSING.
+
+    A script is written and then dispensed as two calls, and the number is
+    taken by the first. So a refusal in the second - no stock on the shelf, a
+    lot needing a supervisor, a pack with no date - left a numbered,
+    undispensed script behind. The dispenser, whose intention has not changed,
+    presses Dispense again with the same medicines on the screen, and is told
+    its lines do not belong to that script. They are then being asked to do
+    paperwork about a number they never chose and cannot free, in front of a
+    patient, for a dispensing that did not happen.
+
+    So the number goes back. `helpers.next_number` reads the highest issued
+    number rather than counting rows, which is exactly what makes this safe:
+    delete the newest script and the next caller is handed its number again.
+    Nothing is renumbered and no gap is left.
+
+    REFUSED UNLESS NOTHING HAPPENED. Every one of these is a reason a script
+    is a record rather than a scrap:
+
+      * anything dispensed against it - stock has moved and a register entry
+        exists;
+      * a sale raised from it - money has been asked for;
+      * a claim on it - a funder has been told something;
+      * any status past the two a fresh script holds.
+
+    A script that fails any of them is cancelled, which is a different act with
+    a different trail, and this says so rather than doing it quietly.
+    """
+    from .models import Claim as _Claim
+
+    rx = db.get(Prescription, rx_id)
+    if not rx:
+        raise HTTPException(status_code=404, detail="Prescription not found")
+    if rx.status not in ("pending", "new", "draft"):
+        raise HTTPException(
+            status_code=400,
+            detail=f"{rx.rx_number or rx.id} is {rx.status}, so its number "
+                   "stays with it. A script that went out is a record.")
+
+    gone = (db.query(Dispensing)
+            .join(PrescriptionItem,
+                  Dispensing.prescription_item_id == PrescriptionItem.id)
+            .filter(PrescriptionItem.prescription_id == rx.id).first())
+    if gone is not None:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Medicine has already gone out against {rx.rx_number}, so "
+                   "its number stays with it.")
+    if db.query(Sale).filter(Sale.prescription_id == rx.id).first() is not None:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{rx.rx_number} has a sale against it, so its number "
+                   "stays with it. Void the sale if it was rung up wrong.")
+    if db.query(_Claim).filter(_Claim.prescription_id == rx.id).first() is not None:
+        raise HTTPException(
+            status_code=400,
+            detail=f"A claim has been raised on {rx.rx_number}, so its number "
+                   "stays with it.")
+
+    ref = rx.rx_number or f"#{rx.id}"
+    for line in list(rx.items):
+        db.delete(line)
+    db.delete(rx)
+    db.commit()
+    return {"given_back": ref}
+
+
 @router.delete("/prescriptions/{rx_id}/draft")
 def discard_draft(rx_id: int, db: Session = Depends(get_db),
                   _: User = Depends(get_current_user)):
