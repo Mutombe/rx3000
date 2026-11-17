@@ -113,6 +113,58 @@ def _shape(note: TransferNote, db: Session, *,
     return said
 
 
+@router.post("/notes/requests")
+def request_note(body: dict = Body(...), db: Session = Depends(get_db),
+                 user: User = Depends(requires("stock.request_transfer"))):
+    """Ask another shop to send stock here. Nothing moves.
+
+    WHY THIS IS A SEPARATE ROUTE AND A SEPARATE CAPABILITY.
+
+    A till operator with a patient in front of them and an empty shelf can see
+    that another branch has six. Until now they could do nothing about it:
+    sending stock is `stock.transfer`, which draws it off a shelf and claims
+    what left, and that is the holding shop's act. The two-sided design rests
+    on the sender's claim and the receiver's count being two facts with two
+    owners; letting one till do both removes the second pair of eyes that
+    catches "sent ten, counted nine".
+
+    THE BRANCH CHECK IS THE OTHER WAY ROUND. Sending asks "do you work at the
+    shop the stock is leaving". Asking must not: the whole point is to ask a
+    shop you do not work at. What it asks instead is "is it coming to YOUR
+    shop" - because a request addressed somewhere else puts stock on a third
+    party's shelf in their name, which is the same fault the despatch guard
+    exists to stop, seen from the other end.
+
+    No step-up, because nothing is authorised here. The shop that holds the
+    stock approves it through `awaiting_approval` exactly as it approves an
+    over-threshold transfer, and that approval re-checks availability - which
+    matters more here, because days may pass.
+    """
+    from_branch_id = int(body.get("from_branch_id") or 0)
+    to_branch_id = int(body.get("to_branch_id") or 0)
+    if not transfer_notes.may_reach(db, user, to_branch_id):
+        with unscoped():
+            shop = db.get(Branch, to_branch_id)
+        where = shop.name if shop is not None else "that branch"
+        raise HTTPException(
+            403, f"You are not placed at {where}, so stock cannot be asked "
+                 f"for on its behalf. Ask for it to come to your own shop.")
+    try:
+        with branch_scope.every_branch():
+            note = transfer_notes.raise_note(
+                db, from_branch_id=from_branch_id, to_branch_id=to_branch_id,
+                lines=body.get("lines") or [], user=user,
+                notes=str(body.get("notes") or ""), as_request=True)
+    except transfer_notes.TransferError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {
+        **_shape(note, db),
+        "message": (f"{note.reference} asked of {note.from_branch.name}. "
+                    f"Nothing has left their shelf: they decide, and it "
+                    f"re-checks what they actually have when they do."),
+    }
+
+
 @router.post("/notes")
 def raise_note(request: Request, body: dict = Body(...),
                db: Session = Depends(get_db),

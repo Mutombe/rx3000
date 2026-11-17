@@ -94,6 +94,22 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
      ("admin", "manager", "supervisor", "pharmacist", "cashier")),
     ("stock.price", "Change what the shop charges for something",
      ("admin", "manager")),
+    # WHAT WE PAID IS A FACT; WHAT WE CHARGE IS A DECISION.
+    #
+    # Both sat behind `stock.price`, so recording that a supplier put a line
+    # up 8% needed a manager - and the person who knows it is the one holding
+    # the invoice, at the hour the delivery lands. The usual outcome of a rule
+    # like that is not that a manager does it; it is that the cost stays wrong
+    # until somebody notices the margin, which is weeks, and every valuation,
+    # reorder and margin report in between is drawn on a figure nobody updated.
+    #
+    # The selling price stays a manager's: it faces the public, it is a
+    # judgement about what this shop charges, and there is no document that
+    # settles it. The cost price is transcribed off a document, by whoever is
+    # looking at it.
+    ("stock.cost", "Record what a line cost us",
+     ("admin", "manager", "supervisor", "pharmacist", "assistant",
+      "cashier")),
     ("stock.deactivate", "Take a product code out of use across the group",
      ("admin",)),
     # Creating a line had no capability at all: any signed-in account could add
@@ -129,6 +145,23 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
     # somewhere nobody can quietly close.
     ("stock.count_in", "Count a transfer in from another branch",
      ("admin", "manager", "supervisor", "pharmacist", "cashier")),
+    # ASKING FOR STOCK IS NOT SENDING IT, and a till operator needs the first.
+    #
+    # Somebody at a till with a patient in front of them and an empty shelf
+    # can see that Borrowdale has six. What they could do about it was
+    # nothing: `stock.transfer` draws stock off a shelf and claims what left,
+    # which is the sending branch's act and deliberately not a cashier's - the
+    # whole two-sided design rests on the sender's claim and the receiver's
+    # count being two facts with two owners.
+    #
+    # So this is the third act. It moves NOTHING. It raises a note whose lines
+    # are all `requested`, which is the state an over-threshold transfer
+    # already waits in, and the sending branch approves it - at which point
+    # the existing approval re-checks availability and the stock moves. No new
+    # mechanism, and the shelf stays accountable to the shop that holds it.
+    ("stock.request_transfer", "Ask another branch to send stock",
+     ("admin", "manager", "supervisor", "pharmacist", "assistant",
+      "cashier")),
     # THE THREE THE ROLE TABLE NEEDED AND THIS LIST COULD NOT SAY.
     #
     # A pharmacy assistant books deliveries in and enters counts, and neither

@@ -297,7 +297,8 @@ def _line_reference(db: Session, note) -> str:
 
 def despatch(db: Session, *, from_branch_id: int, to_branch_id: int,
              product_id: int, quantity: int, user_id: int | None,
-             notes: str = "", note=None) -> BranchTransfer:
+             notes: str = "", note=None,
+             as_request: bool = False) -> BranchTransfer:
     """Send stock from one branch to another.
 
     Removes it from the sending branch immediately, because it has physically
@@ -355,7 +356,16 @@ def despatch(db: Session, *, from_branch_id: int, to_branch_id: int,
     threshold = config.number(db, "stock.transfer_threshold", 0.0)
     product = db.get(_Product, product_id)
     worth = valuation.at_cost(product, quantity) if product else 0.0
-    if threshold > 0 and worth > threshold:
+    # `as_request` IS THE SAME WAIT, ASKED FOR DELIBERATELY.
+    #
+    # A till operator asking another shop for stock wants exactly what an
+    # over-threshold transfer gets: a line that moves nothing until the shop
+    # holding the stock agrees. Reusing this branch rather than inventing a
+    # fourth status means `awaiting_approval`, `approve_transfer` and
+    # `refuse_transfer` already handle it, and approval re-checks availability
+    # - which matters more for a request than for a threshold, because days
+    # may pass.
+    if as_request or (threshold > 0 and worth > threshold):
         asked = BranchTransfer(
             reference=_line_reference(db, note),
             note_id=note.id if note is not None else None,

@@ -1,34 +1,45 @@
-# A label always prints
+# Permissions that make sense at a counter
 
-## It was refused, for ever, and said nothing
+## A till operator can ask another branch for stock
 
-A medicine label would not print unless it could name the batch it came from
-and that batch's expiry. The reason somebody reprints a label is usually that
-**the sticker did not come out when the medicine was dispensed** — so the rule
-bit at exactly the moment the label was needed, with a patient at the counter,
-over a fact nobody there can supply.
+They could see that Borrowdale had six and do nothing about it. Sending stock
+is still the holding shop's act — it draws boxes off their shelf and claims
+what left — so the new capability is a third thing: **ask**.
 
-On history it bit permanently. A dispensing imported from the previous system
-has no sale line and no batch allocation at all — the importers write the
-dispensing row directly and write no allocation — so **no label for any
-pre-RX5000 script could ever print.** The same was true of any line whose stock
-was adjusted by hand rather than dispensed, which is why it looked like it was
-about cash patients. It never was: it was about whether stock was booked out
-through the dispensary.
+`stock.request_transfer` raises a note that **moves nothing**. The shop holding
+the stock agrees to it, and their approval re-checks what they actually have,
+which matters when days pass. The branch check runs the other way round from
+despatching: you may ask any shop to send stock, but only **to your own**.
 
-And it was silent. When every label on a script was refused, the sender
-returned an empty message and every caller only speaks if there is a message —
-so the button did nothing and explained nothing.
+## Counting a van in no longer depends on which screen you opened
 
-## Now
+`stock.count_in` exists so that receiving can be granted apart from sending —
+a cashier holds it. The multi-line note screen asked for it; the single-product
+screen still asked for `stock.transfer`, which a cashier does not hold. Same
+act, two answers. Fixed.
 
-**Nothing refuses a label.** It prints.
+## What we paid is a fact; what we charge is a decision
 
-Where the batch or the expiry is not on file, the sticker **says so in words**,
-in the place the number would have gone — "Batch not recorded". Not a blank
-line: a sticker with no batch line reads as a box whose batch nobody thought to
-check, and that is a different and untrue thing.
+Both prices sat behind `stock.price`, so recording that a supplier put a line
+up 8% needed a manager. The person who knows that figure is whoever is holding
+the invoice when the delivery lands — and a rule they cannot satisfy does not
+produce a manager, it produces a cost price that stays wrong until somebody
+notices the margin. Every valuation, reorder and margin report in between reads
+the stale number.
 
-The batch rule was there so a recall could be traced. A sticker that was never
-printed traces nothing either, and the batch is on the dispensing record
-whatever the sticker says.
+**`stock.cost` is now its own capability, and nearly everyone holds it.** The
+selling price stays a manager's: it faces the public, and no document settles
+it.
+
+## The EcoCash confirmation code is optional
+
+The sale was refused without it. That was not the standard the till holds
+anywhere else — the wallet number is optional, and a card slip's last four and
+authorisation code are both optional, for the same reason: they are read off a
+handset or a slip after the money has moved, with a queue waiting.
+
+**Which wallet** is what makes a payment reconcilable at cash-up, and that is
+still required and still laid out on the screen. The code narrows one line of a
+statement to one sale, so enter it when you have it. Refusing the sale over it
+cost the sale — or got it rung up as cash, which is the hole nobody can close
+later.

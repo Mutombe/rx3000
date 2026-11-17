@@ -323,7 +323,14 @@ def receive_transfer(transfer_id: int, body: dict = Body(default={}),
     An absent quantity means everything still in transit, so the ordinary
     case of the whole transfer turning up needs nothing new from the screen.
     """
-    _guard(db, user, "stock.transfer")
+    # COUNTING A VAN IN IS `stock.count_in`, HERE AS WELL.
+    #
+    # This asked for `stock.transfer` - the capability for SENDING stock out -
+    # while the multi-line note route asks for `stock.count_in`. A cashier
+    # holds the second and not the first, so whether a till operator could
+    # book a delivery in depended on which screen they happened to open. The
+    # capability exists precisely so the two acts can be granted apart.
+    _guard(db, user, "stock.count_in")
     # The same check on the receiving side: booking a delivery in at a shop
     # you do not work in puts stock on somebody else's shelf, in their name.
     with every_branch():

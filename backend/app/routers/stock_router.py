@@ -610,17 +610,32 @@ def update_product(product_id: int, body: schemas.ProductBase,
     # pharmacist holds `stock.create` and not `stock.price`, and locking the
     # whole form would stop them correcting a strength or a pack size, which
     # is most of what this form is for and none of what the rule is about.
-    moved = [what for what, was in
-             (("selling price", before["selling"]), ("cost price", before["cost"]))
-             if round(float(was or 0), 4)
-             != round(float((body.unit_price if what == "selling price"
-                             else body.cost_price) or 0), 4)]
-    if moved and not permissions.can(db, user, "stock.price"):
+    # THE TWO PRICES ARE TWO DIFFERENT ACTS and are asked about separately.
+    #
+    # Both were `stock.price`, so recording what a supplier charged needed a
+    # manager. The person who knows that figure is whoever is holding the
+    # invoice when the delivery lands, and a rule they cannot satisfy does not
+    # produce a manager - it produces a cost price that stays wrong until
+    # somebody notices the margin. Every valuation and reorder in between
+    # reads the stale number. So `stock.cost` is broad and `stock.price`,
+    # which faces the public and is a judgement rather than a transcription,
+    # is not.
+    def _changed(was, now) -> bool:
+        return round(float(was or 0), 4) != round(float(now or 0), 4)
+
+    refused = []
+    if (_changed(before["selling"], body.unit_price)
+            and not permissions.can(db, user, "stock.price")):
+        refused.append("selling price")
+    if (_changed(before["cost"], body.cost_price)
+            and not permissions.can(db, user, "stock.cost")):
+        refused.append("cost price")
+    if refused:
         raise HTTPException(
             status_code=403,
-            detail=(f"Changing the {' and the '.join(moved)} is a manager's "
-                    "decision. Everything else on this form you may edit: "
-                    "save it with the price left as it is."))
+            detail=(f"Changing the {' and the '.join(refused)} is not yours to "
+                    "do. Everything else on this form you may edit: save it "
+                    "with that figure left as it is."))
     # All three shelves, because a line can be kept in three places and a
     # change to the second one is as much a move as a change to the first.
     # The first version read only `bin_location`, so setting a back store

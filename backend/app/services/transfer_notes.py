@@ -118,7 +118,8 @@ def raise_note(db: Session, *, from_branch_id: int, to_branch_id: int,
                lines: list[dict], user: User,
                station_no: str = "", order_no: str = "", notes: str = "",
                driver_name: str = "", vehicle_registration: str = "",
-               authorised_by_id: int | None = None) -> TransferNote:
+               authorised_by_id: int | None = None,
+               as_request: bool = False) -> TransferNote:
     """Send one or more products from one shop to another, on one document.
 
     `lines` is `[{product_id, quantity}, ...]`. Each becomes a
@@ -152,8 +153,17 @@ def raise_note(db: Session, *, from_branch_id: int, to_branch_id: int,
     note = TransferNote(
         reference=_next_reference(db),
         from_branch_id=int(from_branch_id), to_branch_id=int(to_branch_id),
-        status="despatched", raised_by_id=user.id,
-        despatched_by_id=user.id, despatched_at=datetime.utcnow(),
+        # A REQUEST HAS DESPATCHED NOTHING AND MUST NOT SAY IT HAS.
+        #
+        # Stamping `despatched_by` and a time on a note that moved no stock
+        # puts a name against an act nobody performed, and the in-transit
+        # figure would carry boxes still on the sending branch's shelf. The
+        # tail of this function moves the status to "requested" once it sees
+        # every line waiting; these two must not be filled in ahead of it.
+        status="requested" if as_request else "despatched",
+        raised_by_id=user.id,
+        despatched_by_id=None if as_request else user.id,
+        despatched_at=None if as_request else datetime.utcnow(),
         station_no=(station_no or "")[:20], order_no=(order_no or "")[:40],
         notes=notes or "", driver_name=(driver_name or "")[:80],
         vehicle_registration=(vehicle_registration or "")[:20],
@@ -173,7 +183,8 @@ def raise_note(db: Session, *, from_branch_id: int, to_branch_id: int,
             made.append(_branches.despatch(
                 db, from_branch_id=int(from_branch_id),
                 to_branch_id=int(to_branch_id), product_id=product_id,
-                quantity=quantity, user_id=user.id, notes="", note=note))
+                quantity=quantity, user_id=user.id, notes="", note=note,
+                as_request=as_request))
         except _branches.BranchError as exc:
             # Named by line, because a fourteen-line note refused with one
             # sentence about "the quantity" sends somebody hunting.

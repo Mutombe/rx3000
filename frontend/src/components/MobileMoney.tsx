@@ -163,7 +163,7 @@ export default function MobileMoney({
       ) : (
         <>
           <label className="mm-field">
-            <span>Confirmation code from the customer</span>
+            <span>Confirmation code from the customer (optional)</span>
             <input
               value={reference ?? ""}
               onChange={(e) => onReference?.(e.target.value.toUpperCase())}
@@ -176,9 +176,10 @@ export default function MobileMoney({
                 integration. Recording the code is what makes the takings
                 reconcilable at cash-up; a sale rung up as cash because the
                 option was hidden is a hole nobody can close later. */}
-            No payment device is connected, so take the payment as usual and
-            enter the code the customer reads back. It is kept with the sale for
-            cash-up.
+            No payment device is connected, so take the payment as usual.
+            The code the customer reads back narrows one line of the statement
+            to this sale, so enter it if you have it - the sale goes through
+            either way, and which wallet is what cash-up actually needs.
           </p>
         </>
       )}

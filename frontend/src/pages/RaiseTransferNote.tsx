@@ -31,6 +31,7 @@ import Select from "../components/Select";
 import { CANCELLED, useStepUp } from "../components/StepUp";
 import { useToast } from "../components/Toast";
 import { api, errorText } from "../api";
+import { useCan } from "../session";
 import InfoHint from "../components/InfoHint";
 
 type Branch = { id: number; name: string; active: boolean };
@@ -92,6 +93,12 @@ export default function RaiseTransferNote() {
       (l) => (l.product.id === id ? { ...l, quantity: cleaned } : l)));
   }
 
+  // Which of the two acts this person is here to perform. `stock.transfer`
+  // sends; without it, `stock.request_transfer` asks. Both are checked again
+  // on the server - this only decides what the screen says and where it posts.
+  const maySend = useCan("stock.transfer");
+  const mayOnlyAsk = !maySend && useCan("stock.request_transfer");
+
   const ready =
     fromId !== "" && toId !== "" && lines.length > 0
     && lines.every((l) => l.quantity.trim() !== "" && Number(l.quantity) > 0);
@@ -101,6 +108,30 @@ export default function RaiseTransferNote() {
     setBusy(true);
     try {
       const where = branches?.find((b) => b.id === fromId)?.name ?? "that branch";
+      // A TILL THAT MAY ONLY ASK, ASKS.
+      //
+      // Sending stock draws it off a shelf and claims what left, which is the
+      // holding shop's act - a till operator holds `stock.request_transfer`
+      // and not `stock.transfer`. Rather than a second screen that would be
+      // this one with the custody block hidden, the same screen posts to the
+      // request route, where nothing moves until the shop holding the stock
+      // agrees. No step-up either: there is nothing to authorise.
+      if (mayOnlyAsk) {
+        const asked = await api.post<{ reference: string; message: string;
+                                       id: number }>(
+          "/api/transfers/notes/requests",
+          {
+            from_branch_id: fromId,
+            to_branch_id: toId,
+            lines: lines.map((l) => ({
+              product_id: l.product.id, quantity: Number(l.quantity),
+            })),
+            notes,
+          });
+        toast.ok(asked.message || `${asked.reference} asked.`);
+        navigate(`/transfers/notes/${asked.id}`);
+        return;
+      }
       const got = await guarded(
         "transfer.other_branch",
         (token?: string) => api.post<{ reference: string; message: string;

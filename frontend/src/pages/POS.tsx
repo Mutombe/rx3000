@@ -1149,12 +1149,21 @@ export default function POS() {
     // without an integration either rang wallet payments up as cash, which is a
     // hole nobody can close at cash-up, or could not sell at all.
     if (!agent?.mobile_money?.ready) {
-      const code = walletReference.trim();
-      if (!code) {
-        throw new Refused(
-          "Enter the confirmation code the customer read back, or take the payment another way.");
-      }
-      return code;
+      // THE CODE IS WANTED AND IS NOT A GATE.
+      //
+      // This refused the sale outright without it, which is not the standard
+      // the till holds anywhere else: the wallet NUMBER is optional, and a
+      // card slip's last four and authorisation code are both optional, for
+      // the same reason - they are read off a handset or a slip after the
+      // money has moved, with a queue waiting.
+      //
+      // What makes a wallet payment reconcilable at cash-up is WHICH WALLET,
+      // and that is still required and still laid out on the screen. The
+      // confirmation code narrows one line of a statement to one sale; its
+      // absence costs somebody a minute in a fortnight. Refusing the sale
+      // costs the sale, or - worse, and the reason this is being changed -
+      // gets it rung up as cash, which is the hole nobody can close later.
+      return walletReference.trim();
     }
     if (!mobilePhone.trim()) throw new Refused("Enter the customer's mobile number");
     setMobileState("Sending request to the customer's phone…");
