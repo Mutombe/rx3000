@@ -20317,6 +20317,25 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 }
 .fin-verify-said { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .fin-verify-said > svg { flex: 0 0 auto; }
+/* AND THE SPAN IN BETWEEN HAS TO SHRINK TOO, which is the whole fault.
+   `.fin-said-more` already carries `min-width: 0` and an ellipsis, and the
+   note on it says its parent is this flex container. It is not: there is a
+   plain <span> between them holding the sentence, and THAT is the flex item.
+   A flex item's automatic minimum size is its own content, so the span stayed
+   as wide as the entire refusal - 1104px in a 498px row, measured - and the
+   button's `max-width: 100%` was 100% of a box already wider than the panel.
+   The sentence ran off the right-hand edge with no ellipsis at all.
+
+   `overflow: hidden` IS WHAT FIXES IT, and the min-width is belt and braces.
+   A flex item whose overflow is anything but visible has an automatic minimum
+   size of zero - so the clip is what lets the span shrink, and the shrinking
+   is what finally gives `.fin-said-more` a width narrow enough for its
+   ellipsis to mean something. Removing the clip and keeping the min-width was
+   tried: it also works. Removing both is the fault.
+
+   A chain is only as shrinkable as its least shrinkable link, so the link is
+   fixed here rather than another ellipsis being added further down. */
+.fin-verify-said > span { min-width: 0; overflow: hidden; }
 .fin-verify.is-done .fin-verify-said { color: var(--ok); }
 /* THE FUNDER SAYS THE PRINT IS NOT THIS MEMBER'S. Red rather than amber: the
    amber states on this row are things nobody has done yet, and this one is an
@@ -21978,3 +21997,35 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
  * control with neither is announced as "button" and is nothing at all to a
  * screen reader. */
 .btn.icon-only { width: var(--control); padding: 0; gap: 0; }
+
+/* ---------------------------------------------------------------------------
+   A ROW THAT ASKED TO SHRINK, SHRINKING ALL THE WAY DOWN
+   ---------------------------------------------------------------------------
+   Every row below is an icon beside a sentence, and every one of them already
+   carries `min-width: 0` on itself, because somebody hit this once and fixed
+   the outer box. But the sentence is not a text node in any of them: it is a
+   <div>, a <b>, a link or a button holding the words. THAT element is the
+   flex item, it starts at `min-width: auto`, and a flex item will not go
+   narrower than its own content - so the row shrank, the thing inside it did
+   not, and the sentence painted straight out past the right-hand edge.
+
+   Measured rather than reasoned about: with this rule removed, the refusal on
+   Pay & dispense paints 614px past the panel it sits in, as a 1104px span in
+   a 498px row. With it, -11px - inside, with the ellipsis the row always
+   meant to show. qa/a-sentence-stays-inside-its-row.mjs holds the harness and
+   the plant.
+
+   `min-width: 0` and not `overflow: hidden`: a row whose text wraps now wraps,
+   and a row whose child already says `text-overflow: ellipsis` can finally
+   reach the width where the ellipsis means something. Clipping is only added
+   where a child is `white-space: nowrap` and must be cut rather than wrapped.
+   --------------------------------------------------------------------------- */
+.cr-loose-said > *,
+.cc-said > *,
+.ca-finding-said > *,
+.cm-said > *,
+.dl-said > *,
+.sig-does > *,
+.bpd-fact > *,
+.note-main > *,
+.dupe-what > * { min-width: 0; }

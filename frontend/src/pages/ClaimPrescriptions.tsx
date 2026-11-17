@@ -24,8 +24,8 @@ import { api, errorText, fmtDateTime } from "../api";
    claims history, from the claim itself and from the dispensing console the
    moment a funder asks for the script — see components/ClaimPaper. This page
    is now one door onto it rather than the only one. */
-import ClaimPaper, { paperWords, PaperLink, UPLOAD_WORDS }
-  from "../components/ClaimPaper";
+import ClaimPaper, { fileItAgainstTheClaim, paperWords, PaperLink,
+  UPLOAD_WORDS } from "../components/ClaimPaper";
 import { EntityLink } from "../components/Filters";
 import PageHead from "../components/PageHead";
 import { PaperFileRow } from "../components/PaperFile";
@@ -34,6 +34,7 @@ import Person from "../components/Person";
 import Select from "../components/Select";
 import { TableSkeleton } from "../components/Skeleton";
 import Th from "../components/Th";
+import { useToast } from "../components/Toast";
 
 type Row = {
   claim_id: number;
@@ -72,6 +73,7 @@ export default function ClaimPrescriptions() {
   const [failed, setFailed] = useState("");
   const [days, setDays] = useState("30");
   const [q, setQ] = useState("");
+  const toast = useToast();
   const [bare, setBare] = useState(false);
   /* THE FUNDER, which is the third of the three fields their own screen
      searches on and the one a pharmacy uses most: a funder writes about its
@@ -79,6 +81,46 @@ export default function ClaimPrescriptions() {
   const [scheme, setScheme] = useState("0");
   const [schemes, setSchemes] = useState<{ id: number; name: string }[]>([]);
   const [open, setOpen] = useState<Row | null>(null);
+  /** The claim whose file is going up, so only its own button says so. */
+  const [filing, setFiling] = useState<number | null>(null);
+
+  /** Choose a file for this claim and send it, with no dialog in between.
+   *
+   *  The picker is made and thrown away per press rather than kept as a
+   *  hidden <input> in the table: one input would have to be moved between
+   *  rows, and a file chosen for the wrong claim is the one mistake this
+   *  screen must not make easy.
+   *
+   *  Cancelling the picker is not a failure and says nothing. The browser
+   *  gives no event for it, which is why the pending state is set after a
+   *  file exists rather than on the press - a button stuck on "Linking…"
+   *  because somebody changed their mind would be worse than no feedback.
+   */
+  function pickAndFile(row: Row) {
+    const picker = document.createElement("input");
+    picker.type = "file";
+    // Everything, as the dialog does: NH263 take PDF and JPEG, and anything
+    // else is kept here and says so rather than being refused at the door.
+    picker.accept = "";
+    picker.onchange = () => {
+      const file = picker.files?.[0];
+      if (!file) return;
+      setFiling(row.claim_id);
+      fileItAgainstTheClaim(row.claim_id, file)
+        .then((r) => {
+          toast.ok(r.said
+            || `Filed against ${row.claim_number || "the claim"}.`);
+          // The row is redrawn from the server, so what it then says about
+          // its paper is the server's answer and not this screen's hope.
+          return load();
+        })
+        .catch((e) => toast.error(errorText(
+          e, `${file.name} could not be linked to `
+             + `${row.claim_number || "that claim"}.`)))
+        .finally(() => setFiling(null));
+    };
+    picker.click();
+  }
   const [tab, setTab] = usePageTabs<Tab>(TABS, "claims");
   const [links, setLinks] = useState<PaperLink[] | null>(null);
 
@@ -341,10 +383,30 @@ export default function ClaimPrescriptions() {
                         )}
                       </td>
                       <td className="right">
-                        <button className="btn small"
-                                onClick={() => setOpen(r)}>
-                          View and link
-                        </button>
+                        {/* ONE PRESS, NOT FIVE.
+                            A claim with nothing on it wants one thing done to
+                            it: a file chosen and sent. That used to be open
+                            the dialog, find the drop zone, choose, press
+                            Upload, close - four pieces of furniture around one
+                            act, repeated down a list of claims.
+
+                            So the button IS the file picker, and the dialog is
+                            kept for the second press, when there is something
+                            to look at: what is attached, what the funder said
+                            about it, and the chance to link a page that is
+                            already here instead of sending it again. */}
+                        {r.documents ? (
+                          <button className="btn small"
+                                  onClick={() => setOpen(r)}>
+                            View and link
+                          </button>
+                        ) : (
+                          <button className="btn small"
+                                  disabled={filing === r.claim_id}
+                                  onClick={() => pickAndFile(r)}>
+                            {filing === r.claim_id ? "Linking…" : "Link"}
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}

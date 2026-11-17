@@ -131,6 +131,35 @@ export type ClaimFacts = {
 };
 
 /** One claim's paper: what is on it, what else is on file, and a way to add. */
+/** Put one file against one claim, with nothing on screen.
+ *
+ *  THE DIALOG IS NOT WHERE THE WORK IS.
+ *
+ *  Attaching paper to a claim that has none is: choose the file, send it.
+ *  Everything else the dialog offers - the note, the kind, the existing
+ *  documents to link instead, what the funder said - is about a claim that
+ *  already has paper. Making somebody open a dialog, find the drop zone,
+ *  choose the file, press Upload and then close the dialog, for each of a
+ *  list of claims, is four acts of furniture around one act of work.
+ *
+ *  So the list's button does this directly and the dialog is kept for the
+ *  second visit, when there IS something to look at. One upload path, used
+ *  by both: a second `fetch` with its own field names would be a second
+ *  thing to keep in step with the server.
+ */
+export async function fileItAgainstTheClaim(
+  claimId: number, file: File, kind = "prescription", note = "",
+): Promise<{ said?: string }> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("kind", kind);
+  form.append("note", note);
+  // The claim is all this sends; the server reads the script and the patient
+  // off it rather than trusting a screen to agree.
+  form.append("claim_id", String(claimId));
+  return api.post<{ said?: string }>("/api/claiming/documents", form);
+}
+
 export default function ClaimPaper({ claim, onClose, onChanged }: {
   claim: ClaimFacts;
   onClose: () => void;
@@ -219,16 +248,9 @@ export default function ClaimPaper({ claim, onClose, onChanged }: {
       setFailed("Choose a photograph or a scan first.");
       return;
     }
-    const form = new FormData();
-    form.append("file", file);
-    form.append("kind", kind);
-    form.append("note", note);
-    /* The claim is all this sends. Which script it was dispensed from and
-       which patient it is about are both facts about the claim, and the
-       server reads them off it rather than trusting a screen to agree. */
-    form.append("claim_id", String(claim.claimId));
     try {
-      const r = await api.post<Filed>("/api/claiming/documents", form);
+      const r = await fileItAgainstTheClaim(
+        claim.claimId, file, kind, note) as Filed;
       setFile(null);
       setSlot((n) => n + 1);
       setNote("");

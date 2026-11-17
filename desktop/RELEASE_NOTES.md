@@ -1,56 +1,48 @@
-# Four faults from the counter
+# Linking paper is one press, and a sentence stays in its row
 
-Every one of these was found from the reference the product prints. "Quote
-38045408 to whoever looks after this system" — that mark is written to the
-audit trail beside the request that caused it, and it named all four.
+## Link
 
-## The Download button on Dispensary performance
+A claim with nothing attached wants one thing done to it: a file chosen and
+sent. That used to be open a dialog, find the drop zone, choose the file, press
+Upload, close the dialog — four pieces of furniture around one act of work,
+repeated down a list.
 
-`Something went wrong at our end` on the PDF, with nothing on the screen having
-gone wrong.
+The button **is** the file picker now. Choose the file and it goes; the button
+says **Linking…** while it does, and the row redraws from the server as
+attached.
 
-The export asked for a month, got none, and tried to read `""` as a year. The
-default now sits beside the parsing rather than in one caller, so **nothing
-given means this month** for every screen and every file that asks.
+The dialog is kept for the second press, when there is something to look at:
+what is attached, what the funder said about it, and the chance to link a page
+that is already here instead of sending it again. So a row with paper still
+reads **View and link** and opens it.
 
-A month that is not a month — `2026-13` — is now refused in words instead of
-being answered with December. A figure under a period that does not exist is
-worse than an error.
+Both paths send through the same upload, so there is no second place for the
+field names to drift out of step with the server.
 
-## A NAPPI code saved twice
+Cancelling the picker says nothing and changes nothing — the browser gives no
+event for it, so the button waits until a file actually exists rather than
+sticking on "Linking…" because somebody changed their mind.
 
-The code field saved when you pressed **Enter**, and the success closed the
-field — which blurred it, which saved again. One keystroke, two requests. Where
-they overlapped, both tried to create the row, one lost the unique constraint,
-and you got a **success message and a fault about the same keystroke**.
+## The fingerprint message that ran off the edge
 
-Two fixes, because either alone leaves it half-right:
+> Cimas Usd Manual hold a fingerprint for this member and refused this one wit—
 
-- The field no longer sends what it has already sent.
-- And the server no longer breaks on it. Two tills can now teach the same
-  medicine the same code in the same second and both succeed — the last one
-  typed wins, which is what somebody reading off a box expects.
+Cut mid-word into the panel's border, with no ellipsis — beside an identical
+row, two states away, that truncated perfectly. The difference was never the
+message.
 
-## Pay & dispense is about a fifth larger
+Each of these rows is an icon and a sentence, and each already said it was
+allowed to shrink. But the sentence is never a bare piece of text: it is a
+`<div>`, a `<b>`, a link or a button holding the words, and **that** is the
+thing the row is laying out. Its minimum size is its own content, so the row
+shrank and the thing inside it did not.
 
-72rem wide instead of 60, which is the half that helps: the sections sit side
-by side rather than stacking, which was what pushed Dispense below the fold.
+Measured rather than argued about: **1104px of sentence in a 498px row,
+painting 752px past the panel.** A first attempt at this was reasoned through
+and reported as fixed, and the browser showed it made no difference — the first
+two ways of measuring it both said "fine", because a box does not grow when its
+contents spill out of it and a clipped box does not look too wide. Only asking
+"is the thing being cut the thing that draws the ellipsis?" finds this.
 
-Height goes up too, to 94% of the window. Being straight about it: on a
-1366×768 counter screen the window is what binds, so the gain there is the
-viewport and not the rest.
-
-## The card now follows a patient you have just changed
-
-Add a **new** patient and the scheme, member number and dependant code appeared
-in Pay & dispense. Put a medical aid onto a patient who **already existed** and
-they did not — the screen was watching for a different patient, not a changed
-one. Which is the one moment the dispenser has just read the card out loud.
-
-It now follows the record in both cases, and the same for switching a scheme
-and coming back.
-
-**It still never overwrites you.** The record is a starting point; what you
-type in that dialog is a card in a hand, and it wins. The moment you edit any
-of the three, the fill stops reaching in — and choosing to hold a claim is no
-longer undone by somebody correcting a member number.
+Fixed for eleven of these rows at once, and `a-sentence-stays-inside-its-row`
+now measures all of them in a real browser at two counter widths on every run.
