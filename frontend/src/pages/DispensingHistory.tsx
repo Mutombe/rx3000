@@ -14,7 +14,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useScheduleCodes } from "../schedules";
 import { ArrowClockwise, ArrowUUpLeft, Basket, CircleNotch, Paperclip,
   ChartLineUp,
-  PencilSimpleLine, Pill, Printer, Warning, X } from "@phosphor-icons/react";
+  PencilSimpleLine, Pill, Printer, Prohibit, Warning, X }
+  from "@phosphor-icons/react";
 import { prefetchRoute, api, errorText, fmtDate, fmtDateTime, money,
   sentence } from "../api";
 import { EntityLink } from "../components/Filters";
@@ -42,6 +43,7 @@ import Th from "../components/Th";
 import Proportions from "../components/Proportions";
 import { useRowPicker } from "../hooks/useRowPicker";
 import ClaimFormButton from "../components/ClaimFormButton";
+import NotDispensed from "../components/NotDispensed";
 
 /** How much each column of each of this screen's three tables holds.
  *
@@ -301,6 +303,8 @@ export default function DispensingHistory() {
    *  was the dispensary, where the dialog asked them to find the script again
    *  by number. The script is on the row already. */
   const [altering, setAltering] = useState<number | null>(null);
+  /** The bag being withdrawn, if any. See components/NotDispensed. */
+  const [withdrawing, setWithdrawing] = useState<number | null>(null);
   const toast = useToast();
 
   /** ONE CLICK, AND THE LABEL COMES OFF THE ROLL.
@@ -1030,6 +1034,31 @@ export default function DispensingHistory() {
                           label=""
                           said={r.rx_number || "this script"} />
                       )}
+                      {/* THE PATIENT WHO SAID NO.
+                          Almost always the shortfall: the figure comes back
+                          larger than they expected and they walk away. The
+                          bag is still on this side of the counter, nothing
+                          was paid, and until now the sale sat in Awaiting
+                          payment for ever while the stock stayed off the
+                          shelf.
+
+                          Drawn only where nothing has been collected and
+                          nothing has been paid. Once either is true this is
+                          a return or a refund, both of which have their own
+                          route, and the server refuses the same states with
+                          a sentence saying which. */}
+                      {r.sale_id && !r.collected_at
+                        && ["pending", "held", "parked"]
+                             .includes(r.sale_status || "") && (
+                        <button
+                          className="btn small secondary"
+                          onClick={() => setWithdrawing(r.id)}
+                          aria-label={`Not dispensed: ${r.sale_number || "this bag"}`}
+                          title={`The patient did not go through with `
+                            + `${r.sale_number || "this bag"}`}>
+                          <Prohibit size={13} />
+                        </button>
+                      )}
                     </td>
                   </RowLink>
                 ))}
@@ -1053,6 +1082,12 @@ export default function DispensingHistory() {
 
       {reprint !== null && (
         <LabelSheet rxId={reprint} onClose={() => setReprint(null)} />
+      )}
+      {withdrawing !== null && (
+        <NotDispensed
+          dispensingId={withdrawing}
+          onClose={() => setWithdrawing(null)}
+          onDone={(said) => { setWithdrawing(null); toast.ok(said); load(); }} />
       )}
       {/* The list is reloaded on every change rather than on close, because
           the count on the row behind it is the whole point of the column and

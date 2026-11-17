@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from .. import auth, schemas
 from ..auth import get_current_user
 from ..database import get_db
-from ..models import Sale, Shift, User
+from ..models import Branch, Sale, Shift, User
 from ..services import currency, till_report
 from .periods_router import require_step_up
 
@@ -856,6 +856,56 @@ def read_cashup(shift_id: int, db: Session = Depends(get_db),
         "counted_by": shift.counted_by_id,
         **stored,
     }
+
+
+@router.get("/{shift_id}/cashup.pdf")
+def cashup_sheet(shift_id: int, db: Session = Depends(get_db),
+                 user: User = Depends(get_current_user)):
+    """The committed cash-up as a sheet, to file or to hand over with the bag.
+
+    THE SAME DOOR AS READING IT, AND THE SAME REFUSAL. A cash-up that has not
+    been committed has no sheet, because the expected figure is on it and
+    handing a counter the expected figure before they count is the one thing a
+    blind count exists to prevent. `read_cashup` above says this in the same
+    words; neither can be reached round the other.
+
+    Nothing on the page is recomputed. Every figure is read out of the
+    reconciliation exactly as it was committed - not what the same arithmetic
+    would produce today against a database that has moved on since.
+    """
+    from fastapi import Response
+
+    from ..models import Pharmacy
+    from ..services import branches as _branches
+    from ..services import cashup_pdf
+
+    shift = db.query(Shift).get(shift_id)
+    if not shift:
+        raise HTTPException(status_code=404,
+                            detail="That shift no longer exists.")
+    stored = cashup_pdf.stored_for(shift)
+    if not stored:
+        raise HTTPException(
+            status_code=404,
+            detail="This till has not been cashed up yet, so there is no "
+                   "sheet to print. Count the drawer first.")
+
+    pharmacy = db.get(Pharmacy, user.pharmacy_id)
+    branch = (db.get(Branch, shift.branch_id) if shift.branch_id
+              else _branches.default_branch(db))
+    counted = (db.get(User, shift.counted_by_id)
+               if getattr(shift, "counted_by_id", None) else None)
+    pdf = cashup_pdf.build(
+        stored, shift=shift,
+        pharmacy=pharmacy.name if pharmacy else "Pharmacy",
+        branch=branch.name if branch else "",
+        counted_by=(counted.full_name if counted else "") or "",
+        printed_by=user.full_name or "")
+    run = getattr(shift, "run_number", 0) or shift.id
+    return Response(
+        pdf, media_type="application/pdf",
+        headers={"Content-Disposition":
+                 f'inline; filename="cash-up-run-{run}.pdf"'})
 
 
 # ---------------------------------------------------------------- petty cash

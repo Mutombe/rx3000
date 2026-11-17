@@ -1151,6 +1151,17 @@ def round_a_sale(sale_id: int, to: float | None = Body(default=None, embed=True)
         said = rounding.apply(db, sale, to, acting)
     except rounding.TooFar as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    # ON THE RECORD, NOT ONLY IN THE LOG.
+    #
+    # Money moves here. It is bounded and it is small, and both of those are
+    # reasons it needs a trail rather than reasons it does not: a cent a
+    # transaction, taken by the same person, is exactly the shape of thing
+    # that is only ever found by reading a list of who did it. The middleware
+    # records the route and the status and cannot see the figures, which are
+    # the whole of what somebody asks this trail later.
+    audit.note(db, user,
+               f"Rounded {sale.sale_number} at the till: {said['said']}",
+               path=f"/api/pos/sales/{sale.id}/rounding", acting=acting)
     db.commit()
     db.refresh(sale)
     log.info("%s rounded to %.2f by user %s (%s)", sale.sale_number,

@@ -48,16 +48,36 @@ export default function ClaimFormButton({
     try {
       const file = await api.blob(`/api/prescriptions/${rxId}/claim-form.pdf`);
       const bytes = new Uint8Array(await file.body.arrayBuffer());
+      // WHICH IT IS, FROM WHAT CAME BACK, not from a setting read twice.
+      //
+      // The pharmacy's `claimform.paper` decides what the server sends: a
+      // page for a laser, or a raw character stream for an impact printer
+      // feeding the pre-printed pad. Asking the setting here as well would
+      // be a second reader of one decision, and the day they disagreed this
+      // would hand ESC/P to a laser - which prints the escape codes as text
+      // and ejects a page for each one.
+      const page = (file.body.type || "").includes("pdf");
       if (await roll.willPrintDirectly("claim")) {
-        await roll.printPage(bytes, "claim");
+        // Raw, with no driver in the path. A driver is entitled to scale,
+        // and a form scaled to 97% has every figure in the wrong box while
+        // looking entirely normal.
+        if (page) await roll.printPage(bytes, "claim");
+        else await roll.printRawBytes(bytes, "claim");
         toast.ok(said ? `Claim form printed for ${said}.`
                       : "Claim form printed.");
-      } else {
+      } else if (page) {
         // No printer routed for claims: the browser's own dialog, with the
         // sheet on screen first so somebody can see what they are printing.
         const url = URL.createObjectURL(file.body);
         window.open(url, "_blank", "noopener");
         setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      } else {
+        // A character stream has no viewer and must not be opened in a tab.
+        // Said rather than silently downloaded, because a .prn appearing in
+        // Downloads explains nothing to the person who pressed the button.
+        toast.warn("This pharmacy's claim form is set to print on a "
+                 + "dot-matrix printer, and no printer is routed for claims "
+                 + "on this till. This till > Printers.");
       }
     } catch (e) {
       toast.error(errorText(e, "The claim form could not be produced."));

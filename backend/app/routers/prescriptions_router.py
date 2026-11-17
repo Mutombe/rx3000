@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta
 from fastapi import APIRouter, Body, Depends, Header, HTTPException
 from sqlalchemy.orm import Session, joinedload, selectinload
 
-from .. import auth, helpers, schedule_policy, schemas
+from .. import audit, auth, helpers, schedule_policy, schemas
 
 #: Which capability each dispensing route needs.
 #:
@@ -1260,6 +1260,16 @@ def _dispense(
             db.expire(sale, ["claim"])
             rounded_said = rounding.apply(
                 db, sale, body.round_to, acting)["said"]
+            # ON THE RECORD, NOT ONLY IN THE LOG. The same trail the till
+            # leaves, for the same reason: a cent a script, decided by one
+            # person, is only ever found by reading a list of who decided it.
+            # Written here rather than inside `rounding.apply` so the service
+            # stays callable from a guard with no request behind it.
+            audit.note(db, user,
+                       f"Rounded {sale.sale_number} at the dispensary: "
+                       f"{rounded_said}",
+                       path=f"/api/prescriptions/{rx.id}/dispense",
+                       acting=acting)
         except rounding.TooFar as exc:
             rounded_said = (
                 f"{exc} The till will ask for the exact figure.")
@@ -1777,6 +1787,31 @@ def claim_form_pdf(rx_id: int, paper: str = "", db: Session = Depends(get_db),
     # somebody sees. The plain-paper form has nothing to line up with. A
     # pharmacy that buys the stationery says so once, on the settings screen.
     want = (paper or config.text(db, "claimform.paper", "plain")).lower()
+    # THE PRINTER THEY ACTUALLY OWN.
+    #
+    # The pad is multi-part carbonless on continuous stationery and it goes
+    # through an Epson LX-350, which is a nine-pin impact printer. A PDF
+    # reaches that machine as a bitmap: forty seconds a form instead of three,
+    # and - the part that matters - a driver that is entitled to scale the
+    # page. "Fit to page" at 97% moves the foot of the form six millimetres
+    # while the pre-printed boxes stay where they are, and the result looks
+    # correct and has every figure in the wrong box.
+    #
+    # So this one is not a document at all. It is characters on the printer's
+    # own 10-cpi, 6-lpi grid, sent raw, with nothing in the path that can
+    # scale it. See services/claim_form_escp.py.
+    if want in ("matrix", "dotmatrix", "dot_matrix", "escp", "lx350"):
+        from ..services import claim_form_escp
+
+        stream = claim_form_escp.render(
+            values, lines, counselling,
+            offset=(int(config.number(db, "claimform.escp_columns", 0)),
+                    int(config.number(db, "claimform.escp_lines", 0))))
+        stamp = (rx.rx_number or str(rx.id)).replace("/", "-")
+        return Response(
+            stream, media_type="application/octet-stream", headers={
+                "Content-Disposition":
+                    f'attachment; filename="claim-form-{stamp}.prn"'})
     if want in ("rx5000", "house", "ours"):
         from ..services import claim_form_rx
 

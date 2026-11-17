@@ -115,7 +115,10 @@ DECLARED: tuple[Declared, ...] = (
              "pre-printed stationery — it needs the two offsets below set "
              "once and it must print at exactly 100%. 'rx5000' is the same "
              "claim set as a document of ours, for a file copy somebody "
-             "actually reads."),
+             "actually reads. 'matrix' is for a dot-matrix printer feeding "
+             "the pre-printed pad — it sends characters on the printer's own "
+             "grid rather than a page, so nothing in the path can scale it, "
+             "and it is calibrated in whole lines and characters below."),
     Declared("claimform.offset_x", "Claim form: shift across", "number", "0",
              "Claim form",
              "Millimetres to move everything RIGHT on the printed claim form. "
@@ -128,6 +131,26 @@ DECLARED: tuple[Declared, ...] = (
              "Negative moves it up. Set once per printer; set it again if the "
              "printer or the form supplier changes.",
              unit="mm"),
+    # WHOLE CHARACTERS AND WHOLE LINES, and that is not a loss of precision.
+    # It is the unit an impact printer works in: at 10 cpi and 6 lpi a
+    # character is 2.54mm and a line is 4.23mm, and the machine's own stepper
+    # enforces both. The operator's Micro Adjust button sets the top of form;
+    # what is left is "one line too high", which is a thing somebody holding
+    # a misprinted form can say out loud.
+    Declared("claimform.escp_columns", "Dot matrix: shift across", "number",
+             "0", "Claim form",
+             "Whole characters to move everything RIGHT when the claim form "
+             "is sent to a dot-matrix printer. Negative moves it left. One "
+             "character is a tenth of an inch. Only used when the paper above "
+             "is 'matrix'.",
+             unit="characters"),
+    Declared("claimform.escp_lines", "Dot matrix: shift down", "number", "0",
+             "Claim form",
+             "Whole lines to move everything DOWN when the claim form is sent "
+             "to a dot-matrix printer. Negative moves it up. One line is a "
+             "sixth of an inch. Set the top of form with the printer's own "
+             "Micro Adjust first; this is for what is left.",
+             unit="lines"),
 
     # ---- counter behaviour
     Declared("till.lock_everywhere", "Lock every screen when idle", "bool", "0",

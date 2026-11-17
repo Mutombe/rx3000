@@ -502,45 +502,137 @@ function wrapTo(text: string, w: number): string[] {
   return out;
 }
 
-/** What one line would cost, for somebody deciding whether to buy it.
+/** How many priced lines fit on one label before it runs onto another.
  *
- *  A quotation, not a dispensing label, and it says so at the top. The
- *  distinction is not decorative: a sticker carrying a price and no directions,
- *  stuck to a box, is a patient who has been handed medicine and told nothing
- *  about how to take it. It is printed to be handed over, or to sit on a shelf
- *  edge, and never to go on a container.
+ *  Six, because that is what the pharmacy's previous system printed and what
+ *  the die-cut roll they buy actually holds. A number chosen from the paper
+ *  rather than from the data is the only kind that does not run off the
+ *  bottom of it. */
+const QUOTE_LINES_PER_LABEL = 6;
+
+/** The whole script priced on one label, to go in the bag with the script.
+ *
+ *  WHY THIS IS NOT `priceLabelLines`
+ *
+ *  That one prices ONE medicine, for somebody standing at the shelf deciding
+ *  about one box. This prices the SCRIPT: every line, numbered, with the
+ *  scheme's position at the top and the pharmacy's name at the bottom, which
+ *  is what a patient carries out of the building and brings back a week later
+ *  asking why it cost what it cost.
+ *
+ *  THE LAYOUT IS THEIR OLD SYSTEM'S, ON PURPOSE. The counter staff have read
+ *  thousands of these: the three figures on one line, the scheme beneath
+ *  them, then `NN name qty price`, then the shop block. Rearranging it into
+ *  something we think is nicer costs them the ability to read it at a glance,
+ *  which is the only thing a label is for.
+ *
+ *  IT RUNS ONTO A SECOND LABEL RATHER THAN TRUNCATING. A ten-line script is
+ *  ordinary here, and a quote that silently drops lines seven to ten is a
+ *  quote that gets argued about at the counter. Each label carries its own
+ *  number, its own header and its own shop block, because they get separated.
  */
-export function priceLabelLines(o: {
-  product_name: string; strength?: string; pack_size?: string;
-  quantity: number; unit_price: number; line_total: number;
-  pharmacy_name?: string; quoted_at?: string;
-}, width = 32): Line[] {
-  const lines: Line[] = [];
-  lines.push({ text: "PRICE QUOTE".padStart((width + 11) / 2 | 0), bold: true });
-  lines.push({ text: "-".repeat(width) });
-
-  for (const row of wrapTo(`${o.product_name} ${o.strength ?? ""}`.trim(), width)) {
-    lines.push({ text: row, bold: true });
-  }
-  if (o.pack_size) lines.push({ text: `Pack. ${o.pack_size}`.slice(0, width) });
-
-  lines.push({ text: "" });
-  // The figure the decision is made on, in the largest glyphs the roll has.
-  // Half width, because double-height characters are also double-wide.
-  const money = `$${o.line_total.toFixed(2)}`;
-  lines.push({ text: money, bold: true, double: true });
-  lines.push({
-    text: `${o.quantity} @ $${o.unit_price.toFixed(2)} each`.slice(0, width),
-  });
-
-  lines.push({ text: "-".repeat(width) });
-  // Dated, because a quote that outlives its price is worse than no quote: a
-  // patient returns in March with a sticker from January and an argument.
+export function quoteLabelLines(o: {
+  lines: { name: string; quantity: number; price: number }[];
+  /** What the three figures across the top say. `levy` is what the patient
+   *  is left with, which is the figure the whole label exists to state. */
+  admin: number; gross: number; levy: number;
+  scheme?: string;
+  /** Who it is for, and which script it belongs to. Their old system printed
+   *  neither, and a label with no name on it is one that gets handed to the
+   *  wrong person at a counter with four people at it. */
+  patient?: string;
+  rx_number?: string;
+  /** Who priced it, so a query at the counter has somebody to ask. */
+  quoted_by?: string;
+  /** How long the prices hold. A quote that outlives its prices is worse
+   *  than no quote: the patient comes back in a month with January's figures
+   *  and an argument attached. Their old system had no date on it at all. */
+  holds_days?: number;
+  pharmacy_name?: string;
+  pharmacy_address?: string;
+  pharmacy_phone?: string;
+  quoted_at?: string;
+  /** False where the quote has been kept against the patient's record, which
+   *  is the one fact a patient waving a label at the counter needs settled.
+   *  Their old system printed "Not Stored." for the same reason. */
+  stored?: boolean;
+}, width = 40): Line[] {
+  const out: Line[] = [];
   const when = new Date(o.quoted_at ?? Date.now());
-  lines.push({ text: `Quoted ${when.toLocaleDateString("en-GB")}`.slice(0, width) });
-  lines.push({ text: "Not a dispensing label.", bold: true });
-  lines.push({ text: "Price may change.", feed: 3 });
-  return lines;
+  const stamp = when.toLocaleDateString("en-GB",
+    { day: "2-digit", month: "short", year: "numeric" })
+    + " " + when.toLocaleTimeString("en-GB",
+      { hour: "2-digit", minute: "2-digit" });
+
+  const pages = Math.max(1, Math.ceil(o.lines.length / QUOTE_LINES_PER_LABEL));
+  for (let page = 0; page < pages; page++) {
+    // The number and the date on every label, because they come apart in a
+    // bag and a half-quote with no date on it is not evidence of anything.
+    const head = `QUOTE  ${stamp}`;
+    const num = `${page + 1}/${pages}`;
+    out.push({
+      text: (head + " ".repeat(Math.max(1, width - head.length - num.length))
+             + num).slice(0, width),
+      bold: true,
+    });
+    out.push({ text: "-".repeat(width) });
+
+    // The three figures the counter reads first. Shortened labels rather
+    // than wrapped ones: a figure that wrapped onto its own line would be
+    // read as belonging to the line beneath it.
+    out.push({
+      text: `Admin:${o.admin.toFixed(2)}  Gross:${o.gross.toFixed(2)}  `
+            + `Levy:${o.levy.toFixed(2)}`,
+    });
+    // Said either way. A blank where the scheme goes reads as a scheme the
+    // label failed to print, not as a patient who has none.
+    out.push({ text: `Medical Aid: ${o.scheme || "none — cash"}`.slice(0, width) });
+    // WHO IT IS FOR. Said before the medicines, because that is the order
+    // somebody checks it in when they pick the right bag off the shelf.
+    if (o.patient) {
+      out.push({ text: `For: ${o.patient}`.slice(0, width), bold: true });
+    }
+    if (o.rx_number) out.push({ text: `Script: ${o.rx_number}`.slice(0, width) });
+
+    const qtyW = 7, priceW = 9;
+    const nameW = Math.max(8, width - 3 - qtyW - priceW);
+    const slice = o.lines.slice(page * QUOTE_LINES_PER_LABEL,
+                                (page + 1) * QUOTE_LINES_PER_LABEL);
+    slice.forEach((l, i) => {
+      const n = String(page * QUOTE_LINES_PER_LABEL + i + 1).padStart(2, "0");
+      const name = l.name.toUpperCase().slice(0, nameW).padEnd(nameW);
+      const qty = l.quantity.toFixed(2).padStart(qtyW);
+      const price = l.price.toFixed(2).padStart(priceW);
+      out.push({ text: `${n} ${name} ${qty}${price}` });
+    });
+
+    out.push({ text: o.stored ? "Stored." : "Not stored." });
+    // The date the figures stop being true, and the person who worked them
+    // out. Both are asked for at the counter a week later, and neither can be
+    // reconstructed from a label that does not carry them.
+    if (o.holds_days) {
+      const until = new Date(when.getTime() + o.holds_days * 86_400_000);
+      out.push({
+        text: `Prices hold to ${until.toLocaleDateString("en-GB",
+          { day: "2-digit", month: "short", year: "numeric" })}`.slice(0, width),
+      });
+    }
+    if (o.quoted_by) out.push({ text: `Quoted by ${o.quoted_by}`.slice(0, width) });
+    out.push({ text: "" });
+
+    if (o.pharmacy_name) {
+      out.push({ text: o.pharmacy_name.toUpperCase().slice(0, width), bold: true });
+    }
+    for (const row of wrapTo(o.pharmacy_address || "", width)) {
+      out.push({ text: row });
+    }
+    if (o.pharmacy_phone) {
+      out.push({ text: `TEL: ${o.pharmacy_phone}`.slice(0, width) });
+    }
+    // Fed at the end of each label so the next one starts on its own.
+    out.push({ text: "", feed: 3 });
+  }
+  return out;
 }
 
 /** For the driver: which bag, and which door.

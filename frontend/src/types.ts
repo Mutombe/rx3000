@@ -407,6 +407,9 @@ export interface Shift {
   //: Null where nobody counted it, which is not the same as 0.
   opening_float: number | null;
   counted_cash: number | null;
+  /** When the drawer was counted, which `closed_at` does not say. Only a
+   *  counted run has a sheet to print. */
+  counted_at?: string | null;
   // Null until the drawer is counted, and null for ever where the float never
   // was. A number here is a verdict; nothing here is the absence of one.
   expected_cash: number | null;

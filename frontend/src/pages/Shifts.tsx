@@ -100,6 +100,19 @@ export default function Shifts() {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [counting, setCounting] = useState<Shift | null>(null);
+
+  /** A committed cash-up as a sheet. Fetched rather than linked, because the
+   *  API needs the session's own header and a bare href carries none. */
+  async function sheet(shiftId: number) {
+    try {
+      const file = await api.blob(`/api/shifts/${shiftId}/cashup.pdf`);
+      const url = URL.createObjectURL(file.body);
+      window.open(url, "_blank", "noopener");
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (e) {
+      toast.error(errorText(e, "That sheet could not be produced."));
+    }
+  }
   /** Which read is open, and for which shift.
    *
    *  One piece of state for both, because they are the same sheet declared
@@ -567,14 +580,30 @@ export default function Shifts() {
                     it is quiet. */}
                 <td className="actions sh-acts">
                   {s.closed_at ? (
-                    /* THE Z READ: the figure the cash in the bag was checked
-                       against, and the one that goes in the book. */
+                    <>
+                    {/* THE Z READ: the figure the cash in the bag was checked
+                        against, and the one that goes in the book. */}
                     <button className="btn ghost sm"
                             title="The close: what this till owes the safe"
                             onClick={(e) => {
                               e.preventDefault(); e.stopPropagation();
                               setReading({ id: s.id, kind: "z" });
                             }}>Z read</button>
+                    {/* AND THE SHEET, for a run that was counted.
+                        "Send me Tuesday's cash-up" was answerable only with
+                        "log in and look", which is not something a bookkeeper
+                        can put in a file. The count itself is unchanged: this
+                        prints what was committed, not what the arithmetic
+                        would produce against a database that has moved on. */}
+                    {s.counted_at && (
+                      <button className="btn ghost sm"
+                              title="The counted sheet, to file or hand over"
+                              onClick={(e) => {
+                                e.preventDefault(); e.stopPropagation();
+                                void sheet(s.id);
+                              }}>Sheet</button>
+                    )}
+                    </>
                   ) : (
                     <>
                       {/* Counting one of these is a shift that ended without

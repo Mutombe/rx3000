@@ -24,7 +24,7 @@ import Select from "./Select";
 import { Block } from "./Skeleton";
 import Th from "./Th";
 import InfoHint, { HintedHeading } from "./InfoHint";
-import { CaretDown } from "@phosphor-icons/react";
+import { CaretDown, FilePdf } from "@phosphor-icons/react";
 
 /** Placeholders for the two lists this sheet is sent: eight note and coin
  *  faces, three other instruments. Both are close to what every branch has, so
@@ -453,6 +453,24 @@ It cannot be entered again afterwards, so check it before you
     }
   }
 
+  /** The committed cash-up as a sheet, opened for printing or saving.
+   *
+   *  Fetched rather than linked, because the API needs the session's own
+   *  header and a bare href carries none: a link would open a tab that asks
+   *  for a login. The blob is revoked a minute later, by which time the
+   *  browser has it.
+   */
+  async function sheet() {
+    try {
+      const file = await api.blob(`/api/shifts/${shiftId}/cashup.pdf`);
+      const url = URL.createObjectURL(file.body);
+      window.open(url, "_blank", "noopener");
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (e) {
+      toast.error(errorText(e, "That sheet could not be produced."));
+    }
+  }
+
   async function loadRun() {
     setShowRun(true);
     if (run) return;
@@ -708,6 +726,16 @@ It cannot be entered again afterwards, so check it before you
               Show the invoices in this run
             </button>
           )}
+          {/* THE SHEET THAT GOES WITH THE BAG.
+              This reconciliation exists on this screen and nowhere else, and
+              it is produced at the exact moment the money is handed to
+              somebody else to bank. What travelled with the bag until now was
+              a screenshot or a figure written on it, so a banking queried a
+              month later had nothing behind it. One page, signed at both
+              ends. */}
+          <button className="small ghost" onClick={() => sheet()}>
+            <FilePdf size={14} /> Print the sheet
+          </button>
           <button className="small" onClick={() => onCounted?.()}>Done</button>
         </div>
       </div>

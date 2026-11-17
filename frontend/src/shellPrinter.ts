@@ -616,6 +616,30 @@ export async function printLines(lines: Line[], copies = 1,
   return done;
 }
 
+/** Send bytes a server has already made, raw, with no driver in the path.
+ *
+ *  WHY NOT `printPage`. That hands the file to Windows and lets a driver
+ *  render it, which is right for a PDF and catastrophic for an impact
+ *  printer feeding a pre-printed pad: the driver is entitled to scale, and a
+ *  claim form printed at 97% has every figure in the wrong box while looking
+ *  perfectly normal.
+ *
+ *  WHY NOT `printLines`. That builds ESC/POS from a line list. This stream is
+ *  ESC/P and it was built on the server, from the form's own measurements, so
+ *  there is nothing here to lay out — only to deliver.
+ *
+ *  So: exactly the bytes, in the order they were made, to the printer routed
+ *  for that kind.
+ */
+export async function printRawBytes(bytes: Uint8Array | ArrayBuffer,
+                                    kind: DocKind = "claim"): Promise<void> {
+  const printer = await routeFor(kind);
+  if (!printer) throw noPrinter(kind);
+  const data = Array.from(
+    bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes));
+  await invoke<number>("print_raw", { printer, data });
+}
+
 /** Which pin this till's drawer is wired to. Two unless somebody said five. */
 export function drawerPin(): 2 | 5 {
   return readStored(DRAWER_PIN) === "5" ? 5 : 2;

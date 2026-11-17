@@ -1421,6 +1421,10 @@ class ShiftOut(ORM):
     #: None where the drawer was never counted. Not 0.00.
     opening_float: Optional[float] = None
     counted_cash: Optional[float] = None
+    #: When the drawer was counted, which `closed_at` does not say. A shift
+    #: can be closed by other means; only a counted one has a sheet to print,
+    #: and the screen must not offer one for a run that has none.
+    counted_at: Optional[datetime] = None
     #: Both None on a drawer whose float nobody counted: there is no figure it
     #: should have held, so there is no amount it is over or short by. See
     #: models.Shift.opening_float.

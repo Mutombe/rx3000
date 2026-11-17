@@ -15,7 +15,7 @@ from .. import auth, helpers, schedule_policy, schemas
 from ..auth import get_current_user
 from .. import audit
 from ..database import get_db
-from ..services import (adjustments, directions, dispense_attempts, dispensing_reversal, doses, fefo, interactions, pack_dates, paging, permissions, searching, supply_facts, willcall)
+from ..services import (adjustments, directions, dispense_attempts, dispensing_reversal, doses, fefo, interactions, non_dispense, pack_dates, paging, permissions, searching, supply_facts, willcall)
 from ..models import (
     Claim, Dispensing, OTCSale, Patient, Prescription, PrescriptionItem,
     Product, ProductDirection, Sale,
@@ -1165,6 +1165,81 @@ def reverse_dispensing(dispensing_id: int, request: Request,
                f"Reversed dispensing {d.id}: {result.get('said', '')} "
                f"{(reason or '').strip()[:80]}",
                path=f"/api/dispensing/{d.id}/reversal", acting=acting)
+    db.commit()
+    return result
+
+
+@router.get("/{dispensing_id}/not-dispensed")
+def plan_non_dispense(dispensing_id: int, db: Session = Depends(get_db),
+                      _: User = Depends(get_current_user),
+                      __=Depends(auth.requires("dispense.cancel"))):
+    """What withdrawing this bag would do. Nothing is written.
+
+    Read before it is done, because it removes rows rather than flagging
+    them. See `services/non_dispense` for why that is the honest record of
+    medicine that never left the counter.
+    """
+    d = db.get(Dispensing, dispensing_id)
+    if not d:
+        raise HTTPException(status_code=404,
+                            detail="That dispensing no longer exists.")
+    try:
+        return non_dispense.plan(db, d)
+    except non_dispense.CannotCancel as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.said) from exc
+
+
+@router.post("/{dispensing_id}/not-dispensed")
+def cancel_dispensing(dispensing_id: int, request: Request,
+                      reason: str = Body(default=""),
+                      cancel_script: bool = Body(default=True),
+                      db: Session = Depends(get_db),
+                      user: User = Depends(get_current_user),
+                      acting: User = Depends(auth.acting_user),
+                      _may=Depends(auth.requires("dispense.cancel"))):
+    """The patient did not go through with it.
+
+    THE COMMONEST REASON IS THE SHORTFALL. The scheme pays what the scheme
+    pays, the figure comes back larger than the patient expected, and they
+    say no at the counter. It happens on cash scripts too, and on patients
+    with no cover at all who came in to find out what it would cost.
+
+    Until now there was no way to say so. The sale stayed in Awaiting
+    payment, the stock stayed off the shelf and the claim stayed raised
+    against a patient who took nothing - and the only way out was a void at
+    a till the dispensary cannot reach.
+
+    The whole bag goes, not one line of it: a patient refusing a shortfall is
+    refusing the bill, and the bill is the sale.
+    """
+    d = db.get(Dispensing, dispensing_id)
+    if not d:
+        raise HTTPException(status_code=404,
+                            detail="That dispensing no longer exists.")
+    try:
+        # Weighed before it is done, and only on the real thing - reading the
+        # preview above must not cost somebody their daily allowance, or a
+        # person who checked twice could no longer act.
+        preview = non_dispense.plan(db, d)
+        permissions.spend(db, request, acting, "dispense.cancel",
+                          amount=float(preview.get("sale_total") or 0.0),
+                          branch_id=getattr(d, "branch_id", None))
+        result = non_dispense.apply(db, d, reason=reason,
+                                    cancel_script=cancel_script,
+                                    user_id=acting.id)
+    except non_dispense.CannotCancel as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.said) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    # The middleware records the route and the status; it cannot see which
+    # bag, which scripts or why, and that is the whole of what somebody asks
+    # this trail later. The `ScriptChange` rows the service writes are the
+    # clinical half; this is the operational one.
+    audit.note(db, user,
+               f"Not dispensed: {result.get('said', '')} "
+               f"{(reason or '').strip()[:80]}",
+               path=f"/api/dispensing/{d.id}/not-dispensed", acting=acting)
     db.commit()
     return result
 

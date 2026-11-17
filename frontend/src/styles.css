@@ -2140,6 +2140,18 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
 
 /* WHAT THE TILL IS ASKED FOR, when the scheme left cents on the figure.
    One question, one box, four one-tap answers. See RoundToTill.tsx. */
+
+/* The dialog itself. It interrupts a dispensing, so it is held tighter than
+   an ordinary modal: everything in it fits above the fold on a till screen,
+   which is what lets the dispenser answer it with one key. */
+.rtt { gap: var(--s3); }
+.rtt .modal-actions { margin-top: var(--s2); }
+
+/* The claim-form button in the Scripts shortfall cell. It shares the cell
+   with the figure, so it sits on its own line rather than pushing the money
+   out of its column. */
+.sc-claimform { display: block; margin-top: var(--s1); }
+
 .rtt-exact {
   display: flex; align-items: baseline; gap: var(--s2);
   margin: 0 0 var(--s3);

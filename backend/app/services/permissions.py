@@ -55,6 +55,16 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
     # holds this, and the cashier does not: nothing about it happens at a till.
     ("dispense.reverse", "Take back medicine that was supplied and returned",
      ("admin", "manager", "pharmacist")),
+    # A BAG THE PATIENT WALKED AWAY FROM. Different act, different people.
+    # The shortfall comes back at $23, the patient says no, and the medicine
+    # is still on this side of the counter: nothing left, nothing was paid,
+    # and the dispensing should not have happened. Whoever can dispense can
+    # undo their own dispensing while the patient is still standing there -
+    # requiring a manager for it means the sale sits in Awaiting payment
+    # until one is found, which is the state this exists to clear. The
+    # trail, not a second signature, is what makes it safe.
+    ("dispense.cancel", "Undo a dispensing nobody has paid for",
+     ("admin", "manager", "supervisor", "pharmacist")),
     ("sale.discount", "Change a price at the till",
      ("admin", "manager")),
     ("stock.write_off", "Write off stock that is expired, damaged or recalled",
@@ -296,7 +306,7 @@ ACCOUNTANT_WITHHELD = (
     #                     `cash.reconcile`, which they keep.
     "cash.count",
     "dispense.prescription", "dispense.otc", "dispense.controlled",
-    "dispense.reverse",
+    "dispense.reverse", "dispense.cancel",
     "script.manage",
     "stock.write_off", "stock.adjust", "stock.price", "stock.deactivate",
     "stock.create", "stock.transfer", "stock.receive", "stock.count",
@@ -356,6 +366,7 @@ GUARDED: tuple[str, ...] = (
 BOUNDED: dict[str, str] = {
     "sale.void": "the total of the sale being voided",
     "dispense.reverse": "the value of the supply being taken back",
+    "dispense.cancel": "the total of the bag being withdrawn",
     "sale.return": "the refund going back over the counter",
     "stock.write_off": "the cost of the stock being written off",
     "stock.adjust": "the cost value of the correction",
