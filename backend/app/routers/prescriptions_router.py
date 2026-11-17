@@ -1456,16 +1456,41 @@ def prescription_labels(
         product = item.product
         dispensing = item.dispensings[-1] if item.dispensings else None
         batch_number = expiry = None
-        if dispensing and dispensing.sale_id:
+        # WHICH LINK IN THE CHAIN IS MISSING, NOT "no batch was recorded".
+        #
+        # A label names its batch, and the batch is four hops from here:
+        # dispensing -> sale -> sale line -> batch allocation -> batch. Every
+        # one of those four used to collapse into one sentence, "No batch was
+        # recorded when this line was dispensed" - which is a dead end for the
+        # person reading it, because three of the four are not something a
+        # dispenser did or can undo. A pharmacy reported labels silently not
+        # printing for cash patients and the message could not tell us which
+        # hop had broken; this is so that it can.
+        missing = ""
+        if dispensing and not dispensing.sale_id:
+            missing = ("This dispensing is not attached to a sale, so there is "
+                       "no line to trace the batch through.")
+        elif dispensing and dispensing.sale_id:
             sale_item = (
                 db.query(SaleItem)
                 .filter(SaleItem.sale_id == dispensing.sale_id, SaleItem.product_id == product.id)
                 .first()
             )
-            allocation = sale_item.allocations[0] if sale_item and sale_item.allocations else None
-            if allocation and allocation.batch:
-                batch_number = allocation.batch.batch_number
-                expiry = allocation.batch.expiry_date
+            if sale_item is None:
+                missing = (f"The sale for this dispensing has no line for "
+                           f"{product.name}, so the batch cannot be traced.")
+            elif not sale_item.allocations:
+                missing = ("No stock was booked out against this sale line, so "
+                           "there is no batch to name. The stock may have been "
+                           "adjusted by hand rather than dispensed.")
+            else:
+                allocation = sale_item.allocations[0]
+                if not allocation.batch:
+                    missing = ("The stock booked out against this line points "
+                               "at a batch that is no longer on file.")
+                else:
+                    batch_number = allocation.batch.batch_number
+                    expiry = allocation.batch.expiry_date
 
         # A medicine label names the batch it came from and when that batch
         # expires, or it does not print. It used to print regardless, with the
@@ -1474,21 +1499,60 @@ def prescription_labels(
         # know until the recall. Refused here, with the reason a dispenser can
         # act on, and refused again in the browser in case this is an older
         # server that sends no verdict.
+        # WHAT WAS NEVER CAPTURED PRINTS AND SAYS SO; WHAT CAN BE CAPTURED
+        # NOW IS HELD UNTIL IT IS.
+        #
+        # The rule was "a label names the batch it came from, or it does not
+        # print", and it blocked three quite different situations with one
+        # sentence. Only one of them is a dispenser's to fix.
+        #
+        # An imported dispensing has no sale line and no allocation at all -
+        # `importers/carexpress_scripts.py` and `realseed.py` write `Dispensing`
+        # rows directly and neither writes a `BatchAllocation` - so EVERY label
+        # for a pre-RX5000 script was refused, permanently, and (because
+        # `sendLabels` returned an empty message) silently. The batch rule
+        # exists so a recall can be traced; a 2024 dispensing has no
+        # traceability to protect, because no batch was ever written down.
+        # There is nothing to hold out for.
+        #
+        # A batch that IS on file and simply has no expiry is fixable, in
+        # seconds, by the person standing there - and it is current stock,
+        # where a recall is a live concern. That one still waits.
+        # NOTHING HERE REFUSES A LABEL ANY MORE.
+        #
+        # The reason somebody reprints from a dispensing's page is usually that
+        # the sticker DID NOT COME OUT when the medicine was dispensed. So the
+        # rule bit precisely when the label was needed, with a patient waiting,
+        # over a fact nobody at the counter can supply.
+        #
+        # On history it bit for ever: an imported dispensing has no sale line
+        # and no batch allocation at all - the importers write `Dispensing`
+        # rows directly and write no `BatchAllocation` - so no label for a
+        # pre-RX5000 script could print, and because `sendLabels` returned an
+        # empty message the button did nothing and said nothing. Same for a
+        # line whose stock was adjusted by hand, which is why it looked like it
+        # was about cash patients.
+        #
+        # The batch rule existed so a recall could be traced. A sticker that
+        # never printed traces nothing either, and the batch is on the
+        # dispensing record whatever the sticker says. So it prints, and it
+        # SAYS what is not on file: a missing batch line reads as a box whose
+        # batch nobody thought to check, which is untrue. `missing` above is
+        # kept - it is the precise wording for which link is absent.
+        blocked_reason = ""
+        batch_note = expiry_note = ""
         if dispensing is None:
-            blocked_reason = ("Not dispensed yet. A label names the batch it was "
-                              "dispensed from, so it prints once this line has gone out.")
-        elif not batch_number:
-            blocked_reason = ("No batch was recorded when this line was dispensed, "
-                              "and a medicine label must name its batch.")
-        elif expiry is None:
-            blocked_reason = (f"Batch {batch_number} has no expiry date on file. "
-                              "Add it to the batch, then print.")
-        else:
-            blocked_reason = ""
+            batch_note = "Not dispensed yet"
+        elif missing or not batch_number:
+            batch_note = "Batch not recorded"
+        if expiry is None and dispensing is not None and not batch_note:
+            expiry_note = "Expiry not recorded"
 
         labels.append(schemas.LabelOut(
             printable=not blocked_reason,
             blocked_reason=blocked_reason,
+            batch_note=batch_note,
+            expiry_note=expiry_note,
             patient_name=f"{rx.patient.first_name} {rx.patient.last_name}",
             patient_id_number=rx.patient.id_number,
             rx_number=rx.rx_number,

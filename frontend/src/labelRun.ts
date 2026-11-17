@@ -160,8 +160,30 @@ export async function sendLabels(rxId: number, run: Run = {}): Promise<Sent> {
   // name the box that will be without a sticker.
   const { printable, refused } = splitPrintable(labels);
   if (printable.length === 0) {
+    // NOTHING PRINTED, AND IT USED TO SAY NOTHING EITHER.
+    //
+    // `said` was empty here, and every caller guards its toast with
+    // `if (sent.said)` - so when every label on a script was refused, the
+    // button did nothing and explained nothing. On the reprint dialog that is
+    // somebody pressing print on a script whose labels did not come out the
+    // first time, getting silence, and pressing it again.
+    //
+    // The server's own reason is carried, because it names the hop that
+    // broke - no sale line, no stock booked out, a batch with no number -
+    // and a dispenser can act on some of those and escalate the rest. Where
+    // several lines were refused for the same reason it is said once.
+    const reasons = [...new Set(refused
+      .map((r) => (r.why || "").trim())
+      .filter(Boolean))];
+    const said = reasons.length === 0
+      ? "There is nothing on this script to print a label for."
+      : reasons.length === 1
+        ? (labels.length === 1
+            ? reasons[0]
+            : `No label printed. ${reasons[0]}`)
+        : `No label printed, for ${refused.length} items. ${reasons[0]}`;
     return { printed: 0, refused, how: "none", where: "", times: 0,
-             said: "", trouble: "" };
+             said, trouble: "" };
   }
 
   const sheets = printable.length * Math.max(1, copies);

@@ -754,8 +754,11 @@ export function labelLines(l: Label, width = 32): Line[] {
 
   lines.push({ text: "-".repeat(width) });
   const batch = [
-    l.batch_number ? `Batch. ${l.batch_number}` : "",
-    l.expiry_date ? `Exp. ${new Date(l.expiry_date).toLocaleDateString("en-GB")}` : "",
+    // See print.ts: the words where the number would be, never a blank line.
+    l.batch_number ? `Batch. ${l.batch_number}`
+                   : (l.batch_note ? l.batch_note : ""),
+    l.expiry_date ? `Exp. ${new Date(l.expiry_date).toLocaleDateString("en-GB")}`
+                  : (l.expiry_note ? l.expiry_note : ""),
   ].filter(Boolean).join("  ");
   if (batch) lines.push({ text: batch.slice(0, width) });
 

@@ -529,6 +529,11 @@ export interface Label {
    *  itself — see `labelRefusal` in print.ts. */
   printable?: boolean;
   blocked_reason?: string;
+  /** What to print where the batch would go, when there is no batch to name
+   *  and there never was one - an imported dispensing, or stock adjusted by
+   *  hand. "Batch not recorded", said on the sticker rather than left off. */
+  batch_note?: string;
+  expiry_note?: string;
 }
 
 export interface SchedulePolicy {

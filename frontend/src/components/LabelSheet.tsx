@@ -224,8 +224,16 @@ export default function LabelSheet({
             dispensing comes to look like two.
           </div>
         )}
+        {/* OPTIONAL, AND IT SAYS SO EVERY TIME.
+            This dropped the word "(optional)" once a script had been
+            reprinted before, so from the second reprint on it read as a
+            demand - while `send` has never blocked on it and the button is
+            only ever disabled while sending. A field that looks required and
+            is not costs a dispenser a pause at a counter and buys nothing;
+            if the reason ever does become required, the button has to say no,
+            not the caption. */}
         <label className="field">
-          Why this reprint {before > 0 ? "" : "(optional)"}
+          Why this reprint (optional)
           <input value={reason} onChange={(e) => setReason(e.target.value)}
                  placeholder="e.g. the first one smudged" />
         </label>

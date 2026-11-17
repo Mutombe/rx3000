@@ -1551,6 +1551,24 @@ class LabelOut(BaseModel):
     #: classification.
     schedule_code: str = ""
     batch_number: str = ""
+    #: WHAT GOES WHERE THE BATCH AND EXPIRY WOULD BE WHEN THERE IS NO RECORD
+    #: OF EITHER. A label is never refused over them - see the note in
+    #: routers/prescriptions_router.py - so these carry the words instead, and
+    #: a blank is never left to be read as "checked, nothing to report".
+    batch_note: str = ""
+    expiry_note: str = ""
+    #: WHAT TO PRINT WHERE THE BATCH WOULD GO, when there is no batch to name
+    #: and there never was one. A dispensing imported from the previous system
+    #: has no sale line and no batch allocation - the importers write
+    #: `Dispensing` rows directly - so no label for any pre-RX5000 script could
+    #: ever print, and the same is true of a line whose stock was adjusted by
+    #: hand. Refusing those is refusing for ever over data that was never
+    #: captured: a queue at a counter in exchange for nothing.
+    #:
+    #: So they print, and they say so on the sticker rather than leaving the
+    #: line off: a box with no batch line reads as a box whose batch nobody
+    #: thought to check, and the two are not the same thing.
+    batch_note: str = ""
     #: Who made it. A patient reacting to a medicine, and a recall, both start
     #: with the manufacturer and the batch; the box has both and the sticker
     #: covering the box had neither.

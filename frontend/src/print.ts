@@ -522,8 +522,13 @@ export function labelSheetHtml(labels: Label[], copies = 1): string {
       // punctuation that costs the directions a line and tells nobody anything;
       // stock received before batches were recorded genuinely has neither.
       const batchLine = [
-        l.batch_number ? `Batch. ${esc(l.batch_number)}` : "",
-        l.expiry_date ? `Exp. ${esc(shortDate(l.expiry_date))}` : "",
+        // The words where the number would be. A sticker with no batch line at
+        // all reads as a box nobody checked the batch on; "Batch not recorded"
+        // says the record is missing, which is the true and different thing.
+        l.batch_number ? `Batch. ${esc(l.batch_number)}`
+                       : (l.batch_note ? esc(l.batch_note) : ""),
+        l.expiry_date ? `Exp. ${esc(shortDate(l.expiry_date))}`
+                      : (l.expiry_note ? esc(l.expiry_note) : ""),
       ].filter(Boolean).join("  ");
 
       // Who made it, on its own line: sharing with the batch cost both of them
@@ -667,10 +672,18 @@ export function labelPreviewDoc(labels: Label[]): string {
  *  why; this applies the same rule when it has not, so an older server cannot
  *  let a label out that a newer one would refuse.
  */
-export function labelRefusal(l: Label): string {
-  if (l.printable === false) return l.blocked_reason || "This label can't be printed.";
-  if (!l.batch_number) return "No batch on this line, and a medicine label must name its batch.";
-  if (!l.expiry_date) return `Batch ${l.batch_number} has no expiry date on file.`;
+export function labelRefusal(_l: Label): string {
+  // NOTHING REFUSES A LABEL. Kept as a function because several call sites ask
+  // it, and the honest answer is "no reason".
+  //
+  // This withheld a sticker whose batch was not on file. The reason somebody
+  // reprints is usually that the sticker DID NOT COME OUT at dispensing - so
+  // the rule bit exactly when the label was needed, with a patient waiting. On
+  // imported history, where no `BatchAllocation` was ever written, for ever -
+  // the importers write `Dispensing` rows directly and write no allocation.
+  //
+  // What is not on file is printed in words instead - `batch_note` and
+  // `expiry_note`. The sticker tells the truth and the medicine goes out.
   return "";
 }
 

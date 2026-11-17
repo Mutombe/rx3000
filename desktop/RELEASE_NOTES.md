@@ -1,45 +1,34 @@
-# The claim form reaches the pad from the dispensary too
+# A label always prints
 
-## The gap
+## It was refused, for ever, and said nothing
 
-Four screens could print the claim form onto the bought stationery — the
-dispensing register, a dispensing's page, the script list and a script's page.
-**The dispensary could not.**
+A medicine label would not print unless it could name the batch it came from
+and that batch's expiry. The reason somebody reprints a label is usually that
+**the sticker did not come out when the medicine was dispensed** — so the rule
+bit at exactly the moment the label was needed, with a patient at the counter,
+over a fact nobody there can supply.
 
-Its own button asked the server for `?paper=form`, which overrode
-`claimform.paper` on the way out, so a pharmacy that had said it feeds a
-pre-printed pad through its impact printer still got a PDF back. That PDF was
-then handed to the Windows driver — the single path the character-stream route
-exists to avoid. A driver may scale, and a form printed at 97% has every figure
-in the wrong box while looking entirely normal.
+On history it bit permanently. A dispensing imported from the previous system
+has no sale line and no batch allocation at all — the importers write the
+dispensing row directly and write no allocation — so **no label for any
+pre-RX5000 script could ever print.** The same was true of any line whose stock
+was adjusted by hand rather than dispensed, which is why it looked like it was
+about cash patients. It never was: it was about whether stock was booked out
+through the dispensary.
 
-Two screens, two copies of one decision, and they disagreed.
+And it was silent. When every label on a script was refused, the sender
+returned an empty message and every caller only speaks if there is a message —
+so the button did nothing and explained nothing.
 
-## Now there is one of it
+## Now
 
-`claimFormPrint.sendClaimForm` chooses between a page and a raw character
-stream from what the server actually returned, and both screens ask it. The
-server decides, from `claimform.paper`, and nothing on the client reads that
-setting a second time. "Plain paper, this once" stays an explicit override.
+**Nothing refuses a label.** It prints.
 
-## And the pad can finally be lined up
+Where the batch or the expiry is not on file, the sticker **says so in words**,
+in the place the number would have gone — "Batch not recorded". Not a blank
+line: a sticker with no batch line reads as a box whose batch nobody thought to
+check, and that is a different and untrue thing.
 
-The ESC/P calibration pattern existed and had no route, so a pharmacy set up
-for its impact printer could only print the **PDF** calibration sheet —
-measured in millimetres, against a machine whose offsets are whole characters
-and whole lines. Calibrating in the wrong unit is how a form ends up half a
-column out for ever.
-
-`claim-form/calibration` now follows the same setting the form does, so a
-pharmacy cannot calibrate on one grid and print on the other.
-
-## To print onto your own forms
-
-1. **Settings → `claimform.paper` → `matrix`.**
-2. **This till → Printers →** route a printer for claims.
-3. Print the calibration pattern, hold it against a blank form, and set
-   `claimform.escp_columns` and `claimform.escp_lines` — in whole characters
-   and whole lines, which is the only unit the machine has.
-
-Until step 1, the form prints whole on plain A4. That is still the default, and
-it is the right default for a pharmacy that has not bought the stationery.
+The batch rule was there so a recall could be traced. A sticker that was never
+printed traces nothing either, and the batch is on the dispensing record
+whatever the sticker says.
