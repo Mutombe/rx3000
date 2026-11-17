@@ -295,7 +295,23 @@ def request(db: Session, *, action_key: str, actor: User, password: str = "",
         try:
             pins.check(db, approver, pin)
         except pins.PinError as exc:
-            refuse(str(exc))
+            # WHOSE CODE WAS TRIED, because "that code is wrong" is not what
+            # happened and sent somebody looking for a fault in a good code.
+            #
+            # A code is checked against ONE account - that is what makes four
+            # digits defensible, since the lockout then counts against the
+            # person being tried rather than the whole staff grid. So a code
+            # belonging to somebody else is not wrong, it is being asked of
+            # the wrong person, and the prompt has to say which person it
+            # asked so the answer ("tap the name first") is obvious.
+            said = str(exc)
+            if approver.id == actor.id and "no pin is set" not in said.lower():
+                said = (f"{said} This was checked against "
+                        f"{approver.full_name or approver.username}, who is "
+                        f"signed in here. If somebody else is authorising "
+                        f"this, choose their name first - their own code "
+                        f"works on any till.")
+            refuse(said)
     elif password:
         if not verify_password(password, approver.password_hash):
             refuse("That password was not accepted.")

@@ -1,45 +1,41 @@
-# Permissions that make sense at a counter
+# Your code works at any till
 
-## A till operator can ask another branch for stock
+## What was wrong
 
-They could see that Borrowdale had six and do nothing about it. Sending stock
-is still the holding shop's act — it draws boxes off their shelf and claims
-what left — so the new capability is a third thing: **ask**.
+Signed in as Vanessa, Anesu typed his own four digits to authorise something
+and got **"wrong code"**. The code was perfectly good. It was being asked of
+the wrong person.
 
-`stock.request_transfer` raises a note that **moves nothing**. The shop holding
-the stock agrees to it, and their approval re-checks what they actually have,
-which matters when days pass. The branch check runs the other way round from
-despatching: you may ask any shop to send stock, but only **to your own**.
+The prompt only offered the list of colleagues — *"Who is approving this?"* —
+for the four actions that **require** a second person. For the other sixteen it
+assumed you were approving your own act, sent no name, and the server checked
+the typed code against **whoever was signed in**.
 
-## Counting a van in no longer depends on which screen you opened
+`self_approval` means "you *may* approve your own". It was never meant to mean
+"only the signed-in account may be checked". A till is a shared machine: who
+signed in this morning is not a fact about who is standing there now.
 
-`stock.count_in` exists so that receiving can be granted apart from sending —
-a cashier holds it. The multi-line note screen asked for it; the single-product
-screen still asked for `stock.transfer`, which a cashier does not hold. Same
-act, two answers. Fixed.
+## Now
 
-## What we paid is a fact; what we charge is a decision
+**The names are always there.** The signed-in person is preselected, so
+approving your own act costs exactly what it did — type the code, no extra tap.
+**"Somebody else"** is one tap away, and then any colleague who may authorise
+that act enters their own code and the record names them.
 
-Both prices sat behind `stock.price`, so recording that a supplier put a line
-up 8% needed a manager. The person who knows that figure is whoever is holding
-the invoice when the delivery lands — and a rule they cannot satisfy does not
-produce a manager, it produces a cost price that stays wrong until somebody
-notices the margin. Every valuation, reorder and margin report in between reads
-the stale number.
+So Vanessa can serve a patient at Sandalamu's till, enter her own code when the
+act needs one, and the trail says Vanessa.
 
-**`stock.cost` is now its own capability, and nearly everyone holds it.** The
-selling price stays a manager's: it faces the public, and no document settles
-it.
+## And no two people share a code
 
-## The EcoCash confirmation code is optional
+Nothing stopped it. Two staff on the same four digits breaks the one thing the
+code is for: both pass the prompt, the record names whichever account the
+screen happened to be asking about, and nobody doubts it — which is worse than
+no record at all.
 
-The sale was refused without it. That was not the standard the till holds
-anywhere else — the wallet number is optional, and a card slip's last four and
-authorisation code are both optional, for the same reason: they are read off a
-handset or a slip after the money has moved, with a queue waiting.
+Setting a code that somebody else already uses is now refused, and says so.
 
-**Which wallet** is what makes a payment reconcilable at cash-up, and that is
-still required and still laid out on the screen. The code narrows one line of a
-statement to one sale, so enter it when you have it. Refusing the sale over it
-cost the sale — or got it rung up as cash, which is the hole nobody can close
-later.
+## A refused code says whose it was checked against
+
+"That code is wrong" sent people hunting for a fault in a good code. The
+refusal now names the account it was checked against and says what to do:
+choose the right name first.

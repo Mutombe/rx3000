@@ -156,19 +156,55 @@ export default function StepUp({ action, context = "", onGranted, onCancel }: Pr
 
   /* Only when a second person is actually required. The commonest case is
      re-entering your own code, and that needs no list of colleagues. */
+  /* THE NAMES ARE ALWAYS THERE, not only where a second person is required.
+   *
+   *  This was gated on `needsSecondPerson`, so for the sixteen actions that
+   *  carry `self_approval` the prompt assumed the person approving was the
+   *  one signed in, and sent no name - and the server then checked the typed
+   *  code against the SESSION account. A colleague's perfectly good code came
+   *  back as "wrong code", because it was being asked of somebody else.
+   *
+   *  `self_approval` governs whether the person at the till MAY approve their
+   *  own act. It was never meant to govern whose code the prompt is allowed
+   *  to check. A till is a shared machine: whoever is signed in is a fact
+   *  about the morning, not about who is standing there now.
+   *
+   *  The common case stays one code and no extra tap, because the signed-in
+   *  person is preselected below. */
   useEffect(() => {
-    if (!needsSecondPerson || roster) return;
+    if (!spec || roster) return;
     let live = true;
     const may = new Set([...(spec?.approvers ?? []), "admin"]);
     api.get<{ id: number; username: string; full_name: string; role: string }[]>(
       "/api/auth/roster")
       .then((said) => {
         if (live) setRoster(said.filter((u) => may.has(u.role)
-                                               && u.id !== (me?.id ?? 0)));
+          // Only where a SECOND person is the point is the signed-in one
+          // excluded. Otherwise they are a candidate like anybody else, and
+          // the usual one.
+          && (!needsSecondPerson || u.id !== (me?.id ?? 0))));
       })
       .catch(() => { if (live) setRoster([]); });
     return () => { live = false; };
   }, [needsSecondPerson, roster, spec, me?.id]);
+
+  /* Preselected ONCE, so approving your own act costs exactly what it did:
+     type the code. "Somebody else" is one tap away, which is the whole fix.
+
+     Once, and tracked in a ref rather than by looking at `approverId`,
+     because "Somebody else" clears that - and an effect that preselects
+     whenever it is empty would put the signed-in person straight back and
+     the button would do nothing. */
+  const preselected = useRef(false);
+  useEffect(() => {
+    if (needsSecondPerson || preselected.current || approverId) return;
+    if (!roster || !me?.id) return;
+    if (roster.some((u) => u.id === me.id)) {
+      preselected.current = true;
+      setApproverId(me.id);
+      setApprover(me.username ?? "");
+    }
+  }, [needsSecondPerson, approverId, roster, me?.id, me?.username]);
   const offerToMake = noCodeYet || (!needsSecondPerson && iHaveCode === false);
 
   function startMaking() {
@@ -363,7 +399,7 @@ export default function StepUp({ action, context = "", onGranted, onCancel }: Pr
           </div>
         )}
 
-        {needsSecondPerson && (
+        {spec && (
           roster === null ? (
             /* The names are the control. Nothing else here is drawn as a
                placeholder, because the label and the boxes are known before

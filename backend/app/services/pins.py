@@ -125,8 +125,38 @@ def validate(pin: str) -> str:
 
 
 def set_pin(db: Session, user: User, pin: str) -> None:
-    """Set or replace somebody's PIN. The caller proves who they are first."""
-    user.pin_hash = hash_pin(validate(pin))
+    """Set or replace somebody's PIN. The caller proves who they are first.
+
+    NO TWO PEOPLE SHARE A CODE.
+
+    Nothing enforced this, and two staff on the same four digits breaks the
+    one thing the code is for: a record that says who did it. Both would pass
+    the same prompt, the grant would name whichever account the screen
+    happened to be asking about, and the trail would be confidently wrong -
+    which is worse than no trail, because nobody doubts it.
+
+    It also makes the code usable as an IDENTIFIER rather than only a proof,
+    which is what a till needs when there is no roster to tap: four digits
+    that belong to exactly one person can answer "who is this" as well as
+    "is this them".
+
+    Checked by trying the candidate against every active colleague's stored
+    hash, because a hash is salted per person - there is no column to put a
+    unique index on. It is a few dozen cheap comparisons, once, when a code is
+    set.
+    """
+    pin = validate(pin)
+    taken = (db.query(User)
+             .filter(User.id != user.id, User.active,
+                     User.pin_hash.isnot(None)).all())
+    for other in taken:
+        ok, _ = verify_pin(pin, other.pin_hash or "")
+        if ok:
+            raise PinError(
+                "Somebody else already uses those four digits. A code names "
+                "the person who used it, so two people cannot share one. "
+                "Choose different digits.")
+    user.pin_hash = hash_pin(pin)
     user.pin_set_at = datetime.utcnow()
     user.pin_failures = 0
     user.pin_locked_until = None
