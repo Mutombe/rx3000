@@ -387,11 +387,77 @@ def kin_funder(db: Session, scheme) -> Funder | None:
     # So: exactly one candidate, or nothing. Where the administrator publishes
     # several, `route` asks THEM which fund the member is on - see
     # `member_fund` - and that answer is a fact rather than a preference.
-    usable = [f for f in kin
+    return _the_only_fund(kin)
+
+
+def _the_only_fund(candidates) -> "Funder | None":
+    """The single reachable fund among these, or nothing.
+
+    EXTRACTED SO THERE IS ONE COPY OF IT.
+
+    `kin_funder` asks per scheme and `kin_funders_for` asks for a whole
+    register at once, and both have to answer identically. Two
+    implementations of this rule is how a claim reaches the right
+    administrator and the wrong fund - adjudicated against another society's
+    benefit and settled to their account, found on a remittance a month
+    later. One function, called twice.
+    """
+    usable = [f for f in candidates
               if (gateway.ADAPTERS.get((f.switch_id or "").upper()) is not None
                   and gateway.ADAPTERS[(f.switch_id or "").upper()].switch_id
                   != "SIMULATOR")]
     return usable[0] if len(usable) == 1 else None
+
+
+def kin_funders_for(db: Session, schemes) -> dict:
+    """`kin_funder` for many schemes, in one query instead of one each.
+
+    WHY THIS EXISTS AT ALL.
+
+    `count_that_cannot_claim` feeds the sidebar badge, which is asked on every
+    navigation and again on a ninety-second timer, and it called `kin_funder`
+    inside a loop over every scheme with no fund of its own. Measured on the
+    development register that was ten statements of the fifteen the whole
+    sidebar sent; the live estate carries 38 schemes over 61 funds, so it is
+    worse there, on every screen, all day.
+
+    Each of those statements was fast. That is not the point: the register
+    sits in another region, so what is being paid for is the journey and not
+    the query, and ten journeys cost the same whether they read one row or a
+    thousand. The whole active register is 61 rows - fetched once, grouped by
+    the administrator's code, and the loop then asks a dictionary.
+
+    Returns {scheme.id: Funder | None}, by the same rule, for every scheme
+    handed in.
+    """
+    held = [sc for sc in schemes if sc is not None]
+    if not held:
+        return {}
+    from . import fund_discovery
+
+    # One journey for the register. `switch_funder_code` is what the lookup
+    # matches on, never the name - see `kin_funder`.
+    by_admin: dict[str, list] = {}
+    for f in (db.query(Funder).filter(Funder.active.is_(True))
+              .order_by(Funder.id).all()):
+        by_admin.setdefault((f.switch_funder_code or "").upper(), []).append(f)
+
+    answer: dict = {}
+    for scheme in held:
+        try:
+            admin_code, _who = fund_discovery._administrator(scheme)
+        except Exception:                                      # noqa: BLE001
+            answer[scheme.id] = None
+            continue
+        if not admin_code:
+            answer[scheme.id] = None
+            continue
+        # `Funder.medical_aid_id != scheme.id` in the single-scheme query: a
+        # fund on this scheme's own row is not a sibling's.
+        kin = [f for f in by_admin.get(admin_code.upper(), [])
+               if f.medical_aid_id != scheme.id]
+        answer[scheme.id] = _the_only_fund(kin)
+    return answer
 
 
 def readiness(db: Session, scheme, currency: str = "") -> Route:
@@ -463,16 +529,21 @@ def count_that_cannot_claim(db: Session) -> int:
         if funder is not None:
             funds.setdefault(scheme.id, []).append(funder)
 
+    # A scheme with no fund of its own may still reach its administrator
+    # through a sibling's, and since `route_in` now sends those, counting them
+    # here would put a number on the sidebar that the counter disagrees with.
+    #
+    # Asked for all of them in ONE query. It used to be one query per such
+    # scheme, inside the loop below, on a badge that refreshes on every
+    # navigation - see `kin_funders_for`.
+    orphans = [sc for sid, sc in schemes.items() if not funds.get(sid)]
+    kin = kin_funders_for(db, orphans)
+
     total = 0
     for scheme_id, scheme in schemes.items():
         held = funds.get(scheme_id)
         if not held:
-            # A scheme with no fund of its own may still reach its
-            # administrator through a sibling's, and since `route_in` now
-            # sends those, counting them here would put a number on the
-            # sidebar that the counter disagrees with. One query per such
-            # scheme, and only for schemes somebody carries a card for.
-            if kin_funder(db, scheme) is None:
+            if kin.get(scheme_id) is None:
                 total += 1
         elif not decide(held, scheme.currency_code or "").usable:
             total += 1          # linked, and the counter would refuse it

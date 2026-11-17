@@ -1,135 +1,89 @@
-# Stock between branches, and the whole inventory module at the till
+# Where the waiting went
 
-## The till holds the whole inventory module
+The till and the dispensary were slow, so this was measured rather than
+guessed at — and the answer was not where it was being looked for.
 
-It held the screen to **look** at and was refused on almost everything the
-screen offers. Half a module is worse than none: it teaches people the screen
-cannot be trusted to do what it shows, so they stop reaching for it.
+## It was never the SQL
 
-All fourteen stock capabilities now sit with the till — including the selling
-price, the buying price, writing stock off, taking a code out of use, moving
-stock between shops, counting a van in, and settling a difference between two
-branches.
+The medicine search reads the whole catalogue on every keystroke, which looks
+like the obvious culprit. Against the real 14,000-line catalogue, that query
+runs in **3.7 milliseconds**. The database is not the problem and neither is
+an index.
 
-Every one of those acts was already recorded with a name, a branch and a
-reason, and the ones worth real money are still bounded by the adjustment
-ceiling rather than by role. A pharmacy that wants its till kept out of stock
-names a ceiling.
+What costs is the **journey**. The hosted API answers a request that returns
+one dictionary and touches nothing in **220ms**; the same request answers
+locally in 12. A rejected request — no work at all, just a refusal — costs
+326ms. That floor is paid per request, whatever the request does.
 
-**And nobody senior to the till is below it.** Handing the counter the module
-created a worse rule than the one it replaced — a cashier could price a line
-and a *pharmacist* could not. Anything the till holds, the shelf and the floor
-hold too.
+So the only thing worth cutting is **the number of times a screen asks**. Four
+places were asking far more than they needed to.
 
-One entry in that section stays shut: **Stock performance** is gated on a
-*reports* capability rather than a stock one, because it is a margin report.
+## A scan asked twice, and the second one ran a report
 
-## Stock that arrives can be dispensed
+Scanning a pack at a dispensing bench made two requests. The first named the
+medicine. The second fetched `/api/products/{id}` — which is the product
+*record page's* endpoint: every batch in stock, forty stock movements, and two
+running totals over every dispensing and every sale of that line, ever.
 
-A transfer that books stock in and cannot be dispensed is worse than one that
-fails, because nothing looks wrong. The boxes are on the shelf, the note says
-received, the valuation counts them — and the counter says there are none.
+To put one row in a basket.
 
-Measured, on a lot with no expiry recorded:
+The scan already had the product in its hand. It now answers in the same shape
+the medicine search does, which is the shape the basket already accepted, so
+the second request is gone. **Over half a second off every pack scanned**, and
+the slower half of it was running a report nobody read.
 
-```
-despatched  Avondale=6  Borrowdale=0
-received    Avondale=6  Borrowdale=4   <- the branch figure says four
-dispense    "4 asked for, 0 available at this branch"
-```
+## The sidebar asked the register once per scheme
 
-Two functions written to agree, disagreeing in the same breath. The branch
-figure counted undated stock as sellable on the stated grounds that the
-dispensing walk takes it. **It does not** — it refuses it by name.
+The badge counting schemes that cannot claim looped over every scheme with no
+fund of its own and asked the register about each one separately. Ten
+statements on the development register; the live estate carries 38 schemes over
+61 funds, and this count refreshes **on every navigation** and again on a
+ninety-second timer.
 
-Fixed in two halves:
+The whole active register is 61 rows. It is now read once and the loop asks a
+dictionary. **The sidebar went from 15 statements to 6.**
 
-1. **A branch figure now means dispensable.** No screen promises what the
-   counter will refuse. Every one of the 3,624 batches holding stock across
-   the live estate carries a date, so nothing on any screen moves.
-2. **The count sheet asks for the expiry** on a line whose lot travelled
-   without one, at the one moment somebody is holding the pack with the date
-   printed on it. The sheet will not submit until it has one, and says which
-   line it is waiting on.
+The rule that picks which fund answers for a scheme now exists in exactly one
+function, called by both the one-at-a-time path and the batched one. That is
+not tidying. First Mutual Health publishes thirteen funds, and "Northern Usd
+Biometric" belongs to a different society from Northern Alliance — getting the
+administrator right and the fund wrong is a claim adjudicated against another
+society's benefit and settled to their account, found on a remittance a month
+later. A new guard walks all 79 schemes on the live register and demands both
+paths name the same fund, scheme by scheme. Planted with the obvious shortcut —
+take the administrator's first fund — it puts 61 schemes on funds they are not
+on, and the guard catches it.
 
-## Either shop can start a transfer, and the other confirms
+## The permission tables were asked the same question three times
 
-A shop with an empty shelf could ask another branch for stock, and nothing
-could then agree to it. Approval existed per **line**, so a request went in
-and sat there, and the only way to move the stock was for the sending branch
-to raise a second note beside it.
+Nine statements went out for one medicine search. **Six of them were two
+tables being asked the identical question over again** — once per capability
+the request checked.
 
-Now the shop being asked agrees or turns down **the document**:
+They are now read once per request and kept on that request's own database
+session, which is created and thrown away with it. Not in a shared cache: that
+is the kind that hands one pharmacy another's answer. **The search went from 9
+statements to 5**, and every screen that checks more than one permission gets
+the same cut.
 
-- **Agreeing is the despatch.** It re-checks what is actually on the shelf
-  rather than the figure that was true when the request was raised, because
-  days pass and that shop has been dispensing the whole time.
-- **All or nothing.** A fourteen-line note was fourteen rows and fourteen
-  presses, and agreeing eleven of them loads a van with part of a document.
-  Every line is checked before any line is drawn; if one is short, nothing
-  moves and the note stays a request.
-- **Turning it down is an answer**, with a reason, and the shop that asked is
-  told. A request that goes quiet is one somebody rings up about.
+One existing guard had to be repaired to keep its meaning. It proved the bulk
+permission resolver reads the tables once instead of per capability — and with
+the cache in place both paths found the answer already sitting there, so it
+compared nought against nought and passed while proving nothing. It now
+measures from a cold session, the way a real request starts: 2 statements
+against 70.
 
-The notice about a waiting request also said the wrong thing: a request is
-raised by the shop that *wants* the stock, and the notice read as though the
-sender wanted to send it — to everybody in the group rather than to the one
-shop that can decide.
+## The till asked for the same list twice on open
 
-## Stock between branches: the list that was missing
+Two effects both ran on opening the till, and both fetched the waiting bags —
+the same query, back to back. An effect with a dependency still fires on the
+first render; it is not an "on change" hook. One of them is gone, and nothing
+is delayed by removing it.
 
-Raising a note was a screen, counting one in was a screen, the differences
-were a screen — and there was nowhere that listed the transfers. To find out
-whether anything was in flight you opened Branches and read two tables
-answering neighbouring questions, so a note somebody asked for and nobody
-looked at was invisible until it aged into a stocktake.
+## What this does not fix
 
-**Branch transfers** is that list, from the shops you work in: coming to us
-and going out, with the standing in words rather than a status code — "on its
-way from Avondale, count it in when it arrives" — and the one action each row
-needs beside it.
-
-## The signed sheet
-
-The branches fill in an IBT note by hand and sign it, and that sheet is what
-gets produced in a disagreement three weeks later. The system holds the
-counts, the names and the times; what it cannot hold is the driver's and the
-guard's wet signatures.
-
-So the receiving end can **attach a photograph** of it. Optional on purpose,
-and no dialog — the file picker opens on the press. A required photograph
-means a count that cannot be recorded because a phone is flat, and the count
-is the thing worth having.
-
-## Who received it
-
-The receipt is in the name of whoever is signed in, and the sheet says so
-before they commit rather than after. Not a dropdown of staff: the person
-most likely to be counting a van in is a till operator, who may not read a
-staff list — and letting whoever is at the keyboard record a colleague as
-having taken delivery is a worse record than no choice at all.
-
-## The till asks for the cash before it bills
-
-A cashier who left **Amount tendered** blank was told so by the server —
-which means she found out *after* the press, with the customer in front of
-her, in a sentence about amounts that reads as the sale being refused rather
-than a note about a field. The screen knew the whole time.
-
-Now the answer is at the field before the press, and the sale is held back
-rather than sent to be refused — the same way the pack expiry already works.
-
-**A blank was not nothing.** Left empty, the till sent the exact amount due,
-so the sale went through recording that precisely the right money was handed
-over, which is the one thing nobody knows. The till reading then reconciled
-against a figure the cashier never typed, and a drawer over or short by the
-change had no explanation in it anywhere.
-
-**Short cash says what to do.** Taking twenty of fifty-seven is a part
-payment, which this product does — on the bag the sale leaves waiting, not on
-the new sale. The message says that, instead of stating the arithmetic.
-
-And it is asked **above the offline branch**, which is where it matters most:
-a sale rung up with the line down went into the queue, replayed as nought
-tendered, and was refused for being short minutes or hours after the customer
-had walked out with the goods.
+The 220ms floor per request is the hosting platform, not this code, and no
+change in here can move it. The database sits in **us-east-2** while the tills
+are in Zimbabwe. The remaining large win is not a code change: it is putting
+the server and the database in the same place, which would come off *every*
+request at once.

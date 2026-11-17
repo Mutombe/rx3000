@@ -462,17 +462,63 @@ def role_has(role: str, capability: str) -> bool:
     return role in entry[2]
 
 
+#: Where a request's answers are kept while it is being served.
+#:
+#: ON THE SESSION, WHICH IS WHY THIS IS SAFE.
+#:
+#: `get_db` makes one session per request and closes it afterwards, so an
+#: attribute hung on it has exactly the lifetime of the request and goes away
+#: with it. Not a module-level dict: that would be shared between tenants,
+#: between users and between requests, which is the kind of cache that hands
+#: one pharmacy another's answer.
+_MATRIX_ON_SESSION = "_rx_role_matrix"
+_GRANTS_ON_SESSION = "_rx_grants"
+
+
+def forget_the_permissions(db: Session) -> None:
+    """Drop what this request had cached, because it has just been changed.
+
+    Called by everything here that writes. A route that changes a permission
+    and then re-reads it in the same request is rare but it exists - the
+    permission screens answer with the new matrix - and a cache that outlives
+    its own truth by one response is worse than no cache.
+    """
+    for where in (_MATRIX_ON_SESSION, _GRANTS_ON_SESSION):
+        try:
+            if hasattr(db, where):
+                delattr(db, where)
+        except Exception:                                      # noqa: BLE001
+            pass
+
+
 def role_matrix_rows(db: Session) -> dict[tuple[str, str], bool]:
-    """The pharmacy's whole role matrix, in one query.
+    """The pharmacy's whole role matrix, in one query per REQUEST.
 
     Read once and passed down rather than queried per capability. The matrix is
     at most roles x capabilities — under a hundred rows — so fetching all of it
     costs one round trip and saves sixteen.
+
+    AND ONCE PER REQUEST, NOT ONCE PER QUESTION, which is what it was.
+    `check` calls this, and a request asks `check` several times: the medicine
+    search asked it three times, so nine statements went to the database and
+    six of them were these two tables being asked the identical question over
+    again. Measured, on the real search: statements 2 to 7 of 9.
+    That is invisible on a database on the same machine and it is not
+    invisible on a hosted one in another region, where every statement is its
+    own journey - about 60ms of a dispenser's time, per repeat, per keystroke.
     """
     from ..models import RolePermission
 
-    return {(r.role, r.capability): bool(r.allowed)
+    had = getattr(db, _MATRIX_ON_SESSION, None)
+    if had is not None:
+        return had
+    rows = {(r.role, r.capability): bool(r.allowed)
             for r in db.query(RolePermission).all()}
+    try:
+        setattr(db, _MATRIX_ON_SESSION, rows)
+    except Exception:                                          # noqa: BLE001
+        pass                      # a session that will not hold it still works
+    return rows
 
 
 def role_allows(db: Session, role: str, capability: str,
@@ -555,16 +601,37 @@ def set_role_capability(db: Session, role: str, capability: str,
     row.set_by_id = actor.id
     row.set_at = datetime.utcnow()
     db.commit()
+    # What this request had cached is now wrong.
+    forget_the_permissions(db)
 
 
 def grants_for(db: Session, user_id: int) -> list[UserPermission]:
+    """This person's own grants, once per request. See `role_matrix_rows`.
+
+    Keyed by user id rather than cached flat, because a request may ask about
+    more than one person: the permission screens read somebody else's
+    authority, and answering that from the signed-in user's row would be the
+    worst possible bug in this file.
+    """
+    held = getattr(db, _GRANTS_ON_SESSION, None)
+    if held is None:
+        held = {}
+        try:
+            setattr(db, _GRANTS_ON_SESSION, held)
+        except Exception:                                      # noqa: BLE001
+            held = {}
+    if user_id in held:
+        return held[user_id]
+
     today = date.today()
     rows = (db.query(UserPermission)
             .filter(UserPermission.user_id == user_id,
                     UserPermission.active.is_(True)).all())
     # An expired grant is not a grant. Filtered here rather than in SQL so a
     # row with no end date is kept — most are standing.
-    return [g for g in rows if not g.expires_on or g.expires_on >= today]
+    live = [g for g in rows if not g.expires_on or g.expires_on >= today]
+    held[user_id] = live
+    return live
 
 
 DAY_INITIALS = "MTWTFSS"

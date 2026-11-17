@@ -2068,8 +2068,19 @@ export default function Dispense() {
       // script is dispensed. This used to refuse a controlled pack for being
       // scanned on the wrong tab and send the dispenser to another one, which
       // cleared the basket they had just built.
-      const full = await api.get<any>(`/api/products/${res.product.id}`);
-      addItem(full.product ?? full);
+      // NO SECOND REQUEST. `/api/scan` answers with the product in the
+      // same shape the medicine search does, which is the shape this
+      // basket already takes - so the line goes on from what the scan
+      // already returned.
+      //
+      // It used to fetch `/api/products/{id}` here, which is the product
+      // RECORD PAGE's endpoint: every batch, forty stock movements, and
+      // two aggregate sums over every dispensing and sale of that line.
+      // To add one row to a basket, behind a second round trip, and a
+      // round trip to the hosted API costs about 300ms before it does
+      // anything. Half a second of a dispenser's time per pack, and the
+      // slower half of it was running a report nobody read.
+      addItem(res.product);
       setScanChecks((cur) => ({ ...cur, [res.product.id]: code }));
     } catch (e) {
       toast.error(errorText(e, "That scan could not be read."));

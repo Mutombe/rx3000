@@ -112,12 +112,29 @@ with tenancy.unscoped(), branch_scope.every_branch():
     def _count(conn, cursor, statement, params, context, many):
         statements.append(statement)
 
+    # COLD BEFORE EACH MEASUREMENT, OR THIS GUARD MEASURES NOTHING.
+    #
+    # The permission tables are now read once per REQUEST and cached on the
+    # session, because a medicine search was asking them the identical
+    # question three times over - six of its nine statements. That cache made
+    # this guard compare nought against nought and pass: both paths found the
+    # answer already sitting there, so it could no longer tell the bulk
+    # resolver from the slow one at all.
+    #
+    # A real request starts with a fresh session, so each measurement here
+    # starts from a cold one. What is being counted is still exactly what a
+    # request pays.
+    permissions.forget_the_permissions(db)
     statements.clear()
     permissions.everything(db, boss)
     bulk = len(statements)
 
+    permissions.forget_the_permissions(db)
     statements.clear()
     for key, _n, _r in permissions.CAPABILITIES:
+        # Cold for every single question, which is what asking one at a time
+        # meant before the cache existed - the thing this is compared against.
+        permissions.forget_the_permissions(db)
         permissions.can(db, boss, key)
     one_at_a_time = len(statements)
 

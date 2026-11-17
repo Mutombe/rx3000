@@ -71,22 +71,53 @@ class LinkIn(BaseModel):
 
 
 def _product_brief(db: Session, p: Product, branch_id: int | None) -> dict:
-    return {
-        "id": p.id,
-        "name": p.name,
-        "category": p.category,
-        "schedule": p.schedule,
-        "strength": p.strength,
-        "dosage_form": p.dosage_form,
-        "pack_size": p.pack_size,
-        "unit_price": p.unit_price,
-        "cost_price": p.cost_price,
-        "barcode": p.barcode,
-        "nappi_code": p.nappi_code,
-        "quantity_on_hand": (
-            branch_svc.on_hand(db, p.id, branch_id) if branch_id else p.quantity_on_hand
-        ),
-    }
+    """The scanned product, in the shape a basket can take as it stands.
+
+    WHY THIS IS NOT BRIEF ANY MORE.
+
+    It was thirteen fields, and the dispensary could not use them: its basket
+    is typed on the full product, so scanning a pack went
+
+        POST /api/scan            -> this, which named the medicine
+        GET  /api/products/{id}   -> the whole record, to put a line on screen
+
+    and the second one is "everything the product record page needs" - every
+    batch in stock, forty stock movements, and two aggregate sums over every
+    dispensing and every sale of that line, ever. To add one row to a basket.
+
+    Two round trips, and on the hosted API a round trip is about 300ms before
+    any work happens at all - measured against an endpoint that returns a
+    dict and touches nothing. So every pack scanned at the bench cost over
+    half a second of waiting, and the second half of it ran a report.
+
+    The scan already has the product in its hand. Serialised through the same
+    `ProductOut` the medicine search answers with, it is the shape the basket
+    already accepts from the search, so the second call goes away entirely.
+
+    `here` and `here_undated` come with it for the same reason they come with
+    a search: what THIS branch can hand over is a different number from what
+    the group holds, and a dispenser offered the group's figure is a
+    dispenser about to be refused by the FEFO walk.
+    """
+    from .. import schemas
+
+    shown = schemas.ProductOut.model_validate(p, from_attributes=True)
+    said = shown.model_dump()
+    # The branch-aware figures, which the model itself cannot know.
+    if branch_id:
+        # Two questions, asked once each. `on_hand` is everything on the
+        # shelf here; `sellable_only` is what the dispensing walk will
+        # actually hand over, and the gap between them is stock waiting on
+        # somebody to read a date off a pack.
+        on_shelf = branch_svc.on_hand(db, p.id, branch_id)
+        in_date = branch_svc.on_hand_many(db, [p.id], branch_id,
+                                          sellable_only=True).get(p.id, 0)
+        said["quantity_on_hand"] = on_shelf
+        said["here"] = in_date
+        said["here_undated"] = max(0, on_shelf - in_date)
+    else:
+        said["quantity_on_hand"] = p.quantity_on_hand
+    return said
 
 
 def _confirmation(body: "ScanIn", scan, product: dict | None) -> dict:

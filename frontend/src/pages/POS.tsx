@@ -391,7 +391,14 @@ export default function POS() {
   const scanRef = useRef<HTMLInputElement>(null);
   const { online } = useConnection();
 
-  useEffect(() => { loadPending(); }, []);
+  // THE DEBOUNCED EFFECT BELOW ALREADY RUNS ON MOUNT.
+  //
+  // This one did too, so opening the till asked for the waiting bags twice -
+  // the same query, back to back, and on the hosted API that is about 300ms
+  // of a cashier's time spent fetching a list it already had. An effect with
+  // a dependency still fires on the first render; it is not an "on change"
+  // hook. The timeout there is zero when there is nothing typed, so the
+  // first load is not delayed by removing this.
 
   /* THE LIST IS FILLED BY SOMEBODY IN ANOTHER ROOM.
      A dispenser hands medicine over, the scheme leaves a shortfall, and the
