@@ -70,10 +70,23 @@ interface CardProps {
   children: React.ReactNode;
   /** Said instead of the figures where the tracker has nothing to measure. */
   nothing?: string;
+  /** A SENTENCE THE TRACKER WANTS TO SAY, under the figures rather than in
+   *  them.
+   *
+   *  This exists because the alternative was being done instead, and it was
+   *  bad: a standing sentence was handed to a `<Stat>` as its value, so
+   *  "Nothing has been set for 2026-11 yet, so every shop is being graded
+   *  against the pharmacy's own figure" rendered at figure size, in bold, in
+   *  a quarter-width column - forty words wrapped into eleven lines, clipped
+   *  at both edges, in a card twice the height of the two beside it.
+   *
+   *  A figure is short and is the point of the tile. A sentence is neither.
+   *  It goes here, at reading size, across the whole card. */
+  foot?: string;
 }
 
 function Tracker({ title, what, icon, to, dataset, params, children,
-                   nothing }: CardProps) {
+                   nothing, foot }: CardProps) {
   return (
     <div className="card perf-card">
       <div className="perf-card-head">
@@ -82,7 +95,10 @@ function Tracker({ title, what, icon, to, dataset, params, children,
       </div>
       {nothing
         ? <p className="perf-nothing muted">{nothing}</p>
-        : <div className="wc-bands">{children}</div>}
+        : <>
+            <div className="wc-bands">{children}</div>
+            {foot && <p className="perf-foot muted">{foot}</p>}
+          </>}
       <div className="perf-card-foot">
         <Link to={to} className="btn secondary small">
           <ArrowSquareOut size={15} /> Open
@@ -96,6 +112,17 @@ function Tracker({ title, what, icon, to, dataset, params, children,
       </div>
     </div>
   );
+}
+
+/** "2026-11" as a person says it. A period code is a key and belongs in a
+ *  URL, not on a card. */
+function monthName(period: string): string {
+  const [y, m] = (period || "").split("-");
+  const at = Number(m) - 1;
+  const names = ["January", "February", "March", "April", "May", "June",
+                 "July", "August", "September", "October", "November",
+                 "December"];
+  return names[at] ? `${names[at]} ${y}` : period;
 }
 
 /** The month this screen defaults to: the one we are in. */
@@ -293,20 +320,20 @@ export default function Performance() {
           icon={<Target size={18} />}
           to="/targets"
           dataset="branch-targets"
+          foot={aiming?.said}
           nothing={aiming && aiming.shops < 2
             ? "This pharmacy has one shop, so there is nothing to share out. "
               + "Its targets are the pharmacy's own and are set under "
               + "Dispensary performance."
             : undefined}
         >
-          <Stat ready={!!aiming} wide="7ch" label="Month"
-                value={aiming?.period ?? null} />
+          {/* `2026-11` is a key, not a month. Nobody says it out loud. */}
+          <Stat ready={!!aiming} wide="9ch" label="Month"
+                value={aiming ? monthName(aiming.period) : null} />
           <Stat ready={!!aiming} wide="4ch" label="Shops"
                 value={aiming?.shops ?? 0} />
           <Stat ready={!!aiming} wide="6ch" label="Measures set for every shop"
                 value={aiming ? `${aiming.planned} of ${aiming.measures}` : null} />
-          <Stat ready={!!aiming} wide="18ch" label="Where it stands"
-                value={aiming?.said ?? null} />
         </Tracker>
 
         {/* ------------------------------------------- what patients asked for */}
@@ -416,9 +443,12 @@ export default function Performance() {
           icon={<Receipt size={18} />}
           to="/targets"
           dataset="historic-months"
+          nothing="Headline figures for months this software did not measure.
+                   Load them from the old system's export under Targets and
+                   month end; they draw beside a measured month and are never
+                   mixed with one."
         >
-          <Stat ready wide="24ch" label="What this is"
-                value="Loaded from an export, not measured here" />
+          <></>
         </Tracker>
 
         <Tracker
@@ -429,11 +459,10 @@ export default function Performance() {
           to="/stock-performance"
           dataset="branch-movement"
           params={{ days }}
+          foot={moved?.headline}
         >
           <Stat ready={!!moved} wide="4ch" label="Branches measured"
                 value={moved?.branches?.length ?? 0} />
-          <Stat ready={!!moved} wide="18ch" label="What it says"
-                value={moved?.headline || null} />
         </Tracker>
       </div>
     </>

@@ -1104,6 +1104,17 @@ def _how_paid_words(sale) -> str:
     return _PAID_WORDS.get(stored, stored.replace("_", " ").capitalize())
 
 
+def _month_name(period: str) -> str:
+    """A period code as a person reads it: "December 2026"."""
+    bits = (period or "").split("-")
+    if len(bits) < 2 or not bits[1].isdigit():
+        return period or ""
+    names = ["January", "February", "March", "April", "May", "June", "July",
+             "August", "September", "October", "November", "December"]
+    at = int(bits[1]) - 1
+    return "%s %s" % (names[at], bits[0]) if 0 <= at < 12 else period
+
+
 @router.get("/export/{dataset}")
 def export(
     dataset: str,
@@ -1609,7 +1620,9 @@ def export(
         want = month or branch_targets.this_month()
         rows = [{
             "branch": r["branch"], "code": r["code"],
-            "period_code": r["period"] if "period" in r else want,
+            # "2026-12" IS A KEY, NOT A MONTH. The column is headed Month
+            # and nobody says a period code out loud.
+            "period_code": _month_name(r["period"] if "period" in r else want),
             "measure": r["label"],
             # NOT SET IS NOT NOUGHT, and a spreadsheet cell is exactly where
             # that distinction gets lost. The words go in the cell.

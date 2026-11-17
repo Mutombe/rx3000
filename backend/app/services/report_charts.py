@@ -179,6 +179,34 @@ class Bar:
 # ------------------------------------------------------------- the flowables
 
 
+def _column(canvas, x: float, y: float, w: float, h: float,
+            r: float, rising: bool) -> None:
+    """A bar with its far end rounded and its foot square on the axis.
+
+    reportlab's `roundRect` rounds all four corners, which lifts the bar off
+    the baseline it is measured against and makes a short bar look like a
+    lozenge floating near zero. The two corners at the axis stay square.
+    """
+    r = max(0.0, min(r, w / 2, h))
+    path = canvas.beginPath()
+    if rising:
+        path.moveTo(x, y)
+        path.lineTo(x, y + h - r)
+        path.curveTo(x, y + h, x, y + h, x + r, y + h)
+        path.lineTo(x + w - r, y + h)
+        path.curveTo(x + w, y + h, x + w, y + h, x + w, y + h - r)
+        path.lineTo(x + w, y)
+    else:
+        path.moveTo(x, y + h)
+        path.lineTo(x, y + r)
+        path.curveTo(x, y, x, y, x + r, y)
+        path.lineTo(x + w - r, y)
+        path.curveTo(x + w, y, x + w, y, x + w, y + r)
+        path.lineTo(x + w, y + h)
+    path.close()
+    canvas.drawPath(path, fill=1, stroke=0)
+
+
 class Columns3D(Flowable):
     """Magnitude by category, as columns standing on the page.
 
@@ -244,8 +272,16 @@ class Columns3D(Flowable):
         # band of forty it is the right column. What is constant is the
         # proportion of the band, and the ceiling is only there to stop three
         # categories becoming three slabs.
-        depth = min(9.0, band * 0.22)
-        bar_w = min(max(30.0, band * 0.34), band * 0.52)
+        # NO DEPTH. A column is read by its height against the axis, and an
+        # extruded cap is drawn ABOVE the value it is supposed to mark - the
+        # old one put the lit top face at `high + depth * 0.62`, so every
+        # column overstated itself by about six points and the tallest
+        # overstated itself most. The shading was never data.
+        bar_w = min(max(26.0, band * 0.34), band * 0.52)
+        #: The house radius for the end of a bar. Only the end away from the
+        #: baseline is rounded; the foot stays square on the axis it is
+        #: measured from.
+        radius = min(4.0, bar_w / 2)
 
         # Gridlines first, so nothing is drawn over a column.
         canvas.setLineWidth(0.6)
@@ -261,55 +297,25 @@ class Columns3D(Flowable):
         for index, bar in enumerate(self.bars):
             hue = bar.colour or SERIES[index % len(SERIES)]
             centre = pad_l + band * index + band / 2
-            x0 = centre - bar_w / 2 - depth / 2
+            x0 = centre - bar_w / 2
             base = y_of(0)
             apex = y_of(bar.value)
             rising = apex >= base
             low, high = (base, apex) if rising else (apex, base)
 
-            # The shadow on the ground, which is what stops the column
-            # looking like it is floating a few points above the axis.
-            canvas.setFillColor(_mix(brand.BODY, colors.white, 0.90))
-            path = canvas.beginPath()
-            path.moveTo(x0, base)
-            path.lineTo(x0 + depth, base + depth * 0.62)
-            path.lineTo(x0 + bar_w + depth, base + depth * 0.62)
-            path.lineTo(x0 + bar_w, base)
-            path.close()
-            canvas.drawPath(path, fill=1, stroke=0)
-
-            # The side face, in shadow.
-            canvas.setFillColor(darker(hue, 0.34))
-            path = canvas.beginPath()
-            path.moveTo(x0 + bar_w, low)
-            path.lineTo(x0 + bar_w + depth, low + depth * 0.62)
-            path.lineTo(x0 + bar_w + depth, high + depth * 0.62)
-            path.lineTo(x0 + bar_w, high)
-            path.close()
-            canvas.drawPath(path, fill=1, stroke=0)
-
-            # The front face, which carries the measurement.
+            # One flat column, rounded at the end away from the axis. The
+            # top edge IS the value: there is nothing drawn above it.
             canvas.setFillColor(hue)
-            canvas.rect(x0, low, bar_w, max(0.4, high - low),
-                        fill=1, stroke=0)
+            _column(canvas, x0, low, bar_w, max(0.6, high - low),
+                    radius, rising)
 
-            # The cap, lit.
-            canvas.setFillColor(lighter(hue, 0.30))
-            path = canvas.beginPath()
-            path.moveTo(x0, high)
-            path.lineTo(x0 + depth, high + depth * 0.62)
-            path.lineTo(x0 + bar_w + depth, high + depth * 0.62)
-            path.lineTo(x0 + bar_w, high)
-            path.close()
-            canvas.drawPath(path, fill=1, stroke=0)
-
-            # The figure, over the cap where the column rises and under the
+            # The figure, over the top where the column rises and under the
             # foot where it falls.
             canvas.setFont("Manrope-Semibold", 7.4)
             canvas.setFillColor(brand.BODY)
             if rising:
                 canvas.drawCentredString(
-                    centre, high + depth * 0.62 + 3.4,
+                    centre, high + 3.4,
                     short(bar.value, self.money, places=places))
             else:
                 canvas.drawCentredString(
@@ -334,14 +340,43 @@ class Columns3D(Flowable):
         canvas.line(pad_l, y_of(0), pad_l + plot_w, y_of(0))
 
 
-class Pie3D(Flowable):
-    """Share of a whole, as a disc lying on the page.
+class Shares(Flowable):
+    """One whole, split into its parts, as a single bar.
 
-    An ellipse with a wall under its front half, the largest slice turned to
-    the back so the smaller ones are not hidden behind it, and every slice
-    lifted a little out of the centre so the divisions read at this size. The
-    percentages are the measurement; the perspective is not.
+    WHY THIS IS NOT A PIE ANY MORE
+
+    It was a pie, and the pie was drawn in fake three dimensions: an ellipse
+    with a wall under it and the slices lifted out of the centre. Three
+    things were wrong with that, and the first is the one that matters.
+
+      * A SLICE'S SIZE STOPPED MEANING ITS SHARE. Tilting a disc foreshortens
+        it, and extruding it adds a wall whose area belongs to whichever
+        slice is nearest the reader. Three branches on exactly a third each
+        drew as three visibly different wedges. A chart whose geometry
+        contradicts its own labels is worse than no chart: the picture is
+        read first and believed longest.
+
+      * The wall was drawn under the slices whose middle pointed AWAY from
+        the reader rather than towards them - `sin > 0` is the top of the
+        ellipse on a PDF canvas, where y increases upwards - so the shading
+        appeared as dark wedges sticking out of the rim.
+
+      * The shares were each rounded on their own, so three thirds printed
+        "33%, 33%, 33%" and a reader who added them up got 99.
+
+    A bar fixes all three by construction. Length on one axis is the one
+    encoding people read accurately; there is no perspective to distort and
+    no wall to misplace. Parts in the order they were given, each block its
+    own colour, the share printed inside where it fits, and a legend of names
+    with no numbers repeated in it.
+
+    The shares are apportioned by largest remainder, so they always add to a
+    hundred.
     """
+
+    #: The house ceiling for a part-to-whole bar. Thicker reads as a block of
+    #: colour rather than as a measurement.
+    THICK = 28.0
 
     def __init__(self, parts: list[Slice], *, width: float, height: float,
                  money: bool = False):
@@ -354,7 +389,28 @@ class Pie3D(Flowable):
     def wrap(self, *_args):
         return self.width, self.height
 
-    def draw(self):                                           # noqa: C901
+    @staticmethod
+    def _shares(values: list[float]) -> list[int]:
+        """Whole percentages that add to a hundred.
+
+        Each share rounded down, then the points left over handed out to
+        whoever lost the most in the rounding. Without this, three equal
+        parts print 33, 33, 33 and the reader is owed an explanation for the
+        missing point.
+        """
+        total = sum(values)
+        if total <= 0:
+            return [0] * len(values)
+        exact = [v / total * 100 for v in values]
+        down = [int(e) for e in exact]
+        left = 100 - sum(down)
+        order = sorted(range(len(values)), key=lambda i: exact[i] - down[i],
+                       reverse=True)
+        for i in order[:max(0, left)]:
+            down[i] += 1
+        return down
+
+    def draw(self):
         canvas = self.canv
         brand.use_fonts()
         parts = self.parts
@@ -362,141 +418,55 @@ class Pie3D(Flowable):
         if not parts or total <= 0:
             return
 
-        beside = self.width > 300
-        legend_w = 118 if beside else 0
-        # One line per slice, under the disc, where there is no room beside.
-        legend_h = 0 if beside else min(len(parts), 6) * 11.5 + 6
-        disc_w = self.width - legend_w
-        rx = max(24.0, min(disc_w / 2 - 14,
-                           (self.height - legend_h - 22) / 1.35, 108.0))
-        ry = rx * 0.52
-        depth = rx * 0.17
-        cx = disc_w / 2
-        cy = legend_h + (self.height - legend_h) / 2 + depth / 2
+        shares = self._shares([p.value for p in parts])
 
-        # The biggest slice faces away, so the small ones are at the front
-        # where the wall and the lift make them legible.
-        biggest = max(range(len(parts)), key=lambda i: parts[i].value)
-        start = math.pi / 2 - (parts[biggest].value / total) * math.pi
+        # The bar sits above its legend, across the full width it was given.
+        rows = min(len(parts), 9)
+        legend_h = rows * 12.0 + 4
+        thick = min(self.THICK, max(16.0, self.height - legend_h - 26))
+        top = self.height - 8
+        y = top - thick
 
-        angles = []
-        angle = start
-        for part in parts:
-            sweep = part.value / total * math.tau
-            angles.append((part, angle, angle + sweep, angle + sweep / 2))
-            angle += sweep
+        # A 2pt gap of the page between blocks, which is what separates two
+        # neighbouring hues without drawing a line between them.
+        gap = 2.0
+        inner = self.width - gap * (len(parts) - 1)
+        widths = [max(1.0, inner * p.value / total) for p in parts]
 
-        def point(ang: float, ox: float, oy: float, dz: float = 0.0):
-            return (cx + ox + rx * math.cos(ang),
-                    cy + oy + ry * math.sin(ang) + dz)
-
-        def arc(path, a0: float, a1: float, ox: float, oy: float,
-                dz: float = 0.0, steps: int = 48):
-            """An elliptical arc as a polyline.
-
-            reportlab's own `arcTo` works on a circle in a bounding box and
-            cannot be given a rotation, so an ellipse drawn with it comes out
-            as a circle. Forty-eight segments over a full turn is below the
-            resolution of anything this will be printed or displayed on.
-            """
-            count = max(2, int(steps * abs(a1 - a0) / math.tau) + 2)
-            for i in range(count + 1):
-                ang = a0 + (a1 - a0) * i / count
-                path.lineTo(*point(ang, ox, oy, dz))
-
-        # The shadow the disc casts.
-        canvas.saveState()
-        canvas.setFillColor(_mix(brand.BODY, colors.white, 0.92))
-        canvas.ellipse(cx - rx * 1.04, cy - ry * 0.92 - depth * 1.1,
-                       cx + rx * 1.04, cy + ry * 0.92 - depth * 1.1,
-                       fill=1, stroke=0)
-        canvas.restoreState()
-
-        # Painter's order: the slices whose middle points away from the
-        # viewer are drawn first, so the near ones overlap them rather than
-        # the other way round.
-        ox = oy = 0.0
-        for part, a0, a1, mid in sorted(angles, key=lambda s: math.sin(s[3])):
-            hue = part.colour
-
-            # The wall, under whichever part of this slice is at the front.
-            # Only the half of the ellipse with sin > 0 has a visible wall.
-            for base in (0.0, math.tau):
-                w0 = max(a0, base)
-                w1 = min(a1, base + math.pi)
-                if w1 <= w0:
-                    continue
-                canvas.setFillColor(darker(hue, 0.32))
-                path = canvas.beginPath()
-                path.moveTo(*point(w0, ox, oy))
-                arc(path, w0, w1, ox, oy)
-                x1, y1 = point(w1, ox, oy)
-                path.lineTo(x1, y1 - depth)
-                arc(path, w1, w0, ox, oy, -depth)
-                path.close()
-                canvas.drawPath(path, fill=1, stroke=0)
-
-            # The top.
-            canvas.setFillColor(hue)
-            path = canvas.beginPath()
-            if a1 - a0 >= math.tau - 1e-6:
-                path.moveTo(*point(a0, ox, oy))
-                arc(path, a0, a1, ox, oy)
-            else:
-                path.moveTo(cx + ox, cy + oy)
-                path.lineTo(*point(a0, ox, oy))
-                arc(path, a0, a1, ox, oy)
-            path.close()
-            canvas.drawPath(path, fill=1, stroke=0)
-
-            # A hairline where one slice meets the next, so two neighbouring
-            # hues of similar weight are still two slices.
-            if a1 - a0 < math.tau - 1e-6:
-                canvas.setStrokeColor(colors.white)
-                canvas.setLineWidth(0.9)
-                for edge in (a0, a1):
-                    canvas.line(cx, cy, *point(edge, 0, 0))
-
-            # The share, inside the slice where it fits and outside where it
-            # does not. A figure half over the edge of its own slice is a
-            # figure the reader assigns to the wrong one.
-            share = part.value / total * 100
-            inside = (a1 - a0) > 0.55
-            canvas.setFont("Manrope-Semibold", 7.6)
-            if inside:
-                canvas.setFillColor(colors.white)
-                canvas.drawCentredString(
-                    cx + ox + math.cos(mid) * rx * 0.58,
-                    cy + oy + math.sin(mid) * ry * 0.58 - 2.6,
-                    f"{share:.0f}%")
-            elif share >= 1:
-                canvas.setFillColor(brand.SOFT)
-                canvas.drawCentredString(
-                    cx + ox + math.cos(mid) * (rx + 13),
-                    cy + oy + math.sin(mid) * (ry + 9) - 2.6,
-                    f"{share:.0f}%")
-
-        def key(x: float, y: float, part, room: float) -> None:
+        x = 0.0
+        for part, w, share in zip(parts, widths, shares):
             canvas.setFillColor(part.colour)
-            canvas.rect(x, y - 3.2, 7, 7, fill=1, stroke=0)
+            canvas.roundRect(x, y, w, thick, 3.5, fill=1, stroke=0)
+            # A block too narrow for its label prints none; the figure is in
+            # the table underneath either way.
+            text = "%d%%" % share
+            canvas.setFont("Manrope-Semibold", 8.2)
+            if canvas.stringWidth(text, "Manrope-Semibold", 8.2) + 12 <= w:
+                canvas.setFillColor(colors.white)
+                canvas.drawString(x + 6, y + thick / 2 - 3.0, text)
+            x += w + gap
+
+        # The names, in block order, carrying no numbers of their own.
+        canvas.setFont("Manrope-Regular", 7.6)
+        line = y - 14
+        for part in parts[:rows]:
+            canvas.setFillColor(part.colour)
+            canvas.rect(0, line - 3.2, 7, 7, fill=1, stroke=0)
             canvas.setFillColor(brand.BODY)
             label = part.label
+            room = self.width - 14
             while (label and canvas.stringWidth(label, "Manrope-Regular", 7.6)
                    > room):
                 label = label[:-1]
             if label != part.label and len(label) > 1:
-                label = label[:-1] + "…"
-            canvas.drawString(x + 12, y - 2.4, label)
+                label = label[:-1] + "\u2026"
+            canvas.drawString(12, line - 2.4, label)
+            line -= 12.0
 
-        canvas.setFont("Manrope-Regular", 7.6)
-        if beside:
-            step = 13.0
-            first = cy + (len(parts) - 1) * step / 2
-            for i, part in enumerate(parts):
-                key(disc_w + 6, first - i * step, part, legend_w - 22)
-        else:
-            for i, part in enumerate(parts[:6]):
-                key(2, legend_h - 8 - i * 11.5, part, self.width - 18)
+
+#: The old name, so nothing that imports it breaks. It is not a pie and has
+#: not been one since the three-dimensional drawing was removed.
+Pie3D = Shares
 
 
 class Trend(Flowable):
@@ -950,9 +920,20 @@ def pie_is_honest(parts: list[Slice]) -> bool:
     total = sum(p.value for p in parts)
     if total <= 0:
         return False
-    return all(p.value / total >= 0.02 for p in parts)
+    if not all(p.value / total >= 0.02 for p in parts):
+        return False
+    # AND PARTS THAT ARE ALL THE SAME SIZE ARE NOT A SPLIT.
+    #
+    # Three branches each showing the group's own target drew as three equal
+    # thirds beside three identical columns, which reads as a finding about
+    # the business and is a fact about a figure nobody has set yet. A share
+    # chart of a repeated number says nothing; the repetition is the thing
+    # worth saying, and the table says it in words.
+    spread = max(p.value for p in parts) - min(p.value for p in parts)
+    return spread > total * 0.005
 
 
-__all__ = ["Bar", "Columns3D", "Picked", "Pie3D", "SERIES", "Slice", "Trend",
+__all__ = ["Bar", "Columns3D", "Picked", "Pie3D", "SERIES", "Shares", "Slice",
+           "Trend",
            "darker", "lighter", "nice_ticks", "pick", "pie_is_honest", "short",
            "mm"]

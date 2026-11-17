@@ -8984,6 +8984,22 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
   background: none; border: none; border-radius: 0;
   border-left: 1px solid var(--line);
   padding: var(--s3) var(--s4);
+  /* AND IT CANNOT SPILL INTO ITS NEIGHBOUR.
+   *
+   * The track is `minmax(0, 1fr)`, which lets a column shrink below the
+   * width of what is in it - and what is in it then simply overflowed and
+   * drew on top of the next cell. "$18,950.31" and "89" rendered as
+   * "$18,950.3189"; "$2,513.80" ran through "36". It reads as a number
+   * nobody can parse rather than as a layout fault, which is worse: the
+   * figure is wrong to the eye and the screen looks like it meant it. */
+  overflow: hidden;
+}
+/* A figure wraps rather than escapes, and a long one steps down a size
+   before it wraps. `min-width: 0` on the cell is what lets this take
+   effect at all. */
+.wc-bands > .wl-stat > b {
+  max-width: 100%; min-width: 0;
+  overflow-wrap: anywhere; word-break: normal;
 }
 .wc-bands > .wl-stat:first-child { border-left: none; }
 /* A band that carries a tone keeps it, as the band's own wash. The hairline
@@ -8994,6 +9010,38 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
   .wc-bands > .wl-stat:nth-child(-n+3) { border-top: none; }
 }
 .wc-bands .wl-stat b { font-size: var(--t-xl); line-height: 1.1; }
+
+/* A CARD IN A THREE-UP GRID IS NARROW ON A WIDE SCREEN.
+ *
+ * `.wc-bands` breaks to rows at a 1100px VIEWPORT, which is the wrong thing
+ * to measure: a tracker card is about 500px wide on a 1700px monitor, and
+ * four money figures have never fitted across it. The strip kept its four
+ * columns, each about 110px, and every figure wider than that overflowed.
+ *
+ * Two columns inside a tracker card, always. Four tiles make a square, three
+ * make two and one, and nothing is ever asked to render $310,682.09 in
+ * 110px. This is the `a-mixed-calc-is-a-dead-column-width` lesson again: a
+ * column count written against the window cannot know the width of the box
+ * it is actually in. */
+.perf-card .wc-bands {
+  grid-auto-flow: row;
+  grid-template-columns: 1fr 1fr;
+}
+.perf-card .wc-bands > .wl-stat:nth-child(n + 3) {
+  border-top: 1px solid var(--line);
+}
+.perf-card .wc-bands > .wl-stat:nth-child(odd) { border-left: none; }
+/* A figure, not a headline: the strip is read at a glance and the card is
+   half the width the extra-large size was drawn for. */
+.perf-card .wc-bands .wl-stat b { font-size: var(--t-lg); }
+
+/* The sentence a tracker wants to say, under its figures. At reading size
+   and across the whole card, which is what a sentence needs and what a stat
+   tile cannot give it. */
+.perf-foot {
+  margin: calc(var(--s2) * -1) 0 0;
+  font-size: var(--t-sm); line-height: 1.45;
+}
 .wc-bands .wl-stat span {
   font-size: var(--t-xs); color: var(--ink-soft); line-height: 1.3;
 }
