@@ -84,6 +84,7 @@ import PrintMenu, { type PrintAction } from "../components/PrintMenu";
 import FreetypeLabel from "../components/FreetypeLabel";
 import * as roll from "../shellPrinter";
 import * as labelRun from "../labelRun";
+import { sendClaimForm } from "../claimFormPrint";
 import { deliveryLabelLines, quoteLabelLines } from "../deviceAgent";
 import type { Line } from "../escpos";
 import { labelLines } from "../deviceAgent";
@@ -3835,19 +3836,26 @@ export default function Dispense() {
     if (!id) { toast.warn("Dispense the script first."); return; }
     setPrinting(true);
     try {
+      // `paper` IS NO LONGER SENT FOR THE PHARMACY'S OWN FORM.
+      //
+      // This asked for `?paper=form`, which overrode `claimform.paper` on the
+      // way out and so returned a PDF overlay however the pharmacy had set
+      // itself up - including one that had said it feeds a pre-printed pad
+      // through an impact printer. The PDF was then handed to the Windows
+      // driver, which is the single path the character-stream route exists to
+      // avoid: a driver may scale, and a form at 97% has every figure in the
+      // wrong box while looking normal.
+      //
+      // So the server decides, as it does for the four Claim form buttons,
+      // and "blank" stays a parameter because that one is a deliberate
+      // override - somebody asking for plain paper this once.
       const file = await api.blob(
-        `/api/prescriptions/${id}/claim-form.pdf?paper=${paper}`);
-      const bytes = new Uint8Array(await file.body.arrayBuffer());
-      if (await roll.willPrintDirectly("claim")) {
-        await roll.printPage(bytes, "claim");
-        toast.ok(paper === "blank"
-          ? "Claim form printed on plain paper."
-          : "Claim form printed. Check it against the form before filing.");
-      } else {
-        const url = URL.createObjectURL(file.body);
-        window.open(url, "_blank", "noopener");
-        setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      }
+        `/api/prescriptions/${id}/claim-form.pdf`
+        + (paper === "blank" ? "?paper=blank" : ""));
+      const sent = await sendClaimForm(file);
+      if (sent.needsPrinter) toast.warn(sent.said);
+      else toast.ok(paper === "blank"
+        ? "Claim form printed on plain paper." : sent.said);
     } catch (e) {
       toast.error(errorText(e, "The claim form could not be produced."));
     } finally { setPrinting(false); }

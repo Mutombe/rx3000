@@ -1652,7 +1652,7 @@ def save_draft(rx_id: int, body: schemas.PrescriptionCreate,
 
 
 @router.get("/claim-form/calibration.pdf")
-def claim_form_calibration(db: Session = Depends(get_db),
+def claim_form_calibration(paper: str = "", db: Session = Depends(get_db),
                            _: User = Depends(get_current_user)):
     """A sheet to hold against a blank claim form, to see how far out it is.
 
@@ -1663,6 +1663,28 @@ def claim_form_calibration(db: Session = Depends(get_db),
     from fastapi.responses import Response
 
     from ..services import claim_form, config
+
+    # THE PAD'S CALIBRATION IS NOT A PDF, FOR THE SAME REASON THE FORM IS NOT.
+    #
+    # `claim_form_escp.calibration` was written with the character-stream form
+    # and had no route, so a pharmacy set up for its impact printer had the
+    # one thing it needs most - a pattern to hold against the pre-printed
+    # boxes - available only as a PDF measured in millimetres, against a
+    # machine whose offsets are whole CHARACTERS and whole LINES. Calibrating
+    # in the wrong unit is how a form ends up half a column out for ever.
+    #
+    # Same setting as the form itself decides which comes back, so a pharmacy
+    # cannot calibrate on one grid and print on the other.
+    want = (paper or config.text(db, "claimform.paper", "plain")).lower()
+    if want in ("matrix", "dotmatrix", "dot_matrix", "escp", "lx350"):
+        from ..services import claim_form_escp
+
+        stream = claim_form_escp.calibration(offset=(
+            int(config.number(db, "claimform.escp_columns", 0)),
+            int(config.number(db, "claimform.escp_lines", 0))))
+        return Response(stream, media_type="application/octet-stream", headers={
+            "Content-Disposition":
+                'attachment; filename="claim-form-calibration.prn"'})
 
     pdf = claim_form.calibration_sheet(offset=(
         config.number(db, "claimform.offset_x", 0.0),

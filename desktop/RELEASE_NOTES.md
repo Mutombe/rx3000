@@ -1,52 +1,45 @@
-# A claim is not held over which fund it belongs to
+# The claim form reaches the pad from the dispensary too
 
-Backend only. Nothing for a till to download.
+## The gap
 
-## What a dispensary was being told
+Four screens could print the claim form onto the bought stationery — the
+dispensing register, a dispensing's page, the script list and a script's page.
+**The dispensary could not.**
 
-> First Mutual Health has no NH263 fund code, so this was worked out here.
-> Move this patient onto it and claims go.
+Its own button asked the server for `?paper=form`, which overrode
+`claimform.paper` on the way out, so a pharmacy that had said it feeds a
+pre-printed pad through its impact printer still got a PDF back. That PDF was
+then handed to the Windows driver — the single path the character-stream route
+exists to avoid. A driver may scale, and a form printed at 97% has every figure
+in the wrong box while looking entirely normal.
 
-The fund code was never missing. Their register publishes **61 funds** and this
-software holds every one, First Mutual's thirteen included. What was missing
-was the link from this pharmacy's own scheme rows to them — and that is not
-something a dispenser should meet at a counter with a bag packed.
+Two screens, two copies of one decision, and they disagreed.
 
-## Three things now stand between a patient and a held claim
+## Now there is one of it
 
-**One fund is not a choice.** Where a scheme has exactly one fund, the claim
-goes to it and the figures convert. An NH263 claim carries no currency field —
-the fund decides and the claim converts into it — so a dollar sale on a scheme
-whose only fund is ZWG was never a claim in the wrong currency. It was refused
-for years anyway.
+`claimFormPrint.sendClaimForm` chooses between a page and a raw character
+stream from what the server actually returned, and both screens ask it. The
+server decides, from `claimform.paper`, and nothing on the client reads that
+setting a second time. "Plain paper, this once" stays an explicit override.
 
-**A scheme with no fund of its own reaches its administrator** — but only where
-the administrator publishes exactly one candidate fund.
+## And the pad can finally be lined up
 
-**And where they publish several, we ask them.** Their platform says which fund
-this member is actually on, in one call, and the claim goes to the fund they
-name.
+The ESC/P calibration pattern existed and had no route, so a pharmacy set up
+for its impact printer could only print the **PDF** calibration sheet —
+measured in millimetres, against a machine whose offsets are whole characters
+and whole lines. Calibrating in the wrong unit is how a form ends up half a
+column out for ever.
 
-## The mistake that nearly shipped, and why it did not
+`claim-form/calibration` now follows the same setting the form does, so a
+pharmacy cannot calibrate on one grid and print on the other.
 
-The first version of the administrator fallback took the administrator's first
-fund. Run against the live register it sent a **Northern Alliance** member to
-**Alliance Health Options** — a different society under the same administrator —
-and a **Nyaradzo** member to **BonVie Platinum** while the Nyaradzo fund sat
-unused. The second version preferred the fund in the scheme's own currency, and
-picked **FMH Gold** for a plain First Mutual member because Gold happens to be
-the dollar one.
+## To print onto your own forms
 
-The administrator answers a lookup. **The fund decides the verdict.** Right
-administrator and wrong fund is not most of the way there — it is a claim
-adjudicated against the wrong benefit and settled to the wrong account, found
-on a remittance a month later. Held at a counter is the better failure, because
-somebody sees it.
+1. **Settings → `claimform.paper` → `matrix`.**
+2. **This till → Printers →** route a printer for claims.
+3. Print the calibration pattern, hold it against a blank form, and set
+   `claimform.escp_columns` and `claimform.escp_lines` — in whole characters
+   and whole lines, which is the only unit the machine has.
 
-So the fallback now takes one candidate or none, and everything else is asked
-of the funder rather than inferred here.
-
-`qa/a-claim-is-not-held-over-a-fund-code.py` holds all of it, including that
-the lookup stays out of the sidebar badge's path — that badge refreshes on
-every navigation, and a counter must never wait on sixteen funders to draw a
-number nobody asked for.
+Until step 1, the form prints whole on plain A4. That is still the default, and
+it is the right default for a pharmacy that has not bought the stationery.
