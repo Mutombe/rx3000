@@ -44,8 +44,56 @@ from datetime import datetime
 from sqlalchemy import and_, case, func, or_
 from sqlalchemy.orm import Session
 
-from ..models import PaymentInstrument, Sale, SaleTender, Shift
-from . import instruments
+from ..models import PaymentInstrument, Sale, SaleTender, Shift, User
+from . import instruments, permissions
+
+
+def may_count(db: Session, acting: User, shift: Shift) -> dict:
+    """May this person commit the count on this drawer, and why not.
+
+    WHOSE DRAWER DECIDES WHO MAY COUNT IT.
+
+    Committing a cash-up was gated on `cash.reconcile` — admin, manager and
+    accountant — so the till operator could not commit their own count. They
+    count the notes, they type the figure, and the server refuses them: the
+    one person in the building who knows what is in that drawer had to find a
+    manager to press the button, every evening, in every shop. A control that
+    stops a shift closing is a control that gets worked around, and the way it
+    gets worked around is a manager's password being known at the counter.
+
+    So your own drawer is `cash.count`, which the cashier holds, and anybody
+    else's is `cash.reconcile`, which is the same question the old gate asked
+    and the one that is genuinely about authority over somebody else's money.
+    Your own drawer takes either, because anybody trusted to rule on somebody
+    else's count can obviously count their own: an accountant covering a till
+    at lunchtime holds the second and not the first.
+
+    What makes the widening safe is not withholding it. It is that the count
+    is BLIND — the expected figure is in no response until a count has been
+    committed, and `submit_cashup` refuses a second one — that it carries the
+    counter's own name, and that `cashup.variance_threshold` still sends a
+    drawer out by real money to a manager before the shift can close.
+
+    A decision rather than a boolean, and it lives here rather than in the
+    router so the rule can be tested without a request: see
+    `qa/a-count-is-not-a-sign-off.py`.
+    """
+    mine = (getattr(shift, "user_id", None) is not None
+            and int(shift.user_id) == int(acting.id))
+    wanted = ("cash.count", "cash.reconcile") if mine else ("cash.reconcile",)
+    verdicts = [permissions.check(db, acting, cap,
+                                  branch_id=getattr(shift, "branch_id", None))
+                for cap in wanted]
+    if any(v["allowed"] for v in verdicts):
+        return {"allowed": True, "mine": mine, "needed": wanted[0], "why": ""}
+    return {
+        "allowed": False,
+        "mine": mine,
+        "needed": wanted[0],
+        "why": (verdicts[0]["why"] if mine else
+                f"{verdicts[0]['why']} This drawer was opened by somebody "
+                "else, so counting it is a sign-off rather than a cash-up."),
+    }
 
 # The tenders a drawer is reconciled across. Cash is the only one physically
 # counted; the rest are counted off slips and the terminal's own totals.

@@ -111,8 +111,18 @@ def owed_on(sale: Sale, collected: float = 0.0) -> float:
     up. Never below zero: a scheme that approved more than the sale came to,
     or a tender entered twice, is a reconciliation problem and not a reason to
     hand money back at the counter.
+
+    AND THE ROUNDING THE DISPENSER SETTLED ON, which is the fourth thing and
+    the only one that can push the figure UP. A claim leaves 7.37 and no till
+    here holds a cent, so the pharmacist asks the counter for 7.40 or for
+    7.00; `sale.rounding` carries which. It is added here, in the one place
+    that decides what somebody owes, because a rounding the awaiting-payment
+    list knew about and the settlement did not would leave three cents owing
+    on a bag somebody has paid for and walked out with.
     """
-    due = round(float(sale.total or 0.0) - scheme_share(sale) - float(collected or 0.0), 2)
+    due = round(float(sale.total or 0.0) - scheme_share(sale)
+                + float(getattr(sale, "rounding", 0.0) or 0.0)
+                - float(collected or 0.0), 2)
     return max(0.0, due)
 
 
@@ -321,6 +331,12 @@ def call(db: Session, user: User, *, now: datetime | None = None) -> dict:
             "total": round(float(sale.total or 0.0), 2),
             "covered": covered,
             "collected": taken.get(sale.id, 0.0),
+            # WHAT THE DISPENSER ROUNDED IT BY, so the prompt can say so. A
+            # cashier asked for 7.40 against a claim that left 7.37 will be
+            # queried on it by the next patient who reads their own paperwork,
+            # and the answer has to be on the screen in front of them rather
+            # than in a column somebody has to go and find.
+            "rounding": round(float(getattr(sale, "rounding", 0.0) or 0.0), 2),
             # Named, because "the scheme paid some of it" is not something a
             # cashier can repeat back to a customer who queries the figure.
             "scheme": claim.scheme_name if claim is not None else "",

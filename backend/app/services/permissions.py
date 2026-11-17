@@ -162,7 +162,31 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
     ("stock.settle_transfer",
      "Settle a difference between what was sent and what arrived",
      ("admin", "manager")),
-    ("cash.reconcile", "Commit a cash-up and sign off a variance",
+    # COUNTING YOUR OWN DRAWER IS NOT SIGNING OFF SOMEBODY ELSE'S, and until
+    # now both were `cash.reconcile` — admin, manager and accountant.
+    #
+    # Which left the till operator unable to finish their own shift. They
+    # count the notes, they type the count, and the server refused them: the
+    # one person in the building who knows what is in that drawer had to find
+    # a manager to press the button, every evening, in every shop. A control
+    # that stops a shift closing is a control that gets worked around, and the
+    # way it gets worked around is a manager's password being known at the
+    # counter.
+    #
+    # What makes it safe is not withholding it. It is that a count is BLIND —
+    # `submit_cashup` refuses a second one, so nobody sees the variance and
+    # then adjusts their figure — that it carries the counter's name, and that
+    # `cashup.variance_threshold` still sends a drawer that is out by real
+    # money to a manager before the shift can close. Counting is the act;
+    # ruling on what the count means is the other act, and that one is below.
+    #
+    # Not the accountant, deliberately, for the reason the withheld list gives:
+    # they review a counter rather than stand at one, and the audit trail has
+    # to be able to tell the two apart. They keep `cash.reconcile`.
+    ("cash.count", "Count a drawer and commit the count",
+     ("admin", "manager", "supervisor", "pharmacist", "cashier")),
+    ("cash.reconcile",
+     "Count somebody else's drawer, and sign off a variance",
      ("admin", "manager", "accountant")),
     ("cash.petty", "Pay money out of the till", ("admin", "manager")),
     # WHY A CASHIER MAY DO THIS AND A CASHIER MAY NOT PAY MONEY OUT.
@@ -266,6 +290,11 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
 #: whose accountant does the Friday banking says so once, about her.
 ACCOUNTANT_WITHHELD = (
     "sale.void", "sale.return", "sale.discount", "cash.petty", "cash.nosale",
+    #   the drawer        cash.count. Standing at a counter counting notes is
+    #                     the act; reading the count afterwards and ruling on
+    #                     the variance is the review, and that is theirs —
+    #                     `cash.reconcile`, which they keep.
+    "cash.count",
     "dispense.prescription", "dispense.otc", "dispense.controlled",
     "dispense.reverse",
     "script.manage",

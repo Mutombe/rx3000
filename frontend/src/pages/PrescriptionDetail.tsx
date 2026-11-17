@@ -33,6 +33,7 @@ import { Figure, GhostRows } from "../components/Skeleton";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import Person from "../components/Person";
 import Th from "../components/Th";
+import ClaimFormButton from "../components/ClaimFormButton";
 
 interface Item {
   id: number; product_id: number; dosage_instructions: string;
@@ -72,6 +73,10 @@ interface Dispensed {
 interface Trail {
   script_id: string;
   alterations: Alteration[];
+  /** What the scheme left the patient on this script. Zero where the funder
+   *  covered it or where no claim was raised; the claim form's button is
+   *  drawn off it, because a shortfall is the only reason to want one. */
+  shortfall?: number;
   dispensings: Dispensed[];
   items: { id: number; alterable: boolean }[];
 }
@@ -205,6 +210,18 @@ export default function PrescriptionDetail() {
           {/* GOING SOMEWHERE IS NOT DOING SOMETHING. Three buttons of equal
               weight made a reader work out which one was the point; this is a
               link to a record, so it reads as one. */}
+          {/* THE CLAIM FORM, WHERE THE FUNDER LEFT SOMETHING.
+              This is the page somebody is on when they discover a shortfall
+              weeks later - a query from the funder, a patient who wants the
+              form for their own fund - and until now the only way to print
+              one was from the dispensary screen in the minute after the
+              medicine went out. Which sheet comes out is the pharmacy's
+              setting; see ClaimFormButton. */}
+          {!!trail?.shortfall && (
+            <ClaimFormButton rxId={d.id} className="btn secondary"
+                             label="Claim form"
+                             said={trail.script_id || d.rx_number || "this script"} />
+          )}
           {d.patient?.id && (
             <Link className="btn ghost" to={`/patients/${d.patient.id}`}>
               <User size={14} weight="bold" /> The patient

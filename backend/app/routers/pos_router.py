@@ -16,7 +16,7 @@ from ..models import (AuditLog, BatchAllocation, Patient, Prescription,
 )
 from ..services import (claim_switch, claims_engine, currency, fefo, fiscal,
                         pack_dates, paging, permissions, posting,
-                        reconciliation, stepup, till)
+                        reconciliation, rounding, stepup, till)
 from . import shifts_router
 
 
@@ -1092,6 +1092,69 @@ def sale_for_payment(sale_id: int, db: Session = Depends(get_db),
     sale = db.get(Sale, sale_id)
     if not sale:
         raise HTTPException(status_code=404, detail="Sale not found")
+    return sale
+
+
+@router.get("/rounding")
+def rounding_for(amount: float = 0.0, db: Session = Depends(get_db),
+                 _: User = Depends(get_current_user)):
+    """The figures this one could honestly be asked for as.
+
+    Worked out on the server, from one rule, for the same reason the coverage
+    estimate is: the dispensary's dialog offers these figures and the
+    settlement accepts or refuses them, and two arrangements of the same
+    arithmetic would eventually disagree about which. The day they disagreed,
+    somebody would be offered a figure the till then would not take.
+
+    It answers about a bare amount rather than about a sale, because the
+    moment it is asked is BEFORE the sale exists: a pharmacist pressing
+    Dispense is looking at a shortfall that has not been written down yet.
+    """
+    cap = rounding.limit(db)
+    amount = round(max(0.0, float(amount or 0.0)), 2)
+    return {
+        "exact": amount,
+        "limit": cap,
+        "nearest": rounding.nearest(amount, cap),
+        "already_round": rounding.is_round(amount),
+        "choices": rounding.choices(amount, cap),
+    }
+
+
+@router.post("/sales/{sale_id}/rounding", response_model=schemas.SaleOut)
+def round_a_sale(sale_id: int, to: float | None = Body(default=None, embed=True),
+                 db: Session = Depends(get_db),
+                 user: User = Depends(get_current_user),
+                 acting: User = Depends(auth.acting_user)):
+    """Ask the counter for a round figure instead of the exact one.
+
+    The same act as the dispensary's dialog and the same bound, from the other
+    end of the shop: an over-the-counter sale has no dispenser to have decided
+    it, and a bag that arrived exact and is being paid in notes still has to
+    be settled by somebody. `to` of null puts the exact figure back.
+
+    REFUSED HERE RATHER THAN IGNORED, which is the difference between this and
+    the dispensary. A cashier who is told the figure is too far away can type
+    another one; a pharmacist is told after the medicine has gone, and by then
+    there is nothing to do about it.
+    """
+    sale = db.get(Sale, sale_id)
+    if not sale:
+        raise HTTPException(status_code=404, detail="Sale not found")
+    if sale.status not in till.STILL_OWED:
+        raise HTTPException(
+            status_code=400,
+            detail=(f"{sale.sale_number} has already been settled, so the "
+                    "figure it was paid at cannot be moved. A sale that was "
+                    "rung up wrong is voided and rung up again."))
+    try:
+        said = rounding.apply(db, sale, to, acting)
+    except rounding.TooFar as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    db.commit()
+    db.refresh(sale)
+    log.info("%s rounded to %.2f by user %s (%s)", sale.sale_number,
+             said["owed"], acting.id, said["said"])
     return sale
 
 

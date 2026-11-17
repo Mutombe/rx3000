@@ -1,0 +1,225 @@
+"""What the counter actually asks for, when the arithmetic lands between coins.
+
+WHY A PHARMACY NEEDS THIS AT ALL
+
+A scheme decides the shortfall, and it decides it to the cent. A fee model
+steps by price band, a levy is a percentage of a discounted gross, an MMAP cap
+is a reference price divided by a pack size — put through each other, three
+tablets of something come out at 7.37. Nobody at a counter in Harare can take
+7.37. There are no coins in circulation: the smallest thing anybody has is a
+note, and the cashier's choice is to ask for 7.40 and be short of change, ask
+for 7.00 and lose the rest, or argue with somebody who is unwell.
+
+So the figure that goes to the till is rounded, by the person who can see the
+whole transaction — the dispensing pharmacist — and the till asks for the
+figure they settled on. That is all this module does.
+
+WHAT IT DELIBERATELY DOES NOT TOUCH
+
+Everything else. `sale.total`, `sale.subtotal`, `sale.vat_amount`, every line
+price, `claim.amount_claimed`, `claim.amount_approved` and
+`claim.patient_liable` are all left exactly as they were.
+
+This is the rule `PrescriptionItem.claim_override` already states for the other
+direction, and it is the same rule read from this end: the scheme is asked for
+what the scheme is asked for, the invoice is worth what it is worth, and the
+only thing that moves is what the patient hands over. A field that quietly
+reduced the price would be a discount nobody approved wearing a rounding's
+name, and a field that quietly reduced the claim would be a gift to a funder.
+
+So the adjustment lives on the sale as its own number, with a name and a time
+against it, and it reaches the counter through `till.owed_on` — the one
+subtraction the awaiting-payment list, the till call and the settlement all
+read. One door, because two copies of what somebody owes is two chances to
+charge them twice.
+
+AND IT IS BOUNDED, WHICH IS WHAT MAKES IT A ROUNDING
+
+An unbounded "adjust the price" box is a discount with no ceiling and no
+second person. `till.rounding_limit` is how far the figure may move, it is the
+pharmacy's to set, and anything beyond it is refused in words. A dollar either
+way is a rounding; twelve dollars is a decision about money and belongs to
+whoever is allowed to make those.
+
+THE LEDGER STILL BALANCES
+
+`posting.post_sale` puts the difference to its own account. Revenue and VAT
+are untouched — the invoice did not change — and the few cents that were asked
+for or let go are visible as what they are, by month, in one place. A rounding
+nobody can total is how a cent a script becomes a question nobody can answer.
+"""
+from __future__ import annotations
+
+from datetime import datetime
+
+from sqlalchemy.orm import Session
+
+from ..models import Sale, User
+from . import config, till
+
+#: How far the figure that goes to the till may be moved, in the base
+#: currency, in either direction.
+#:
+#: One unit, because that is the smallest thing anybody hands over where this
+#: runs: rounding down to the whole dollar is the common case and it needs
+#: ninety-nine cents of room. A pharmacy that wants it tighter sets it
+#: tighter, and zero switches the whole thing off — the till then asks for the
+#: figure the arithmetic produced, which is how this worked before.
+LIMIT_KEY = "till.rounding_limit"
+DEFAULT_LIMIT = 1.00
+
+#: The steps worth offering, largest first. Not settings: these are what money
+#: comes in. A pharmacy that deals in fifty-cent pieces is offered fifty cents
+#: because it is on the list, not because somebody configured it.
+STEPS = (1.00, 0.50, 0.10)
+
+
+def limit(db: Session) -> float:
+    """How far this pharmacy allows the counter's figure to move."""
+    return round(max(0.0, config.number(db, LIMIT_KEY, DEFAULT_LIMIT)), 2)
+
+
+def _cents(amount: float) -> int:
+    """Money as whole cents.
+
+    IN CENTS, NOT IN FLOATING POINT. `7.40 / 0.10` is 73.99999999999999 in
+    binary floating point, so flooring it to a step gives 7.30 and a figure
+    that was already round is offered a rounding down of ten cents. Every
+    comparison in this module is therefore done on integers, which is what
+    money is.
+    """
+    return int(round(amount * 100))
+
+
+def _down(amount: float, step: float) -> float:
+    a, s = _cents(amount), _cents(step)
+    return round((a // s) * s / 100.0, 2) if s else round(amount, 2)
+
+
+def _up(amount: float, step: float) -> float:
+    a, s = _cents(amount), _cents(step)
+    if not s:
+        return round(amount, 2)
+    return round((a // s + (1 if a % s else 0)) * s / 100.0, 2)
+
+
+def is_round(amount: float, step: float = 0.10) -> bool:
+    """Is this figure already something a counter can take?
+
+    The question the dispensary asks before interrupting anybody. A shortfall
+    of 7.40 wants nothing done to it and must not raise a dialog; 7.37 does.
+    """
+    if step <= 0:
+        return True
+    return _cents(amount) % _cents(step) == 0
+
+
+def choices(amount: float, cap: float) -> list[dict]:
+    """The figures this one could honestly be asked for as, nearest first.
+
+    Offered rather than chosen, because which way to round is a judgement
+    about the person standing there — a regular who will be back tomorrow is
+    rounded down, a sale that needs to cover its own cost is not — and that
+    judgement is not ours to make. Every figure here is within the pharmacy's
+    own limit of the real one, so none of them can be a discount in disguise.
+    """
+    amount = round(max(0.0, amount), 2)
+    seen: dict[float, dict] = {}
+    for step in STEPS:
+        for figure, way in ((_down(amount, step), "down"), (_up(amount, step), "up")):
+            if figure < 0 or abs(figure - amount) < 0.005:
+                continue
+            if abs(figure - amount) > cap + 0.005:
+                continue
+            if figure in seen:
+                continue
+            seen[figure] = {
+                "figure": figure,
+                "move": round(figure - amount, 2),
+                "way": way,
+                "step": step,
+            }
+    return sorted(seen.values(), key=lambda row: abs(row["move"]))
+
+
+def nearest(amount: float, cap: float) -> float | None:
+    """The figure a dispenser would pick if they picked the obvious one.
+
+    What the dialog opens on, so the ordinary case is one key. The nearest of
+    the choices, and on a tie the larger step — 7.50 rather than 7.40 for 7.45
+    — because the coarser figure is the one that is actually easier to hand
+    over.
+    """
+    offered = choices(amount, cap)
+    if not offered:
+        return None
+    best = min(abs(row["move"]) for row in offered)
+    close = [row for row in offered if abs(row["move"]) <= best + 0.005]
+    return max(close, key=lambda row: row["step"])["figure"]
+
+
+class TooFar(ValueError):
+    """The figure asked for is not a rounding of the figure owed."""
+
+
+def owed_before(db: Session, sale: Sale) -> float:
+    """What the till would ask for with no rounding on it.
+
+    Read through `till.owed_on` with the rounding taken back off, rather than
+    recomputed here: the subtraction that decides what somebody owes has one
+    home and this is not it.
+    """
+    taken = till.collected_on(db, [sale.id]).get(sale.id, 0.0) if sale.id else 0.0
+    return round(till.owed_on(sale, taken) - float(sale.rounding or 0.0), 2)
+
+
+def apply(db: Session, sale: Sale, to: float | None, actor: User | None = None,
+          *, cap: float | None = None) -> dict:
+    """Ask the till for `to` instead of what the arithmetic produced.
+
+    `to` of None clears any rounding and puts the exact figure back, which is
+    the undo and is why it is not a separate function.
+
+    Raises `TooFar` with a sentence somebody at a counter can act on. The
+    caller decides whether that is fatal: at the till it is, because the
+    cashier can type another figure; at the moment of dispensing it is not,
+    because the medicine has already left the shelf.
+    """
+    cap = limit(db) if cap is None else cap
+    exact = owed_before(db, sale)
+
+    if to is None:
+        sale.rounding = 0.0
+        sale.rounding_by_id = None
+        sale.rounding_at = None
+        return {"rounding": 0.0, "owed": exact, "exact": exact,
+                "said": f"The till will ask for the exact {exact:.2f}."}
+
+    to = round(float(to), 2)
+    if to < 0:
+        raise TooFar("The counter cannot be asked for less than nothing.")
+    move = round(to - exact, 2)
+    if abs(move) < 0.005:
+        return apply(db, sale, None, actor, cap=cap)
+    if cap <= 0:
+        raise TooFar(
+            "This pharmacy does not round what goes to the till. The counter "
+            f"asks for {exact:.2f}, which is what the claim left. Somebody "
+            "with the settings screen can allow a rounding.")
+    if abs(move) > cap + 0.005:
+        raise TooFar(
+            f"{to:.2f} is {abs(move):.2f} away from the {exact:.2f} this "
+            f"claim left, and this pharmacy rounds by at most {cap:.2f}. "
+            "Anything further is a price change rather than a rounding, and "
+            "it is not this dialog's to make.")
+
+    sale.rounding = move
+    sale.rounding_by_id = actor.id if actor is not None else None
+    sale.rounding_at = datetime.utcnow()
+    return {
+        "rounding": move,
+        "owed": to,
+        "exact": exact,
+        "said": (f"Rounded {'up' if move > 0 else 'down'} from {exact:.2f}. "
+                 f"The till will ask for {to:.2f}."),
+    }

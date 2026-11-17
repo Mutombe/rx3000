@@ -370,6 +370,13 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         "terminal_id": "VARCHAR(30) DEFAULT ''",
         "card_batch": "VARCHAR(30) DEFAULT ''",
         "currency_code": "VARCHAR(5) DEFAULT ''",
+        # What the counter was asked for, less what the claim left. Nobody can
+        # take 7.37 at a till with no coins in it; the dispenser settles on
+        # 7.40 or 7.00 and this carries that to the front. See
+        # services/rounding.py — it moves nothing else on the sale.
+        "rounding": "FLOAT DEFAULT 0",
+        "rounding_by_id": "INTEGER",
+        "rounding_at": "TIMESTAMP",
     },
     "patients": {
         # The profile number the blueprint asks for (§3 step 1). Filled for

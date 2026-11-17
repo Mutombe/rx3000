@@ -95,6 +95,27 @@ DECLARED: tuple[Declared, ...] = (
              "Printed in the Pharmacy No. box on the claim form. It is the "
              "number the funders know this pharmacy by, which is not the "
              "regulatory registration number and is not held anywhere else."),
+    # WHICH SHEET COMES OUT OF THE PRINTER, and the default is now the whole
+    # form on plain paper.
+    #
+    # It used to be the overlay — the values alone, on an empty page the size
+    # of the bought stationery — because that is what the funders are used to
+    # receiving. In practice the box of continuous stationery is a thing
+    # pharmacies run out of, the tractor feed is loaded by hand, and a sheet
+    # printed at 97% puts every value in the wrong box. The plain-paper form
+    # needs none of that: it draws the boxes and fills them, out of the A4
+    # tray, at whatever scale the printer feels like, and the funders take it.
+    # So that is what prints unless a pharmacy says otherwise.
+    Declared("claimform.paper", "Claim form paper", "text", "plain",
+             "Claim form",
+             "Which sheet the claim form prints as. 'plain' draws the whole "
+             "form and fills it in, on ordinary A4 out of the tray, and is "
+             "what prints unless this says otherwise. 'bought' prints the "
+             "values only, to go through the printer on top of the "
+             "pre-printed stationery — it needs the two offsets below set "
+             "once and it must print at exactly 100%. 'rx5000' is the same "
+             "claim set as a document of ours, for a file copy somebody "
+             "actually reads."),
     Declared("claimform.offset_x", "Claim form: shift across", "number", "0",
              "Claim form",
              "Millimetres to move everything RIGHT on the printed claim form. "
@@ -145,6 +166,20 @@ DECLARED: tuple[Declared, ...] = (
              "Counter",
              "Sales above this must be attached to a named customer. Zero means "
              "never. This is what stops large sales becoming untraceable."),
+    # HOW FAR THE COUNTER'S FIGURE MAY BE MOVED, and nothing about what it is
+    # moved to. A scheme settles a shortfall to the cent and there are no
+    # coins in circulation here, so somebody has to decide between 7.40 and
+    # 7.00 — the dispenser does, and this is the fence around that decision.
+    Declared("till.rounding_limit", "Round the counter's figure by at most",
+             "money", "1.00", "Counter",
+             "A shortfall comes out to the cent and no drawer here holds one, "
+             "so the dispenser rounds what the till asks for. This is how far "
+             "they may move it, either way. A dollar covers rounding down to "
+             "the whole dollar, which is the common one. Zero switches it off "
+             "and the counter asks for the exact figure. Anything further than "
+             "this is a price change rather than a rounding, and it is "
+             "refused: the few cents are recorded against the person who "
+             "rounded them and totalled to their own account in the ledger."),
 
     # ---- stock
     #

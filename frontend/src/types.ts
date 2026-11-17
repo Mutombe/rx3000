@@ -233,6 +233,17 @@ export interface Sale {
   agreed_payment?: string;
   amount_tendered: number;
   change_due: number;
+  /** What the counter was asked for, less what the arithmetic produced.
+   *
+   *  A scheme settles a shortfall to the cent and no drawer here holds one,
+   *  so the dispensing pharmacist rounds the figure that goes to the till.
+   *  Positive where more was asked for, negative where less, zero on almost
+   *  every sale. It moves nothing else: the invoice and the claim are both
+   *  exactly what they were. See `Sale.rounding` on the server. */
+  rounding?: number;
+  /** What became of a rounding that was asked for, in words. Set on the way
+   *  out of a dispensing and empty everywhere else. */
+  rounding_said?: string;
   loyalty_points_earned: number;
   loyalty_points_redeemed: number;
   status: string;

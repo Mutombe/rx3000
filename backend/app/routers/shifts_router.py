@@ -654,7 +654,6 @@ def submit_cashup(
     shift_id: int, body: CountIn,
     db: Session = Depends(get_db), user: User = Depends(get_current_user),
                                    acting: User = Depends(auth.acting_user),
-                                   _may=Depends(auth.requires("cash.reconcile")),
 ):
     """Commit a count and get the reconciliation back.
 
@@ -662,10 +661,31 @@ def submit_cashup(
     blind count exists to prevent, so a shift that has been counted is refused
     rather than quietly overwritten — a correction is a supervisor's job and
     leaves its own record.
+
+    WHOSE DRAWER DECIDES WHO MAY COUNT IT.
+
+    This was gated on `cash.reconcile`, which is admin, manager and
+    accountant. So the till operator — the one person in the building who
+    knows what is in that drawer, having just counted it — could not commit
+    their own count. Every shift in every shop ended with somebody going to
+    find a manager, and a control that stops a shift closing ends up as a
+    manager's password known at the counter.
+
+    So: your own drawer is `cash.count`, which the cashier holds. Anybody
+    else's is `cash.reconcile`, which is the same question the old gate asked
+    and the one that is genuinely about authority over somebody else's money.
+    The count is still blind, it still carries the counter's name, and
+    `cashup.variance_threshold` still sends a drawer that is out by real money
+    to a manager before the shift closes.
     """
     shift = db.query(Shift).get(shift_id)
     if not shift:
         raise HTTPException(status_code=404, detail="That shift no longer exists.")
+    # Whose drawer decides who may count it: see `cashup.may_count`, which
+    # owns the rule so it can be tested without a request.
+    verdict = cashup_svc.may_count(db, acting, shift)
+    if not verdict["allowed"]:
+        raise HTTPException(status_code=403, detail=verdict["why"])
     if getattr(shift, "counted_at", None):
         raise HTTPException(
             status_code=409,

@@ -41,6 +41,7 @@ import { Link } from "react-router-dom";
 import Th from "../components/Th";
 import Proportions from "../components/Proportions";
 import { useRowPicker } from "../hooks/useRowPicker";
+import ClaimFormButton from "../components/ClaimFormButton";
 
 /** How much each column of each of this screen's three tables holds.
  *
@@ -1009,6 +1010,26 @@ export default function DispensingHistory() {
                           : "This dispensing has no script behind it"}>
                         <PencilSimpleLine size={13} />
                       </button>
+                      {/* THE CLAIM FORM, WHERE THE SCHEME LEFT A SHORTFALL.
+                          It existed in one place only - the print menu beside
+                          Dispense, in the minute after the medicine went out -
+                          so a shortfall noticed an hour later meant a blank
+                          form and a pen. This is the screen a pharmacy
+                          notices one on.
+
+                          Drawn only where there IS a shortfall: a claim that
+                          covered the whole bill needs nothing filling in, and
+                          a sale with no claim behind it is not a shortfall at
+                          all, it is a cash sale. Which sheet prints is the
+                          pharmacy's setting, not this button's. */}
+                      {r.prescription_id && r.claim_id
+                        && (r.sale_total - r.scheme_pays) > 0.005 && (
+                        <ClaimFormButton
+                          rxId={r.prescription_id}
+                          className="btn small secondary"
+                          label=""
+                          said={r.rx_number || "this script"} />
+                      )}
                     </td>
                   </RowLink>
                 ))}

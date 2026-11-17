@@ -121,6 +121,7 @@ import { routeForSchedule, scheduleCode, useScheduleCodes } from "../schedules";
 import DriverForm from "../components/DriverForm";
 import InfoHint from "../components/InfoHint";
 import DateField from "../components/DateField";
+import RoundToTill from "../components/RoundToTill";
 
 
 /** The label the server screens a line under — and so the one its findings
@@ -998,6 +999,33 @@ export default function Dispense() {
   const [currencyState, setCurrencyState] = useState<any>(null);
   /** What the patient will actually hand over, once the claim is off it. */
   const [dueNow, setDueNow] = useState(0);
+  /** THE SHORTFALL, ROUNDED TO SOMETHING A COUNTER CAN TAKE.
+   *
+   *  A scheme settles to the cent and there are no coins here, so a shortfall
+   *  of 7.37 cannot be collected as 7.37 by anybody. The dialog is raised at
+   *  the moment of dispensing, which is the only moment at which the person
+   *  who can see the whole transaction is still looking at it, and the answer
+   *  travels with the sale: `round_to` on the dispense, applied by the server
+   *  against the figure the adjudication actually left.
+   *
+   *  Refs rather than state for the answer, because `createAndDispense` reads
+   *  it immediately after the dialog closes and a state write would not have
+   *  landed by then. `asked` is per script: once this script has been through
+   *  the dialog it is not asked again, including on a retry after a refusal. */
+  const [roundAsk, setRoundAsk] = useState<number | null>(null);
+  const roundTo = useRef<number | null>(null);
+  const roundAsked = useRef(false);
+  /** How far this pharmacy allows the counter's figure to move. Zero switches
+   *  the dialog off entirely, which is how dispensing worked before it. Read
+   *  once, because it is a setting and not a fact about a script. */
+  const [roundLimit, setRoundLimit] = useState(0);
+  useEffect(() => {
+    api.get<{ value: string }>("/api/settings/till.rounding_limit")
+      .then((d) => setRoundLimit(Number(d.value) || 0))
+      // No setting, an older server, or a pharmacy that has never opened the
+      // screen: no dialog, and the counter asks for the exact figure.
+      .catch(() => setRoundLimit(0));
+  }, []);
   /** Bumped after a dispensing so the worklist reloads at once. */
   const [worklistNonce, setWorklistNonce] = useState(0);
   const [doneRxId, setDoneRxId] = useState<number | null>(null);
@@ -4306,6 +4334,23 @@ export default function Dispense() {
       return;
     }
 
+    // WHAT THE TILL IS GOING TO BE ASKED FOR, SETTLED HERE.
+    //
+    // Only where there is a shortfall: a cash sale is the whole bill and is
+    // not a figure anybody rounds, and a script a scheme covered in full
+    // leaves nothing to collect. And only where the figure is not already
+    // something a drawer can make — 7.40 wants nothing done to it, and a
+    // dialog that opened on it would be a keystroke a day for nothing.
+    //
+    // Opened once per script. The answer is held in a ref and the function is
+    // re-entered, so the dispensing carries on exactly as it would have.
+    if (!roundAsked.current && roundLimit > 0 && schemeCarries
+        && dueNow > 0.005
+        && Math.round(dueNow * 100) % 10 !== 0) {
+      setRoundAsk(Math.round(dueNow * 100) / 100);
+      return;
+    }
+
     // What the screen would have to become again, if this does not happen.
     const before = {
       patient, doctorId, items, fromRx, initials, idNumber, complianceNotes,
@@ -4326,6 +4371,12 @@ export default function Dispense() {
     setInitials(myInitials); setIdNumber(""); setComplianceNotes("");
     setCounselPoints([]); setCounselNotes(""); setScanChecks({}); setPackExpiry({});
     setPrintPick({});
+    // The rounding belongs to the script that has just gone, so the next one
+    // is asked for itself. Cleared here with everything else rather than in
+    // the dialog, so a dispensing that is retried after a refusal keeps the
+    // answer the dispenser already gave.
+    roundTo.current = null;
+    roundAsked.current = false;
     setWorklistNonce((n) => n + 1);
 
     // A script created by a first attempt is dispensed by the second, never
@@ -4379,6 +4430,13 @@ export default function Dispense() {
         // chose that - a member who hands over cash today still has their
         // scheme billed. So the one refusal nobody chose to trigger was also
         // the one nobody was told about.
+        // THE ONE CASE THE FIGURE CANNOT SAY BY ITSELF. A funder that
+        // answered differently from the estimate can leave the figure the
+        // dispenser rounded to further away than this pharmacy allows, and
+        // then the exact figure stands. Said out loud, because the dispenser
+        // has just chosen a round number and is about to tell the patient it.
+        const roundingSaid = String((made as any).rounding_said ?? "").trim();
+        if (roundingSaid && !(made as any).rounding) toast.warn(roundingSaid);
         const claim: any = (made as any).claim;
         const nothingCovered = claim && ["rejected", "reversed", "deferred"]
           .includes(String(claim.status));
@@ -4561,6 +4619,12 @@ export default function Dispense() {
         (token) => api.post<Sale>(`/api/prescriptions/${rx.id}/dispense`, {
         item_ids: selected,
         receipt_private: receiptPrivate,
+        // What the counter should ask for, where the dispenser rounded it. A
+        // FIGURE, not an amount to move by: the server works out the
+        // difference against what the adjudication actually left, which is the
+        // only figure the till will collect. Null on every script nobody
+        // rounded, which is every cash sale and every round shortfall.
+        round_to: roundTo.current,
         // What the patient said at the counter, for the cashier to read.
         agreed_payment: agreedPay,
         // The code scanned for each line, keyed by the script's own item ids,
@@ -9653,6 +9717,29 @@ ${d.action}`}
           tab of it, and nothing that opens it unmounts while it is open, so
           whatever was being typed is still there afterwards. */}
       {stepUpPrompt}
+
+      {/* WHAT THE TILL IS ASKED FOR, when the scheme left a figure with cents
+          on it. At the top level for the same reason the password prompt is:
+          it is raised from `createAndDispense`, which runs while the Finish
+          dialog is being taken down, and a dialog rendered inside a subtree
+          that is unmounting is a dialog nobody can answer.
+
+          Answered, the dispensing carries straight on with the figure. Backed
+          out of, nothing has happened yet and nothing is undone — the script
+          is still on the screen. */}
+      {roundAsk !== null && (
+        <RoundToTill
+          exact={roundAsk}
+          who={patient ? `${patient.first_name} ${patient.last_name}`.trim() : ""}
+          onDone={(to) => {
+            roundTo.current = to;
+            roundAsked.current = true;
+            setRoundAsk(null);
+            createAndDispense();
+          }}
+          onCancel={() => setRoundAsk(null)}
+        />
+      )}
 
       <FreetypeLabel open={typing} onClose={() => setTyping(false)}
                      onPrint={printTyped} />

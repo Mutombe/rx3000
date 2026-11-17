@@ -39,7 +39,7 @@ from ..models import (
 # module referring to a name that does not exist.
 from ..services import (branches, claims_engine, counselling, currency, fefo,
                         holds, messages, paging,
-                        permissions, proppharm,
+                        permissions, proppharm, rounding,
                         sig, supply_facts, to_follows)
 
 router = APIRouter(prefix="/api", tags=["prescriptions"])
@@ -1235,6 +1235,40 @@ def _dispense(
             except Exception:                          # noqa: BLE001
                 pass
 
+    # WHAT THE COUNTER WILL BE ASKED FOR, ROUNDED.
+    #
+    # Here and not earlier, because until the claim above has been answered
+    # there is no shortfall to round: the figure the dispenser saw was an
+    # estimate of this one. So the rounding is applied against what the
+    # adjudication actually left, which is what the till is going to collect.
+    #
+    # NOT FATAL, and that is deliberate. The medicine has left the shelf and
+    # the register entry is written. If the funder answered differently from
+    # the estimate and the figure the dispenser typed is now further away than
+    # this pharmacy allows, the exact figure stands and the till asks for it —
+    # which is a correct bill, told in the response so the dispenser sees it,
+    # rather than a dispensing refused over a few cents.
+    rounded_said = ""
+    if body.round_to is not None:
+        try:
+            # THE CLAIM, RE-READ. It was created a few lines above, on this
+            # same session, and `sale.claim` may well have been loaded as None
+            # before it existed. `till.owed_on` asks that relationship what
+            # the funder took, so a stale one would read the whole bill as the
+            # patient's and round a figure nobody owes.
+            db.flush()
+            db.expire(sale, ["claim"])
+            rounded_said = rounding.apply(
+                db, sale, body.round_to, acting)["said"]
+        except rounding.TooFar as exc:
+            rounded_said = (
+                f"{exc} The till will ask for the exact figure.")
+            log.info("the rounding sent with %s was not applied: %s",
+                     rx.rx_number, exc)
+        except Exception as exc:                       # noqa: BLE001
+            log.warning("the rounding sent with %s could not be applied: %s",
+                        rx.rx_number, exc)
+
     # WHAT IS TRUE OF IT THE MOMENT IT EXISTS.
     #
     # `supply_facts.settle` was called wherever a dispensing's story moved on —
@@ -1273,6 +1307,11 @@ def _dispense(
 
     db.commit()
     db.refresh(sale)
+    # After the refresh, because it is not a column: what became of the
+    # rounding the dispenser asked for, in words, for the one case the figure
+    # cannot say by itself. See `schemas.SaleOut.rounding_said`.
+    if rounded_said:
+        sale.rounding_said = rounded_said
     return sale
 
 
@@ -1730,11 +1769,19 @@ def claim_form_pdf(rx_id: int, paper: str = "", db: Session = Depends(get_db),
     #
     # One template either way: the same field positions, so a position fixed
     # for one is fixed for both and the two cannot drift apart.
-    if (paper or "").lower() in ("rx5000", "house", "ours"):
+    #
+    # AND PLAIN PAPER IS WHAT COMES OUT WHEN NOBODY SAYS. The overlay was the
+    # default and it is the one that can go wrong without anybody noticing: a
+    # sheet printed at 97%, or a tractor loaded a line high, puts every value
+    # in the wrong box and the form is spoiled rather than wrong in a way
+    # somebody sees. The plain-paper form has nothing to line up with. A
+    # pharmacy that buys the stationery says so once, on the settings screen.
+    want = (paper or config.text(db, "claimform.paper", "plain")).lower()
+    if want in ("rx5000", "house", "ours"):
         from ..services import claim_form_rx
 
         pdf = claim_form_rx.render(values, lines, counselling)
-    elif (paper or "").lower() in ("blank", "bond", "a4"):
+    elif want in ("blank", "bond", "a4", "plain", "plain_paper"):
         pdf = claim_form.render_full(values, lines, counselling, paper="A4")
     else:
         pdf = claim_form.render(

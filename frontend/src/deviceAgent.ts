@@ -7,7 +7,7 @@
  */
 import type { PharmacyIdentity } from "./hooks/usePharmacy";
 import type { Line as EscposLine, Raster } from "./escpos";
-import { customerTenders, howItWasPaid, isDispensing, schemePaid, scriptCharge, shopAddress, tenderWords, tookCash }
+import { customerTenders, howItWasPaid, isDispensing, roundedBy, schemePaid, scriptCharge, shopAddress, tenderWords, tookCash }
   from "./howPaid";
 import { Label, Sale } from "./types";
 import { Said, money } from "./api";
@@ -409,12 +409,20 @@ export function receiptLines(sale: Sale, shop: PharmacyIdentity, width = 42,
   // "split", which describes an ordinary payment as a problem. The scheme is
   // named with what it approved, then what was taken here and how.
   const scheme = schemePaid(sale);
+  // The rounding, for the same reason it is on the printed slip: the customer
+  // holds a statement from their fund saying 7.37 and a receipt saying 7.40,
+  // and this is the line that joins them.
+  const rounded = roundedBy(sale);
+  if (rounded) {
+    say(rounded > 0 ? "Rounded up" : "Rounded down", money(Math.abs(rounded)));
+  }
   if (scheme) {
     say(scheme.who.slice(0, width - 12), money(scheme.amount));
     say(`Paid at till (${howItWasPaid(sale)})`,
-        money(Math.max(0, Number(sale.claim?.patient_liable ?? 0))));
+        money(Math.max(0, Number(sale.claim?.patient_liable ?? 0) + rounded)));
   } else {
-    say(`Paid (${howItWasPaid(sale)})`, money(sale.total));
+    say(`Paid (${howItWasPaid(sale)})`,
+        money(Math.max(0, Number(sale.total) + rounded)));
   }
   for (const t of customerTenders(sale)) {
     if (customerTenders(sale).length < 2) break;

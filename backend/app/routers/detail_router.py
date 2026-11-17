@@ -903,6 +903,19 @@ def dispensing_detail(dispensing_id: int, db: Session = Depends(get_db)):
                    "reversed_at": sale.claim.reversed_at,
                    "reversal_reason": sale.claim.reversal_reason or "",
                    "covers": len(claims_engine.claimable_lines(sale)),
+                   # WHAT THE FUNDER LEFT THE PATIENT, in the sale's own
+                   # money. `approved` above is in the fund's, which for an
+                   # NH263 fund registered in ZiG is not the same money at
+                   # all, so a screen subtracting one from the other would
+                   # report a shortfall twenty-six times too large. This is
+                   # the column that already means "what this person owes on
+                   # this sale", and the whole bill where the claim was
+                   # refused or taken back - which is the case a claim form is
+                   # most needed for.
+                   "shortfall": round(
+                       float(sale.total or 0.0)
+                       if (sale.claim.status or "") in ("rejected", "reversed")
+                       else float(sale.claim.patient_liable or 0.0), 2),
                    "reversal": claim_capture.reversal_standing(db, sale.claim)}
                   if sale is not None and sale.claim is not None else None),
         # ---- what the funder was asked, and what they said ----------------

@@ -762,6 +762,19 @@ class DispenseRequest(BaseModel):
     # Paid by medical aid, chosen at Finish. Absent, a patient with a scheme on
     # file is claimed automatically, as before.
     claim: Optional[DispenseClaim] = None
+    #: What the counter should ask for, rounded by the dispenser.
+    #:
+    #: A FIGURE, not an amount to move by. The dispenser was looking at a
+    #: shortfall and typed what to ask for instead; the server works out the
+    #: difference against the figure the adjudication actually produced, which
+    #: is the only one the till will collect. Sending the difference would
+    #: round by the right amount off the wrong number on any script where the
+    #: funder answered differently from the estimate.
+    #:
+    #: Null on every script where nobody rounded anything, which is every
+    #: script with no shortfall and every pharmacy that has set the limit to
+    #: zero. See services/rounding.py.
+    round_to: Optional[float] = None
 
 
 class SchedulePolicyOut(BaseModel):
@@ -1109,6 +1122,23 @@ class SaleOut(ORM):
     payment_method: str
     amount_tendered: float
     change_due: float
+    #: What the counter is asked for, less what the arithmetic produced.
+    #:
+    #: Zero on almost every sale. A few cents either way on a scheme sale
+    #: whose shortfall came out between the notes people actually carry: see
+    #: `Sale.rounding`. The till shows it beside the figure, because a cashier
+    #: asked for 7.40 against a claim that says 7.37 will be queried on it.
+    rounding: float = 0.0
+    #: What happened to the rounding that was asked for, in words.
+    #:
+    #: Set on the way out of a dispensing and nowhere else, so it is empty
+    #: everywhere else and that is not a gap. It exists because the one case
+    #: worth saying out loud cannot be read off the figure: a funder that
+    #: answered differently from the estimate can leave the dispenser's chosen
+    #: figure further away than the pharmacy allows, and then the exact figure
+    #: stands. The screen says so rather than quietly showing a round number
+    #: the till will not ask for.
+    rounding_said: str = ""
     loyalty_points_earned: int
     loyalty_points_redeemed: int
     status: str

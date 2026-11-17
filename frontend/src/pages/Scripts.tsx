@@ -17,7 +17,8 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { ArrowClockwise, PencilSimpleLine, Plus } from "@phosphor-icons/react";
-import { api, errorText, fmtDate, prefetchRoute } from "../api";
+import { api, errorText, fmtDate, money, prefetchRoute } from "../api";
+import ClaimFormButton from "../components/ClaimFormButton";
 import { EntityLink } from "../components/Filters";
 import CopyNumber from "../components/CopyNumber";
 import RowLink from "../components/RowLink";
@@ -45,7 +46,7 @@ import Proportions from "../components/Proportions";
  *  and which nothing was counting.
  */
 const COLUMNS = ["4rem", "17ch", "10ch", "20ch", "18ch", "5ch", "8ch",
-                 "10ch"];
+                 "10ch", "13ch"];
 
 interface Row {
   id: number;
@@ -65,6 +66,10 @@ interface Row {
   repeats_left: number;
   dispensed_count: number;
   alterations: number;
+  /** What the scheme left the patient to pay, or nothing where no claim was
+   *  raised. The reason this column exists: a shortfall is what somebody is
+   *  looking for when they come to this list with a claim form to fill in. */
+  shortfall?: number;
 }
 
 const WINDOWS: [string, string][] = [
@@ -270,6 +275,13 @@ export default function Scripts() {
                   <Th className="num">Items</Th>
                   <Th className="num">Dispensed</Th>
                   <Th>Written</Th>
+                  {/* THE MONEY THIS LIST NEVER CARRIED.
+                      A script's shortfall was reachable only by opening it,
+                      and it is the thing a pharmacy scans this list for: the
+                      ones a funder left something on are the ones that need a
+                      claim form filling in. The form is beside the figure,
+                      because that is the only reason to want it. */}
+                  <Th>Shortfall</Th>
                 </tr>
               </thead>
               <tbody>
@@ -344,6 +356,27 @@ export default function Scripts() {
                     </td>
                     <td className="muted">
                       {r.date_prescribed ? fmtDate(r.date_prescribed) : "No date"}
+                    </td>
+                    <td>
+                      {/* NEVER A DASH. Three different true answers, each said
+                          in its own words: no claim was raised, the funder
+                          covered it, or this much is the patient's. */}
+                      {!r.shortfall ? (
+                        <span className="muted small">
+                          {r.dispensed_count
+                            ? "Nothing left to the patient"
+                            : "Not dispensed yet"}
+                        </span>
+                      ) : (
+                        <>
+                          <b>{money(r.shortfall)}</b>
+                          <div className="sc-claimform">
+                            <ClaimFormButton rxId={r.id}
+                                             className="btn small secondary"
+                                             said={r.script_id} />
+                          </div>
+                        </>
+                      )}
                     </td>
                   </RowLink>
                 ))}

@@ -77,6 +77,12 @@ CHART = [
     ("4000", "Dispensary revenue", "income", "", "revenue", False),
     ("4010", "Front shop revenue", "income", "", "revenue", False),
     ("4900", "Discounts allowed", "income", "", "revenue", False),
+    # Where the cents go. A claim leaves a shortfall to the cent and a counter
+    # with no coins asks for the nearest figure it can take, so a few cents a
+    # script are either asked for or let go. They are not revenue and they are
+    # not a discount on a price — the invoice did not change — so they have
+    # their own line, and a pharmacy can read what a year of them came to.
+    ("4910", "Rounding at the counter", "income", "", "revenue", False),
     ("5000", "Cost of goods sold", "expense", "", "cogs", False),
     ("5100", "Stock write-offs", "expense", "", "cogs", False),
     ("6000", "Professional fees earned", "income", "", "revenue", False),

@@ -2138,6 +2138,30 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
   line-height: var(--modal-head-line);
 }
 
+/* WHAT THE TILL IS ASKED FOR, when the scheme left cents on the figure.
+   One question, one box, four one-tap answers. See RoundToTill.tsx. */
+.rtt-exact {
+  display: flex; align-items: baseline; gap: var(--s2);
+  margin: 0 0 var(--s3);
+}
+.rtt-exact > b { font-size: var(--t-xl); font-variant-numeric: tabular-nums; }
+.rtt-field { display: grid; gap: 6px; margin: 0 0 var(--s2); }
+.rtt-field > span { font-size: var(--t-sm); color: var(--muted); }
+.rtt-field > input {
+  /* The one number this dialog exists for, at the size the dispenser reads
+     the total at. Tabular, because the figure is being compared against the
+     one printed above it. */
+  font-size: var(--t-xl); font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.rtt-offers {
+  display: flex; flex-wrap: wrap; gap: var(--s2); margin: 0 0 var(--s2);
+}
+.rtt-offers .btn.is-on {
+  border-color: var(--accent); color: var(--text);
+}
+.rtt-move { margin: 0 0 var(--s3); }
+
 /* Sizes, named for what goes in them rather than for pixels. */
 .modal-narrow { max-width: 26rem; }
 .modal-wide   { max-width: 44rem; }

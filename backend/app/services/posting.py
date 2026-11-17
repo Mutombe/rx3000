@@ -50,6 +50,9 @@ PATIENT_DEBTORS = "1100"
 VAT_OUTPUT = "2100"
 COGS = "5000"
 STOCK = "1200"
+#: The cents asked for or let go because the counter has no coins. See
+#: services/rounding.py; it is deliberately not revenue and not a discount.
+ROUNDING = "4910"
 
 
 def already_posted(db: Session, source: str, source_id: int) -> JournalEntry | None:
@@ -92,13 +95,36 @@ def post_sale(db: Session, sale: Sale, user_id: int | None = None) -> dict:
         lines.append(ledger.Line(account_code=VAT_OUTPUT, credit=round(sale.vat_amount, 2),
                                  description="VAT on sales"))
 
+    # --- the cents the counter could not take ---
+    #
+    # A claim leaves a shortfall to the cent and there are no coins here, so
+    # the dispenser rounds what goes to the till and the patient hands over a
+    # figure the drawer can actually make. The INVOICE did not change: revenue
+    # and VAT above are the sale's own figures and the funder was asked for
+    # what the funder was asked for. What changed is what came in, so the
+    # difference is its own line rather than a nudge to any of theirs.
+    #
+    # Without it this entry does not balance and the sale does not post at
+    # all — `ledger.post` refuses an unbalanced entry, which is the whole
+    # reason it is trustworthy.
+    rounded = round(float(getattr(sale, "rounding", 0.0) or 0.0), 2)
+    if rounded:
+        lines.append(ledger.Line(
+            account_code=ROUNDING,
+            debit=round(-rounded, 2) if rounded < 0 else 0.0,
+            credit=rounded if rounded > 0 else 0.0,
+            description=("Rounded up at the counter" if rounded > 0
+                         else "Rounded down at the counter")))
+
     # --- what was received, and from whom ---
     claim = sale.claim
     if claim and claim.status in ("approved", "partial", "deferred"):
         # Two debtors, not one: the scheme and the patient are chased by
         # different people on different timescales.
         scheme_share = round(claim.amount_approved or 0.0, 2)
-        patient_share = round((sale.total or 0.0) - scheme_share, 2)
+        # The rounding is the patient's side of the transaction and nobody
+        # else's, so it lands on their share and not on the scheme's.
+        patient_share = round((sale.total or 0.0) - scheme_share + rounded, 2)
         if scheme_share:
             lines.append(ledger.Line(
                 account_code=SCHEME_DEBTORS, debit=scheme_share,
@@ -116,7 +142,8 @@ def post_sale(db: Session, sale: Sale, user_id: int | None = None) -> dict:
         account = TENDER_ACCOUNT.get(sale.payment_method or "cash", "1000")
         party_type = "patient" if account == PATIENT_DEBTORS else ""
         lines.append(ledger.Line(
-            account_code=account, debit=round(sale.total or 0.0, 2),
+            account_code=account,
+            debit=round(float(sale.total or 0.0) + rounded, 2),
             description=f"Settled by {sale.payment_method}",
             party_type=party_type,
             party_id=sale.patient_id if party_type else None))

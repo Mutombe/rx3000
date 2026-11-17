@@ -1,4 +1,6 @@
-import { collectedOn, howItWasPaid, methodWords, patientOwesOn } from "../howPaid";
+import { collectedOn, howItWasPaid, methodWords, patientOwesOn, roundedBy }
+  from "../howPaid";
+import RoundToTill from "../components/RoundToTill";
 import PaidBadge from "../components/PaidBadge";
 import ModalClose from "../components/ModalClose";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -1661,6 +1663,16 @@ export default function POS() {
     return sale;
   }
 
+  /** The bag whose figure is being rounded, if any.
+   *
+   *  THE SAME DIALOG THE DISPENSARY RAISES, from the other end of the shop.
+   *  Most roundings are settled by the dispenser, who can see the whole
+   *  transaction - but an over-the-counter sale has no dispenser, and a bag
+   *  that arrived exact is still being paid in notes. A cashier who cannot
+   *  move the figure asks for 7.37, has no cents, and takes 7.40 with nothing
+   *  anywhere saying so. */
+  const [roundingSale, setRoundingSale] = useState<Sale | null>(null);
+
   /** What the customer actually has to hand over on a dispensed sale.
    *
    *  A script dispensed for a scheme member is adjudicated as it is dispensed,
@@ -1737,6 +1749,34 @@ export default function POS() {
    *  here. The server answers 428 when it is missing, which is what `guarded`
    *  watches for.
    */
+  /** Ask for a round figure on a bag that is waiting to be paid for.
+   *
+   *  `to` is a FIGURE, not an amount to move by, and the server works the
+   *  difference out against what the adjudication actually produced. Sending
+   *  a delta from here would be sending the cashier's arithmetic, and the
+   *  cashier is reading a number this screen computed.
+   *
+   *  `null` clears it: the dialog's other answer is "ask for the exact
+   *  figure", and a rounding somebody put on in error has to be removable or
+   *  the only way back is a void. */
+  async function roundToTill(sale: Sale, to: number | null) {
+    try {
+      const after = await api.post<Sale>(
+        `/api/pos/sales/${sale.id}/rounding`, { to });
+      setRoundingSale(null);
+      toast.ok(to === null
+        ? `${sale.sale_number} is back to its exact figure.`
+        : `${sale.sale_number} now asks for ${money(to)}.`);
+      // The row carries the figure, so the list has to be the thing that is
+      // refreshed - not just this one sale, because the money owed totals
+      // above it are drawn from the same answer.
+      void after;
+      loadPending();
+    } catch (e: any) {
+      toast.error(errorText(e));
+    }
+  }
+
   async function takePart(sale: Sale, choice: PartPaymentChoice) {
     try {
       const res = await guarded(
@@ -2338,6 +2378,17 @@ export default function POS() {
                         {money(collectedOn(s))} already paid
                       </div>
                     )}
+                    {/* WHY THE FIGURE IS NOT THE ONE ON THE FUNDER'S
+                        PAPERWORK. A patient holding a statement that says
+                        7.37 beside a till asking for 7.40 queries it, and the
+                        cashier is entitled to the answer on the same row
+                        rather than in a column somebody has to go and find. */}
+                    {Math.abs(roundedBy(s)) > 0.005 && (
+                      <div className="muted small">
+                        rounded {roundedBy(s) > 0 ? "up" : "down"}{" "}
+                        {money(Math.abs(roundedBy(s)))}
+                      </div>
+                    )}
                     {/* `wrap`, which is this stylesheet's own way of opting a
                         cell's contents back into prose: without it the
                         sentence inherits `white-space: nowrap` from `main td`
@@ -2405,6 +2456,15 @@ export default function POS() {
                                 + "this sale to a patient first."}
                             onClick={() => setPartOf(s)}>
                       Part
+                    </button>{" "}
+                    {/* ROUNDING IT HERE TOO. The dispenser settles most of
+                        these, but a counter sale has no dispenser and a bag
+                        that arrived exact is still paid in notes. Same dialog,
+                        same bound, same record. */}
+                    <button className="btn small ghost"
+                            title="Ask for a round figure instead of this one"
+                            onClick={() => setRoundingSale(s)}>
+                      Round
                     </button>
                       </>
                     )}
@@ -3417,6 +3477,22 @@ export default function POS() {
           allowAid={false}
           onCancel={() => setPartOf(null)}
           onConfirm={(choice) => takePart(partOf, choice)}
+        />
+      )}
+
+      {/* THE EXACT FIGURE, not the one on the row. A bag that has already
+          been rounded shows the rounded figure everywhere, and handing that
+          back to the dialog would round the rounding. */}
+      {roundingSale && (
+        <RoundToTill
+          exact={Math.round(
+            (patientOwes(roundingSale) - roundedBy(roundingSale)) * 100) / 100}
+          who={roundingSale.patient
+            ? `${roundingSale.patient.first_name} `
+              + `${roundingSale.patient.last_name}`
+            : "this customer"}
+          onDone={(to) => void roundToTill(roundingSale, to)}
+          onCancel={() => setRoundingSale(null)}
         />
       )}
       {/* The line made for a pack nothing was stocked under, and then sold.

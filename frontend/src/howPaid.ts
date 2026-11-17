@@ -40,6 +40,13 @@ export interface Paid {
   tenders?: Tender[];
   claim?: Claim | null;
   total?: number;
+  /** What the counter was asked for, less what the arithmetic produced.
+   *
+   *  A few cents either way on a scheme sale whose shortfall came out between
+   *  the notes people carry — see `Sale.rounding` on the server. Optional
+   *  because the narrowed rows this module reads do not all carry it, and
+   *  absent means none, which is true of nearly every sale. */
+  rounding?: number;
 }
 
 /** The words for one method. */
@@ -211,14 +218,33 @@ export function schemePaid(sale: Paid): { who: string; amount: number } | null {
  *  on the server does the identical subtraction from the identical column.
  */
 export function patientOwesOn(sale: { total: number; claim?: Claim | null;
-                                      tenders?: Tender[] }): number {
+                                      tenders?: Tender[];
+                                      rounding?: number }): number {
   const claim = sale.claim;
   const gross = !claim
     || claim.status === "rejected" || claim.status === "reversed"
     || claim.status === "deferred"
     ? sale.total
     : Math.max(0, Number(claim.patient_liable ?? sale.total));
-  return Math.max(0, Math.round((gross - collectedOn(sale)) * 100) / 100);
+  // AND THE ROUNDING THE DISPENSER SETTLED ON, which is the fourth term and
+  // the only one that can push the figure up. `till.owed_on` adds it in the
+  // same place on the server; a screen that left it out would offer to collect
+  // 7.37 against a counter the server expects 7.40 at, and the bag would stay
+  // on the awaiting-payment list three cents short for ever.
+  return Math.max(0, Math.round(
+    (gross + roundedBy(sale) - collectedOn(sale)) * 100) / 100);
+}
+
+/** What was rounded onto or off this sale, and nothing else.
+ *
+ *  A function rather than `sale.rounding ?? 0` written out at each reader,
+ *  because there are five of them — the till, the receipt, the thermal slip,
+ *  the sale's own page and the figure above — and the one that forgets the
+ *  fallback reads NaN into a total.
+ */
+export function roundedBy(sale: { rounding?: number }): number {
+  const moved = Number(sale.rounding ?? 0);
+  return Number.isFinite(moved) ? Math.round(moved * 100) / 100 : 0;
 }
 
 /** What has actually been taken against a sale, in base currency.

@@ -1912,6 +1912,30 @@ class Sale(Base, TenantMixin):
     agreed_payment = Column(String(20), default="")
     amount_tendered = Column(Float, default=0.0)
     change_due = Column(Float, default=0.0)
+    #: What the counter is asked for, less what the arithmetic produced.
+    #:
+    #: A scheme settles a shortfall to the cent and nobody at a counter can
+    #: take 7.37 — there are no coins in circulation here, so the cashier
+    #: either asks for 7.40 and has no change or asks for 7.00 and loses the
+    #: rest. The dispensing pharmacist settles which, and this carries their
+    #: answer to the till.
+    #:
+    #: Positive where more was asked for than the claim left, negative where
+    #: less. It changes NOTHING else: `total`, `subtotal`, `vat_amount`, every
+    #: line price and the claim's own three figures are all exactly what they
+    #: were, because the invoice is worth what it is worth and the funder was
+    #: asked for what it was asked for. Only what the patient hands over
+    #: moves, which is the same rule `PrescriptionItem.claim_override` states
+    #: from the other end.
+    #:
+    #: It reaches the counter through `till.owed_on` and nowhere else, and it
+    #: is bounded by `till.rounding_limit` — see services/rounding.py for why
+    #: an unbounded one would be a discount wearing a rounding's name.
+    rounding = Column(Float, default=0.0)
+    #: Who rounded it and when. A few cents with nobody's name against them is
+    #: how a cent a script becomes a question nobody can answer.
+    rounding_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    rounding_at = Column(DateTime, nullable=True)
     loyalty_points_earned = Column(Integer, default=0)
     loyalty_points_redeemed = Column(Integer, default=0)
     status = Column(String(20), default="pending")  # pending | paid | void

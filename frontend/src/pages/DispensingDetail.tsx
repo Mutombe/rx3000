@@ -30,6 +30,7 @@ import Th from "../components/Th";
 import LabelSheet from "../components/LabelSheet";
 import FunderCalls, { FunderCall } from "../components/FunderCalls";
 import { useLabelPrinter } from "../hooks/useLabelPrinter";
+import ClaimFormButton from "../components/ClaimFormButton";
 
 /** A bill the till can still add to. A settled sale cannot be changed: the
  *  receipt has been handed over. The server refuses the same states in
@@ -88,6 +89,10 @@ interface Detail {
   claim?: {
     id: number; number: string; status: string; currency: string;
     claimed: number; approved: number;
+    /** What the funder left the patient, in the SALE's money - never
+     *  `claimed` less `approved`, which on a fund registered in ZiG are two
+     *  different currencies. The claim form's button is drawn off it. */
+    shortfall?: number;
     reversed_at: string | null; reversal_reason: string;
     covers: number;
     reversal: { may: boolean; why_not: string };
@@ -374,6 +379,18 @@ export default function DispensingDetail() {
               Named by its number, not "Reverse claim", because "It came back"
               sits beside it and the two acts are different: that one returns
               medicine and leaves the claim standing. */}
+          {/* THE CLAIM FORM, WHERE THE FUNDER LEFT SOMETHING.
+              This page is where a shortfall is read weeks later - a funder
+              query, a patient who wants the form for their own fund - and the
+              only way to print one was from the dispensary screen in the
+              minute after the medicine went out. Drawn off the shortfall
+              rather than off the claim, because a claim that covered the
+              whole bill needs no form filling in. */}
+          {d.prescription && !!d.claim?.shortfall && (
+            <ClaimFormButton rxId={d.prescription.id} className="btn secondary"
+                             label="Claim form"
+                             said={d.prescription.number || "this script"} />
+          )}
           {d.claim && (
             <BusyButton
               className={`btn ${d.claim.reversal.may ? "danger" : "secondary"}`}

@@ -46,8 +46,9 @@ from datetime import datetime, timedelta
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 
-from ..models import (Dispensing, Doctor, Patient, Prescription,
-                      PrescriptionItem, Product, ScriptChange, User)
+from ..models import (Claim, Dispensing, Doctor, Patient, Prescription,
+                      PrescriptionItem, Product, Sale, SaleItem, ScriptChange,
+                      User)
 
 
 def script_id(rx: Prescription) -> str:
@@ -171,6 +172,33 @@ def rows(db: Session, prescriptions: list[Prescription]) -> list[dict]:
         .filter(PrescriptionItem.prescription_id.in_(ids),
                 Dispensing.collected_at.is_(None)).distinct().all()}
 
+    # WHAT THE SCHEME LEFT THE PATIENT TO PAY, which is the reason somebody
+    # opens this list and then needs a claim form.
+    #
+    # One query for the page, joined through the sale's own lines because that
+    # is the only link between a script and the money: a sale item carries the
+    # prescription item it came from. Distinct rows rather than a SUM, because
+    # a script dispensed over four visits has four sales and each is its own
+    # bill - added together they would report a shortfall four times over.
+    #
+    # A refused claim counts, and counts as the whole bill: the funder was
+    # asked and said no, so the patient owes all of it, and that is the case
+    # the form is most needed for. A script with no claim behind it is not a
+    # shortfall at all - it is a cash sale, and nobody claims for one.
+    shortfall: dict[int, float] = {}
+    rows_of_money = (
+        db.query(PrescriptionItem.prescription_id, Sale.id, Sale.total,
+                 Claim.id, Claim.status, Claim.patient_liable)
+        .join(SaleItem, SaleItem.prescription_item_id == PrescriptionItem.id)
+        .join(Sale, Sale.id == SaleItem.sale_id)
+        .join(Claim, Claim.sale_id == Sale.id)
+        .filter(PrescriptionItem.prescription_id.in_(ids))
+        .distinct().all())
+    for rx_id, _sale_id, total, _claim_id, status, liable in rows_of_money:
+        owed = (float(total or 0.0) if status in ("rejected", "reversed")
+                else float(liable or 0.0))
+        shortfall[rx_id] = round(max(shortfall.get(rx_id, 0.0), owed), 2)
+
     out = []
     for rx in prescriptions:
         patient = rx.patient
@@ -198,6 +226,12 @@ def rows(db: Session, prescriptions: list[Prescription]) -> list[dict]:
             # The reason this list exists in the form it does: a script that has
             # been corrected is the one somebody comes looking for.
             "alterations": altered.get(rx.id, 0),
+            # What the scheme left to the patient on this script, or nothing
+            # where no claim was raised. The list draws the claim form's
+            # button off this, because a shortfall is the only reason to want
+            # one. Never a dash and never an empty cell: zero is a true answer
+            # and means the funder covered it.
+            "shortfall": shortfall.get(rx.id, 0.0),
             # COLLECTED, WAITING or ONHOLD: the three things a counter needs to
             # know about a script, in the order they override one another. A
             # hold outranks everything, because it is the reason nothing else
@@ -264,9 +298,25 @@ def detail(db: Session, rx: Prescription) -> dict:
     bills = {}
     sale_ids = {d.sale_id for d in dispensings if d.sale_id}
     if sale_ids:
-        from ..models import Sale
         bills = {row.id: row for row in
                  db.query(Sale).filter(Sale.id.in_(sale_ids)).all()}
+
+    # WHAT THE SCHEME LEFT THE PATIENT, which is what a claim form is for.
+    #
+    # The largest of this script's bills rather than their sum: a script
+    # dispensed over four visits has four sales and each is its own claim, so
+    # adding them would report a shortfall four times over. A refused claim
+    # leaves the whole bill, which is the case the form is most needed for; a
+    # sale with no claim behind it is a cash sale and leaves nothing to claim.
+    owed = 0.0
+    if sale_ids:
+        for total, status, liable in db.query(
+                Sale.total, Claim.status, Claim.patient_liable).join(
+                Claim, Claim.sale_id == Sale.id).filter(
+                Sale.id.in_(sale_ids)).all():
+            owed = max(owed, float(total or 0.0)
+                       if status in ("rejected", "reversed")
+                       else float(liable or 0.0))
 
     patient = rx.patient
     return {
@@ -286,6 +336,10 @@ def detail(db: Session, rx: Prescription) -> dict:
         "doctor_id": rx.doctor_id,
         "doctor": rx.doctor.name if rx.doctor else "",
         "practice_number": rx.doctor.practice_number if rx.doctor else "",
+        # What the funder left to the patient on this script, or nothing where
+        # no claim was raised. Zero is a true answer and says the scheme
+        # covered it; the page draws the claim form's button off this.
+        "shortfall": round(owed, 2),
         "items": items,
         "alterations": [{
             "id": c.id,

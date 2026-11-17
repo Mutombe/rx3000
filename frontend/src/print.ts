@@ -1,6 +1,6 @@
 import { Label, Sale } from "./types";
 import type { PharmacyIdentity } from "./hooks/usePharmacy";
-import { customerTenders, howItWasPaid, isDispensing, schemePaid, scriptCharge, shopAddress, tenderWords }
+import { customerTenders, howItWasPaid, isDispensing, roundedBy, schemePaid, scriptCharge, shopAddress, tenderWords }
   from "./howPaid";
 import { money } from "./api";
 import { toast } from "./components/Toast";
@@ -164,12 +164,25 @@ export function printReceipt(
   // Nothing is labelled a shortfall and nothing is labelled a split, because
   // between them those two words describe an ordinary payment as a problem.
   const scheme = schemePaid(sale);
-  const paidHere = scheme
+  // AND THE ROUNDING, ON THE PATIENT'S SIDE OF THE SLIP.
+  //
+  // A scheme settles a shortfall to the cent and there are no coins here, so
+  // the counter was asked for the nearest figure it could take. The customer
+  // is holding paperwork from their fund that says 7.37 beside a receipt that
+  // says 7.40, and the one line that reconciles the two belongs on the
+  // receipt rather than in an argument. Said as a rounding, which is what it
+  // is - never as a discount, a surcharge or a fee.
+  const rounded = roundedBy(sale);
+  const paidHere = Math.max(0, (scheme
     ? Math.max(0, Number(sale.claim?.patient_liable ?? 0))
-    : sale.total;
+    : sale.total) + rounded);
   const settlement = `
     <table>
       ${scheme ? row(scheme.who, money(scheme.amount)) : ""}
+      ${rounded
+        ? row(rounded > 0 ? "Rounded up" : "Rounded down",
+              money(Math.abs(rounded)))
+        : ""}
       ${row(`Paid at till (${howItWasPaid(sale)})`,
             money(paidHere))}
       ${customerTenders(sale).length > 1
