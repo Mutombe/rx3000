@@ -1,36 +1,39 @@
-# The shelf is checked before Finish, and a refusal keeps no number
+# Typing a label happens on the console
 
-## An empty shelf is no longer discovered at the Finish button
+## It was a dialog over the screen
 
-A line with nothing on it was found by the server **inside** the dispensing —
-after the compliance record, the scanning, the initials, the counselling and
-the claim decision, with a patient at the counter. The dispenser was then told
-to go and adjust stock and come back.
+A modal is the wrong shape for work. Sixteen lines of directions is not a
+question to answer and get out of — and the console is where the person typing
+it already is, with the roll chosen and the printer routed.
 
-A shelf figure is knowable the moment a line is added. So it is asked for then,
-beside the expiry question, and Finish says it plainly:
+A quote has always been handled as a **mode** of that screen: a banner saying
+what is going on, and the bottom actions changed to suit. Typing a label now
+matches it.
 
-> There is none of Amoxicillin 500mg on this branch's shelf. Take the line off,
-> send it to another branch, or book the stock in.
+## What changes when you turn it on
 
-Finish is never again the thing that tells somebody the shelf is empty.
+| | |
+|---|---|
+| **A banner** | *Typed label. For something already on the shelf, or handed over the counter. Nothing is dispensed, no stock moves, no claim.* — with **Back to dispensing** on it |
+| **The number** | reads **Label · not a script**, where an Rx number would be |
+| **The working area** | becomes the label: the kept list, the sixteen numbered lines, and the sticker at its real size |
+| **The bottom** | Finish, delivery, initials and the claim are gone. Print, Copies, Keep for next time, and the pharmacy's details are there instead |
 
-## A dispensing that did not happen gives its number back
+Nothing is dispensed, no stock moves and no claim is raised — the same as
+before. What is different is that it is no longer a window on top of the
+screen you were using.
 
-A script is written and then dispensed as two calls, and the Rx number is taken
-by the first. So a refusal in the second left a **numbered, undispensed script**
-behind. Press Dispense again — with the same medicines on screen, because the
-intention has not changed — and you were told the lines do not belong to that
-script.
+## The pharmacy's details are a tick box
 
-That was paperwork about a number nobody chose, in front of a patient, for a
-dispensing that never happened.
+They were a button, so pressing it put the letterhead on the label for good:
+to take it off again you cleared the lines and retyped the directions.
 
-**The number now goes back.** The next attempt is handed the same fresh number,
-nothing is renumbered, and no gap is left in the register.
+A tick box says "on or off", so it now has to be both. It remembers exactly
+which lines the letterhead added and removes those, with the blank it put above
+them — rather than guessing at the bottom few.
 
-It is refused if anything at all happened against the script — medicine out, a
-sale raised, a claim sent. A script that went anywhere is a record and keeps its
-number; only a scrap is thrown away. And the refusal that caused it is still
-reported exactly as before: why it failed is the dispenser's business, the
-number is not.
+## One editor
+
+There is no dialog version left behind. Two copies of a sixteen-line editor
+would drift apart at the first change, which is a lesson the label preview
+already taught this product once.

@@ -50,11 +50,26 @@ interface Kept {
 }
 
 export default function FreetypeLabel(
-  { open, onClose, onPrint }: {
+  { open, onClose, onPrint, inline = false }: {
     open: boolean;
     onClose: () => void;
     /** Hands the finished lines to whatever prints them. */
     onPrint: (lines: string[], copies: number) => Promise<void> | void;
+    /** DRAWN AS A PANEL ON THE DISPENSARY CONSOLE RATHER THAN AS A DIALOG.
+     *
+     *  This was a modal over the console, and a modal is the wrong shape for
+     *  it: typing a sixteen-line label is not a question to answer and get
+     *  out of, it is work - and the console is where the person doing it
+     *  already is, with the roll already chosen and the printer already
+     *  routed. A quote is handled as a MODE of that screen for the same
+     *  reason, with a banner saying what is going on and the bottom actions
+     *  changed to suit, and this now matches it.
+     *
+     *  The state stays here: nothing outside needs the lines, and lifting
+     *  them into a ten-thousand-line page to no purpose would be the worse
+     *  change. What inline drops is the backdrop, the close button and the
+     *  heading, because the console supplies all three. */
+    inline?: boolean;
   },
 ) {
   const toast = useToast();
@@ -78,7 +93,7 @@ export default function FreetypeLabel(
   useEffect(() => {
     if (!open) return;
     setDescription(""); setLines(Array(LINES).fill("")); setCopies("1");
-    setChosen(null); setFind("");
+    setChosen(null); setFind(""); setShopLines([]);
     load("");
     window.setTimeout(() => first.current?.focus(), 60);
   }, [open, load]);
@@ -95,6 +110,9 @@ export default function FreetypeLabel(
     setDescription(label.description);
     setLines([...label.lines, ...Array(LINES).fill("")].slice(0, LINES));
     setCopies(String(label.last_copies || 1));
+    // The lines are replaced wholesale, so whatever the letterhead had put on
+    // them is gone and the tick must not go on claiming otherwise.
+    setShopLines([]);
   }
 
   /** The pharmacy's own details, on the first free lines rather than the last.
@@ -103,6 +121,26 @@ export default function FreetypeLabel(
    *  nine lines of its own should not have the address pushed to line fourteen
    *  with four blanks above it, and one with fourteen should not have it
    *  silently dropped. */
+  /** Which lines the letterhead put on, so unticking takes those away.
+   *
+   *  A CHECKBOX HAS TO BE REVERSIBLE. This was a button - press it and the
+   *  address is on the label for ever, or until you clear the lines by hand
+   *  and retype the directions. A tick box says "this is on or off", so it
+   *  has to be both, and that means remembering exactly what was added rather
+   *  than guessing at the bottom few lines. */
+  const [shopLines, setShopLines] = useState<string[]>([]);
+
+  function removeCompany() {
+    setLines((was) => {
+      const drop = new Set(shopLines.map((l) => l.trim()).filter(Boolean));
+      const kept = was.filter((l) => !drop.has(l.trim()));
+      // The blank this put between the label and the letterhead goes with it.
+      while (kept.length && kept[kept.length - 1].trim() === "") kept.pop();
+      return [...kept, ...Array(LINES).fill("")].slice(0, LINES);
+    });
+    setShopLines([]);
+  }
+
   function addCompany() {
     api.get<{ lines: string[]; says: string }>("/api/labels/freetype/company")
       .then((r) => {
@@ -121,6 +159,7 @@ export default function FreetypeLabel(
             next[at] = line;
             at += 1;
           }
+          setShopLines(r.lines.slice(0, Math.max(0, r.lines.length - dropped)));
           if (dropped) {
             toast.warn(`The label is full, so ${dropped} of the pharmacy's `
               + `${r.lines.length} lines did not fit.`);
@@ -183,19 +222,12 @@ export default function FreetypeLabel(
   const rows = Math.min(LINES, Math.max(SHOWN_AT_FIRST, sticker.length + SPARE));
   const left = LINES - sticker.length;
 
-  return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true"
-         aria-labelledby="ft-title" onClick={onClose}>
-      <div className="modal ft-modal" onClick={(e) => e.stopPropagation()}>
-        <ModalClose onClose={onClose} />
-        <h2 id="ft-title">Type a label
-          <InfoHint>
-            For something already on the shelf, or handed over the counter and
-            paid at the till. Nothing is dispensed and nothing is claimed:
-            this prints a sticker and that is all it does.
-          </InfoHint>
-        </h2>
-
+  /* THE SAME EDITOR, IN WHICHEVER SHELL IT IS BEING USED IN.
+     Written once and wrapped, rather than two copies of a sixteen-line
+     editor that would drift apart at the first change - which is the lesson
+     the label preview already taught this product once. */
+  const body = (
+    <>
         <div className="ft-body">
           {/* KEPT LABELS, on the left and always visible. The list is the
               reason this is better than a typewriter, so it is not behind a
@@ -314,9 +346,16 @@ export default function FreetypeLabel(
             1366x768 counter screen. */}
         <div className="modal-actions">
           <div className="ft-tools">
-            <button type="button" className="btn secondary" onClick={addCompany}>
+            {/* A TICK, NOT A PRESS. Asked for by name: it reads as a
+                property of the label rather than an action done to it, and
+                unticking takes the letterhead off again - which the button
+                could not do. */}
+            <label className="ft-shop">
+              <input type="checkbox" checked={shopLines.length > 0}
+                     onChange={(e) => (e.target.checked
+                       ? addCompany() : removeCompany())} />
               <Buildings size={14} /> Add the pharmacy's details
-            </button>
+            </label>
             <button type="button" className="btn secondary"
                     disabled={description.trim().length < 2 || used === 0}
                     title={description.trim().length < 2
@@ -341,6 +380,27 @@ export default function FreetypeLabel(
             <Printer size={14} /> Print
           </BusyButton>
         </div>
+    </>
+  );
+
+  // ON THE CONSOLE: no backdrop, no close button, no heading. The console's
+  // own banner says what is going on and its own control turns it off, which
+  // is how the quote mode beside it works.
+  if (inline) return <div className="ft-inline">{body}</div>;
+
+  return (
+    <div className="modal-backdrop" role="dialog" aria-modal="true"
+         aria-labelledby="ft-title" onClick={onClose}>
+      <div className="modal ft-modal" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
+        <h2 id="ft-title">Type a label
+          <InfoHint>
+            For something already on the shelf, or handed over the counter and
+            paid at the till. Nothing is dispensed and nothing is claimed:
+            this prints a sticker and that is all it does.
+          </InfoHint>
+        </h2>
+        {body}
       </div>
     </div>
   );

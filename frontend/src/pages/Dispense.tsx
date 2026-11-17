@@ -5555,11 +5555,13 @@ export default function Dispense() {
                       what={fromRx?.draft ? "reference" : "Rx number"} />
           <div className="disp-scriptid-what">
             <span className={`disp-scriptid-no${fromRx || (!quoting && nextNumber) ? " is-number" : ""}`}>
-              {fromRx ? fromRx.number : quoting ? "Quote" : nextNumber ?? "New script"}
+              {typing ? "Label" : fromRx ? fromRx.number
+                : quoting ? "Quote" : nextNumber ?? "New script"}
             </span>
             <span className="disp-scriptid-date">
               {fmtDate(fromRx?.date ?? new Date().toISOString().slice(0, 10))}
-              {fromRx?.draft ? " · N-Repeat" : fromRx ? "" : quoting ? " · not a script"
+              {typing ? " · not a script" : fromRx?.draft ? " · N-Repeat"
+                : fromRx ? "" : quoting ? " · not a script"
                 : nextNumber ? " · taken on dispensing" : " · numbered on dispensing"}
             </span>
           </div>
@@ -5679,6 +5681,23 @@ export default function Dispense() {
           </span>
           <button className="btn ghost small" onClick={() => setQuoting(false)}>
             Turn it into a script
+          </button>
+        </div>
+      )}
+
+      {/* TYPING A LABEL IS A MODE OF THIS SCREEN, like quoting.
+          It was a modal over the console, and a modal is the wrong shape for
+          work: sixteen lines is not a question to answer and get out of. The
+          banner says what is going on, the bottom actions below change to
+          Print, and the way out is here rather than a cross in a corner. */}
+      {typing && (
+        <div className="alert warn no-print quote-note">
+          <span>
+            <b>Typed label.</b> For something already on the shelf, or handed
+            over the counter. Nothing is dispensed, no stock moves, no claim.
+          </span>
+          <button className="btn ghost small" onClick={() => setTyping(false)}>
+            Back to dispensing
           </button>
         </div>
       )}
@@ -6794,7 +6813,15 @@ export default function Dispense() {
                   the table gives the screen up to it - there is nothing on
                   the script to show, because it has just gone out - and New
                   script or Escape brings the table back. */}
-              {capture && items.length === 0 ? (
+              {/* THE LABEL TAKES THE TABLE, exactly as the claim result does
+                  below it. The console has one working area and lends it to
+                  whatever is being done; typing a label is one of those
+                  things, and it was a modal over the top instead. */}
+              {typing ? (
+                <FreetypeLabel inline open={typing}
+                               onClose={() => setTyping(false)}
+                               onPrint={printTyped} />
+              ) : capture && items.length === 0 ? (
                 <ClaimCapture
                   capture={capture}
                   onClear={() => {
@@ -7546,7 +7573,14 @@ ${d.action}`}
 
                     New script and Escape both clear it, which is said on the
                     result itself rather than drawn here as a fourth button. */}
-                {capture && items.length === 0 ? (
+                {/* TYPING A LABEL HAS ITS OWN CONTROLS, so the dispensing
+                    ones are not drawn beside them. Print, how many copies,
+                    Keep for next time and the pharmacy's details all sit with
+                    the label in the working area above - there is no Finish to
+                    press, nothing to deliver, no initials to sign and no
+                    claim. Two action rows would be a screen asking which one
+                    it meant. */}
+                {typing ? null : capture && items.length === 0 ? (
                   <>
                     {/* THE SENTENCE THAT USED TO STAND HERE IS GONE. It read
                         "<scheme> answered. New script, or Esc, starts the next
@@ -9936,8 +9970,9 @@ ${d.action}`}
         />
       )}
 
-      <FreetypeLabel open={typing} onClose={() => setTyping(false)}
-                     onPrint={printTyped} />
+      {/* The editor is drawn inside the console's working area above, as a
+          mode of this screen. There is no dialog version of it here any more:
+          two copies would drift apart at the first change. */}
     </div>
   );
 }

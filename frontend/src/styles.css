@@ -19904,6 +19904,29 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
    a known worst case rather than an arbitrarily long list, so it is allowed
    the rest of the screen. Measured at every height the guard checks. */
 .ft-modal { max-width: 64rem; max-height: calc(100vh - 2.5rem); }
+
+/* THE SAME EDITOR, ON THE CONSOLE INSTEAD OF IN A DIALOG.
+   `.modal-actions` hangs its row off the dialog's own padding with negative
+   margins, which is right inside a modal and wrong in the middle of a page:
+   the bar would pull itself out past the console's edges. So the inline shell
+   puts it back in the flow and keeps only the rule above it, which is what
+   the row is actually for. */
+.ft-inline { min-width: 0; }
+.ft-inline .ft-body { margin-top: 0; }
+.ft-inline .modal-actions {
+  position: static; z-index: auto;
+  margin: var(--s4) 0 0; padding: var(--s3) 0 0;
+  background: transparent;
+}
+/* A TICK, AT THE SAME HEIGHT AS THE BUTTON BESIDE IT. The row holds controls
+   of one height everywhere else in this product and a bare label would sit a
+   few pixels high in it. */
+.ft-shop {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 0 var(--s3); min-height: var(--control);
+  color: var(--ink); white-space: nowrap; cursor: pointer;
+}
+.ft-shop input { margin: 0; }
 /* Three columns: what has been kept, what is being typed, and what will come
    off the roll. The sticker is the third because it is the answer, and it is
    sized in millimetres rather than in a fraction of the dialog — the point of
