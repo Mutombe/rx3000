@@ -365,7 +365,8 @@ ANSWERED_YES = ("approved", "partial")
 WAITING_ON = ("submitted", "deferred")
 
 
-def _claims_by_day(db: Session, start: date, end: date) -> dict:
+def _claims_by_day(db: Session, start: date, end: date,
+                   branch_id=None) -> dict:
     """What the schemes were asked for, allowed, and left to the patient.
 
     `Claim.levy` is the patient's co-payment on a medical-aid script: a real
@@ -381,6 +382,21 @@ def _claims_by_day(db: Session, start: date, end: date) -> dict:
                       func.sum(Claim.patient_liable))
              .filter(day >= start, day <= end)
              .group_by(day, Claim.currency_code, Claim.status))
+    # THE BRANCH, WHICH THIS WAS THE ONE COMPONENT NOT TO TAKE.
+    #
+    # Every other part of `days_between` is filtered to the branch being
+    # looked at, and this was not, so a branch view showed that branch's
+    # takings, scripts and customers beside the WHOLE GROUP's claims - the
+    # aid figure, the answered and refused counts, and the shortfall, which
+    # sits in the same band and reads as the patients of the branch on
+    # screen. Nobody caught it because no day in the data yet has two
+    # branches claiming, so the two readings have always been identical.
+    #
+    # A claim carries no branch of its own; it is the sale's. Asked about
+    # from the counter: "are you retrieving correct data".
+    if branch_id:
+        query = (query.join(Sale, Sale.id == Claim.sale_id)
+                 .filter(Sale.branch_id == int(branch_id)))
     out: dict = {}
     for d, currency, status, n, value, allowed, levy, liable in query.all():
         row = out.setdefault(str(d), {"claims": 0, "claimed": {},
@@ -498,7 +514,7 @@ def days_between(db: Session, start: date, end: date, branch_id=None) -> list[di
     pos_count = _pos_transactions_by_day(db, start, end, branch_id)
     purchases = _purchases_by_day(db, start, end, branch_id)
     transfers = _transfers_by_day(db, start, end, branch_id)
-    claims = _claims_by_day(db, start, end)
+    claims = _claims_by_day(db, start, end, branch_id)
 
     rows = []
     cursor = start
