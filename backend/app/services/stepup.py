@@ -304,14 +304,65 @@ def request(db: Session, *, action_key: str, actor: User, password: str = "",
 
     def refuse(reason: str) -> StepUpGrant:
         # Recorded, not just returned. A refused override is the interesting one.
+        #
+        # CLAMPED, BECAUSE RECORDING A REFUSAL MUST NOT REPLACE IT.
+        #
+        # `reason` is a sentence written for a person to read, and the longest
+        # one here is 193 characters PLUS THE NAME IT NAMES, against a column
+        # that was varchar(200) - so it overflowed for anybody called more
+        # than seven characters. A cashier typing a colleague's code at this
+        # prompt got "Something went wrong at our end. Quote 08874886": a
+        # 500, from the code that exists to explain a refusal politely.
+        # Postgres refused the insert; SQLite ignores column widths, so
+        # every local test passed.
+        #
+        # The column is `Text` now and this clamp is the belt: a sentence that
+        # outgrows its column must cost the refusal its tail, never its
+        # meaning, and never the explanation the person was owed.
         grant = StepUpGrant(
             action=action_key, token=secrets.token_urlsafe(24),
             requested_by_id=actor.id,
             approved_by_id=approver.id if approver and approver.id != actor.id else None,
-            granted=False, reason=reason, context=context, expires_at=_expiry())
+            granted=False, reason=(reason or "")[:1000],
+            context=(context or "")[:200], expires_at=_expiry())
         db.add(grant)
         db.commit()
         raise StepUpError(reason)
+
+    # NOBODY NAMED, SO THE CODE NAMES THEM - the same rule as the lock screen.
+    #
+    # This prompt and the till's own lock asked the same question and only one
+    # of them had learned the answer. A colleague's code typed here was checked
+    # against whoever happened to be signed in, failed, and the prompt
+    # explained at length that they should go and tap a name first - while the
+    # lock screen two seconds earlier would have simply recognised them. The
+    # same four digits, the same person, two different answers.
+    #
+    # `pins.whose` is the one read of the uniqueness rule, so the rules come
+    # with it unchanged: active staff only, demonstration visitors excluded,
+    # a ceiling past which nothing is tried, and two people on one code
+    # refused rather than guessed between.
+    #
+    # WHAT THIS DOES NOT CHANGE: who the grant belongs to. It is still minted
+    # against the acting person, so `require_step_up` still redeems it against
+    # whoever is standing at the keyboard. And `self_approval=False` still
+    # needs two people - being recognised by your code is how the SECOND
+    # person proves it is them, not a way to become the first.
+    if (approver is actor and pin and not approver_username
+            and not approver_id):
+        holder_holds_it = bool(actor.pin_hash) and pins.verify_pin(
+            pin, actor.pin_hash or "")[0]
+        if not holder_holds_it:
+            try:
+                found = pins.whose(db, pin)
+            except pins.TooManyToIdentify:
+                found = []
+            if len(found) == 1:
+                approver = found[0]
+            elif len(found) > 1:
+                refuse("Those four digits belong to more than one person "
+                       "here, so they cannot say who is authorising this. "
+                       "Choose the name instead.")
 
     if approver is None:
         refuse(f"No active user is called '{approver_username}'.")

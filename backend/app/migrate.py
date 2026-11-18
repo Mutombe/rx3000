@@ -2602,6 +2602,9 @@ def run_migrations(engine: Engine) -> int:
         ("giving older transfers a note of their own", "branch_transfers",
          lambda conn, _f=_every_transfer_was_its_own_note:
              _f(conn, existing_tables)),
+        ("making room to record a refusal in full", "step_up_grants",
+         lambda conn, _f=_a_refusal_needs_room_for_a_sentence:
+             _f(conn, existing_tables)),
     ]:
         if needs not in existing_tables:
             continue
@@ -2721,6 +2724,50 @@ def _claims_know_their_currency(conn, existing_tables: set[str]) -> int:
             "still read their currency from the sale behind them, as they "
             "always have; what is missing is the ability to add two claims up "
             "without that join.", exc)
+        return 0
+
+
+def _a_refusal_needs_room_for_a_sentence(conn,
+                                         existing_tables: set[str]) -> int:
+    """Widen `step_up_grants.reason`, which was too narrow for what it stores.
+
+    It holds a sentence written for a person to read, and the longest one
+    `stepup.request` writes is 193 characters PLUS THE NAME IT NAMES,
+    against `varchar(200)` - so it overflowed for anybody called more than
+    seven characters, which is almost everybody. A cashier who typed a
+    colleague's code at the authorisation prompt - the ordinary mistake that
+    message exists to explain - got "Something went wrong at our end. Quote
+    08874886" instead of the explanation. The refusal was correct; recording
+    it is what failed, and the 500 replaced it.
+
+    WHY NOTHING CAUGHT IT. SQLite ignores a column's declared width entirely,
+    so every local test and every guard inserted the 266 characters happily.
+    It can only fail on Postgres, which is where the pharmacies are. That is
+    the whole reason the portability guard exists.
+
+    ADVISORY, and the code clamps to 1000 either way, so if this never runs
+    the worst case is a refusal recorded with its tail cut off rather than a
+    500. On SQLite there is nothing to do: the width was never enforced.
+    """
+    if "step_up_grants" not in existing_tables:
+        return 0
+    if not conn.dialect.name.startswith("postgres"):
+        return 0
+    try:
+        # Idempotent: ask what it is now rather than assuming.
+        narrow = conn.execute(text(
+            "SELECT character_maximum_length FROM information_schema.columns "
+            "WHERE table_name = 'step_up_grants' AND column_name = 'reason'"
+        )).scalar()
+        if narrow is None:
+            return 0          # already TEXT, or the column is gone
+        conn.execute(text("ALTER TABLE step_up_grants "
+                          "ALTER COLUMN reason TYPE TEXT"))
+        log.info("Widened step_up_grants.reason from varchar(%s) to text, so "
+                 "a refusal can be recorded in full", narrow)
+        return 1
+    except Exception:  # noqa: BLE001 - advisory
+        log.exception("Could not widen step_up_grants.reason")
         return 0
 
 

@@ -3580,7 +3580,12 @@ class StepUpGrant(Base, TenantMixin):
     requested_by_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     approved_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     granted = Column(Boolean, default=False)
-    reason = Column(String(200), default="")          # why it was refused, if it was
+    # A SENTENCE, NOT A CODE, so it gets a column a sentence fits in. The
+    # longest refusal this writes is 193 characters plus the name it names,
+    # and it was varchar(200) - so it answered a cashier with a 500 instead
+    # of the explanation, for every colleague called more than seven
+    # characters.
+    reason = Column(Text, default="")                 # why it was refused, if it was
     context = Column(String(200), default="")         # what it was for: sale 412, product 7
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
     expires_at = Column(DateTime, nullable=True)
