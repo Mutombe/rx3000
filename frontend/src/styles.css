@@ -214,6 +214,15 @@
   --toast-warn-bg: var(--warn);     --toast-warn-ink: #ffffff;
   --toast-danger-bg: var(--danger); --toast-danger-ink: #ffffff;
   --info-soft: #e9ecf5;
+  /* ASKED AND NOT YET ANSWERED, which was grey until now.
+     Grey says "nothing to see" about the one state a dispensary chases: a
+     claim sitting at the fund. This is the fourth member of the ok / warn /
+     danger family and is measured to the same standard - 5.31:1 on its own
+     tint, against 5.27 for ok, 5.24 for warn and 5.63 for danger. It is also
+     the blue the charts draw a waiting slice in, so a bar and the badge
+     beside it are the same colour for the same fact. */
+  --info: #3a5ea8;
+  --info-line: rgba(58, 94, 168, 0.22);
   --sched-soft: #f7e7ef;
   /* The ink on a schedule badge. It used to be written straight into the rule as
      #8d2f5c, which on the dark tint measures 1.8:1 — a controlled-drug marker
@@ -1406,6 +1415,7 @@ kbd, .kbd {
 .badge.ok::before,
 .badge.warn::before,
 .badge.danger::before,
+.badge.waiting::before,
 .badge.bad::before {
   content: ""; flex: none;
   width: 7px; height: 7px;
@@ -1413,6 +1423,15 @@ kbd, .kbd {
 }
 /* Fine: a disc. */
 .badge.ok::before { border-radius: var(--r-pill); }
+/* A HALF-FILLED MARK FOR A HALF-ANSWERED THING, and the reason the shape
+   matters at all: red against green is the pair a deuteranope cannot read -
+   the two measure 5.0 apart where the method asks for 8 - so every badge
+   here carries a shape as well as a hue, and the hue is the decoration. */
+.badge.waiting::before {
+  border-radius: var(--r-pill);
+  background: linear-gradient(90deg, currentColor 50%, transparent 50%);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
 /* Wants attention: a triangle. */
 .badge.warn::before {
   width: 0; height: 0; background: none;
@@ -1625,7 +1644,53 @@ kbd, .kbd {
 .tone-ok     { color: var(--ok); }
 .tone-warn   { color: var(--warn); }
 .tone-danger { color: var(--danger); }
+.tone-waiting { color: var(--info); }
 .tone-muted  { color: var(--ink-soft); }
+/* The bar inside a day's-work tile. It is the only thing in the tile below
+   the hint, and it gets the hint's own top gap so the three lines read as one
+   block rather than as a figure with something attached. */
+.dw-bar { margin-top: var(--s2); }
+
+/* ---- the verdict bar ------------------------------------------------------
+   A slim stacked proportion bar in the four outcome colours. The 2px gap
+   between segments is a BORDER in the surface colour, not a margin: a margin
+   on a segment one claim wide eats the segment, and a day with one refused
+   claim out of forty is exactly when the bar has to be honest. */
+.verdict-bar-wrap { display: grid; gap: var(--s2); min-width: 0; }
+.verdict-bar {
+  display: flex;
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--surface-sunk);
+}
+.verdict-seg {
+  min-width: 3px;
+  border-right: 2px solid var(--surface);
+  box-sizing: border-box;
+}
+.verdict-seg:last-child { border-right: 0; }
+.verdict-bar-says {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1);
+  font-size: var(--fs-xs);
+  color: var(--ink-soft);
+  line-height: 1.35;
+}
+.verdict-key { display: inline-flex; align-items: center; gap: var(--s1); }
+.verdict-sep { color: var(--line-strong); margin-right: var(--s1); }
+/* The dot repeats the segment's colour beside its word, which is what makes
+   the bar readable without relying on the colour at all. */
+.verdict-dot {
+  width: 7px; height: 7px; border-radius: var(--r-pill); flex: none;
+}
+.verdict-bar-empty {
+  margin: 0; font-size: var(--fs-xs); color: var(--ink-soft);
+}
+
+.badge.waiting { background: var(--info-soft); color: var(--info); border-color: var(--info-line); }
 .badge.muted { background: var(--surface-sunk); color: var(--ink-soft); border-color: var(--line); }
 .badge.sched { background: var(--sched-soft); color: var(--sched); border-color: color-mix(in srgb, var(--sched) 32%, transparent); }
 
@@ -8800,6 +8865,8 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
   --toast-warn-bg: var(--warn);     --toast-warn-ink: #1a1408;
   --toast-danger-bg: var(--danger); --toast-danger-ink: #1e0d08;
   --info-soft: rgba(120, 145, 220, 0.13);
+  --info: #8fb0ec;
+  --info-line: rgba(143, 176, 236, 0.28);
   --sched: #e893bd;
 
   /* The section hues again, lifted for a dark ground. Same pattern the state

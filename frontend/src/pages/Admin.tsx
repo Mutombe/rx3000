@@ -25,6 +25,7 @@ import { useRowPicker } from "../hooks/useRowPicker";
 import BulkAction from "../components/BulkAction";
 import InfoHint from "../components/InfoHint";
 import DateField from "../components/DateField";
+import { badgeOf } from "../verdict";
 
 const RULE_TYPES = [
   ["lead_assignment", "Lead assignment"],
@@ -96,12 +97,10 @@ interface Notice {
  *
  *  Keyed on the lower-cased status because the switch sends them upper-case
  *  (APPROVED, REJECTED) — matching on the raw value dropped every badge to grey. */
-const TXN_TONE: Record<string, string> = {
-  approved: "ok", success: "ok", accepted: "ok", eligible: "ok",
-  partial: "warn", rejected: "warn", declined: "warn", refused: "warn",
-  reversed: "muted",
-  error: "danger", failed: "danger", timeout: "danger",
-};
+// THE MAP THAT WAS HERE IS GONE, and it is the one that was actually wrong:
+// it painted `rejected`, `declined` and `refused` AMBER, while every other
+// screen in the product painted the same refusal red. A colour that means two
+// things on two screens is not information. `badgeOf` decides now.
 
 export default function Admin() {
   const [params, setParams] = useSearchParams();
@@ -1071,7 +1070,7 @@ export default function Admin() {
                   </td>
                   <td>{t.kind}</td>
                   <td>
-                    <span className={`badge ${TXN_TONE[t.status?.toLowerCase()] ?? "muted"}`}>
+                    <span className={`badge ${badgeOf(t.status)}`}>
                       {t.status}
                     </span>
                     {t.error_code && <div className="muted small">{t.error_code}</div>}

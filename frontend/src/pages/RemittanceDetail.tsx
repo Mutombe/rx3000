@@ -22,6 +22,7 @@ import { Figure, GhostRows } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 import { useParams } from "react-router-dom";
 import Th from "../components/Th";
+import { badgeOf } from "../verdict";
 
 interface Line {
   id: number; line_number: number; claim_reference: string;
@@ -43,10 +44,6 @@ interface Advice {
 }
 
 /** What each state means at a glance, in the reader's terms not the table's. */
-const TONE: Record<string, string> = {
-  matched: "ok", short_paid: "warn", rejected: "bad",
-  unmatched: "bad", overpaid: "warn",
-};
 const STATE: Record<string, string> = {
   matched: "paid in full", short_paid: "short paid", rejected: "refused",
   unmatched: "No claim found", overpaid: "overpaid",
@@ -262,7 +259,7 @@ export default function RemittanceDetail() {
                         {l.variance > 0.005 ? money(l.variance) : "none"}
                       </td>
                       <td>
-                        <span className={`badge ${TONE[l.status] ?? ""}`}>
+                        <span className={`badge ${badgeOf(l.status)}`}>
                           {STATE[l.status] ?? l.status}
                         </span>
                         {l.reason && <div className="muted small">{l.reason}</div>}

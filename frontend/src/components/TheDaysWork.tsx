@@ -27,6 +27,7 @@ import { api, errorText, money } from "../api";
 import DateField from "../components/DateField";
 import ExportButton from "../components/ExportButton";
 import { Figure } from "../components/Skeleton";
+import VerdictBar from "../components/VerdictBar";
 
 export type DaysWork = {
   from: string; to: string; days: number; base: string;
@@ -35,6 +36,17 @@ export type DaysWork = {
   dispensary: number; front_shop: number;
   aid_allowed: Record<string, number>;
   aid_answered: number; aid_waiting: number; aid_refused: number;
+  /** How many of `aid_answered` came back only PART paid. At Care Xpress
+   *  Chinamano on 18 November 2026 that was 6 of the 10, so "10 answered"
+   *  read as a fair day when only 4 claims in 15 had been paid in full.
+   *
+   *  OPTIONAL, AND THAT IS NOT TIDINESS. The desktop app is a shell around a
+   *  built front end and the API is deployed separately, so for the minutes
+   *  between the two a new screen talks to an older server. Without the `??`
+   *  below, `aid_answered - undefined` is NaN, NaN becomes a flex-grow of
+   *  NaN, and the bar collapses - a blank strip where the day's work was,
+   *  with nothing in the console to say why. */
+  aid_part?: number;
   aid_claims: number;
   shortfall: number; levies: number;
   customers: number; patients_named: number;
@@ -179,7 +191,8 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
                 : aid.map(([code, value], i) => (
                     <span key={code}>
                       {i > 0 && <span className="muted"> · </span>}
-                      {code} {value.toFixed(2)}
+                      <span className="muted">{code}</span>{" "}
+                      <span className="tone-ok">{value.toFixed(2)}</span>
                     </span>
                   )))}
             </Figure>
@@ -187,20 +200,52 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
           <div className="hint">
             {said
               ? <>
-                  {said.aid_answered} answered
-                  {said.aid_refused > 0 && <> · <b>{said.aid_refused} refused</b>,
-                    not counted</>}
-                  {said.aid_waiting > 0 && <> · {said.aid_waiting} still
-                    waiting</>}
+                  {/* A ZERO IS NOT GOOD NEWS. "0 answered" in green claimed
+                      something about a day on which no fund answered
+                      anything; tone belongs on a figure that has something
+                      in it. */}
+                  <span className={said.aid_answered > 0
+                                   ? "tone-ok" : "muted"}>
+                    {said.aid_answered} answered
+                  </span>
+                  {said.aid_refused > 0 && <> · <b className="tone-danger">
+                    {said.aid_refused} refused</b>, not counted</>}
+                  {said.aid_waiting > 0 && <> · <span className="tone-waiting">
+                    {said.aid_waiting} still waiting</span></>}
                 </>
               : " "}
           </div>
+          {/* THE PROPORTION, WHICH THE COUNTS NEVER SAID. "10 answered, 5
+              refused" reads as a fair day. On this day at Chinamano, 6 of
+              those 10 were only part paid - so 4 claims in 15 were actually
+              paid in full, and that took a division to find. Drawn only once
+              the figures are in: an empty bar and a bar that has not loaded
+              look identical. */}
+          {said && (said.aid_answered + said.aid_refused
+                    + said.aid_waiting) > 0 && (
+            <div className="dw-bar">
+              <VerdictBar counts={{
+                ok: said.aid_answered - (said.aid_part ?? 0),
+                warn: said.aid_part ?? 0,
+                waiting: said.aid_waiting,
+                bad: said.aid_refused,
+              }} />
+            </div>
+          )}
         </div>
 
         <div className="dw-stat">
           <div className="label">Shortfalls</div>
           <div className="value">
-            <Figure ready={!!said} w="6ch">{said && money(said.shortfall)}</Figure>
+            <Figure ready={!!said} w="6ch">
+              {/* AMBER, NOT RED. Nothing failed - the fund paid its share and
+                  the patient found the rest - and it is nobody's good news
+                  either, so it is not green. */}
+              {said && <span className={said.shortfall > 0.005
+                                        ? "tone-warn" : undefined}>
+                {money(said.shortfall)}
+              </span>}
+            </Figure>
           </div>
           <div className="hint">
             what patients owed on top of their scheme

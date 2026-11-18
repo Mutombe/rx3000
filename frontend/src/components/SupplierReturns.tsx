@@ -33,6 +33,7 @@ import { useCan } from "../session";
 import { useAsk } from "./Confirm";
 import Th from "./Th";
 import { Check, CurrencyDollar, Eye, PaperPlaneTilt, X } from "@phosphor-icons/react";
+import { badgeOf } from "../verdict";
 
 interface Line {
   product_id: number; product: string; batch: string; expiry: string;
@@ -46,9 +47,6 @@ interface Ret {
   created_at: string; lines: Line[];
 }
 
-const TONE: Record<string, string> = {
-  raised: "warn", approved: "ok", credited: "muted", cancelled: "muted",
-};
 /** What each state MEANS, rather than what it is called. */
 const SAYS: Record<string, string> = {
   raised: "held, not yet gone",
@@ -329,7 +327,7 @@ export default function SupplierReturns() {
                     <td>{r.why}</td>
                     <td className="num">{money(r.total)}</td>
                     <td>
-                      <span className={`badge ${TONE[r.status] ?? "muted"}`}>
+                      <span className={`badge ${badgeOf(r.status)}`}>
                         {SAYS[r.status] ?? r.status}
                       </span>
                       {r.credit_note && (

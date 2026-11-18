@@ -39,6 +39,7 @@ import ReportsPicker from "../components/ReportsPicker";
 import Th from "../components/Th";
 import Proportions from "../components/Proportions";
 import InfoHint from "../components/InfoHint";
+import { badgeOf } from "../verdict";
 
 /** How much each column of this screen's tables holds.
  *
@@ -691,7 +692,7 @@ export default function Claiming() {
                             straddle a new year often, and when it does the
                             year comes back on both ends. */}
                         <td className="muted">{periodSaid(b.period_from, b.period_to)}</td>
-                        <td><span className={`badge ${badgeFor(b.status)}`}>{sentence(b.status)}</span></td>
+                        <td><span className={`badge ${badgeOf(b.status)}`}>{sentence(b.status)}</span></td>
                         <td className="num">{b.claim_count}</td>
                         <td className="num">{money(b.total_claimed)}</td>
                         {/* Only on a settled batch. A short figure on a batch
@@ -1156,9 +1157,3 @@ function round2(n: number) {
   return Math.round(n * 100) / 100;
 }
 
-function badgeFor(status: string) {
-  if (status === "settled") return "ok";
-  if (status === "submitted") return "sched";
-  if (status === "rejected") return "danger";
-  return "muted";
-}

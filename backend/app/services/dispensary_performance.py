@@ -402,6 +402,7 @@ def _claims_by_day(db: Session, start: date, end: date,
         row = out.setdefault(str(d), {"claims": 0, "claimed": {},
                                       "levies": 0.0, "allowed": {},
                                       "claims_answered": 0,
+                                      "claims_part": 0,
                                       "claims_waiting": 0,
                                       "claims_refused": 0,
                                       "patient_part": 0.0})
@@ -409,6 +410,12 @@ def _claims_by_day(db: Session, start: date, end: date,
         row["claims"] += int(n or 0)
         if state in ANSWERED_YES:
             row["claims_answered"] += int(n or 0)
+            # AND HOW MANY OF THEM WERE ONLY PART-PAID, which `claims_answered`
+            # cannot say. At Care Xpress Chinamano on 18 November 2026, 6 of
+            # the 10 answered claims were partial - so "10 answered" read as a
+            # good day when the funds had in fact declined part of most of it.
+            if state != "approved":
+                row["claims_part"] += int(n or 0)
             key_ok = (currency or "").strip() or "unstated"
             row["allowed"][key_ok] = round(
                 row["allowed"].get(key_ok, 0.0) + float(allowed or 0), 2)
@@ -452,7 +459,8 @@ def _blank_day(iso: str) -> dict:
             # WHAT A FUND AGREED TO, AND WHAT IT DID NOT. A day with no
             # claims has none of each rather than a gap, so a sum over a
             # range never has to ask whether a key is there.
-            "allowed": {}, "claims_answered": 0, "claims_waiting": 0,
+            "allowed": {}, "claims_answered": 0, "claims_part": 0,
+            "claims_waiting": 0,
             "claims_refused": 0, "patient_part": 0.0}
 
 
@@ -645,6 +653,7 @@ def the_day(db: Session, start: date, end: date, branch_id=None) -> dict:
         # --- the medical aids
         "aid_allowed": allowed,
         "aid_answered": counted("claims_answered"),
+        "aid_part": counted("claims_part"),
         "aid_waiting": counted("claims_waiting"),
         "aid_refused": counted("claims_refused"),
         "aid_claims": counted("claims"),

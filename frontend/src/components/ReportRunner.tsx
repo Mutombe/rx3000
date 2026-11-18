@@ -35,6 +35,7 @@ import BusyButton from "./BusyButton";
 import DateField from "./DateField";
 import { contextFor } from "../reportModules";
 import InfoHint from "./InfoHint";
+import { badgeOf, isOutcomeColumn } from "../verdict";
 
 export interface ParamDef {
   key: string; label: string; kind: string;
@@ -682,11 +683,31 @@ value={values[p.key] ?? ""}
                         }
                       } : undefined}
                     >
-                      {result.columns.map((c) => (
-                        <td key={c.key} className={c.align === "right" ? "st-amount mono" : ""}>
-                          {render(row[c.key], c.kind)}
-                        </td>
-                      ))}
+                      {result.columns.map((c) => {
+                        const said = render(row[c.key], c.kind);
+                        /* AN OUTCOME WEARS ITS OUTCOME. Every report that
+                           has a status column was printing it as plain text,
+                           so a page of forty claims gave no clue which ones
+                           had been refused until each was read. The badge
+                           carries the word as well as the colour - and a
+                           shape mark besides - because red against green is
+                           the pair a deuteranope cannot separate.
+                           Only where the column is ABOUT outcomes, decided
+                           by `isOutcomeColumn` on the column's name, never by
+                           what the values happen to look like. */
+                        const outcome = isOutcomeColumn(c.key, c.header)
+                          && !!said && c.kind !== "money" && c.kind !== "number";
+                        return (
+                          <td key={c.key}
+                              className={c.align === "right" ? "st-amount mono" : ""}>
+                            {outcome
+                              ? <span className={`badge ${badgeOf(String(row[c.key]))}`}>
+                                  {said}
+                                </span>
+                              : said}
+                          </td>
+                        );
+                      })}
                     </tr>
                   );
                 })}

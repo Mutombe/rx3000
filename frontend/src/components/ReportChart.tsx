@@ -29,7 +29,8 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import Select from "./Select";
-import { useChartPalette } from "../chartPalette";
+import { statusColour, useChartPalette } from "../chartPalette";
+import { isOutcomeColumn } from "../verdict";
 
 export interface ChartCol {
   key: string; header: string; kind: string; align: string; total?: boolean;
@@ -184,6 +185,24 @@ export default function ReportChart({
     return () => el.removeEventListener("wheel", onWheel);
   }, []);
 
+  /* IS THIS CHART ABOUT OUTCOMES?
+   *
+   * A chart of claims by status drew `approved` in slot one's blue and
+   * `rejected` in slot two's orange, because to the chart they were two
+   * categories like any other - and the badge beside the same figure in the
+   * table underneath was green and red. The same fact, two colour schemes,
+   * on one screen.
+   *
+   * DECIDED BY THE COLUMN'S NAME, not by guessing from its values. A column
+   * of values that happen to resolve to tones is not the same thing as a
+   * column ABOUT outcomes: a product list with a row called "active" would
+   * otherwise turn half a stock report green. The name is the author's
+   * statement of what the column holds, and it is the only honest signal
+   * here.
+   */
+  const isOutcome = (c?: ChartCol | null) =>
+    !!c && isOutcomeColumn(c.key, c.header);
+
   const chosen = measures.filter((m) => measureKeys.includes(m.key));
   const breakdown = labels.find((c) => c.key === breakdownKey && c.key !== labelCol?.key);
   const timeline = !!labelCol && isDate(labelCol);
@@ -304,6 +323,24 @@ export default function ReportChart({
   const y = (v: number) => padT + plotH - (v / top) * plotH;
 
   const single = live.length === 1;
+
+  /* THE COLOUR OF A MARK, in one place.
+   *
+   * Three cases, and the order is the logic:
+   *   1. the categories ARE the outcomes (claims by status, one measure) -
+   *      each bar wears its own verdict, so refused is red wherever it sits
+   *   2. the series are the outcomes (broken down by status) - each series
+   *      wears its verdict
+   *   3. anything else - the categorical slots, assigned in order, exactly as
+   *      before
+   * A status that resolves to `muted` - a cancelled claim, a credit note -
+   * takes the axis colour: present, and claiming nothing. */
+  const catIsOutcome = isOutcome(labelCol) && single;
+  const seriesIsOutcome = isOutcome(breakdown);
+  const hueFor = (cat: string, s: { key: string; colour: string }) =>
+    catIsOutcome ? statusColour(palette, cat)
+      : seriesIsOutcome ? statusColour(palette, s.key)
+      : single ? palette.one : s.colour;
   /* Whether the columns are drawn as solids. One series, and wide enough for
      the depth to read as depth: below about fourteen points a band it is a
      grey fringe on the right of every bar rather than a shape, and at that
@@ -429,11 +466,16 @@ export default function ReportChart({
                 const end = pts[pts.length - 1];
                 return (
                   <g key={s.key}>
-                    <path d={d} fill="none" stroke={single ? palette.one : s.colour}
+                    <path d={d} fill="none"
+                          stroke={seriesIsOutcome
+                                  ? statusColour(palette, s.key)
+                                  : single ? palette.one : s.colour}
                           strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
                     {/* End marker only: a dot on every point is noise. */}
                     <circle cx={end[0]} cy={end[1]} r="4.5"
-                            fill={single ? palette.one : s.colour}
+                            fill={seriesIsOutcome
+                                  ? statusColour(palette, s.key)
+                                  : single ? palette.one : s.colour}
                             stroke="var(--surface)" strokeWidth="2" />
                   </g>
                 );
@@ -448,7 +490,7 @@ export default function ReportChart({
                   const top = y(v);
                   const high = Math.max(0, y(0) - top);
                   const dim = hover && hover.i !== i ? 0.5 : 1;
-                  const hue = single ? palette.one : s.colour;
+                  const hue = hueFor(String(c.cat), s);
                   /* THE SAME SOLID THE DOCUMENT DRAWS.
                    *
                    * A report charted on screen and the same report exported
@@ -544,7 +586,7 @@ export default function ReportChart({
             <div className="rc-tip-cat">{view[hover.i].cat}</div>
             {live.map((s) => (
               <div key={s.key} className="rc-tip-row">
-                <i style={{ background: single ? palette.one : s.colour }} />
+                <i style={{ background: hueFor(String(view[hover.i].cat), s) }} />
                 <b>{format(view[hover.i].values[s.key] ?? 0)}</b>
                 <span>{s.label}</span>
               </div>
@@ -568,7 +610,9 @@ export default function ReportChart({
                 return next.size >= model.series.length ? h : next;
               })}
             >
-              <i style={{ background: s.colour }} />
+              <i style={{ background: seriesIsOutcome
+                                      ? statusColour(palette, s.key)
+                                      : s.colour }} />
               {s.label}
             </button>
           ))}

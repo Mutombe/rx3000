@@ -46,6 +46,7 @@ import { Figure, GhostRows } from "../components/Skeleton";
 import { useParams } from "react-router-dom";
 import Person from "../components/Person";
 import Th from "../components/Th";
+import { badgeOf } from "../verdict";
 
 interface Line {
   product_id: number | null; product: string; quantity: number; line_total: number;
@@ -78,10 +79,6 @@ interface Data {
   reversal?: { may: boolean; why_not: string };
 }
 
-const TONE: Record<string, string> = {
-  approved: "ok", partial: "warn", rejected: "bad",
-  deferred: "warn", submitted: "muted",
-};
 
 /** The same words the captured-claims list uses. This alert led with the
  *  stored status verbatim, so the page said "rejected" in lower case above a
@@ -330,7 +327,7 @@ export default function ClaimDetail() {
             <dt>Status</dt>
             <dd>
               <Figure ready={!!d} w="8ch">
-                {d && <span className={`badge ${TONE[d.status] ?? ""}`}>{d.status}</span>}
+                {d && <span className={`badge ${badgeOf(d.status)}`}>{d.status}</span>}
               </Figure>
             </dd>
             <dt>Patient</dt>

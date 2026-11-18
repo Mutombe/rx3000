@@ -30,6 +30,7 @@ import { useAsk, useConfirm } from "../components/Confirm";
 import { useToast } from "../components/Toast";
 import Th from "../components/Th";
 import { Calculator, PaperPlaneTilt } from "@phosphor-icons/react";
+import { badgeOf } from "../verdict";
 
 interface Line {
   id: number; claim_number: string; status: string;
@@ -57,12 +58,6 @@ interface Data {
 
 /** The badge a claim's state deserves. Red is reserved for a refusal — the one
  *  state where somebody has to do something today. */
-function tone(status: string) {
-  if (status === "rejected") return "bad";
-  if (status === "partial" || status === "deferred") return "warn";
-  if (status === "approved") return "ok";
-  return "muted";
-}
 
 export default function ClaimBatchDetail() {
   const { id } = useParams();
@@ -276,7 +271,7 @@ export default function ClaimBatchDetail() {
                         </EntityLink>
                       </td>
                       <td>
-                        <span className={`badge ${tone(c.status)}`}>{c.status}</span>
+                        <span className={`badge ${badgeOf(c.status)}`}>{c.status}</span>
                         {c.response_message && (
                           <div className="muted small wrap">{c.response_message}</div>
                         )}

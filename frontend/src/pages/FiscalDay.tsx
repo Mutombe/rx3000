@@ -29,6 +29,7 @@ import RecordPage, { Fact, Panel } from "../components/RecordPage";
 import { Figure, GhostRows } from "../components/Skeleton";
 import { EntityLink } from "../components/Filters";
 import Th from "../components/Th";
+import { badgeOf } from "../verdict";
 
 interface Receipt {
   id: number; sale_id: number; receipt_counter: number; global_counter: number;
@@ -56,9 +57,6 @@ interface Day {
   receipts: Receipt[];
 }
 
-const STATUS_TONE: Record<string, string> = {
-  accepted: "ok", submitted: "muted", queued: "warn", rejected: "danger",
-};
 
 function shortHash(h: string): string {
   return h ? `${h.slice(0, 12)}…${h.slice(-4)}` : "none";
@@ -304,7 +302,7 @@ export default function FiscalDay() {
                   <td className="num mono">{r.global_counter}</td>
                   <td className="num">{money(r.total)}</td>
                   <td>
-                    <span className={`badge ${STATUS_TONE[r.status] ?? "muted"}`}>
+                    <span className={`badge ${badgeOf(r.status)}`}>
                       {r.status}
                     </span>
                   </td>
@@ -357,7 +355,7 @@ export default function FiscalDay() {
                       : <span className="muted">None</span>}
                   </td>
                   <td>
-                    <span className={`badge ${STATUS_TONE[r.status] ?? "muted"}`}>
+                    <span className={`badge ${badgeOf(r.status)}`}>
                       {r.status === "accepted" && <CheckCircle size={10} weight="fill" />}
                       {" "}{r.status}
                     </span>

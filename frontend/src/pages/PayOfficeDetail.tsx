@@ -26,6 +26,7 @@ import { Figure, TableSkeleton } from "../components/Skeleton";
 import { Highlights } from "../components/record";
 import Th from "../components/Th";
 import { inCurrency } from "../money";
+import { badgeOf } from "../verdict";
 
 interface SchemeRow {
   scheme_id: number;
@@ -67,9 +68,6 @@ interface Office {
 }
 
 /** What a batch's standing earns on screen. */
-const TONE: Record<string, string> = {
-  sent: "ok", paid: "ok", draft: "warn", part_paid: "warn", rejected: "danger",
-};
 
 export default function PayOfficeDetail() {
   const { id } = useParams();
@@ -225,7 +223,7 @@ export default function PayOfficeDetail() {
                   </td>
                   <td className="num">{b.claim_count.toLocaleString()}</td>
                   <td>
-                    <span className={`badge ${TONE[b.status] || ""}`}>
+                    <span className={`badge ${badgeOf(b.status)}`}>
                       {b.status || "not recorded"}
                     </span>
                   </td>
