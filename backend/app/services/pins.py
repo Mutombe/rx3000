@@ -220,3 +220,46 @@ def check(db: Session, user: User, pin: str) -> User:
     if changed:
         db.commit()
     return user
+
+
+def whose(db: Session, pin: str) -> list[User]:
+    """Every active colleague whose code is these four digits.
+
+    THE OTHER HALF OF `set_pin`'S UNIQUENESS RULE.
+
+    `set_pin` refuses digits an active colleague already uses, and says why:
+    "it makes the code usable as an IDENTIFIER rather than only a proof, which
+    is what a till needs when there is no roster to tap: four digits that
+    belong to exactly one person can answer 'who is this' as well as 'is this
+    them'." That was written and then never read by anything. This is the read.
+
+    Scoped by the tenancy filter like every other query, so a code typed at
+    one pharmacy's till is tried against that pharmacy's staff and nobody
+    else's.
+
+    IT COUNTS NO FAILURES AGAINST ANYBODY, and that is deliberate rather than
+    an omission. `check` counts against one named account because the caller
+    had already said who was being tried. Here nobody has been named, so a
+    wrong four digits is not evidence against any particular person - and
+    counting it against all of them would let one cashier's fat finger lock
+    out the whole shop, five keystrokes at a time. The failure is counted
+    against the MACHINE instead, by `terminals.code_refused`, which is what
+    that counter was built for and what `at_the_counter.confirm` already
+    documents as the control that catches "four tries on Jane, four on Mary
+    and four on Tendai".
+
+    Returns a list rather than one person because two people CAN hold the same
+    digits in data that `set_pin` did not write - the demonstration tenant
+    does, on purpose, for every visitor. The caller decides what to do about
+    that; this function does not guess.
+    """
+    pin = (pin or "").strip()
+    if not pin:
+        return []
+    found: list[User] = []
+    for other in (db.query(User)
+                  .filter(User.active, User.pin_hash.isnot(None)).all()):
+        ok, _ = verify_pin(pin, other.pin_hash or "")
+        if ok:
+            found.append(other)
+    return found

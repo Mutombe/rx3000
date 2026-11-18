@@ -343,6 +343,98 @@ def test_a_six_year_old_is_asked_for_a_print_not_claimed_unsigned():
         db.close()
 
 
+class Person:
+    """A patient row's one relevant fact: what the funder last said about
+    their prints. `biometric_enrolment` is written by `member_standing` from
+    `bioEnrolmentStatus` in the funder's own reply and by nothing else."""
+
+    def __init__(self, enrolment=""):
+        self.biometric_enrolment = enrolment
+        self.date_of_birth = None
+
+
+def test_their_earlier_no_readable_prints_answer_survives_a_silent_lookup():
+    """A lookup that says nothing must not un-say what they said before.
+
+    Tasariroona Makasi, 18 November 2026. Her record held
+    NO_READABLE_PRINTS, written from First Mutual's own lookup. At the
+    counter the lookup came back with nothing, UNKNOWN fell through to the
+    6.3.1 default, and the screen asked for a print: two captures at 10:13
+    and 10:14, both answered 401 "No match found for biometric" by NH263.
+
+    Honoured only in the silence. A funder who now says ENROLLED has changed
+    their mind about this member, and that is theirs to do.
+    """
+    db = job_session()
+    try:
+        told = biometric_mode.decide(
+            db, funder=Fund(), patient=Person("NO_READABLE_PRINTS"),
+            member_number="MEM7", dependent_code="01",
+            enrolment={"state": "UNKNOWN"})
+        assert told["mode"] == "link", (
+            "their own earlier answer about this member's prints was "
+            f"ignored, so a print was asked for: {told}")
+        assert told["enrolment"] == "NO_READABLE_PRINTS", told
+
+        # Nothing at all on the patient is still the conservative default.
+        blank = biometric_mode.decide(
+            db, funder=Fund(), patient=Person(""),
+            member_number="MEM7", dependent_code="01",
+            enrolment={"state": "UNKNOWN"})
+        assert blank["mode"] == "sign", blank
+
+        # And a live answer of theirs outranks the stored one, both ways.
+        for live in ("ENROLLED", "NOT_ENROLLED"):
+            said = biometric_mode.decide(
+                db, funder=Fund(), patient=Person("NO_READABLE_PRINTS"),
+                member_number="MEM7", dependent_code="01",
+                enrolment={"state": live})
+            assert said["enrolment"] == live, (
+                f"a stored answer overruled their live {live}: {said}")
+    finally:
+        db.close()
+
+
+def test_no_readable_prints_at_a_fund_that_can_take_neither_says_so():
+    """"The claim goes as it is" is a promise, and it was not always true.
+
+    First Mutual Health (ZWG) is one of two funds of the sixty-one recording
+    `accepts_override` false, and its `linking_hours` is nought - as every
+    fund's is until somebody records the window that fund approved. So a
+    print-less claim has nothing to link to and nothing allowed instead, and
+    NH263 answered one 428, code 161, "Claim requires a biometric link".
+
+    The dispenser is owed that BEFORE the supply goes out, because afterwards
+    the money is the pharmacy's to chase.
+    """
+    db = job_session()
+    try:
+        stuck = biometric_mode.decide(
+            db, funder=Fund(accepts_override=False, linking_hours=0),
+            patient=Person("NO_READABLE_PRINTS"),
+            member_number="MEM8", dependent_code="01",
+            enrolment={"state": "NO_READABLE_PRINTS"})
+        assert stuck["mode"] == "link", stuck
+        assert "likely to be refused" in stuck["why"], (
+            "a claim this fund will refuse was described as one that goes "
+            f"as it is: {stuck['why']}")
+        assert "private sale" in stuck["why"], (
+            f"no way out was offered at the counter: {stuck['why']}")
+
+        # A fund that HAS agreed a window keeps the encouraging sentence, so
+        # this is read off the fund's own row rather than being a new blanket
+        # warning on everybody with unreadable prints.
+        fine = biometric_mode.decide(
+            db, funder=Fund(accepts_override=False, linking_hours=24),
+            patient=Person("NO_READABLE_PRINTS"),
+            member_number="MEM8", dependent_code="01",
+            enrolment={"state": "NO_READABLE_PRINTS"})
+        assert "goes as it is" in fine["why"], fine["why"]
+        assert "likely to be refused" not in fine["why"], fine["why"]
+    finally:
+        db.close()
+
+
 if __name__ == "__main__":
     failures = 0
     for name, fn in sorted(globals().items()):

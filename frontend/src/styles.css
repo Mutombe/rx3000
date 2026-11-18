@@ -7896,6 +7896,12 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
    are known before the request is made. */
 .lock-name.skeleton { pointer-events: none; border-style: dashed; }
 .lock-who .ghost { margin-left: auto; }
+/* "or any colleague's own code", pushed to the end of the line and NOT
+   wearing the uppercase treatment the role beside it has: it is a sentence,
+   not a label, and the rule above would set it in small capitals. */
+.lock-who .lock-anyone {
+  margin-left: auto; text-transform: none; letter-spacing: normal;
+}
 
 /* WHO THE NEXT RECORD WILL NAME, in the top bar beside the other facts about
    this machine. Shown only when that is not the person signed in, so a till
@@ -13695,6 +13701,21 @@ table.dt.sub th { font-size: var(--t-xs); }
   display: flex; align-items: center; gap: 6px;
   font-size: var(--t-base); color: var(--warn);
 }
+/* THE PRESCRIBER PICKER IN THE FOOTER, sized like the initials box beside it.
+   `.finish-foot .field` above sets a two-column grid for a labelled field;
+   this one has no label - the placeholder says what it is, the way the
+   initials box does - so it is laid out as a plain block of its own width.
+   Wide enough for a prescriber's name and the practice number under it, and
+   `flex: 0 0 auto` so it never takes the room the Dispense button needs. */
+.finish-prescriber {
+  flex: 0 0 auto; width: 16rem; margin: 0; display: block;
+}
+/* `--control-sm`, matching the initials input beside it rather than the
+   global control height: the footer is a strip, and one control standing
+   taller than its neighbour is the thing `one control, one height` is
+   about. */
+.finish-foot .finish-prescriber .sel-trigger { height: var(--control-sm); }
+
 .finish-spacer { flex: 1 1 auto; }
 
 .chk-row {
@@ -15009,6 +15030,33 @@ button.fin-ack { cursor: pointer; }
 .disp-lane-modal > .rd, .disp-lane-modal > .ins, .disp-lane-modal > .pt-empty {
   flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: clip;
 }
+/* THE MEDICAL-AID DIALOG SCROLLS AS ONE BODY. Three panels — the funder's
+   record, ours, and the scheme's standing — each at its natural height, with
+   the wrapper taking the scroll. Before this the last of the three was the
+   only growable child, so it alone paid for the other two and ended up a
+   squashed strip at the bottom of the dialog.
+   `gap` rather than margins on the children, so the spacing cannot collapse
+   against the scroll container's edge. */
+.disp-lane-modal > .ms-body {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: clip;
+  display: flex; flex-direction: column; gap: var(--s3);
+}
+/* The panels inside it stop scrolling on their own: the body does it now, and
+   a scroller inside a scroller is how a mouse wheel ends up moving the wrong
+   one. */
+.disp-lane-modal > .ms-body > .ins,
+.disp-lane-modal > .ms-body > .ms-record {
+  flex: 0 0 auto; min-height: 0; overflow: visible;
+}
+/* And the dialog itself gets the room three panels need. 34rem was set when
+   it held two. */
+.disp-lane-modal.is-standing { height: min(44rem, calc(100vh - 48px)); }
+
+/* BOTH NAMES, SIDE BY SIDE, while the name is being corrected. The row reads
+   as one fact and is edited as two, so the pair has to fit the width a single
+   value had. */
+.pt-edit-pair { display: flex; align-items: center; gap: var(--s2); }
+.pt-edit-pair .pt-edit { max-width: 9rem; }
 
 /* ========================================================================
    THE BAR UNDER THE TABLE, slimmer: its controls at the table's density.

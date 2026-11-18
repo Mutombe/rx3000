@@ -55,7 +55,24 @@ import ExportButton from "../components/ExportButton";
 
 type Tab = "till" | "pending" | "history";
 
-const EMPTY_CARD = { auth: "", reference: "", last4: "", scheme: "", terminal: "" };
+/** `currency` SITS WITH THE SLIP BECAUSE IT IS READ OFF THE SLIP.
+ *
+ *  A card is swiped in whatever the machine is set to, and in a shop trading
+ *  in three currencies that is not always the base one. The fast path offered
+ *  no way to say so: cash got a tendered box, mobile money got a currency
+ *  control of its own, and a card got the slip fields and nothing else - so
+ *  every card sale outside the split panel was recorded in base whatever the
+ *  machine actually took, and the cash-up could not be reconciled against the
+ *  merchant statement.
+ *
+ *  Blank means the base currency, so an existing till behaves exactly as it
+ *  did and nothing is asked of a single-currency shop. It lives inside the
+ *  card object rather than beside it because the snapshot `ringItUp` reads
+ *  carries `card` whole - a separate state would have had to be added to the
+ *  Counter interface, the snapshot and the restore, and the one that was
+ *  forgotten would be the bug. */
+const EMPTY_CARD = { auth: "", reference: "", last4: "", scheme: "",
+                     terminal: "", currency: "" };
 
 /* The local three-field TenderLine used to live here — method, currency,
    amount, which is why the till's own split panel could not say which wallet
@@ -1690,6 +1707,20 @@ export default function POS() {
            amount: was.payable,
            reference: await resolveMobileTender(was.payable, "POS") }]
       : null;
+    // A CARD TAKEN IN ANOTHER CURRENCY SETTLES AS A TENDER, for the same
+    // reason mobile money does: `payment_method` carries no currency, so a
+    // figure sent on its own is a figure recorded in base. The slip detail
+    // still travels as `cardTender` either way - this adds the line that
+    // says which money it was, and only when it is not the base currency,
+    // so an ordinary card sale sends exactly what it sent before.
+    const base = currencyState?.base ?? "";
+    const cardCcy = (was.card.currency || "").toUpperCase();
+    const cardTenders = !was.splitMode && was.payMethod === "card"
+                        && cardCcy && cardCcy !== base.toUpperCase()
+      ? [{ method: "card", currency_code: cardCcy, amount: was.payable,
+           reference: [was.card.scheme, was.card.last4 && `••${was.card.last4}`,
+                       was.card.auth].filter(Boolean).join(" ") }]
+      : null;
     const sale = await api.post<Sale>("/api/pos/sales", {
       patient_id: was.patient?.id ?? null,
       items: was.cart.map((l) => ({ product_id: l.product.id, quantity: l.quantity,
@@ -1699,6 +1730,7 @@ export default function POS() {
       loyalty_points_redeemed: was.redeemValue,
       pack_expiries: was.packExpiries,
       ...(mobileTenders ? { tenders: mobileTenders } : {}),
+      ...(cardTenders ? { tenders: cardTenders } : {}),
       ...(was.splitMode ? {
         tenders: was.tenderLines
           .filter((l) => Number(l.amount) > 0)
@@ -3353,6 +3385,35 @@ export default function POS() {
                     <div className="field" style={{ maxWidth: 120 }}><label>Last 4</label>
                       <input value={card.last4} maxLength={4}
                         onChange={(e) => setCard({ ...card, last4: e.target.value.replace(/\D/g, "") })} /></div>
+                    {/* WHICH MONEY THE MACHINE TOOK, and only where the till
+                        is not driving the machine itself.
+                        On the keyed path the cashier is reading a slip, and
+                        the slip says which currency - so this is a fact being
+                        transcribed, like the auth code beside it. Where a
+                        terminal IS connected there is deliberately no control:
+                        `deviceAgent.takePayment` sends a bare amount and the
+                        machine settles it in its own configured currency, so a
+                        box there would be the cashier guessing at something
+                        this till never told the machine.
+                        Offered only to a shop that has more than one currency
+                        on file, and blank means the base one - a single-
+                        currency till is asked nothing new. */}
+                    {(currencyState?.currencies ?? []).length > 1 && (
+                      <div className="field" style={{ maxWidth: 130 }}>
+                        <label>Currency</label>
+                        <Select
+                          value={card.currency}
+                          onChange={(v) => setCard({ ...card, currency: v })}
+                          placeholder={currencyState?.base ?? ""}
+                          clearable
+                          options={(currencyState?.currencies ?? []).map((c) => ({
+                            value: c.code,
+                            label: c.code,
+                            hint: c.code === currencyState?.base
+                              ? "What the till prices in" : "",
+                          }))}
+                        /></div>
+                    )}
                   </div>
                   <div className="form-row">
                     <div className="field"><label>Reference (optional)</label>

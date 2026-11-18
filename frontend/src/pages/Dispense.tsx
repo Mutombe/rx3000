@@ -1744,8 +1744,29 @@ export default function Dispense() {
    *  so the worklist could not go down however many people you served. It is
    *  cleared the moment the basket stops matching the script, because at that
    *  point what is on screen is no longer the thing that was queued. */
+  /** `patientId` IS WHOSE SCRIPT THIS IS, AND IT IS WHY THIS SHAPE EXISTS.
+   *
+   *  A script belongs to one patient. The link to it used to carry only an id
+   *  and a number, so nothing on this screen could tell that the script it was
+   *  holding and the patient it was serving had come apart - and they came
+   *  apart on the ordinary path: `choosePatient` set a new patient and left the
+   *  previous patient's script attached.
+   *
+   *  What that produced on 18 November 2026 was "Dispensing RX261100057 for
+   *  Tasariroona Makasi", where RX261100057 is ncube mtokozisi's script. The
+   *  dispensing was stopped only because the two had no product in common and
+   *  the line filter below found nothing to select. Had they shared one line -
+   *  a paracetamol, the commonest thing in the shop - the supply, the sale and
+   *  the claim would all have gone out against the wrong person's record, with
+   *  the right person's name on the label.
+   *
+   *  So the patient travels with the link, the effect below releases the link
+   *  when they stop matching, and `dispenseTheScript` refuses outright on a
+   *  mismatch. Three places, because the cost of missing it is a wrong
+   *  dispensing. */
   const [fromRx, setFromRx] = useState<
-    { id: number; number: string; draft?: boolean; date?: string } | null>(null);
+    { id: number; number: string; draft?: boolean; date?: string;
+      patientId?: number } | null>(null);
 
   /** The open hold on the script on screen, if somebody put it down.
    *
@@ -1815,6 +1836,29 @@ export default function Dispense() {
   useEffect(() => {
     loadHold(fromRx && !fromRx.draft ? fromRx.id : null);
   }, [fromRx?.id, fromRx?.draft, loadHold]);
+
+  /** A SCRIPT BELONGS TO A PATIENT, SO CHANGING THE PATIENT RELEASES IT.
+   *
+   *  One guard rather than a line added to each of the eleven places that set
+   *  a patient, because the one that was missing it - `choosePatient`, the
+   *  ordinary way a patient is taken - is the one that caused a near-miss
+   *  dispensing against the wrong person's script. Written per-call-site it
+   *  would be missing again the next time somebody adds a twelfth.
+   *
+   *  Silent on purpose. The dispenser chose a different patient; the script
+   *  they had open belonged to the previous one and is simply no longer what
+   *  is on screen. There is nothing for them to decide and nothing they did
+   *  wrong, so a toast here would be noise at the counter. What the screen
+   *  shows after this is a blank Rx number, which is the truth.
+   *
+   *  A link with no `patientId` is left alone: it predates this field within
+   *  one render in the undo path, and clearing a script on a guess is its own
+   *  way of losing work. */
+  useEffect(() => {
+    if (fromRx?.patientId && patient && fromRx.patientId !== patient.id) {
+      setFromRx(null);
+    }
+  }, [patient?.id, fromRx?.patientId]);
   /** Releasing a hold is a decision about why it was placed.
    *
    *  Asked of the resolved rule, not of the role. A role comparison in the
@@ -3034,6 +3078,14 @@ export default function Dispense() {
     // release is beside it.
     if (hold) return;
     if (!patient) return focus("[data-hk='patient']");
+    // A MISSING PRESCRIBER NO LONGER SENDS ANYBODY BACKWARDS once there is a
+    // basket to dispense. The lane's own field is still the right place while
+    // the script is being written - that is what the `items.length` test is -
+    // but at the end of the line the picker is in the dialog, so "Take me
+    // there" takes them there rather than to the top of the screen.
+    if (doctorId === "" && items.length > 0 && asAScript) {
+      return openFinish("finish-prescriber");
+    }
     if (doctorId === "") return focus("#step-patient .disp-doctor button, #step-patient .disp-doctor input");
     if (items.length === 0) return focus("[data-hk='product']");
     // The counter's own gate, which the pack sets per medicine. The server
@@ -4198,7 +4250,7 @@ export default function Dispense() {
       // no Rx number and the server refuses to dispense one, so if this is not
       // carried, opening a draft leads to a button that cannot work.
       setFromRx({ id: rx.id, date: (rx as any).date_prescribed, number: rx.rx_number || rx.draft_ref || `#${rx.id}`,
-                  draft: rx.status === "draft" });
+                  draft: rx.status === "draft", patientId: (rx as any).patient_id });
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (e) {
       toast.error(errorText(e, "That queued line could not be opened."));
@@ -4354,7 +4406,7 @@ export default function Dispense() {
         const rx = await api.post<any>("/api/prescriptions",
                                        { ...scriptPayload(), draft: true });
         setFromRx({ id: rx.id, date: (rx as any).date_prescribed, number: rx.rx_number || rx.draft_ref || `#${rx.id}`,
-                    draft: true });
+                    draft: true, patientId: (rx as any).patient_id ?? patient?.id });
         adoptIds(rx);
         toast.ok(`Saved as a ${DRAFT_SCRIPT.toLowerCase()}`);
         setWorklistNonce((n) => n + 1);
@@ -4378,7 +4430,8 @@ export default function Dispense() {
     try {
       await api.put(`/api/prescriptions/${fromRx.id}/draft`, scriptPayload());
       const rx = await api.post<any>(`/api/prescriptions/${fromRx.id}/finalise`, {});
-      setFromRx({ id: rx.id, date: (rx as any).date_prescribed, number: rx.rx_number || `#${rx.id}`, draft: false });
+      setFromRx({ id: rx.id, date: (rx as any).date_prescribed, number: rx.rx_number || `#${rx.id}`,
+                  draft: false, patientId: (rx as any).patient_id ?? patient?.id });
       adoptIds(rx);
       toast.ok(`${rx.rx_number} finished. It can be dispensed now.`);
       // It has just stopped being a draft, so the drafts tab is now wrong by
@@ -4704,7 +4757,12 @@ export default function Dispense() {
         // Back exactly as it was, down to the packs already scanned.
         setPatient(before.patient); setDoctorId(before.doctorId); setItems(before.items);
         setFromRx(already ? { id: already.id, number: already.rx?.rx_number ?? before.fromRx?.number ?? `#${already.id}`,
-                              draft: false } : before.fromRx);
+                              draft: false,
+                              // The patient this undo is restoring, not the one
+                              // on screen now: the link must go back pointing
+                              // at the same person it pointed at before.
+                              patientId: already.rx?.patient_id ?? before.patient?.id }
+                          : before.fromRx);
         setInitials(before.initials); setIdNumber(before.idNumber);
         setComplianceNotes(before.complianceNotes); setIdVerified(before.idVerified);
         setScriptSighted(before.scriptSighted); setPrescriberVerified(before.prescriberVerified);
@@ -4791,7 +4849,8 @@ export default function Dispense() {
         // went on holding a script with no id and lines with no `item_id`,
         // so a price set after a failed dispensing had nowhere to go — see
         // `carryTheOverrides`, which is the belt to this pair of braces.
-        setFromRx({ id: rx.id, number: rx.rx_number ?? `#${rx.id}`, draft: false });
+        setFromRx({ id: rx.id, number: rx.rx_number ?? `#${rx.id}`, draft: false,
+                    patientId: (rx as any).patient_id ?? patient.id });
         adoptIds(rx);
       }
       // EVERYTHING FROM HERE CAN FAIL, AND A FAILURE MUST NOT KEEP THE NUMBER.
@@ -4814,6 +4873,24 @@ export default function Dispense() {
       try {
       // AND EVERY AUTHORISED PRICE REACHES THE SCRIPT BEFORE STOCK MOVES.
       await carryTheOverrides(rx, items);
+      // WHOSE SCRIPT IT IS, ASKED OF THE SERVER, BEFORE ANY STOCK MOVES.
+      //
+      // The braces to the effect that releases a script on a patient change.
+      // That effect stops this arising; this stops it mattering if it ever
+      // arises again, because the cost is a supply, a sale and a claim raised
+      // against one person while another person's name is on the bag.
+      //
+      // It is checked against `rx.patient_id` - the server's own answer about
+      // the script it just handed back - and not against anything this screen
+      // was holding, which is the half that was wrong.
+      const owner = (rx as any).patient_id;
+      if (owner && owner !== patient.id) {
+        throw new Said(
+          `${rx.rx_number || `Script #${rx.id}`} is not ${patient.first_name} `
+          + `${patient.last_name}'s script, so nothing was dispensed. It belongs `
+          + `to another patient. Open it from the worklist if that is the person `
+          + `being served.`);
+      }
       const onScreen = new Set(items.map((i) => i.product.id));
       const selected = (rx.items ?? [])
         .filter((i: any) => onScreen.has(i.product_id))
@@ -9321,6 +9398,49 @@ ${d.action}`}
                               : <Signature className="lane-icon" size={15} aria-hidden="true" />}
                           </div>
                         )}
+                        {/* THE PRESCRIBER IS CHOSEN HERE, not back on the lane.
+                            "Choose the prescriber" was a sentence beside a
+                            grey button, and the only way to answer it was to
+                            close this dialog, scroll up, pick one, and open
+                            the dialog again - with a patient waiting, for one
+                            field. The field belongs next to the refusal, which
+                            is where the initials box beside it already sits.
+                            A searchable list of the shop's own prescribers,
+                            because at a long list a dropdown is faster to tap
+                            than a name is to type, and a till is tapped.
+                            The practice number travels as the hint: a claim
+                            naming a prescriber with no number on them is
+                            adjudicated against nobody, so the person choosing
+                            can see which record carries one.
+                            Adding a prescriber who is on NOBODY'S list is
+                            still the lane's job - it reaches the national
+                            register and needs the room. This picks from what
+                            the pharmacy already holds, which is the case that
+                            was sending people back and forth. */}
+                        {asAScript && doctorId === "" && (
+                          <div className="field finish-prescriber"
+                               id="finish-prescriber">
+                            <Select
+                              value={doctorId === "" ? "" : String(doctorId)}
+                              onChange={(v) => {
+                                const d = doctors.find((x) => String(x.id) === v);
+                                if (d) chooseDoctor(d);
+                              }}
+                              placeholder="Choose the prescriber"
+                              options={doctors.map((d) => ({
+                                value: String(d.id),
+                                label: d.name,
+                                hint: [d.practice_number
+                                        ? `Prac ${d.practice_number}`
+                                        : "no practice no.",
+                                       d.ahfoz_number
+                                        ? `AHFoZ ${d.ahfoz_number}` : "",
+                                       d.speciality || ""]
+                                  .filter(Boolean).join(" · "),
+                              }))}
+                            />
+                          </div>
+                        )}
                         {why && (
                           <p className="disp-blocked">
                             <Warning size={14} weight="fill" /><span>{why}</span>
@@ -9785,7 +9905,8 @@ ${d.action}`}
               <div className="modal-backdrop" role="dialog" aria-modal="true"
                    aria-label={laneOpen === "repeats" ? "Repeats due" : "Medical aid standing"}
                    onClick={(e) => { if (e.target === e.currentTarget) setLaneOpen(null); }}>
-                <div className="modal disp-lane-modal">
+                <div className={`modal disp-lane-modal${
+                  laneOpen === "insurance" ? " is-standing" : ""}`}>
                   <ModalClose onClose={() => setLaneOpen(null)} />
                   <h2>
                     {laneOpen === "repeats" ? "Repeats due" : "Medical aid standing"}
@@ -9796,7 +9917,21 @@ ${d.action}`}
                                 alreadyOn={items.map((i) => i.product.id)}
                                 onAdd={addDueRepeat} />
                   ) : (
-                    <>
+                    /* ONE SCROLLING BODY, NOT THREE PANELS FIGHTING FOR THE
+                       HEIGHT.
+                       The dialog is a fixed height and only its growing child
+                       scrolls. With the funder's panel, ours and the scheme's
+                       standing all sitting as direct children, the first two
+                       took the room they needed and `InsuranceStanding` — the
+                       only one marked as growable — absorbed every pixel that
+                       was left. Adding "What we hold" left it about a hundred
+                       and thirty short, so a panel with eight figures in it
+                       was squashed into a strip at the bottom of the dialog
+                       and scrolled inside itself.
+                       Wrapped, the three stack at their natural heights and
+                       the BODY scrolls, which is how every other dialog on
+                       this screen behaves. */
+                    <div className="ms-body">
                       {/* THEIR RECORD FIRST, OURS UNDER IT. Two different
                           questions wear the same word: "standing" above is
                           what the funder says about this membership, and the
@@ -9825,7 +9960,31 @@ ${d.action}`}
                           anything. */}
                       <section className="ms-record">
                         <h4>What we hold</h4>
+                        {/* IN THE FUNDER'S OWN ORDER, ROW FOR ROW. Name, date
+                            of birth, identity number, dependant code: the
+                            same four they answer with, in the same sequence,
+                            so the two lists are read down rather than hunted
+                            through. The two below them are the cover itself,
+                            which their panel does not repeat. */}
                         <dl>
+                          <div>
+                            <dt>Name</dt><dd>{cover.name}</dd>
+                          </div>
+                          <div>
+                            <dt>Date of birth</dt><dd>{cover.dateOfBirth}</dd>
+                          </div>
+                          <div>
+                            <dt>Identity number</dt>
+                            <dd className="mono">{cover.idNumber}</dd>
+                          </div>
+                          <div>
+                            {/* Monospaced like the funder's copy of the same
+                                numbers above, because that is the whole act
+                                here: reading one against the other,
+                                character by character, off a card. */}
+                            <dt>Dependant code</dt>
+                            <dd className="mono">{cover.dependant}</dd>
+                          </div>
                           <div>
                             <dt>Medical aid</dt><dd>{cover.scheme}</dd>
                           </div>
@@ -9833,21 +9992,13 @@ ${d.action}`}
                             <dt>Member no.</dt>
                             <dd className="mono">{cover.memberNumber}</dd>
                           </div>
-                          <div>
-                            {/* Monospaced like the funder's copy of the same
-                                two numbers above, because that is the whole
-                                act here: reading one against the other,
-                                character by character, off a card. */}
-                            <dt>Dependant code</dt>
-                            <dd className="mono">{cover.dependant}</dd>
-                          </div>
                         </dl>
                       </section>
                       <InsuranceStanding patientId={patient.id} skeleton
                                          onAddCover={() => {
                                            setLaneOpen(null); setEditPatient(true);
                                          }} />
-                    </>
+                    </div>
                   )}
                   <div className="disp-edit-actions">
                     <span className="finish-spacer" />

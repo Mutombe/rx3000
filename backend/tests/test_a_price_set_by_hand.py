@@ -75,15 +75,53 @@ def run():
     assert bare.status_code == 428, f"{bare.status_code}: {bare.text}"
     print("ok    without an authorisation it asks for one (428), it does not just refuse")
 
-    # A cashier is not on the list at all.
+    # A CASHIER IS ON THE LIST NOW, AND THIS USED TO ASSERT THE OPPOSITE.
+    #
+    # It read "a cashier is not permitted to set a price at all", which was
+    # the rule and was costing money: at a single-till shop the cashier is
+    # the only person in the room, so refusing them produced no second
+    # signature. It produced a queue, a telephone call, and the price settled
+    # off-system - the exact outcome `script.price_set` exists to prevent,
+    # since "a price nobody can be named against is a price nobody set".
+    #
+    # So the role bar is gone on purpose, and what is asserted instead is
+    # everything that replaced it: the code is still asked for, the grant
+    # still names who approved it, and the row written at the end of this
+    # test is still signed. Those are now the whole of the control.
     till = c.post("/api/auth/login", json={"username": "till_only",
                                            "password": "Counter-pass-1"},
                   headers={"Authorization": ""}).json()
-    refused = c.post("/api/step-up", json={"action": "script.price_set",
-                                           "password": "Counter-pass-1"},
-                     headers={"Authorization": "Bearer " + till["access_token"]})
-    assert refused.status_code >= 400 and "not permitted to approve" in refused.text, refused.text
-    print("ok    a cashier is not permitted to set a price at all")
+    at_till = {"Authorization": "Bearer " + till["access_token"]}
+    alone = c.post("/api/step-up", json={"action": "script.price_set",
+                                         "password": "Counter-pass-1"},
+                   headers=at_till)
+    assert alone.status_code == 200, (
+        "a cashier cannot authorise a price at their own till: "
+        + alone.text)
+    assert alone.json().get("self_approved") is True, alone.text
+    print("ok    a cashier may authorise a price at their own till, with "
+          "their own code")
+
+    # AND IT STILL COSTS A CODE. The bar that was removed is the role one;
+    # the signature is not optional, or the record names nobody.
+    wrong = c.post("/api/step-up", json={"action": "script.price_set",
+                                         "password": "not-the-password"},
+                   headers=at_till)
+    assert wrong.status_code >= 400, (
+        "a price was authorised without proving who was asking: " + wrong.text)
+    print("ok    and a wrong password still authorises nothing")
+
+    # AND THE TYPO BAR, which is the only numeric limit left on a hand-set
+    # price and therefore the only thing between a slip of the keyboard and a
+    # patient billed a thousand times the price of a packet.
+    silly = c.post("/api/price-override",
+                   json={**body, "now": round(shelf * 150 + 1, 2)},
+                   headers={**at_till,
+                            "X-Step-Up": alone.json()["token"]})
+    assert silly.status_code == 400 and "decimal point" in silly.text, (
+        "a hundred and fifty times the shelf price was accepted: "
+        + silly.text)
+    print("ok    and a misplaced decimal point is still refused")
 
     signed = c.post("/api/step-up", json={"action": "script.price_set",
                                           "approver": "pharm_rudo",

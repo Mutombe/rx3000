@@ -89,7 +89,7 @@ register(Action(
 #
 # It named an act that was already protected under another key. A price set
 # by hand - at the till as much as in the dispensary - goes through
-# `POST /api/dispensing/price-override`, which asks for `script.price_set`,
+# `POST /api/price-override`, which asks for `script.price_set`,
 # and the resulting row is the only thing a sale line may quote a price from
 # (`pos_router._hand_set_price`). `POS.tsx` and `Dispense.tsx` both ask for
 # `script.price_set` by name.
@@ -132,9 +132,33 @@ register(Action(
     # discount. The person dispensing is the senior person in the room, and
     # sending them to find a second pharmacist to round $8.97 to $9.00 does not
     # produce a second signature — it produces a calculator, a handwritten slip
-    # and no record at all, which is what this exists to prevent. A cashier is
-    # still not on the list.
-    approvers=("admin", "pharmacist", "manager"), self_approval=True))
+    # and no record at all, which is what this exists to prevent.
+    #
+    # THE CASHIER IS NOW ON THE LIST, AND THE ARGUMENT ABOVE IS WHY.
+    #
+    # It used to end "A cashier is still not on the list", on the reasoning
+    # that a cashier under pressure from a customer should not decide a
+    # discount alone. The reasoning was sound and the outcome was not: at a
+    # single-till shop the cashier IS the person in the room, so the rule did
+    # not produce a second signature there either. It produced a queue, a
+    # phone call to somebody out of the building, and — this is the part that
+    # matters — the price being settled off-system, which is the one outcome
+    # this action exists to stop. A price nobody can be named against is a
+    # price nobody set, and that is exactly what a refusal here was causing.
+    #
+    # WHAT THIS REMOVES: the guarantee that a till discount was approved by
+    # somebody senior to the person taking the money. That is a real control
+    # and it is gone deliberately.
+    #
+    # WHAT STILL STANDS, and is now the whole of it: every override writes a
+    # `PriceOverride` row naming who asked, who approved, the old price, the
+    # new one, the reason and the script, the line may quote no price except
+    # from that row, the code is still asked for so the row is signed, and
+    # `set_a_price` refuses anything over a hundred times the shelf price as a
+    # misplaced decimal point. A pharmacy that wants the old behaviour back
+    # takes `cashier` out of this tuple.
+    approvers=("admin", "pharmacist", "manager", "cashier"),
+    self_approval=True))
 
 register(Action(
     key="sale.part_payment", name="Let a patient owe the balance",

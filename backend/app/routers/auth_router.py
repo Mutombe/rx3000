@@ -9,7 +9,7 @@ from .periods_router import require_step_up
 from ..database import get_db
 from datetime import date, datetime as _dt
 
-from ..services import at_the_counter, auth_rules, demo, pins
+from ..services import at_the_counter, auth_rules, demo, pins, terminals
 from ..services import placement as placement_service
 from .. import models
 from ..models import User
@@ -449,15 +449,43 @@ def unlock_till(pin: str = Body(...), username: str = Body(default=""),
     signed in all day with nothing attributable to anybody. Locking keeps the
     work and asks only who is back at the keyboard.
 
-    CONFIRM, DON'T IDENTIFY.
+    CONFIRM IF A NAME WAS GIVEN; IDENTIFY IF ONE WAS NOT.
 
-    `user_id` is a name TAPPED from the roster, and it is the path the screen
-    uses. A code never has to identify anybody on its own, which is what makes
-    four digits enough: there is exactly one account to check against, so the
-    five-failure lockout counts failures against the person being tried rather
-    than against the whole staff grid. It also means two people may hold the
-    same four digits without ambiguity - which the demonstration tenant does,
-    deliberately, for every visitor.
+    `user_id` is a name TAPPED from the roster, and it is still the surest
+    path: there is exactly one account to check against, so the five-failure
+    lockout counts failures against the person being tried.
+
+    WHAT CHANGED, AND WHY THE OLD RULE WAS REDUNDANCY RATHER THAN SAFETY.
+
+    This used to confirm only. A pharmacist standing at a cashier's till had
+    to press "Someone else is taking over", find themselves in the staff grid,
+    tap their own name, and then type the code that identifies them anyway -
+    which is two acts to answer one question, and the second one is the
+    evidence for the first. `set_pin` has refused digits an active colleague
+    already uses since the uniqueness rule went in, and its own docstring says
+    what that buys: "four digits that belong to exactly one person can answer
+    'who is this' as well as 'is this them'". Nothing had ever read it.
+
+    So a code typed with no name attached is now tried against this pharmacy's
+    active staff, and where exactly one of them holds it, that is who is
+    standing there. Where two do - which `set_pin` will not create but the
+    demonstration tenant's seeded data does, deliberately, for every visitor -
+    the code cannot name anybody and the roster is asked for by name, with a
+    sentence saying why.
+
+    WHAT THIS REMOVES: the per-account lockout on this path, because there is
+    no account to count against until the code has already matched. A wrong
+    four digits here is not evidence against any particular person, and
+    counting it against everybody would let one mistyped code lock out the
+    whole shop. What replaces it is the control that was built for exactly
+    this and is already in force: `terminals.code_refused` counts refusals
+    against the MACHINE and pauses it, which is the only thing that ever saw
+    "four tries on Jane, four on Mary and four on Tendai" anyway. A till the
+    shop has not vouched for still honours no codes at all.
+
+    The session's own holder is tried FIRST and on their own, so "it is still
+    me" costs one comparison and cannot be made ambiguous by a colleague who
+    happens to share digits with them in seeded data.
 
     `username` is the earlier spelling and still works, for a client that has
     not been rebuilt.
@@ -488,6 +516,41 @@ def unlock_till(pin: str = Body(...), username: str = Body(default=""),
         who = (lambda u: u if u and u.active else None)(auth.find_by_username(db, username))
         if not who:
             raise HTTPException(status_code=403, detail=f"No active user is called '{username}'.")
+    else:
+        # NOBODY WAS NAMED, SO THE CODE NAMES THEM.
+        #
+        # The session's holder first and alone: that is the common case by far
+        # - the same person coming back to their own locked till - and it must
+        # cost one comparison rather than a scan of the staff list.
+        #
+        # `_matches` and not `pins.check`, because a failure here is NOT yet
+        # evidence against this person: the next thing tried is everybody
+        # else, and a pharmacist typing their own code at a cashier's till
+        # would otherwise spend one of that cashier's five attempts every
+        # time. The real check with its counting still happens below, once
+        # somebody has been named.
+        held_by_holder = bool(user.pin_hash) and pins.verify_pin(
+            pin, user.pin_hash or "")[0]
+        if not held_by_holder:
+            found = pins.whose(db, pin)
+            if len(found) == 1:
+                who = found[0]
+            elif len(found) > 1:
+                # Two people on the same digits: the code proves somebody is
+                # staff and cannot say which, so it must not pick one.
+                if terminal is not None:
+                    terminals.code_refused(db, terminal)
+                raise HTTPException(
+                    status_code=409,
+                    detail="Those four digits belong to more than one person "
+                           "here, so they cannot say who is at this till. Tap "
+                           "the name instead.")
+            # Nothing matched: `who` stays the session's holder and the check
+            # below refuses it with that person's own sentence and their own
+            # attempt count, exactly as it did before. A code typed by someone
+            # with no account here is indistinguishable from the holder
+            # mistyping theirs, and blaming the holder is the honest reading
+            # of a code typed on the holder's open session.
     try:
         token = at_the_counter.confirm(db, who=who, pin=pin,
                                        terminal=terminal)

@@ -65,11 +65,25 @@ def faults() -> list[str]:
                    "replaces rather than patches, so a hand-built body blanks "
                    "every field it leaves out.")
 
-    for field in ("medical_aid_id", "medical_aid_number", "dependent_code"):
+    for field in ("medical_aid_id", "medical_aid_number", "dependent_code",
+                  "first_name", "last_name", "date_of_birth", "id_number"):
         if field not in hook:
             bad.append(f"`{field}` is not one of the facts the cover hook can "
-                       f"change, so one of the three is still a trip to the "
-                       f"full form.")
+                       f"change, so one of them is still a trip to the full "
+                       f"form.")
+
+    # NO NATIVE CALENDAR, ANYWHERE. The house rule is one control, one height,
+    # and a `type="date"` input is styled by the operating system rather than
+    # by this product - a different height from everything beside it and a
+    # keyboard path of its own.
+    if 'type="date"' in hook:
+        bad.append("The cover hook opens a native date input. `DateField` is "
+                   "the product's own control and the only one that matches "
+                   "the height of the fields beside it.")
+    if "DateField" not in hook:
+        bad.append("The date of birth is not taken through `DateField`, so "
+                   "either it cannot be corrected here or it is being asked "
+                   "for with something else.")
 
     # ONE GESTURE. Neither screen may write its own.
     for name, text in (("the patient card", card), ("the dispensary", bench)):
@@ -84,18 +98,38 @@ def faults() -> list[str]:
 
     # THE PANEL OFFERS ALL THREE. Read inside the medical-aid pane only, so a
     # reference anywhere else on this very long page cannot answer for it.
+    # The window is the panel's own `<section>`, found by its end rather than
+    # by a character count. It was 2000 characters, which fitted a panel of
+    # three rows and silently stopped reaching the last rows when it grew to
+    # six - a guard that passes because it is looking at the wrong half of a
+    # file is worse than no guard.
     panel = ""
     if "What we hold" in bench:
         at = bench.index("What we hold")
-        panel = bench[at:at + 2000]
+        end = bench.find("</section>", at)
+        panel = bench[at:end if end > at else at + 6000]
     if not panel:
         bad.append("The medical-aid panel has no record of ours in it at all. "
                    "The funder's answer is shown with nothing to compare it "
                    "against and nothing to correct.")
     else:
+        # SIX, NOT THREE, AND THEY ARE THE FUNDER'S OWN ROWS.
+        #
+        # Their panel answers with Name, Date of birth, Identity number,
+        # Dependant code, Membership and Fingerprint. The last two are answers
+        # about the membership and only they can give them. The other four are
+        # facts a person at this pharmacy typed, and when their reply
+        # disagrees it is usually ours that is wrong - a surname off a
+        # different card, a date of birth keyed as this year, an identity
+        # number with a transposed pair. A panel that can correct the member
+        # number but not the surname still sends somebody to the form for the
+        # one that is actually wrong, which is the journey this removed.
         for cell, what in (("cover.scheme", "the scheme"),
                            ("cover.memberNumber", "the member number"),
-                           ("cover.dependant", "the dependant code")):
+                           ("cover.dependant", "the dependant code"),
+                           ("cover.name", "the name"),
+                           ("cover.dateOfBirth", "the date of birth"),
+                           ("cover.idNumber", "the identity number")):
             if cell not in panel:
                 bad.append(f"The medical-aid panel does not offer {what}. A "
                            f"panel that can correct two of the three sends "

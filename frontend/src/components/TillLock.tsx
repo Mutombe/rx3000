@@ -20,7 +20,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Key } from "@phosphor-icons/react";
-import { api, errorText, setActing } from "../api";
+import { ApiError, api, errorText, setActing } from "../api";
 import Blobatar from "./Blobatar";
 import ChooseACode from "./ChooseACode";
 import PinInput from "./PinInput";
@@ -278,6 +278,14 @@ export default function TillLock({
       setWhoIsIt(null);
       if (res.took_over) onActorChange?.(res.user);
     } catch (e) {
+      // 409 IS THE ONE REFUSAL THE SCREEN CAN ACT ON ITSELF.
+      //
+      // It means those four digits belong to more than one person here, so
+      // the code proved somebody is staff and could not say which. That is
+      // the one case the roster exists for, so the roster opens - with the
+      // server's own sentence above it - rather than leaving somebody to read
+      // "tap the name instead" and work out where the name is.
+      if (e instanceof ApiError && e.status === 409) setTakingOver(true);
       setError(errorText(e, "That code was not accepted."));
       setPin("");
     } finally {
@@ -405,9 +413,22 @@ export default function TillLock({
             </button>
           </p>
         ) : (
+          /* WHOSE SESSION IT IS, AND THAT ANY COLLEAGUE'S CODE ALSO WORKS.
+             This named the signed-in person and nothing else, which read as
+             "this prompt is for you" - so a pharmacist stepping up to a
+             cashier's till pressed "Someone else is taking over" and tapped
+             their own name out of a grid before typing the code that
+             identifies them anyway. The code is unique to one person, so it
+             answers who is there on its own; the server now reads it that
+             way, and this line says so. The roster is still one press away
+             for the cases a code cannot settle: nobody has set one yet, or
+             two people share digits in a demonstration tenant. */
           <p className="lock-who">
             <b>{user?.full_name ?? "Signed in"}</b>
             <span className="muted">{user?.role}</span>
+            <span className="lock-anyone muted small">
+              or any colleague&rsquo;s own code
+            </span>
           </p>
         )}
 

@@ -272,6 +272,41 @@ def decide(db: Session, *, funder, patient=None, member_number: str = "",
                               suffix=dependent_code,
                               funder_id=getattr(funder, "funder_id", "") or ""):
         state = "ENROLLED"
+
+    # AND THEIR LAST ANSWER ABOUT SOMEBODY'S PRINTS STANDS WHILE THEY SAY
+    # NOTHING AT ALL.
+    #
+    # `UNKNOWN` is what this gets when a lookup did not happen or did not
+    # answer, and the rule below treats that as "ask for a print", which is
+    # the conservative half for a member nobody knows anything about. For a
+    # member the funder has ALREADY told us has no readable fingerprints it is
+    # the opposite of conservative: it asks somebody at a counter to put a
+    # finger on a sensor that cannot read it, waits for the capture to fail,
+    # and sends them round again.
+    #
+    # That happened to a First Mutual member on 18 November 2026 - two
+    # captures at 10:13 and 10:14, both answered 401 "No match found for
+    # biometric" by NH263 - whose own record on this system read
+    # NO_READABLE_PRINTS, written from the funder's own earlier lookup.
+    #
+    # `Patient.biometric_enrolment` IS THEIR WORD AND NOT OURS: `member
+    # _standing` writes it from `bioEnrolmentStatus` in their reply and
+    # nothing else writes it. The comment on `enrolled_here` warns against
+    # reading this column, and it is right about what it is talking about -
+    # ENROLLED is a statement about their vault's CONTENTS, which changes
+    # whenever somebody enrols, so a cached copy of it goes stale and reading
+    # one back would be this product answering its own question.
+    #
+    # NO_READABLE_PRINTS is not that kind of fact. It is a statement about a
+    # person's fingers - an amputee, scarred or worn prints; their own A and
+    # AMPUTEE codes map to it - and it does not become false while they are
+    # not looking. Honoured ONLY in the silence, never over a live answer of
+    # theirs: a funder who now says ENROLLED or NOT_ENROLLED has changed their
+    # mind about this member and that is theirs to do.
+    if state == "UNKNOWN" and str(
+            getattr(patient, "biometric_enrolment", "") or "") \
+            == "NO_READABLE_PRINTS":
+        state = "NO_READABLE_PRINTS"
     # `window_hours` starts at nought rather than at the constant: the
     # branches below that reach a funder overwrite it with that funder's own
     # figure, and the ones that return before then - a child, no readable
@@ -297,6 +332,43 @@ def decide(db: Session, *, funder, patient=None, member_number: str = "",
                        f"for."}
 
     if state == "NO_READABLE_PRINTS":
+        # "THE CLAIM GOES AS IT IS" IS A PROMISE, AND ON SOME FUNDERS IT IS
+        # NOT TRUE.
+        #
+        # This said it unconditionally. For First Mutual Health (ZWG) on
+        # 18 November 2026 it was false twice over: NH263 answered the claim
+        # 428 with code 161, "Claim requires a biometric link", that fund is
+        # one of only two of the sixty-one that record `accepts_override`
+        # false, and its `linking_hours` is nought - as every fund's is until
+        # somebody records the window that fund has approved. So there was
+        # nothing to link to, nothing allowed instead, and the screen had just
+        # told the dispenser the claim would be fine.
+        #
+        # What that costs is the whole point of saying it here. The supply
+        # went out, the patient was told the scheme had it, and the refusal
+        # arrived afterwards - at which point the money is the pharmacy's to
+        # chase. A dispenser told BEFORE dispensing can take it as a private
+        # sale, which is a conversation at the counter instead of a debt.
+        #
+        # Everything in this sentence is read off that fund's own row, so a
+        # fund that later records a linking window or allows an override
+        # starts getting the encouraging sentence by itself.
+        hours = int(getattr(funder, "linking_hours", None) or 0)
+        if hours <= 0 and not the_bypass_is_enabled_here(funder):
+            refused = not bool(getattr(funder, "accepts_override", True))
+            return {**out, "mode": "link",
+                    "why": f"{name} record that this member has no readable "
+                           f"fingerprints, so there is no print to take - but "
+                           f"{name} "
+                           + ("do not accept a claim that bypasses one"
+                              if refused else
+                              "have not enabled claims without one for this "
+                              "pharmacy")
+                           + ", and no linking window has been agreed with "
+                             "them, so a claim with no print on it is likely "
+                             "to be refused. Dispensing is safe; expect to "
+                             "collect from the patient, or take it as a "
+                             "private sale and let them claim it back."}
         return {**out, "mode": "link",
                 "why": f"{name} record that this member has no readable "
                        f"fingerprints, so the claim goes as it is. Asking for "
