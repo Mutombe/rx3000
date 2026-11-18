@@ -6,6 +6,7 @@ import { money } from "./api";
 import { toast } from "./components/Toast";
 import { printView } from "./printView";
 import { code128Rects, code128Width } from "./code128";
+import { sticker } from "./shellPrinter";
 
 /** Print standalone HTML — keeps thermal/label output independent of the
  *  app's screen styling.
@@ -786,13 +787,24 @@ function typedLabelHtml(lines: string[]): string {
  *  one, so a typed label comes off the same size as every other label and not
  *  as a sheet of A4 with eight words on it.
  */
-export function printTypedLabels(lines: string[], copies = 1): void {
+export function printTypedLabels(lines: string[], copies = 1,
+                                 mm = sticker()): void {
   const sheet = Array.from({ length: Math.max(1, copies) },
                            () => typedLabelHtml(lines)).join("");
+  // THE PAPER THIS PHARMACY ACTUALLY LOADED.
+  //
+  // `LABEL_CSS` leaves the page at `size: auto` on purpose, which is right
+  // for a roll that reports its own sticker and wrong for the printer this
+  // path exists for: a pharmacy with no label printer, printing to whatever
+  // is on the desk. On A4 the label became an A4 box with nine point text in
+  // the corner of it. Naming the sticker makes the browser put the same
+  // rectangle on the page that the preview shows and the roll would burn.
+  const page = `@page { size: ${mm.wide}mm ${mm.tall}mm; margin: 0; }`
+    + `.label { width: ${mm.wide}mm; height: ${mm.tall}mm; }`;
   // A space for the title, for the reason given on printLabels above: Chrome
   // prints the document title into the page header, and on a 42mm sticker that
   // header is a third of the label.
-  printHtml(" ", LABEL_CSS + TYPED_CSS, sheet);
+  printHtml(" ", LABEL_CSS + TYPED_CSS + page, sheet);
 }
 
 /** The typed sticker as a document, for the preview beside the typing.
@@ -809,7 +821,8 @@ export function printTypedLabels(lines: string[], copies = 1): void {
  *  against.
  */
 export function typedLabelPreviewDoc(lines: string[],
-                                     mm = { w: 58, h: 42 }): string {
+                                     mm = { w: sticker().wide,
+                                            h: sticker().tall }): string {
   return `<!doctype html><html><head><meta charset="utf-8">`
     + `<style>${LABEL_CSS}${TYPED_CSS}`
     // The sticker is its own object on screen, with an edge, rather than the

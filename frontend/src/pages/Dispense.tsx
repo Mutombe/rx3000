@@ -3817,12 +3817,26 @@ export default function Dispense() {
     if (!rows.length) return;
     rows[rows.length - 1] = { ...rows[rows.length - 1], feed: 3 };
 
-    if (await roll.willPrintDirectly("price")) {
-      for (let n = 0; n < copies; n += 1) {
-        await roll.printLines(rows, 1, "price");
+    // THE LABEL ROLL, NOT THE PRICE ROLL.
+    //
+    // This sent the sticker down the price roll as ESC/POS text, so a typed
+    // label came off a receipt printer as receipt lines - nothing like the
+    // preview beside the typing and nothing like the size of the label paper,
+    // while every other label in the product is drawn to the sticker. The
+    // route, the paper and the drawing are now the ones a dispensing label
+    // uses; see `shellPrinter.printTypedDirect`.
+    if (await roll.labelRouteReady()) {
+      try {
+        await roll.printTypedDirect(rows.map((r) => r.text), copies);
+        toast.ok(`${copies} label${copies === 1 ? "" : "s"} printed.`);
+        return;
+      } catch (e) {
+        // Said and then fallen through, not swallowed: the printer's own
+        // complaint names what to fix, and the browser still gets the label
+        // out of the building.
+        toast.warn(errorText(e, "The label printer did not take it; "
+                                + "printing through the browser instead."));
       }
-      toast.ok(`${copies} label${copies === 1 ? "" : "s"} printed.`);
-      return;
     }
     printTypedLabels(rows.map((r) => r.text), copies);
     toast.ok(`${copies} label${copies === 1 ? "" : "s"} sent to the printer.`);
@@ -5951,6 +5965,16 @@ export default function Dispense() {
               </div>
             )}
 
+            {/* PATIENT, PRESCRIBER AND MEDICINE ARE NOT DRAWN WHILE A
+                LABEL IS BEING TYPED.
+                A typed label has no patient, no prescriber and no medicine:
+                nothing is dispensed, no stock moves and no claim is raised,
+                which the banner above says in those words. Three fields
+                asking for all three of them sat above the typing, so the
+                screen asked for a script while telling the dispenser this
+                was not one. Reported from the counter as fields that need
+                to be removed, and they do. */}
+            {!typing && (
             <div className="card sec sec-patient" id="step-patient">
               {/* No heading. The lane is three labelled fields. Patient,
                   Prescriber, Medicine. And a heading over them said nothing
@@ -6434,6 +6458,7 @@ export default function Dispense() {
                 </div>
               )}
             </div>
+            )}
 
 
             <div className="card sec sec-items" id="step-items">

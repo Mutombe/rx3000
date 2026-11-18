@@ -17,7 +17,8 @@ import { drawerPulse, render, type Line, type Raster, dotsAcross, rasterise,
          MARGIN_CHARS } from "./escpos";
 import { tookCash } from "./howPaid";
 import { barcodePdf, labelPdf } from "./labelPdf";
-import { graphicField, labelZpl, rasterise as rasteriseLabel, zplBytes }
+import { graphicField, labelZpl, rasterise as rasteriseLabel,
+         rasteriseTyped, typedZpl, zplBytes }
   from "./labelZpl";
 import { readStored, writeStored } from "./storage";
 import type { Label, Sale } from "./types";
@@ -866,6 +867,68 @@ export async function printLabelsDirect(labels: Label[], copies = 1): Promise<nu
     }
   }
   return done;
+}
+
+/** A TYPED LABEL, ON THE LABEL PRINTER.
+ *
+ *  WHAT WAS WRONG. A typed label was sent with `printLines(rows, 1, "price")`
+ *  - down the PRICE roll, as plain ESC/POS text. So it came off a receipt
+ *  printer as receipt lines: no sticker, no box, nothing like the preview
+ *  beside the typing, and no relation to the size of the label paper. The one
+ *  label in the product that is purely words was the one label not drawn to
+ *  the roll it goes on.
+ *
+ *  This is `printLabelsDirect` with the typed drawing in place of the
+ *  dispensed one, and it takes the same three routes for the same reasons:
+ *
+ *    raw    a text-only roll gets the lines as text, which for THIS label is
+ *           not a compromise - a typed label is lines, and a dumb roll
+ *           printing them is exactly right.
+ *    zpl    the same picture a Zebra gets for a dispensing label.
+ *    else   drawn on the printer through its driver, at the sticker's own
+ *           millimetres.
+ */
+export async function printTypedDirect(lines: string[],
+                                       copies = 1): Promise<number> {
+  const printer = await routeFor("label");
+  if (!printer) throw noPrinter("label");
+  if (known.length === 0) await listPrinterInfo();
+  const info = describe(printer);
+  const mode = resolvedLabelMode(printer);
+  const paper = sticker();
+  const times = Math.max(1, copies);
+
+  if (mode === "raw") {
+    const rows: Line[] = lines.map((text, i) => ({ text, bold: i === 0 }));
+    if (rows.length) rows[rows.length - 1] = { ...rows[rows.length - 1], feed: 3 };
+    let done = 0;
+    for (let i = 0; i < times; i += 1) done += await printLines(rows, 1, "label");
+    return done;
+  }
+
+  if (mode === "zpl") {
+    const dpi = dpiOf(printer, info.driver);
+    for (let i = 0; i < times; i += 1) {
+      await invoke<number>("print_raw", {
+        printer, data: Array.from(zplBytes(typedZpl(lines, paper, dpi))),
+      });
+    }
+    return times;
+  }
+
+  const dpi = pageDpi(printer, info.driver);
+  for (let i = 0; i < times; i += 1) {
+    const picture = rasteriseTyped(lines, paper, dpi);
+    await invoke<void>("print_raster", {
+      printer,
+      width: picture.width,
+      height: picture.height,
+      wideMm: paper.wide,
+      tallMm: paper.tall,
+      bits: Array.from(flatten(picture)),
+    });
+  }
+  return times;
 }
 
 /** Whether the shell simply does not have that command.

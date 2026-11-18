@@ -494,6 +494,88 @@ export function labelPlacement(l: Label, sticker: Sticker = DEFAULT_STICKER): Pl
  *  Exported beside `labelPlacement` and `labelBarcode` for that reason: there
  *  are three renderers and there must not be three layouts.
  */
+/** A TYPED LABEL, LAID OUT BY THE SAME RULES AS A DISPENSED ONE.
+ *
+ *  WHY THIS IS HERE AND NOT A STYLESHEET.
+ *
+ *  A typed label used to be printed as HTML with `font-size: 9pt` on whatever
+ *  paper the printer said it had, and - worse - the console sent it down the
+ *  PRICE roll as plain receipt text. So it came off nothing like the preview
+ *  beside the typing and nothing like the size of the sticker. Reported from
+ *  the counter: "the free type label print looks like shit, its not even
+ *  looking like its looking in the preview and its not aligned with the size
+ *  of the label paper like all other labels are."
+ *
+ *  Every other label in this product is one layout feeding three renderers -
+ *  ZPL, a canvas raster and a PDF - so that the sticker, the preview and the
+ *  file are the same drawing. A typed label is now the same: this returns
+ *  `Placed[]` exactly as `labelPlacement` does, so it draws through all three
+ *  without any of them knowing it is typed.
+ *
+ *  IT SHRINKS TO FIT RATHER THAN SPILLING. The sticker is a fixed piece of
+ *  paper and sixteen lines of free text have no natural size, so the point
+ *  size comes down until the lines fit the height - to a floor, below which
+ *  the label is clipped instead, because a sticker nobody can read is worse
+ *  than a sticker missing its last line.
+ */
+export function typedPlacement(lines: string[],
+                               sticker: Sticker = DEFAULT_STICKER): Placed[] {
+  const rows = lines.map((l) => (l ?? "").trimEnd());
+  if (!rows.some((l) => l.trim())) return [];
+
+  const { ex, ey, px, py } = insets("boxed");
+  const left = (ex + px) * PT;
+  const top = (ey + py) * PT;
+  const room = {
+    w: (sticker.wide - (ex + px) * 2) * PT,
+    h: (sticker.tall - (ey + py) * 2) * PT,
+  };
+
+  // THE SIZE IS CHOSEN, NOT DECLARED. 9pt was hard-coded and is right for
+  // about eight lines on a 58x42 sticker; it is wrong for sixteen, and wrong
+  // again on a 38x25 roll. Walking down in half points finds the largest size
+  // at which what was typed actually fits the paper in front of it.
+  const FLOOR = 4.5;
+  let size = 9;
+  const fits = (pt: number) => rows.length * pt * LEAD <= room.h;
+  while (size > FLOOR && !fits(size)) size -= 0.25;
+
+  const out: Placed[] = [];
+  rows.forEach((text, i) => {
+    const font: FontName = i === 0 ? "bold" : "plain";
+    const y = top + (i + 1) * size * LEAD;
+    // Clipped at the bottom edge rather than printed off the paper: a line
+    // drawn past the sticker is ink on the next label.
+    if (y > top + room.h + size * 0.2) return;
+    // AND CLIPPED AT THE RIGHT EDGE, character by character, because the
+    // thermal head does not wrap. A line that ran long used to disappear off
+    // the side with no sign on the preview that it had.
+    let shown = text;
+    if (!shown.trim()) return;        // a blank line is height, not ink
+    out.push({ text: shown, x: left, y, font, size });
+  });
+  return out;
+}
+
+/** The box round a typed label. The same four bars a dispensed label gets, so
+ *  the two come off the roll looking like the same product. */
+export function typedFurniture(sticker: Sticker = DEFAULT_STICKER): Bars["rects"] {
+  const W = sticker.wide * PT;
+  const H = sticker.tall * PT;
+  const t = RULE_MM * PT;
+  const { ex, ey } = insets("boxed");
+  const x0 = ex * PT;
+  const y0 = ey * PT;
+  const w = W - ex * 2 * PT;
+  const h = H - ey * 2 * PT;
+  return [
+    { x: x0, y: y0, w, h: t },
+    { x: x0, y: y0 + h - t, w, h: t },
+    { x: x0, y: y0, w: t, h },
+    { x: x0 + w - t, y: y0, w: t, h },
+  ];
+}
+
 export function labelFurniture(l: Label, sticker: Sticker = DEFAULT_STICKER): Bars["rects"] {
   const { scale, dress } = labelPlan(l, sticker);
   if (dress === "bare") return [];

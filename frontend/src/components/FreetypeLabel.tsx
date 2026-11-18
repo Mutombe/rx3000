@@ -26,6 +26,8 @@ import { linesForTheRoll, typedLabelPreviewDoc } from "../print";
 import BusyButton from "./BusyButton";
 import { useToast } from "./Toast";
 import InfoHint from "./InfoHint";
+// `sticker` is taken in this file: it is the trimmed lines of the label.
+import { sticker as labelPaper } from "../shellPrinter";
 
 /** What fits on the roll these print on. */
 const LINES = 16;
@@ -212,6 +214,9 @@ export default function FreetypeLabel(
 
   if (!open) return null;
 
+  // THIS TILL'S LABEL PAPER, read where the preview is drawn so the
+  // sticker on screen is the sticker in the printer.
+  const paper = labelPaper();
   const used = lines.filter((l) => l.trim()).length;
 
   /** What the printer will be handed, built by the function that builds it
@@ -331,9 +336,13 @@ export default function FreetypeLabel(
               <iframe title="What will print" className="ft-frame"
                       srcDoc={typedLabelPreviewDoc(sticker)} />
             )}
+            {/* THE PHARMACY'S OWN ROLL, NOT A GUESS AT IT. It said 58 x 42
+                unconditionally while the sticker size is a setting on this
+                till, so a pharmacy on a smaller roll was shown a label that
+                fitted and handed one that did not. */}
             <small className="muted">
-              Shown at 58 × 42 mm, the usual dispensing roll. A wider roll fits
-              the same words with room to spare.
+              Shown at {paper.wide} × {paper.tall} mm, this till's label paper.
+              Change it under This Till · Printers.
             </small>
           </div>
         </div>

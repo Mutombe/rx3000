@@ -3873,6 +3873,14 @@ select:disabled { background-color: var(--surface-sunk); opacity: 0.6; }
  * the control to hang from; the action goes to the trailing edge, where every
  * other action on this screen is. */
 .quote-note {
+  /* A ROW, WHICH IT ALWAYS MEANT TO BE.
+     It set `align-items: center` and gave its span and its button `flex`
+     values, and `.alert` is `display: block` - so every one of those rules
+     was inert and the button fell to a line of its own under the sentence.
+     Reported from the counter as the sentence and its button needing to fit
+     on the same line, which is what these four rules were written for. */
+  display: flex;
+  gap: var(--s3);
   align-items: center;
   padding: var(--s2) var(--s3);
   margin-bottom: var(--s2);
@@ -20102,8 +20110,17 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
    the bar would pull itself out past the console's edges. So the inline shell
    puts it back in the flow and keeps only the rule above it, which is what
    the row is actually for. */
-.ft-inline { min-width: 0; }
-.ft-inline .ft-body { margin-top: 0; }
+/* ROOM AT THE TOP, BECAUSE THE CONSOLE CLIPS.
+   `.disp-dense .card.sec-items` is the scrolling region this sits in and it
+   carries `overflow-y: auto` with `overflow-x: clip`, so anything flush
+   against its top edge is cut by it - a focused field loses the top of its
+   ring, and the "What will print" heading lost its own ascenders. It read as
+   components drawn short, and it was the clip.
+
+   Padding and not margin: a margin on the first child collapses through the
+   scroll container and buys nothing. */
+.ft-inline { min-width: 0; padding-top: var(--s2); }
+.ft-inline .ft-body { margin-top: var(--s1); }
 .ft-inline .modal-actions {
   position: static; z-index: auto;
   margin: var(--s4) 0 0; padding: var(--s3) 0 0;

@@ -38,7 +38,8 @@
  *  is the same drawing.
  */
 import { cssFontFor, labelBarcode, labelFurniture, labelPlacement,
-         type Sticker } from "./labelPdf";
+         typedFurniture, typedPlacement,
+         type Bars, type Placed, type Sticker } from "./labelPdf";
 import type { Label } from "./types";
 import { Said } from "./api";
 
@@ -64,7 +65,48 @@ export interface Raster {
  *  Throws where there is no canvas, which is a build script or a test rather
  *  than a till. Callers fall back to another route rather than lose the label.
  */
+/** What a renderer needs to draw, whatever kind of label it came from.
+ *
+ *  Split out so a TYPED label draws through the same canvas, the same ZPL and
+ *  the same rounding as a dispensed one. There were three renderers and one
+ *  layout; now there are three renderers and two layouts, and still exactly
+ *  one piece of drawing code - which is the rule this file is built on.
+ */
+export interface Art {
+  text: Placed[];
+  furniture: Bars["rects"];
+  bars: Bars | null;
+}
+
+/** A dispensed label's own drawing. */
+export function artOfLabel(l: Label, sticker: Sticker): Art {
+  return { text: labelPlacement(l, sticker),
+           furniture: labelFurniture(l, sticker),
+           bars: labelBarcode(l, sticker) };
+}
+
+/** A typed label's. No barcode: there is no script behind it to scan. */
+export function artOfTyped(lines: string[], sticker: Sticker): Art {
+  return { text: typedPlacement(lines, sticker),
+           furniture: typedFurniture(sticker),
+           bars: null };
+}
+
 export function rasterise(l: Label, sticker: Sticker, dpi: number): Raster {
+  return rasteriseArt(artOfLabel(l, sticker), sticker, dpi);
+}
+
+/** The typed sticker as the picture the roll is sent. */
+export function typedZpl(lines: string[], sticker: Sticker, dpi: number): string {
+  return zplOfRaster(rasteriseArt(artOfTyped(lines, sticker), sticker, dpi));
+}
+
+export function rasteriseTyped(lines: string[], sticker: Sticker,
+                               dpi: number): Raster {
+  return rasteriseArt(artOfTyped(lines, sticker), sticker, dpi);
+}
+
+export function rasteriseArt(art: Art, sticker: Sticker, dpi: number): Raster {
   const perMm = dpi / 25.4;
   const perPt = dpi / PT_PER_INCH;
   const width = Math.max(8, Math.round(sticker.wide * perMm));
@@ -82,7 +124,7 @@ export function rasterise(l: Label, sticker: Sticker, dpi: number): Raster {
   ctx.fillStyle = "#000";
   ctx.textBaseline = "alphabetic";
 
-  for (const line of labelPlacement(l, sticker)) {
+  for (const line of art.text) {
     // `labelPlacement` gives points from the top left, and y is the baseline,
     // which is what "alphabetic" means here.
     ctx.font = cssFontFor(line.font, line.size * perPt, "px");
@@ -92,13 +134,13 @@ export function rasterise(l: Label, sticker: Sticker, dpi: number): Raster {
   // The border and the section rules, before the bars and the same way: at
   // least one dot, so a hairline never falls between two dots and vanishes on
   // a 203dpi head.
-  for (const r of labelFurniture(l, sticker)) {
+  for (const r of art.furniture) {
     ctx.fillRect(Math.floor(r.x * perPt), Math.floor(r.y * perPt),
                  Math.max(1, Math.round(r.w * perPt)),
                  Math.max(1, Math.round(r.h * perPt)));
   }
 
-  const bars = labelBarcode(l, sticker);
+  const bars = art.bars;
   if (bars) {
     for (const r of bars.rects) {
       // Rounded outward so a bar never disappears between two dots. A barcode
@@ -171,7 +213,12 @@ export function graphicField(raster: Raster): string {
 
 /** One label as a complete ZPL job, ready for the spooler in RAW mode. */
 export function labelZpl(l: Label, sticker: Sticker, dpi: number): string {
-  const raster = rasterise(l, sticker, dpi);
+  return zplOfRaster(rasterise(l, sticker, dpi));
+}
+
+/** A raster wrapped as one ZPL label. Shared, so a typed sticker and a
+ *  dispensed one are homed, sized and sent identically. */
+export function zplOfRaster(raster: Raster): string {
   return [
     "^XA",
     // Home the origin. A roll that was left shifted by a previous job prints
