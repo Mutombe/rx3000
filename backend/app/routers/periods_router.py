@@ -163,17 +163,34 @@ def request_step_up(request: Request,
     # `self_approval` still is required. Where an act needs two people, the
     # second person's code is the authorisation and not a way to become the
     # first - see the docstring above.
-    if (tapped is None and pin and not approver_id and not approver
+    #
+    # IT DOES NOT MATTER WHETHER A NAME WAS SENT. This first shipped testing
+    # `not approver_id and not approver`, and the prompt PRE-SELECTS whoever
+    # is signed in - so a name arrived on every request without anybody
+    # choosing one, and this never ran. What decides it is whether the code
+    # belongs to the person it would otherwise be checked against.
+    if (tapped is None and pin
             and protected is not None and protected.self_approval):
-        try:
-            found = pins.whose(db, pin)
-        except pins.TooManyToIdentify:
-            found = []
-        # Exactly one, and somebody other than whoever is already acting.
-        # Two people on one code is refused by `stepup.request`, which says so
-        # in a sentence rather than picking one of them here.
-        if len(found) == 1 and found[0].id != user.id:
-            tapped = found[0]
+        named = None
+        if approver_id:
+            named = (db.query(User)
+                     .filter(User.id == approver_id, User.active).first())
+        elif approver:
+            named = (db.query(User)
+                     .filter(User.username == approver, User.active).first())
+        against = named or user
+        holds_it = bool(against.pin_hash) and pins.verify_pin(
+            pin, against.pin_hash or "")[0]
+        if not holds_it:
+            try:
+                found = pins.whose(db, pin)
+            except pins.TooManyToIdentify:
+                found = []
+            # Exactly one, and somebody other than whoever is already acting.
+            # Two people on one code is refused by `stepup.request`, which
+            # says so in a sentence rather than picking one of them here.
+            if len(found) == 1 and found[0].id != user.id:
+                tapped = found[0]
 
     # The grant belongs to whoever will spend it. Where this prompt is also
     # naming the person, that is them; otherwise the acting person as before.

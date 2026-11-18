@@ -348,11 +348,24 @@ def request(db: Session, *, action_key: str, actor: User, password: str = "",
     # whoever is standing at the keyboard. And `self_approval=False` still
     # needs two people - being recognised by your code is how the SECOND
     # person proves it is them, not a way to become the first.
-    if (approver is actor and pin and not approver_username
-            and not approver_id):
-        holder_holds_it = bool(actor.pin_hash) and pins.verify_pin(
-            pin, actor.pin_hash or "")[0]
-        if not holder_holds_it:
+    #
+    # AND IT RUNS EVEN WHERE A NAME WAS GIVEN, which is the whole of why this
+    # did not work when it first shipped. The prompt PRE-SELECTS whoever is
+    # signed in, so a request arrived carrying their name and their id without
+    # anybody choosing anything - and this read that as "a name was given" and
+    # stood aside. A pharmacist typing her own code at Vanesa's till was told
+    # "That PIN was not accepted. This was checked against Vanesa Tokonyai",
+    # which is exactly the sentence the identification exists to make
+    # unnecessary.
+    #
+    # So the test is not "was a name sent" but "does the code belong to the
+    # person it would otherwise be checked against". Where it does not, the
+    # code is asked whose it is. A screen cannot get this wrong by sending a
+    # default, and it works on a till that has not been updated.
+    if pin and approver is not None:
+        named_holds_it = bool(approver.pin_hash) and pins.verify_pin(
+            pin, approver.pin_hash or "")[0]
+        if not named_holds_it:
             try:
                 found = pins.whose(db, pin)
             except pins.TooManyToIdentify:
@@ -363,6 +376,10 @@ def request(db: Session, *, action_key: str, actor: User, password: str = "",
                 refuse("Those four digits belong to more than one person "
                        "here, so they cannot say who is authorising this. "
                        "Choose the name instead.")
+            # Nothing matched: `approver` is left as it was, and the check
+            # below refuses with that person's own sentence and their own
+            # attempt count. A code nobody here holds is indistinguishable
+            # from the named person mistyping theirs.
 
     if approver is None:
         refuse(f"No active user is called '{approver_username}'.")

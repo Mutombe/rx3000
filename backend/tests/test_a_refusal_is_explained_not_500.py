@@ -337,6 +337,81 @@ def test_a_two_person_act_does_not_let_a_code_become_the_actor():
         db.close()
 
 
+def test_a_preselected_name_does_not_stop_a_code_naming_its_owner():
+    """The reported case, exactly.
+
+    "we are still getting this when we try using an existing user's pin on an
+    account of a different user without selecting 'somebody else' ... [That
+    PIN was not accepted. 3 attempt(s) left. This was checked against Vanesa
+    Tokonyai, who is signed in here.]"
+
+    Nobody had chosen Vanesa. The prompt PRE-SELECTS whoever is signed in, so
+    her name and her id were on every request, and the identification only ran
+    where no name was sent - so it never ran at all. What decides it is
+    whether the code belongs to the person it would otherwise be checked
+    against, not whether a name arrived.
+
+    This matters beyond the default: it has to work on a till running the
+    installed app, which sends the name whatever the server prefers.
+    """
+    db = job_session()
+    try:
+        _clean(db)
+        vanesa = _staff(db, "vtokonyai", "1122", role="pharmacist")
+        vanesa.full_name = "Vanesa Tokonyai"
+        takudzwa = _staff(db, "tmahachi", "3344", role="pharmacist")
+        db.commit()
+
+        # Vanesa is signed in AND pre-selected, by id and by username, which
+        # is what the prompt actually sends. Takudzwa types his own code.
+        for named in ({"approver_id": vanesa.id}, {"approver_username": "vtokonyai"}):
+            grant = stepup.request(db, action_key="script.price_set",
+                                   actor=vanesa, pin="3344",
+                                   context="product 7", **named)
+            assert grant.granted, (
+                f"Takudzwa's own code was refused at Vanesa's till ({named})")
+            assert grant.approved_by_id == takudzwa.id, (
+                f"the authorisation names the wrong person ({named}): "
+                f"approved_by={grant.approved_by_id}, "
+                f"Takudzwa={takudzwa.id}")
+    finally:
+        _clean(db)
+        db.close()
+
+
+def test_the_named_persons_own_code_still_works_and_still_counts():
+    """Unchanged where the code IS the named person's.
+
+    The lockout counts against one account, which is what makes four digits
+    defensible, and that must not have moved.
+    """
+    db = job_session()
+    try:
+        _clean(db)
+        vanesa = _staff(db, "vtokonyai", "1122", role="pharmacist")
+
+        grant = stepup.request(db, action_key="script.price_set", actor=vanesa,
+                               pin="1122", approver_id=vanesa.id,
+                               context="product 7")
+        assert grant.granted and grant.approved_by_id == vanesa.id
+
+        # And a code nobody holds is still counted against her, by name.
+        before = vanesa.pin_failures or 0
+        try:
+            stepup.request(db, action_key="script.price_set", actor=vanesa,
+                           pin="9999", approver_id=vanesa.id,
+                           context="product 7")
+        except stepup.StepUpError as exc:
+            assert "checked against" in str(exc), exc
+        db.refresh(vanesa)
+        assert (vanesa.pin_failures or 0) > before, (
+            "a wrong code spent nobody's attempt, so the five-failure lockout "
+            "no longer counts and four digits can be guessed at forever")
+    finally:
+        _clean(db)
+        db.close()
+
+
 if __name__ == "__main__":
     failed = 0
     for name, fn in sorted(globals().items()):
