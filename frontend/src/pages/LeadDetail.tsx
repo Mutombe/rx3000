@@ -74,7 +74,9 @@ export default function LeadDetail() {
       reason = answer.value;
     }
     try {
-      await api.post(`/api/leads/${d.id}/status`, { status: next, reason });
+      // `/api/crm/leads/...` — the leads router sits under the CRM prefix,
+      // and without it this 404d: a lead's status never moved.
+      await api.post(`/api/crm/leads/${d.id}/status`, { status: next, reason });
       toast.ok(`Marked ${next}.`);
       load();
     } catch (e) {
@@ -99,7 +101,7 @@ export default function LeadDetail() {
     });
     if (!ok) return;
     try {
-      await api.post(`/api/leads/${d.id}/convert`, {});
+      await api.post(`/api/crm/leads/${d.id}/convert`, {});
       toast.ok("Converted.");
       load();
     } catch (e) {

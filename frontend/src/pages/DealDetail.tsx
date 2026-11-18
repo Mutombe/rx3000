@@ -321,7 +321,10 @@ export default function DealDetail() {
               ...staff.map((s) => ({ value: String(s.id), label: s.full_name })),
             ],
             save: async (v: string) => {
-              const saved = await api.put<Deal>(`/api/deals/${deal.id}`,
+              // `/api/crm/deals/...`, the same route `saveDeal` above
+              // uses. Written without the prefix here, so changing a deal's
+              // owner from the header 404d and nobody was assigned anything.
+              const saved = await api.put<Deal>(`/api/crm/deals/${deal.id}`,
                 { ...deal, owner_id: v === "" ? null : Number(v) });
               setDeal(saved);
             },

@@ -14730,7 +14730,14 @@ button.fin-ack { cursor: pointer; }
   cursor: text;
 }
 .pt-edit {
-  width: 100%; max-width: 15rem; text-align: right;
+  /* IT TAKES THE ALIGNMENT OF WHATEVER IT OPENED IN.
+     It was hard-coded to the right, for the patient card, whose facts are
+     right aligned - so the two places that are not had to undo it one at a
+     time: the data table did, and the dispensary's medical-aid panel, where
+     the same three cover fields sit against the funder's own record, would
+     have had to as well. A value that jumps to the other side of its row the
+     moment somebody double-clicks it reads as a different field. */
+  width: 100%; max-width: 15rem; text-align: inherit;
   padding: 1px 3px; margin: -1px -3px;
   background: var(--surface-sunk);
   border: 1px solid var(--accent); border-radius: var(--r-sm);
@@ -20222,11 +20229,10 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 /* A number is flush against the right edge of its column, so the pencil goes
    to the other side of it rather than over the last digit. */
 .dt td.num > .jit-cell > .jit-pen { right: auto; left: 0; }
-/* The editor fills the cell it opened in and takes the column's alignment.
-   `.pt-edit` is right aligned for the record header it was written for, and a
-   shelf code typed from the right edge of a left aligned column reads as a
-   different field. */
-.dt td .pt-edit { max-width: 100%; text-align: inherit; }
+/* The editor fills the cell it opened in. The alignment is `.pt-edit`'s own
+   business now - it inherits, so a shelf code typed in a left aligned column
+   stays on the left without this rule having to say so. */
+.dt td .pt-edit { max-width: 100%; }
 
 /* THE MEMBER'S FINGERPRINT, taken at the dispensary counter.
 

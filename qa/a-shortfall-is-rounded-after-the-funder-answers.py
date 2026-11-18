@@ -63,6 +63,21 @@ def faults() -> list[str]:
         if "% 10 !== 0" not in window:
             bad.append("The dialog is raised on a figure that may already be "
                        "round, which is a keystroke a day for nothing.")
+
+    # AND THE ANSWER HAS TO REACH THE ROUTE THAT APPLIES IT.
+    #
+    # It was posted to `/api/sales/{id}/rounding`, which no router serves - the
+    # route is under the till's own prefix. So the dialog was asked at the
+    # right moment, on the right figure, and the answer 404d: `sale.rounding`
+    # stayed at zero and the till asked for the exact cents the claim left,
+    # which is the figure this whole dialog exists to replace. Checked here
+    # because this guard is about the rounding arriving, and asking it
+    # correctly of nobody is the same outcome as not asking.
+    if "/api/pos/sales/${saleId}/rounding" not in src:
+        bad.append("The rounding is not posted to "
+                   "`/api/pos/sales/{id}/rounding`. That is the only route "
+                   "that writes it to the sale; anything else 404s and the "
+                   "till asks for the unrounded figure.")
     return bad
 
 
@@ -78,12 +93,13 @@ def report(bad: list[str]) -> int:
 
 def plant() -> int:
     """Ask before the claim again, and prove this notices."""
-    was = PAGE.read_text(encoding="utf-8", errors="replace")
+    # IN BYTES. Read as text and written back, every CRLF in the page lands as
+    # LF and the plant leaves a ten-thousand-line diff behind as its souvenir.
+    was = PAGE.read_bytes()
     try:
-        PAGE.write_text(
-            was.replace("if (roundLimit > 0 && Math.round(owed * 100) % 10 !== 0",
-                        "if (Math.round(owed * 100) % 10 !== 0", 1),
-            encoding="utf-8")
+        PAGE.write_bytes(
+            was.replace(b"if (roundLimit > 0 && Math.round(owed * 100) % 10 !== 0",
+                        b"if (Math.round(owed * 100) % 10 !== 0", 1))
         done = subprocess.run([sys.executable, "-E", str(__file__)],
                               capture_output=True, text=True)
         if done.returncode == 0:
@@ -93,7 +109,7 @@ def plant() -> int:
         print("   " + done.stdout.strip().splitlines()[0])
         return 0
     finally:
-        PAGE.write_text(was, encoding="utf-8")
+        PAGE.write_bytes(was)
 
 
 if __name__ == "__main__":

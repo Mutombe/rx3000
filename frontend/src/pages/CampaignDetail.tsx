@@ -69,7 +69,10 @@ export default function CampaignDetail() {
     });
     if (!ok) return;
     try {
-      await api.post(`/api/campaigns/${d.id}/send`, {});
+      // `/api/marketing/campaigns/...`, which is where the send route is
+      // and what the load above already uses. Without the prefix, pressing
+      // Send 404d and the campaign stayed unsent.
+      await api.post(`/api/marketing/campaigns/${d.id}/send`, {});
       toast.ok("Queued for sending.");
       load();
     } catch (e) {

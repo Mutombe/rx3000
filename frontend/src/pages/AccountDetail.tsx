@@ -59,12 +59,16 @@ export default function AccountDetail() {
 
   /** Keep one changed fact about this account, from the header showing it.
    *
-   *  `PUT /api/companies/{id}` replaces every field it is given, so the company
+   *  `PUT /api/crm/companies/{id}` replaces every field it is given, so the
    *  goes back as it arrived with the one field swapped. */
   async function saveOne(field: string, value: unknown) {
     if (!data?.company) return;
     const saved = await api.put<CompanyOverview["company"]>(
-      `/api/companies/${data.company.id}`,
+      // UNDER `/api/crm`, like every other call on this page. Without the
+      // prefix this 404d, so an account edited from the header never saved
+      // and the screen showed the new value anyway - the row came back from
+      // the server unchanged at the next load.
+      `/api/crm/companies/${data.company.id}`,
       { ...data.company, [field]: value });
     setData((d) => (d ? { ...d, company: saved } : d));
   }

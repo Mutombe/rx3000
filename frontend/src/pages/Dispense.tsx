@@ -78,6 +78,7 @@ import { useDoseScreen } from "../hooks/useDoseScreen";
 import CellMedicineSearch from "../components/CellMedicineSearch";
 import PatientHistoryModal from "../components/PatientHistoryModal";
 import PatientCardModal from "../components/PatientCardModal";
+import { usePatientCover } from "../components/patientCover";
 import type { FocusEvent as ReactFocusEvent, KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent } from "react";
 import { linesForTheRoll, printTypedLabels, refusedSummary } from "../print";
@@ -4522,7 +4523,7 @@ export default function Dispense() {
     // belongs after the claim result, where the figure is theirs and final,
     // and it does not belong at all when the claim is paid in full (no
     // shortfall) or when the shortfall is already something a drawer can make.
-    // `POST /api/sales/{id}/rounding` applies it to the sale that now exists,
+    // `POST /api/pos/sales/{id}/rounding` applies it to the sale that exists,
     // which is the same act from the other end of the shop - and it REFUSES a
     // figure that is too far rather than silently keeping the exact one.
     //
@@ -5397,6 +5398,15 @@ export default function Dispense() {
    *  after the medicine has gone. */
   const asked = useMemberStanding(
     patient?.id, patient?.medical_aid_id, patient?.medical_aid_number);
+
+  /** This pharmacy's own record of the card, for the medical-aid panel.
+   *
+   *  The same three cells the patient card shows, from the same hook: a
+   *  scheme, a member number and a dependant code, each double-clicked and
+   *  typed over where it is read. What comes back is the lane's patient, so
+   *  the claim estimate, the chips and the funder lookup are all reading the
+   *  corrected record inside the same script. */
+  const cover = usePatientCover(patient, setPatient);
 
   /** Which of NH263's three claim modes this dispensing is going to use.
    *
@@ -9794,6 +9804,45 @@ ${d.action}`}
                           first is about the person at the counter and is the
                           one the card in their hand can be checked against. */}
                       <MemberRecord asked={asked} />
+                      {/* AND OUR RECORD OF THE SAME CARD, CHANGED HERE.
+                          Three facts, double-clicked and typed over exactly
+                          as they are on the patient card - the same hook, so
+                          one gesture and one save.
+
+                          This panel is where a wrong one is FOUND: the funder
+                          above has just refused a membership, and the three
+                          commonest reasons are a digit out in the member
+                          number, a dependant code belonging to somebody else
+                          on the policy, and a sibling scheme. Reading them
+                          here and having to leave for the full form to fix
+                          them was the whole distance between noticing and
+                          correcting.
+
+                          `useMemberStanding` keys on the scheme and the
+                          member number, so a corrected one asks the funder
+                          again by itself. The panel above answers for the
+                          record underneath it without anybody pressing
+                          anything. */}
+                      <section className="ms-record">
+                        <h4>What we hold</h4>
+                        <dl>
+                          <div>
+                            <dt>Medical aid</dt><dd>{cover.scheme}</dd>
+                          </div>
+                          <div>
+                            <dt>Member no.</dt>
+                            <dd className="mono">{cover.memberNumber}</dd>
+                          </div>
+                          <div>
+                            {/* Monospaced like the funder's copy of the same
+                                two numbers above, because that is the whole
+                                act here: reading one against the other,
+                                character by character, off a card. */}
+                            <dt>Dependant code</dt>
+                            <dd className="mono">{cover.dependant}</dd>
+                          </div>
+                        </dl>
+                      </section>
                       <InsuranceStanding patientId={patient.id} skeleton
                                          onAddCover={() => {
                                            setLaneOpen(null); setEditPatient(true);
@@ -10038,7 +10087,7 @@ ${d.action}`}
           has gone, the sale is waiting at the till, and the exact figure
           stands unless somebody moves it.
 
-          `POST /api/sales/{id}/rounding` refuses a figure further than the
+          `POST /api/pos/sales/{id}/rounding` refuses a figure further than the
           pharmacy allows, which is right from here - unlike the old prompt,
           this one is answered with the real number in front of the person
           answering, so a refusal is information rather than a dead end. */}
@@ -10050,7 +10099,14 @@ ${d.action}`}
             const { saleId, said } = roundFor;
             setRoundFor(null);
             if (to === null) return;          // the exact figure stands
-            void api.post(`/api/sales/${saleId}/rounding`, { to })
+            // `/api/pos/sales/...`, WITH THE PREFIX, because that is where
+            // the route is. It was posted to `/api/sales/{id}/rounding` -
+            // which no router serves - so every rounding a pharmacist settled
+            // at the dispensary 404d, the figure was never written to the
+            // sale, and the till asked for the exact cents the claim left.
+            // The cashier then had no coins for it. The toast said the figure
+            // "could not be used", which was true and told nobody why.
+            void api.post(`/api/pos/sales/${saleId}/rounding`, { to })
               .then(() => toast.ok(
                 `${said || "That sale"} is ${money(to)} at the till.`))
               .catch((e) => toast.warn(errorText(

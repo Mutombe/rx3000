@@ -82,7 +82,10 @@ export default function ContactDetail() {
               // PUT replaces, so the contact goes back as it arrived with the
               // one field swapped; extra keys are ignored.
               const saved = await api.put<Contact>(
-                `/api/contacts/${contact.id}`, { ...contact, job_title: v });
+                // `/api/crm/contacts/...`: the prefix was missing, so a
+                // job title typed here 404d and was never kept.
+                `/api/crm/contacts/${contact.id}`,
+                { ...contact, job_title: v });
               setContact(saved);
             },
           } || undefined },

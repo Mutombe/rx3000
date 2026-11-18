@@ -30,16 +30,16 @@
  *  that are genuinely not editable say so by not offering: the profile number
  *  is issued by the register and the loyalty points are earned.
  */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowSquareOut, Check, PencilSimpleLine, Warning } from "@phosphor-icons/react";
 import { api, errorText, fmtDate } from "../api";
 import ModalClose from "./ModalClose";
 import { draftOf, payloadOf } from "./PatientForm";
-import Select from "./Select";
 import TermSelect from "./TermSelect";
 import { useToast } from "./Toast";
-import type { MedicalAid, Patient } from "../types";
+import { usePatientCover } from "./patientCover";
+import type { Patient } from "../types";
 
 function ageFrom(dob: string | null): number | null {
   if (!dob) return null;
@@ -63,8 +63,6 @@ const TYPEABLE: Record<string, { label: string; kind?: string }> = {
   phone: { label: "Phone", kind: "tel" },
   email: { label: "Email", kind: "email" },
   address: { label: "Address" },
-  medical_aid_number: { label: "Member no." },
-  dependent_code: { label: "Dependant" },
   caregiver_name: { label: "Caregiver" },
   caregiver_phone: { label: "Caregiver phone", kind: "tel" },
   caregiver_relationship: { label: "Relationship" },
@@ -91,26 +89,15 @@ export default function PatientCardModal({ patient, onClose, onEdit, onSaved }: 
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
-  /** The schemes this pharmacy bills, fetched the first time one is asked for.
+  /** THE COVER IS THE SAME GESTURE, KEPT IN ONE PLACE.
    *
-   *  Not on open: most times this modal is opened nobody touches the cover,
-   *  and a dispensary that fetches a list on every patient glance is a
-   *  dispensary that feels slow for a list almost nobody reads. */
-  const [schemes, setSchemes] = useState<MedicalAid[] | null>(null);
-  useEffect(() => {
-    if (editing !== "medical_aid_id" || schemes) return;
-    let live = true;
-    api.get<MedicalAid[]>("/api/medical-aids")
-      .then((all) => { if (live) setSchemes(all); })
-      .catch(() => {
-        if (!live) return;
-        // An empty list would read as "this pharmacy bills nobody", which is a
-        // different and wrong answer. Say what happened and close the editor.
-        toast.error("The schemes could not be loaded. Nothing was changed.");
-        setEditing(null);
-      });
-    return () => { live = false; };
-  }, [editing, schemes, toast]);
+   *  The scheme, the member number and the dependant code are read here and
+   *  in the dispensary's medical-aid panel, where they sit beside what the
+   *  funder answered. The three cells come from one hook so that both screens
+   *  double-click the same way and save through the same PUT; the layout is
+   *  each screen's own, because this card lists its facts and that panel has
+   *  to line up against the funder's record. */
+  const cover = usePatientCover(patient, onSaved);
 
   /** Keep one changed fact.
    *
@@ -173,45 +160,6 @@ export default function PatientCardModal({ patient, onClose, onEdit, onSaved }: 
               setEditing(field);
             }}>
         {shown}
-      </span>
-    );
-  }
-
-  /** The scheme: a searchable list of the ones this pharmacy actually bills.
-   *
-   *  Private is an option rather than a separate control, because "no scheme"
-   *  is an answer to the same question and making it a different gesture is
-   *  how a patient ends up on the wrong cover.
-   */
-  function coverCell() {
-    const now = patient.medical_aid ? patient.medical_aid.name : "Private";
-    if (editing === "medical_aid_id") {
-      if (!schemes) return <span className="muted">Loading the schemes…</span>;
-      return (
-        <Select
-          value={patient.medical_aid ? String(patient.medical_aid.id) : ""}
-          ariaLabel="Medical aid"
-          searchable
-          options={[
-            { value: "", label: "Private", hint: "Pays for themselves" },
-            ...schemes.map((s) => ({
-              value: String(s.id),
-              label: s.name,
-              hint: s.scheme_code || undefined,
-            })),
-          ]}
-          onChange={(v) => {
-            const was = patient.medical_aid ? String(patient.medical_aid.id) : "";
-            if (v === was) return setEditing(null);
-            void save("medical_aid_id", v === "" ? null : Number(v),
-                      v === "" ? "Private patient" : "Medical aid");
-          }} />
-      );
-    }
-    return (
-      <span className="pt-typeable" title="Double-click to change the medical aid"
-            onDoubleClick={() => setEditing("medical_aid_id")}>
-        {now}
       </span>
     );
   }
@@ -315,9 +263,9 @@ export default function PatientCardModal({ patient, onClose, onEdit, onSaved }: 
             <section className="ed-sec">
               <h4>Cover</h4>
               <dl className="ed-facts pt-facts">
-                <dt>Medical aid</dt><dd>{coverCell()}</dd>
-                <dt>Member no.</dt><dd className="mono">{cell("medical_aid_number", patient.medical_aid_number || absent("Not on file"))}</dd>
-                <dt>Dependant</dt><dd>{cell("dependent_code", patient.dependent_code || absent("Not set"))}</dd>
+                <dt>Medical aid</dt><dd>{cover.scheme}</dd>
+                <dt>Member no.</dt><dd className="mono">{cover.memberNumber}</dd>
+                <dt>Dependant</dt><dd>{cover.dependant}</dd>
               </dl>
             </section>
             {termsSection("allergies", "allergy", "Allergies", "Allergies",
