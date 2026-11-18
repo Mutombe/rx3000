@@ -42,6 +42,19 @@ def run():
     execute("update users set pin_hash = null, pin_set_at = null, "
             "pin_failures = 0, pin_locked_until = null where id = ?", (uid,))
 
+    # AND FROM DIGITS NOBODY ELSE HOLDS.
+    #
+    # The codes below were written in as literals, and `set_pin` refuses any
+    # an active colleague already uses - that rule is what lets four digits
+    # name a person rather than only prove one. So this suite failed on
+    # "Somebody else already uses those four digits", which looks exactly
+    # like the product being broken and is the snapshot having moved: a
+    # seeded colleague now holds 8317.
+    #
+    # Nobody else is left holding one here, so this asserts the same thing
+    # and cannot collide again as the snapshot grows.
+    execute("update users set pin_hash = null where id <> ?", (uid,))
+
     # ---- a first code is the password, as it always was ---------------------
     r = c.post("/api/auth/pin", json={"pin": "8317", "password": "admin123"})
     check(r.status_code == 200, "a first code is set with the password alone",

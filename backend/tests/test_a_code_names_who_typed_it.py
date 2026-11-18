@@ -152,6 +152,62 @@ def test_set_pin_still_refuses_digits_a_colleague_uses():
         db.close()
 
 
+def test_a_demonstration_visitor_is_not_somebody_a_code_can_name():
+    """The roster excludes demo visitors, so identifying must too.
+
+    And it is what makes this affordable. On production, 18 November 2026,
+    152 accounts held a code at one pharmacy and 72 at another, every one of
+    them a demonstration visitor; real staff holding a code were 7, 1 and 1.
+    A comparison costs about 35 ms by design, so scanning the raw list would
+    have been five seconds of CPU per attempt with a patient waiting - and a
+    free way to burn the server's CPU by typing wrong codes.
+    """
+    db = job_session()
+    try:
+        jane = _staff(db, "jane", "4817")
+        visitor = _staff(db, "visitor", "4817")
+        visitor.is_demo = True
+        db.commit()
+
+        found = pins.whose(db, "4817")
+        assert [u.id for u in found] == [jane.id], (
+            "a demonstration visitor was treated as somebody a code could "
+            f"name, which the staff list itself would never offer: {found}")
+    finally:
+        db.query(User).delete()
+        db.commit()
+        db.close()
+
+
+def test_a_code_is_not_tried_against_a_crowd():
+    """Past the ceiling the question is not asked at all.
+
+    `TooManyToIdentify` rather than a refusal, because nothing was refused
+    and no attempt was spent - a till waiting seconds for a code is itself a
+    reason people start sharing codes.
+    """
+    db = job_session()
+    try:
+        for i in range(pins.MAX_IDENTIFY + 1):
+            _staff(db, f"staff{i:03d}", f"{1000 + i:04d}")
+        try:
+            pins.whose(db, "1000")
+        except pins.TooManyToIdentify as exc:
+            assert "Tap the name" in str(exc), exc
+        else:
+            raise AssertionError(
+                "a code was tried against more than "
+                f"{pins.MAX_IDENTIFY} people, which is seconds of CPU per "
+                "attempt and a way to burn the server's")
+
+        # And it is not a PinError, so no caller treats it as a refusal.
+        assert not issubclass(pins.TooManyToIdentify, pins.PinError)
+    finally:
+        db.query(User).delete()
+        db.commit()
+        db.close()
+
+
 if __name__ == "__main__":
     failures = 0
     for name, fn in sorted(globals().items()):

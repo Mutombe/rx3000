@@ -532,7 +532,13 @@ def unlock_till(pin: str = Body(...), username: str = Body(default=""),
         held_by_holder = bool(user.pin_hash) and pins.verify_pin(
             pin, user.pin_hash or "")[0]
         if not held_by_holder:
-            found = pins.whose(db, pin)
+            try:
+                found = pins.whose(db, pin)
+            except pins.TooManyToIdentify:
+                # Nothing was tried and no attempt was spent. The screen is
+                # asked for a name, which is where this started and is still
+                # the surest path.
+                found = []
             if len(found) == 1:
                 who = found[0]
             elif len(found) > 1:

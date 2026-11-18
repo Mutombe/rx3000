@@ -90,6 +90,29 @@ def faults() -> list[str]:
                 "`pins.whose` does not restrict itself to active staff, so a "
                 "code belonging to somebody who has left would still name "
                 "them at a till.")
+        # THE SAME PEOPLE THE ROSTER OFFERS, which is also what keeps this
+        # affordable: on production every account holding a code at the two
+        # busiest pharmacies - 152 and 72 of them - is a demonstration
+        # visitor, against 7 real staff at the live one.
+        if "is_demo" not in body:
+            bad.append(
+                "`pins.whose` does not exclude demonstration visitors. The "
+                "staff list does, so a code could name somebody the screen "
+                "would never have offered - and at ~35 ms a comparison, "
+                "scanning 152 visitors is five seconds of CPU per attempt "
+                "with a patient at the counter.")
+        if "MAX_IDENTIFY" not in body:
+            bad.append(
+                "`pins.whose` has no ceiling on how many people a code is "
+                "tried against, so it becomes slow again the moment somebody "
+                "hires - and a till that waits seconds for a code is itself "
+                "a reason people start sharing codes.")
+
+    if "TooManyToIdentify" not in route:
+        bad.append(
+            "The unlock route does not handle `pins.TooManyToIdentify`, so "
+            "hitting the ceiling raises at a locked till instead of falling "
+            "back to the staff list.")
 
     if "pins.whose(" not in route:
         bad.append(

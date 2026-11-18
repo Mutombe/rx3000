@@ -33,6 +33,12 @@ from ..models import User
 
 PIN_LENGTH = 4
 MAX_FAILURES = 5
+#: How many colleagues a code with no name may be tried against before the
+#: screen is asked for a name instead. A comparison is deliberately expensive
+#: - about 35 ms - so this is a time budget, not a policy: 60 is a little
+#: under two seconds, and past that a till is waiting long enough that tapping
+#: a name is quicker than being identified.
+MAX_IDENTIFY = 60
 LOCKOUT = timedelta(minutes=10)
 
 # ---------------------------------------------------------------- how it is kept
@@ -101,6 +107,14 @@ def verify_pin(pin: str, stored: str) -> tuple[bool, bool]:
 
 WEAK = {"0000", "1111", "2222", "3333", "4444", "5555", "6666", "7777", "8888",
         "9999", "1234", "4321", "0123", "3210", "1212", "2121"}
+
+
+class TooManyToIdentify(Exception):
+    """A code was not tried, because there were too many people to try it on.
+
+    Deliberately NOT a `PinError`: nothing was refused and no attempt was
+    spent. It says the question was not asked.
+    """
 
 
 class PinError(Exception):
@@ -256,9 +270,41 @@ def whose(db: Session, pin: str) -> list[User]:
     pin = (pin or "").strip()
     if not pin:
         return []
+    # THE SAME PEOPLE THE ROSTER WOULD HAVE OFFERED, AND NO OTHERS.
+    #
+    # `/api/auth/roster` is what the screen shows when somebody taps a name,
+    # and it excludes demo visitors because they are not staff. Identifying by
+    # code has to match it exactly, or a code could name somebody the screen
+    # would never have let you choose.
+    #
+    # It is also what makes this affordable. Measured on production, 18
+    # November 2026: 152 accounts hold a code at one pharmacy and 72 at
+    # another - and every single one of them is a demonstration visitor. Real
+    # staff holding a code are 7, 1 and 1. A comparison costs about 35 ms by
+    # design, so scanning the raw list would have been five seconds of CPU per
+    # attempt with a patient at the counter, and a free way to burn the
+    # server's CPU by typing wrong codes. Excluding visitors makes it a
+    # quarter of a second.
+    #
+    # It removes the ambiguity too: the demonstration tenant issues every
+    # visitor the SAME four digits on purpose, so they are the one population
+    # where a code genuinely cannot name anybody.
+    candidates = (db.query(User)
+                  .filter(User.active, User.is_demo.is_(False),
+                          User.pin_hash.isnot(None))
+                  .order_by(User.id)
+                  .limit(MAX_IDENTIFY + 1)
+                  .all())
+    # AND A CEILING, so this can never become slow again by somebody hiring.
+    # Past it the code is not tried at all and the caller falls back to the
+    # roster - a wait of seconds at a till is itself a reason people share
+    # codes, which is the thing being protected here.
+    if len(candidates) > MAX_IDENTIFY:
+        raise TooManyToIdentify(
+            f"There are more than {MAX_IDENTIFY} people here, so a code is "
+            f"not tried against all of them. Tap the name instead.")
     found: list[User] = []
-    for other in (db.query(User)
-                  .filter(User.active, User.pin_hash.isnot(None)).all()):
+    for other in candidates:
         ok, _ = verify_pin(pin, other.pin_hash or "")
         if ok:
             found.append(other)
