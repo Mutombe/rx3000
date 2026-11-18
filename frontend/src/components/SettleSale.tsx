@@ -61,7 +61,7 @@ export interface SettleExtra {
 
 export default function SettleSale({
   sale, owed, method, patientId, currencies, base, rates, aidCovers = 0,
-  extra = [], onCancel, onConfirm,
+  extra = [], onCancel, onConfirm, onPart,
 }: {
   /** The invoice number, so the person can see they are settling the right one. */
   sale: string;
@@ -77,6 +77,18 @@ export default function SettleSale({
   extra?: SettleExtra[];
   onCancel: () => void;
   onConfirm: (choice: SettleChoice) => Promise<void>;
+  /** TAKING SOME OF IT, ON THE DIALOG THAT IS ALREADY ASKING ABOUT THE MONEY.
+   *
+   *  This used to refuse. Anything short of the full figure disabled the
+   *  button and the dialog said "Use Part" - a button on the row BEHIND this
+   *  one, which meant closing the dialog, finding the row again, and typing
+   *  the same amount into a second dialog that asks the same questions with a
+   *  different layout.
+   *
+   *  A customer who has forty of the sixty is not a different kind of
+   *  payment. It is this payment, for less, and the person at the counter
+   *  finds that out while the amount is being typed - which is here. */
+  onPart?: (choice: SettleChoice) => Promise<void>;
 }) {
   // Pre-filled to what is owed, in the base currency, with the method already
   // chosen. Everything the cashier would have typed to reach the old
@@ -155,8 +167,14 @@ export default function SettleSale({
         )}
         {short > 0.005 && taken > 0.005 && (
           <div className="alert warn">
-            That is <b>{money(short)}</b> short of what is owed. Use
-            &ldquo;Part&rdquo; if they are paying some of it now.
+            {onPart ? (
+              <>
+                <b>{money(short)}</b> of this stays owing. The sale stays open
+                and the balance is on the account until it is paid.
+              </>
+            ) : (
+              <>That is <b>{money(short)}</b> short of what is owed.</>
+            )}
           </div>
         )}
 
@@ -182,9 +200,9 @@ export default function SettleSale({
         <div className="modal-actions">
           <BusyButton
             className="btn primary"
-            disabled={taken <= 0.005 || short > 0.005 || !!incomplete}
+            disabled={taken <= 0.005 || (short > 0.005 && !onPart) || !!incomplete}
             busyLabel="Taking…"
-            onClick={() => onConfirm({
+            onClick={() => (short > 0.005 && onPart ? onPart : onConfirm)({
               taken,
               change: Math.max(0, change),
               tenders: lines
@@ -199,7 +217,14 @@ export default function SettleSale({
                 })),
             })}
           ><HandArrowDown size={14} weight="bold" /> 
-            Take {money(taken || owed)}
+            {/* THE BUTTON SAYS WHAT PRESSING IT DOES, and a short payment is
+                a different thing to do - the sale stays open and somebody is
+                left owing. A button reading "Take $40.00" on a $60.00 bill
+                tells a cashier the truth about the money and nothing about
+                the consequence. */}
+            {short > 0.005 && onPart
+              ? `Take ${money(taken)}, leave ${money(short)} owing`
+              : `Take ${money(taken || owed)}`}
           </BusyButton>
         </div>
       </div>

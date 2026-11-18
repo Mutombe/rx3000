@@ -42,7 +42,12 @@ import DataTable from "../components/DataTable";
 import { useDebounced } from "../hooks/useDebounced";
 import { Link, useSearchParams } from "react-router-dom";
 import { EntityLink } from "../components/Filters";
-import PartPayment, { PartPaymentChoice } from "../components/PartPayment";
+// The DIALOG is gone from this screen - the payment dialog takes a part
+// payment itself now, on the row it was already open over. The SHAPE
+// stays, because `takePart` still speaks it to the server, and
+// `MoneyOwed` still draws the dialog where a balance is being chased
+// rather than a bag being handed over.
+import { PartPaymentChoice } from "../components/PartPayment";
 import Tenders, { TenderLine, currencyWorld, inBase } from "../components/Tenders";
 import { useStepUp, CANCELLED } from "../components/StepUp";
 import { Refreshable, TableSkeleton } from "../components/Skeleton";
@@ -378,7 +383,6 @@ export default function POS() {
     });
   const { guarded, prompt: stepUpPrompt } = useStepUp();
   /** The sale a cashier is taking part of, if any. */
-  const [partOf, setPartOf] = useState<Sale | null>(null);
   /** What this customer already owes from a previous visit. */
   const [owes, setOwes] = useState<{ balance: number; oldest: string } | null>(null);
   /** Whether what they owe could not be read, as against their owing nothing.
@@ -723,6 +727,45 @@ export default function POS() {
     next.set("add", String(sale.id));
     setParams(next);
   }
+
+  /* TYPE ANYWHERE ON THE TILL, AND THE SEARCH TAKES IT.
+     Asked for from the counter, against the dispensary, where a row in the
+     table takes typing and the search starts on its own: "we also need it in
+     the till table rows too".
+
+     The till's basket rows are not fields, so a cashier who clicked one - to
+     read a line, to fix a quantity, to see what the customer is pointing at -
+     left the keyboard pointing at nothing. The next pack over the scanner
+     typed its barcode into the void, and the only sign was that nothing
+     happened.
+
+     It stands aside for everything that has its own claim on a key: anything
+     being typed into, any button or link where Space and Enter mean press,
+     any dialog that is open, and every combination with Ctrl, Alt or Meta,
+     which belong to the application and the browser. What is left is a bare
+     character typed at a screen with nothing listening - which at a till
+     always means the search box. */
+  useEffect(() => {
+    if (tab !== "till") return undefined;
+    function toTheBox(e: KeyboardEvent) {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return;
+      const from = e.target as HTMLElement | null;
+      if (from?.closest?.(
+        "input, textarea, select, button, a, [role=button], [contenteditable]")) return;
+      // A dialog is a conversation of its own, and the box is behind it.
+      if (document.querySelector(".modal-backdrop")) return;
+      const box = scanRef.current;
+      if (!box || box === document.activeElement) return;
+      e.preventDefault();
+      box.focus();
+      // The character that started it is kept. Focusing and letting the key
+      // fall where it may loses the first letter of every word typed this
+      // way, which reads as the box dropping keystrokes.
+      setScan((was) => was + e.key);
+    }
+    window.addEventListener("keydown", toTheBox);
+    return () => window.removeEventListener("keydown", toTheBox);
+  }, [tab]);
 
   /** Stop adding, and leave the bag exactly as it was. */
   function stopAdding() {
@@ -1666,6 +1709,13 @@ export default function POS() {
       toast.ok(`${line.product.name} now ${money(said.now)}`
         + (said.approved_by ? `, approved by ${said.approved_by}.` : "."));
       if (said.below_cost && said.note) toast.warn(said.note);
+      // AND BACK TO THE BOX, exactly as the quantity beside it does. A price
+      // is the end of a line, and the beginning of the next one is the search
+      // - which is also where the scanner has to be pointing before the next
+      // pack is passed over it. Not before the await: the authorisation
+      // prompt is a field of its own, and stealing focus out of it would make
+      // the code untypeable.
+      scanRef.current?.focus();
     } catch (e) {
       toast.error(errorText(e, "That price could not be authorised."));
     } finally {
@@ -1925,7 +1975,8 @@ export default function POS() {
       toast.ok(owed > 0.005
         ? `${money(choice.amount)} taken. ${money(owed)} still owed.`
         : `${money(choice.amount)} taken. Settled in full.`);
-      setPartOf(null);
+      // The dialog this was taken on is the payment dialog now.
+      setSettling(null);
       setReceipt(res as Sale);
       loadPending();
     } catch (e: any) {
@@ -2599,20 +2650,14 @@ export default function POS() {
                             onClick={() => startAdding(s)}>
                       Add
                     </button>{" "}
-                    {/* The conversation this exists for: they have some of it,
-                        not all of it, and the medicine is already in the bag. */}
-                    {/* Disabled, and saying why. A balance has to be owed by
-                        somebody: the server refuses a part payment on a
-                        walk-in, and a greyed button with nothing on it sends
-                        a cashier looking for the fault in the software. */}
-                    <button className="btn small ghost" disabled={!s.patient_id}
-                            title={s.patient_id
-                              ? "Take some of it now and leave the rest owing"
-                              : "A balance has to be owed by somebody. Link "
-                                + "this sale to a patient first."}
-                            onClick={() => setPartOf(s)}>
-                      Part
-                    </button>{" "}
+                    {/* NO "PART" BUTTON. It opened a second dialog that asked
+                        the same questions as the payment dialog in a different
+                        layout, to do a thing the payment dialog was refusing
+                        for no reason - a customer with forty of the sixty is
+                        not a different kind of payment, it is this payment for
+                        less. `Pay` now takes whatever is actually handed over
+                        and says what stays owing. The row's job is to open the
+                        dialog; the dialog's job is the money. */}
                     {/* ROUNDING IT HERE TOO. The dispenser settles most of
                         these, but a counter sale has no dispenser and a bag
                         that arrived exact is still paid in notes. Same dialog,
@@ -3400,6 +3445,18 @@ export default function POS() {
                 <input id="till-tendered" type="number" step="0.01"
                   value={tendered}
                   onChange={(e) => setTendered(e.target.value)}
+                  /* THE END OF THE CHAIN. Search, pick, quantity, price, and
+                     then the money - and this was the one field in it where
+                     Enter did nothing, so a flow that had been entirely
+                     keyboard to this point ended with a reach for the mouse.
+                     `completeSale` is the same thing F12 and the button call,
+                     with the same refusals: a figure short of the bill is
+                     still said out loud rather than taken. */
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter") return;
+                    e.preventDefault();
+                    completeSale();
+                  }}
                   placeholder="0.00" />
                 {Number(tendered) >= payable && payable > 0 ? (
                   <div className="muted set-close">
@@ -3671,30 +3728,23 @@ export default function POS() {
           onCancel={() => setSettling(null)}
           onConfirm={(choice) =>
             settlePending(settling.sale, settling.method, choice.tenders)}
+          /* WHERE "PART" WENT. The same act, through the same permission and
+             the same server call it always used - `sale.part_payment`, which
+             is what makes a balance somebody's to chase. Offered only where
+             there is somebody to owe it: the server refuses a balance on a
+             walk-in, and a button that fails on press is worse than one that
+             is not there. */
+          onPart={settling.sale.patient_id
+            ? (choice) => takePart(settling.sale, {
+                amount: choice.taken,
+                method: settling.method,
+                note: "",
+                tenders: choice.tenders,
+              })
+            : undefined}
         />
       )}
 
-      {partOf && (
-        <PartPayment
-          patientId={partOf.patient_id ?? null}
-          owed={patientOwes(partOf)}
-          patient={partOf.patient
-            ? `${partOf.patient.first_name} ${partOf.patient.last_name}`
-            : "This customer"}
-          {...currencyWorld(currencyState)}
-          aidCovers={schemeShare(partOf)}
-          /* NOT AT THE TILL. The sale in front of this dialog came from the
-             dispensary with the scheme's share already decided - that is what
-             `aidCovers` above states. What is left is the customer's, and a
-             claim cannot be raised from a counter screen that holds no
-             script, prescriber or diagnosis. The split panel on this same
-             page and the settle dialog both say allowAid false for the same
-             reason; this was the one place still offering it. */
-          allowAid={false}
-          onCancel={() => setPartOf(null)}
-          onConfirm={(choice) => takePart(partOf, choice)}
-        />
-      )}
 
       {/* THE EXACT FIGURE, not the one on the row. A bag that has already
           been rounded shows the rounded figure everywhere, and handing that
