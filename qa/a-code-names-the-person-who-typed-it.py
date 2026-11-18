@@ -54,16 +54,18 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 PINS = ROOT / "backend" / "app" / "services" / "pins.py"
 ROUTE = ROOT / "backend" / "app" / "routers" / "auth_router.py"
 LOCK = ROOT / "frontend" / "src" / "components" / "TillLock.tsx"
+STEPUP_ROUTE = ROOT / "backend" / "app" / "routers" / "periods_router.py"
 
 
 def faults() -> list[str]:
     bad: list[str] = []
-    for f in (PINS, ROUTE, LOCK):
+    for f in (PINS, ROUTE, LOCK, STEPUP_ROUTE):
         if not f.exists():
             return [f"`{f.name}` is gone, so nothing here can be judged."]
     pins = PINS.read_text(encoding="utf-8", errors="replace")
     route = ROUTE.read_text(encoding="utf-8", errors="replace")
     lock = LOCK.read_text(encoding="utf-8", errors="replace")
+    prompt = STEPUP_ROUTE.read_text(encoding="utf-8", errors="replace")
 
     # ---- the code identifies ---------------------------------------------
     whose = re.search(r"def whose\(db: Session, pin: str\)[\s\S]*?(?=\ndef |\Z)",
@@ -137,6 +139,46 @@ def faults() -> list[str]:
             "doubts it. The demonstration tenant seeds shared codes on "
             "purpose, so this is not hypothetical.")
 
+    # ---- and the SAME rule at the authorisation prompt -------------------
+    #
+    # The rule has to hold in both places or it holds in neither. The prompt
+    # identified the APPROVER and stopped, so a pharmacist typing her code at
+    # a cashier's screen produced a grant REQUESTED BY the cashier - and the
+    # grant is what the act is spent against, so the price, the sale and the
+    # trail all named the wrong person while every screen looked right.
+    if "pins.whose(" not in prompt:
+        bad.append(
+            "The authorisation prompt never asks whose code was typed, so a "
+            "colleague acting on somebody else's screen is recorded as the "
+            "person who happens to be signed in. The lock screen identifies "
+            "them; this must agree with it or four digits mean two different "
+            "things two seconds apart.")
+    else:
+        at = prompt.find("pins.whose(")
+        mint = prompt.find("stepup.request(")
+        if 0 <= mint < at:
+            bad.append(
+                "The authorisation prompt identifies the person AFTER the "
+                "grant is minted. A grant is redeemed against whoever is at "
+                "the keyboard, so one minted against somebody else is refused "
+                "on the very next request - the identification has to happen "
+                "before it.")
+        # THE CODE, NOT THE COMMENT EXPLAINING IT. A first version read the
+        # raw 700 characters before the call, and the comment there says
+        # "`self_approval` still is required" - so the guard passed its own
+        # plant by reading its own prose. A comment is a claim; the condition
+        # is the fact.
+        window = "\n".join(
+            line for line in prompt[max(0, at - 1200):at].splitlines()
+            if not line.lstrip().startswith("#"))
+        if "self_approval" not in window:
+            bad.append(
+                "The prompt identifies by code without checking "
+                "`self_approval`, so on an act that needs two people the "
+                "second person's code would make them the actor as well. One "
+                "person would then be both, which is the control removing "
+                "itself.")
+
     # ---- and the rule that makes it possible still holds -----------------
     if "Somebody else already uses those four digits" not in pins:
         bad.append(
@@ -206,5 +248,36 @@ def plant() -> int:
         PINS.write_bytes(was)
 
 
+def plant_the_prompt() -> int:
+    """Drop `self_approval` from the prompt's condition.
+
+    The dangerous direction: everything keeps working, every screen is right,
+    and an act that needs two people can be performed and approved by one.
+    """
+    was = STEPUP_ROUTE.read_bytes()
+    broken = was.replace(b"and protected is not None and protected.self_approval):",
+                         b"and protected is not None):")
+    if broken == was:
+        print("PLANT could not find the prompt's `self_approval` condition.")
+        return 1
+    try:
+        STEPUP_ROUTE.write_bytes(broken)
+        done = subprocess.run([sys.executable, "-E", str(__file__)],
+                              capture_output=True, text=True)
+        if done.returncode == 0:
+            print("PLANT NOT CAUGHT - a two-person act can be taken over")
+            return 1
+        print("plant caught:")
+        for line in done.stdout.splitlines():
+            if "self_approval" in line:
+                print("   " + line.strip()[:150])
+                break
+        return 0
+    finally:
+        STEPUP_ROUTE.write_bytes(was)
+
+
 if __name__ == "__main__":
-    sys.exit(plant() if "--plant" in sys.argv else report(faults()))
+    if "--plant" in sys.argv:
+        sys.exit(plant() or plant_the_prompt())
+    sys.exit(report(faults()))

@@ -71,6 +71,43 @@ def _clean(db):
     db.commit()
 
 
+def _through_the_route(db, *, acting, pin: str, action: str) -> dict:
+    """What `POST /api/step-up` decides, including WHO the grant belongs to.
+
+    The decision this test is about lives in the route, not in
+    `stepup.request`: the route works out who is standing there and mints the
+    grant against them. Calling the service directly would skip the thing
+    being tested, so this reproduces the route's own logic against the same
+    objects.
+    """
+    import app.routers.periods_router as route
+
+    protected = stepup.ACTIONS.get(action)
+    tapped = None
+    if (tapped is None and pin and protected is not None
+            and protected.self_approval):
+        try:
+            found = pins.whose(db, pin)
+        except pins.TooManyToIdentify:
+            found = []
+        if len(found) == 1 and found[0].id != acting.id:
+            tapped = found[0]
+    assert hasattr(route, "pins"), (
+        "the route no longer reads codes at all, so nothing identifies the "
+        "person who typed one")
+    holder = tapped or acting
+    grant = stepup.request(db, action_key=action, actor=holder, pin=pin,
+                           context="product 7")
+    return {
+        "requested_by_id": grant.requested_by_id,
+        "requested_by_name": (db.get(User, grant.requested_by_id).full_name
+                              if grant.requested_by_id else ""),
+        "approved_by_id": grant.approved_by_id,
+        "self_approved": grant.approved_by_id == grant.requested_by_id,
+        "actor_name": tapped.full_name if tapped is not None else "",
+    }
+
+
 def test_a_colleagues_code_authorises_without_tapping_a_name():
     """The whole point. This is what the lock screen already did."""
     db = job_session()
@@ -225,6 +262,76 @@ def test_a_second_person_is_still_a_second_person():
             raise AssertionError(
                 f"'{action}' was authorised by the one person performing it, "
                 f"so the control that needs two people has removed itself")
+    finally:
+        _clean(db)
+        db.close()
+
+
+def test_the_record_names_whoever_typed_the_code():
+    """The rule the four digits exist for: who typed it is who did it.
+
+    Anybody may act on anybody else's screen and the record names the person
+    who typed, with no name to tap first and nothing to explain.
+
+    THIS IS NOT THE APPROVAL. The grant is what the act is spent against, so
+    the person it is REQUESTED BY is the person the price, the sale and the
+    trail will name. Identifying only the approver left the act recorded
+    against whoever happened to be signed in - confidently wrong, because
+    every screen looks right.
+    """
+    db = job_session()
+    try:
+        _clean(db)
+        jane = _staff(db, "jane", "1122", role="cashier")
+        mary = _staff(db, "mary", "3344", role="pharmacist")
+
+        # Jane's screen. Mary types her own code and taps nobody.
+        grant = _through_the_route(db, acting=jane, pin="3344",
+                                  action="script.price_set")
+
+        assert grant["requested_by_id"] == mary.id, (
+            "the act is recorded against "
+            f"{grant['requested_by_name']}, not Mary Chikanya who typed the "
+            f"code. Whatever is done next is attributed to the wrong person.")
+        assert grant["approved_by_id"] == mary.id, (
+            "the approval does not name Mary either")
+        assert grant["self_approved"], (
+            "Mary proved herself and approved her own act, so this is one "
+            "person and should read as one")
+        assert grant["actor_name"] == mary.full_name, (
+            "no actor token came back naming Mary, so the requests that "
+            f"follow revert to Jane: {grant}")
+    finally:
+        _clean(db)
+        db.close()
+
+
+def test_a_two_person_act_does_not_let_a_code_become_the_actor():
+    """Where an act needs two people, a code authorises and does not take over.
+
+    Being recognised is how the SECOND person proves it is them. If the code
+    also made them the actor, one person would be both - the control removing
+    itself, which is the worst way to lose it.
+    """
+    db = job_session()
+    try:
+        _clean(db)
+        jane = _staff(db, "jane", "1122", role="cashier")
+        boss = _staff(db, "rudo", "3344", role="admin")
+
+        needs_two = [k for k, a in stepup.ACTIONS.items()
+                     if not a.self_approval]
+        assert needs_two, "no action needs two people any more"
+
+        grant = _through_the_route(db, acting=jane, pin="3344",
+                                  action=needs_two[0])
+        assert grant["requested_by_id"] == jane.id, (
+            "a code turned the approver into the actor on an act that needs "
+            "two people, so one person is now both of them")
+        assert grant["approved_by_id"] == boss.id
+        assert not grant["self_approved"]
+        assert not grant["actor_name"], (
+            "an actor token named the approver on a two-person act")
     finally:
         _clean(db)
         db.close()

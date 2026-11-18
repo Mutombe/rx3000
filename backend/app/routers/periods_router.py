@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from ..auth import acting_user, get_current_user
 from ..database import get_db
 from ..models import StepUpGrant, TradingPeriod, User
-from ..services import at_the_counter, periods, stepup
+from ..services import at_the_counter, periods, pins, stepup
 
 router = APIRouter(prefix="/api", tags=["periods"],
                    dependencies=[Depends(get_current_user)])
@@ -135,6 +135,45 @@ def request_step_up(request: Request,
             and protected is not None and protected.self_approval):
         tapped = (db.query(User)
                   .filter(User.id == approver_id, User.active).first())
+
+    # AND NOBODY TAPPED AT ALL, SO THE CODE SAYS WHO IT WAS.
+    #
+    # This is the rule the whole four-digit scheme rests on, finally applied
+    # here: whoever's code was typed is who did it. Anybody may act on anybody
+    # else's screen, and the record names the person who typed, with no name
+    # to tap first and nothing to explain.
+    #
+    # WITHOUT THIS, IT WAS RECORDED AS THE WRONG PERSON. The code identified
+    # the APPROVER and stopped there, so a pharmacist typing her own code at a
+    # cashier's screen produced a grant requested by the cashier and approved
+    # by the pharmacist - and the grant is what the act is spent against, so
+    # the price, the sale and the trail all said the cashier did it. Confidently
+    # wrong attribution, which is the worst kind: every screen looks right.
+    #
+    # It has to happen HERE, before the grant is minted, and not afterwards.
+    # `require_step_up` redeems a grant against whoever is standing at the
+    # keyboard, so handing back a token naming somebody the grant was not
+    # minted against would be refused on the very next request.
+    #
+    # `unnamed` is deliberately NOT required. A code typed just now is better
+    # evidence of who is standing here than a confirmation from earlier in the
+    # backstop window, and the alternative is a record that contradicts the
+    # code it was given.
+    #
+    # `self_approval` still is required. Where an act needs two people, the
+    # second person's code is the authorisation and not a way to become the
+    # first - see the docstring above.
+    if (tapped is None and pin and not approver_id and not approver
+            and protected is not None and protected.self_approval):
+        try:
+            found = pins.whose(db, pin)
+        except pins.TooManyToIdentify:
+            found = []
+        # Exactly one, and somebody other than whoever is already acting.
+        # Two people on one code is refused by `stepup.request`, which says so
+        # in a sentence rather than picking one of them here.
+        if len(found) == 1 and found[0].id != user.id:
+            tapped = found[0]
 
     # The grant belongs to whoever will spend it. Where this prompt is also
     # naming the person, that is them; otherwise the acting person as before.

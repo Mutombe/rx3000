@@ -65,7 +65,20 @@ export default function SetThePrice({
   const [each, setEach] = useState(current.toFixed(2));
   const [margin, setMargin] = useState(String(marginOf(current, cost) ?? ""));
   const [keep, setKeep] = useState(false);
-  const [reason, setReason] = useState("");
+  // NO "WHY". The code says who, and who is the answer.
+  //
+  // This asked for a free-text reason, optional, and it was the only place in
+  // the authorisation flow that asked anybody to explain themselves. The
+  // record does not need it: the line, the old price, the new price and the
+  // person who authorised it are all kept, and that is the account of what
+  // happened. A box that is optional still reads as a question being asked,
+  // and at a counter with somebody waiting it is read as an accusation.
+  //
+  // WHAT THIS REMOVES: the typed note on a price override, which appeared
+  // after the price change in the audit trail. The canned reasons the till
+  // and the script-total path send are untouched, so the trail still says
+  // which of those it was.
+  const reason = "";
   /* Which box the person is typing in. Without this the two fields fight: each
      rewrites the other on every keystroke, so a half-typed "4" in the margin
      box becomes a price, which becomes 4%, which overwrites the "40" they were
@@ -191,13 +204,6 @@ export default function SetThePrice({
               : <>This script only. The shelf price stays at {money(shelf)} and
                   the next script is priced from the catalogue.</>}
           </p>
-        </div>
-
-        <div className="field">
-          <label htmlFor="price-why">Why <span className="muted">(optional)</span></label>
-          <input id="price-why" value={reason} maxLength={160} disabled={busy}
-                 placeholder="Rounded at the counter · margin loaded wrong on import…"
-                 onChange={(e) => setReason(e.target.value)} />
         </div>
 
 
