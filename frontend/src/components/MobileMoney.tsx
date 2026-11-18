@@ -171,16 +171,14 @@ export default function MobileMoney({
               autoComplete="off"
             />
           </label>
-          <p className="mm-note">
-            {/* The honest version of taking a wallet payment without an
-                integration. Recording the code is what makes the takings
-                reconcilable at cash-up; a sale rung up as cash because the
-                option was hidden is a hole nobody can close later. */}
-            No payment device is connected, so take the payment as usual.
-            The code the customer reads back narrows one line of the statement
-            to this sale, so enter it if you have it - the sale goes through
-            either way, and which wallet is what cash-up actually needs.
-          </p>
+          {/* THE PARAGRAPH THAT WAS HERE IS GONE.
+              It explained that no payment device is connected, that the code
+              narrows a line of the statement, and that the sale goes through
+              either way. Every one of those is true and none of them is news
+              to the person holding the phone: a cashier takes a wallet
+              payment twenty times a day and reads this on all twenty. The
+              field is labelled and optional, which says the same thing in the
+              place somebody is actually looking. */}
         </>
       )}
     </div>

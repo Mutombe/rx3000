@@ -1,56 +1,41 @@
-# A script keeps its paper, whoever paid
+# One bill, one customer
 
-## The prescription can be filed on a cash script
+## A waiting bag can take more goods
 
-Photograph or scan the doctor's writing and keep it against the script —
-whether it was paid in cash, by card, on an account or by a medical aid.
+A patient collecting a dispensing and buying a chocolate is one customer with
+one bill. The till has always been able to do this — the bar across the top
+that reads *Adding to RX…*, the commit button that changes to *Add to RX…* —
+and the only way to reach it was a web address nobody at a counter types. So
+it went through as two sales and two slips.
 
-It was only ever possible through a **claim**. Every door to a filed page went
-through the claim's own link, so a prescription with no claim had nowhere to
-keep its page at all — and most prescriptions have no claim. The column
-pointing at the script has been in the database from the first day; nothing
-read it back.
+There is now an **Add** button on every row of *Awaiting payment*, and
+**Add to the till** beside a script found in the till's own search box, which
+is where somebody holding a script number actually looks. Press it and the bag
+goes onto the till; scan whatever else they are buying; it all settles
+together.
 
-Two places to do it:
+A part-paid bag takes additions too — what is owed goes up by what is added,
+which is the arithmetic the customer is expecting.
 
-- **On the dispensing console**, on the bar that appears after the medicine
-  goes out, while the paper is still in your hand. The button says how many
-  pages are already on file, so you can tell "not done yet" from "done".
-- **On the script's own page**, under *The paper behind it* — which is the
-  screen you are on when a funder, an inspector or a patient telephones to ask
-  what was written.
+## The row asks once
 
-A page already photographed for that patient can be filed against the script
-instead of photographing it again. Taking a page off a script **does not
-delete it** — it goes back to the patient's file, because a page on the wrong
-script is a filing mistake and the photograph is still the photograph.
+*Awaiting payment* carried **Cash**, **Card** and **Mobile** as three separate
+buttons. All three opened the same dialog, which offers every payment method
+as a control of its own, so the row was asking a question the next screen asks
+again — and three buttons wide enough to read is what pushed **Round** off the
+right-hand edge of a 1280-wide screen, where it rendered as a cut-off "R".
 
-## The claim form prints on a cash script
+One **Pay** button now. It opens on cash, which is what most of these are
+settled with, and every other method is one tap away exactly as before.
 
-It used to be refused where this pharmacy had raised no claim, on the
-reasoning that there is no funder and the form would be wasted stationery.
-That is true of *our* claim and false of the patient's: somebody who pays cash
-claims it back from their own society, and the form is what they submit.
-Refusing to print it sent them away to ask again when the script was off
-everybody's screen.
+**What this removes:** two clicks' worth of shortcut. Reaching card or mobile
+is now Pay and then the method, instead of one press. Nothing about what can
+be taken, or recorded, has changed.
 
-The figure on it is the price actually paid.
+## A paragraph taken out of the wallet payment
 
-## Your code names you, even where a name is already in the box
-
-The authorisation prompt **pre-selected whoever was signed in**, so a name was
-sent on every request without anybody choosing one — and the server read that
-as "check the code against this person". Typing your own code at a colleague's
-till therefore answered *"That PIN was not accepted. This was checked against
-<their name>, who is signed in here."*
-
-Nothing is pre-selected now, and the server identifies the code's owner even
-where a name does arrive — so a till running an older build behaves the same.
-
-**What this removes:** nothing from the control. An act that needs two people
-still needs two, a wrong code is still counted against the named account, and
-two people on one code are still refused rather than guessed between.
-
-*Somebody else* stays for the two cases a code cannot cover: authorising with
-a password, which identifies nobody on its own, and a second person who has
-not set a code yet.
+The mobile money panel explained that no payment device is connected, that the
+confirmation code narrows one line of the statement, and that the sale goes
+through either way. All true, and all read for the twentieth time that day by
+somebody with a queue in front of them. The field is labelled and marked
+optional, which says it where they are already looking.

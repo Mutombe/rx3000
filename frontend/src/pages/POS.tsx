@@ -704,6 +704,26 @@ export default function POS() {
       });
   }, [addId]);
 
+  /** Put a waiting bag on the till so more goods can go onto the same bill.
+   *
+   *  THE WAY IN, WHICH DID NOT EXIST. Everything below this - `addingTo`, the
+   *  bar across the top of the till, `addToWaitingBag` - has been here and was
+   *  reachable only by somebody typing `?add=` into the address bar. A cashier
+   *  with a shortfall to collect and a chocolate to ring up had no way to say
+   *  so, and the two went through as two sales with two slips.
+   *
+   *  It goes through the URL rather than straight to `setAddingTo` so that the
+   *  one effect that loads the bag stays the only thing that does - it is what
+   *  refuses a bag that has already been settled, and a second path in would
+   *  be a second place for that check to be forgotten. Not `replace`, so
+   *  Back leaves the bag alone and returns to the list.
+   */
+  function startAdding(sale: Sale) {
+    const next = new URLSearchParams(params);
+    next.set("add", String(sale.id));
+    setParams(next);
+  }
+
   /** Stop adding, and leave the bag exactly as it was. */
   function stopAdding() {
     setAddingTo(null);
@@ -2371,17 +2391,16 @@ export default function POS() {
               {pending.map((s) => (
                 <tr key={s.id}
                     /* THE ROW IS THE BUTTON.
-                       Four buttons at the right-hand end of a row, on a
-                       screen somebody uses with a customer in front of them
-                       — and the whole rest of the row, which is most of the
-                       target, did nothing. Pressing it opens the same dialog
-                       Cash opens, where the method is still changeable, so
-                       the mouse goes to the bag's name rather than across
-                       the screen to a word. Everything that was already
-                       clickable inside the row stays clickable: the links
-                       out to the sale and the patient, the tick, and the
-                       four buttons, which `cameFromAControl` steps aside
-                       for. */
+                       Buttons at the right-hand end of a row, on a screen
+                       somebody uses with a customer in front of them - and
+                       the whole rest of the row, which is most of the target,
+                       did nothing. Pressing it opens the same dialog Pay
+                       opens, where the method is chosen, so the mouse goes to
+                       the bag's name rather than across the screen to a word.
+                       Everything that was already clickable inside the row
+                       stays clickable: the links out to the sale and the
+                       patient, the tick, and the buttons, which
+                       `cameFromAControl` steps aside for. */
                     role={takeable(s) ? "button" : undefined}
                     tabIndex={takeable(s) ? 0 : undefined}
                     aria-label={takeable(s)
@@ -2540,12 +2559,46 @@ export default function POS() {
                       </button>
                     ) : (
                       <>
+                    {/* ONE BUTTON, NOT THREE WAYS OF PAYING.
+                        Cash, Card and Mobile each opened the SAME dialog with
+                        a different method pre-chosen - and that dialog carries
+                        every method as a control of its own, so the row was
+                        asking a question the next screen asks again. Three
+                        buttons wide enough to read, times three, is what
+                        pushed `Round` off the right-hand edge of a 1280 screen
+                        and left it rendering as "R". Asked for from the
+                        counter: "it was stupid to list them in the awaiting
+                        payment list action buttons, we could have just put a
+                        'pay' button".
+
+                        Cash stays the method it opens on, because it is what
+                        most of these are settled with and the dialog is one
+                        tap from the others. */}
                     <button className="btn secondary small"
-                            onClick={() => setSettling({ sale: s, method: "cash" })}>Cash</button>{" "}
+                            title={`Take the ${money(patientOwes(s))} on `
+                                   + `${s.sale_number}`}
+                            onClick={() => setSettling({ sale: s, method: "cash" })}>
+                      Pay
+                    </button>{" "}
+                    {/* ADD MORE TO THIS BILL, FROM THE LIST THE BILL IS IN.
+                        The till has always been able to put goods onto a bag
+                        that is already waiting - `addingTo`, and the whole
+                        "Add to RX…" bar at the top of the till - and the only
+                        way in was a URL. So a shortfall and a bar of
+                        chocolate could be put on one bill by the software and
+                        not by the person at the counter, who searched the
+                        script, found it, and was offered only a way to settle
+                        it on its own. Asked for in exactly those words.
+
+                        A part-paid bag takes additions too: what is owed goes
+                        up by what is added, which is the arithmetic the
+                        customer is expecting. */}
                     <button className="btn small secondary"
-                            onClick={() => setSettling({ sale: s, method: "card" })}>Card</button>{" "}
-                    <button className="btn small secondary"
-                            onClick={() => setSettling({ sale: s, method: "mobile_money" })}>Mobile</button>{" "}
+                            title={"Put this bag on the till and ring more "
+                                   + "goods onto the same bill"}
+                            onClick={() => startAdding(s)}>
+                      Add
+                    </button>{" "}
                     {/* The conversation this exists for: they have some of it,
                         not all of it, and the medicine is already in the bag. */}
                     {/* Disabled, and saying why. A balance has to be owed by
@@ -2952,6 +3005,24 @@ export default function POS() {
                 </span>
                 <span className="muted">
                   {money(patientOwes(s))} to pay
+                  {/* AND THE OTHER THING A CASHIER WANTS WITH A SCRIPT NUMBER.
+                      Finding the script here offered one outcome - settle it,
+                      on its own - so somebody holding a shortfall AND a
+                      chocolate had found exactly the right bag and could do
+                      nothing with it but close it. Reported in those words.
+
+                      `stopPropagation`, because the row itself settles: this
+                      is the one place inside it that means something else. */}
+                  <button type="button" className="btn small secondary set-beside"
+                          title={"Put this bag on the till and ring more goods "
+                                 + "onto the same bill"}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setScan("");
+                            startAdding(s);
+                          }}>
+                    Add to the till
+                  </button>
                 </span>
               </div>
             ))}
