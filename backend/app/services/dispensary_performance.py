@@ -44,8 +44,8 @@ from sqlalchemy.orm import Session
 
 from ..models import (BranchTransfer, Claim, Dispensing, GoodsReceipt,
                       Prescription, PrescriptionItem, Product, PurchaseOrder,
-                      Sale, SaleItem, SupplierInvoice, User)
-from . import config
+                      Sale, SaleItem, SaleTender, SupplierInvoice, User)
+from . import config, currency
 
 # --------------------------------------------------------------- the targets
 
@@ -158,7 +158,19 @@ def _sales_by_day(db: Session, start: date, end: date, branch_id=None) -> dict:
         .join(Product, Product.id == SaleItem.product_id)
         .join(lines, lines.c.sale_id == SaleItem.sale_id)
         .filter(day >= start, day <= end)
-        .filter(Sale.status != "void")
+        # VOID **AND** CREDITED. Two words mean the same thing here - the
+        # money did not stay with the pharmacy - and this excluded one of
+        # them, so every credit note raised was still counted as a day's
+        # takings and as margin on top of it. `pos_router`, `stock_router`
+        # and `dispensing_router` all say `("void", "credited")`; this one
+        # place did not, which is exactly how a figure goes wrong on the
+        # screen a month is judged by while every other screen agrees.
+        #
+        # There are no credited rows in the data today, so nothing on any
+        # past report moves. The importer writes them from CRN lines and
+        # `fiscal_router` writes one for every credit note raised, so this
+        # was a figure waiting for the first refund.
+        .filter(Sale.status.notin_(("void", "credited")))
     )
     if branch_id:
         query = query.filter(Sale.branch_id == int(branch_id))
@@ -333,22 +345,70 @@ def _transfers_by_day(db: Session, start: date, end: date, branch_id=None) -> di
             for d, v, n in query.group_by(day).all()}
 
 
+#: WHAT A FUND HAS ACTUALLY AGREED TO PAY.
+#:
+#: `approved` and `partial` are the two answers that put money on the
+#: pharmacy's books. Everything else does not, and each for its own reason:
+#:
+#:   submitted  nobody has answered yet
+#:   deferred   they have not finished looking
+#:   rejected   they said no, and the patient owes the lot
+#:   reversed   it was paid and taken back
+#:
+#: Counting any of those as income is how a dispensary reads a good month off
+#: a screen and finds the money is not there. Reported from the counter as "a
+#: rejected claim does not count".
+ANSWERED_YES = ("approved", "partial")
+
+#: Still out. Not income, not a refusal - said in words rather than counted,
+#: because a figure that silently leaves these out looks like a bad day.
+WAITING_ON = ("submitted", "deferred")
+
+
 def _claims_by_day(db: Session, start: date, end: date) -> dict:
-    """What the schemes were asked for, and what the patient paid beside it.
+    """What the schemes were asked for, allowed, and left to the patient.
 
     `Claim.levy` is the patient's co-payment on a medical-aid script: a real
     recorded figure, unlike the two levy columns in the workbook this screen
     replaces, whose meaning the sheet does not preserve.
     """
     day = func.date(Claim.created_at)
-    query = (db.query(day, Claim.currency_code, func.count(Claim.id),
-                      func.sum(Claim.amount_claimed), func.sum(Claim.levy))
+    query = (db.query(day, Claim.currency_code, Claim.status,
+                      func.count(Claim.id),
+                      func.sum(Claim.amount_claimed),
+                      func.sum(Claim.amount_approved),
+                      func.sum(Claim.levy),
+                      func.sum(Claim.patient_liable))
              .filter(day >= start, day <= end)
-             .group_by(day, Claim.currency_code))
+             .group_by(day, Claim.currency_code, Claim.status))
     out: dict = {}
-    for d, currency, n, value, levy in query.all():
-        row = out.setdefault(str(d), {"claims": 0, "claimed": {}, "levies": 0.0})
+    for d, currency, status, n, value, allowed, levy, liable in query.all():
+        row = out.setdefault(str(d), {"claims": 0, "claimed": {},
+                                      "levies": 0.0, "allowed": {},
+                                      "claims_answered": 0,
+                                      "claims_waiting": 0,
+                                      "claims_refused": 0,
+                                      "patient_part": 0.0})
+        state = (status or "").strip().lower()
         row["claims"] += int(n or 0)
+        if state in ANSWERED_YES:
+            row["claims_answered"] += int(n or 0)
+            key_ok = (currency or "").strip() or "unstated"
+            row["allowed"][key_ok] = round(
+                row["allowed"].get(key_ok, 0.0) + float(allowed or 0), 2)
+        elif state in WAITING_ON:
+            row["claims_waiting"] += int(n or 0)
+        elif state == "rejected":
+            row["claims_refused"] += int(n or 0)
+        # THE PATIENT'S OWN PART, where the fund has answered at all.
+        # `patient_liable` is in the pharmacy's base currency - unlike the two
+        # columns above, which are in the FUND's - so this one figure can be
+        # added up. A rejection leaves the whole bill with the patient, and
+        # that is money the till really did collect, so it belongs here even
+        # though the claim itself counts for nothing.
+        if state in ANSWERED_YES or state == "rejected":
+            row["patient_part"] = round(row["patient_part"]
+                                        + float(liable or 0), 2)
         # ONE SUM ACROSS CURRENCIES IS NOT A FIGURE. 38 claims in ZWG came to
         # 388,857 and 39 in USD to 2,420; added together they read as 391,277
         # of nothing, against a month that took 4,384 over the counter. A
@@ -372,7 +432,12 @@ def _blank_day(iso: str) -> dict:
             "goods_received": 0.0, "ibt_in_value": 0.0, "ibts_in": 0,
             "invoiced": 0.0, "invoices": 0,
             "ibt_value": 0.0, "ibts": 0, "claims": 0, "levies": 0.0,
-            "claimed": {}}
+            "claimed": {},
+            # WHAT A FUND AGREED TO, AND WHAT IT DID NOT. A day with no
+            # claims has none of each rather than a gap, so a sum over a
+            # range never has to ask whether a key is there.
+            "allowed": {}, "claims_answered": 0, "claims_waiting": 0,
+            "claims_refused": 0, "patient_part": 0.0}
 
 
 def _derive(row: dict) -> dict:
@@ -450,6 +515,132 @@ def days_between(db: Session, start: date, end: date, branch_id=None) -> list[di
         rows.append(_derive(row))
         cursor += timedelta(days=1)
     return rows
+
+
+#: What the till actually collected, and what it only invoiced. A sale that
+#: has not been paid for is work done and money not in the drawer, and the two
+#: must not arrive as one number on a screen somebody reads to find out how
+#: their day went.
+TAKEN = ("paid", "part_paid")
+NOT_A_SALE = ("void", "credited")
+
+
+def the_day(db: Session, start: date, end: date, branch_id=None) -> dict:
+    """The day's work in the words the counter uses.
+
+    WHY THIS EXISTS BESIDE A SCREEN THAT ALREADY HAS THE MONTH ON IT
+
+    Everything else here answers a manager's question - how is the month
+    going, against what it should be, against the three before it. The people
+    doing the work have a different and simpler one, and they asked it
+    plainly: what did we take today, how much of it is the medical aids', how
+    much did patients pay on top, and how many people did we serve.
+
+    None of that was on any screen. It was derivable from four of them, by
+    somebody who knew which figures could be added together - and the two that
+    cannot be are exactly the two a dispensary cares about most.
+
+    EVERY FIGURE HERE IS ONE SOMEBODY COULD BE ASKED TO DEFEND
+
+      * a credit note is not a sale, and neither is a void.
+      * a refused claim is not income. Nor is one nobody has answered yet.
+        Both are counted as what they are and SAID, rather than folded in or
+        silently dropped.
+      * what a fund allowed is in the FUND's currency, so it is kept per
+        currency and never summed into one figure. See
+        `the-fund-code-decides-the-currency`.
+      * the patient's own part IS in the pharmacy's currency, so that one adds
+        up - and a rejection leaves the whole bill with the patient, which is
+        money the till really did collect.
+      * a script counted here was dispensed. A script written and not handed
+        over has no dispensing, so it cannot arrive in this count at all.
+    """
+    rows = days_between(db, start, end, branch_id=branch_id)
+
+    # WHAT WAS ACTUALLY COLLECTED, asked of the sales rather than the lines.
+    # `days_between` works in line shares, which is right for a margin and
+    # wrong for "what is in the drawer": a part-paid sale contributes its
+    # whole value there and only what was handed over here.
+    day = func.date(Sale.created_at)
+    paid_q = (db.query(func.count(Sale.id),
+                       func.sum(Sale.total),
+                       func.count(func.distinct(Sale.patient_id)))
+              .filter(day >= start, day <= end)
+              .filter(Sale.status.notin_(NOT_A_SALE)))
+    if branch_id:
+        paid_q = paid_q.filter(Sale.branch_id == int(branch_id))
+    sales_n, invoiced, named = paid_q.one()
+
+    # WHAT WAS HANDED OVER, FROM WHERE IT IS RECORDED. A sale carries no
+    # "amount paid" column at all - what was taken lives on `SaleTender`, one
+    # row per instrument, with change given back held as a negative row. So
+    # the plain sum of `amount_in_base` is the net of the drawer, and a sale
+    # settled in two currencies is counted once in the pharmacy's own.
+    taken_q = (db.query(func.sum(SaleTender.amount_in_base))
+               .join(Sale, Sale.id == SaleTender.sale_id)
+               .filter(day >= start, day <= end)
+               .filter(Sale.status.notin_(NOT_A_SALE)))
+    if branch_id:
+        taken_q = taken_q.filter(Sale.branch_id == int(branch_id))
+    collected = taken_q.scalar()
+
+    # AND WHAT IS STILL OUT. Every sale raised and not settled in full, which
+    # is the figure a dispensary chases rather than celebrates.
+    owed_q = (db.query(func.count(Sale.id), func.sum(Sale.total))
+              .filter(day >= start, day <= end)
+              .filter(Sale.status.notin_(NOT_A_SALE))
+              .filter(Sale.status != "paid"))
+    if branch_id:
+        owed_q = owed_q.filter(Sale.branch_id == int(branch_id))
+    unpaid_n, unpaid_raised = owed_q.one()
+    on_those = (db.query(func.sum(SaleTender.amount_in_base))
+                .join(Sale, Sale.id == SaleTender.sale_id)
+                .filter(day >= start, day <= end)
+                .filter(Sale.status.notin_(NOT_A_SALE))
+                .filter(Sale.status != "paid"))
+    if branch_id:
+        on_those = on_those.filter(Sale.branch_id == int(branch_id))
+    unpaid = round(float(unpaid_raised or 0) - float(on_those.scalar() or 0), 2)
+
+    allowed: dict = {}
+    for row in rows:
+        for code, value in (row.get("allowed") or {}).items():
+            allowed[code] = round(allowed.get(code, 0.0) + float(value), 2)
+
+    def summed(key: str) -> float:
+        return round(sum(float(r.get(key) or 0) for r in rows), 2)
+
+    def counted(key: str) -> int:
+        return int(sum(int(r.get(key) or 0) for r in rows))
+
+    base = currency.base_code()
+    return {
+        "from": start.isoformat(),
+        "to": end.isoformat(),
+        "days": (end - start).days + 1,
+        "base": base,
+        # --- the money
+        "collected": round(float(collected or 0), 2),
+        "invoiced": round(float(invoiced or 0), 2),
+        "still_to_collect": round(float(unpaid or 0), 2),
+        "still_to_collect_count": int(unpaid_n or 0),
+        "dispensary": summed("dispensary"),
+        "front_shop": summed("pos"),
+        # --- the medical aids
+        "aid_allowed": allowed,
+        "aid_answered": counted("claims_answered"),
+        "aid_waiting": counted("claims_waiting"),
+        "aid_refused": counted("claims_refused"),
+        "aid_claims": counted("claims"),
+        # --- what the patient paid on top
+        "shortfall": summed("patient_part"),
+        "levies": summed("levies"),
+        # --- the work
+        "customers": int(sales_n or 0),
+        "patients_named": int(named or 0),
+        "scripts": counted("scripts"),
+        "items": counted("lines"),
+    }
 
 
 def _total(rows: list[dict]) -> dict:

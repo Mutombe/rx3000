@@ -26,7 +26,8 @@ export type Dataset =
   | "suppliers" | "orders" | "lay-bys" | "drivers" | "shifts"
   | "payables" | "compliance" | "register" | "samples" | "count-sheet"
   | "leads" | "deals" | "tickets" | "branches" | "till-register"
-  | "dispensary-day" | "script-by-dispenser" | "branch-scorecard"
+  | "dispensary-day" | "dispensary-today" | "script-by-dispenser"
+  | "branch-scorecard"
   | "branch-movement" | "branch-targets" | "patient-requests"
   | "request-turnaround" | "expenses-vs-sales" | "cashup-variance"
   | "historic-months";

@@ -22265,3 +22265,46 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
 .bpd-fact > *,
 .note-main > *,
 .dupe-what > * { min-width: 0; }
+
+/* --- THE DAY'S WORK ------------------------------------------------------
+   The band at the top of the dispensary performance screen. It borrows the
+   `.card stat` shape the month's tiles below already use, so the two read as
+   one screen rather than as a strip bolted onto it - but it is one card with
+   figures inside rather than six cards, because it is one question asked six
+   ways and six cards would weigh the same as the month. */
+.days-work { display: grid; gap: var(--s3); }
+.days-work-head {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: var(--s3); flex-wrap: wrap;
+}
+.days-work-head h3 { margin: 0; }
+.days-work-when {
+  display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap;
+}
+.days-work-dates { display: flex; align-items: center; gap: var(--s2); }
+.days-work-figures {
+  display: grid; gap: var(--s3);
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+}
+/* The same three lines as `.card stat`: what it is, the figure, and what the
+   figure means. Not nested cards - a card inside a card is a box drawn round
+   something that is already in a box. See `remove-the-box-dont-nudge-what-is-
+   in-it`. */
+.dw-stat { display: grid; gap: var(--s1); align-content: start; }
+.dw-stat .label {
+  font-size: var(--t-xs); text-transform: uppercase; letter-spacing: 0.06em;
+  color: var(--ink-faint); font-weight: 600;
+}
+.dw-stat .value {
+  font-size: var(--t-xl); font-weight: 600; color: var(--ink);
+  line-height: 1.15;
+}
+.dw-stat .value.accent { color: var(--accent); }
+.dw-stat .hint { font-size: var(--t-xs); color: var(--ink-faint); }
+/* THE TAKINGS DO NOT GET A DOUBLE COLUMN. They did - the figure the band is
+   for, given the width of two - and a short figure in a wide cell drew a hole
+   beside it that reads as a missing tile rather than as emphasis. The accent
+   colour already says which one is the headline, and it says it without
+   leaving a gap. */
+.dw-lead .value { font-size: var(--t-2xl); }
+.days-work-rule { margin: 0; border-top: 1px solid var(--line); padding-top: var(--s3); }

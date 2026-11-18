@@ -134,6 +134,14 @@ CATALOGUE: dict[str, tuple[str, str]] = {
         "Each shift opened and closed, what the drawer should have held and "
         "what it did. A difference is a conversation, and this is the record "
         "it is had against."),
+    "dispensary-today": (
+        "The day's work",
+        "What was taken, what the medical aids allowed, what patients owed on "
+        "top and how many people were served. Every figure is one somebody "
+        "can be asked to defend: a credit note is not a sale, a refused claim "
+        "is not income, and a script that was never handed over is not a "
+        "script. The claims nobody has answered yet are counted as exactly "
+        "that, rather than folded into the money or quietly dropped."),
     "dispensary-day": (
         "The dispensary, day by day",
         "Every calendar day of the month with what the dispensary and the "

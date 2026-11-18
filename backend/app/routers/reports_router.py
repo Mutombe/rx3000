@@ -384,6 +384,46 @@ def dispensary_performance(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+@router.get("/dispensary-performance/day")
+def dispensary_day(
+    since: str = "", until: str = "", branch_id: int = 0,
+    db: Session = Depends(get_db),
+):
+    """What was taken, what the aids owe, and how many people were served.
+
+    Defaults to TODAY, because that is the question being asked - the month is
+    the rest of the screen's business. Both ends are inclusive, and either on
+    its own is a real question: everything since the 3rd, everything up to the
+    17th.
+    """
+    from ..services import dispensary_performance as perf
+
+    def read(value: str, fallback: date) -> date:
+        if not value:
+            return fallback
+        try:
+            return datetime.strptime(value, "%Y-%m-%d").date()
+        except ValueError:
+            raise HTTPException(
+                status_code=422,
+                detail="A date is written as YYYY-MM-DD, for example "
+                       f"{fallback.isoformat()}.")
+
+    today = date.today()
+    start = read(since, today)
+    end = read(until, start if since else today)
+    if end < start:
+        start, end = end, start
+    # A RANGE NOBODY CAN READ IS NOT A RANGE. Three months of days summed into
+    # one band is a different screen; the month above is that screen.
+    if (end - start).days > 92:
+        raise HTTPException(
+            status_code=422,
+            detail="That is more than three months. Ask for a shorter range "
+                   "here, or read the month on the panels below.")
+    return perf.the_day(db, start, end, branch_id=branch_id or None)
+
+
 @router.get("/dispensary-performance/targets")
 def dispensary_targets(db: Session = Depends(get_db)):
     """What this pharmacy is grading itself against."""

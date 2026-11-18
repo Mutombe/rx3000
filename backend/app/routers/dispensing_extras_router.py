@@ -1517,6 +1517,84 @@ def export(
                  "branch": shops.get(s.branch_id, ""),
                  "status": s.status}
                 for s in sales]
+    elif dataset == "dispensary-today":
+        # THE DAY ITSELF, as a sheet of plain statements.
+        #
+        # Not a table of days: one day, or one short range, written out as the
+        # questions the people doing the work actually ask. A spreadsheet of
+        # one row and twenty columns is a thing nobody can read aloud, and
+        # this is read aloud - at a handover, at a counter, to a manager who
+        # wants to know how the day went.
+        from ..services import dispensary_performance as perf
+
+        today = date.today()
+
+        def _d(value: str, fallback):
+            if not value:
+                return fallback
+            try:
+                return datetime.strptime(value, "%Y-%m-%d").date()
+            except ValueError:
+                return fallback
+
+        start = _d(since, today)
+        through = _d(until, start)
+        if through < start:
+            start, through = through, start
+        said = perf.the_day(db, start, through, branch_id=branch_id)
+        base = said["base"]
+
+        def _aid() -> str:
+            if not said["aid_allowed"]:
+                return "nothing allowed yet"
+            # NEVER SUMMED. A fund answers in its own currency, so each one is
+            # written out as itself. See `the-fund-code-decides-the-currency`.
+            return ", ".join(f"{code} {value:,.2f}"
+                             for code, value in sorted(said["aid_allowed"].items()))
+
+        rows = [
+            {"measure": "Days covered",
+             "figure": f"{said['from']} to {said['to']}"
+                       if said["from"] != said["to"] else said["from"],
+             "what_it_means": "Both ends included."},
+            {"measure": "Taken at the till", "figure": f"{base} {said['collected']:,.2f}",
+             "what_it_means": "Money actually handed over, net of change. "
+                              "Voids and credit notes are not in it."},
+            {"measure": "Invoiced", "figure": f"{base} {said['invoiced']:,.2f}",
+             "what_it_means": "What was rung up, whether or not it has been "
+                              "paid for yet."},
+            {"measure": "Still to collect",
+             "figure": f"{base} {said['still_to_collect']:,.2f}",
+             "what_it_means": f"{said['still_to_collect_count']} sale(s) "
+                              f"raised and not settled in full."},
+            {"measure": "Medical aids allowed", "figure": _aid(),
+             "what_it_means": f"{said['aid_answered']} claim(s) answered in "
+                              f"our favour. A refused claim is not in this "
+                              f"figure."},
+            {"measure": "Claims refused", "figure": str(said["aid_refused"]),
+             "what_it_means": "The scheme said no. The patient owes that "
+                              "bill, and it is in the shortfall below."},
+            {"measure": "Claims still waiting", "figure": str(said["aid_waiting"]),
+             "what_it_means": "Sent and not yet answered, so not counted as "
+                              "money either way."},
+            {"measure": "Shortfalls", "figure": f"{base} {said['shortfall']:,.2f}",
+             "what_it_means": "What patients owed on top of their scheme, "
+                              "including every penny of a refused claim."},
+            {"measure": "Customers served", "figure": str(said["customers"]),
+             "what_it_means": f"Sales that were not cancelled. "
+                              f"{said['patients_named']} of them were a named "
+                              f"patient rather than a walk-in."},
+            {"measure": "Scripts dispensed", "figure": str(said["scripts"]),
+             "what_it_means": "Counted once each, however many items they "
+                              "carry. A script not handed over is not here."},
+            {"measure": "Items dispensed", "figure": str(said["items"]),
+             "what_it_means": "Individual medicines that went out."},
+            {"measure": "Dispensary", "figure": f"{base} {said['dispensary']:,.2f}",
+             "what_it_means": "The part of the takings that came off a "
+                              "script."},
+            {"measure": "Front shop", "figure": f"{base} {said['front_shop']:,.2f}",
+             "what_it_means": "Everything else sold over the counter."},
+        ]
     elif dataset in ("dispensary-day", "script-by-dispenser"):
         # THE SAME FIGURES THE SCREEN DREW, asked again for a file.
         #
@@ -1704,6 +1782,8 @@ def export(
     # The days in the file, where the file is about days at all.
     # The days in the file, where the file is about days at all.
     if dataset == "till-register":
+        period = dataset_doc.period_words(since, until)
+    elif dataset == "dispensary-today":
         period = dataset_doc.period_words(since, until)
     elif dataset in ("dispensary-day", "script-by-dispenser"):
         from ..services import dispensary_performance as _perf

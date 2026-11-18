@@ -422,22 +422,36 @@ DEALS = [
 
 # --- who works here --------------------------------------------------------
 #
-# The names on the invoices, with the roles they were ringing up under. Kundai
-# Deshe and Emissary Mudzamiri between them took 3,906 of 5,056 invoices, which
-# is what a real roster looks like: two people carry the counter and everybody
-# else covers around them.
+# INVENTED PEOPLE, AND THEY HAVE TO BE.
+#
+# These were the real names off a client's invoices, and this list seeds the
+# DEMONSTRATION tenant - one shared pharmacy that prospects are shown. So a
+# pharmacy evaluating the software was reading the staff roster of a pharmacy
+# that already uses it, in an authorisation prompt, on a payroll report and on
+# every sale those people had rung up. Reported from a demonstration tenant as
+# "i'm using another demo pharmacy but i'm seeing names of people from Care
+# Xpress".
+#
+# Nothing about the demonstration needed them to be real. What it needs is the
+# SHAPE, which is kept exactly: two people take about three quarters of the
+# invoices between them, and everybody else covers around them. A demo where
+# six identically-busy staff share the day evenly is a demo nobody recognises.
+# That is a fact about how a counter works, not about who was standing at it.
+#
+# If these ever need changing again, they are made up, and that is the only
+# rule: no name here belongs to anybody who banks with us.
 #
 # (username, full name, role)
 STAFF = [
-    ("kdeshe",     "Kundai Deshe",       "pharmacist"),
-    ("emudzamiri", "Emissary Mudzamiri", "pharmacist"),
-    ("mwasharu",   "Munashe Washaru",    "assistant"),
-    ("achenjerai", "Charmaine Chenjerai", "cashier"),
-    ("gchiwara",   "Ganiere Chiwara",    "cashier"),
-    ("nmuparadzi", "Nicholas Muparadzi", "assistant"),
-    ("tgotora",    "Tatenda Gotora",     "assistant"),
-    ("sfunsani",   "Susan Funsani",      "cashier"),
-    ("nbanda",     "Nyasha Banda",       "cashier"),
+    ("rmazvita",   "Rudo Mazvita",      "pharmacist"),
+    ("bnyoni",     "Brian Nyoni",       "pharmacist"),
+    ("tmarimo",    "Tapiwa Marimo",     "assistant"),
+    ("cshumba",    "Chipo Shumba",      "cashier"),
+    ("fmhiripiri", "Farai Mhiripiri",   "cashier"),
+    ("lmatibiri",  "Lovemore Matibiri", "assistant"),
+    ("pzvobgo",    "Primrose Zvobgo",   "assistant"),
+    ("kmasuku",    "Kudzai Masuku",     "cashier"),
+    ("snhamo",     "Shamiso Nhamo",     "cashier"),
 ]
 
 

@@ -32,6 +32,7 @@ import { ArrowClockwise, Target } from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
 import ExportButton from "../components/ExportButton";
 import PageHead from "../components/PageHead";
+import TheDaysWork from "../components/TheDaysWork";
 import InfoHint from "../components/InfoHint";
 import Select from "../components/Select";
 import { Figure } from "../components/Skeleton";
@@ -285,6 +286,14 @@ export default function DispensaryPerformance() {
       />
 
       {failed && <div className="card neg">{failed}</div>}
+
+      {/* THE DAY FIRST, THEN THE MONTH.
+          Two different people read this screen. The one who worked
+          the counter today wants to know what today came to, and
+          had to get it off four other screens - so it goes at the
+          top, where somebody who only wants that can stop reading.
+          Everything below is the month, which is unchanged. */}
+      <TheDaysWork branchId={data?.branch_id ?? null} />
 
       {/* SCOPED LOADING. Every label, heading and hint below is written here
           and is the same on every visit, so the frame is drawn at once and

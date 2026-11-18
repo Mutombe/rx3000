@@ -172,7 +172,18 @@ export default function StepUp({ action, context = "", onGranted, onCancel }: Pr
    *  The common case stays one code and no extra tap, because the signed-in
    *  person is preselected below. */
   useEffect(() => {
-    if (!spec || roster) return;
+    // AND ONLY WHERE A NAME IS NEEDED AT ALL.
+    //
+    // A code says who typed it. The server reads the digits, finds whose they
+    // are, and records that person - so asking the screen "who is approving
+    // this?" first was asking for an answer it already had, and getting it
+    // wrong: the list is of everyone who MAY approve, which at a counter is
+    // mostly people who are not in the building.
+    //
+    // A password says nothing about who is holding it, so that path still has
+    // to be told. That is the whole of the remaining need, and it is why this
+    // waits for `usePassword` rather than running on open.
+    if (!spec || roster || !usePassword) return;
     let live = true;
     const may = new Set([...(spec?.approvers ?? []), "admin"]);
     api.get<{ id: number; username: string; full_name: string; role: string }[]>(
@@ -186,7 +197,7 @@ export default function StepUp({ action, context = "", onGranted, onCancel }: Pr
       })
       .catch(() => { if (live) setRoster([]); });
     return () => { live = false; };
-  }, [needsSecondPerson, roster, spec, me?.id]);
+  }, [needsSecondPerson, roster, spec, me?.id, usePassword]);
 
   /* NOTHING IS PRE-SELECTED ANY MORE, AND THIS IS WHY.
      It used to put the signed-in person in as the approver the moment the
@@ -234,7 +245,12 @@ export default function StepUp({ action, context = "", onGranted, onCancel }: Pr
   const complete = usePassword
     ? password.length > 0
     : pin.length === PIN_LENGTH;
-  const ready = complete && (!needsSecondPerson || !!approver.trim());
+  // A CODE NEEDS NOTHING ELSE TYPED FIRST. This held the button until an
+  // approver's name had been filled in, which on the code path is a name
+  // nobody is asked for any more - so the four digits were complete, correct,
+  // and the button stayed dead.
+  const ready = complete
+    && (!needsSecondPerson || !usePassword || !!approver.trim());
 
   /** `typed` is the PIN as the boxes have it *now*.
    *
@@ -401,7 +417,22 @@ export default function StepUp({ action, context = "", onGranted, onCancel }: Pr
           </div>
         )}
 
-        {spec && (
+        {/* NO NAMES WHERE A CODE IS BEING TYPED.
+            This drew "Who is approving this?" over a list of colleagues on
+            every prompt, and the code typed underneath it already answers
+            that question - which is the point of a code and the reason the
+            server identifies its owner. Reported from the counter twice, the
+            second time as "why am i still seeing a [Who is approving this?]
+            anywhere in that authorisation modal".
+
+            It was also a list of the wrong people. The roster is everyone
+            whose ROLE may approve, which at a counter is mostly colleagues
+            who are not in the building, and on a shared demonstration it is
+            names a visitor has no business reading.
+
+            A password is a different matter: it identifies nobody by itself,
+            so that path is still told whose it is. */}
+        {spec && usePassword && (
           roster === null ? (
             /* The names are the control. Nothing else here is drawn as a
                placeholder, because the label and the boxes are known before
@@ -492,9 +523,11 @@ export default function StepUp({ action, context = "", onGranted, onCancel }: Pr
               // was built for and what nobody had connected. Held back while a
               // second person is required: the approver's username has to be
               // filled first, and submitting without it only earns a refusal.
-              onComplete={(typed) => {
-                if (!needsSecondPerson || approver.trim()) submit(undefined, typed);
-              }}
+              // The fourth digit submits, full stop. It used to wait for
+              // an approver's username, which is no longer asked for on this
+              // path - so the dialog sat there with four correct digits in it
+              // doing nothing.
+              onComplete={(typed) => submit(undefined, typed)}
               autoFocus={!needsSecondPerson}
               invalid={pinRefused}
               disabled={busy}

@@ -96,7 +96,11 @@ export default function Select({
   /** What is being added right now, shown on the trigger while it is being
    *  written. See `make` — this is the whole of the optimistic half. */
   const [pending, setPending] = useState("");
-  const [rect, setRect] = useState<{ top: number; left: number; width: number; above: boolean } | null>(null);
+  const [rect, setRect] = useState<{
+    top: number; left: number; width: number; above: boolean;
+    /** How much room there is to the right before the window edge. */
+    room: number;
+  } | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   /** The value as it stands now, for `make` to read after its await. Read
    *  through a ref because the closure captured the value as it was when the
@@ -190,6 +194,7 @@ export default function Select({
         left: r.left,
         width: r.width,
         above,
+        room: window.innerWidth - r.left - 8,
       });
     };
     measure();
@@ -308,11 +313,30 @@ export default function Select({
           ref={panelRef}
           className="sel-panel"
           role="listbox"
+          /* AS WIDE AS THE NAMES IN IT.
+             This was `width: rect.width` - the panel took the trigger's
+             width exactly, so a narrow control got a narrow list, and
+             `.sel-option-label` then ellipsised every entry that did not
+             fit. On the prescriber picker in the dispensing dialog, a 16rem
+             box, that meant choosing a doctor from a column of cut-off names
+             with the practice number under them cut off too. Reported as "the
+             dropup ... is too thin so we cant see the names of the people we
+             are selecting".
+
+             The trigger's width is now the MINIMUM, not the width: the panel
+             grows to its content and stops at the window. A dropdown narrower
+             than its own contents is a list you cannot read, and the whole
+             reason to tap a list rather than type a name is that reading it
+             is faster. */
           style={{
             top: rect.above ? undefined : rect.top,
             bottom: rect.above ? window.innerHeight - rect.top + 4 : undefined,
             left: rect.left,
-            width: rect.width,
+            minWidth: rect.width,
+            width: "max-content",
+            // Never past the edge of the window, and never so wide that a
+            // list of short words turns into a banner.
+            maxWidth: Math.max(rect.width, Math.min(rect.room, 560)),
           }}
           onKeyDown={onKeyDown}
         >
