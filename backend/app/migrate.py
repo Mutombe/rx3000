@@ -353,6 +353,18 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         "paper_document_id": "INTEGER",
     },
     "sales": {
+        # WHETHER THE SHELF WAS ACTUALLY TOUCHED FOR THIS SALE.
+        #
+        # 1 for everything that already exists, and for everything ordinary:
+        # dispensing takes the medicine off the shelf and into a bag, which is
+        # what happened. It goes to 0 only where the goods were NOT taken -
+        # a claim the funder refused, where the bag is as likely to come back
+        # as to be paid for - and back to 1 when the till bills it.
+        #
+        # Default 1 rather than null, because "nobody has said" and "the stock
+        # is still on the shelf" must never look alike on a column that
+        # decides whether to deduct it a second time.
+        "stock_taken": "BOOLEAN DEFAULT 1",
         # Who actually took the money, as against who rang the sale up. A
         # dispensary sale is created by the dispenser and paid at the till.
         "settled_by_id": "INTEGER",

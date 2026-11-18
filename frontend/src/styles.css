@@ -13625,6 +13625,35 @@ table.dt.sub th { font-size: var(--t-xs); }
    and it is gone: the result says the same thing under its own table, and the
    width it was taking is what pushed Print claim off the end of the bar. The
    buttons now start where it did. */
+/* THE BAG'S OWN LINES on the result of a dispensing nobody claimed for.
+   A list and not a table: three things per row, one of them a button, and a
+   table's header would be three words explaining three obvious columns. The
+   medicine takes the room it needs; the quantity and the offer hold still at
+   the end, so a long name cannot push "Not taken" out of line with the row
+   above it. See components/HandedOver. */
+.handed-lines {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.handed-lines li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 8px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+.handed-med { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.handed-qty { font-variant-numeric: tabular-nums; color: var(--ink-2); }
+/* Why the offer is not there, in the server's words on hover. Never a dash:
+   the row says what it is instead of leaving a gap. */
+.handed-why { color: var(--ink-3); font-size: var(--t-xs); }
+
 .cap-clear {
   /* WRAPS, BECAUSE THERE ARE TWO WAYS OUT OF A RESULT NOW. The sentence plus
      "Put these on a new script" plus "Clear now" is wider than a phone, and a

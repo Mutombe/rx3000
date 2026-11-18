@@ -1,0 +1,169 @@
+"""A dispensing nobody claimed for ends on a result, not on an absence.
+
+    python qa/a-cash-script-gets-a-result-too.py
+    python qa/a-cash-script-gets-a-result-too.py --plant
+
+WHAT HAPPENED.
+
+A dispensing that raised a claim ended on `ClaimCapture`: the funder's
+answer, the money, the lines, and every act belonging to a claim gathered in
+the console's own working area. A dispensing paid for with cash, a card,
+mobile money or an account ended on a ONE-LINE BAR with four small buttons
+squeezed into a row that ellipsises.
+
+    "you also told me that you'd put a results page for dispensaries done for
+    any other payment that is not medical aid, i'm still not seeing it, we
+    even discussed that it will have options to attach the script,
+    non-dispense, claim form and other options, WHY AM I NOT SEEING IT, THE
+    DEFAULT RESULT PAGE SEEMS TO BE OF THE RECENT MEDICAL AID CLAIM RESULT"
+
+Two faults, and the second one explains the last sentence. The server raised a
+claim whenever the PATIENT had a medical aid on file, whatever the dispenser
+chose at Finish - so a cash script came back carrying a claim and the console
+quite correctly drew the claim result. That half is guarded by
+`a-refused-claim-does-not-eat-the-shelf.py`; this one guards the screen.
+
+WHAT IS CHECKED
+
+  1. `HandedOver` exists and the console draws it in the same area as
+     `ClaimCapture`, from the same `cap-*` classes - two results for the two
+     ways a dispensing is paid for must differ in what they SAY, not in how
+     they are built.
+  2. It is drawn only where there is no claim. A claim whose capture could not
+     be read must not land on a screen that says no scheme was billed.
+  3. It offers all four things that were asked for by name: attach the script,
+     non-dispense, the claim form, and taking the payment.
+  4. Non-dispense goes through `NotDispensed`, which is the audited route that
+     removes the dispensing, puts the stock back and writes a ScriptChange -
+     not a flag set from the screen.
+  5. The one-line bar is not drawn beside it. The same facts twice, with the
+     second copy ellipsised, is what the result replaced.
+"""
+import pathlib
+import re
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+SRC = ROOT / "frontend" / "src"
+PANEL = SRC / "components" / "HandedOver.tsx"
+CONSOLE = SRC / "pages" / "Dispense.tsx"
+ROUTER = ROOT / "backend" / "app" / "routers" / "dispensing_router.py"
+
+
+def faults() -> list[str]:
+    bad: list[str] = []
+    if not PANEL.exists():
+        return ["`HandedOver.tsx` is gone, so a cash dispensing has no result "
+                "screen at all."]
+    panel = PANEL.read_text(encoding="utf-8", errors="replace")
+    console = CONSOLE.read_text(encoding="utf-8", errors="replace")
+    router = ROUTER.read_text(encoding="utf-8", errors="replace")
+
+    # 1 -- drawn in the console's working area, as a sibling of the claim result.
+    where = console.find("<HandedOver")
+    if where < 0:
+        bad.append(
+            "The console never draws `HandedOver`, so a cash dispensing still "
+            "ends on the one-line bar - which is the whole complaint.")
+    if "cap-head" not in panel or "cap-clear" not in panel:
+        bad.append(
+            "The result no longer uses the claim result's own classes, so the "
+            "two screens a dispenser sees after the two kinds of dispensing "
+            "are built differently and will drift apart.")
+
+    # 2 -- never for a dispensing that has a claim.
+    gate = console[max(0, where - 1600):where] if where >= 0 else ""
+    if where >= 0 and not re.search(r"!doneSale\.claim", gate):
+        bad.append(
+            "`HandedOver` is drawn without checking that there is no claim. A "
+            "claim whose capture could not be read would then land on a "
+            "screen that states no scheme was billed, which is false and is "
+            "the kind of false a pharmacy argues with a funder from.")
+
+    # 3 -- the four things asked for by name.
+    for needle, what in (
+        ("onPaper", "attaching the script"),
+        ("NotDispensed", "non-dispense"),
+        ("onClaimForm", "the claim form"),
+        ("settle=", "taking the payment"),
+    ):
+        if needle not in panel:
+            bad.append(
+                f"The result no longer offers {what}. It was asked for by "
+                f"name, and the counter is the only moment it is any use - "
+                f"the paper is in hand and the patient is still standing "
+                f"there.")
+
+    # 4 -- non-dispense through the audited route.
+    if "not_dispensed" in panel and "NotDispensed" not in panel:
+        bad.append(
+            "The screen sets a not-dispensed flag itself instead of going "
+            "through `NotDispensed`. That route removes the dispensing, puts "
+            "the stock back in its own batches, takes the line off the bill "
+            "and writes a ScriptChange naming who and why. A flag does none "
+            "of it.")
+    if "/for-sale/" not in router:
+        bad.append(
+            "`GET /api/dispensing/for-sale/{sale_id}` is gone, so the result "
+            "has invoice lines and no dispensing ids - and non-dispense works "
+            "on one dispensing at a time, so nothing on it can be cancelled.")
+
+    # 5 -- not the same facts twice.
+    bar = re.search(r"\{items\.length === 0 && doneSale && !capture([^?]*)\?", console)
+    if bar and "doneSale.claim" not in bar.group(1):
+        bad.append(
+            "The one-line bar is drawn for every dispensing with no capture, "
+            "which now includes every one that ends on `HandedOver`. That is "
+            "the result and then the same facts again underneath it, with the "
+            "second copy squeezed into a line that ellipsises.")
+    return bad
+
+
+def report(bad: list[str]) -> int:
+    if not bad:
+        print("ok   a cash dispensing ends on a result of its own")
+        return 0
+    print(f"\nFAIL  {len(bad)} thing(s) wrong with the dispensing result\n")
+    for line in bad:
+        print("  " + line)
+    return 1
+
+
+def plant() -> int:
+    """Draw the result without checking for a claim.
+
+    The quiet one: every cash script still looks right. Only a claim whose
+    capture would not load lands on a screen telling the dispenser that no
+    scheme was billed for a dispensing that billed one.
+    """
+    was = CONSOLE.read_text(encoding="utf-8", newline="")
+    nl = "\r\n" if "\r\n" in was else "\n"
+    good = ("              ) : !capture && doneSale && !doneSale.claim" + nl
+            + "                  && items.length === 0 ? (")
+    if good not in was:
+        print("PLANT could not find the gate to break.")
+        return 1
+    broken = was.replace(
+        good,
+        "              ) : !capture && doneSale" + nl
+        + "                  && items.length === 0 ? (", 1)
+    try:
+        CONSOLE.write_text(broken, encoding="utf-8", newline="")
+        done = subprocess.run([sys.executable, "-E", str(__file__)],
+                              capture_output=True, text=True, cwd=str(ROOT))
+        if done.returncode == 0:
+            print("PLANT NOT CAUGHT - a claim can land on the cash result")
+            return 1
+        print("plant caught:")
+        for line in done.stdout.splitlines():
+            if "no claim" in line:
+                print("   " + line.strip()[:140])
+                break
+        return 0
+    finally:
+        CONSOLE.write_text(was, encoding="utf-8", newline="")
+
+
+if __name__ == "__main__":
+    sys.exit(plant() if "--plant" in sys.argv else report(faults()))

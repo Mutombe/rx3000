@@ -55,6 +55,7 @@ import type { Fingerprint as Print } from "../deviceAgent";
 import { CANCELLED, useStepUp } from "../components/StepUp";
 import { useAsk, useConfirm } from "../components/Confirm";
 import ClaimCapture, { Capture } from "../components/ClaimCapture";
+import HandedOver from "../components/HandedOver";
 import PrescriberEdit from "../components/PrescriberEdit";
 import { ArrowClockwise, ArrowsClockwise } from "@phosphor-icons/react";
 /* THE PAPER, WHILE IT IS STILL IN THE DISPENSER'S HAND. NH263 reverse an
@@ -7015,6 +7016,30 @@ export default function Dispense() {
                 <FreetypeLabel inline open={typing}
                                onClose={() => setTyping(false)}
                                onPrint={printTyped} />
+              ) : !capture && doneSale && !doneSale.claim
+                  && items.length === 0 ? (
+                /* THE OTHER RESULT, AND IT IS NOT A LESSER ONE.
+                   A claim ends on `ClaimCapture`. Everything else used to end
+                   on a one-line bar, which is why "WHY AM I NOT SEEING IT"
+                   was the right question: what a dispenser saw after a cash
+                   script was the claim result's ABSENCE, not a result of its
+                   own. Same area, same classes, different words.
+
+                   Only where there is no claim at all. A claim whose capture
+                   could not be read keeps the bar below, because this screen
+                   says in so many words that no scheme was billed. */
+                <HandedOver
+                  sale={doneSale}
+                  rxId={doneRxId}
+                  paperCount={donePaperCount}
+                  onPaper={() => setDonePaper(true)}
+                  onLabels={() => doneRxId && setReprintRx(doneRxId)}
+                  onClaimForm={() => doneRxId && printClaimForm(doneRxId)}
+                  onAgain={doneRxId ? dispenseTheseAgain : undefined}
+                  onClear={() => {
+                    setCapture(null); setCapturePaper(false);
+                    setDonePaper(false); setDoneSale(null);
+                  }} />
               ) : capture && items.length === 0 ? (
                 <ClaimCapture
                   capture={capture}
@@ -7634,7 +7659,19 @@ ${d.action}`}
                     copy squeezed into a line that ellipsises. What the bar
                     had and the result has not is Take payment, which moves
                     to the capture's own row. */}
-                {items.length === 0 && doneSale && !capture ? (
+                {/* THE BAR IS NOW THE EXCEPTION, NOT THE RESULT.
+                    It used to be what every dispensing with no claim ended
+                    on. `HandedOver` above is that result now, in the working
+                    area, so leaving the bar up would be the same facts twice
+                    - which is exactly what the comment above says about
+                    showing it beside the claim result.
+
+                    What is left to it is the one case neither result covers:
+                    a claim WAS raised and its capture could not be read, so
+                    there is no `ClaimCapture` to draw and `HandedOver` must
+                    not be drawn, because it says in so many words that no
+                    scheme was billed. */}
+                {items.length === 0 && doneSale && !capture && doneSale.claim ? (
                   <p className={`disp-done ${doneSale.status === "paid" ? "is-paid" : "is-owed"}`}>
                     <ShieldCheck size={15} weight="fill" />
                     <span className="disp-done-text">

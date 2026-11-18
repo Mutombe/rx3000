@@ -1135,6 +1135,55 @@ def dispensing_history(
     return {**result.envelope(), "items": rows}
 
 
+@router.get("/for-sale/{sale_id}")
+def dispensings_for_sale(sale_id: int, db: Session = Depends(get_db),
+                         _: User = Depends(get_current_user)):
+    """The lines this sale put in a bag, each one addressable.
+
+    FOR THE RESULT SCREEN AND NOTHING ELSE.
+
+    A dispensing that has just happened is shown as a result, and every
+    offer on that result needs the dispensing's own id: "the patient did not
+    take this one" is `non_dispense`, which works on one dispensing at a
+    time. Without this the screen holds a sale number and a list of invoice
+    lines, which are not the same objects and cannot be acted on.
+
+    `non_dispense.dispensings_on` is reused rather than queried again here,
+    so what the screen offers to cancel and what the cancel route will find
+    are the same set by construction.
+
+    `may_cancel` is the service's own answer, not this route's opinion -
+    money taken, or a bag already collected, and it says which in words. The
+    screen draws the offer from it rather than guessing and being refused
+    after the dispenser has pressed it.
+    """
+    sale = db.get(Sale, sale_id)
+    if sale is None:
+        raise HTTPException(status_code=404, detail="That sale no longer exists.")
+
+    out = []
+    for d in non_dispense.dispensings_on(db, sale):
+        item = getattr(d, "prescription_item", None)
+        product = getattr(item, "product", None)
+        try:
+            non_dispense.plan(db, d)
+            may, why = True, ""
+        except non_dispense.CannotCancel as exc:
+            may, why = False, exc.said
+        out.append({
+            "dispensing_id": d.id,
+            "prescription_item_id": d.prescription_item_id,
+            "medicine": getattr(product, "name", "") or "this medicine",
+            "strength": getattr(product, "strength", "") or "",
+            "quantity": int(d.quantity or 0),
+            "collected_at": d.collected_at,
+            "may_cancel": may,
+            "why_not": why,
+        })
+    return {"sale_id": sale.id, "sale_number": sale.sale_number,
+            "status": sale.status, "lines": out}
+
+
 @router.get("/will-call")
 def will_call(limit: int = 200, band: str = "", db: Session = Depends(get_db)):
     """Everything dispensed and not yet collected, oldest first.

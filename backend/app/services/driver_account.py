@@ -44,7 +44,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
 from ..models import Driver, Sale, SaleTender, Shift, Waybill
-from . import currency
+from . import currency, stock_at_the_till
 
 
 def paid_on(db: Session, sale_ids: list[int]) -> dict[int, float]:
@@ -64,7 +64,8 @@ def paid_on(db: Session, sale_ids: list[int]) -> dict[int, float]:
 
 
 def settle_sale(db: Session, sale: Sale, *, amount: float, method: str,
-                reference: str = "", shift_id: int | None = None) -> dict:
+                reference: str = "", shift_id: int | None = None,
+                user_id: int | None = None) -> dict:
     """Record money collected away from the counter against its sale.
 
     Returns what changed, because a hand-in that silently marks eight sales
@@ -103,6 +104,10 @@ def settle_sale(db: Session, sale: Sale, *, amount: float, method: str,
 
     now_paid = round(already + amount, 2)
     sale.status = "paid" if now_paid + 0.005 >= (sale.total or 0.0) else "part_paid"
+    # THE DRIVER HANDED IT IN, so it is billed. Same call, same no-op for the
+    # ordinary sale; see `services/stock_at_the_till`.
+    if sale.status == "paid":
+        stock_at_the_till.bill_the_stock(db, sale, user_id)
     return {"sale_id": sale.id, "sale_number": sale.sale_number,
             "applied": amount, "outstanding": round((sale.total or 0.0) - now_paid, 2),
             "status": sale.status}

@@ -1910,6 +1910,24 @@ class Sale(Base, TenantMixin):
     #: Empty where nobody said, which is most scripts and is not a gap: the
     #: question only comes up when the patient volunteers it.
     agreed_payment = Column(String(20), default="")
+    #: Whether the medicine on this sale has actually come off the shelf.
+    #:
+    #: True for every ordinary sale and for every row that existed before this
+    #: column: dispensing puts the medicine in a bag, which is a real movement
+    #: and is recorded as one.
+    #:
+    #: False means the goods were NOT taken, and there is exactly one way that
+    #: happens: a claim the funder refused. A refused claim is a bag that is as
+    #: likely to come back to the shelf as it is to be paid for, and deducting
+    #: it on the dispenser's press was a quiet lie about what the pharmacy
+    #: holds - reported from the counter as "stop deducting stock when the
+    #: claim is rejected, unless it gets BILLED at the till".
+    #:
+    #: It goes back to True when the till bills it, through
+    #: `services.stock_at_the_till.bill_the_stock`, which is the ONE place
+    #: allowed to turn it - so the deduction happens once and happens where
+    #: the money does.
+    stock_taken = Column(Boolean, default=True, nullable=False)
     amount_tendered = Column(Float, default=0.0)
     change_due = Column(Float, default=0.0)
     #: What the counter is asked for, less what the arithmetic produced.

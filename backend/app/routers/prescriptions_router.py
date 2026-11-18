@@ -27,7 +27,7 @@ import logging
 
 log = logging.getLogger("rx5000.dispensing")
 from ..models import (
-    Branch, Dispensing, Patient, Pharmacy, Prescription, PrescriptionItem,
+    Branch, Claim, Dispensing, Patient, Pharmacy, Prescription, PrescriptionItem,
     PriceOverride, Product, Sale, SaleItem, User,
 )
 # `sig` is imported here, at module level, and not inside one function.
@@ -37,6 +37,7 @@ from ..models import (
 # attempt to create a prescription raised NameError and returned 500. A local
 # import satisfies the function it sits in and quietly leaves the rest of the
 # module referring to a name that does not exist.
+from ..services import stock_at_the_till  # noqa: E402  (the shelf, at billing)
 from ..services import (branches, claims_engine, counselling, currency, fefo,
                         holds, messages, paging,
                         permissions, proppharm, rounding,
@@ -1223,17 +1224,54 @@ def _dispense(
                 claims_engine.defer_claim(
                     db, sale, patient,
                     "Could not be adjudicated when dispensed; held at the counter.")
-    elif patient is not None and patient.medical_aid_id:
-        try:
-            claims_engine.submit_claim(db, sale, patient)
-        except Exception as exc:                       # noqa: BLE001
-            log.warning("claim for %s could not be raised: %s", rx.rx_number, exc)
-            try:
-                claims_engine.defer_claim(
-                    db, sale, patient,
-                    "Could not be adjudicated when dispensed; held at the counter.")
-            except Exception:                          # noqa: BLE001
-                pass
+    # NO CLAIM IS RAISED BECAUSE THE PATIENT HAPPENS TO HAVE A CARD.
+    #
+    # What used to be here read: `elif patient is not None and
+    # patient.medical_aid_id: submit_claim(...)`. So a pharmacist who chose
+    # cash, card, mobile money or an account at Finish - and whose screen
+    # correctly sent no claim at all - had a claim raised anyway, against a
+    # scheme nobody had chosen, because the patient's record carried one from
+    # some earlier visit.
+    #
+    # Everything downstream then followed the claim: the shortfall arithmetic,
+    # the result the dispenser was shown, the figure the till asked for. The
+    # pharmacist's own choice was overruled by a field on a patient record.
+    # Reported from the counter: "as long as the patient has medical aid you
+    # seem to go the claims routes instead of following what the user has
+    # selected".
+    #
+    # A card on file is a FACT ABOUT THE PATIENT. It is not an instruction
+    # about this dispensing. The dispenser decides how this one is paid for,
+    # and `body.claim` above is where that decision arrives - present when
+    # they chose the aid, absent when they chose anything else.
+
+    # AND IF THE FUNDER REFUSED IT, THE SHELF IS PUT BACK.
+    #
+    # The medicine came off the shelf further up this function, when the
+    # dispensing was made, which is right for every script that is going out
+    # of the door. A refused claim is the one that often is not: the sale sits
+    # at the till, the patient is asked for the whole bill they thought their
+    # scheme was paying, and a good share of those bags come back.
+    #
+    # Deducting it anyway made the software quietly wrong about what the
+    # pharmacy holds until somebody counted the shelf. So it goes back now,
+    # as real movements, and comes off again when the till BILLS it - which
+    # is `stock_at_the_till.bill_the_stock`, called from every path that
+    # settles a sale. Sent to the till is not billed, and that distinction is
+    # the whole of this.
+    db.flush()
+    # ASKED FOR DIRECTLY, NOT OFF `sale.claim`. The relationship was read
+    # further up this function while there was no claim, so it is cached as
+    # None and would still answer None for the claim that was raised four
+    # lines ago - and the shelf would quietly stay deducted, which is the
+    # exact fault this block exists to fix.
+    raised = (db.query(Claim).filter(Claim.sale_id == sale.id)
+              .order_by(Claim.id.desc()).first())
+    if raised is not None and stock_at_the_till.refused(raised):
+        stock_at_the_till.put_the_stock_back(
+            db, sale, user.id,
+            f"{raised.claim_number or 'The claim'} was refused, so these "
+            f"goods are not paid for yet")
 
     # WHAT THE COUNTER WILL BE ASKED FOR, ROUNDED.
     #

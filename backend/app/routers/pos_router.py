@@ -16,7 +16,8 @@ from ..models import (AuditLog, BatchAllocation, Patient, Prescription,
 )
 from ..services import (claim_switch, claims_engine, currency, fefo, fiscal,
                         pack_dates, paging, permissions, posting,
-                        reconciliation, rounding, stepup, till)
+                        reconciliation, rounding, stepup,
+                        stock_at_the_till, till)
 from . import shifts_router
 
 
@@ -351,6 +352,7 @@ def _settle_payment(db: Session, sale: Sale, payment_method: str,
             patient.loyalty_points += earned
         if sale.status != "part_paid":
             sale.status = "paid"
+            stock_at_the_till.bill_the_stock(db, sale, (acting or user).id)
         return
 
     if payment_method == "cash":
@@ -408,6 +410,13 @@ def _settle_payment(db: Session, sale: Sale, payment_method: str,
         patient.loyalty_points += earned
 
     sale.status = "paid"
+    # BILLED, SO THE SHELF COMES OFF NOW. Does nothing for an ordinary sale,
+    # whose stock went when it was dispensed - which is nearly all of them. It
+    # acts only on one whose claim was refused, where the goods were left on
+    # the shelf deliberately until somebody paid for them. "Sent to the till"
+    # is not "billed", and this is the line that knows the difference. See
+    # `services/stock_at_the_till`.
+    stock_at_the_till.bill_the_stock(db, sale, (acting or user).id)
 
 
 def _basket_onto(db: Session, sale: Sale, items, *, user: User,
@@ -1231,6 +1240,10 @@ def hand_over_sale(sale_id: int, db: Session = Depends(get_db),
         shift = shifts_router.current_open_shift(db, user.id)
         sale.shift_id = shift.id if shift else None
     sale.status = "paid"
+    # THE SCHEME SETTLED IT IN FULL, which is as much a billing as cash is.
+    # A sale that reaches here with its stock still on the shelf had a refused
+    # claim that was later answered, so the goods are going out now.
+    stock_at_the_till.bill_the_stock(db, sale, (acting or user).id)
     db.commit()
 
     # Past this line the bag has been handed over; see `pay_sale` for why none
