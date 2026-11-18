@@ -188,23 +188,25 @@ export default function StepUp({ action, context = "", onGranted, onCancel }: Pr
     return () => { live = false; };
   }, [needsSecondPerson, roster, spec, me?.id]);
 
-  /* Preselected ONCE, so approving your own act costs exactly what it did:
-     type the code. "Somebody else" is one tap away, which is the whole fix.
+  /* NOTHING IS PRE-SELECTED ANY MORE, AND THIS IS WHY.
+     It used to put the signed-in person in as the approver the moment the
+     roster arrived, so approving your own act cost only the code. The cost
+     was that a name was sent on EVERY request without anybody choosing one -
+     and the server reads a name as "check the code against this person".
 
-     Once, and tracked in a ref rather than by looking at `approverId`,
-     because "Somebody else" clears that - and an effect that preselects
-     whenever it is empty would put the signed-in person straight back and
-     the button would do nothing. */
-  const preselected = useRef(false);
-  useEffect(() => {
-    if (needsSecondPerson || preselected.current || approverId) return;
-    if (!roster || !me?.id) return;
-    if (roster.some((u) => u.id === me.id)) {
-      preselected.current = true;
-      setApproverId(me.id);
-      setApprover(me.username ?? "");
-    }
-  }, [needsSecondPerson, approverId, roster, me?.id, me?.username]);
+     A pharmacist typing her own code at a colleague's till was therefore told
+     "That PIN was not accepted. This was checked against Vanesa Tokonyai, who
+     is signed in here", which is precisely the question the code is supposed
+     to answer by itself. Reported from the counter, twice.
+
+     So no name goes up unless somebody chooses one. The code names its owner,
+     whoever is signed in. "Somebody else" stays for the two cases a code
+     cannot cover: authorising with a PASSWORD, which identifies nobody on its
+     own, and an act that needs a second person who has not set a code yet.
+
+     The server no longer depends on this either - it identifies by code even
+     where a name arrives, so a till running an older build behaves the same.
+     Belt and braces, on purpose: this is the braces. */
   const offerToMake = noCodeYet || (!needsSecondPerson && iHaveCode === false);
 
   function startMaking() {

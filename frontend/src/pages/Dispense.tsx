@@ -62,6 +62,7 @@ import { ArrowClockwise, ArrowsClockwise } from "@phosphor-icons/react";
    message on the result often says so in as many words. Walking to another
    screen to attach the script is how the hour is lost. */
 import ClaimPaper from "../components/ClaimPaper";
+import ScriptPaper, { paperOnTheScript } from "../components/ScriptPaper";
 import { useJitAdd } from "../hooks/useJitAdd";
 import { useScanFeed } from "../components/ScannerHub";
 import LotPicker, { LotChoice, ROTATION } from "../components/LotPicker";
@@ -762,6 +763,7 @@ export default function Dispense() {
      when the next capture filled the screen - and the button beside Print
      claim would offer to drop a medicine off somebody else's dispensing. */
   useEffect(() => { setCapDropped([]); }, [capture?.claim_id]);
+
   /** Whether the paper dialog is up over the capture result. Its own state
    *  rather than part of the capture, because closing it must leave the
    *  result standing — the dispenser is still reading what the funder said. */
@@ -1068,6 +1070,33 @@ export default function Dispense() {
   /** Bumped after a dispensing so the worklist reloads at once. */
   const [worklistNonce, setWorklistNonce] = useState(0);
   const [doneRxId, setDoneRxId] = useState<number | null>(null);
+  /** The paper dialog for the script that has just gone out, and how many
+   *  pages are on it.
+   *
+   *  A COUNT, NOT A BOOLEAN, for the same reason the capture's is: "Attach
+   *  script" and "2 attached" are different sentences, and a dispenser
+   *  glancing at the bar needs to tell "not done yet" from "done" without
+   *  opening anything. */
+  const [donePaper, setDonePaper] = useState(false);
+  const [donePaperCount, setDonePaperCount] = useState(0);
+  /** How much paper is on the script that has just gone out.
+   *
+   *  Read when the result appears rather than counted on the way in: a
+   *  dispensing does not know what was photographed on an earlier visit, and
+   *  a repeat usually has the page already. Closed over `doneRxId` so a
+   *  second dispensing cannot leave the first one's count on the bar.
+   */
+  useEffect(() => {
+    if (!doneRxId) { setDonePaper(false); setDonePaperCount(0); return; }
+    let live = true;
+    paperOnTheScript(doneRxId)
+      .then((n) => { if (live) setDonePaperCount(n); })
+      /* The wording is a courtesy and the dialog behind it says what is
+         really there. A failed count leaves the button saying "Attach
+         script", which is the safe way round: it invites a look. */
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, [doneRxId]);
   // ?reprint=<rx id> opens the label preview straight away. Without it a reprint
   // is only reachable in the moments after dispensing, in the same browser
   // session, so nobody could reprint a label for yesterday's script, which is
@@ -5778,6 +5807,23 @@ export default function Dispense() {
       {/* The script filed against the claim that has just been captured. Over
           the result rather than instead of it: the dispenser is still reading
           what the funder said, and closing this puts them back on it. */}
+      {/* The paper behind a script that raised no claim - which is every cash,
+          card and account dispensing. Over the result for the same reason the
+          claim's is: closing it puts the dispenser back on what they were
+          reading. */}
+      {donePaper && doneRxId && (
+        <ScriptPaper
+          /* The id alone. The dialog's own request carries the script number
+             and the patient, and the bar it is opened from has neither. */
+          script={{ prescriptionId: doneRxId }}
+          onClose={() => setDonePaper(false)}
+          onChanged={() => {
+            paperOnTheScript(doneRxId)
+              .then(setDonePaperCount)
+              .catch(() => undefined);
+          }} />
+      )}
+
       {capturePaper && capture && (
         <ClaimPaper
           claim={{ claimId: capture.claim_id,
@@ -7635,14 +7681,47 @@ ${d.action}`}
                         <FileText size={13} /> Claim copy
                       </button>
                     )}
-                    {/* The scheme's own form, offered only where there is a
-                        claim to put on it. On a cash sale there is no funder
-                        and the form would be a spoiled sheet of stationery. */}
-                    {doneRxId && !!doneSale.claim && (
+                    {/* THE FORM IS OFFERED ON A CASH SCRIPT TOO, AND THIS IS
+                        WHY IT USED NOT TO BE.
+                        It read: "offered only where there is a claim to put on
+                        it. On a cash sale there is no funder and the form
+                        would be a spoiled sheet of stationery." That is true
+                        of a claim this pharmacy is making and false of the
+                        reason a cash patient asks for one - they pay us and
+                        claim it back from their society themselves, and the
+                        form is the thing they submit. Refusing to print it
+                        sent them away to ask for it again later, when the
+                        script is no longer on anybody's screen.
+
+                        `claim-form.pdf` needs the SALE and not the claim: it
+                        already falls back to the sale total where no claim was
+                        raised, which is the right figure for somebody paying
+                        it themselves. */}
+                    {doneRxId && (
                       <button type="button" className="linkish"
-                              title="Load a blank claim form and print at 100%"
+                              title={doneSale.claim
+                                ? "Load a blank claim form and print at 100%"
+                                : "The form the patient submits to their own "
+                                  + "society, at the price they paid"}
                               onClick={() => printClaimForm(doneRxId)}>
                         <Receipt size={13} /> Claim form
+                      </button>
+                    )}
+                    {/* THE PAPER, WHERE IT IS STILL IN HAND. A claim capture
+                        has had this since it was built; a cash script had
+                        nowhere to keep the doctor's writing at all. */}
+                    {doneRxId && (
+                      <button type="button" className="linkish"
+                              title={donePaperCount
+                                ? "What is already on file for this script"
+                                : "Photograph or upload the prescription while "
+                                  + "it is still in your hand"}
+                              onClick={() => setDonePaper(true)}>
+                        <Paperclip size={13} />{" "}
+                        {donePaperCount
+                          ? (donePaperCount === 1 ? "Script attached"
+                              : `${donePaperCount} attached`)
+                          : "Attach script"}
                       </button>
                     )}
                     {doneSale.status !== "paid" && (

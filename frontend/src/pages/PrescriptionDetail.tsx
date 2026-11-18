@@ -21,7 +21,7 @@
  *  something that physically happened and editing it would make the register
  *  disagree with the medicine.
  */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useScheduleCodes } from "../schedules";
 import { ArrowsClockwise, PencilSimple, PencilSimpleLine, Pill, Printer, User, UsersThree } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, fmtDateTime, money , sentence} from "../api";
@@ -34,6 +34,8 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import Person from "../components/Person";
 import Th from "../components/Th";
 import ClaimFormButton from "../components/ClaimFormButton";
+import ScriptPaper, { paperOnTheScript } from "../components/ScriptPaper";
+import { Paperclip } from "@phosphor-icons/react";
 
 interface Item {
   id: number; product_id: number; dosage_instructions: string;
@@ -105,6 +107,28 @@ export default function PrescriptionDetail() {
    *  job is to say what has been corrected — would not list the correction
    *  somebody has this second been told was made. */
   const [nonce, setNonce] = useState(0);
+  /** The paper behind this script: the dialog, and how many pages are on it.
+   *
+   *  THIS PAGE HAD NO PAPER AT ALL. The doctor's writing was reachable only
+   *  through a claim, so a script paid in cash - which is most of them - kept
+   *  its page nowhere, even though the column pointing at the script has been
+   *  there from the first day. The script is the document a dispensary
+   *  organises itself around, and this is the page you are on when somebody
+   *  telephones to ask what was written. */
+  const [paperOpen, setPaperOpen] = useState(false);
+  const [paperCount, setPaperCount] = useState<number | null>(null);
+
+  const countThePaper = useCallback(() => {
+    if (!id) return;
+    paperOnTheScript(Number(id))
+      .then(setPaperCount)
+      /* NOT ZERO ON A FAILURE. "No paper on file" and "we could not look" are
+         different answers, and drawing the first for the second tells
+         somebody to photograph a page that is already here. */
+      .catch(() => setPaperCount(null));
+  }, [id]);
+
+  useEffect(countThePaper, [countThePaper, nonce]);
 
   useEffect(() => {
     setD(null);
@@ -512,7 +536,37 @@ export default function PrescriptionDetail() {
               : <div className="empty"><p>Nothing was noted on this script.</p></div>)}
           </Figure>
         </Panel>
+
+      {/* THE PAPER, WHOEVER PAID. Last of the side panels because it is what
+          you come back for rather than what you read first - but on the
+          script's own page, which is the one place somebody looks when a
+          funder, an inspector or a patient asks what the doctor wrote. */}
+        <Panel title="The paper behind it"
+               count={paperCount ?? undefined}>
+          <p className="muted small">
+            {paperCount === null
+              ? "What is on file could not be read just now."
+              : paperCount === 0
+                ? "No page is on file against this script."
+                : `${paperCount} page${paperCount === 1 ? "" : "s"} on file.`}
+          </p>
+          <button type="button" className="btn small ghost"
+                  disabled={!d}
+                  onClick={() => setPaperOpen(true)}>
+            <Paperclip size={13} weight="bold" />{" "}
+            {paperCount ? "Open the paper" : "Attach the prescription"}
+          </button>
+        </Panel>
       </div>
+
+      {paperOpen && d && (
+        <ScriptPaper
+          script={{ prescriptionId: d.id,
+                    rxNumber: d.rx_number || "",
+                    patient: patientName }}
+          onClose={() => setPaperOpen(false)}
+          onChanged={countThePaper} />
+      )}
 
       {/* Opened on this script, so there is nothing to find and nothing to get
           wrong. It names every line and says which of them have gone out and

@@ -678,3 +678,75 @@ def _script_of(db: Session, sale: Sale | None) -> int | None:
             if line is not None:
                 return line.prescription_id
     return None
+
+
+def for_script(db: Session, prescription_id: int) -> list[dict]:
+    """Every document filed against this script, newest first.
+
+    WHY THIS EXISTS BESIDE `for_claim`.
+
+    The paper behind a dispensing was only ever reachable through a claim.
+    `ClaimDocumentLink` is what `for_claim` reads, and a cash script has no
+    claim to link through - so a prescription paid for in cash, or by card, or
+    on an account, had nowhere to keep its own paper even though
+    `ScriptDocument.prescription_id` has pointed straight at the script from
+    the first day.
+
+    That is the wrong way round. The paper is the pharmacy's own record of
+    what it was handed, not the funder's: a cash patient claims it back
+    themselves and comes to us for the form eighteen months later, and the
+    inspector asking what was dispensed against a doctor's writing does not
+    care who paid. A claim is one reason to keep the page, not the reason.
+
+    So this reads the script's own documents directly and takes no view on
+    whether a claim exists. A document filed on a script that LATER raises a
+    claim is still linked to that claim separately, and both readings are
+    true: `for_claim` answers "what would the funder be sent", this answers
+    "what is on file for this script".
+    """
+    rows = (db.query(ScriptDocument)
+            .filter(ScriptDocument.prescription_id == prescription_id)
+            .order_by(ScriptDocument.id.desc()).all())
+    return [describe(db, row) for row in rows]
+
+
+def attach_to_script(db: Session, document: ScriptDocument,
+                     script: Prescription, *, user: User | None = None) -> dict:
+    """File a document that is already here against this script.
+
+    The repeat case, and the reason the shelf is offered at all: the paper was
+    photographed on the first visit and is sitting against the patient. Asking
+    for it again produces a second photograph of the same page, and then two
+    documents that a funder's query has to be answered from.
+    """
+    if document.prescription_id == script.id:
+        return describe(db, document)
+    if document.patient_id and script.patient_id \
+            and document.patient_id != script.patient_id:
+        # NOT A PERMISSION, A FACT. The page is about somebody else, and a
+        # document filed on the wrong patient's script is worse than one
+        # filed nowhere: it is evidence for the wrong person.
+        raise DocumentError(
+            "That page is on file for a different patient, so it cannot be "
+            "the paper behind this script.")
+    document.prescription_id = script.id
+    document.patient_id = script.patient_id or document.patient_id
+    db.commit()
+    db.refresh(document)
+    return describe(db, document)
+
+
+def detach_from_script(db: Session, document: ScriptDocument, *,
+                       user: User | None = None) -> dict:
+    """Take a document off a script without destroying it.
+
+    KEPT, NOT DELETED. A page filed against the wrong script is a filing
+    mistake, and the page itself is still the page somebody photographed. It
+    goes back to the patient's shelf, where the right script can pick it up -
+    and where a claim that already holds it still holds it, because a claim's
+    hold is its own row and is removed on its own.
+    """
+    document.prescription_id = None
+    db.commit()
+    db.refresh(document)
+    return describe(db, document)

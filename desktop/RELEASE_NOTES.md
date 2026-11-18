@@ -1,49 +1,56 @@
-# Whoever typed the code is who did it
+# A script keeps its paper, whoever paid
 
-Four digits have always been able to say *who*, not just *is this them* — a
-code belongs to exactly one person here, because setting one refuses digits a
-colleague already uses. Three screens asked anyway. Now none of them do.
+## The prescription can be filed on a cash script
 
-## Act on anybody's screen, and the record names you
+Photograph or scan the doctor's writing and keep it against the script —
+whether it was paid in cash, by card, on an account or by a medical aid.
 
-Type your code at an authorisation prompt on a colleague's screen. No name to
-tap first, nothing to explain, and **the act is recorded against you** — the
-price, the sale and the trail all say your name.
+It was only ever possible through a **claim**. Every door to a filed page went
+through the claim's own link, so a prescription with no claim had nowhere to
+keep its page at all — and most prescriptions have no claim. The column
+pointing at the script has been in the database from the first day; nothing
+read it back.
 
-They did not before, and this is the part worth reading. The code identified
-the person *approving* and stopped there, so a pharmacist typing her own code
-at a cashier's screen produced an authorisation **requested by the cashier**
-and approved by the pharmacist. The authorisation is what the act is spent
-against, so everything that followed was recorded as the cashier's. Nothing
-looked wrong on any screen, which is the worst way for a record to be wrong.
+Two places to do it:
 
-**What this removes:** the step where you find yourself in a grid of staff
-names and tap your own before typing the code that identifies you anyway.
+- **On the dispensing console**, on the bar that appears after the medicine
+  goes out, while the paper is still in your hand. The button says how many
+  pages are already on file, so you can tell "not done yet" from "done".
+- **On the script's own page**, under *The paper behind it* — which is the
+  screen you are on when a funder, an inspector or a patient telephones to ask
+  what was written.
 
-**What still stands:** an act that needs two people still needs two. Being
-recognised by your code is how the *second* person proves it is them — never a
-way to become the first. Two people on the same digits are refused rather than
-guessed between, and a code is only tried against this pharmacy's own staff.
+A page already photographed for that patient can be filed against the script
+instead of photographing it again. Taking a page off a script **does not
+delete it** — it goes back to the patient's file, because a page on the wrong
+script is a filing mistake and the photograph is still the photograph.
 
-## Nothing asks you why
+## The claim form prints on a cash script
 
-The price dialog had a "Why (optional)" box. It was the only place in the whole
-authorisation flow that asked anybody to explain themselves, and at a counter
-with somebody waiting an optional question still reads as an accusation.
+It used to be refused where this pharmacy had raised no claim, on the
+reasoning that there is no funder and the form would be wasted stationery.
+That is true of *our* claim and false of the patient's: somebody who pays cash
+claims it back from their own society, and the form is what they submit.
+Refusing to print it sent them away to ask again when the script was off
+everybody's screen.
 
-**What this removes:** the typed note on a price override, which appeared in
-the trail after the price change. The line, the old price, the new price and
-the person who authorised it are all still kept — that is the account of what
-happened.
+The figure on it is the price actually paid.
 
-## A refusal is explained, not answered with a 500
+## Your code names you, even where a name is already in the box
 
-Typing a colleague's code at an authorisation prompt answered *"Something went
-wrong at our end. Quote 08874886"*. The code that ran was the code written to
-explain a refusal kindly, and its longest sentence was eleven characters too
-long for the column that records it — so the explanation was replaced by a
-fault. It overflowed for anybody whose name is more than seven characters,
-which is almost everybody.
+The authorisation prompt **pre-selected whoever was signed in**, so a name was
+sent on every request without anybody choosing one — and the server read that
+as "check the code against this person". Typing your own code at a colleague's
+till therefore answered *"That PIN was not accepted. This was checked against
+<their name>, who is signed in here."*
 
-The column holds a sentence now, and a refusal that outgrows it loses its tail
-rather than its meaning.
+Nothing is pre-selected now, and the server identifies the code's owner even
+where a name does arrive — so a till running an older build behaves the same.
+
+**What this removes:** nothing from the control. An act that needs two people
+still needs two, a wrong code is still counted against the named account, and
+two people on one code are still refused rather than guessed between.
+
+*Somebody else* stays for the two cases a code cannot cover: authorising with
+a password, which identifies nobody on its own, and a second person who has
+not set a code yet.

@@ -18,11 +18,11 @@ from ..services import (advice_excel, advice_pdf, claim_assessment,
                         claim_receivables as claim_receivables_service,
                         claim_recovery, claim_rules,
                         claim_trail)
-from ..auth import get_current_user, require_role
+from ..auth import acting_user, get_current_user, require_role
 from .. import auth
 from ..database import get_db
 from ..models import (
-    AuditLog, Claim, ClaimBatch, ClaimDocumentLink, DiagnosisCode, FeeModel, FeeTier, Formulary, FormularyEntry, MedicalAid, PayOffice, Product, RemittanceLine, ScriptDocument, User,
+    AuditLog, Claim, ClaimBatch, ClaimDocumentLink, DiagnosisCode, FeeModel, FeeTier, Formulary, FormularyEntry, MedicalAid, PayOffice, Prescription, Product, RemittanceLine, ScriptDocument, User,
 )
 from ..services import formulary as formulary_service, pricing
 from .periods_router import require_step_up
@@ -1991,6 +1991,88 @@ def unlink_document(link_id: int, reason: str = Body(default="", embed=True),
     if row is None:
         raise HTTPException(404, "That link is not on file.")
     return script_documents.unlink(db, row, reason=reason, user=user)
+
+
+@router.get("/prescriptions/{rx_id}/documents")
+def script_documents_list(rx_id: int, db: Session = Depends(get_db)):
+    """The paper behind one script, whoever paid for it.
+
+    WHY THIS IS NOT THE CLAIM'S ENDPOINT.
+
+    `/claims/{id}/documents` was the only way to reach a script's paper, and
+    it reads `ClaimDocumentLink` - so a prescription paid in cash, by card or
+    on an account had nowhere to keep its own page. The column pointing at the
+    script has been on `script_documents` since the first day; nothing read it
+    back.
+
+    A pharmacy keeps the doctor's writing because an inspector may ask, a
+    patient claiming it back themselves will come for it, and a dispute about
+    what was handed over is settled by the page and not by our typing. None of
+    those have anything to do with a funder.
+
+    `on_file` is what this patient has had photographed before, so a repeat
+    picks up the page that is already here instead of being photographed
+    again.
+    """
+    from ..services import script_documents
+
+    script = db.get(Prescription, rx_id)
+    if script is None:
+        raise HTTPException(404, "That prescription is not on file.")
+    # THE NAME, NOT ONLY THE ID. The dialog that draws this is opened from
+    # the dispensing console, from the script's own page and from the register,
+    # and only one of those has the patient on hand. A screen that has to be
+    # told who the script is for is a screen that can be told wrong.
+    who = script.patient
+    return {
+        "prescription_id": script.id,
+        "rx_number": script.rx_number or "",
+        "patient_id": script.patient_id,
+        "patient": (f"{who.first_name or ''} {who.last_name or ''}".strip()
+                    if who is not None else ""),
+        "documents": script_documents.for_script(db, script.id),
+        "on_file": [row for row in script_documents.shelf(
+            db, patient_id=script.patient_id)
+            if row.get("prescription_id") != script.id],
+    }
+
+
+@router.post("/prescriptions/{rx_id}/documents/{document_id}")
+def attach_document_to_script(rx_id: int, document_id: int,
+                              db: Session = Depends(get_db),
+                              user: User = Depends(acting_user)):
+    """File a page that is already here against this script."""
+    from ..services import script_documents
+
+    script = db.get(Prescription, rx_id)
+    if script is None:
+        raise HTTPException(404, "That prescription is not on file.")
+    document = db.get(ScriptDocument, document_id)
+    if document is None:
+        raise HTTPException(404, "That document is not on file.")
+    try:
+        return {"document": script_documents.attach_to_script(
+            db, document, script, user=user)}
+    except script_documents.DocumentError as exc:
+        raise HTTPException(exc.status, exc.said) from None
+
+
+@router.post("/documents/{document_id}/off-script")
+def detach_document_from_script(document_id: int,
+                                db: Session = Depends(get_db),
+                                user: User = Depends(acting_user)):
+    """Take a page off a script, keeping it on the patient's shelf.
+
+    Not a delete. A page filed against the wrong script is a filing mistake
+    and the page is still the page somebody photographed.
+    """
+    from ..services import script_documents
+
+    document = db.get(ScriptDocument, document_id)
+    if document is None:
+        raise HTTPException(404, "That document is not on file.")
+    return {"document": script_documents.detach_from_script(
+        db, document, user=user)}
 
 
 @router.get("/documents/{document_id}/file")
