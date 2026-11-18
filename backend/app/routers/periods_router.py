@@ -5,6 +5,7 @@ from fastapi import APIRouter, Body, Depends, Header, HTTPException, Request
 from sqlalchemy import desc
 from sqlalchemy.orm import Session
 
+from .. import auth
 from ..auth import acting_user, get_current_user
 from ..database import get_db
 from ..models import StepUpGrant, TradingPeriod, User
@@ -84,7 +85,8 @@ def request_step_up(request: Request,
                     approver: str = Body(default=""), context: str = Body(default=""),
                     approver_id: int = Body(default=0),
                     db: Session = Depends(get_db),
-                    user: User = Depends(acting_user)):
+                    user: User = Depends(acting_user),
+                    terminal=Depends(auth.this_terminal)):
     """Ask for authority to perform one action, once.
 
     `approver` names the supervisor typing their own password on someone
@@ -199,7 +201,12 @@ def request_step_up(request: Request,
         grant = stepup.request(db, action_key=action, actor=holder,
                                password=password, pin=pin,
                                approver_username=approver,
-                               approver_id=approver_id, context=context)
+                               approver_id=approver_id, context=context,
+                               # A code nobody holds is counted against the
+                               # MACHINE, never against whoever is signed in.
+                               # See the identification block in
+                               # `services/stepup.request`.
+                               terminal=terminal)
     except stepup.StepUpError as exc:
         raise HTTPException(status_code=403, detail={
             "error_code": "STEP_UP_REFUSED", "message": str(exc)}) from exc

@@ -180,7 +180,12 @@ def faults() -> list[str]:
                 "itself.")
 
     # ---- and the rule that makes it possible still holds -----------------
-    if "Somebody else already uses those four digits" not in pins:
+    # ANCHORED ON THE RULE, NOT ON ITS WORDING. This read the refusal
+    # sentence, so shortening that sentence - asked for from the counter, and
+    # right - reported the uniqueness rule as removed when it had not moved.
+    # What matters is that `set_pin` compares against colleagues and refuses.
+    if not re.search(r"def set_pin[\s\S]*?verify_pin\(pin, other\.pin_hash",
+                     pins):
         bad.append(
             "`set_pin` no longer refuses digits a colleague already uses. "
             "Identifying somebody by their code is then guessing between "

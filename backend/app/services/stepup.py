@@ -33,7 +33,7 @@ from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
 
 from ..auth import verify_password
-from . import pins
+from . import pins, terminals
 from ..models import StepUpGrant, User
 
 # How long an approval stays usable. Long enough to finish the transaction the
@@ -266,7 +266,7 @@ def _expiry() -> datetime:
 
 def request(db: Session, *, action_key: str, actor: User, password: str = "",
             pin: str = "", approver_username: str = "", approver_id: int = 0,
-            context: str = "") -> StepUpGrant:
+            context: str = "", terminal=None) -> StepUpGrant:
     """Ask for authority to perform one action, once.
 
     `approver_username` names the person typing their credential when it is not
@@ -373,13 +373,53 @@ def request(db: Session, *, action_key: str, actor: User, password: str = "",
             if len(found) == 1:
                 approver = found[0]
             elif len(found) > 1:
-                refuse("Those four digits belong to more than one person "
-                       "here, so they cannot say who is authorising this. "
-                       "Choose the name instead.")
-            # Nothing matched: `approver` is left as it was, and the check
-            # below refuses with that person's own sentence and their own
-            # attempt count. A code nobody here holds is indistinguishable
-            # from the named person mistyping theirs.
+                refuse("Two people here use that code. Choose the name.")
+            elif approver.id == actor.id:
+                # NOBODY HERE HOLDS THESE DIGITS, AND THAT IS WHAT IT SAYS.
+                #
+                # What used to happen: `approver` was left as it was - which
+                # is whoever is signed in, because the prompt PRE-SELECTS
+                # them - and the check below refused with that person's own
+                # sentence and spent one of their five attempts. So a
+                # colleague typing their own code at an administrator's till
+                # was told "That PIN was not accepted. 4 attempt(s) left.
+                # This was checked against System Administrator, who is signed
+                # in here", which names the wrong person, counts against the
+                # wrong person, and tells the colleague their good code is bad.
+                #
+                # Measured on production, 18 November 2026, and it is not an
+                # edge case: at RX5000 Pharmacy Central exactly ONE of fifteen
+                # active staff holds a code, and it is `admin`. Every colleague
+                # code typed at that till matches nobody and landed here.
+                #
+                # The old comment said a code nobody holds is
+                # indistinguishable from the named person mistyping theirs.
+                # It is not, and the difference is the useful part: the
+                # pharmacy can be told to set the colleague a code, which is
+                # the actual remedy and which nothing was saying.
+                #
+                # THE FAILURE IS COUNTED AGAINST THE MACHINE, not the person.
+                # `pins.whose` documents this as the control for exactly this
+                # case - "counting it against all of them would let one
+                # cashier's fat finger lock out the whole shop" - and a code
+                # that belongs to nobody is evidence about the till, not about
+                # whoever happens to be signed into it. Somebody searching for
+                # a live code is stopped by `terminals.MACHINE_FAILURES` and
+                # the pause that follows it.
+                if terminal is not None:
+                    terminals.code_refused(db, terminal)
+                    held = terminals.paused(terminal)
+                    if held:
+                        refuse(held)
+                # SHORT ON PURPOSE. This is read mid-transaction with a
+                # patient waiting, and the long version was four sentences of
+                # advice nobody had time for.
+                refuse("Nobody here uses that code.")
+            # A NAME WAS GENUINELY CHOSEN and the code is not theirs, so the
+            # check below refuses with that person's own sentence and their
+            # own attempt count. That is right: somebody was named, the code
+            # was asked of them, and the lockout belongs where the naming
+            # pointed.
 
     if approver is None:
         refuse(f"No active user is called '{approver_username}'.")
@@ -398,11 +438,7 @@ def request(db: Session, *, action_key: str, actor: User, password: str = "",
             # asked so the answer ("tap the name first") is obvious.
             said = str(exc)
             if approver.id == actor.id and "no pin is set" not in said.lower():
-                said = (f"{said} This was checked against "
-                        f"{approver.full_name or approver.username}, who is "
-                        f"signed in here. If somebody else is authorising "
-                        f"this, choose their name first - their own code "
-                        f"works on any till.")
+                said = f"{said} Checked against you, not a colleague."
             refuse(said)
     elif password:
         if not verify_password(password, approver.password_hash):
@@ -410,12 +446,11 @@ def request(db: Session, *, action_key: str, actor: User, password: str = "",
     else:
         refuse("Enter a PIN or a password to authorise this.")
     if approver.role not in action.approvers and approver.role != "admin":
-        refuse(f"{approver.full_name} is not permitted to approve "
-               f"'{action.name.lower()}'. It needs "
-               f"{' or '.join(action.approvers)}.")
+        refuse(f"{approver.full_name} may not approve this. "
+               f"It needs {' or '.join(action.approvers)}.")
     if approver.id == actor.id and not action.self_approval:
-        refuse(f"'{action.name}' needs a second person to approve it. Ask "
-               f"{approvers_phrase(action.approvers)} to enter their own password.")
+        refuse(f"'{action.name}' needs a second person. "
+               f"Ask {approvers_phrase(action.approvers)}.")
 
     grant = StepUpGrant(
         action=action_key, token=secrets.token_urlsafe(24),
@@ -434,8 +469,8 @@ def redeem(db: Session, *, action_key: str, token: str, actor: User) -> StepUpGr
         raise StepUpError("That authorisation is not valid.")
     if grant.action != action_key:
         raise StepUpError(
-            f"That authorisation was given for '{ACTIONS[grant.action].name.lower()}', "
-            f"not for '{ACTIONS[action_key].name.lower()}'.")
+            f"That approval was for "
+            f"'{ACTIONS[grant.action].name.lower()}'.")
     if grant.requested_by_id != actor.id:
         raise StepUpError("That authorisation was issued to a different user.")
     if grant.used_at is not None:

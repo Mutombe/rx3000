@@ -133,8 +133,7 @@ def validate(pin: str) -> str:
         raise PinError(f"A PIN is {PIN_LENGTH} digits.")
     if pin in WEAK or _sequential(pin) or len(set(pin)) == 1:
         raise PinError(
-            "That PIN is one of the first anybody tries. Choose digits that are "
-            "not all the same, in order, or a common pattern.")
+            "Too easy to guess. Choose digits with no pattern.")
     return pin
 
 
@@ -167,9 +166,7 @@ def set_pin(db: Session, user: User, pin: str) -> None:
         ok, _ = verify_pin(pin, other.pin_hash or "")
         if ok:
             raise PinError(
-                "Somebody else already uses those four digits. A code names "
-                "the person who used it, so two people cannot share one. "
-                "Choose different digits.")
+                "Somebody else uses that code. Choose different digits.")
     user.pin_hash = hash_pin(pin)
     user.pin_set_at = datetime.utcnow()
     user.pin_failures = 0

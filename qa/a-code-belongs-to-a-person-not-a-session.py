@@ -33,8 +33,12 @@ def faults() -> list[str]:
 
     # The roster is fetched for every protected action, not only the ones
     # needing a second person.
-    fetch = re.search(r"useEffect\(\(\) => \{\s*\n\s*if \(!(\w+) \|\| roster\)",
-                      ui)
+    # READ LOOSELY ON PURPOSE. This matched the exact text of the guard
+    # clause, so adding a second condition to it - `|| !usePassword`, which
+    # stops a roster being fetched for a path that cannot use one - read as
+    # the fetch having been removed. What matters is the first condition:
+    # there must be a `spec` and no roster yet.
+    fetch = re.search(r"if \(!(\w+) \|\| roster[^)]*\) return", ui)
     if fetch is None:
         bad.append("StepUp no longer guards the roster fetch the way this "
                    "guard reads it; check the fetch still runs for every "
@@ -60,16 +64,39 @@ def faults() -> list[str]:
 
     # Two people cannot hold one code.
     pins = PINS.read_text(encoding="utf-8", errors="replace")
-    if "already uses those four digits" not in pins:
+    # ANCHORED ON THE COMPARISON, NOT ON THE SENTENCE. Shortening the
+    # refusal - asked for from the counter - must not read as the rule being
+    # deleted.
+    if not re.search(r"def set_pin[\s\S]*?verify_pin\(pin, other\.pin_hash",
+                     pins):
         bad.append("pins.set_pin does not refuse a code somebody else "
                    "already holds. A shared code names the wrong person in "
                    "the audit trail and nobody doubts it.")
 
-    # The refusal says whose code was tried.
+    # THE REFUSAL SAYS WHAT ACTUALLY HAPPENED, and what that is has changed.
+    #
+    # This used to require the sentence "...who is signed in here...". That
+    # sentence was shown for a code matching NOBODY, because the prompt
+    # pre-selects whoever is signed in - so it named the wrong person, spent
+    # their attempts, and told a colleague with a good code it was bad. At
+    # RX5000 Pharmacy Central one of fifteen active staff holds a code, so
+    # every colleague code typed there landed on it.
+    #
+    # Reported from the counter: "if the code i put belongs to none it should
+    # say". So the two cases are now told apart, and both must be present.
     svc = SERVICE.read_text(encoding="utf-8", errors="replace")
-    if "who is" not in svc or "signed in here" not in svc:
-        bad.append("A refused code does not say which account it was checked "
-                   "against, so a good code reads as a broken one.")
+    if "Nobody here uses that code" not in svc:
+        bad.append("A code nobody here holds is not said to be nobody's. It "
+                   "falls back to blaming whoever is signed in, which names "
+                   "the wrong person and spends their attempts.")
+    if "terminals.code_refused" not in svc:
+        bad.append("A code nobody holds counts against no one at all. It "
+                   "belongs on the machine - `pins.whose` names that control "
+                   "- or the till can be searched for a live code for free.")
+    if "Checked against you" not in svc:
+        bad.append("A code that is not the NAMED person's no longer says it "
+                   "was asked of somebody else, so a good code still reads "
+                   "as a broken one on the path where a name was chosen.")
     return bad
 
 

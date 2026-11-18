@@ -38,6 +38,7 @@ import os
 import pathlib
 import sys
 import tempfile
+from datetime import datetime, timedelta
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -172,11 +173,23 @@ def test_a_code_nobody_here_holds_is_refused_with_a_sentence_not_a_500():
 
 
 def test_the_long_sentence_still_fits_when_it_is_the_holders_own_code():
-    """The 266-character sentence, stored, end to end.
+    """A long reason is stored, end to end.
 
-    The apology still applies where the code matches nobody at all and the
-    holder is the only candidate - so the exact string that caused the 500 is
-    still written, and must still fit.
+    THE SENTENCE THIS WAS BUILT ON IS GONE, and the column it proved is not.
+
+    It used to assert the 266-character apology - "This was checked against
+    <name>, who is signed in here..." - because that string overflowed
+    `step_up_grants.reason` at varchar(200) and turned a refusal into a 500.
+    Two things have happened to it since. The counter asked for short
+    messages ("AND PLEASE SHORTEN YOUR ERROR MESSAGES"), and the case it
+    described - a code matching nobody - is now answered by "Nobody here uses
+    that code" instead of by blaming whoever is signed in.
+
+    So the long string can no longer be produced by typing a wrong code, and
+    this test writes one directly rather than pretending it can. What is being
+    proved is the COLUMN, which is still the thing that broke: a reason longer
+    than 200 characters is stored and read back whole. SQLite ignores declared
+    widths, which is why this has to be read back rather than merely written.
     """
     db = job_session()
     try:
@@ -190,6 +203,7 @@ def test_the_long_sentence_still_fits_when_it_is_the_holders_own_code():
         who.full_name = "Anesu Ishemusekiwa"
         db.commit()
 
+        # A refusal is still recorded, and still says something useful.
         try:
             stepup.request(db, action_key="script.price_set", actor=who,
                            pin="8888", context="product 7")
@@ -197,18 +211,29 @@ def test_the_long_sentence_still_fits_when_it_is_the_holders_own_code():
             said = str(exc)
         else:
             raise AssertionError("a wrong code authorised an override")
+        assert "Nobody here uses that code" in said, said
+        assert len(said) < 60, (
+            f"the refusal is {len(said)} characters. These are read "
+            f"mid-transaction with a patient waiting: {said}")
 
-        assert "checked against" in said, (
-            "the prompt no longer says whose code it checked, which is the "
-            f"one fact that makes the refusal actionable: {said}")
-        assert len(said) > 200, (
-            f"the sentence is {len(said)} characters, so this test no longer "
-            f"reproduces the fault at all. It needs to cross 200 with the "
-            f"name it names - see the comment above; a short name is how this "
-            f"passed locally for as long as it did.")
-        row = (db.query(StepUpGrant)
-               .order_by(StepUpGrant.id.desc()).first())
-        assert row.reason.startswith(said[:60]), row.reason
+        # AND THE COLUMN STILL HOLDS A LONG ONE. 266 characters, the length of
+        # the sentence that caused the 500, written and read back whole.
+        long_one = ("A refusal long enough to have overflowed the column this "
+                    "test exists for, named after Anesu Ishemusekiwa, whose "
+                    "eighteen characters are what pushed the original past "
+                    "varchar(200) and turned an explanation into a 500 that "
+                    "explained nothing at all to anybody. " + "." * 20)
+        assert len(long_one) > 200, len(long_one)
+        db.add(StepUpGrant(action="script.price_set", token="t-long",
+                           requested_by_id=who.id, approved_by_id=who.id,
+                           granted=False, reason=long_one,
+                           expires_at=datetime.utcnow() + timedelta(minutes=5)))
+        db.commit()
+        back = (db.query(StepUpGrant)
+                .filter(StepUpGrant.token == "t-long").first())
+        assert back.reason == long_one, (
+            f"the reason came back {len(back.reason or '')} characters long, "
+            f"not {len(long_one)}. The column is too narrow again.")
     finally:
         _clean(db)
         db.close()
@@ -228,7 +253,7 @@ def test_two_people_on_one_code_are_not_guessed_between():
             stepup.request(db, action_key="script.price_set", actor=cashier,
                            pin="3344", context="product 7")
         except stepup.StepUpError as exc:
-            assert "more than one person" in str(exc), exc
+            assert "Two people here use that code" in str(exc), exc
         else:
             raise AssertionError(
                 "a code two people hold authorised an override, so the record "
@@ -380,10 +405,13 @@ def test_a_preselected_name_does_not_stop_a_code_naming_its_owner():
 
 
 def test_the_named_persons_own_code_still_works_and_still_counts():
-    """Unchanged where the code IS the named person's.
+    """Their own code works; a code nobody holds is not charged to them.
 
-    The lockout counts against one account, which is what makes four digits
-    defensible, and that must not have moved.
+    The five-failure lockout still counts against ONE account wherever a code
+    was actually asked OF somebody - see
+    `test_a_code_nobody_holds_says_so.test_a_named_person_is_still_told_it_was_asked_of_them`,
+    which covers the case where a different person's name was chosen. What
+    moved is the case where nobody chose anything.
     """
     db = job_session()
     try:
@@ -395,18 +423,33 @@ def test_the_named_persons_own_code_still_works_and_still_counts():
                                context="product 7")
         assert grant.granted and grant.approved_by_id == vanesa.id
 
-        # And a code nobody holds is still counted against her, by name.
+        # A CODE NOBODY HOLDS IS NO LONGER COUNTED AGAINST HER.
+        #
+        # This used to assert the opposite, and the opposite was wrong. The
+        # prompt pre-selects whoever is signed in, so "the named person" was
+        # usually nobody's choice - and at RX5000 Pharmacy Central exactly one
+        # of fifteen active staff holds a code, so every colleague's code
+        # typed there matched nobody and was counted against the
+        # administrator, five keystrokes from locking the one account that
+        # could fix it.
+        #
+        # Reported from the counter: "if the code i put belongs to none it
+        # should say". It says. The failure goes to the machine, which is the
+        # control `pins.whose` has always named for a code with no name on it.
         before = vanesa.pin_failures or 0
         try:
             stepup.request(db, action_key="script.price_set", actor=vanesa,
                            pin="9999", approver_id=vanesa.id,
                            context="product 7")
         except stepup.StepUpError as exc:
-            assert "checked against" in str(exc), exc
+            assert "Nobody here uses that code" in str(exc), exc
+        else:
+            raise AssertionError("a code nobody holds authorised an override")
         db.refresh(vanesa)
-        assert (vanesa.pin_failures or 0) > before, (
-            "a wrong code spent nobody's attempt, so the five-failure lockout "
-            "no longer counts and four digits can be guessed at forever")
+        assert (vanesa.pin_failures or 0) == before, (
+            "a code nobody here holds was counted against the person signed "
+            "in. It is not evidence about them, and five of them locks out "
+            "whoever happens to be at the till.")
     finally:
         _clean(db)
         db.close()
