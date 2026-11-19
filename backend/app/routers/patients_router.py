@@ -310,7 +310,46 @@ def patient_sales(patient_id: int, db: Session = Depends(get_db)):
 # ---------- reference data ----------
 @router.get("/medical-aids", response_model=list[schemas.MedicalAidOut])
 def list_medical_aids(db: Session = Depends(get_db)):
-    return db.query(MedicalAid).order_by(MedicalAid.name).all()
+    """Every scheme this pharmacy deals with, and the fund each one reaches.
+
+    THE NAME ON THE ROW IS THE PHARMACY'S, AND IT IS OFTEN NOT THE FUND'S.
+    These names arrive from whatever system came before - "Cellmed Zwl
+    Manual", "Fbc Usd Biometric", "Bonvie Usd Manual" - and a dispenser
+    cannot tell from them which of NH263's sixty-one funds a claim will go
+    to. One of them is actively wrong: "Generation Health Usd" is their
+    Generation Health LITE, and "Generation Health USD" is the other one.
+
+    So the fund comes back with the scheme, in NH263's own words, and the
+    pickers show it and search it. See `schemas.MedicalAidOut`.
+
+    ONE QUERY FOR THE FUNDS, not one per scheme: this list is read on the
+    patient form, the cover panel, the dispensing console and three other
+    screens, and an N+1 here is seventy-nine round trips behind a dropdown.
+    """
+    from ..models import Funder
+
+    schemes = db.query(MedicalAid).order_by(MedicalAid.name).all()
+    funds: dict = {}
+    for row in (db.query(Funder)
+                .filter(Funder.medical_aid_id.isnot(None),
+                        Funder.active.is_(True))
+                .order_by(Funder.id).all()):
+        # A scheme carrying two funds is a scheme in two currencies, and
+        # which one a claim goes to is `claim_switch`'s answer and not this
+        # list's. The first is shown so the name is recognisable; the picker
+        # does not pretend it is the routing.
+        funds.setdefault(row.medical_aid_id, row)
+
+    said = []
+    for scheme in schemes:
+        out = schemas.MedicalAidOut.model_validate(scheme)
+        fund = funds.get(scheme.id)
+        if fund is not None:
+            out.fund_code = fund.switch_fund_code or ""
+            out.fund_name = fund.name or ""
+            out.fund_currency = fund.currency_code or ""
+        said.append(out)
+    return said
 
 
 @router.put("/medical-aids/{aid_id}", response_model=schemas.MedicalAidOut)

@@ -42,6 +42,7 @@ import { api, errorText, fmtDate } from "../api";
 import DateField from "./DateField";
 import { draftOf, payloadOf } from "./PatientForm";
 import Select from "./Select";
+import { schemeHint } from "../schemeLabel";
 import { useToast } from "./Toast";
 import type { MedicalAid, Patient } from "../types";
 
@@ -201,7 +202,11 @@ export function usePatientCover(
             ...schemes.map((s) => ({
               value: String(s.id),
               label: s.name,
-              hint: s.scheme_code || undefined,
+              // The fund as NH263 names it, because this row's label is the
+              // pharmacy's name for the scheme and often is not the fund's.
+              // `Select` searches the hint, so "Zesa" finds "Cellmed Zwl
+              // Manual". See `schemeLabel.ts`.
+              hint: schemeHint(s),
             })),
           ]}
           onChange={(v) => {

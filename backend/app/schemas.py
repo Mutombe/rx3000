@@ -203,6 +203,25 @@ class MedicalAidOut(ORM):
     #: the pharmacy used to learn that from a remittance weeks later.
     biometric_required: bool = False
 
+    #: WHICH FUND THIS SCHEME ACTUALLY REACHES, IN NH263'S OWN WORDS.
+    #:
+    #: `name` above is the PHARMACY's name for the scheme, and at a real
+    #: installation those are the names an old system left behind: "Cellmed
+    #: Zwl Manual" is their Cellmed Zesa Group, "Bonvie Usd Manual" is BonVie
+    #: Platinum, and "Generation Health Usd" is Generation Health LITE, which
+    #: is a different product from "Generation Health USD" two rows above it.
+    #:
+    #: Reported from the counter: "I was looking for CellMed Zesa and i
+    #: couldnt see it in the dropdown". It was there, under a name nobody
+    #: could connect to it.
+    #:
+    #: So the fund travels with the scheme and the pickers show it and search
+    #: it. Empty where the scheme has no fund - which is a real state, said
+    #: in words elsewhere, and never filled in with a guess.
+    fund_code: str = ""
+    fund_name: str = ""
+    fund_currency: str = ""
+
 
 class MedicalAidTerms(BaseModel):
     """A change to what a scheme pays, or to what we will carry for it.

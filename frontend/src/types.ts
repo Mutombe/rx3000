@@ -17,6 +17,15 @@ export interface MedicalAid {
   name: string;
   scheme_code: string;
   phone: string;
+  /** Which of NH263's funds this scheme actually reaches, in THEIR words.
+   *
+   *  `name` above is the pharmacy's own name for the scheme and frequently
+   *  is not the fund's: "Cellmed Zwl Manual" is Cellmed Zesa Group. Empty
+   *  where the scheme has no fund linked, which is an ordinary state.
+   *  See `schemeLabel.ts`. */
+  fund_code?: string;
+  fund_name?: string;
+  fund_currency?: string;
 }
 
 export interface Doctor {

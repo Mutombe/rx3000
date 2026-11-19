@@ -101,6 +101,7 @@ import {
 import Pagination, { Paged } from "../components/Pagination";
 import Checkbox from "../components/Checkbox";
 import Select from "../components/Select";
+import { schemeHint } from "../schemeLabel";
 import IconButton from "../components/IconButton";
 import ClaudeIcon from "../components/ClaudeIcon";
 import BusyButton from "../components/BusyButton";
@@ -880,6 +881,11 @@ export default function Dispense() {
   /** Paid by medical aid: the card at the counter. */
   const [schemes, setSchemes] = useState<{
     id: number; name: string;
+    /* The fund NH263 would adjudicate a claim on, in their words. `name` is
+       the PHARMACY's name for the scheme and often is not the fund's -
+       "Cellmed Zwl Manual" is their Cellmed Zesa Group - so the picker shows
+       and searches both. See `schemeLabel.ts`. */
+    fund_code?: string; fund_name?: string; fund_currency?: string;
     /* The scheme's `biometric_required` tick used to be read here to decide
        whether to ask for a print. It is gone: four of thirty-eight rows
        carried it, so two members of one administrator behaved differently
@@ -8717,7 +8723,8 @@ ${d.action}`}
                                       setAidScheme(v === "" ? "" : Number(v)); }}
                                     options={[
                                       { value: "", label: schemes.length ? "Choose the scheme…" : "Loading schemes…" },
-                                      ...schemes.map((m) => ({ value: String(m.id), label: m.name })),
+                                      ...schemes.map((m) => ({ value: String(m.id), label: m.name,
+                                                               hint: schemeHint(m) })),
                                     ]}
                                   />
                                 </div>

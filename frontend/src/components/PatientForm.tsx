@@ -28,6 +28,7 @@ import { useOptimistic } from "../hooks/useOptimistic";
 import BusyButton from "./BusyButton";
 import Checkbox from "./Checkbox";
 import Select from "./Select";
+import { schemeHint } from "../schemeLabel";
 import TermSelect from "./TermSelect";
 import { MedicalAid, Patient } from "../types";
 import { useToast } from "./Toast";
@@ -375,7 +376,10 @@ export default function PatientForm({
               value={String(form.medical_aid_id ?? "")}
               onChange={(v) => setForm((f) => ({ ...f, medical_aid_id: v }))}
               options={[{ value: "", label: "Private (none)" },
-                        ...aids.map((a) => ({ value: String(a.id), label: a.name }))]}
+                        // The hint is the fund NH263 would adjudicate this
+                        // on, and it is searched: see `schemeLabel.ts`.
+                        ...aids.map((a) => ({ value: String(a.id), label: a.name,
+                                              hint: schemeHint(a) }))]}
             />
             {aidsUnknown && (
               <p data-said className="hint is-warn">

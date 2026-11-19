@@ -292,6 +292,28 @@ def load(db, *, switch_id: str = "HEALTH_263") -> dict:
             added += 1
         else:
             updated += 1
+        # THE NAME IS REFRESHED TOO, AND IT WAS NOT.
+        #
+        # Only the codes were, so a row created once kept whatever name it
+        # was created with for ever - and on 17 November 2026 fifty-seven of
+        # these rows were renamed on the live estate into "one readable
+        # style", which meant appending "(USD)" and "(ZWG)" to names that
+        # already said it, or did not need to. Reported from the counter:
+        #
+        #     "could you have not named some funders correctly, like in terms
+        #     of their literal display name, we dont want to mislead the
+        #     pharmacists"
+        #
+        # Right, and one of those renames was plainly wrong rather than
+        # merely noisy: their "Health4U" became "Bonvie Health4U (ZWG)",
+        # which is a fund a pharmacist cannot find in their own register
+        # under H.
+        #
+        # So the register is the authority for the name as it is for the
+        # codes. All 61 of their names are distinct, so nothing becomes
+        # ambiguous by dropping a suffix we added; the currency is a column
+        # of its own and the screens that need it read it from there.
+        row.name = name
         # The codes are refreshed either way: a corrected code in a reissued
         # register is the one thing a reload exists to deliver.
         row.switch_funder_code = funder_code
