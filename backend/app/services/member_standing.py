@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import threading
 import time
 from collections import OrderedDict
@@ -259,6 +260,52 @@ def look_up(db: Session, patient, provider: dict, *, fresh: bool = False) -> dic
     return answer
 
 
+#: A dependant code written onto the END of the membership number.
+#:
+#: 958 of CareXpress's 3,950 patients carry one - a quarter of the book - and
+#: every one of them was unfindable. Masimba Chigama is held as
+#: "2015582351-00" with `dependent_code` "00" beside it, so NH263 were asked
+#: for policy "2015582351-00" under suffix 00 and answered "No beneficary(ies)
+#: found for lookup criteria". Asked for "2015582351" under 00 they return him
+#: at once, with his title, his date of birth and his identity number.
+#:
+#: AND THE GLUED CODE IS USUALLY THE REAL ONE. `dependent_code` is 00 on all
+#: 958 because that is what the importer writes when a file does not say, and
+#: the card's own code is sitting in the number: "97300240638-0",
+#: "2313900061-4", "30402330N-01". So the tail is worth asking under BEFORE
+#: the blind 01 and 00 - it came off the card and they did not.
+#:
+#: Narrow on purpose: one or two digits at the very end, after a HYPHEN or a
+#: SLASH. Anything else is left exactly as it was typed.
+#:
+#: NOT A SPACE, although 274 of these numbers contain one. A space in a
+#: membership number is formatting - "123 456 789" - and splitting on it would
+#: turn the last group of a grouped number into a dependant code. The hyphen
+#: is the convention the cards actually use for the code.
+GLUED_SUFFIX = re.compile(r"^(?P<policy>.*\S)\s*[-/]\s*(?P<suffix>\d{1,2})$")
+
+
+def _as_written_and_split(number: str) -> tuple[str, str]:
+    """The membership number, and a dependant code glued to the end of it.
+
+    Returns the number with the tail removed and the tail, or the number
+    unchanged and "" when there is nothing that looks like a code on it.
+
+    THE NUMBER AS TYPED IS STILL ASKED. This does not decide that the tail is
+    a suffix - it offers the possibility, and the funder settles it. A
+    membership number that genuinely ends in a digit after a hyphen is asked
+    for as written as well, so nothing that used to be found can stop being
+    found by this.
+    """
+    hit = GLUED_SUFFIX.match((number or "").strip())
+    if not hit:
+        return (number or "").strip(), ""
+    # TWO DIGITS, BECAUSE THAT IS HOW THEY NUMBER A DEPENDANT. Cards carry
+    # both - "97300240638-0" and "30402330N-01" are both in this book - and
+    # their platform answers on 00, 01, 02. A bare "4" is dependant 04.
+    return hit.group("policy").strip(), hit.group("suffix").zfill(2)
+
+
 def _another_fund_of_theirs(db, patient, scheme, way, provider, exc,
                             *, policy: str, suffix: str):
     """The administrator's OTHER funds, asked about once, as one question.
@@ -374,6 +421,13 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
     if not nexus.conformance():
         policy = policy.strip()
     national = str(getattr(patient, "id_number", "") or "").strip()
+    # A DEPENDANT CODE WRITTEN INTO THE MEMBERSHIP NUMBER. See `GLUED_SUFFIX`:
+    # a quarter of this pharmacy's book carries one and not one of them could
+    # be looked up. `bare` is the number without it and `glued` is the code,
+    # both empty-safe, and under conformance neither is used - their negative
+    # check is a membership number with a space in it and tidying it is how
+    # the question they asked for stops being put.
+    bare, glued = ("", "") if nexus.conformance()         else _as_written_and_split(policy)
     if not (policy or national):
         # AND WHETHER THERE IS A SECOND WALL BEHIND THIS ONE.
         #
@@ -446,6 +500,24 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
     # and where that draws a blank ask under the others before believing it.
     filed = str(getattr(patient, "dependent_code", "") or "").strip()
     tries = list(dict.fromkeys([filed, "01", "00"]))
+    # THE CODE OFF THE CARD GOES FIRST, and the two blind guesses after it.
+    #
+    # Where the membership number carries a dependant code on its end, that
+    # code was typed from the card by somebody looking at it, while `filed`
+    # is 00 on every one of the 958 patients who have one because that is the
+    # importer's default. So it is tried first - on the number with the tail
+    # taken off, which is the form their platform answers.
+    #
+    # `attempts` is (number, suffix) PAIRS rather than suffixes, because the
+    # number is now part of what varies. The number AS WRITTEN is still asked
+    # under every code, last, so no membership that can be found today can
+    # stop being found by this.
+    attempts: list[tuple[str, str]] = []
+    if glued and bare and bare != policy:
+        attempts.append((bare, glued))
+        attempts.extend((bare, s) for s in tries if s != glued)
+    attempts.extend((policy, s) for s in tries)
+    attempts = list(dict.fromkeys(attempts))
     # EXCEPT WHEN THE QUESTION ITSELF IS WHAT IS BEING TESTED. NH263's
     # wrong-suffix check is answered by this loop before their platform's
     # refusal ever reaches a screen: the filed code draws their 411, 01 or 00
@@ -454,9 +526,10 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
     # refusal is the result. See `nexus.conformance`.
     if nexus.conformance():
         tries = [filed]
+        attempts = [(policy, filed)]
 
-    def enquire(suffix):
-        return {"member": {"policy_number": policy,
+    def enquire(suffix, number: str | None = None):
+        return {"member": {"policy_number": policy if number is None else number,
                            "dependent_code": suffix,
                            "national_id": national},
                 "provider": provider,
@@ -477,12 +550,17 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
     #: this names the codes that were asked. Naming one that was not would
     #: send a pharmacist to check a card against work nobody did.
     asked: list[str] = []
+    #: And the membership number each code was put under, for the same
+    #: reason: where the number was asked two ways, a sentence naming only
+    #: the codes describes half the work.
+    asked_numbers: list[str] = []
     out_of_time = False
     try:
         last = None
-        for attempt, suffix in enumerate(tries):
-            enquiry = enquire(suffix)
+        for attempt, (number, suffix) in enumerate(attempts):
+            enquiry = enquire(suffix, number)
             asked.append(suffix)
+            asked_numbers.append(number)
             try:
                 answer = adapter.eligibility(enquiry, way.funder)
                 answered_under = suffix
@@ -521,7 +599,11 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
                 hit = "" if nexus.conformance() else _which_of_them(patient, roster)
                 if hit and hit != suffix:
                     tries = [hit]
-                    enquiry = enquire(hit)
+                    # ON THE NUMBER THEY JUST ANSWERED, not the one on file.
+                    # Their roster came back from `number`, so the better code
+                    # belongs to that same number - asking it against the
+                    # other form would be a different question.
+                    enquiry = enquire(hit, number)
                     try:
                         answer = adapter.eligibility(enquiry, way.funder)
                         answered_under = hit
@@ -538,7 +620,7 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
                 # Only a genuine blank is worth another code. A switch that is
                 # down is down for every suffix, and hammering it three times
                 # at a counter helps nobody.
-                if exc.code != "MEMBER_NOT_COVERED" or attempt == len(tries) - 1:
+                if exc.code != "MEMBER_NOT_COVERED"                         or attempt == len(attempts) - 1:
                     raise
                 # AND ONLY WHILE THERE IS TIME LEFT TO ASK IT IN.
                 #
@@ -730,10 +812,21 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
                 # AND WHERE EVERY CODE DREW A BLANK, say so, so that "check the
                 # dependant code on the card" is not advice to repeat work this
                 # has already done three times.
-                shown = ", ".join(s or "blank" for s in asked)
+                shown = ", ".join(dict.fromkeys(s or "blank" for s in asked))
+                # AND BOTH FORMS OF THE NUMBER, where it was asked two ways.
+                # Without this the sentence says "the membership number is
+                # what to check" about a number already tried with and
+                # without the dependant code on its end - which reads as
+                # advice to do the thing that just failed twice.
+                forms = list(dict.fromkeys(asked_numbers))
+                how = ""
+                if len(forms) > 1:
+                    how = (f" The number was tried both as it is written and "
+                           f"as {forms[0]}, with the dependant code taken off "
+                           f"the end of it.")
                 detail = (f"{detail} Asked under dependant code {shown}; none "
                           f"of them matched, so the membership number itself "
-                          f"is what to check.")
+                          f"is what to check.{how}")
             return _blank("bad", detail, funder_name=scheme.name,
                           transaction_id=txn, retry=True,
                           biometric_mode=how_the_claim_signs(),
