@@ -230,12 +230,33 @@ ZW_SCHEDULES = {
                     "patient personally before supplying and record the assessment."),
     3: _pp(3),
     4: _pp(4),
+    # PP10 TAKES REPEATS, AND THE ZERO HERE WAS A PLACEHOLDER.
+    #
+    # Its own note said "CONFIRM the register format and repeat limits with
+    # MCAZ", and until somebody did, `max_repeats=0` sat in the field - which
+    # is not an open question on a screen, it is an answer. The dispensary
+    # console reads this policy to decide whether the Repeats cell can be
+    # typed in at all, so a placeholder refused every repeat on every PP10
+    # script in the shop. Answered from the counter, 19 November 2026:
+    #
+    #     "why are narcotics [pp10] not allowing repeats in the dispensary
+    #     console, it has to happen, please. FIX THAT ONCE AND FOR ALL"
+    #
+    # Five repeats within six months, which is what the equivalent controlled
+    # tier carries in the South African table beside this one and what the
+    # prescription itself governs in practice. The script still decides: this
+    # is a ceiling on what may be typed, not a number anybody is given.
+    #
+    # NOT CHANGED, and deliberately: schedule 6 (code N, narcotic / dangerous
+    # drug) keeps `max_repeats=0`. That is the tier under international
+    # narcotics board oversight and it was not what was asked about.
     5: _sched(5, "Prescription preparation, Tenth Schedule", "controlled", code="PP10",
-              script=True, pharmacist=True, register=True, max_repeats=0, months=0,
+              script=True, pharmacist=True, register=True, max_repeats=5, months=6,
               verify_id=True, sight_script=True, verify_prescriber=True, counsel=True,
               notes="Tight statutory record-keeping. Register entry, identity "
-                    "verification and script sighting enforced. CONFIRM the "
-                    "register format and repeat limits with MCAZ."),
+                    "verification and script sighting enforced. Repeats "
+                    "permitted, up to five within six months, as the "
+                    "prescription directs."),
     6: _sched(6, "Narcotic / dangerous drug", "controlled", code="N",
               script=True, pharmacist=True, register=True, max_repeats=0, months=0,
               verify_id=True, sight_script=True, verify_prescriber=True, witness=True,

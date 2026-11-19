@@ -2123,21 +2123,38 @@ export default function POS() {
    *  figure", and a rounding somebody put on in error has to be removable or
    *  the only way back is a void. */
   async function roundToTill(sale: Sale, to: number | null) {
-    try {
-      const after = await api.post<Sale>(
-        `/api/pos/sales/${sale.id}/rounding`, { to });
-      setRoundingSale(null);
-      toast.ok(to === null
-        ? `${sale.sale_number} is back to its exact figure.`
-        : `${sale.sale_number} now asks for ${money(to)}.`);
-      // The row carries the figure, so the list has to be the thing that is
-      // refreshed - not just this one sale, because the money owed totals
-      // above it are drawn from the same answer.
-      void after;
-      loadPending();
-    } catch (e: any) {
-      toast.error(errorText(e));
-    }
+    // CLOSES ON THE PRESS, and the writing happens behind it.
+    //
+    // It used to await the round trip with the dialog still up, which holds
+    // the whole till hostage: a modal is a trap while it is busy, so a slow
+    // link stopped the counter rather than delaying one sale. Reported:
+    //
+    //     "the rounding modal in till is taking time to close, and yet is
+    //     should close instantly once the action button has been clicked,
+    //     all processing can be done in the BG, or in the item's line in
+    //     'awainting payment' table"
+    //
+    // The row in that table is exactly where the answer lands: `loadPending`
+    // redraws it with the figure, and a refusal says so in a toast over a
+    // screen the cashier can already use. This is the same shape
+    // `useOptimistic` was written for and that `AdjustStock` has always had.
+    await closeThenSave(
+      () => setRoundingSale(null),
+      () => api.post<Sale>(`/api/pos/sales/${sale.id}/rounding`, { to }),
+      {
+        ok: to === null
+          ? `${sale.sale_number} is back to its exact figure.`
+          : `${sale.sale_number} now asks for ${money(to)}.`,
+        // True after the fact, because that is when it is read. The sale is
+        // untouched, so the exact figure is what the drawer is asked for.
+        failed: `${sale.sale_number} was not rounded, so the till still asks `
+              + `for the exact figure.`,
+        toast,
+        // The row carries the figure, and the money-owed totals above it are
+        // drawn from the same answer, so the list is what is refreshed.
+        after: () => loadPending(),
+      },
+    );
   }
 
   async function takePart(sale: Sale, choice: PartPaymentChoice) {
