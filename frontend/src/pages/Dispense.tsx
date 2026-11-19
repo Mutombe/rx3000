@@ -9060,7 +9060,13 @@ ${d.action}`}
                               {claiming && signing
                                && (signing.mode === "link"
                                    || signing.mode === "bypass"
-                                   || signing.mode === "enrol") && (
+                                   || signing.mode === "enrol"
+                                   // AND `phone`, FOR THE SAME REASON `enrol`
+                                   // had to be added to this list: a mode
+                                   // left out of it renders nothing at all,
+                                   // which strands somebody at the counter
+                                   // with no sentence and no print asked for.
+                                   || signing.mode === "phone") && (
                                 <div className="fin-verify is-unchecked">
                                   <button type="button"
                                           className={`fin-verify-said fin-verify-more${

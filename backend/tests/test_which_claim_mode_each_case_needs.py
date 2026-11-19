@@ -109,16 +109,35 @@ TABLE = [
      {"accepts_override": False}, "sign", "did not say"),
 
     # ---- 6.3.2, which is not a default -----------------------------------
+    # ENROLLING BEATS BYPASSING, AND THIS CASE CHANGED ON 19 NOVEMBER 2026.
+    #
+    # It expected `bypass`, and that was right while `override_enabled` was
+    # false on all 76 funds and the branch was unreachable. The switch is now
+    # on for the 74 that record `accepts_override`, and left as it was that
+    # would have diverted EVERY not-enrolled member from "enrol them" to "send
+    # it without a print" - worse in every direction. WRKFW is retrospective
+    # billing by their own 6.3, First Mutual Health refused it outright with
+    # code 143, and an enrolled print signs this claim and every later one.
+    #
+    # The bypass is a route for somebody who CANNOT enrol - their 3.3 `A`,
+    # "Amputee (no readable prints)", two cases below - never a shortcut past
+    # somebody who simply has not. A counter with no reader is unaffected: the
+    # claim works its own `bypass_reason` out in `claim_switch.route`, so it
+    # still goes without a print. What changed is the sentence on the screen.
     ("not enrolled, and this provider may bypass", "NOT_ENROLLED",
-     {"override_enabled": True}, "bypass", "no fingerprint enrolled"),
+     {"override_enabled": True}, "enrol", "Enrol the member"),
     ("not enrolled, and the funder refuses bypasses", "NOT_ENROLLED",
      {"accepts_override": False}, "enrol", "Enrol the member"),
     # THE CASE THIS PRODUCT USED TO GET WRONG, AND THE COMMONEST ONE: a fund
     # that has never refused a bypass and has never allowed one either.
     # Silence was read as permission and every print-less claim went out with
     # an override, which is the default their 6.3.2 forbids.
+    # The sentence changed with the rule above: a fund that records accepting
+    # an override genuinely would take the claim, whether or not our own
+    # switch is on, and saying so is the honest half of telling a dispenser to
+    # enrol anyway.
     ("not enrolled, and nobody has enabled a bypass here", "NOT_ENROLLED",
-     {}, "enrol", "have not enabled claims without one"),
+     {}, "enrol", "would take a claim without one"),
     ("not enrolled, enabled here, but the funder later refused one",
      "NOT_ENROLLED", {"override_enabled": True, "accepts_override": False},
      "enrol", "do not accept a claim that bypasses one"),

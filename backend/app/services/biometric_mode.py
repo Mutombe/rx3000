@@ -259,6 +259,21 @@ def decide(db: Session, *, funder, patient=None, member_number: str = "",
     """
     name = scheme_name or getattr(funder, "name", "") or "this funder"
     state = str((enrolment or {}).get("state") or "UNKNOWN").upper()
+    #: THE SECOND FLAG, WHICH WAS PARSED AND THEN DROPPED.
+    #:
+    #: `nexus_member._enrolment` has read `mobileEnrolmentStatus` into this
+    #: block since the lookup was written, and nothing has ever looked at it -
+    #: not this function, not a screen. Their §3.3 gives it the same Y/N/A as
+    #: the finger, and §4.5 says what it is: `type: MOB` with
+    #: `biometricStandard: WEBAUTHN/FIDO2`, a passkey on the member's own
+    #: handset approved with that phone's own biometric.
+    #:
+    #: IT IS NOT AN OTP, AND THERE IS NO OTP. Asked for as one - "the patient
+    #: that has OTP instead of fingering" - and the whole of v1.4 contains no
+    #: OTP, SMS, one-time, passcode or challenge. A code this product sent and
+    #: checked could not go in `biometricPayload`, so it would prove nothing
+    #: to a funder and no claim would be paid for it.
+    phone = str((enrolment or {}).get("mobile") or "UNKNOWN").upper()
 
     # THEIR CONFIRMATION OUTRANKS THEIR LOOKUP WHILE THE TWO DISAGREE.
     #
@@ -330,6 +345,33 @@ def decide(db: Session, *, funder, patient=None, member_number: str = "",
                 "why": f"A child under {CHILD_UNDER} is not enrolled, and "
                        f"{name} allow the claim as it is. No print is asked "
                        f"for."}
+
+    # ---- the handset, where the finger is not available -------------------
+    #
+    # Checked BEFORE the two finger exceptions on purpose: a member with no
+    # readable prints, or none enrolled, who HAS enrolled a handset has a
+    # route that signs the claim properly. Both of those branches end in a
+    # claim with no biometric on it, which is the thing funders refuse - First
+    # Mutual Health answered 428 code 161 for exactly that on 18 November.
+    #
+    # Not checked for a member whose finger IS enrolled: the reader is on the
+    # counter, it is one press, and their §4 order of operations is VERIFY per
+    # claim event. Reaching for the patient's phone when the reader would do
+    # is slower for everybody.
+    #
+    # NOBODY IS IN THIS STATE YET. A spread of 60 insured CareXpress patients
+    # on their production estate, 19 November 2026: 39 answered, 34 ENROLLED
+    # on the finger, 1 NO_READABLE_PRINTS, 4 UNKNOWN, and ZERO enrolled on a
+    # handset. So this branch is correct and unreachable, and it is written
+    # now because the alternative is a dispenser meeting the first enrolled
+    # handset with a screen that asks for a finger the member was told they
+    # would not need.
+    if phone == "ENROLLED" and state in ("NOT_ENROLLED", "NO_READABLE_PRINTS"):
+        return {**out, "mode": "phone",
+                "why": f"{name} have no fingerprint for this member but do "
+                       f"have their phone enrolled, so the claim is approved "
+                       f"on the handset instead. Ask the member to approve it "
+                       f"on their own phone."}
 
     if state == "NO_READABLE_PRINTS":
         # "THE CLAIM GOES AS IT IS" IS A PROMISE, AND ON SOME FUNDERS IT IS
@@ -434,7 +476,22 @@ def decide(db: Session, *, funder, patient=None, member_number: str = "",
         # event call VERIFY", enrolment is a POST the provider itself makes
         # with its own ahfozNumber, and the reader is on the counter. The
         # member is enrolled, and then the claim is signed.
-        if not the_bypass_is_enabled_here(funder):
+        # AND ENROLLING BEATS BYPASSING EVEN WHERE THE BYPASS IS ALLOWED.
+        #
+        # `override_enabled` is being turned on for the 74 funds that record
+        # `accepts_override`, and on its own that would divert every
+        # not-enrolled member from "enrol them" to "send it without a print" -
+        # which is worse for the pharmacy in every direction. A bypassed claim
+        # carries WRKFW, which their §6.3 calls retrospective billing and
+        # which First Mutual Health refused outright with code 143; an
+        # enrolled member signs this claim AND every later one.
+        #
+        # So the bypass is a route for somebody who CANNOT enrol, never a
+        # shortcut past somebody who simply has not. A member who can put a
+        # finger on the reader is enrolled, whatever the funder would tolerate.
+        can_enrol = state == "NOT_ENROLLED" and (years is None
+                                                 or years >= CHILD_UNDER)
+        if can_enrol or not the_bypass_is_enabled_here(funder):
             # TWO REASONS, AND A DISPENSER IS OWED THE RIGHT ONE. A funder
             # that refused an override has said no; a funder nobody has sent
             # one to has said nothing at all. The counter does the same thing
@@ -442,8 +499,8 @@ def decide(db: Session, *, funder, patient=None, member_number: str = "",
             refused = not bool(getattr(funder, "accepts_override", True))
             stands = ("do not accept a claim that bypasses one."
                       if refused else
-                      "have not enabled claims without one for this "
-                      "pharmacy.")
+                      "would take a claim without one, but an enrolled print "
+                      "signs this claim and every later one.")
             return {**out, "mode": "enrol",
                     "why": f"{name} have no fingerprint enrolled for this "
                            f"member and {stands} Enrol the member on the "

@@ -68,14 +68,24 @@ export type Standing = {
    *  a tick on a scheme row. "sign" asks for a print, "link" and "bypass" do
    *  not and say why, "none" is a claim no funder will see. Their §6.3.
    *
-   *  "enrol" is the fifth and the only one with something to do before the
+   *  "phone" is the sixth. The funder has no fingerprint for this member but
+ *  does have their HANDSET enrolled - their §4.5 `type: MOB`, standard
+ *  WEBAUTHN/FIDO2 - so the claim is approved on the member's own phone with
+ *  that phone's own biometric.
+ *
+ *  IT IS NOT AN OTP. There is no OTP anywhere in NH263: the whole of v1.4
+ *  contains no OTP, SMS, one-time, passcode or challenge. A code this product
+ *  sent and checked itself could not travel in `biometricPayload`, so it
+ *  would prove nothing to a funder and no claim would be paid for it.
+ *
+ *  "enrol" is the fifth and the only one with something to do before the
    *  claim can go: the funder has no print on record for this member AND
    *  will not take a claim that bypasses one, which their §6.3.2 says is the
    *  correct default - "must not be allowed by default and should only be
    *  enabled for specific providers". Their §4 order of operations answers
    *  it: enrol the beneficiary once, then verify on every claim. */
   biometric_mode?: {
-    mode: "sign" | "link" | "bypass" | "none" | "enrol";
+    mode: "sign" | "link" | "bypass" | "none" | "enrol" | "phone";
     why: string;
     enrolment: string;
     bypass_reason: string;
