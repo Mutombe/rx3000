@@ -519,12 +519,23 @@ def expand(db: Session, shorthand: str, *, user_id: int | None = None,
         replacement = codes.get(bare)
         out.append(replacement if replacement else token)
     sentence = _pluralise(" ".join(out).strip())
-    # Sentence case, and a full stop, because this prints on a box.
+    # CAPITALS, and a full stop, because this prints on a box.
+    #
+    # Asked for from the counter on 19 November 2026 - "all directions should
+    # be in CAPS(CAPITAL LETTERS)" - and it is the setting a dispensing label
+    # has always used: it is read at arm's length, in a kitchen, by somebody
+    # who may not have their glasses on, off a curved surface in a bad light.
+    #
+    # THIS IS THE ONE PLACE EVERY PRINTED DIRECTION PASSES THROUGH - the
+    # label, the claim form's counselling half and the A4 claim copy all call
+    # it - so a direction that reached the shelf by some other route than the
+    # dispensary console's own field is still capitals on the box. The
+    # front-end's `expandLocal` does the same thing to the preview, so the
+    # two cannot show different labels for one script.
     if sentence:
-        sentence = sentence[0].upper() + sentence[1:]
         if sentence[-1] not in ".!":
             sentence += "."
-    return sentence
+    return sentence.upper()
 
 
 def unknown_tokens(db: Session, shorthand: str) -> list[str]:

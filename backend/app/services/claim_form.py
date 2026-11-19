@@ -144,102 +144,143 @@ class Form:
 #: nudged in code to fix one pharmacy's printer.
 FORM = Form(
     name="RPA drug claim, continuous",
-    # MEASURED OFF THE SCAN, not guessed. Two measurements fix the scale and
-    # everything else is read against them.
+    # ---- WHERE THESE NUMBERS COME FROM ------------------------------------
     #
-    # ACROSS: the scan carries sprocket holes down both edges at the standard
-    # half inch pitch. 84.75px between hole centres is 12.7mm, so the scan is
-    # 6.673 px/mm and 198.7mm across, and the form is eight inches wide. It
-    # said 241.3 here once, nine and a half inches, because that is the
-    # commonest continuous width and nothing had measured it. Every x was
-    # nineteen per cent too far across, and a scale error is the one thing the
-    # calibration offset CANNOT absorb: an offset shifts, it does not scale.
+    # A photograph of a BLANK pad, 19 November 2026, rectified and then
+    # measured. Not a scan of a filled one, which is what every figure here
+    # used to be and is why they were wrong: a filled scan shows where the
+    # LAST system printed, so measuring it reproduces that system's errors
+    # along with its own, and a crop of unknown scale cannot tell the two
+    # apart.
     #
-    # DOWN: the drug table's own rules, read in the line number column where
-    # the ink is darkest, land at 103.3, 109.5, 116.1, 122.9, 129.3 and 135.2.
-    # Five rows of 6.37mm, not the 5.13 this carried, so lines three to five
-    # were climbing out of their boxes a millimetre at a time.
-    width=203.2,                 # 8 inches, measured off the sprockets
-    height=279.4,                # 11 inches, the standard length
+    # The method, because it is repeatable and somebody will need to repeat it
+    # when the pad is reprinted:
+    #
+    #   1. Photograph the whole blank form, as square-on as possible.
+    #   2. Fit the four paper EDGES as lines and intersect them for the
+    #      corners - not the extreme bright pixel, which is one pixel of a
+    #      curled sheet.
+    #   3. Warp that quadrilateral onto 203.2 x 279.4mm at 10 pixels to the
+    #      millimetre. Every pixel is then a tenth of a millimetre and no
+    #      scale is left to guess.
+    #   4. Read the rules in the RED channel, where this form's blue ink is
+    #      darkest and its grey tints nearly vanish.
+    #
+    # ACCURACY, stated rather than implied: about a millimetre, worse near the
+    # corners, limited by lens distortion and a sheet that does not lie flat.
+    # That is inside what `offset` absorbs and far inside what the figures it
+    # replaces were out by - the drug table's columns were 5.5mm left at the
+    # drug name and 2.7mm left at the repeat column, which is a stretch and
+    # not a shift, so no offset could ever have rescued it.
+    #
+    # THE PAGE. 8 by 11 inches: the paper measured 897 x 1257 pixels in the
+    # photograph, a ratio of 0.7136 against 0.7273 for eight by eleven and
+    # 0.8638 for the nine-and-a-half-inch width this file once carried.
+    width=203.2,
+    height=279.4,
     fields={
         # ---- who it is for -------------------------------------------------
-        # 68 and not 70: the box drawn round these on bond paper ends at
-        # 108, and a value allowed to fill its last two millimetres prints
-        # through the rule.
-        "patient_name":     Box(x=38.0, y=14.3, width=68.0),
-        "postal_address":   Box(x=38.0, y=25.3, width=68.0),
-        "medical_scheme":   Box(x=124.9, y=14.3, width=52.0),
-        "claim_date":       Box(x=131.1, y=22.8, width=46.0),
-        "member_surname":   Box(x=49.2, y=33.8, width=35.0),
-        "member_initials":  Box(x=111.4, y=33.8, width=16.0),
-        "member_number":    Box(x=54.4, y=42.4, width=28.0),
-        "gross_claimed":    Box(x=66.0, y=50.5, width=22.5, align="right"),
-        # The suffix and the date of birth are one row of boxes on the form
-        # and were read off the scan onto baselines 2mm apart, so the date
-        # printed low in its boxes beside a suffix that printed centred.
-        "dependant_suffix": Box(x=98.3, y=57.7, width=6.0, align="centre"),
-        "birth_day":        Box(x=107.3, y=57.7, width=5.7, align="centre"),
-        "birth_month":      Box(x=114.0, y=57.7, width=7.3, align="centre"),
-        "birth_year":       Box(x=122.3, y=57.7, width=6.2, align="centre"),
+        # The ruled box right of PATIENT'S NAME runs 40.9 to 113.2mm and its
+        # underside is at 15.4; a value sits 1.6mm above the rule it is
+        # written on, which is the gap a typed form leaves and the one the
+        # renderer's own nudge assumes.
+        "patient_name":     Box(x=42.0, y=13.8, width=69.0),
+        # POSTAL ADDRESS has no box. The label ends at 40mm and the divider
+        # under the block is at 32.2, so the line is the gap between them.
+        "postal_address":   Box(x=42.0, y=29.4, width=69.0),
+        # MEDICAL / SCHEME is a two line label at 114.7 to 125.0mm. The value
+        # goes beside it, in the clear strip above the claim number panel -
+        # which starts at 135.0mm across but only below 29.2mm down.
+        "medical_scheme":   Box(x=132.0, y=14.6, width=59.0),
+        # Beside the form's own DATE, which ends at 136.7mm.
+        "claim_date":       Box(x=138.5, y=22.3, width=54.0),
+        # Between the end of MEMBER'S SURNAME (54.6mm) and the start of
+        # MEMBER'S INITS. (90.5mm), and between that label's end (119.0) and
+        # the claim panel.
+        "member_surname":   Box(x=56.0, y=39.0, width=33.0),
+        "member_initials":  Box(x=120.0, y=39.0, width=13.5),
+        # The blue tab is the LABEL. The value box is the plain one beside it:
+        # 60.2 to 86.2mm, underside 47.2.
+        "member_number":    Box(x=61.5, y=45.5, width=23.5),
+        # Likewise: the tab and the dollar sign end at 72.2, the box runs to
+        # 93.0, underside 56.0.
+        "gross_claimed":    Box(x=73.5, y=53.6, width=18.5, align="right"),
+        # SUFFIX and DATE OF BIRTH are one row of cells under one blue tab,
+        # 57.5 to 65.0mm deep. The dividers inside DATE OF BIRTH fall at 117.1
+        # and 125.2, which is why the day's cell is the narrow one.
+        "dependant_suffix": Box(x=102.0, y=63.2, width=6.3, align="centre"),
+        "birth_day":        Box(x=110.5, y=63.2, width=6.3, align="centre"),
+        "birth_month":      Box(x=117.4, y=63.2, width=7.5, align="centre"),
+        "birth_year":       Box(x=125.5, y=63.2, width=7.7, align="centre"),
         # ---- who did it ----------------------------------------------------
-        "doctor_no":        Box(x=24.0, y=83.6, width=21.5),
-        "pharmacy_no":      Box(x=61.3, y=83.6, width=21.5),
-        "prescription_no":  Box(x=107.3, y=83.6, width=24.5),
-        # Clear of its own caption. The original sets NAME OF / PHARMACY hard
-        # against the value and prints PHARMACYCARE XPRESS PHARMACY, which is
-        # the kind of thing a clerk reads twice.
-        "pharmacy_name":    Box(x=35.4, y=94.9, width=68.5),
-        "doctor_name":      Box(x=130.0, y=94.9, width=55.0),
+        # Three boxes on one row, undersides 89.8, 89.5 and 89.3mm. They are
+        # given one baseline: they are one row on the paper, and a tenth of a
+        # millimetre of difference between them is the photograph, not the
+        # form.
+        "doctor_no":        Box(x=31.0, y=87.9, width=20.0),
+        "pharmacy_no":      Box(x=70.0, y=87.9, width=17.0),
+        "prescription_no":  Box(x=111.0, y=87.9, width=22.5),
+        # NAME OF / PHARMACY and NAME OF / DOCTOR are two-line labels whose
+        # second line sits at 99.0. The value goes beside the second line, so
+        # it reads as the answer to the label and not as a third line of it.
+        "pharmacy_name":    Box(x=42.0, y=99.0, width=71.0),
+        "doctor_name":      Box(x=136.0, y=99.0, width=55.0),
         # ---- the totals ----------------------------------------------------
-        # In the CHARGE column, on the line under the table, where the form
-        # prints GROSS and a dollar sign.
-        "gross_total":      Box(x=113.0, y=140.0, width=13.2, align="right"),
+        # The box after the form's own GROSS and dollar sign: 115.2 to 130.0,
+        # underside 144.8. It is the CHARGE column's own width, so the total
+        # lines up under the charges above it.
+        "gross_total":      Box(x=116.0, y=143.2, width=13.3, align="right"),
         # ---- the counselling half ------------------------------------------
-        "counsel_name":     Box(x=36.5, y=180.8, width=60.0),
-        "counsel_date":     Box(x=137.0, y=180.8, width=40.0),
+        # On the rule at 185.4mm, after NAME (ends 41.0) and DATE (ends 138.5).
+        "counsel_name":     Box(x=42.5, y=183.7, width=86.0),
+        "counsel_date":     Box(x=140.0, y=183.7, width=47.0),
         # ---- the pharmacy's own footer -------------------------------------
         # The bottom third of the form is blank: nothing of the funder's is
         # printed below the counselling lines, so that space is the pharmacy's.
-        "footer_1":         Box(x=11.5, y=240.0, width=98.8, size=8),
-        "footer_2":         Box(x=11.5, y=244.5, width=98.8, size=8),
-        "footer_3":         Box(x=11.5, y=249.0, width=98.8, size=8),
-        "footer_4":         Box(x=11.5, y=253.5, width=98.8, size=8),
+        "footer_1":         Box(x=20.0, y=240.0, width=98.8, size=8),
+        "footer_2":         Box(x=20.0, y=244.5, width=98.8, size=8),
+        "footer_3":         Box(x=20.0, y=249.0, width=98.8, size=8),
+        "footer_4":         Box(x=20.0, y=253.5, width=98.8, size=8),
     },
     # Five lines on the form, and a sixth medicine needs a second form, which
     # the notes say to attach and submit together.
     #
-    # The columns are the gaps between the measured vertical rules, which fall
-    # at 13.5, 55.7, 60.8, 66.0, 83.5, 93.7, 99.8, 106.0, 112.0, 127.2 and
-    # 131.2mm, each inset a millimetre so a value never touches a rule.
+    # THE COLUMNS ARE THE MEASURED RULES, each inset about a millimetre so a
+    # value never touches one. The rules fall at 19.0, 61.8, 66.6, 71.5, 88.1,
+    # 97.7, 103.6, 109.4, 115.2, 130.0 and 133.9mm, and the table's right-hand
+    # edge - the funder's half - starts again at 136.3.
     #
     # LINE and P/R are the form's own: the line number is pre-printed on the
     # stationery and the repeat marker is written by hand, so we fill neither.
     # They are columns here because they are columns on the paper, and leaving
     # them out would run the drug name across both of them.
     table=Grid(
-        # The heading band is the gap between the funder's own heading cells
-        # (98.1) and the table's first rule, so the two halves of the same row
-        # line up across the gutter instead of stepping by a fifth of a
-        # millimetre, which at print size is a visible nick.
-        top=107.8, row_height=6.37, rows=5, head=5.03,
+        # THE ROWS, fitted rather than eyeballed. The six rules bounding the
+        # five lines were read at 107.35, 113.05, 119.45, 125.85, 132.20 and
+        # 138.05mm; a least-squares line through them is 107.13 + 6.210n, so
+        # the pitch is 6.21mm and the first value's baseline is 1.7mm above
+        # the first rule under it.
+        top=111.64, row_height=6.21, rows=5, head=5.03,
         columns={
-            "drug":       Box(x=14.5, y=0.0, width=40.2, size=8),
-            "line_no":    Box(x=56.7, y=0.0, width=3.1, size=6, align="centre"),
-            "p_r":        Box(x=61.8, y=0.0, width=3.2, size=6, align="centre"),
-            "price_code": Box(x=67.0, y=0.0, width=15.5, size=8),
-            "quantity":   Box(x=84.5, y=0.0, width=8.2, size=8, align="right"),
-            "day":        Box(x=94.7, y=0.0, width=4.1, size=8, align="centre"),
-            "month":      Box(x=100.8, y=0.0, width=4.2, size=8, align="centre"),
-            "year":       Box(x=107.0, y=0.0, width=4.0, size=8, align="centre"),
-            "charge":     Box(x=113.0, y=0.0, width=13.2, size=8, align="right"),
-            "repeats":    Box(x=128.2, y=0.0, width=2.0, size=6, align="centre"),
+            "drug":       Box(x=20.0, y=0.0, width=40.8, size=8),
+            "line_no":    Box(x=62.3, y=0.0, width=3.8, size=6, align="centre"),
+            "p_r":        Box(x=67.1, y=0.0, width=3.9, size=6, align="centre"),
+            "price_code": Box(x=72.3, y=0.0, width=15.0, size=8),
+            "quantity":   Box(x=88.8, y=0.0, width=8.2, size=8, align="right"),
+            "day":        Box(x=98.2, y=0.0, width=4.9, size=8, align="centre"),
+            "month":      Box(x=104.0, y=0.0, width=4.9, size=8, align="centre"),
+            "year":       Box(x=109.9, y=0.0, width=4.9, size=8, align="centre"),
+            "charge":     Box(x=116.0, y=0.0, width=13.3, size=8, align="right"),
+            "repeats":    Box(x=130.4, y=0.0, width=3.0, size=6, align="centre"),
         },
     ),
-    # Eight lines of advice under the rule, at the size the form's own filled
-    # example was typed at: this is the half the patient reads at home.
+    # The counselling half is the blank strip BELOW the NAME / DATE rule at
+    # 185.4mm - everything above it is the form's own printed advice, and a
+    # line written there lands on top of it. The strip runs to the foot of the
+    # form, so eight lines at 5.6mm is comfortably inside it.
     counselling=Grid(
-        top=188.0, row_height=5.6, rows=8,
-        columns={"line": Box(x=13.5, y=0.0, width=160.0, size=11)},
+        top=191.5, row_height=5.6, rows=8,
+        columns={"line": Box(x=20.0, y=0.0, width=160.0, size=11)},
     ),
     # ---- the form itself, drawn only when printing on blank paper ----------
     #
@@ -256,193 +297,189 @@ FORM = Form(
     # which is not cosmetic: MEDICAL SCHEME on one line is twenty millimetres
     # long and runs into the box its own value lands in.
     captions=(
-        # CENTRED over the form's band rather than measured to a point. The
-        # title is how a clerk tells one form from another, and off centre it
-        # reads as a bad photocopy of something else.
+        # ALL OF THESE MOVED WITH THE FIELDS, 19 November 2026, and they had
+        # to: the two halves of this template describe ONE sheet, and the
+        # fields were re-measured off a photograph of the real pad while these
+        # still carried the old figures. The result drew a box at 36mm and
+        # printed its value at 42 - a form disagreeing with itself, which is
+        # the exact failure the "one template" rule in the module docstring
+        # exists to prevent and which it suffered anyway the moment half of it
+        # was corrected on its own.
+        #
+        # So these are the measured positions too, same photograph, same
+        # method. Baselines, like the fields.
         Caption("CERTIFIED COPY OF DOCTOR'S PRESCRIPTION / MEDICAL AID "
-                "DRUG CLAIM FORM", 13.5, 6.9, 10.5, bold=True, width=174.4),
-        Caption("PATIENT'S", 21.7, 12.3),
-        Caption("NAME", 21.7, 16.6),
-        Caption("POSTAL", 21.7, 23.2),
-        Caption("ADDRESS", 21.7, 26.6),
-        Caption("MEDICAL", 110.6, 12.3),
-        Caption("SCHEME", 110.6, 16.6),
-        Caption("DATE", 123.0, 23.6),
-        Caption("MEMBER'S SURNAME", 17.4, 35.0),
-        Caption("MEMBER'S INITS.", 86.8, 35.0),
-        Caption("MEMBER'S NUMBER", 21.3, 42.4),
-        Caption("GROSS AMOUNT CLAIMED", 17.9, 50.5),
-        Caption("$", 63.5, 50.5),
+                "DRUG CLAIM FORM", 13.5, 5.2, 10.5, bold=True, width=176.5),
+        Caption("PATIENT'S", 24.0, 14.4),
+        Caption("NAME", 24.0, 18.4),
+        Caption("POSTAL", 24.0, 25.6),
+        Caption("ADDRESS", 24.0, 30.0),
+        Caption("MEDICAL", 114.7, 13.5),
+        Caption("SCHEME", 114.7, 18.0),
+        Caption("DATE", 128.8, 22.5),
+        Caption("MEMBER'S SURNAME", 21.8, 39.0),
+        Caption("MEMBER'S INITS.", 90.5, 39.0),
+        Caption("MEMBER'S NUMBER", 24.0, 45.5),
+        Caption("GROSS AMOUNT CLAIMED", 24.0, 54.3),
+        Caption("$", 69.5, 54.3),
         # The funder's own side of the sheet. We never write in these, and a
         # claim printed without them is missing the boxes a clerk date stamps.
-        Caption("CLAIM NUMBER", 131.0, 34.7, 7, width=56.9),
-        Caption("DATE STAMP", 131.0, 45.9, 7, width=28.45),
-        Caption("DATE STAMP", 159.45, 45.9, 7, width=28.45),
-        Caption("DELAY", 131.0, 63.0, 5, width=14.225),
-        Caption("P.M.", 145.225, 63.0, 5, width=14.225),
-        Caption("B/P", 159.45, 62.0, 4.5, width=14.225),
-        Caption("O/R", 159.45, 64.4, 4.5, width=14.225),
-        Caption("STAFF", 173.675, 63.0, 5, width=14.225),
-        Caption("PATIENT DETAILS", 96.0, 51.2, 7, width=34.0),
-        Caption("SUFFIX", 97.8, 54.6, 5, width=6.9),
-        Caption("DATE OF BIRTH", 106.65, 54.6, 5, width=22.25),
+        Caption("CLAIM NUMBER", 135.0, 34.0, 7, width=57.5),
+        Caption("DATE STAMP", 135.0, 46.5, 7, width=28.75),
+        Caption("DATE STAMP", 163.75, 46.5, 7, width=28.75),
+        Caption("DELAY", 142.0, 66.5, 5, width=10.0),
+        Caption("P.M.", 152.0, 66.5, 5, width=10.0),
+        Caption("B/P", 164.5, 65.5, 4.5, width=11.5),
+        Caption("O/R", 164.5, 67.8, 4.5, width=11.5),
+        Caption("STAFF", 176.0, 66.5, 5, width=11.5),
+        Caption("PATIENT DETAILS", 101.0, 53.8, 7, width=33.5),
+        Caption("SUFFIX", 101.5, 57.0, 5, width=7.3),
+        Caption("DATE OF BIRTH", 110.2, 57.0, 5, width=23.3),
         # The member's declaration, which is what makes the signature mean
         # something. Six lines on the original and six here, standing off the
-        # box above them: they were set 1.8mm under its rule and read as
-        # something that had overflowed out of it.
+        # box above them.
         Caption("I confirm that the details given above are correct and that "
-                "this claim", 16.3, 56.6, 5),
+                "this claim", 21.8, 59.6, 5),
         Caption("is lodged against my medical aid society in the utmost good "
-                "faith.", 16.3, 58.5, 5),
+                "faith.", 21.8, 61.5, 5),
         Caption("I confirm that the amount claimed herein is not claimable "
-                "from", 16.3, 60.4, 5),
+                "from", 21.8, 63.4, 5),
         Caption("another source and I understand that no awards are payable "
-                "in", 16.3, 62.3, 5),
+                "in", 21.8, 65.3, 5),
         Caption("respect of this claim until such time as my medical aid "
-                "society has", 16.3, 64.2, 5),
+                "society has", 21.8, 67.2, 5),
         Caption("received contributions in respect of the stated period of "
-                "treatment.", 16.3, 66.1, 5),
-        Caption("MEMBER'S SIGNATURE", 21.3, 72.0),
-        Caption("DATE", 102.1, 72.0),
-        Caption("DOCTOR'S No.", 23.4, 77.9, 6, width=22.9),
-        Caption("PHARMACY No.", 60.8, 77.9, 6, width=22.5),
-        Caption("PRESCRIPTION No.", 106.8, 77.9, 6, width=25.8),
-        Caption("B/P", 152.8, 76.5, 4.5, width=11.7),
-        Caption("O/R", 152.8, 78.8, 4.5, width=11.7),
-        Caption("P.M.", 164.5, 77.9, 5, width=11.7),
-        Caption("STAFF", 176.2, 77.9, 5, width=11.7),
-        Caption("NAME OF", 20.3, 92.0, 6),
-        Caption("PHARMACY", 20.3, 95.2, 6),
-        Caption("NAME OF", 118.4, 92.0, 6),
-        Caption("DOCTOR", 118.4, 95.2, 6),
+                "treatment.", 21.8, 69.1, 5),
+        Caption("MEMBER'S SIGNATURE", 24.0, 77.2),
+        Caption("DATE", 105.0, 77.2),
+        Caption("DOCTOR'S No.", 29.8, 81.8, 6, width=22.4),
+        Caption("PHARMACY No.", 68.7, 81.8, 6, width=19.1),
+        Caption("PRESCRIPTION No.", 109.8, 81.8, 6, width=24.9),
+        Caption("B/P", 153.0, 76.8, 4.5, width=11.7),
+        Caption("O/R", 153.0, 79.1, 4.5, width=11.7),
+        Caption("P.M.", 164.7, 78.0, 5, width=11.7),
+        Caption("STAFF", 176.4, 78.0, 5, width=11.7),
+        Caption("NAME OF", 26.8, 96.3, 6),
+        Caption("PHARMACY", 26.8, 99.0, 6),
+        Caption("NAME OF", 121.2, 96.3, 6),
+        Caption("DOCTOR", 121.2, 99.0, 6),
         # The drug table's headings, each centred in its own column: the cells
         # are the gaps between the grid's own rules, so a column that moves
-        # takes its heading with it.
-        Caption("NAME OF DRUG", 13.5, 102.0, 5.5, bold=True, width=42.2),
-        Caption("LINE", 55.7, 102.0, 5.5, bold=True, width=5.1),
-        Caption("P/R", 60.8, 102.0, 5.5, bold=True, width=5.2),
-        Caption("PRICE CODE", 66.0, 102.0, 5.5, bold=True, width=17.5),
-        Caption("QUANT.", 83.5, 102.0, 5.5, bold=True, width=10.2),
-        Caption("DAY", 93.7, 102.0, 5.5, bold=True, width=6.1),
-        Caption("MTH", 99.8, 102.0, 5.5, bold=True, width=6.2),
-        Caption("YR", 106.0, 102.0, 5.5, bold=True, width=6.0),
-        Caption("CHARGE", 112.0, 102.0, 5.5, bold=True, width=15.2),
-        Caption("R.P.", 127.2, 102.0, 4.5, bold=True, width=4.0),
+        # takes its heading with it. The band is 104.65 to 107.35 measured, so
+        # the baseline sits at 106.8.
+        Caption("NAME OF DRUG", 19.0, 106.8, 5.5, bold=True, width=42.8),
+        Caption("LINE", 61.8, 106.8, 5.5, bold=True, width=4.75),
+        Caption("P/R", 66.55, 106.8, 5.5, bold=True, width=4.9),
+        Caption("PRICE CODE", 71.45, 106.8, 5.5, bold=True, width=16.6),
+        Caption("QUANT.", 88.05, 106.8, 5.5, bold=True, width=9.65),
+        Caption("DAY", 97.7, 106.8, 5.5, bold=True, width=5.85),
+        Caption("MTH", 103.55, 106.8, 5.5, bold=True, width=5.85),
+        Caption("YR", 109.4, 106.8, 5.5, bold=True, width=5.8),
+        Caption("CHARGE", 115.2, 106.8, 5.5, bold=True, width=14.75),
+        Caption("R.P.", 129.95, 106.8, 4.5, bold=True, width=3.9),
         # and the funder's columns beside them, which carry the SHORTFALL the
         # till later asks the patient for.
-        Caption("AWARD", 133.6, 102.0, 5.5, bold=True, width=15.7),
-        Caption("SHORTFALL", 149.3, 102.0, 5.5, bold=True, width=16.1),
-        Caption("REASON", 165.4, 102.0, 5.5, bold=True, width=9.9),
-        Caption("B/P", 175.3, 100.8, 4.5, bold=True, width=4.8),
-        Caption("O/R", 175.3, 102.9, 4.5, bold=True, width=4.8),
-        Caption("STAFF", 180.1, 102.0, 4.5, bold=True, width=7.8),
-        Caption("GROSS", 94.0, 140.0, 9, bold=True),
-        Caption("$", 109.8, 140.0, 8, bold=True),
-        # The notes, in the band under the table that was empty here and is
-        # not empty on the form. Note one says BLUE on the original, meaning
-        # its tinted ground; on bond paper there is no blue, so it says what
-        # is true of this sheet instead.
-        Caption("NOTES", 15.4, 139.0, 5, bold=True),
+        Caption("AWARD", 136.3, 106.8, 5.5, bold=True, width=15.5),
+        Caption("SHORTFALL", 151.8, 106.8, 5.5, bold=True, width=15.9),
+        Caption("REASON", 167.7, 106.8, 5.5, bold=True, width=9.85),
+        Caption("B/P", 177.55, 105.7, 4.5, bold=True, width=5.0),
+        Caption("O/R", 177.55, 107.8, 4.5, bold=True, width=5.0),
+        Caption("STAFF", 182.55, 106.8, 4.5, bold=True, width=7.35),
+        Caption("GROSS", 98.0, 142.5, 9, bold=True),
+        Caption("$", 113.0, 142.5, 8, bold=True),
+        # The notes, in the band under the table. Note one says BLUE on the
+        # original, meaning its tinted ground; on bond paper there is no blue,
+        # so it says what is true of this sheet instead.
+        Caption("NOTES", 18.8, 139.5, 5, bold=True),
         Caption("1) ANY SECTION NOT COMPLETED BY THE COMPUTER MUST BE "
-                "COMPLETED BY", 15.4, 141.0, 5),
+                "COMPLETED BY", 18.8, 141.5, 5),
         Caption("   MEMBER/PATIENT. ALL OTHER SECTIONS ARE FOR OFFICIAL USE "
-                "ONLY.", 15.4, 143.0, 5),
+                "ONLY.", 18.8, 143.5, 5),
         Caption("2) IF ANOTHER CLAIM FORM IS ATTACHED TO THIS FORM, ENSURE "
                 "THAT IT IS SUBMITTED TOGETHER WITH THIS FORM.",
-                15.4, 145.0, 5),
+                18.8, 145.5, 5),
         Caption("3) PLEASE ADHERE TO ANY OTHER SPECIAL CONDITIONS OF YOUR "
-                "MEDICAL AID SOCIETY.", 15.4, 147.0, 5),
+                "MEDICAL AID SOCIETY.", 18.8, 147.5, 5),
         Caption("4) CERTAIN SECTIONS OF THE FORM MAY NOT BE REQUIRED BY YOUR "
                 "MEDICAL AID SOCIETY AND WILL REMAIN BLANK.",
-                15.4, 149.0, 5),
+                18.8, 149.5, 5),
         Caption("5) RETAIN THIS FORM FOR SUBMISSION TO THE DEPARTMENT OF "
                 "TAXES IF YOU ARE NOT COVERED BY A DRUG BENEFIT SCHEME.",
-                15.4, 151.0, 5),
+                18.8, 151.5, 5),
         Caption("6) DO NOT LOSE THIS FORM AS A FEE MAY BE CHARGED FOR A COPY.",
-                15.4, 153.0, 5),
+                18.8, 153.5, 5),
         Caption("7) PLEASE CHECK ALL DETAILS CAREFULLY. IF ANY INFORMATION "
                 "PRINTED BY THE COMPUTER IS INCORRECT OR HAS BEEN OMITTED, "
-                "PLEASE NOTIFY US.", 15.4, 155.0, 5),
+                "PLEASE NOTIFY US.", 18.8, 155.5, 5),
         # Over the box it labels, and not a hand's width to the right of it.
-        Caption("REPEATS LEFT ON PRESCRIPTION", 133.6, 142.8, 7, bold=True,
-                width=54.3),
-        Caption("PATIENT COUNSELLING", 13.5, 164.5, 15, bold=True,
-                width=174.4),
+        Caption("REPEATS LEFT ON PRESCRIPTION", 136.3, 146.5, 7, bold=True,
+                width=53.6),
+        Caption("PATIENT COUNSELLING", 13.5, 163.5, 15, bold=True,
+                width=176.5),
         Caption("THE INFORMATION GIVEN BELOW IS ONLY A GUIDE. IF IT DOES NOT",
-                13.5, 169.0, 9, width=174.4),
+                13.5, 169.0, 9, width=176.5),
         Caption("AGREE WITH INSTRUCTIONS GIVEN BY YOUR DOCTOR, PLEASE",
-                13.5, 173.0, 9, width=174.4),
-        Caption("FOLLOW THE DOCTOR'S INSTRUCTIONS.", 13.5, 177.0, 9,
-                width=174.4),
-        Caption("NAME", 26.5, 181.7, 8),
-        Caption("DATE", 127.3, 181.7, 8),
+                13.5, 173.5, 9, width=176.5),
+        Caption("FOLLOW THE DOCTOR'S INSTRUCTIONS.", 13.5, 178.0, 9,
+                width=176.5),
+        Caption("NAME", 31.5, 183.7, 8),
+        Caption("DATE", 130.0, 183.7, 8),
     ),
     rules=(
-        # the boxes the values go in, so a clerk sees fields rather than text
-        Rule(36.0, 10.4, 72.0, 6.2),      # patient's name
-        Rule(36.0, 20.8, 72.0, 6.2),      # postal address
-        # THE SCHEME AND THE DATE had nothing drawn round them at all, so two
-        # of the four values in the top band floated in white while the other
-        # two sat in boxes. The date is underlined rather than boxed because
-        # its value lands further in - the stationery prints DATE inside the
-        # field - and an indented value in a box reads as a mistake where an
-        # underlined one does not.
-        Rule(123.5, 10.4, 64.4, 6.2),     # medical scheme
-        Rule(129.5, 24.0, 58.4, 0),       # the claim date
-        Rule(13.5, 29.8, 174.4, 0),       # the band under the patient
-        Rule(47.5, 31.0, 38.0, 6.2),      # member's surname
-        Rule(109.8, 31.0, 18.0, 6.2),     # member's initials
-        Rule(16.3, 39.1, 67.0, 6.2),      # member's number
-        Rule(16.3, 47.4, 73.2, 6.2),      # gross amount claimed
-        # The patient's own panel. Its caption and four boxes were loose
-        # between the member's half and the funder's, belonging to neither.
-        Rule(96.0, 47.5, 34.0, 16.0),
-        # Under their captions, not through them: the box top was at 53.0 and
-        # SUFFIX and DATE OF BIRTH sit on that line.
-        Rule(97.8, 55.0, 6.9, 7.0),       # suffix
-        # Equal boxes on the centres they already had. The three were 6.7,
-        # 8.3 and 7.2 wide around the same three centres, which is noise off
-        # the scan and prints as a wobble.
-        Rule(106.65, 55.0, 7.0, 7.0),     # day of birth
-        Rule(114.15, 55.0, 7.0, 7.0),     # month
-        Rule(121.9, 55.0, 7.0, 7.0),      # year
-        # The funder's own side, every block square to the band's right edge
-        # at 187.9. The stamp cells used to stand in from both margins while
-        # the blocks above them ran the full width.
-        Rule(131.0, 30.7, 56.9, 7.4),     # claim number
-        Rule(131.0, 40.7, 28.45, 18.6),   # date stamp
-        Rule(159.45, 40.7, 28.45, 18.6),  # date stamp
-        Rule(131.0, 60.0, 14.225, 8.8), Rule(145.225, 60.0, 14.225, 8.8),
-        Rule(159.45, 60.0, 14.225, 8.8), Rule(173.675, 60.0, 14.225, 8.8),
+        # The boxes the values go in, measured off the pad. Where the pad has
+        # no box - the scheme, the date, the surname, the initials - there is
+        # a rule under the value instead of a rectangle round it: a box drawn
+        # where the stationery has none is a claim about the form that is not
+        # true, and an underline says the same thing without making it.
+        Rule(40.0, 10.0, 73.2, 6.5),      # patient's name
+        Rule(40.0, 30.4, 73.2, 0),        # postal address, underlined
+        Rule(130.5, 15.6, 61.5, 0),       # medical scheme, underlined
+        Rule(137.0, 23.3, 56.0, 0),       # the claim date
+        Rule(13.5, 31.5, 176.5, 0),       # the band under the patient
+        Rule(55.0, 40.0, 35.0, 0),        # member's surname
+        Rule(119.0, 40.0, 15.0, 0),       # member's initials
+        Rule(60.2, 40.8, 26.0, 6.4),      # member's number
+        Rule(72.4, 49.5, 20.6, 6.5),      # gross amount claimed
+        # The patient's own panel, and the four cells inside it.
+        Rule(101.0, 51.5, 33.5, 13.5),
+        Rule(101.5, 57.5, 7.3, 7.5),      # suffix
+        Rule(110.2, 57.5, 6.9, 7.5),      # day of birth
+        Rule(117.1, 57.5, 8.1, 7.5),      # month
+        Rule(125.2, 57.5, 8.3, 7.5),      # year
+        # The funder's own side, square to the band's right edge at 192.5.
+        Rule(135.0, 29.2, 57.5, 13.2),    # claim number
+        Rule(135.0, 42.4, 28.75, 19.3),   # date stamp
+        Rule(163.75, 42.4, 28.75, 19.3),  # date stamp
+        Rule(142.0, 62.5, 10.0, 9.5), Rule(152.0, 62.5, 10.0, 9.5),
+        Rule(164.5, 62.5, 11.5, 9.5), Rule(176.0, 62.5, 11.5, 9.5),
         # A signature needs room to be a signature, so the line is as long as
         # the space allows rather than as long as the word above it.
-        Rule(49.9, 72.0, 46.1, 0), Rule(109.4, 72.0, 21.6, 0),
-        Rule(13.5, 73.5, 174.4, 0),       # the band under the signature
-        Rule(23.4, 78.9, 22.9, 6.5),      # doctor's number
-        Rule(60.8, 78.9, 22.5, 6.5),      # pharmacy's number
-        Rule(106.8, 78.9, 25.8, 6.5),     # prescription number
-        Rule(152.8, 74.3, 11.7, 11.3), Rule(164.5, 74.3, 11.7, 11.3),
-        Rule(176.2, 74.3, 11.7, 11.3),
-        Rule(34.0, 90.5, 70.5, 5.5), Rule(128.5, 90.5, 59.4, 5.5),
+        Rule(55.0, 76.4, 41.0, 0), Rule(112.5, 76.4, 21.5, 0),
+        Rule(15.5, 78.5, 174.0, 0),       # the band under the signature
+        Rule(29.8, 82.5, 22.4, 7.3),      # doctor's number
+        Rule(68.7, 82.5, 19.1, 7.3),      # pharmacy's number
+        Rule(109.8, 82.5, 24.9, 7.3),     # prescription number
+        Rule(153.0, 74.5, 11.7, 15.3), Rule(164.7, 74.5, 11.7, 15.3),
+        Rule(176.4, 74.5, 11.7, 15.3),
+        Rule(40.0, 94.5, 73.5, 5.5), Rule(134.5, 94.5, 57.0, 5.5),
         # The funder's columns beside the drug table: a heading cell and a
         # body cell each, which is the grid without thirty rectangles. Both
-        # meet the drug table's own rules exactly - 103.13 under the heading
-        # band and 134.98 under the fifth row.
-        Rule(133.6, 98.1, 15.7, 5.03), Rule(133.6, 103.13, 15.7, 31.85),
-        Rule(149.3, 98.1, 16.1, 5.03), Rule(149.3, 103.13, 16.1, 31.85),
-        Rule(165.4, 98.1, 9.9, 5.03), Rule(165.4, 103.13, 9.9, 31.85),
-        Rule(175.3, 98.1, 4.8, 5.03), Rule(175.3, 103.13, 4.8, 31.85),
-        Rule(180.1, 98.1, 7.8, 5.03), Rule(180.1, 103.13, 7.8, 31.85),
-        Rule(112.0, 136.4, 15.2, 5.0),    # the gross, under CHARGE
+        # meet the drug table's own measured rules exactly - 107.35 under the
+        # heading band and 138.05 under the fifth row.
+        Rule(136.3, 104.65, 15.5, 2.7), Rule(136.3, 107.35, 15.5, 30.7),
+        Rule(151.8, 104.65, 15.9, 2.7), Rule(151.8, 107.35, 15.9, 30.7),
+        Rule(167.7, 104.65, 9.85, 2.7), Rule(167.7, 107.35, 9.85, 30.7),
+        Rule(177.55, 104.65, 5.0, 2.7), Rule(177.55, 107.35, 5.0, 30.7),
+        Rule(182.55, 104.65, 7.35, 2.7), Rule(182.55, 107.35, 7.35, 30.7),
+        Rule(115.2, 138.0, 14.8, 6.8),    # the gross, under CHARGE
         # Somewhere to write the repeats that are left, which the caption has
         # been asking for on its own.
-        Rule(133.6, 144.4, 54.3, 8.2),
-        Rule(13.5, 183.2, 174.4, 0),      # under the counselling name and date
+        Rule(136.3, 148.0, 53.6, 8.2),
+        Rule(13.5, 185.4, 176.5, 0),      # under the counselling name and date
         # The pharmacy's own foot of the sheet, off the counselling half.
-        Rule(13.5, 235.0, 174.4, 0),
+        Rule(13.5, 235.0, 176.5, 0),
     ),
 )
-
 
 def _fit(c: canvas.Canvas, text: str, box: Box) -> float:
     """The largest size at or below the box's own that still fits its width."""

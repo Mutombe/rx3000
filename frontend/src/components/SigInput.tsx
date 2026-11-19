@@ -164,9 +164,14 @@ export function expandLocal(shorthand: string, codes: Map<string, string>): stri
 
   let sentence = out.join(" ").trim();
   if (!sentence) return "";
-  sentence = sentence[0].toUpperCase() + sentence.slice(1);
+  // CAPITALS, because that is what goes on the box. Asked for from the
+  // counter - "all directions should be in CAPS(CAPITAL LETTERS)" - and it
+  // is also the one case a pharmacy label has always been set in: it reads
+  // at arm's length, in a kitchen, by somebody who may not have their
+  // glasses. The server's `sig.expand` does the same thing, so the preview
+  // and the printed label cannot disagree.
   if (!".!".includes(sentence[sentence.length - 1])) sentence += ".";
-  return sentence;
+  return sentence.toUpperCase();
 }
 
 export default function SigInput({
@@ -198,9 +203,6 @@ export default function SigInput({
    *  suggestion list should not be on screen at all. */
   const [typing, setTyping] = useState<{ word: string; from: number; to: number } | null>(null);
   const [cursor, setCursor] = useState(0);
-  /** Where the field put a space in by itself, so a space key there is not a
-   *  second one. */
-  const spaced = useRef<number | null>(null);
   const live = useRef(true);
   const panel = useRef<HTMLDivElement | null>(null);
   const field = useRef<HTMLInputElement | null>(null);
@@ -327,20 +329,6 @@ export default function SigInput({
   const longerThan = (word: string) =>
     entries.some((e) => e.code.length > word.length
       && e.code.toLowerCase().startsWith(word.toLowerCase()));
-
-  /** Take the code, in the book's own spelling, and stand ready for the next. */
-  function advance(text: string, caret: number, word: string) {
-    const canonical = alias.get(word.toLowerCase()) ?? word;
-    const head = text.slice(0, caret - word.length) + canonical;
-    onChange(`${head} ${text.slice(caret)}`);
-    setTyping(null);
-    const at = head.length + 1;
-    spaced.current = at;
-    requestAnimationFrame(() => {
-      field.current?.focus();
-      field.current?.setSelectionRange(at, at);
-    });
-  }
 
   // Back to the top whenever the list changes under the highlight, so Enter
   // never takes a row that scrolled away while somebody was still typing.
@@ -486,7 +474,6 @@ export default function SigInput({
             const word = text.slice(from, caret);
             const atWordEnd = caret === text.length || text[caret] === " ";
 
-            spaced.current = null;
             // NOTHING EXPANDS WHILE A WORD IS STILL BEING TYPED.
             //
             // This used to expand the moment a word was a complete code with
@@ -504,7 +491,10 @@ export default function SigInput({
             // field, all below - which is every moment the word is actually
             // finished and not one moment before it. `1t tds pc` is unchanged;
             // "2 puffs of the inhaler" is now typeable.
-            onChange(text);
+            // Capitals on the way out: see `expandLocal`. Done here as
+            // well as there so the box shows capitals AS IT IS TYPED,
+            // rather than changing under the dispenser at the end.
+            onChange(text.toUpperCase());
             track(text, caret);
           }}
           // Moving the caret changes which word is being completed, so the list
@@ -549,28 +539,27 @@ export default function SigInput({
                 return;
               }
             }
-            if (e.key === " ") {
-              const caret = e.currentTarget.selectionStart ?? value.length;
-              // A SPACE IS ALWAYS A SPACE.
-              //
-              // This used to swallow one, on the theory that a space right
-              // where the field had just put one was the dispenser reaching
-              // for a key the software had already pressed. Sometimes it was.
-              // The rest of the time it was somebody starting the next word
-              // and watching nothing happen, which is the complaint this
-              // whole field earned: a text box that eats a keystroke is one
-              // nobody trusts. A doubled space costs a label nothing; a
-              // refused one costs the typist their place.
-              const from = value.lastIndexOf(" ", Math.max(0, caret - 1)) + 1;
-              const word = value.slice(from, caret);
-              // Space says which code was meant, so `t1` is taken as `t1`
-              // rather than waiting to see whether `t12` was coming.
-              if (word && (codes.has(word.toLowerCase()) || alias.has(word.toLowerCase()))) {
-                e.preventDefault();
-                advance(value, caret, word);
-                return;
-              }
-            }
+            // SPACE IS NOT HANDLED HERE, AND THAT IS THE POINT.
+            //
+            // It used to be: if the word before the caret was a code, space
+            // expanded it instead of inserting a space. The comment sitting
+            // here said "A SPACE IS ALWAYS A SPACE" directly above the branch
+            // that made it not one - the swallow had been taken out and the
+            // expansion left in, which fixed nobody. Reported twice:
+            //
+            //     "THEY STILL STRUGGLING TO MAKE SPACES IN THE DIRECTIONS,
+            //     SOMETIMES THEY JUST WANT TO WRITE 30 MINUTES, why is this
+            //     so hard, after selecting an available thing its prohibits
+            //     from making a space after"
+            //
+            // `30` is a code in this book. So is `1`. So the dispenser typing
+            // "30 MINUTES" pressed space after `30` and got an expansion and
+            // no space - and there was no key they could press to get one.
+            //
+            // A code still expands, at every moment the word is genuinely
+            // finished: Enter, leaving the field, or choosing it from the
+            // list. None of those is a key somebody presses in the middle of
+            // a sentence.
             if (e.key === "Enter") { e.preventDefault(); commit(); }
             onKeyDown?.(e);
           }}
@@ -664,7 +653,8 @@ export default function SigInput({
         <p className="sig-note">
           <b>{expandedFrom}</b> expanded.{" "}
           <button type="button" className="linkish"
-            onClick={() => { onChange(expandedFrom); setExpandedFrom(""); }}>
+            onClick={() => { onChange(expandedFrom.toUpperCase());
+                             setExpandedFrom(""); }}>
             Undo
           </button>
         </p>
@@ -863,7 +853,8 @@ export default function SigInput({
    */
   function take(entry: Entry) {
     if (!typing) return;
-    const next = `${value.slice(0, typing.from)}${entry.code} ${value.slice(typing.to)}`;
+    const next = `${value.slice(0, typing.from)}${entry.code} ${value.slice(typing.to)}`
+      .toUpperCase();
     setExpandedFrom("");
     onChange(next);
     setTyping(null);
@@ -878,7 +869,8 @@ export default function SigInput({
 
   function append(code: string) {
     setExpandedFrom("");
-    onChange(`${value}${value && !value.endsWith(" ") ? " " : ""}${code} `);
+    onChange(`${value}${value && !value.endsWith(" ") ? " " : ""}${code} `
+             .toUpperCase());
     setFilter("");
   }
 }

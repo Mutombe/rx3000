@@ -26,13 +26,26 @@ cannot be calibrated out:
   - It fixes the paper size in the file, so a pad of a slightly different
     length is a new PDF rather than a number somebody changes.
 
-A CHARACTER GRID HAS NONE OF THOSE FAILURES, because there is nothing in it
-to scale. At 10 characters per inch and 6 lines per inch — the LX-350's
-default pica, and what every one of these pads was designed around — a
-character is 2.54mm wide and a line is 4.233mm high, and those are physical
-distances the printer enforces with its own stepper. Row 24, column 31 is the
-same place on the paper every time, on every copy of the pad, whatever any
-driver thinks.
+RAW CHARACTERS HAVE NONE OF THOSE FAILURES, because there is nothing in the
+path to scale. A position sent to the printer is a physical distance its own
+stepper enforces, on every copy of the pad, whatever any driver thinks.
+
+BUT NOT ON A 6-LPI GRID, and that correction cost a box of stationery. This
+file used to round every position to the nearest line and character, on the
+stated belief that "every one of these pads was designed around" 10 cpi and
+6 lpi. THE PAD IS NOT. Measured off a photograph of a blank one on 19
+November 2026, its drug table has a row pitch of 6.21mm; a line at 6 lpi is
+4.233mm, and 6.21 is not a multiple of it. The five drug rows therefore
+landed -1.57, +0.68, -1.29, +0.96 and -1.01mm from their boxes, wandering in
+and out of the ruling with the sign changing every row - which no calibration
+offset can straighten, because an offset shifts and does not re-pitch.
+
+So the paper is walked down the form in 1/216 inch steps (`ESC J`) and the
+head placed across it in 1/60 inch (`ESC $`), both core ESC/P and both on the
+LX-350. A value now lands within about a tenth of a millimetre of where
+`claim_form.FORM` puts it. `grid` below still rounds, because a page of text
+is the readable form of this and what the tests read; what goes down the
+cable comes from `placements`, which rounds nothing.
 
 AND IT IS CALIBRATED THE WAY THE PRINTER ITSELF IS
 
@@ -75,14 +88,73 @@ LINE_MM = 25.4 / 6.0
 
 # --- ESC/P, the whole of what this needs -----------------------------------
 #
-# Deliberately four commands. Every additional one is a thing that behaves
-# differently on the next impact printer somebody buys, and this form needs
-# none of them: it is upright text at the default pitch on continuous paper.
+# WHY THIS LIST GREW, AND WHY IT IS STILL SHORT.
+#
+# It used to be four commands, on the argument that every extra one is a thing
+# that behaves differently on the next impact printer somebody buys. The
+# argument is right and the four were not enough, because of one measurement:
+#
+#     THE PAD'S DRUG TABLE HAS A ROW PITCH OF 6.21mm. A LINE AT 6 LPI IS
+#     4.233mm. 6.21 IS NOT A MULTIPLE OF 4.233 AND NEVER WILL BE.
+#
+# So on a plain 6-lpi grid the five drug lines land -1.57, +0.68, -1.29, +0.96
+# and -1.01mm from their boxes: they wander in and out of the ruling down the
+# page, and nothing can be calibrated away because the error changes sign
+# every row. Across the page it is the same story at 2.54mm a character.
+#
+# `ESC J` and `ESC $` are the answer and they are not exotic: both are core
+# ESC/P, on every Epson impact printer since the 1980s and on the LX-350 in
+# front of us. They take the vertical step from 4.233mm to 0.118mm and the
+# horizontal from 2.54mm to 0.423mm, which is a twentieth of a character.
 ESC = b"\x1b"
-RESET = ESC + b"@"           #: initialise — clears whatever the last job left
+RESET = ESC + b"@"           #: initialise - clears whatever the last job left
 PICA = ESC + b"P"            #: 10 cpi
-SIX_LPI = ESC + b"2"         #: 1/6 inch line spacing
+SIX_LPI = ESC + b"2"         #: 1/6 inch line spacing, the base grid
+#: Letter quality. The head makes a second pass at a half-dot offset, so the
+#: characters are solid instead of a dotted outline. Reported from the counter
+#: as "MAKE SURE OUR TEXT IS CLEAR AND PERFECT, NO MATTERED GIBERISH", and
+#: this is most of that: a draft-quality nine-pin character at 10 cpi is barely
+#: readable on carbonless paper, and the copy underneath is worse than the top.
+#: It halves the printing speed of a page that carries about twenty words.
+LETTER_QUALITY = ESC + b"x\x01"
+#: One direction only. Printing right-to-left on alternate passes leaves the
+#: two sets of characters a fraction of a millimetre apart, which on a form is
+#: a column that does not line up with itself.
+UNIDIRECTIONAL = ESC + b"U\x01"
+RETURN = b"\x0d"           #: back to the left margin, no feed
 FORM_FEED = b"\x0c"
+
+
+def _form_length(inches: int = 11) -> bytes:
+    """`ESC C NUL n` - the form length in INCHES.
+
+    Set explicitly so the form feed at the end lands on the next form's top
+    rather than wherever the printer was last told a page ended. A pad loaded
+    after a job that set 12 inches tears off in the wrong place otherwise, and
+    the operator blames the tractor.
+    """
+    return ESC + b"C\x00" + bytes([max(1, min(22, int(inches)))])
+
+
+def _advance(sixths: int) -> bytes:
+    """`ESC J n` - feed n/216 inch WITHOUT a carriage return.
+
+    n is one byte, so a long gap is several commands. Forward only, which is
+    all this needs: the form is emitted top to bottom.
+    """
+    out = bytearray()
+    left = max(0, int(sixths))
+    while left > 0:
+        step = min(255, left)
+        out += ESC + b"J" + bytes([step])
+        left -= step
+    return bytes(out)
+
+
+def _across(sixtieths: int) -> bytes:
+    """`ESC $ nL nH` - absolute position from the left margin, in 1/60 inch."""
+    v = max(0, min(65535, int(sixtieths)))
+    return ESC + b"$" + bytes([v % 256, v // 256])
 
 
 def _col(x_mm: float) -> int:
@@ -168,25 +240,151 @@ def grid(values: dict, lines: list[dict], counselling: list[str], *,
     return ["".join(r).rstrip() for r in page]
 
 
+#: Where a printed character's BASELINE sits below the paper position the
+#: printer was left at. A nine-pin character cell is printed downward from the
+#: current line, so to land a baseline the paper stops short by this much. It
+#: is a property of the font the printer has in ROM, not of the form, and what
+#: is left of it after a pad change is what `claimform.escp_lines` is for.
+CAP_MM = 2.6
+
+
+def _cut(text, box: Box) -> tuple[str, float] | None:
+    """One value trimmed to its box, and the millimetre it starts at.
+
+    Alignment is done by MOVING THE HEAD, not by padding with spaces. A space
+    printed into a neighbouring box is indistinguishable from a space that
+    belongs there, and on an impact printer every padded space is also a
+    hundredth of a second of head travel for nothing.
+    """
+    said = str(text or "").strip()
+    if not said:
+        return None
+    room = max(1, int(box.width / CHAR_MM))
+    said = said[:room]
+    used = len(said) * CHAR_MM
+    if box.align == "right":
+        return said, box.x + box.width - used
+    if box.align in ("centre", "center"):
+        return said, box.x + (box.width - used) / 2
+    return said, box.x
+
+
+def placements(values: dict, lines: list[dict], counselling: list[str], *,
+               form: Form = FORM,
+               offset: tuple[int, int] = (0, 0)) -> list[tuple[float, float, str]]:
+    """Every value as (millimetres down, millimetres across, text).
+
+    THE WHOLE POINT OF THIS FUNCTION is that neither number is rounded to a
+    character or a line. `grid` below still exists and still rounds, because a
+    page of text is the readable form of this and what the tests compare; but
+    what goes to the printer comes from here, where the drug table's 6.21mm
+    row pitch is 6.21mm and not the nearest multiple of 4.233.
+
+    `offset` stays in WHOLE characters and lines, because that is what the
+    pharmacy is asked for and what somebody holding a misprinted form can say
+    out loud: "two characters left, one line down".
+    """
+    dx = int(offset[0]) * CHAR_MM
+    dy = int(offset[1]) * LINE_MM
+    out: list[tuple[float, float, str]] = []
+
+    def add(text, box: Box, y_mm: float) -> None:
+        got = _cut(text, box)
+        if got:
+            said, x = got
+            out.append((y_mm + dy, x + dx, said))
+
+    for key, box in form.fields.items():
+        add(values.get(key, ""), box, box.y)
+
+    for n in range(form.table.rows):
+        row = lines[n] if n < len(lines) else {}
+        y = form.table.top + n * form.table.row_height
+        for key, col in form.table.columns.items():
+            add(row.get(key, ""), col, y)
+
+    body = form.counselling.columns["line"]
+    for n in range(form.counselling.rows):
+        y = form.counselling.top + n * form.counselling.row_height
+        add(counselling[n] if n < len(counselling) else "", body, y)
+
+    out.sort(key=lambda p: (round(p[0], 2), p[1]))
+    return out
+
+
+def collisions(places: list[tuple[float, float, str]]) -> list[str]:
+    """Two values that would print on top of each other.
+
+    Nothing here throws on one: a claim that refuses to print at the counter
+    is worse than one with a figure to check. It is for the guard, which can
+    say so before the stationery is in the printer.
+    """
+    bad = []
+    for i, (y1, x1, t1) in enumerate(places):
+        for y2, x2, t2 in places[i + 1:]:
+            if y2 - y1 > LINE_MM * 0.8:
+                break
+            if abs(y2 - y1) > LINE_MM * 0.8:
+                continue
+            if x1 < x2 + len(t2) * CHAR_MM and x2 < x1 + len(t1) * CHAR_MM:
+                bad.append(f"{t1!r} at {x1:.1f},{y1:.1f}mm and {t2!r} at "
+                           f"{x2:.1f},{y2:.1f}mm print over each other")
+    return bad
+
+
 def render(values: dict, lines: list[dict], counselling: list[str], *,
            form: Form = FORM, offset: tuple[int, int] = (0, 0)) -> bytes:
     """The claim form as a byte stream to send straight at the printer.
 
-    Sent RAW — no driver, no rendering, no page setup. That is the point: the
+    Sent RAW - no driver, no rendering, no page setup. That is the point: the
     moment a driver is in the path it is entitled to scale the page, and a
     scaled overlay is the failure this renderer exists to remove.
+
+    The paper is walked DOWN THE FORM ONCE, in 1/216 inch steps, and the head
+    is placed across it in 1/60 inch steps. Nothing is rounded to a line or a
+    character, so a value lands where `claim_form.FORM` says it does to about
+    a tenth of a millimetre - against 4.2mm of vertical rounding before, which
+    is a quarter of the drug table's row.
 
     Ends with a form feed, so the next claim starts at the top of the next
     form and the pad stays in register across a run of forty.
     """
     out = bytearray()
-    out += RESET + PICA + SIX_LPI
-    # CP437 is what every one of these printers has in ROM, and anything it
-    # cannot express is replaced rather than allowed to abort the print: a
-    # claim that does not come out because a patient's name has an accent in
-    # it is worse than one that spells it without.
-    for row in grid(values, lines, counselling, form=form, offset=offset):
-        out += row.encode("cp437", "replace") + b"\r\n"
+    out += RESET + PICA + SIX_LPI + LETTER_QUALITY + UNIDIRECTIONAL
+    out += _form_length(int(round(form.height / 25.4)))
+
+    #: 1/216 inch, the unit `ESC J` feeds in.
+    step = 25.4 / 216.0
+    at = 0.0                         # where the paper is, in millimetres
+    places = placements(values, lines, counselling, form=form, offset=offset)
+
+    # ONE PASS PER DISTINCT POSITION, and not one per 6 lpi line.
+    #
+    # Grouping anything within half a line into one pass looked harmless and
+    # was not: the patient's name sits at 13.8mm and the scheme beside it at
+    # 14.6, so the scheme was printed 0.8mm high to share the name's pass.
+    # They are in different columns and the paper costs nothing to feed, so
+    # they get a pass each. A form has about thirty of them.
+    from itertools import groupby
+
+    for y, items in groupby(places, key=lambda p: round(p[0], 2)):
+        want = max(0.0, y - CAP_MM)
+        # Forward only, and the paper's position is tracked in the printer's
+        # OWN units: rounding each gap on its own would drift a tenth of a
+        # millimetre a line down a form with thirty of them.
+        ticks = int(round((want - at) / step))
+        if ticks > 0:
+            out += _advance(ticks)
+            at += ticks * step
+        out += RETURN
+        for _, x_mm, said in items:
+            out += _across(int(round(x_mm / 25.4 * 60.0)))
+            # CP437 is what every one of these printers has in ROM, and
+            # anything it cannot express is replaced rather than allowed to
+            # abort the print: a claim that does not come out because a
+            # patient's name has an accent in it is worse than one that
+            # spells it without.
+            out += said.encode("cp437", "replace")
     out += FORM_FEED
     return bytes(out)
 

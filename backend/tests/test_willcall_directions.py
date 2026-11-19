@@ -32,7 +32,11 @@ def run():
                                         "date_of_birth": "1991-01-01", "gender": "F",
                                         "phone": "0779345345", "confirmed_distinct": True}).json()
 
+    # Typed in mixed case ON PURPOSE: the point of the check below is
+    # that what reaches the bag is what `sig.expand` produced, and since
+    # 19 Nov 2026 that is capitals whatever was typed.
     said = "Take ONE tablet three times a day after food."
+    expected = said.upper()
     rx = c.post("/api/prescriptions", json={
         "patient_id": who["id"], "doctor_id": doctor["id"],
         "items": [{**LINE, "product_id": stocked[0]["id"], "quantity": 2,
@@ -63,7 +67,7 @@ def run():
     assert len(mine) == 2, mine
     with_words = [row for row in mine if row[1]][0]
     bag = c.get(f"/api/dispensing/will-call/{with_words[0]}").json()
-    assert bag["directions"] == said, bag["directions"]
+    assert bag["directions"] == expected, bag["directions"]
     print("ok    the bag's own page shows the same words")
 
     without = [row for row in mine if not row[1]][0]
