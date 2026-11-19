@@ -33,6 +33,7 @@ worse. Letter quality and one-direction printing are asserted here because
 they are a line of the preamble that is easy to drop and impossible to notice
 in a diff.
 """
+import os
 import pathlib
 import subprocess
 import sys
@@ -192,14 +193,19 @@ def plant() -> int:
         return 1
     broken = was.replace(good, "        ticks = int(round(round("
                                "want / LINE_MM) * LINE_MM / step - at / step))", 1)
+    # THE CHILD GETS THE WHOLE ENVIRONMENT. Handing it only PATH and
+    # SYSTEMROOT looked tidy and made Windows resolve %SystemDrive% to
+    # nothing, so it created a directory LITERALLY CALLED "%SystemDrive%" in
+    # the repository and filled it with cache files - which were then added
+    # by `git add -A` and pushed. A plant must leave no trace but the one it
+    # plants.
     try:
         src.write_text(broken, encoding="utf-8", newline="")
         # A fresh process that writes no bytecode: a planted module cached by
         # the child outlives the restore and fails the next honest run.
         done = subprocess.run([sys.executable, "-E", "-B", str(__file__)],
                               capture_output=True, text=True, cwd=str(ROOT),
-                              env={"PATH": __import__("os").environ.get("PATH", ""),
-                                   "SYSTEMROOT": __import__("os").environ.get("SYSTEMROOT", ""),
+                              env={**os.environ,
                                    "PYTHONDONTWRITEBYTECODE": "1"})
         if "FAIL" not in done.stdout:
             print("PLANT NOT CAUGHT - positions were rounded back onto the "

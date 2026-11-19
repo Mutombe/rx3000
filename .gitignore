@@ -70,3 +70,8 @@ pack-sizes-*.json
 device-agent/.env
 qa/.rail/
 qa/.spread/
+
+# Windows writes its caches into a directory literally called this when a
+# child process is handed an environment without %SystemDrive%. A guard plant
+# did it once and the files were committed; this is the second line of defence.
+%SystemDrive%/
