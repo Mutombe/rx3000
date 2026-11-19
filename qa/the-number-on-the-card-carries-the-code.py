@@ -195,12 +195,37 @@ def run() -> list[str]:
                 "A number that really does end in a hyphen and a digit would "
                 "stop being findable, which is a regression dressed as a fix.")
 
+        # ---- 5. THE FUNDER'S ANSWER IS WRITTEN BACK ----------------------
+        #
+        # The lookup being fixed is only half of it: the claim, the enrolment
+        # and the verification all read `medical_aid_number` off the column,
+        # so a record that keeps the glued form sends the broken number for
+        # ever. It is corrected HERE, from an answer, which is the difference
+        # between fixing a record and guessing at one.
+        db.refresh(who)
+        if (who.medical_aid_number or "") != BARE:
+            wrong.append(
+                f"the record still holds {who.medical_aid_number!r} after the "
+                f"funder answered on {BARE!r}. The claim and the fingerprint "
+                f"read that column, so the lookup would be fixed and the "
+                f"money would still not move.")
+
         # ---- 6. AND NOT UNDER CONFORMANCE --------------------------------
+        #
+        # On a FRESH record, because the run above has legitimately corrected
+        # the one built for it - and a conformance check against an
+        # already-corrected number proves nothing about tidying.
+        who2 = models.Patient(
+            first_name="Masimba", last_name="Chigama",
+            medical_aid_id=scheme.id, medical_aid_number=STORED,
+            dependent_code="00", pharmacy_id=who.pharmacy_id)
+        db.add(who2)
+        db.commit()
         was = nexus.conformance
         stub.asked.clear()
         try:
             nexus.conformance = lambda: True
-            member_standing._ask_the_funder(db, who, PROVIDER)
+            member_standing._ask_the_funder(db, who2, PROVIDER)
         finally:
             nexus.conformance = was
         if stub.asked and stub.asked[0] != (STORED, "00"):
@@ -215,6 +240,48 @@ def run() -> list[str]:
                 f"under conformance {len(stub.asked)} questions were put. The "
                 f"code on the card is the only one asked there, so their "
                 f"refusal is the result.")
+
+        # ---- 7. AND EVERY OTHER PATH TO THE WIRE ------------------------
+        #
+        # The lookup is one of four callers. The claim, the fingerprint
+        # enrolment and the verification all read `medical_aid_number` off
+        # the column, and a patient nobody has looked up today still carries
+        # the glued form - so a print can be filed against nobody and a claim
+        # refused after the medicine has gone out. Checked on a record that
+        # has NOT been through a lookup.
+        from app.services import claim_switch
+        fresh = models.Patient(
+            first_name="Masimba", last_name="Chigama",
+            medical_aid_id=scheme.id, medical_aid_number=STORED,
+            dependent_code="00", pharmacy_id=who.pharmacy_id)
+        db.add(fresh)
+        db.commit()
+        number, suffix = claim_switch._on_the_wire(fresh)
+        if (number, suffix) != (BARE, "00"):
+            wrong.append(
+                f"a claim for a patient nobody looked up today would go out "
+                f"as {number!r}/{suffix!r} and should be {BARE!r}/'00'. The "
+                f"lookup being fixed is half of it: the claim reads the "
+                f"column, so it would be refused after the medicine had gone "
+                f"out.")
+        # AND THE RECORD'S OWN CODE WINS WHERE IT IS SET. A funder may
+        # already have corrected it, and an answer beats a tail on a number.
+        fresh.dependent_code = "07"
+        db.commit()
+        number, suffix = claim_switch._on_the_wire(fresh)
+        if suffix != "07":
+            wrong.append(
+                f"the dependant code went on the wire as {suffix!r} while the "
+                f"record held '07'. A code on the record may be the funder's "
+                f"own answer, and that beats a digit glued to a number.")
+        # A clean number must pass through untouched.
+        fresh.medical_aid_number = "7788123"
+        fresh.dependent_code = "00"
+        db.commit()
+        if claim_switch._on_the_wire(fresh) != ("7788123", "00"):
+            wrong.append(
+                f"a membership number with nothing on its end came out as "
+                f"{claim_switch._on_the_wire(fresh)!r}.")
     finally:
         gateway.ADAPTERS.clear()
         gateway.ADAPTERS.update(was_adapters)
@@ -225,7 +292,9 @@ def run() -> list[str]:
 
 def plant() -> int:
     """The old behaviour: the number goes on the wire exactly as stored."""
-    src = ROOT / "backend/app/services/member_standing.py"
+    # THE ONE COPY OF THE RULE, which now lives with the request builder
+    # rather than with the lookup - four callers need it.
+    src = ROOT / "backend/app/services/nexus_member.py"
     was = src.read_text(encoding="utf-8", newline="")
     # The file's own line ending: it is CRLF on disk, and an anchor written
     # with "\n" matches nothing in it.

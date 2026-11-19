@@ -17,7 +17,7 @@ from ..services import (advice_excel, advice_pdf, claim_assessment,
                         claim_recon_sheet,
                         claim_receivables as claim_receivables_service,
                         claim_recovery, claim_rules,
-                        claim_trail)
+                        claim_trail, nexus_member)
 from ..auth import acting_user, get_current_user, require_role
 from .. import auth
 from ..database import get_db
@@ -358,6 +358,19 @@ def verify_print(biometric: schemas.BiometricCapture = Body(...),
     held = db.get(Patient, patient_id) if patient_id else None
     member = str(member_number or (held.medical_aid_number if held else "") or "").strip()
     suffix = str(dependent_code or (held.dependent_code if held else "") or "").strip()
+    # A DEPENDANT CODE GLUED TO THE END OF THE NUMBER IS TAKEN OFF HERE.
+    #
+    # Their vault is keyed on the membership number AND the dependant code, so
+    # a print filed under "2015582351-00" is filed against nobody - and the
+    # verification that follows then fails with no score, which reads at a
+    # counter as a patient whose finger does not match their own card. A
+    # quarter of this pharmacy's patients are held that way. See
+    # `nexus_member.split_membership`.
+    _bare, _glued = nexus_member.split_membership(member)
+    if _glued and _bare != member:
+        member = _bare
+        if not suffix or suffix == "00":
+            suffix = _glued
     if not member:
         raise HTTPException(
             status_code=400,
@@ -577,6 +590,19 @@ def enrol_prints(prints: list[schemas.BiometricCapture] = Body(...),
     held = db.get(Patient, patient_id) if patient_id else None
     member = str(member_number or (held.medical_aid_number if held else "") or "").strip()
     suffix = str(dependent_code or (held.dependent_code if held else "") or "").strip()
+    # A DEPENDANT CODE GLUED TO THE END OF THE NUMBER IS TAKEN OFF HERE.
+    #
+    # Their vault is keyed on the membership number AND the dependant code, so
+    # a print filed under "2015582351-00" is filed against nobody - and the
+    # verification that follows then fails with no score, which reads at a
+    # counter as a patient whose finger does not match their own card. A
+    # quarter of this pharmacy's patients are held that way. See
+    # `nexus_member.split_membership`.
+    _bare, _glued = nexus_member.split_membership(member)
+    if _glued and _bare != member:
+        member = _bare
+        if not suffix or suffix == "00":
+            suffix = _glued
     if not member:
         raise HTTPException(
             status_code=400,

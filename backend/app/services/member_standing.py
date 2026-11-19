@@ -260,50 +260,11 @@ def look_up(db: Session, patient, provider: dict, *, fresh: bool = False) -> dic
     return answer
 
 
-#: A dependant code written onto the END of the membership number.
-#:
-#: 958 of CareXpress's 3,950 patients carry one - a quarter of the book - and
-#: every one of them was unfindable. Masimba Chigama is held as
-#: "2015582351-00" with `dependent_code` "00" beside it, so NH263 were asked
-#: for policy "2015582351-00" under suffix 00 and answered "No beneficary(ies)
-#: found for lookup criteria". Asked for "2015582351" under 00 they return him
-#: at once, with his title, his date of birth and his identity number.
-#:
-#: AND THE GLUED CODE IS USUALLY THE REAL ONE. `dependent_code` is 00 on all
-#: 958 because that is what the importer writes when a file does not say, and
-#: the card's own code is sitting in the number: "97300240638-0",
-#: "2313900061-4", "30402330N-01". So the tail is worth asking under BEFORE
-#: the blind 01 and 00 - it came off the card and they did not.
-#:
-#: Narrow on purpose: one or two digits at the very end, after a HYPHEN or a
-#: SLASH. Anything else is left exactly as it was typed.
-#:
-#: NOT A SPACE, although 274 of these numbers contain one. A space in a
-#: membership number is formatting - "123 456 789" - and splitting on it would
-#: turn the last group of a grouped number into a dependant code. The hyphen
-#: is the convention the cards actually use for the code.
-GLUED_SUFFIX = re.compile(r"^(?P<policy>.*\S)\s*[-/]\s*(?P<suffix>\d{1,2})$")
-
-
-def _as_written_and_split(number: str) -> tuple[str, str]:
-    """The membership number, and a dependant code glued to the end of it.
-
-    Returns the number with the tail removed and the tail, or the number
-    unchanged and "" when there is nothing that looks like a code on it.
-
-    THE NUMBER AS TYPED IS STILL ASKED. This does not decide that the tail is
-    a suffix - it offers the possibility, and the funder settles it. A
-    membership number that genuinely ends in a digit after a hyphen is asked
-    for as written as well, so nothing that used to be found can stop being
-    found by this.
-    """
-    hit = GLUED_SUFFIX.match((number or "").strip())
-    if not hit:
-        return (number or "").strip(), ""
-    # TWO DIGITS, BECAUSE THAT IS HOW THEY NUMBER A DEPENDANT. Cards carry
-    # both - "97300240638-0" and "30402330N-01" are both in this book - and
-    # their platform answers on 00, 01, 02. A bare "4" is dependant 04.
-    return hit.group("policy").strip(), hit.group("suffix").zfill(2)
+#: THE ONE COPY OF THIS RULE LIVES IN `nexus_member`, because the claim, the
+#: fingerprint enrolment and the verification need it too and were reading the
+#: column raw. A second copy here is how the lookup comes to find a patient
+#: whose claim is then refused. See `nexus_member.split_membership`.
+_as_written_and_split = nexus_member.split_membership
 
 
 def _another_fund_of_theirs(db, patient, scheme, way, provider, exc,
@@ -544,6 +505,11 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
     txn = gateway.new_transaction_id()
     started = time.monotonic()
     answered_under = filed
+    #: AND THE NUMBER THAT ANSWERED, for the same reason the code is tracked.
+    #: Where the dependant code was glued to the membership number, what the
+    #: funder answered on is the number WITHOUT it - and a record that keeps
+    #: the glued form sends the broken number on every claim after this.
+    answered_number = policy
     #: WHICH CODES WERE ACTUALLY PUT TO THEM, which is not the same list as
     #: `tries`. The walk stops early on an answer and, since the clock was put
     #: on it, can stop early on time as well - and the sentence at the end of
@@ -564,6 +530,7 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
             try:
                 answer = adapter.eligibility(enquiry, way.funder)
                 answered_under = suffix
+                answered_number = number
                 break
             except gateway.GatewayError as exc:
                 last = exc
@@ -583,6 +550,7 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
                 if ((exc.body or {}).get("found")
                         and (exc.body or {}).get("name_agrees") is not False):
                     answered_under = suffix
+                    answered_number = number
                     raise
                 # THE POLICY CAME BACK WITH THE REFUSAL, SO STOP GUESSING.
                 #
@@ -607,11 +575,13 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
                     try:
                         answer = adapter.eligibility(enquiry, way.funder)
                         answered_under = hit
+                        answered_number = number
                         break
                     except gateway.GatewayError as second:
                         last = second
                         if (second.body or {}).get("found"):
                             answered_under = hit
+                            answered_number = number
                         raise
                 if roster:
                     # Named, and none of them is this patient. Another blind
@@ -1013,6 +983,32 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
     #
     # It is said out loud rather than done quietly, because a dispenser who
     # sees the card should know the two disagree.
+    # THE MEMBERSHIP NUMBER THE FUNDER ANSWERED ON, FIRST.
+    #
+    # 958 of this pharmacy's 3,950 patients are held with the dependant code
+    # written onto the end of the number - "2015582351-00" - and their
+    # platform matches nobody on that form. The lookup now asks on the number
+    # without it, so the LOOKUP is fixed; a record that keeps the glued form
+    # still sends the broken number on every claim, enrolment and fingerprint
+    # verification after this one, because those read the column.
+    #
+    # So the column is corrected, and ONLY by an answer: this runs where the
+    # funder has just returned this beneficiary on this number. That is the
+    # difference between fixing 958 records and guessing at 958 records - a
+    # regex over the column would have written an inferred dependant code onto
+    # 614 of them, where the glued code and the filed one disagree, and
+    # collapsed five patients of one family onto a single identity. The code
+    # below has always taken the funder's word for the dependant code. The
+    # number is the same kind of fact and is now taken the same way.
+    renumbered = ""
+    if answered_number and answered_number != policy:
+        patient.medical_aid_number = answered_number
+        db.commit()
+        renumbered = answered_number
+        says = (f"{says} {name} answered on membership number "
+                f"{answered_number}, so the dependant code that was written "
+                f"onto the end of it has been taken off the record.").strip()
+
     corrected = ""
     if answered_under != filed:
         patient.dependent_code = answered_under

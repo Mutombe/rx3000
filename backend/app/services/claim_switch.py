@@ -343,6 +343,31 @@ def decide(funders: list, currency: str) -> Route:
     return Route(funder=funder, linked=True)
 
 
+#: The membership number and dependant code as they should go on the wire.
+#:
+#: A quarter of CareXpress's patients are held with the dependant code written
+#: onto the end of the number - "2015582351-00" - and NH263 match nobody on
+#: that form. `member_standing` asks the number both ways and writes back the
+#: one the funder answered on, so a patient who has been looked up is already
+#: clean. One who has NOT - a claim raised on a record nobody opened today,
+#: a fingerprint taken straight away - still carries the glued form, and
+#: every path below read the column raw.
+#:
+#: So the split is applied at the wire, by the one copy of the rule. The
+#: dependant code on the record WINS where it is set to anything but the
+#: importer's default: the funder may already have corrected it, and a tail on
+#: a number is weaker evidence than an answer.
+def _on_the_wire(patient) -> tuple[str, str]:
+    """This beneficiary's membership number and dependant code, for NH263."""
+    from . import nexus_member
+    stored = str(getattr(patient, "medical_aid_number", "") or "").strip()
+    filed = str(getattr(patient, "dependent_code", "") or "").strip()
+    bare, glued = nexus_member.split_membership(stored)
+    if not glued or bare == stored:
+        return stored, filed
+    return bare, (filed if filed and filed != "00" else glued)
+
+
 def kin_funder(db: Session, scheme) -> Funder | None:
     """The fund that reaches this scheme's administrator, on a sibling row.
 
@@ -1101,8 +1126,8 @@ def bypass_reason(db: Session, sale: Sale, funder=None) -> str:
 
     patient = getattr(sale, "patient", None)
     funder_id = str(getattr(funder, "funder_id", "") or "")
-    member = str(getattr(patient, "medical_aid_number", "") or "").strip()
-    suffix = str(getattr(patient, "dependent_code", "") or "").strip() or "00"
+    member, suffix = _on_the_wire(patient)       # see `_on_the_wire`
+    suffix = suffix or "00"
 
     # THE FUNDER'S OWN WINDOW, not a flat 24 hours: their 6.3.3 links inside
     # the 12, 24 or 36 hours that funder has approved, and a funder recorded
@@ -1186,10 +1211,13 @@ def beneficiary(db: Session, patient: Patient, funder: Funder,
     if adapter is None or adapter.switch_id == "SIMULATOR":
         return {}
 
+    _number, _suffix = _on_the_wire(patient)
     enquiry = {
         "member": {
-            "policy_number": (patient.medical_aid_number or "").strip(),
-            "dependent_code": (patient.dependent_code or "").strip(),
+            # See `_on_the_wire`: a dependant code glued to the end of the
+            # membership number is taken off here, or this asks about nobody.
+            "policy_number": _number,
+            "dependent_code": _suffix,
             "national_id": (patient.id_number or "").strip(),
         },
         "provider": provider_details,
@@ -1337,8 +1365,11 @@ def payload(db: Session, sale: Sale, patient: Patient, claim, funder: Funder,
         "no_override": not biometric_mode.the_bypass_is_enabled_here(funder),
         "biometric": _print_block(biometric),
         "patient_details": {
-            "policy_number": (patient.medical_aid_number or "").strip(),
-            "dependent_code": (patient.dependent_code or "00").strip() or "00",
+            # See `_on_the_wire`. A claim filed under the glued form is a
+            # claim about nobody, and it is refused after the medicine has
+            # gone out.
+            "policy_number": _on_the_wire(patient)[0],
+            "dependent_code": _on_the_wire(patient)[1] or "00",
             "first_name": patient.first_name or "",
             "last_name": patient.last_name or "",
             # The patient's own record first, and the funder's where this

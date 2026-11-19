@@ -60,7 +60,49 @@ WHAT THEIR DOCUMENTS DISAGREE ABOUT
 """
 from __future__ import annotations
 
+import re
+
 from . import nexus
+
+
+#: A dependant code written onto the END of a membership number.
+#:
+#: 958 of CareXpress's 3,950 patients carry one - a quarter of the book - and
+#: NH263 match nobody on that form. Masimba Chigama is held as
+#: "2015582351-00": asked for that under suffix 00 they answer "No
+#: beneficary(ies) found for lookup criteria", and asked for "2015582351" they
+#: return him at once.
+#:
+#: IT LIVES HERE because four callers need it - the member lookup, the claim,
+#: the fingerprint enrolment and the verification - and three of them were
+#: reading the column raw. A second copy of this rule is how the lookup comes
+#: to find a patient whose claim is then refused.
+#:
+#: Narrow on purpose: one or two digits at the very end, after a HYPHEN or a
+#: SLASH. Not a space - 274 of these numbers contain one and a space is
+#: formatting ("123 456 789"), so splitting on it would turn the last group of
+#: a grouped number into a dependant code.
+GLUED_SUFFIX = re.compile(r"^(?P<policy>.*\S)\s*[-/]\s*(?P<suffix>\d{1,2})$")
+
+
+def split_membership(number: str) -> tuple[str, str]:
+    """The membership number, and a dependant code glued to the end of it.
+
+    Returns the number with the tail removed and the tail, or the number
+    unchanged and "" where there is nothing that looks like a code on it.
+
+    THIS DOES NOT DECIDE THAT THE TAIL IS A SUFFIX. It offers the
+    possibility; the funder settles it. Every caller asks for the number as
+    written as well, so nothing findable today can stop being found - and the
+    record is only rewritten where the funder has answered on the split form.
+    """
+    hit = GLUED_SUFFIX.match((number or "").strip())
+    if not hit:
+        return (number or "").strip(), ""
+    # TWO DIGITS, BECAUSE THAT IS HOW THEY NUMBER A DEPENDANT. Cards carry
+    # both - "97300240638-0" and "30402330N-01" are both in this book - and
+    # their platform answers on 00, 01, 02. A bare "4" is dependant 04.
+    return hit.group("policy").strip(), hit.group("suffix").zfill(2)
 
 #: Their section 3.1.
 LOOKUP_PATH = "/api/member/lookup"
