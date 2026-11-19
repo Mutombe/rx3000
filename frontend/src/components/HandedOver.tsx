@@ -31,28 +31,42 @@
  *  ways a dispensing can be paid for should differ in what they SAY and not
  *  in how they are built, or the second one looks like a different product.
  *
- *  WHAT IT CARRIES, and every one of these was asked for by name:
+ *  WHERE THE ACTS LIVE, AND WHY THEY ARE NOT ALL IN HERE.
+ *
+ *  Asked for from the counter, about the four that matter most:
+ *
+ *      "do you remember where you put buttons like [Reverse, Attach File] in
+ *      the claim result page? that where you should put these buttons too in
+ *      the non-medical-aid dispensing result page [Labels, Attach Script,
+ *      Claim form, Non-Dispense]"
+ *
+ *  A claim result does not carry its own Reverse, Attach script or Print
+ *  claim - the console's bottom row does, which is where a dispenser's hand
+ *  already is and where every other commit on this screen has always been.
+ *  So those four are drawn there for this result too, by `Dispense`, and this
+ *  file no longer draws them. What is left on the footer here is the three
+ *  that are about LEAVING the result rather than acting on it: putting the
+ *  same medicines on a new script, taking the payment, and clearing.
+ *
+ *  WHAT IT CARRIES:
  *    - the money, said in one sentence a till operator can read out loud
- *    - the lines that went into the bag
- *    - the script, photographed while the doctor's paper is still in hand
- *    - the claim form - the one the PATIENT submits to their own society,
- *      at the price they actually paid
- *    - the labels again
- *    - not dispensed, per line, for the one the patient left on the counter
- *    - take payment, which is where this sale is going next
+ *    - the lines that went into the bag, each saying where it can no longer
+ *      be taken back and why, in the server's own words
+ *    - the three ways out of the result
  */
-import { useEffect, useState } from "react";
+import { ArrowRight, Check, HandCoins, Info } from "@phosphor-icons/react";
 import { Link } from "react-router-dom";
-import {
-  ArrowRight, Check, HandCoins, Info, Paperclip, Printer, Receipt, XCircle,
-} from "@phosphor-icons/react";
 
-import { api, money } from "../api";
-import NotDispensed from "./NotDispensed";
+import { money } from "../api";
 import type { Sale } from "../types";
 
-/** One line of the bag, as the server can act on it. */
-type Line = {
+/** One line of the bag, as the server can act on it.
+ *
+ *  Read by `Dispense` rather than here, because the console's bottom row
+ *  needs the same rows: Not dispensed takes a dispensing id, and the row that
+ *  owns the data is the row that can say when the bag cannot be taken back.
+ */
+export type Line = {
   dispensing_id: number;
   prescription_item_id: number;
   medicine: string;
@@ -91,49 +105,18 @@ function howPaid(sale: Sale): string {
 }
 
 export default function HandedOver({
-  sale, rxId, paperCount, onPaper, onLabels, onClaimForm, onClear, onAgain,
+  sale, lines, onClear, onAgain,
 }: {
   sale: Sale;
-  /** The script, where this came off one. A counter sale has none. */
-  rxId: number | null;
-  paperCount: number;
-  onPaper: () => void;
-  onLabels: () => void;
-  onClaimForm: () => void;
+  /** The bag's own lines. `null` while they are still being read. */
+  lines: Line[] | null;
   onClear: () => void;
   /** Put the same medicines on a fresh script. Absent where there is no script. */
   onAgain?: () => void;
 }) {
-  const [lines, setLines] = useState<Line[] | null>(null);
-  const [cancelling, setCancelling] = useState<Line | null>(null);
   const paid = sale.status === "paid";
   const owing = Math.max(0, Number(sale.total || 0));
   const how = howPaid(sale);
-
-  /** The bag's own lines, each with the id the cancel route needs.
-   *
-   *  Only the spot the lines land in is a skeleton; the heading, the money and
-   *  the footer are drawn at once, because they are already known from the
-   *  sale. See `scoped-loading-is-the-rule`.
-   */
-  useEffect(() => {
-    let alive = true;
-    api.get<{ lines: Line[] }>(`/api/dispensing/for-sale/${sale.id}`)
-      .then((got) => { if (alive) setLines(got.lines || []); })
-      // Silent: the money, the paper and the payment link are all still here
-      // and all still work. A toast over a result that is already on screen
-      // tells the dispenser about a list they can see is not there.
-      .catch(() => { if (alive) setLines([]); });
-    return () => { alive = false; };
-  }, [sale.id]);
-
-  function cancelled() {
-    setCancelling(null);
-    // The sale and the bag have both changed underneath this screen, so it
-    // steps out of the way rather than showing figures that were true a
-    // moment ago.
-    onClear();
-  }
 
   return (
     <div className={`cap ${paid ? "is-ok" : "is-info"} handed`}
@@ -183,8 +166,18 @@ export default function HandedOver({
       </div>
 
       {/* WHAT WENT INTO THE BAG. The invoice has this too, and the invoice is
-          not on this screen - and the one act that needs a line, "the patient
-          did not take this", needs the line's own dispensing. */}
+          not on this screen.
+
+          NO PER-LINE OFFER ANY MORE, AND THAT IS A CORRECTION RATHER THAN A
+          LOSS. Each row used to carry a "Not taken" button titled "The
+          patient did not take this one", and `non_dispense.dispensings_on`
+          has always withdrawn THE WHOLE BAG - a patient refusing a shortfall
+          is refusing the bill, and the bill is the sale, so undoing one of
+          four lines would leave a claim and a figure at the till nobody had
+          agreed to. The button promised one line and did all of them. It is
+          one act on the console's bottom row now, saying what it does. What
+          the rows keep is the server's own account of a line that can no
+          longer be taken back at all. */}
       {lines === null ? (
         <p className="cap-note" aria-busy="true">
           <span className="skel skel-line" />
@@ -207,26 +200,9 @@ export default function HandedOver({
                 {line.strength ? ` ${line.strength}` : ""}
               </span>
               <span className="handed-qty">{line.quantity}</span>
-              {/* THE ONE THE PATIENT LOOKED AT AND LEFT.
-                  `non_dispense` removes the dispensing rather than flagging
-                  it, puts the stock back on the shelf, takes the line off the
-                  bill and writes a ScriptChange saying who did it and why -
-                  and the script line goes back to outstanding, so the next
-                  visit still shows it owing.
-
-                  The offer is drawn from the server's own answer, never from
-                  a guess here: a bag somebody has collected, or a sale money
-                  has been taken against, cannot be cancelled and says so in
-                  its own words. */}
-              {line.may_cancel ? (
-                <button type="button" className="linkish is-danger"
-                        onClick={() => setCancelling(line)}
-                        title="The patient did not take this one">
-                  <XCircle size={13} /> Not taken
-                </button>
-              ) : (
+              {!line.may_cancel && (
                 <span className="handed-why" title={line.why_not}>
-                  {line.collected_at ? "Collected" : "Cannot be cancelled"}
+                  {line.collected_at ? "Collected" : "Cannot be taken back"}
                 </span>
               )}
             </li>
@@ -234,39 +210,13 @@ export default function HandedOver({
         </ul>
       )}
 
+      {/* THE WAYS OUT, AND NOTHING ELSE. Labels, Attach script, Claim form
+          and Not dispensed are acts ON this dispensing and sit in the
+          console's own bottom row, where Finish was a moment ago. These
+          three leave the result. */}
       <p className="cap-clear">
         <Check size={12} weight="bold" />
         <span>New script, or Esc, clears this and starts the next one.</span>
-        {rxId !== null && (
-          <button type="button" className="linkish" onClick={onLabels}
-                  title="Print these labels again">
-            <Printer size={13} /> Labels
-          </button>
-        )}
-        {rxId !== null && (
-          <button type="button" className="linkish" onClick={onPaper}
-                  title={paperCount
-                    ? "What is already on file for this script"
-                    : "Photograph or upload the prescription while it is "
-                      + "still in your hand"}>
-            <Paperclip size={13} />{" "}
-            {paperCount
-              ? (paperCount === 1 ? "Script attached" : `${paperCount} attached`)
-              : "Attach script"}
-          </button>
-        )}
-        {/* THE FORM THE PATIENT SUBMITS THEMSELVES. Not this pharmacy's claim
-            - there is none - but the sheet somebody who paid cash takes to
-            their own society to be paid back. `claim-form.pdf` falls back to
-            the sale total where no claim was raised, which is exactly the
-            figure they paid. */}
-        {rxId !== null && (
-          <button type="button" className="linkish" onClick={onClaimForm}
-                  title="The form the patient submits to their own society, at
-                         the price they paid">
-            <Receipt size={13} /> Claim form
-          </button>
-        )}
         {!!onAgain && (
           <button type="button" className="linkish" onClick={onAgain}
                   title="The same medicines and quantities on a new script
@@ -283,12 +233,6 @@ export default function HandedOver({
           Clear now
         </button>
       </p>
-
-      {cancelling && (
-        <NotDispensed dispensingId={cancelling.dispensing_id}
-                      onClose={() => setCancelling(null)}
-                      onDone={cancelled} />
-      )}
     </div>
   );
 }

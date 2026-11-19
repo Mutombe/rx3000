@@ -55,7 +55,8 @@ import type { Fingerprint as Print } from "../deviceAgent";
 import { CANCELLED, useStepUp } from "../components/StepUp";
 import { useAsk, useConfirm } from "../components/Confirm";
 import ClaimCapture, { Capture } from "../components/ClaimCapture";
-import HandedOver from "../components/HandedOver";
+import HandedOver, { Line as BagLine } from "../components/HandedOver";
+import NotDispensed from "../components/NotDispensed";
 import PrescriberEdit from "../components/PrescriberEdit";
 import { ArrowClockwise, ArrowsClockwise } from "@phosphor-icons/react";
 /* THE PAPER, WHILE IT IS STILL IN THE DISPENSER'S HAND. NH263 reverse an
@@ -118,7 +119,7 @@ import { TableSkeleton } from "../components/Skeleton";
 import AdjustStock from "../components/AdjustStock";
 import AlterScript from "../components/AlterScript";
 import CopyNumber from "../components/CopyNumber";
-import { ArrowUUpLeft, Camera, CaretDown, ClipboardText, Copy, EyeSlash, Paperclip, Receipt, PencilSimpleLine, Textbox, UserCircle, XCircle } from "@phosphor-icons/react";
+import { ArrowUUpLeft, Camera, CaretDown, ClipboardText, Copy, EyeSlash, Paperclip, Prohibit, Receipt, PencilSimpleLine, Textbox, UserCircle, XCircle } from "@phosphor-icons/react";
 import { readBasket, writeBasket } from "../basketText";
 import { patientOwesOn } from "../howPaid";
 import { BEFORE_THE_CLAIM, DRAFT_SCRIPT, PATIENT_BEFORE_CLAIM } from "../terms";
@@ -1098,6 +1099,42 @@ export default function Dispense() {
       .catch(() => undefined);
     return () => { live = false; };
   }, [doneRxId]);
+  /** The bag behind a dispensing nobody is claiming for, and the dialog that
+   *  withdraws it.
+   *
+   *  READ HERE AND NOT IN `HandedOver`, which used to own it. The result
+   *  draws the lines; the console's bottom row draws Not dispensed, which
+   *  needs a dispensing id off one of those same rows, and two fetches of one
+   *  list would be two answers that can disagree. So the row that acts owns
+   *  the data, and the result is handed it.
+   *
+   *  Only where no scheme was billed: a claim ends on `ClaimCapture`, which
+   *  has its own lines from the funder's answer.
+   */
+  const [doneLines, setDoneLines] = useState<BagLine[] | null>(null);
+  const [cancelBag, setCancelBag] = useState<number | null>(null);
+  const noClaimSaleId = doneSale && !doneSale.claim ? doneSale.id : null;
+  useEffect(() => {
+    if (noClaimSaleId === null) { setDoneLines(null); return; }
+    let live = true;
+    setDoneLines(null);
+    api.get<{ lines: BagLine[] }>(`/api/dispensing/for-sale/${noClaimSaleId}`)
+      // Silent: the money, the paper and the payment link are all still on
+      // screen and all still work. A toast over a result somebody is already
+      // reading tells them about a list they can see is not there.
+      .then((got) => { if (live) setDoneLines(got.lines || []); })
+      .catch(() => { if (live) setDoneLines([]); });
+    return () => { live = false; };
+  }, [noClaimSaleId]);
+  /** The line Not dispensed is pressed against, and why it cannot be.
+   *
+   *  Any dispensing on the bag will do - the service withdraws the whole bag
+   *  whichever one it is given - so the first one that may still be cancelled
+   *  is the one offered. Where none may, the server's own sentence for the
+   *  first line is what the button carries, rather than a guess made here.
+   */
+  const bagToWithdraw = (doneLines || []).find((l) => l.may_cancel) || null;
+  const bagWhyNot = (doneLines || []).find((l) => l.why_not)?.why_not || "";
   // ?reprint=<rx id> opens the label preview straight away. Without it a reprint
   // is only reachable in the moments after dispensing, in the same browser
   // session, so nobody could reprint a label for yesterday's script, which is
@@ -5839,6 +5876,24 @@ export default function Dispense() {
           }} />
       )}
 
+      {/* THE BAG WITHDRAWN, FROM THE CONSOLE'S OWN ROW.
+          The dialog asks the server what would happen, prints the figures it
+          answers with and only then writes - so nothing here works anything
+          out. Afterwards the sale and the bag have both changed underneath
+          the result, so it steps out of the way rather than showing figures
+          that were true a moment ago. */}
+      {cancelBag !== null && (
+        <NotDispensed dispensingId={cancelBag}
+                      onClose={() => setCancelBag(null)}
+                      onDone={(said) => {
+                        setCancelBag(null);
+                        toast.ok(said || "The bag was withdrawn.");
+                        setCapture(null); setCapturePaper(false);
+                        setDonePaper(false); setDoneSale(null);
+                        setWorklistNonce((n) => n + 1);
+                      }} />
+      )}
+
       {capturePaper && capture && (
         <ClaimPaper
           claim={{ claimId: capture.claim_id,
@@ -7055,11 +7110,7 @@ export default function Dispense() {
                    says in so many words that no scheme was billed. */
                 <HandedOver
                   sale={doneSale}
-                  rxId={doneRxId}
-                  paperCount={donePaperCount}
-                  onPaper={() => setDonePaper(true)}
-                  onLabels={() => doneRxId && setReprintRx(doneRxId)}
-                  onClaimForm={() => doneRxId && printClaimForm(doneRxId)}
+                  lines={doneLines}
                   onAgain={doneRxId ? dispenseTheseAgain : undefined}
                   onClear={() => {
                     setCapture(null); setCapturePaper(false);
@@ -7966,6 +8017,103 @@ ${d.action}`}
                             title="The claim as the funder answered it, on one page"
                             onClick={() => printCaptureSheet(capture.claim_id)}>
                       <Printer size={14} weight="bold" /> Print claim
+                    </button>
+                  </>
+                ) : !capture && doneSale && !doneSale.claim
+                    && items.length === 0 ? (
+                  /* THE SAME ROW, FOR THE RESULT THAT IS NOT A CLAIM.
+                     Asked for from the counter: "do you remember where you
+                     put buttons like [Reverse, Attach File] in the claim
+                     result page? that where you should put these buttons too
+                     in the non-medical-aid dispensing result page [Labels,
+                     Attach Script, Claim form, Non-Dispense]".
+
+                     They were four small underlined buttons inside the
+                     result's footer sentence, which is where a dispenser's
+                     hand is not: every commit on this screen for the whole of
+                     a script has been in this row, and a result that moves
+                     its acts somewhere else makes the dispenser hunt for
+                     them. So they are drawn here, in the same `btn secondary`
+                     as Reverse claim and Attach script on the claim result,
+                     and `HandedOver` keeps only the three that LEAVE the
+                     result - new script, take payment, clear.
+
+                     NO PRIMARY, DELIBERATELY. The claim row's primary is
+                     Print claim because printing the claim is what finishes
+                     it. Nothing here commits anything: the bag has gone out
+                     and what is left is the till, which is a link in the
+                     result because that is a different screen. A green
+                     button would be inventing a next step. */
+                  <>
+                    {doneRxId && (
+                      <button type="button" className="btn secondary"
+                              title="Print these labels again"
+                              onClick={() => setReprintRx(doneRxId)}>
+                        <Printer size={14} weight="bold" /> Labels
+                      </button>
+                    )}
+                    {/* THE PAPER, WHERE IT IS STILL IN HAND. The button says
+                        how much is already on the script, so a dispenser can
+                        tell "not done yet" from "done" without opening it. */}
+                    {doneRxId && (
+                      <button type="button" className="btn secondary"
+                              title={donePaperCount
+                                ? "What is already on file for this script"
+                                : "Photograph or upload the prescription "
+                                  + "while it is still in your hand"}
+                              onClick={() => setDonePaper(true)}>
+                        <Paperclip size={14} weight="bold" />{" "}
+                        {donePaperCount
+                          ? (donePaperCount === 1 ? "Script attached"
+                              : `${donePaperCount} attached`)
+                          : "Attach script"}
+                      </button>
+                    )}
+                    {/* THE FORM THE PATIENT SUBMITS THEMSELVES. Not this
+                        pharmacy's claim - there is none - but the sheet
+                        somebody who paid cash takes to their own society to
+                        be paid back. `claim-form.pdf` falls back to the sale
+                        total where no claim was raised, which is exactly the
+                        figure they paid. */}
+                    {doneRxId && (
+                      <button type="button" className="btn secondary"
+                              title={"The form the patient submits to their "
+                                     + "own society, at the price they paid"}
+                              onClick={() => printClaimForm(doneRxId)}>
+                        <Receipt size={14} weight="bold" /> Claim form
+                      </button>
+                    )}
+                    {/* THE BAG THE PATIENT WALKED AWAY FROM, AND IT IS ONE
+                        ACT ON THE WHOLE BAG.
+                        `non_dispense.dispensings_on` withdraws every
+                        dispensing on the sale whichever line it is handed,
+                        because a patient refusing the price is refusing the
+                        bill and the bill is the sale. The per-row "Not taken"
+                        button this replaces said "The patient did not take
+                        this one" and did all of them.
+
+                        Offered either way, with the server's own reason on
+                        it: a bag that has been collected or paid for cannot
+                        be withdrawn, and a button that is simply absent
+                        leaves somebody hunting for one with nothing to read.
+                        The lines are still being read until `doneLines`
+                        arrives, so until then it says so rather than
+                        claiming the bag cannot be touched. */}
+                    <button type="button"
+                            className="btn secondary is-danger"
+                            disabled={!bagToWithdraw}
+                            title={bagToWithdraw
+                              ? "The patient did not go through with it: the "
+                                + "bag is withdrawn, the stock goes back and "
+                                + "nothing is owed at the till"
+                              : doneLines === null
+                                ? "Reading the bag…"
+                                : bagWhyNot
+                                  || "There is nothing on this sale to take "
+                                     + "back."}
+                            onClick={() => bagToWithdraw
+                              && setCancelBag(bagToWithdraw.dispensing_id)}>
+                      <Prohibit size={14} weight="bold" /> Not dispensed
                     </button>
                   </>
                 ) : (

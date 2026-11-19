@@ -1,6 +1,6 @@
 import { Label, Sale } from "./types";
 import type { PharmacyIdentity } from "./hooks/usePharmacy";
-import { customerTenders, howItWasPaid, isDispensing, roundedBy, schemePaid, scriptCharge, shopAddress, tenderWords }
+import { billingMix, customerTenders, howItWasPaid, isDispensing, roundedBy, schemePaid, scriptCharge, shopAddress, tenderWords }
   from "./howPaid";
 import { money } from "./api";
 import { toast } from "./components/Toast";
@@ -87,6 +87,96 @@ const RECEIPT_CSS = `
   table.items .ds { word-break: break-word; }
 `;
 
+/** The item rows of a till slip, and whether any of them carries a discount.
+ *
+ *  LIFTED OUT OF `printReceipt` SO IT CAN BE TESTED. What it encodes is a
+ *  privacy rule - which lines a receipt may name and which it may only total -
+ *  and a privacy rule nothing checks is one that breaks quietly, which is
+ *  exactly how a bill carrying a script and a toothbrush came to withhold the
+ *  toothbrush. The rest of `printReceipt` wants a window, a letterhead and a
+ *  print frame; this wants a sale. See `qa/one-bill-two-counters.mjs`.
+ */
+export function receiptItemRows(
+  sale: Sale,
+): { lines: string; anyDiscount: boolean } {
+  const dispensed = isDispensing(sale);
+  const discreet = dispensed
+    || !!(sale as { receipt_private?: boolean }).receipt_private;
+  const itemCount = sale.items.reduce((n, i) => n + (i.quantity || 0), 0);
+  // THE LINES. Code, quantity, description, unit price, discount and total —
+  // the six columns a real till slip carries, because a customer querying a
+  // price needs the unit price and a bookkeeper needs the code.
+  const anyDiscount = sale.items.some(
+    (i) => Number((i as { discount_percent?: number }).discount_percent) > 0);
+  /** The six-column span, which is five columns on a slip with no discounts. */
+  const wide = anyDiscount ? 4 : 3;
+
+  // ONE BILL FOR TWO COUNTERS IS WITHHELD BY HALVES, NOT WHOLE.
+  //
+  // A script collected with a toothbrush on the same receipt is a dispensing
+  // by `isDispensing` - and so the whole slip collapsed into a single "Script
+  // charge" row, priced at the medicines PLUS the toothbrush. The customer
+  // then held a tax invoice for $27.40 that itemised nothing, including the
+  // $4 of it they are perfectly entitled to see, and a price query had nowhere
+  // to start.
+  //
+  // So the dispensed lines are collapsed and the shop lines are printed. The
+  // privacy rule is untouched: no medicine is named, and the figure beside the
+  // script number is now the script's own, which is also more honest than the
+  // old one.
+  //
+  // TWO CONDITIONS, AND BOTH ARE LOAD-BEARING.
+  //   `mix.aggregated`  nothing is split out unless the dispensed lines can
+  //                     actually be identified AND there is a shop line to
+  //                     print. An imported Care Xpress sale carries a script
+  //                     number and no linked lines, so its medicines would
+  //                     read as shop goods and be itemised in a queue. See
+  //                     `billingMix`.
+  //   `receipt_private` a sale somebody deliberately marked discreet stays
+  //                     whole. That is a choice about the sale, not about
+  //                     where its lines came from, and it is not ours to
+  //                     narrow.
+  const mix = billingMix(sale);
+  const byHalves = dispensed && mix.aggregated
+    && !(sale as { receipt_private?: boolean }).receipt_private;
+
+  /** One itemised row, as a till slip prints it. */
+  const itemRow = (i: typeof sale.items[number]) => {
+    const code = (i as { product_code?: string }).product_code || "";
+    const disc = Number((i as { discount_percent?: number }).discount_percent) || 0;
+    return `<tr class="ln">
+            <td class="cd">${code}</td>
+            <td class="qt">${i.quantity}</td>
+            <td class="ds">${i.description}</td>
+            <td class="r">${money(i.unit_price)}</td>
+            ${anyDiscount ? `<td class="r">${disc ? disc.toFixed(0) + "%" : ""}</td>` : ""}
+            <td class="r">${money(i.line_total)}</td>
+          </tr>`;
+  };
+
+  /** The script, as one row, at whatever that half of the bill came to. */
+  const scriptRow = (units: number, amount: number) =>
+    `<tr><td class="cd"></td><td class="r">${units}</td>`
+    + `<td colspan="${wide - 1}">${dispensed
+        ? esc(scriptCharge(sale))
+        : `${units} item${units === 1 ? "" : "s"} dispensed`}</td>`
+    + `<td class="r">${money(amount)}</td></tr>`
+    + `<tr><td colspan="${wide + 2}" class="sub">`
+    + `${dispensed
+        ? "Itemised against the script number, at the pharmacy."
+        : "Itemised copy on request"}</td></tr>`;
+
+  const lines = byHalves
+    ? scriptRow(mix.rxUnits, mix.rxTotal)
+      + sale.items.filter((i) => i.prescription_item_id == null)
+          .map(itemRow).join("")
+    : discreet
+      ? scriptRow(itemCount,
+                  sale.items.reduce((n, i) => n + (i.line_total || 0), 0))
+      : sale.items.map(itemRow).join("");
+  return { lines, anyDiscount };
+}
+
 export function printReceipt(
   sale: Sale,
   // The whole letterhead, not a name and a number. It used to take two
@@ -128,33 +218,7 @@ export function printReceipt(
       ? ""
       : `<tr><td>${label}</td><td class="r ${cls}">${value}</td></tr>`;
 
-  // THE LINES. Code, quantity, description, unit price, discount and total —
-  // the six columns a real till slip carries, because a customer querying a
-  // price needs the unit price and a bookkeeper needs the code.
-  const anyDiscount = sale.items.some(
-    (i) => Number((i as { discount_percent?: number }).discount_percent) > 0);
-  const lines = discreet
-    ? `<tr><td class="cd"></td><td class="r">${itemCount}</td>`
-      + `<td colspan="2">${dispensed
-          ? esc(scriptCharge(sale))
-          : `${itemCount} item${itemCount === 1 ? "" : "s"} dispensed`}</td>`
-      + `<td class="r">${money(sale.items.reduce((n, i) => n + (i.line_total || 0), 0))}</td></tr>`
-      + `<tr><td colspan="5" class="sub">`
-      + `${dispensed
-          ? "Itemised against the script number, at the pharmacy."
-          : "Itemised copy on request"}</td></tr>`
-    : sale.items.map((i) => {
-        const code = (i as { product_code?: string }).product_code || "";
-        const disc = Number((i as { discount_percent?: number }).discount_percent) || 0;
-        return `<tr class="ln">
-            <td class="cd">${code}</td>
-            <td class="qt">${i.quantity}</td>
-            <td class="ds">${i.description}</td>
-            <td class="r">${money(i.unit_price)}</td>
-            ${anyDiscount ? `<td class="r">${disc ? disc.toFixed(0) + "%" : ""}</td>` : ""}
-            <td class="r">${money(i.line_total)}</td>
-          </tr>`;
-      }).join("");
+  const { lines, anyDiscount } = receiptItemRows(sale);
 
   // WHO PAID WHAT. The old block said "Shortfall", which is the pharmacy's
   // word for the gap in its own claim, not the customer's word for their own

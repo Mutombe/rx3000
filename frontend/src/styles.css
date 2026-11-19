@@ -13703,9 +13703,16 @@ table.dt.sub th { font-size: var(--t-xs); }
 /* THE BAG'S OWN LINES on the result of a dispensing nobody claimed for.
    A list and not a table: three things per row, one of them a button, and a
    table's header would be three words explaining three obvious columns. The
-   medicine takes the room it needs; the quantity and the offer hold still at
-   the end, so a long name cannot push "Not taken" out of line with the row
-   above it. See components/HandedOver. */
+   medicine takes the room it needs; the quantity and the standing hold still
+   at the end, so a long name cannot push "Collected" out of line with the
+   row above it.
+
+   NO OFFER IN THE THIRD COLUMN ANY MORE. It held a "Not taken" button per
+   row, which promised one line and withdrew the whole bag; withdrawing is
+   one button on the console's bottom row now, and the column keeps only the
+   server's word for a line that can no longer be taken back. The `auto`
+   track collapses on the ordinary row, so nothing is reserved for it.
+   See components/HandedOver. */
 .handed-lines {
   list-style: none;
   margin: 8px 0 0;
@@ -16361,6 +16368,12 @@ button.fin-ack { cursor: pointer; }
   letter-spacing: .04em; color: var(--ink-soft);
 }
 
+/* The invoice number and, where a bill came over two counters, the badge that
+   says so. Inline so the cell stays one line in a paged register: a badge on a
+   line of its own would grow every row in the table to pay for the few that
+   carry one. */
+.pos-invoice-cell { display: inline-flex; align-items: center; gap: 6px; }
+
 /* The basket: a table ruled to the floor, scrolling inside itself. */
 .till-basket { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
 .till-lines { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: clip; display: flex; flex-direction: column; }
@@ -16385,6 +16398,24 @@ button.fin-ack { cursor: pointer; }
   background: var(--warn-soft);
   box-shadow: inset 2px 0 0 var(--warn);
 }
+/* THE SCRIPT, AS THE FIRST LINE OF THE BILL.
+   It is in the table because its money is in the total, and it is marked
+   because it is not a shelf line: nothing on it can be scanned, counted,
+   repriced or taken off. The same tint and leading mark as `is-short` uses to
+   say "this row is different", in the informational colour rather than the
+   warning one - there is nothing wrong with this row.
+   Status colours are reserved and this is not a status. See the colour note in
+   verdict.ts: `--info` is the waiting/standing-aside hue, which is what a bill
+   already raised elsewhere is. */
+.till-row.is-rx {
+  background: var(--info-soft);
+  box-shadow: inset 2px 0 0 var(--info);
+}
+/* The two cells that have no figure in them say so in a word rather than
+   holding a dash or a gap. Quiet, because "already priced" is furniture: the
+   figure on the right is the thing being read. See
+   `never-a-dash-for-missing-data`. */
+.till-row.is-rx > .num.small { font-size: var(--t-xs); }
 .till-row > .right { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
 .till-row > .num { text-align: right; font-variant-numeric: tabular-nums; }
 .till-row > .right { text-align: right; }

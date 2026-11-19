@@ -31,8 +31,27 @@ WHAT IS CHECKED
      they are built.
   2. It is drawn only where there is no claim. A claim whose capture could not
      be read must not land on a screen that says no scheme was billed.
-  3. It offers all four things that were asked for by name: attach the script,
-     non-dispense, the claim form, and taking the payment.
+  3. All of the things asked for by name are offered while the result is up:
+     the labels, attaching the script, the claim form, non-dispense, and taking
+     the payment.
+
+     THEY MOVED, AND THIS CHECK MOVED WITH THEM RATHER THAN BEING RELAXED.
+     Four of them were small underlined buttons inside the result's own footer
+     sentence. Asked for from the counter:
+
+         "do you remember wherer you put buttons like [Reverse, Attach File]
+         in the claim result page ? that where you should put these buttons
+         too in the non-medial aid dispensing result page [Labels, Attach
+         Script, Claim form, Non-Dispense], they should be bottom buttons like
+         the claim result's bottom buttons"
+
+     So they are `btn secondary` in the console's own bottom row now, which is
+     where the claim result's Reverse and Attach script already were and where
+     every commit on this screen has always been. What may not change is that
+     they are OFFERED while this result is on screen - so the region searched
+     is the result panel PLUS the row the console draws for this result, and
+     nothing else. Finding "Attach script" in the CLAIM result's row would
+     prove nothing about a cash script.
   4. Non-dispense goes through `NotDispensed`, which is the audited route that
      removes the dispensing, puts the stock back and writes a ScriptChange -
      not a flag set from the screen.
@@ -49,6 +68,34 @@ SRC = ROOT / "frontend" / "src"
 PANEL = SRC / "components" / "HandedOver.tsx"
 CONSOLE = SRC / "pages" / "Dispense.tsx"
 ROUTER = ROOT / "backend" / "app" / "routers" / "dispensing_router.py"
+
+
+def the_console_row(console: str) -> str:
+    """The bottom row the console draws WHILE THE CASH RESULT IS UP.
+
+    Sliced rather than searched whole, and that is the point of it: the claim
+    result has a row of its own a few lines above with an Attach script button
+    on it, so searching the file would pass whatever this screen offered.
+
+    FROM `disp-commit-row` AND NOT FROM THE FIRST MATCHING GATE. The same
+    condition appears twice - once where `HandedOver` itself is drawn, once
+    where this row is - and the first version of this helper took the earlier
+    one. Its region was the two result renders, which contain a `setDonePaper`
+    in the panel's own `onClear`, so the check reported two of the five acts
+    missing and found a third that is not a button at all. Anchoring on the row
+    means the region is the row.
+    """
+    at = console.find("disp-commit-row")
+    if at < 0:
+        return ""
+    gate = re.search(
+        r"\) : !capture && doneSale && !doneSale\.claim\s*\r?\n"
+        r"\s*&& items\.length === 0 \? \(", console[at:])
+    if not gate:
+        return ""
+    rest = console[at + gate.end():]
+    shut = re.search(r"\r?\n\s*\) : \(", rest)
+    return rest[:shut.start()] if shut else rest
 
 
 def faults() -> list[str]:
@@ -81,22 +128,48 @@ def faults() -> list[str]:
             "screen that states no scheme was billed, which is false and is "
             "the kind of false a pharmacy argues with a funder from.")
 
-    # 3 -- the four things asked for by name.
+    # 3 -- everything asked for by name, in the result or in the row the
+    #      console draws for it. See the docstring: the region is deliberately
+    #      narrow, because the claim result's own row is a few lines away and
+    #      carries an Attach script button of its own.
+    row = the_console_row(console)
+    if not row:
+        bad.append(
+            "The console draws no bottom row of its own for this result, so "
+            "either the gate has changed shape or the acts have gone back "
+            "inside the panel. Either way this check can no longer tell "
+            "whether a dispenser is offered them, which is worse than a "
+            "failure.")
+    offered = panel + row
     for needle, what in (
-        ("onPaper", "attaching the script"),
-        ("NotDispensed", "non-dispense"),
-        ("onClaimForm", "the claim form"),
+        ("setReprintRx", "printing the labels again"),
+        ("setDonePaper", "attaching the script"),
+        ("setCancelBag", "non-dispense"),
+        ("printClaimForm", "the claim form"),
         ("settle=", "taking the payment"),
     ):
-        if needle not in panel:
+        if needle not in offered:
             bad.append(
-                f"The result no longer offers {what}. It was asked for by "
-                f"name, and the counter is the only moment it is any use - "
-                f"the paper is in hand and the patient is still standing "
-                f"there.")
+                f"Neither the result nor the console's row for it offers "
+                f"{what}. It was asked for by name, and the counter is the "
+                f"only moment it is any use - the paper is in hand and the "
+                f"patient is still standing there.")
+    # AND IT IS THE RESULT'S ROW, NOT THE SCRIPT'S. The console lends its one
+    # action row to whatever is in the working area. Finding the script's own
+    # commits in here would mean the slice has run past the branch and into
+    # the ordinary one - so the acts might be offered beside Finish, on a
+    # script that has not gone out, where Not dispensed would withdraw a bag
+    # that does not exist.
+    for stray in ("openFinish", "saveDraft", "releaseHold"):
+        if stray in row:
+            bad.append(
+                f"The row drawn for this result also carries `{stray}`, which "
+                f"belongs to a script still being built. Either the branch has "
+                f"run into the ordinary one or the two rows have been merged, "
+                f"and a result is not a script.")
 
     # 4 -- non-dispense through the audited route.
-    if "not_dispensed" in panel and "NotDispensed" not in panel:
+    if "not_dispensed" in panel + console and "NotDispensed" not in console:
         bad.append(
             "The screen sets a not-dispensed flag itself instead of going "
             "through `NotDispensed`. That route removes the dispensing, puts "

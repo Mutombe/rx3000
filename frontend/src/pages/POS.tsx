@@ -1,5 +1,5 @@
-import { collectedOn, howItWasPaid, methodWords, patientOwesOn, roundedBy }
-  from "../howPaid";
+import { billingMix, collectedOn, howItWasPaid, methodWords, patientOwesOn,
+  roundedBy } from "../howPaid";
 import RoundToTill from "../components/RoundToTill";
 import PaidBadge from "../components/PaidBadge";
 import ModalClose from "../components/ModalClose";
@@ -695,6 +695,20 @@ export default function POS() {
           setAddingTo(null);
           return;
         }
+        // HOW THEY SAID THEY WOULD PAY, ALREADY CHOSEN. The dispenser asked
+        // at Finish and the answer travels on the sale, so a cashier about to
+        // take the money is not asked the same question a second time. Only
+        // the three this till can actually take: an account, a lay-by or a
+        // scheme leaves the method exactly where it was, because the till has
+        // no option for them and guessing cash would be a wrong default on
+        // the one sale where it matters.
+        const said = (bag.agreed_payment || "").trim().toLowerCase();
+        const asMethod: Record<string, string> = {
+          cash: "cash", card: "card", swipe: "card",
+          mobile: "mobile_money", mobile_money: "mobile_money",
+          ecocash: "mobile_money",
+        };
+        if (asMethod[said]) setPayMethod(asMethod[said]);
         setAddingTo(bag);
         window.setTimeout(() => scanRef.current?.focus(), 60);
       })
@@ -775,7 +789,22 @@ export default function POS() {
     setParams(next, { replace: true });
   }
 
-  /** Put what is on the counter onto a bag that is already waiting.
+  /** The same, and the dispensary's own `?settle=` with it.
+   *
+   *  A bag that arrived from the dispensary and was then put on the till
+   *  carries both: `settle` from the handover link, `add` from the press.
+   *  Dropping only one left a settled sale named in the address, so a reload
+   *  reopened it and the pending tab flagged a row that was no longer there.
+   */
+  function stopBilling() {
+    setAddingTo(null);
+    const next = new URLSearchParams(params);
+    next.delete("add");
+    next.delete("settle");
+    setParams(next, { replace: true });
+  }
+
+  /** The goods onto the bag, the money into the drawer, one press.
    *
    *  ONE RECEIPT, BECAUSE THERE IS ONE CUSTOMER. A patient collecting a script
    *  with a shortfall and a toothbrush in their hand is one person in one
@@ -786,41 +815,138 @@ export default function POS() {
    *  not asked about the toothbrush - so the whole of what is added is the
    *  patient's. The server does that arithmetic; see `add_to_sale`.
    *
-   *  Nothing is settled here. The grown bag goes straight into the payment
-   *  dialog, and a basket added and then abandoned leaves a sale still waiting
-   *  to be paid for, which is true.
+   *  IT USED TO STOP HALF WAY AND OPEN A DIALOG. The goods went on, a settle
+   *  form came up, and the cashier met the real figure for the first time
+   *  there - after the press, on a number they had never tendered against.
+   *  Asked for from the counter: "when done she can put the tendered bill,
+   *  see change and execute, i thought thats what we were going to do". So the
+   *  money is taken here, with the method and the tender the payment panel is
+   *  already holding, and the receipt prints itself. Nothing opens.
+   *
+   *  THE ORDER IS NOT INTERCHANGEABLE. Goods first, money second. A payment
+   *  taken before the chocolate went on would settle the bag at the old
+   *  figure and leave the chocolate unbilled or on a sale of its own, which is
+   *  the two-receipt outcome this path exists to remove. Goods on and the
+   *  payment then refused leaves the bag waiting, with the chocolate on it, at
+   *  the right figure, on the list it has always been collectable from - and
+   *  the message says exactly that, because a cashier told only "payment
+   *  failed" scans the basket again onto a bag that already has it. One of
+   *  those is recoverable at a counter with a queue; the other is not.
+   *
+   *  EVERYTHING IS READ OFF THE SCREEN BEFORE ANYTHING MOVES, for the reason
+   *  `ringItUp` gives: the counter clears on the keystroke, and reading `cart`
+   *  or `payMethod` after the await would bill this customer for whatever is
+   *  on the screen by then.
    */
-  async function addToWaitingBag(bag: Sale) {
+  async function billTheWholeBag(bag: Sale) {
     const pack = packProblem();
     if (pack) {
       toast.warn(pack);
       return;
     }
+    const was = {
+      lines: cart.map((l) => ({ product_id: l.product.id, quantity: l.quantity,
+                                price_override_id: l.priceOverrideId ?? null })),
+      packExpiries: Object.fromEntries(
+        packNeeded.filter((l) => packExpiry[l.product_id])
+          .map((l) => [l.product_id, packExpiry[l.product_id]])),
+      method: payMethod,
+      tendered: Number(tendered) || 0,
+      splitMode, tenderLines, changeCurrency, card, wallet, walletCurrency,
+    };
     setBusy(true);
+    let grown = bag;
     try {
-      const grown = await api.post<Sale>(`/api/pos/sales/${bag.id}/items`, {
-        items: cart.map((l) => ({ product_id: l.product.id, quantity: l.quantity,
-                                  price_override_id: l.priceOverrideId ?? null })),
-        pack_expiries: Object.fromEntries(
-          packNeeded.filter((l) => packExpiry[l.product_id])
-            .map((l) => [l.product_id, packExpiry[l.product_id]])),
-      });
-      const added = Math.max(0, round2((grown.total || 0) - (bag.total || 0)));
-      clearTheCounter();
-      stopAdding();
-      // It is no longer the figure it was put off at, so the counter is called
-      // about it again rather than left marked "later" at the old amount.
-      tillCalls.forget(bag.id);
-      toast.ok(`${money(added)} added to ${grown.sale_number}. `
-        + `${money(patientOwesOn(grown))} to collect.`);
-      loadPending();
-      setSettling({ sale: grown,
-                    method: grown.agreed_payment && grown.agreed_payment !== "medical_aid"
-                      ? grown.agreed_payment : "cash" });
+      // 1. THE GOODS, where there are any. A cashier settling a bag with
+      //    nothing else on the counter is the commonest case of all, and
+      //    posting an empty basket to say so is a round trip for nothing.
+      if (was.lines.length > 0) {
+        grown = await api.post<Sale>(`/api/pos/sales/${bag.id}/items`, {
+          items: was.lines,
+          pack_expiries: was.packExpiries,
+        });
+      }
     } catch (e: any) {
-      // The basket is left exactly as it was, so it can be tried again.
+      // Nothing has moved. The basket is left exactly as it was, so it can be
+      // tried again, and no money has been taken.
       toast.error(errorText(e, `Nothing was added to ${bag.sale_number}. `
-        + "What is on the counter is still here."));
+        + "What is on the counter is still here, and no money was taken."));
+      setBusy(false);
+      return;
+    }
+    const added = Math.max(0, round2((grown.total || 0) - (bag.total || 0)));
+    const owed = round2(patientOwesOn(grown));
+    try {
+      // 2. THE MONEY, with the panel's own method and tender. The mappings
+      //    are `ringItUp`'s, because a ZiG swipe and an EcoCash transfer have
+      //    to reconcile the same way whichever screen took them.
+      const cardTender = !was.splitMode && was.method === "card"
+        ? await resolveCardTender(owed, grown.sale_number)
+        : {};
+      const mobileTenders = !was.splitMode && was.method === "mobile_money"
+        ? [{ method: "mobile_money", wallet: was.wallet,
+             currency_code: was.walletCurrency || (currencyState?.base ?? ""),
+             amount: owed,
+             reference: await resolveMobileTender(owed, grown.sale_number) }]
+        : null;
+      const base = currencyState?.base ?? "";
+      const cardCcy = (was.card.currency || "").toUpperCase();
+      const cardTenders = !was.splitMode && was.method === "card"
+                          && cardCcy && cardCcy !== base.toUpperCase()
+        ? [{ method: "card", currency_code: cardCcy, amount: owed,
+             reference: [was.card.scheme, was.card.last4 && `..${was.card.last4}`,
+                         was.card.auth].filter(Boolean).join(" ") }]
+        : null;
+      const paid = await api.post<Sale>(`/api/pos/sales/${grown.id}/pay`, {
+        payment_method: was.method,
+        // The figure the cashier actually typed, so the change on the slip is
+        // the change they counted out. Nought on anything but cash: a card
+        // tender has no "tendered".
+        amount_tendered: !was.splitMode && was.method === "cash"
+          ? (was.tendered || owed) : 0,
+        ...(mobileTenders ? { tenders: mobileTenders } : {}),
+        ...(cardTenders ? { tenders: cardTenders } : {}),
+        ...(was.splitMode ? {
+          tenders: was.tenderLines
+            .filter((l) => Number(l.amount) > 0)
+            .map((l) => ({
+              method: l.method,
+              currency_code: l.currency_code,
+              amount: Number(l.amount),
+              reference: [l.wallet, l.phone, l.scheme,
+                          l.last4 && `..${l.last4}`, l.auth]
+                .filter(Boolean).join(" "),
+            })),
+          change_currency: was.changeCurrency,
+        } : {}),
+        ...cardTender,
+      });
+      setReceipt(paid);
+      printPaidReceipt(paid);
+      clearTheCounter();
+      stopBilling();
+      // Settled, so the counter is not called about it again.
+      tillCalls.forget(bag.id);
+      // THE CHANGE, ON THE SUCCESS LINE, with the cashier's hand still in the
+      // drawer - the same sentence the till's own sales get.
+      const change = Number(paid.change_due) || 0;
+      const what = added > 0.005
+        ? `${money(added)} of shop goods on ${grown.sale_number}. ` : "";
+      toast.ok(change > 0.005
+        ? `${what}${money(owed)} taken, ${money(change)} change. `
+          + "Receipt printing."
+        : `${what}${money(owed)} taken. ${grown.sale_number} is settled.`);
+      loadPending();
+      if (tab === "history") loadHistory();
+    } catch (e: any) {
+      toast.error(errorText(e, added > 0.005
+        ? `${money(added)} is on ${grown.sale_number} and no money was taken. `
+          + `It is waiting for ${money(owed)} in Awaiting payment - do not `
+          + "scan those goods again."
+        : `${grown.sale_number} was not settled. It is still awaiting payment.`));
+      clearTheCounter();
+      stopBilling();
+      loadPending();
     } finally {
       setBusy(false);
     }
@@ -1175,8 +1301,46 @@ export default function POS() {
   const shortOnShelf = cart.filter((l) => l.product.category !== "airtime"
     && l.quantity > onShelf(l.product));
 
-  const total = cart.reduce((s, l) => s + lineEach(l) * l.quantity, 0);
-  const redeemValue = Math.min(Number(redeem) || 0, patient?.loyalty_points ?? 0);
+  /** WHAT THE SCRIPT ITSELF COSTS, AS A LINE OF THIS BILL.
+   *
+   *  Asked for from the counter: "the payments and totals should be in
+   *  aggregation of the rx and the products, not just the products".
+   *
+   *  A bag put on the till used to be named in a banner and then left out of
+   *  every figure on the screen. The basket added up the chocolate, Due said
+   *  the chocolate, the tendered box took change against the chocolate - and
+   *  the script's own shortfall appeared for the first time in a dialog that
+   *  opened AFTER the cashier had pressed the button. One customer is one
+   *  bill, so the bag's outstanding is part of the total from the moment the
+   *  bag is put on, and the tender and the change are worked out against the
+   *  whole of it.
+   *
+   *  `patientOwesOn` and not `sale.total`: the scheme's share is not the
+   *  patient's to hand over, and a bag part paid last week wants only what is
+   *  left on it.
+   */
+  const bagOwed = addingTo ? round2(patientOwesOn(addingTo)) : 0;
+  /** The scanned goods alone.
+   *
+   *  Named, because two figures on this screen are called "the total" and
+   *  they are not the same one: this is what went over the scanner, and
+   *  `total` is what the customer pays. Only the camera feed, which says
+   *  "Scanned items" above it, wants this one.
+   */
+  const scanned = cart.reduce((s, l) => s + lineEach(l) * l.quantity, 0);
+  const total = round2(scanned + bagOwed);
+  /** POINTS ARE NOT REDEEMED AGAINST A BAG THAT IS ALREADY WAITING.
+   *
+   *  The server redeems against the SALE's own patient (see `_settle_payment`:
+   *  "Loyalty redemption requires a linked patient"), and the customer linked
+   *  at this till need not be that person - a mother's script collected by her
+   *  son, with his own card and his own points. Sending them would either be
+   *  refused outright or take one person's points off another person's bill,
+   *  so the screen does not count them while a bag is on, and the panel says
+   *  so in words rather than making the field vanish.
+   */
+  const redeemValue = addingTo
+    ? 0 : Math.min(Number(redeem) || 0, patient?.loyalty_points ?? 0);
   const payable = Math.max(0, total - redeemValue);
 
   const rateFor = (code: string) =>
@@ -1348,8 +1512,16 @@ export default function POS() {
     }
     if (given + 0.005 < payable) {
       return `That is ${money(payable - given)} short of ${money(payable)}. `
-        + "Take the full amount, or ring the sale up and take a part payment "
-        + "off the bag it leaves waiting.";
+        // THE WAY OUT IS NOT THE SAME ONE IN BOTH MODES. There is nothing to
+        // ring up when a bag is already on the till: it exists, it is on
+        // Awaiting payment, and a part payment against it is authorised
+        // there. Sending a cashier to "ring the sale up" would be sending
+        // them to make a second sale, which is the thing this mode removes.
+        + (addingTo
+          ? "Take the full amount, or settle it from Awaiting payment, where "
+            + "a part payment can be authorised."
+          : "Take the full amount, or ring the sale up and take a part "
+            + "payment off the bag it leaves waiting.");
     }
     return "";
   }
@@ -1374,8 +1546,9 @@ export default function POS() {
       label: "Take payment",
       group: "Till",
       // Refused rather than silently ignored when there is nothing to sell:
-      // a disabled key that does nothing feels like a broken keyboard.
-      disabled: cart.length === 0,
+      // a disabled key that does nothing feels like a broken keyboard. A bag
+      // on the till is something to sell, basket or no basket.
+      disabled: cart.length === 0 && !addingTo,
       run: () => completeSale(),
     },
     {
@@ -1559,7 +1732,11 @@ export default function POS() {
   }, [session.known]);
 
   function completeSale() {
-    if (!cart.length) return;
+    // A BAG ON THE TILL IS SOMETHING TO BILL WITH AN EMPTY BASKET. The
+    // commonest press of all is a shortfall collected with nothing else
+    // bought, and refusing it here sent the cashier back to the list to do the
+    // same thing in two more clicks.
+    if (!cart.length && !addingTo) return;
     /* THE REFUSAL NEVER REACHES THE CUSTOMER.
        Where the till already knows there is no drawer, the form comes up
        instead of the sale going out to be declined. The basket is untouched;
@@ -1576,7 +1753,20 @@ export default function POS() {
           + "up as their own sale, or wait for the line.");
         return;
       }
-      void addToWaitingBag(addingTo);
+      // THE CASH IS ASKED ABOUT HERE TOO, AND IT WAS NOT. The tendered box
+      // and the change cover the script as well as the basket now, so what is
+      // in it is the figure the drawer will be counted against. A blank one
+      // used to go through, settle the bag with the amount owed standing in
+      // for what was handed over, and print a change of nought for a customer
+      // who gave a fifty.
+      const short = tenderProblem();
+      if (short) {
+        toast.warn(short);
+        window.setTimeout(
+          () => document.getElementById("till-tendered")?.focus(), 40);
+        return;
+      }
+      void billTheWholeBag(addingTo);
       return;
     }
     // THE CASH IS ASKED ABOUT ABOVE THE OFFLINE BRANCH, which is where it
@@ -2227,16 +2417,21 @@ export default function POS() {
           somebody else's invoice rather than onto a new sale, and that is not
           a thing to discover from the receipt.
 
-          WHY IT NAMES THE BAG AND DOES NOT LIST IT. The medicines already on
-          it are not drawn here, for the two reasons this product has written
-          down elsewhere: a till screen is angled at the shop and a dispensed
-          line discloses a diagnosis to whoever is next in the queue (see
-          `isDispensing` in howPaid.ts and the no-scheme-panel note in
-          SettleSale), and a dispensed line is not editable at a counter
-          anyway - the quantity was decided against a script, by a pharmacist,
-          with the register entry written. What a cashier needs is which bag,
-          whose it is, and what is already owed on it. The whole sale is one
-          click away on its own row in Awaiting payment. */}
+          WHAT IS LEFT TO IT NOW THE BAG IS A ROW IN THE TABLE. The script is
+          the first line of the basket below, with its figure in the Total
+          column and in every sum under it, so this bar no longer carries the
+          money. What it carries is the one thing a row cannot: the way out.
+          "Not this bag" is a change of mode, not an edit of a line.
+
+          STILL NOT THE MEDICINES, THERE OR HERE, and for the two reasons this
+          product has written down elsewhere: a till screen is angled at the
+          shop and a dispensed line discloses a diagnosis to whoever is next in
+          the queue (see `isDispensing` in howPaid.ts and the no-scheme-panel
+          note in SettleSale), and a dispensed line is not editable at a
+          counter anyway - the quantity was decided against a script, by a
+          pharmacist, with the register entry written. One row saying which bag
+          and what it wants is the whole of what a cashier needs; the lines
+          are one click away in Awaiting payment. */}
       {addingTo && (
         <div className="adding-to" role="status">
           <span className="adding-mark" aria-hidden="true">
@@ -2247,8 +2442,12 @@ export default function POS() {
             {addingTo.patient && (
               <> for {addingTo.patient.first_name} {addingTo.patient.last_name}</>
             )}
-            {" · "}<b>{money(patientOwesOn(addingTo))}</b> already to collect on it.
-            {" "}Scan what they are buying; it goes on the same receipt.
+            {/* THE FIGURE IS NOT REPEATED HERE ANY MORE. It is the first line
+                of the table below, in the Total column, where it is added up
+                with everything else - and a figure printed twice on one screen
+                is a figure somebody has to check against itself. */}
+            . Scan what they are buying; it goes on the same bill, and the
+            script is the first line of it.
           </span>
           <button type="button" className="btn ghost small" onClick={stopAdding}>
             Not this bag
@@ -2838,9 +3037,41 @@ export default function POS() {
               </>
             }
             columns={[
+              /* ONE BILL FOR TWO COUNTERS, MARKED IN THE REGISTER.
+                 Asked for from the till: "in the history logs you could then
+                 find a way of showing the history that it was an agregated
+                 billing [rx + otc products]".
+
+                 It is a fact about the invoice, so it is on the invoice, and
+                 it is read off the lines rather than stored as a flag - the
+                 lines are what it means. The hover gives both halves and the
+                 row opens on the itemised page, because a badge that says
+                 "there are two things in here" and will not say what they are
+                 is an invitation to go and count.
+
+                 Never on a sale whose lines are not identified: see
+                 `billingMix`. An imported sale is not called a mixed bill on
+                 the strength of a column nobody wrote. */
               { key: "sale_number", header: "Invoice", shape: "code",
                 sortable: false,
-                render: (h) => <span className="mono">{h.sale_number}</span>,
+                render: (h) => {
+                  const mix = billingMix(h);
+                  return (
+                    <span className="pos-invoice-cell">
+                      <span className="mono">{h.sale_number}</span>
+                      {mix.aggregated && (
+                        <span className="badge muted"
+                              title={`One bill for both: ${money(mix.rxTotal)} `
+                                + `dispensed against `
+                                + `${h.rx_number || "a script"} and `
+                                + `${money(mix.shopTotal)} of shop goods. `
+                                + "Open it for every line."}>
+                          Rx + shop
+                        </span>
+                      )}
+                    </span>
+                  );
+                },
                 value: (h) => h.sale_number },
               { key: "patient", header: "Customer", shape: "text",
                 sortable: false,
@@ -2996,7 +3227,8 @@ export default function POS() {
                  Enter at an idle till opens nothing. */
               onKeys={(e) => {
                 if (tillList.keys(e)) return true;
-                if (e.key === "Enter" && !scan.trim() && cart.length > 0) {
+                if (e.key === "Enter" && !scan.trim()
+                    && (cart.length > 0 || !!addingTo)) {
                   e.preventDefault();
                   completeSale();
                   return true;
@@ -3011,7 +3243,7 @@ export default function POS() {
                 <>
                   <div className="scan-feed-head">
                     <span>Scanned items</span>
-                    <span>{money(total)}</span>
+                    <span>{money(scanned)}</span>
                   </div>
                   {cart.length === 0 && (
                     <p className="muted" style={{ margin: 0 }}>
@@ -3170,6 +3402,48 @@ export default function POS() {
                 <span className="num">Total</span>
                 <span />
               </div>
+              {/* THE SCRIPT, AS THE FIRST LINE OF THE BILL.
+                  Asked for from the counter: "i thought after pressing add
+                  you'd put the script on the top of the contents of the till
+                  table, it should be the first item, and its cost will be
+                  added to the total".
+
+                  ONE LINE, AND NOT ITS MEDICINES, and that part is not a
+                  shortcut. A till screen is angled at the shop and a
+                  dispensed line discloses a diagnosis to whoever is next in
+                  the queue - the same reason the printed slip collapses them
+                  (see `isDispensing` in howPaid.ts). The quantity was decided
+                  against a script, by a pharmacist, with the register entry
+                  written, so there is nothing here for a cashier to edit
+                  either. What a cashier needs is which bag, whose it is, and
+                  what it wants - and that fits on one row.
+
+                  NO REMOVE BUTTON ON IT, DELIBERATELY. Every other row here
+                  can be taken off the basket; this one cannot, because it is
+                  not on the basket - it is the bill the basket is being added
+                  to. Letting go of it is a change of mode, and it lives with
+                  the mode, on "Not this bag" above. */}
+              {addingTo && (
+                <div className="till-row is-rx">
+                  <span className="till-name">
+                    <span className="cell-text">
+                      {addingTo.rx_number || addingTo.sale_number}
+                      {addingTo.patient && (
+                        <> · {addingTo.patient.first_name}{" "}
+                          {addingTo.patient.last_name}</>
+                      )}
+                    </span>
+                    <span className="badge muted">Dispensary</span>
+                  </span>
+                  {/* Priced at the dispensary, against the script, so there is
+                      no each-price and no count to show. Said in the cell
+                      rather than left blank or filled with a dash. */}
+                  <span className="num muted small">already</span>
+                  <span className="num muted small">priced</span>
+                  <span className="num"><b>{money(bagOwed)}</b></span>
+                  <span className="right" />
+                </div>
+              )}
               {cart.map((l) => (
                 /* A LINE THE SHELF CANNOT COVER IS MARKED ON THE LINE.
                    The panel beside the money lists these and the scan said it
@@ -3285,10 +3559,14 @@ export default function POS() {
               </div>
             </div>
             {/* The table's own last row: what the columns above add up to. */}
-            {cart.length > 0 && (
+            {(cart.length > 0 || !!addingTo) && (
               <div className="till-foot">
                 <span>{cart.reduce((n, l) => n + l.quantity, 0)} item
-                  {cart.reduce((n, l) => n + l.quantity, 0) === 1 ? "" : "s"}</span>
+                  {cart.reduce((n, l) => n + l.quantity, 0) === 1 ? "" : "s"}
+                  {/* The script is counted as what it is - one script - rather
+                      than folded into the item count, which is a count of
+                      things that went over the scanner. */}
+                  {addingTo && " + 1 script"}</span>
                 <span className="till-foot-cell"><span>Subtotal</span><b>{money(total)}</b></span>
                 {redeemValue > 0 && (
                   <span className="till-foot-cell"><span>Points</span><b>−{money(redeemValue)}</b></span>
@@ -3566,12 +3844,26 @@ export default function POS() {
                 </>
               )
             )}
-            {patient && (patient.loyalty_points ?? 0) > 0 && (
+            {patient && (patient.loyalty_points ?? 0) > 0 && (addingTo ? (
+              /* WHY THE FIELD IS NOT HERE, SAID RATHER THAN HIDDEN. The
+                 server redeems against the SALE's own patient, and the
+                 customer linked at this till need not be that person - a
+                 mother's script collected by her son, with his own card and
+                 his own points. Sending them would be refused, or would take
+                 one person's points off another person's bill. A field that
+                 silently disappears reads as a fault, so it says so. */
+              <p className="muted small" data-said>
+                The {patient.loyalty_points} points on this customer cannot
+                come off {addingTo.rx_number || addingTo.sale_number}. Points
+                are redeemed against the bag's own patient, at the dispensary
+                or on a sale of their own.
+              </p>
+            ) : (
               <div className="field">
                 <label>Redeem loyalty points (1 pt = {money(1)}), available: {patient.loyalty_points}</label>
                 <input type="number" min={0} max={patient.loyalty_points} value={redeem} onChange={(e) => setRedeem(e.target.value)} />
               </div>
-            )}
+            ))}
             {/* THE BASKET WANTS MORE THAN THE FIGURE SAYS IS THERE.
                 Said here, beside the money, BEFORE the button is pressed. The
                 server declines a sale it cannot cover, and read as a refusal
@@ -3653,14 +3945,19 @@ export default function POS() {
                 in flight, because the whole point is that the next customer
                 can start: the work is in the tray, not on this button. */}
             <button className="btn primary till-take"
-              disabled={cart.length === 0 || (splitMode && shortfall > 0)}
+              disabled={(cart.length === 0 && !addingTo)
+                        || (splitMode && shortfall > 0)}
               onClick={completeSale}>
               {mobileState ? "Waiting for customer…" : terminalState ? "Waiting for card…"
                 : addingTo
-                  // Not "Complete sale": nothing is completed by this press.
-                  // The goods go onto the waiting bag and the payment dialog
-                  // opens on the new figure.
-                  ? `Add to ${addingTo.rx_number || addingTo.sale_number}`
+                  // IT SAYS COMPLETE BECAUSE IT NOW COMPLETES. It used to read
+                  // "Add to RX…" and the comment here said "nothing is
+                  // completed by this press" - the goods went on and a dialog
+                  // opened for the money. One press takes the money now, so
+                  // the word matches, and the bag is named because a cashier
+                  // about to take a figure is entitled to see whose bill it
+                  // is going onto.
+                  ? `Complete · ${addingTo.rx_number || addingTo.sale_number}`
                   : payMethod === "medical_aid" ? "Submit claim & complete" : "Complete sale"}
               <span className="till-take-key">F12</span>
             </button>

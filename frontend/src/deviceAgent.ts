@@ -7,7 +7,7 @@
  */
 import type { PharmacyIdentity } from "./hooks/usePharmacy";
 import type { Line as EscposLine, Raster } from "./escpos";
-import { customerTenders, howItWasPaid, isDispensing, roundedBy, schemePaid, scriptCharge, shopAddress, tenderWords, tookCash }
+import { billingMix, customerTenders, howItWasPaid, isDispensing, roundedBy, schemePaid, scriptCharge, shopAddress, tenderWords, tookCash }
   from "./howPaid";
 import { Label, Sale } from "./types";
 import { Said, money } from "./api";
@@ -358,6 +358,16 @@ export function receiptLines(sale: Sale, shop: PharmacyIdentity, width = 42,
   // What was in the bag is in the pharmacy's records under this number. A
   // receipt that lists it is a diagnosis in a stranger's hand the moment the
   // paper is dropped.
+  //
+  // AND THE SHOP GOODS ARE NOT THE SCRIPT. A bill that came over two counters
+  // printed as the script line alone, at the medicines plus the toothbrush, so
+  // the one thing on it the customer may freely see was withheld and the
+  // figure beside the script number was not the script's. The halves are now
+  // printed as halves, by exactly the rule the browser slip uses - see the
+  // long note in `print.ts`, and `billingMix` for why nothing is concluded
+  // from a sale whose lines are not identified.
+  const mix = billingMix(sale);
+  const byHalves = dispensed && mix.aggregated;
   if (dispensed) {
     // THE NUMBER IS THE WHOLE POINT, so it does not share a line with the
     // money. Paired, `fit` cut the label against the figure and the slip read
@@ -367,10 +377,14 @@ export function receiptLines(sale: Sale, shop: PharmacyIdentity, width = 42,
     for (const row of fold(scriptCharge(sale))) {
       lines.push({ text: row });
     }
-    lines.push(pair(`  ${itemCount} item${itemCount === 1 ? "" : "s"}`,
-                    money(sale.items.reduce((n, i) => n + (i.line_total || 0), 0))));
+    const units = byHalves ? mix.rxUnits : itemCount;
+    const amount = byHalves
+      ? mix.rxTotal : sale.items.reduce((n, i) => n + (i.line_total || 0), 0);
+    lines.push(pair(`  ${units} item${units === 1 ? "" : "s"}`, money(amount)));
   }
-  if (!dispensed) sale.items.forEach((i) => {
+  if (!dispensed || byHalves) sale.items
+    .filter((i) => !byHalves || i.prescription_item_id == null)
+    .forEach((i) => {
     // `fit` does the cutting now, against the figure's real width rather than
     // a guessed twelve characters - so a long name loses exactly as much as
     // it has to and a short one loses nothing.

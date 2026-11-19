@@ -1,4 +1,4 @@
-import { howItWasPaid } from "../howPaid";
+import { billingMix, howItWasPaid } from "../howPaid";
 import { useCallback, useEffect, useState } from "react";
 import { Figure } from "../components/Skeleton";
 import RecordPage from "../components/RecordPage";
@@ -189,9 +189,33 @@ export default function SaleDetail() {
    * shape every time; none of that shape is an answer from the server. It is
    * all drawn at once now and only the figures wait. */
 
+  /** HOW THIS BILL SPLITS. Computed here rather than in two places below,
+   *  because the table and the strapline have to agree about it. */
+  const mix = billingMix(sale ?? {});
+
   const cols: Column<SaleItem>[] = [
     { key: "description", header: "Item", sortable: true,
       render: (i) => <EntityLink to={`/products/${i.product_id}`}>{i.description}</EntityLink> },
+    /* WHICH COUNTER EACH LINE CAME OVER.
+       Asked for from the till, about a script and shop goods on one bill: "if
+       we want to see in the detail page we should be able to see everything
+       there". Everything was already here - every line, with its money - and
+       what was missing was which was which. A shortfall of $23 and a $4
+       toothbrush read as two shop lines.
+
+       ONLY WHERE THE SPLIT CAN BE MEASURED. A sale imported from Care Xpress's
+       old system carries a script number and not one linked line, so a column
+       drawn on those would mark every medicine "Front shop" - which is false,
+       and on a page somebody prints for a query it is confidently false. See
+       `billingMix`: nothing is concluded from an absence. */
+    ...(mix.identified ? [{
+      key: "from", header: "From", sortable: false,
+      value: (i: SaleItem) => (i.prescription_item_id != null
+        ? "Dispensary" : "Front shop"),
+      render: (i: SaleItem) => (i.prescription_item_id != null
+        ? <span className="badge muted">Dispensary</span>
+        : <span className="badge">Front shop</span>),
+    } as Column<SaleItem>] : []),
     { key: "quantity", header: "Qty", align: "right", sortable: true, total: (i) => i.quantity },
     { key: "unit_price", header: "Unit", align: "right", sortable: true, render: (i) => money(i.unit_price) },
     { key: "vat_rate", header: "VAT", align: "right", render: (i) => `${Math.round(i.vat_rate * 100)}%` },
@@ -415,6 +439,23 @@ export default function SaleDetail() {
           This sale was voided. It was never filed with ZIMRA, so no credit note
           was needed.
         </div>
+      )}
+
+      {/* ONE BILL FOR BOTH, SAID BEFORE THE LINES RATHER THAN LEFT TO BE
+          ADDED UP. The table has every line and a reader counting medicines
+          against toothbrushes is doing arithmetic the page can do. Only where
+          both halves are actually there: on an ordinary sale this is a
+          sentence about nothing. */}
+      {sale && mix.aggregated && (
+        <p className="muted small" data-said>
+          <b>One bill for two counters.</b>{" "}
+          {money(mix.rxTotal)} was dispensed against{" "}
+          {sale.rx_number || "a script"} ({mix.rxLines} line
+          {mix.rxLines === 1 ? "" : "s"}), and {money(mix.shopTotal)} of shop
+          goods were rung up at the till ({mix.shopLines} line
+          {mix.shopLines === 1 ? "" : "s"}). The customer paid once, so there
+          is one receipt and one payment against the lot.
+        </p>
       )}
 
       {/* "This sale has no lines" is a finding about a receipt, so it waits

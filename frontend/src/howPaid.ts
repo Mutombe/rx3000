@@ -312,3 +312,66 @@ export function isDispensing(sale: { rx_number?: string | null }): boolean {
 export function scriptCharge(sale: { rx_number?: string | null }): string {
   return `Script charge: ${String(sale.rx_number ?? "").trim()}`.trim();
 }
+
+/** One line of a bill, as little of it as this needs to know. */
+interface MixLine {
+  prescription_item_id?: number | null;
+  quantity?: number;
+  line_total?: number;
+}
+
+/** HOW ONE BILL SPLITS BETWEEN THE DISPENSARY AND THE FRONT SHOP.
+ *
+ *  Asked for from the counter, about a script collected with shop goods on the
+ *  same receipt: "in the history logs you could then find a way of showing the
+ *  history that it was an agregated billing [rx + otc products], and if we
+ *  want to see in the detail page we should be able to see everything there".
+ *
+ *  A sale is dispensary, front shop, or both. Until there was one bill for
+ *  both, `isDispensing` answered the whole question - a sale either came off a
+ *  script or it did not. It cannot answer this one: a script with a toothbrush
+ *  on it is a dispensing by that test, and the toothbrush then vanishes into a
+ *  single collapsed line on the slip, priced with the medicines.
+ *
+ *  THE LINE'S OWN `prescription_item_id` IS THE TEST, not the sale's rx
+ *  number. It is written when a dispensing becomes a sale line and is the same
+ *  column the turnover split is measured on, so this screen and that report
+ *  cannot disagree about what "dispensary" means.
+ *
+ *  AND `identified` IS WHY THIS RETURNS A SHAPE RATHER THAN A BOOLEAN. Sales
+ *  imported from Care Xpress's old system carry a script number and not one
+ *  linked line. Testing "has a line with no prescription_item_id" on those
+ *  would call every medicine on them front shop - and, on a receipt, itemise
+ *  a patient's prescription in a shop queue. So nothing may be concluded
+ *  unless at least one line is identified, and `identified` says whether it
+ *  is. Everything downstream falls back to today's behaviour when it is
+ *  false.
+ */
+export function billingMix(sale: {
+  rx_number?: string | null;
+  items?: MixLine[] | null;
+}) {
+  const lines = sale.items ?? [];
+  const rx = lines.filter((l) => l.prescription_item_id != null);
+  const shop = lines.filter((l) => l.prescription_item_id == null);
+  const sum = (ls: MixLine[]) =>
+    Math.round(ls.reduce((n, l) => n + Number(l.line_total || 0), 0) * 100) / 100;
+  const units = (ls: MixLine[]) =>
+    ls.reduce((n, l) => n + Number(l.quantity || 0), 0);
+  return {
+    /** Lines that came off a script, and what they came to. */
+    rxLines: rx.length,
+    rxUnits: units(rx),
+    rxTotal: sum(rx),
+    /** Lines rung up at the counter, and what they came to. */
+    shopLines: shop.length,
+    shopUnits: units(shop),
+    shopTotal: sum(shop),
+    /** Whether the dispensed half can be told apart at all. False on an
+     *  imported sale, where nothing may be concluded from the absence. */
+    identified: rx.length > 0,
+    /** One bill, both halves - the thing the counter asked to be able to see.
+     *  Never true on a sale whose lines are not identified. */
+    aggregated: rx.length > 0 && shop.length > 0,
+  };
+}

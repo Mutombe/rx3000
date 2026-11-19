@@ -202,6 +202,23 @@ export interface SaleItem {
   line_total: number;
   /** How much of this line has already come back over the counter. */
   quantity_returned?: number;
+  /** The script line this came off, where there was one.
+   *
+   *  THE ONE FACT THAT SAYS WHETHER A LINE IS DISPENSARY OR FRONT SHOP. The
+   *  server has always sent it and nothing on this side declared it, so every
+   *  screen that wanted to tell a medicine from a toothbrush had to guess from
+   *  the sale as a whole - which is why a bill carrying both printed as one
+   *  "Script charge" line for the lot. Written when a dispensing becomes a
+   *  sale line; see `dispensary_performance`, which splits turnover on exactly
+   *  this column.
+   *
+   *  NULL IS TWO DIFFERENT THINGS and the difference matters. On a line rung
+   *  up at the till it means front shop. On every line of a sale imported from
+   *  Care Xpress's old system it means nothing was recorded - 7,381 such lines
+   *  exist - so "no linked line" is never read as "all front shop". See
+   *  `billingMix`.
+   */
+  prescription_item_id?: number | null;
 }
 
 export interface Sale {

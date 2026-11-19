@@ -1,68 +1,81 @@
-# The day's work, in figures you can defend
+# One customer, one bill — and a colour you can read across the room
 
-## What today came to, on the dispensary performance screen
+## A script and a basket go through as one sale
 
-A new band at the top of the screen, defaulting to **today**, with chips for
-yesterday, the last 7 or 30 days, this month, or a pair of dates you choose.
-It answers the question the people doing the work actually ask:
+A patient collecting a script with a shortfall picks a toothbrush off the
+shelf on the way to the counter. That is one person in one queue, and it is now
+one bill.
 
-- **Taken at the till** — money handed over, net of change, with what was
-  invoiced and what is still to collect beside it.
-- **Medical aids allowed** — what the schemes agreed to pay.
-- **Shortfalls** — what patients owed on top of their scheme.
-- **Customers served**, split into named patients and walk-ins.
-- **Scripts dispensed** and items that went out.
-- **Dispensary / front shop**.
+Put the waiting bag on the till from **Awaiting payment** and:
 
-**Export** gives the same figures as a PDF, spreadsheet or CSV, each line with
-a sentence saying what it means — because these get questioned at a handover,
-and that is the moment they have to be arguable.
+- **the script is the first line of the basket**, with the amount to collect in
+  the Total column;
+- **every figure underneath it is the whole bill** — the subtotal, the Due, the
+  amount tendered and the change. It used to add up only the shop goods, and
+  the script's own money appeared for the first time in a second dialog *after*
+  the button had been pressed;
+- **one press takes the money.** Type what the customer handed over, read the
+  change, press the button. Nothing else opens, and the receipt prints itself;
+- **the method is already chosen** from what the dispenser recorded at Finish,
+  so nobody is asked the same question twice;
+- it works with an **empty basket** too, which is the commonest case of all: a
+  shortfall collected on its own.
 
-## Two figures on that screen were wrong
+Still only one row for the script, and never its medicines. A till screen faces
+the shop, and a dispensed line on it discloses a diagnosis to whoever is next
+in the queue.
 
-**A refused claim was counted as income.** The month's claim figure summed
-what was *asked for*, across every claim, whatever the scheme had said back.
-On one real day that is fifteen claims counted where ten were answered and
-five were refused outright — and the refused ones carried the larger amounts.
-Now only **approved** and **partial** claims put money in the figure, and the
-refused and still-waiting ones are counted as exactly that and said out loud
-rather than folded in or quietly dropped.
+## And afterwards you can see it was one bill for two counters
 
-**A credit note was counted as a sale.** The day's money excluded voided sales
-and not credited ones, while every other screen in the product excludes both.
-No credit notes exist in the data yet, so no past report moves — this was a
-wrong figure waiting for the first refund.
+- The **register** marks those invoices **Rx + shop**, with both halves on the
+  hover.
+- The **sale's own page** says what each half came to and marks every line
+  **Dispensary** or **Front shop**.
+- The **receipt** now itemises the shop goods. It used to collapse the whole
+  bill into a single *Script charge* line priced at the medicines **plus** the
+  toothbrush — so a customer held a tax invoice that itemised nothing, not even
+  the part that is nobody's business but their own. The medicines are still
+  named nowhere.
 
-A script that was never handed over has never been in these counts: a script
-is counted from the dispensing, and there is no dispensing without one.
+## The dispensing result has its buttons where your hand already is
 
-## The authorisation prompt no longer lists your colleagues
+On a dispensing nobody is claiming for — cash, card, mobile money, an account —
+**Labels**, **Attach script**, **Claim form** and **Not dispensed** are now
+buttons along the bottom of the console, in the same place as the claim
+result's own Reverse and Attach script. They were small underlined links inside
+the result's footer sentence.
 
-It drew **"Who is approving this?"** over a list of staff on every prompt —
-and the code typed underneath it already answers that question, which is the
-whole point of a code. It was also a list of the wrong people: everyone whose
-*role* may approve, which at a counter is mostly colleagues who are not in the
-building.
+**Not dispensed** is one button on the whole bag, which is what it always did:
+a patient refusing the price is refusing the bill, and the bill is the sale. The
+per-line *Not taken* it replaces promised one line and withdrew all of them.
 
-Type your code and it names you. Nothing else is asked.
+## Colour, and what it is allowed to mean
 
-**What this removes:** the name list on the code path, and with it the extra
-tap. It is still there when authorising with a **password**, because a
-password identifies nobody by itself. A second person is still required where
-a second person was always required.
+Refused is red, answered is green, waiting is blue, and partly-answered is
+amber — on every badge, table cell, bar and line in the product, decided in one
+place instead of nine. Eight screens had their own idea of it; on one of them a
+*rejected* claim was amber.
 
-## A dropdown is as wide as the names in it
+- **Colour is never the only thing saying it.** Every mark keeps its shape and
+  its word, because the red/green pair is precisely the one a colour-blind
+  reader cannot separate.
+- **Charts use a separate, measured set** of the same four meanings, checked for
+  readable separation in both light and dark.
+- **A zero is not green.** "0 answered" is grey, because nothing happened.
 
-The prescriber picker in the dispensing dialog took its width from the box
-that opened it — a narrow box, so a narrow list, with every name cut off and
-the practice number under it cut off too. Dropdowns now grow to fit what is in
-them and stop at the edge of the window. This applies everywhere, not just
-there.
+## What a day's claims actually came to
 
-## The demonstration pharmacy has invented staff
+The medical-aid tile said *10 answered · 5 refused*. Both figures were right
+and neither said that **6 of those 10 were only part paid** — so four claims in
+fifteen were paid in full. There is now a slim bar under the tile showing
+answered in full, answered in part, still waiting and refused as shares of the
+day, with the words and counts beneath it.
 
-Its roster was seeded with real names off a client's invoices, so anyone being
-shown the software was reading another pharmacy's staff list. The seed now
-plants made-up people, with the same shape of workload — two people carrying
-most of the counter — because that part is about how a counter works and not
-about who was standing at it.
+## Fixed
+
+- **A branch's claim figures included the whole pharmacy's.** Every other
+  figure on the dispensary performance screen was filtered to the branch on
+  screen; the claims band was not. It gave the right answer only because no day
+  in any pharmacy had two branches claiming at once.
+- **A code nobody holds now says so**, in one short sentence, instead of four
+  sentences of advice nobody has time for mid-transaction.
