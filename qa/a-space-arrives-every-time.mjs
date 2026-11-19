@@ -72,12 +72,32 @@ const BOOK = new Map(Object.entries({
   "1": "ONE",
   "5": "take 5ml",
   "12": "take 1-2 tablet(s)",
+  // THE CLASH, taken from CareXpress's real book rather than invented, because
+  // the whole mechanism turns on what the expansions happen to say.
+  //
+  // `the` prefixes `then` - the comma's meaning, added in the same session
+  // that broke this - and `an` is BOTH a code and ordinary English, expanding
+  // to ANTIBIOTIC.
+  //
+  // `zinn` is why `an` is caught: nothing in `an`'s OWN expansion contains the
+  // word, so the set only holds it because seven other expansions say "half an
+  // hour...". That dependency is real and is asserted below, because a book
+  // that stopped using the word would quietly re-break "take an hour".
+  "then": "then",
+  "tn": "then",
+  "an": "ANTIBIOTIC",
+  "zinn": "half an hour after food",
+  "mega": "half an hour before meals",
+  "top": "apply to the affected area",
+  "lefteye": "into the LEFT eye",
+  "nocte": "at night",
 }));
 
 const wrong = [];
-const { spaceApproves } = await load();
+const { spaceApproves, ordinaryWords } = await load();
 
-if (typeof spaceApproves !== "function") {
+if (typeof spaceApproves !== "function"
+    || typeof ordinaryWords !== "function") {
   wrong.push("`spaceApproves` is not exported from SigInput.tsx. The rule has "
              + "to live somewhere a test can call it: the two previous "
              + "versions of this key were both defended by a comment.");
@@ -211,7 +231,57 @@ if (typeof spaceApproves !== "function") {
     }
   }
 
-  // ---- 7. THE GUARD THAT WAS WRONG MUST NOT COME BACK -------------------
+  // ---- 7. A WORD SOMEBODY IS USING AS A WORD IS LEFT ALONE --------------
+  //
+  //     "if the user types something thats not in the code list like 'comma'
+  //     and 'spray acrros the spine', they need to do a space after that too"
+  //
+  // EIGHTEEN ordinary words prefix a code in CareXpress's 446: the->then,
+  // to->top, no->nocte, in->inh, left->lefteye, right->righteye,
+  // both->botheyes, at->atc, a->a1, c->c1, s->s1, be->bear, do->doc,
+  // or->orel, an->ant, cap->caps, half->halft, week->weekly. So free text
+  // walks into a code constantly, and `then` - added in the same session
+  // that broke this - made the commonest word in English one of them.
+  const ordinary = ordinaryWords(BOOK);
+  for (const word of ["the", "an", "to", "left"]) {
+    if (!ordinary.has(word)) {
+      wrong.push(`\`ordinaryWords\` does not hold ${JSON.stringify(word)}, `
+                 + `which the book's own expansions use. The set has to come `
+                 + `from the expansions, not from a list written by hand.`);
+    }
+  }
+  // `an` is a code AND a word, and it expands to ANTIBIOTIC. "take an hour
+  // before food" must not become "take ANTIBIOTIC hour before food".
+  if (spaceApproves("TAKE AN", 7, 7, BOOK, ordinary) !== null) {
+    wrong.push("pressing space after \"TAKE AN\" expanded `an`. It is a code, "
+               + "but it is also a word, and it expands to ANTIBIOTIC - so "
+               + "\"take an hour before food\" came out as a prescription for "
+               + "an antibiotic. Enter still expands it for somebody who "
+               + "means the code.");
+  }
+  // And the whole sentence that was reported, word by word.
+  for (const phrase of ["SPRAY ACROSS THE SPINE", "COMMA", "TAKE AN HOUR",
+                        "APPLY TO THE BACK", "NO MORE THAN TWO"]) {
+    let built = "";
+    for (const word of phrase.split(" ")) {
+      built += word;
+      const said = spaceApproves(built, built.length, built.length, BOOK,
+                                 ordinary);
+      const out = said ? said.value : built + " ";
+      if (!out.startsWith(built.slice(0, built.length))) {
+        wrong.push(`typing ${JSON.stringify(phrase)} was rewritten at `
+                   + `${JSON.stringify(word)}: ${JSON.stringify(out)}.`);
+      }
+      built = out;
+    }
+    if (built.trim() !== phrase) {
+      wrong.push(`typing ${JSON.stringify(phrase)} word by word, pressing `
+                 + `space after each, produced ${JSON.stringify(built.trim())}`
+                 + `. Free text has to survive the space bar untouched.`);
+    }
+  }
+
+  // ---- 8. THE GUARD THAT WAS WRONG MUST NOT COME BACK -------------------
   //
   // Asserting that nothing is bound to the space key is how version 2 was
   // frozen in place. Said out loud here so the next reader does not "restore"

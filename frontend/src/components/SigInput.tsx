@@ -69,7 +69,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { MagnifyingGlass, Warning, X } from "@phosphor-icons/react";
 import { api } from "../api";
-import { spaceApproves } from "../sigSpace";
+import { ordinaryWords, spaceApproves } from "../sigSpace";
 import ModalClose from "./ModalClose";
 import InfoHint from "./InfoHint";
 import { Link } from "react-router-dom";
@@ -328,6 +328,9 @@ export default function SigInput({
 
   const picking = suggestions.length > 0;
 
+  /** Words the book's own expansions use, so the space bar leaves them be. */
+  const ordinary = useMemo(() => ordinaryWords(codes), [codes]);
+
   /** Whether a word is a code that nothing longer begins with.
    *
    *  `i` is a code and so are `ii` and `iii`, so typing `i` cannot mean the
@@ -562,7 +565,11 @@ export default function SigInput({
               if (e.key === " " && !e.ctrlKey && !e.altKey && !e.metaKey) {
                 const word = (typing?.word ?? "").toLowerCase();
                 const code = suggestions[cursor]?.code?.toLowerCase() ?? "";
-                if (word && code.startsWith(word)) {
+                // AND NOT A WORD SOMEBODY IS USING AS A WORD. `the` prefixes
+                // `then`, so "SPRAY ACROSS THE SPINE" lost its space and
+                // took the code. See `ordinaryWords` - eighteen of them do
+                // this at CareXpress.
+                if (word && code.startsWith(word) && !ordinary.has(word)) {
                   e.preventDefault();
                   // `take` puts the code in and a space after it, so the
                   // space the dispenser pressed is still there.
@@ -594,7 +601,7 @@ export default function SigInput({
               const said = spaceApproves(
                 value, e.currentTarget.selectionStart ?? value.length,
                 e.currentTarget.selectionEnd ?? value.length,
-                withFlipped(codes));
+                withFlipped(codes), ordinary);
               if (said) {
                 e.preventDefault();
                 setExpandedFrom(said.word);
