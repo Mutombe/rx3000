@@ -60,6 +60,10 @@ async function load() {
 }
 
 /** The book, as the field holds it: code -> what it prints. */
+//: A line comment is where this rule's reasoning is written,
+//: so it is not where the code being checked would be.
+const COMMENTS = new RegExp("(^|[^:])//.*$", "gm");
+
 const BOOK = new Map(Object.entries({
   "1t": "take ONE tablet",
   "tds": "three times a day",
@@ -159,7 +163,55 @@ if (typeof spaceApproves !== "function") {
                + `capitals. The label and the preview have to agree.`);
   }
 
-  // ---- 6. THE GUARD THAT WAS WRONG MUST NOT COME BACK -------------------
+  // ---- 6. SPACE TAKES THE HIGHLIGHTED MATCH -----------------------------
+  //
+  // THE CASE THE LAST TWO VERSIONS BOTH MISSED, and the reason this was
+  // reported a third time. `spaceApproves` only ever expands a word that is
+  // ALREADY a whole code - so a dispenser typing `td`, with `tds` sitting
+  // highlighted in the completion list, pressed space and got a space. The
+  // match on screen was never what got approved.
+  //
+  //     "the spacing button/[as a selection criteria is still not working"
+  //
+  // That selection happens in the component, against its own suggestion list,
+  // so it cannot be reached from here the way `spaceApproves` can. What is
+  // checked is that the branch exists, that it is keyed on the HIGHLIGHTED
+  // suggestion rather than on the typed word, and that it is guarded by a
+  // genuine prefix test - because `suggestions` falls back to matching the
+  // EXPANSION text, so `30` can raise a list by matching some expansion that
+  // mentions 30, and taking that would be the old swallow in a new hat.
+  const field = readFileSync(FIELD, "utf8");
+  const bare = field.replace(COMMENTS, "$1");
+  // THE SPACE BRANCH ALONE, sliced out rather than matched with a regex that
+  // can wander. A first attempt used `e.key === " "[^}]*?take(...)` and it
+  // reached the ENTER branch's own `take` a few lines further down, so
+  // deleting the space branch entirely left this guard green. Bounded on both
+  // sides instead.
+  const from = bare.indexOf('e.key === " "');
+  const to = bare.indexOf('e.key === "Enter"', from);
+  const branch = from >= 0 && to > from ? bare.slice(from, to) : "";
+  if (!branch) {
+    wrong.push("there is no space-key branch above the Enter branch in "
+               + "SigInput.tsx, so space cannot be taking the highlighted "
+               + "suggestion.");
+  } else {
+    if (!/take\(suggestions\[cursor\]\)/.test(branch)) {
+      wrong.push("space does not take the highlighted suggestion. Typing "
+                 + "`td` with `tds` highlighted and pressing space has to "
+                 + "approve `tds` - that is what \"approve what is currently "
+                 + "matched\" means, and expanding only whole codes is not "
+                 + "it. Reported three times.");
+    }
+    if (!/startsWith\(word\)/.test(branch)) {
+      wrong.push("space takes the highlighted suggestion without checking "
+                 + "the typed word is a PREFIX of it. The suggestion list "
+                 + "falls back to matching expansion text, so `30` can raise "
+                 + "a list and this would swallow the space in \"30 "
+                 + "MINUTES\" again.");
+    }
+  }
+
+  // ---- 7. THE GUARD THAT WAS WRONG MUST NOT COME BACK -------------------
   //
   // Asserting that nothing is bound to the space key is how version 2 was
   // frozen in place. Said out loud here so the next reader does not "restore"

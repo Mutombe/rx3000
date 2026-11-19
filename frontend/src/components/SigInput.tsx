@@ -541,6 +541,36 @@ export default function SigInput({
                 setCursor((c) => (c - 1 + suggestions.length) % suggestions.length);
                 return;
               }
+              // SPACE TAKES THE HIGHLIGHTED SUGGESTION, which is what
+              // "approve what is currently matched" asks for and is the part
+              // the last fix missed entirely.
+              //
+              // The last version only expanded a word that was ALREADY a
+              // whole code, so a dispenser typing `td` with `tds` sitting
+              // highlighted in the list pressed space and got a space. The
+              // match on screen was never the thing being approved. Reported
+              // a third time, as "the spacing button as a selection criteria
+              // is still not working".
+              //
+              // ONLY ON A GENUINE PREFIX, and this is what keeps "30 MINUTES"
+              // typeable. `suggestions` falls back to matching the EXPANSION
+              // text when no code starts with what was typed, so `30` can put
+              // a list on screen by matching some expansion that mentions 30.
+              // Taking that would be the old swallow wearing a new hat. A
+              // dispenser is only on their way to a code if the code starts
+              // with what they have typed.
+              if (e.key === " " && !e.ctrlKey && !e.altKey && !e.metaKey) {
+                const word = (typing?.word ?? "").toLowerCase();
+                const code = suggestions[cursor]?.code?.toLowerCase() ?? "";
+                if (word && code.startsWith(word)) {
+                  e.preventDefault();
+                  // `take` puts the code in and a space after it, so the
+                  // space the dispenser pressed is still there.
+                  take(suggestions[cursor]);
+                  return;
+                }
+                // Not a code being typed, so the space is the typist's.
+              }
               if (e.key === "Enter" || e.key === "Tab") {
                 e.preventDefault();
                 take(suggestions[cursor]);
