@@ -25,6 +25,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { api, errorText, fmtDate } from "../api";
 import ModalClose from "./ModalClose";
 import { useOptimistic } from "../hooks/useOptimistic";
+import { useDebounced } from "../hooks/useDebounced";
 import BusyButton from "./BusyButton";
 import Checkbox from "./Checkbox";
 import Select from "./Select";
@@ -147,6 +148,53 @@ export default function PatientForm({
    *  the whole of either. (CareXpress To-Be blueprint §6, §7.) */
   const [matches, setMatches] = useState<DuplicateMatch[] | null>(null);
   const reviewRef = useRef<HTMLElement>(null);
+
+  /** WHO THIS MIGHT ALREADY BE, ASKED WHILE THEY TYPE RATHER THAN ON THE PRESS.
+   *
+   *  Registering already closes the dialog on the press and writes behind it.
+   *  The wait was in front of that: `save` asked `/api/patients/duplicates`
+   *  and AWAITED it with the form still up, so every Add Patient cost a round
+   *  trip before anything moved, and on a shop link that is seconds. Reported
+   *  from the counter:
+   *
+   *      "its the same thing with the JIT modal for the patient in the
+   *      dispensary console, why is it not close fast once the Add patient or
+   *      updated patient button is clicked ... WE WANT TO SAVE TIME HERE"
+   *
+   *  The look itself is not optional - the server refuses an unreviewed match
+   *  and this form exists to show WHO matched, which a flattened error
+   *  sentence cannot. So it is asked earlier instead of faster: a debounced
+   *  request on the five fields it reads, while the name is still being typed,
+   *  so the answer is in hand by the time anybody presses anything.
+   *
+   *  Keyed on those five fields, so an answer about a different name is never
+   *  used for this one. Where the keys do not match - they typed and pressed
+   *  inside the debounce - `save` asks exactly as it did before, which is the
+   *  old behaviour and not a shortcut past the review. */
+  const looked = useRef<{ key: string; found: DuplicateMatch[] } | null>(null);
+  const whoKey = JSON.stringify([form.first_name.trim().toLowerCase(),
+                                 form.last_name.trim().toLowerCase(),
+                                 (form.id_number || "").trim(),
+                                 (form.date_of_birth || "").trim(),
+                                 (form.phone || "").trim()]);
+  const settledWho = useDebounced(whoKey, 300);
+  useEffect(() => {
+    // Only while registering: editing an existing record does not ask this
+    // question at all, and a name needs both halves before it is a name.
+    if (!open || editing) return;
+    if (!form.first_name.trim() || !form.last_name.trim()) return;
+    let live = true;
+    const asking = whoKey;
+    api.post<DuplicateMatch[]>("/api/patients/duplicates", payloadOf(form))
+      .then((found) => { if (live) looked.current = { key: asking, found }; })
+      // Left unanswered rather than remembered as "nobody matched": `save`
+      // then asks for itself, which is the slow path and the correct one.
+      .catch(() => { if (live && looked.current?.key === asking) {
+        looked.current = null;
+      } });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settledWho, open, editing]);
   // Brought into view when it appears. Somebody who scrolled down to fill in
   // the caregiver has the top of the form out of sight, and a review they
   // cannot see is the same as no review — the button just changes its words.
@@ -237,7 +285,12 @@ export default function PatientForm({
       // reviewed, but it can only say so in a sentence; the list of who matched
       // and why has to be asked for, so that it can be shown.
       if (matches === null) {
-        const found = await api.post<DuplicateMatch[]>("/api/patients/duplicates", bodyOf());
+        // The answer the debounced look already has, where it is about this
+        // person. Otherwise ask, exactly as before.
+        const ready = looked.current?.key === whoKey ? looked.current : null;
+        const found = ready
+          ? ready.found
+          : await api.post<DuplicateMatch[]>("/api/patients/duplicates", bodyOf());
         if (found.length) { setMatches(found); return; }
       } else if (matches.length) {
         return;                       // the choice is waiting in the panel

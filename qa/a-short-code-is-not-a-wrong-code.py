@@ -146,9 +146,17 @@ def plant() -> int:
         src.write_text(broken, encoding="utf-8", newline="")
         # A fresh process: this one has already imported the module, and
         # rewriting a file it holds proves nothing.
-        done = subprocess.run([sys.executable, "-E", str(pathlib.Path(__file__))],
+        # `-B` and PYTHONDONTWRITEBYTECODE: the child imports the PLANTED
+        # module and Python caches it, and the restored source can have the
+        # same size and a timestamp inside the same second - so the cache
+        # outlives the plant and the next honest run reads the planted code
+        # out of __pycache__. Seen on 19 Nov 2026, as a guard failing
+        # immediately after passing with correct source on disk.
+        done = subprocess.run([sys.executable, "-E", "-B",
+                               str(pathlib.Path(__file__))],
                               capture_output=True, text=True, cwd=str(ROOT),
-                              env=env)
+                              env={**env,
+                                   "PYTHONDONTWRITEBYTECODE": "1"})
         if "FAIL" not in done.stdout:
             print("PLANT NOT CAUGHT - the length rule came back and passed, "
                   "or the re-check never ran:")

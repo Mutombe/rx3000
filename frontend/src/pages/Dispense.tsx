@@ -4774,6 +4774,40 @@ export default function Dispense() {
         const nothingCovered = claim && ["rejected", "reversed", "deferred"]
           .includes(String(claim.status));
         const trouble = nothingCovered ? claimTrouble(made) : null;
+
+        // THE ROUNDING IS ASKED BEFORE ANY OF THE MESSAGES BELOW, AND IT WAS
+        // ASKED INSIDE ONE OF THEM.
+        //
+        // When this moved out of the submit path on 17 November - rightly, so
+        // the figure is the funder's and not our estimate - it landed inside
+        // the `owed > 0.005` arm of a chain of toast branches, and inherited
+        // two gates that have nothing to do with rounding:
+        //
+        //   `trouble`        a rejected, reversed or held claim leaves the
+        //                    WHOLE bill with the patient. That is the largest
+        //                    unrounded figure a counter ever sees, and it was
+        //                    the one case guaranteed never to be asked about.
+        //   `payHow !== aid` a member who says they will pay cash still has
+        //                    their scheme billed - the comment a few lines up
+        //                    says exactly that about the toast, and the
+        //                    rounding sat behind the return anyway.
+        //
+        // Reported from the counter: "the rounding modal that should appear
+        // after a shortfall that is not rounded is nolonger appearing, we've
+        // been actually depening on the till operator to round."
+        //
+        // The question is about what the TILL will be asked for. It exists
+        // whenever a sale is leaving with a figure no drawer here can make,
+        // whatever the claim did and whatever the patient said they would pay
+        // with. The three conditions that genuinely belong to it are the ones
+        // left: a limit is set, there is something to collect, and it is not
+        // already round.
+        if (roundLimit > 0 && owed > 0.005
+            && Math.round(owed * 100) % 10 !== 0 && made?.id) {
+          setRoundFor({ saleId: made.id, exact: Math.round(owed * 100) / 100,
+                        said: made.sale_number || "" });
+        }
+
         if (trouble) {
           toast.warn(`${trouble.lead} · ${money(owed)} to pay · ${made.sale_number}`);
         } else if (before.payHow !== "aid") {
@@ -4789,15 +4823,12 @@ export default function Dispense() {
           //
           // Three conditions, and each one removes a prompt that used to
           // appear for nothing:
-          //   paid in full      there is no shortfall, so nothing to round;
-          //                     this branch is not even reached
+          //   paid in full      there is no shortfall, so nothing to round
           //   already round     7.40 wants nothing done to it
           //   no limit set      the pharmacy has not said how far it may move
-          if (roundLimit > 0 && Math.round(owed * 100) % 10 !== 0
-              && made?.id) {
-            setRoundFor({ saleId: made.id, exact: Math.round(owed * 100) / 100,
-                          said: made.sale_number || "" });
-          }
+          //
+          // The prompt itself is raised above, before this chain, so that a
+          // refused claim and a cash-paying member are asked too.
           // WHAT THE SCHEME PAID, BEFORE WHAT IS LEFT TO COLLECT.
           //
           // Asked for from the counter: "the toast should also say how much
