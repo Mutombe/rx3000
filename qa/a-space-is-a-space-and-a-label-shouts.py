@@ -122,6 +122,28 @@ def run() -> list[str]:
         if "30" not in mixed:
             wrong.append(
                 f"the number in \"at 30 minutes\" did not survive: {mixed!r}")
+
+        # ---- 5. AND THE ARCHIVE SHOUTS TOO ------------------------------
+        # `expand` capitalises what it WRITES, so everything dispensed from
+        # 19 Nov 2026 is already capitals in the column. A script dispensed
+        # last month is not, and its label is reprinted from that column
+        # without passing `expand` again - so the rule is applied where
+        # directions are read as well.
+        if sig.shown("Take one tablet daily.") != "TAKE ONE TABLET DAILY.":
+            wrong.append(
+                "`sig.shown` does not capitalise, so a label reprinted from "
+                "a script dispensed before this rule came in prints in a "
+                "different voice from the one beside it in the same bag.")
+        for path, what in (
+                ("backend/app/routers/dispensing_extras_router.py", "the label"),
+                ("backend/app/services/scripts.py", "the script list"),
+                ("backend/app/services/worklist.py", "the worklist")):
+            text = (ROOT / path).read_text(encoding="utf-8", errors="replace")
+            if '"dosage_instructions": sig.shown(' not in text:
+                wrong.append(
+                    f"{what} reads `dosage_instructions` straight out of the "
+                    f"column instead of through `sig.shown`, so a direction "
+                    f"stored before 19 Nov 2026 shows in sentence case.")
     finally:
         db.close()
     return wrong

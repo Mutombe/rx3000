@@ -49,7 +49,8 @@ export type DaysWork = {
   aid_part?: number;
   aid_claims: number;
   shortfall: number; levies: number;
-  customers: number; patients_named: number;
+  customers: number; patients_named: number; walk_ins: number;
+  named_sales: number;
   scripts: number; items: number;
 };
 
@@ -259,7 +260,7 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
           </div>
           <div className="hint">
             {said
-              ? <>{said.patients_named} named · {said.customers - said.patients_named} walk-in</>
+              ? <>{said.named_sales} named · {said.walk_ins} walk-in</>
               : " "}
           </div>
         </div>

@@ -1582,8 +1582,9 @@ def export(
                               "including every penny of a refused claim."},
             {"measure": "Customers served", "figure": str(said["customers"]),
              "what_it_means": f"Sales that were not cancelled. "
-                              f"{said['patients_named']} of them were a named "
-                              f"patient rather than a walk-in."},
+                              f"{said['named_sales']} were for a named patient "
+                              f"- {said['patients_named']} different people - "
+                              f"and {said['walk_ins']} were walk-ins."},
             {"measure": "Scripts dispensed", "figure": str(said["scripts"]),
              "what_it_means": "Counted once each, however many items they "
                               "carry. A script not handed over is not here."},
@@ -2005,7 +2006,7 @@ def patient_repeats(patient_id: int, db: Session = Depends(get_db)):
             "product_id": product.id,
             "product": f"{product.name} {product.strength or ''}".strip(),
             "quantity": item.quantity,
-            "dosage_instructions": item.dosage_instructions or "",
+            "dosage_instructions": sig.shown(item.dosage_instructions),
             "icd10_code": item.icd10_code or "",
             "repeats_allowed": item.repeats_allowed,
             "repeats_used": item.repeats_used,

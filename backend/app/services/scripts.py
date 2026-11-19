@@ -45,6 +45,7 @@ from datetime import datetime, timedelta
 
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
+from . import sig
 
 from ..models import (Claim, Dispensing, Doctor, Patient, Prescription,
                       PrescriptionItem, Product, Sale, SaleItem, ScriptChange,
@@ -259,7 +260,7 @@ def detail(db: Session, rx: Prescription) -> dict:
             "schedule": product.schedule if product else 0,
             "quantity": item.quantity,
             "dispensed_quantity": went_out,
-            "dosage_instructions": item.dosage_instructions or "",
+            "dosage_instructions": sig.shown(item.dosage_instructions),
             "icd10_code": item.icd10_code or "",
             "supply_days": item.supply_days or 0,
             "repeats_allowed": item.repeats_allowed or 0,

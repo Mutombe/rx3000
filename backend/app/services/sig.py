@@ -538,6 +538,23 @@ def expand(db: Session, shorthand: str, *, user_id: int | None = None,
     return sentence.upper()
 
 
+def shown(text: str | None) -> str:
+    """A stored direction, as it should appear wherever it is read.
+
+    `expand` capitalises what it writes, so everything dispensed from 19
+    November 2026 is already in capitals in the column. THE ARCHIVE IS NOT:
+    a script dispensed last month holds whatever sentence case it was
+    written with, and a label reprinted from it would come out in a
+    different voice from the one beside it in the same bag.
+
+    So the rule is applied where directions are READ as well as where they
+    are written. One function, because "all directions should be in CAPS"
+    is one rule and it should not be spelled out at each of the four places
+    that print them.
+    """
+    return (text or "").upper()
+
+
 def unknown_tokens(db: Session, shorthand: str) -> list[str]:
     """The words in this shorthand that the book does not recognise.
 

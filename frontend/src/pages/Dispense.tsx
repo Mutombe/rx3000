@@ -1532,6 +1532,8 @@ export default function Dispense() {
   const [shortStock, setShortStock] = useState<
     { product_id: number; name: string; wanted: number; on_hand: number;
       short: number }[]>([]);
+  /** Bumped when a stock correction is known to have reached the server. */
+  const [stockSettled, setStockSettled] = useState(0);
   // THE SHELF FIGURE IS PART OF THE QUESTION.
   //
   // It was not in this key, so correcting the stock on a line - the pencil on
@@ -1548,8 +1550,22 @@ export default function Dispense() {
   //
   // Exactly right, and it was not the modal being stale: nothing had asked
   // again since the correction.
+  // AND THE SHELF FIGURE ALONE WAS NOT ENOUGH EITHER. `AdjustStock` reports
+  // the new count OPTIMISTICALLY - it updates the line, closes, and sends the
+  // adjustment afterwards - so keying on the figure made this effect ask the
+  // SERVER about a correction the server did not have yet. It answered with
+  // the old count, the refusal was stored, and the second call with the real
+  // figure carried the SAME number, so the key did not change and nothing
+  // ever asked again. The dispenser was left with a line they had just
+  // corrected, refused against a figure from before they corrected it:
+  //
+  //     "its happening in Pay & Dispense even after we have overidden"
+  //
+  // `stockSettled` is bumped only on the call that means the write landed, so
+  // the question is asked again at the one moment the answer can have changed.
   const stockKey = items.map((i) => `${i.product.id}:${i.quantity}:`
-    + `${i.product.here ?? i.product.quantity_on_hand ?? 0}`).join(",");
+    + `${i.product.here ?? i.product.quantity_on_hand ?? 0}`).join(",")
+    + `|${stockSettled}`;
   useEffect(() => {
     if (!items.length) { setExpiryNeeded([]); setShortStock([]); return; }
     const t = window.setTimeout(() => {
@@ -2470,7 +2486,23 @@ export default function Dispense() {
     // "Cash", any of them - still had the claim tile lit, and the button
     // underneath promised to print a copy of a claim nobody was raising. The
     // picker above it had already said so, one control away.
-    if (kind === "claim") return claiming;
+    // OFF, AND IT IS THE PHARMACIST WHO DECIDES WHEN IT PRINTS.
+    //
+    // This returned `claiming`, so a copy went to the claim printer the
+    // moment any claim was raised - which on a pad-fed machine is a form off
+    // the roll per script, whether or not anybody wanted one yet. Reported
+    // from the counter:
+    //
+    //     "the claim form in the claim form machine is auto-printing after
+    //     dispense, i think it should wait until the pharmacist clicks the
+    //     print button"
+    //
+    // Same reasoning the receipt and the barcode above already follow: a
+    // document that costs stationery prints when somebody asks for it. The
+    // tile is still there and still tickable before Finish, and the Claim
+    // form and Claim copy buttons on the finished script are unchanged - so
+    // nothing has been taken away except the printing nobody asked for.
+    if (kind === "claim") return false;
     if (kind === "delivery") return payHow === "delivery";
     // OFF, by the pharmacy's own decision (24 Sept 2026), settled twice.
     //
@@ -10588,13 +10620,17 @@ ${d.action}`}
           // recorded against it, so the history can say so afterwards.
           prescriptionId={fromRx?.id ?? null}
           onClose={() => setAdjusting(null)}
-          onAdjusted={(onHand) => {
+          onAdjusted={(onHand, settled) => {
             const id = adjusting.id;
             const put = (p: Product): Product =>
               p.id === id ? { ...p, quantity_on_hand: onHand, here: onHand } : p;
             setProductResults((all) => all.map(put));
             setItems((all) => all.map((i) =>
               (i.product.id === id ? { ...i, product: put(i.product) } : i)));
+            // The server has it now, so the shelf question is worth asking
+            // again - and this is the ONLY moment at which its answer can
+            // have changed. See `stockKey`.
+            if (settled) setStockSettled((n) => n + 1);
           }}
         />
       )}

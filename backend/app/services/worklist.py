@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 
 from ..models import Dispensing, Patient, Prescription, PrescriptionItem, Product
 from .. import schedule_policy
+from . import sig
 
 # Conditions where a missed dose matters within hours rather than days. Held
 # here as a list rather than a column because it is clinical judgement that a
@@ -475,7 +476,7 @@ def due_reminders(db: Session, *, within_days: int = REPEAT_HORIZON_DAYS,
             "product_id": product.id,
             "doctor_id": script.doctor_id,
             "quantity": item.quantity,
-            "dosage_instructions": item.dosage_instructions or "",
+            "dosage_instructions": sig.shown(item.dosage_instructions),
             "schedule": product.schedule or 0,
             "patient_id": script.patient_id,
             "patient": _clip(

@@ -595,6 +595,32 @@ def the_day(db: Session, start: date, end: date, branch_id=None) -> dict:
         paid_q = paid_q.filter(Sale.branch_id == int(branch_id))
     sales_n, invoiced, named = paid_q.one()
 
+    # COUNTED, BECAUSE THE SCREEN WAS SUBTRACTING TWO DIFFERENT THINGS.
+    #
+    # It drew "20 named - 18 walk-in" from `customers - patients_named`, which
+    # is a count of SALES less a count of PEOPLE. Every named patient who came
+    # back a second time was therefore counted once as named and once as a
+    # walk-in. On 19 November, 23 sales belonged to 21 named people, so two
+    # regulars were reported as strangers - and the error grows with exactly
+    # the customers a pharmacy most wants to see in that figure.
+    #
+    # A walk-in is a sale with nobody on it. That is one query and it cannot
+    # drift from the other two.
+    walk_q = (db.query(func.count(Sale.id))
+              .filter(day >= start, day <= end)
+              .filter(Sale.status.notin_(NOT_A_SALE))
+              .filter(Sale.patient_id.is_(None)))
+    if branch_id:
+        walk_q = walk_q.filter(Sale.branch_id == int(branch_id))
+    walk_ins = walk_q.scalar()
+    # AND THE OTHER HALF OF THE SAME COUNT, so the two add to the headline.
+    # `patients_named` is a count of PEOPLE and belongs nowhere near a count
+    # of sales: 41 sales on 19 November belonged to 21 named people and 18
+    # walk-ins, and 21 + 18 is 39. A tile whose own two halves do not add to
+    # its headline is a tile nobody can defend, which is the whole complaint
+    # this was written for.
+    named_sales = int((sales_n or 0) - (walk_ins or 0))
+
     # WHAT WAS HANDED OVER, FROM WHERE IT IS RECORDED. A sale carries no
     # "amount paid" column at all - what was taken lives on `SaleTender`, one
     # row per instrument, with change given back held as a negative row. So
@@ -606,7 +632,36 @@ def the_day(db: Session, start: date, end: date, branch_id=None) -> dict:
                .filter(Sale.status.notin_(NOT_A_SALE)))
     if branch_id:
         taken_q = taken_q.filter(Sale.branch_id == int(branch_id))
-    collected = taken_q.scalar()
+    collected = float(taken_q.scalar() or 0)
+
+    # AND THE TILLS THAT NEVER WROTE A TENDER ROW, WHICH ARE REAL TAKINGS.
+    #
+    # `SaleTender` is where a settlement is recorded now, and the sum above
+    # was the whole answer - but a sale can be settled with the money written
+    # on the SALE instead, in `amount_tendered` and `change_due`, and 32 of
+    # them at this one pharmacy in November were. Every one is marked paid,
+    # names its method - "cash", "card" - and holds the cash handed over and
+    # the change given back. They are ordinary counter sales.
+    #
+    # They were worth 254.25 and NOT ONE CENT of it reached this figure. On
+    # 19 November the screen led with 305.49 taken against 663.49 invoiced,
+    # and 100.00 of the difference was eight cash and card sales it could not
+    # see. A headline figure that is quietly short is worse than no headline:
+    # somebody counts the drawer against it and finds a surplus they cannot
+    # explain, which reads as a till error.
+    #
+    # So: tenders where there are tenders, and the sale's own record where
+    # there are none. Never both for one sale - `tenderless` is exactly the
+    # set the sum above missed - and `- change_due`, because what was taken is
+    # what stayed in the drawer.
+    tenderless = (db.query(func.sum(func.coalesce(Sale.amount_tendered, 0)
+                                    - func.coalesce(Sale.change_due, 0)))
+                  .filter(day >= start, day <= end)
+                  .filter(Sale.status.notin_(NOT_A_SALE))
+                  .filter(~Sale.id.in_(db.query(SaleTender.sale_id))))
+    if branch_id:
+        tenderless = tenderless.filter(Sale.branch_id == int(branch_id))
+    collected += float(tenderless.scalar() or 0)
 
     # AND WHAT IS STILL OUT. Every sale raised and not settled in full, which
     # is the figure a dispensary chases rather than celebrates.
@@ -624,7 +679,18 @@ def the_day(db: Session, start: date, end: date, branch_id=None) -> dict:
                 .filter(Sale.status != "paid"))
     if branch_id:
         on_those = on_those.filter(Sale.branch_id == int(branch_id))
-    unpaid = round(float(unpaid_raised or 0) - float(on_those.scalar() or 0), 2)
+    # The same fallback, for the same reason: a part-settled sale that wrote
+    # its money on itself would otherwise read as owing the whole bill.
+    on_those_own = (db.query(func.sum(func.coalesce(Sale.amount_tendered, 0)
+                                      - func.coalesce(Sale.change_due, 0)))
+                    .filter(day >= start, day <= end)
+                    .filter(Sale.status.notin_(NOT_A_SALE))
+                    .filter(Sale.status != "paid")
+                    .filter(~Sale.id.in_(db.query(SaleTender.sale_id))))
+    if branch_id:
+        on_those_own = on_those_own.filter(Sale.branch_id == int(branch_id))
+    unpaid = round(float(unpaid_raised or 0) - float(on_those.scalar() or 0)
+                   - float(on_those_own.scalar() or 0), 2)
 
     allowed: dict = {}
     for row in rows:
@@ -663,6 +729,8 @@ def the_day(db: Session, start: date, end: date, branch_id=None) -> dict:
         # --- the work
         "customers": int(sales_n or 0),
         "patients_named": int(named or 0),
+        "walk_ins": int(walk_ins or 0),
+        "named_sales": named_sales,
         "scripts": counted("scripts"),
         "items": counted("lines"),
     }
