@@ -91,6 +91,11 @@ export type Standing = {
     bypass_reason: string;
     linked_at: string;
     window_hours: number;
+    /** Whether a claim with NO print on it would actually be taken by this
+     *  funder: their own `accepts_override` AND this pharmacy's permission
+     *  for that fund. Only meaningful in "sign" - the other five modes do not
+     *  ask for a print, so there is nothing to carry on without. */
+    can_bypass: boolean;
   };
   beneficiaries_on_policy: number;
   /** The dependant code the funder answered under, where it differed from the

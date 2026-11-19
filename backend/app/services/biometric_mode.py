@@ -327,7 +327,33 @@ def decide(db: Session, *, funder, patient=None, member_number: str = "",
     # figure, and the ones that return before then - a child, no readable
     # prints, no funder at all - are not linking under anybody's rule.
     out = {"mode": "sign", "why": "", "bypass_reason": "",
-           "enrolment": state, "linked_at": "", "window_hours": 0}
+           "enrolment": state, "linked_at": "", "window_hours": 0,
+           # WHETHER A CLAIM WITH NO PRINT ON IT WOULD ACTUALLY BE TAKEN.
+           #
+           # Two separate facts, and the counter needs the AND of them: the
+           # funder's own `accepts_override`, read off NH263's register, and
+           # `override_enabled`, which is this pharmacy's permission for that
+           # fund. Reported so the dialog does not have to guess - until now
+           # it offered "Carry on without a print" on every scheme that asks
+           # for one, including the two that refuse an override outright, and
+           # told the dispenser the claim "goes on the funder's own documented
+           # bypass, which they may check". For FMH Gold (USD) and First
+           # Mutual Health (ZWG) that sentence is false: they answer code 143,
+           # "Biometric overrides not allowed, please resubmit without
+           # selecting an override", and the medicine has already gone.
+           #
+           # `sign` is the only mode this matters in. The other five do not
+           # ask for a print, so there is nothing to carry on without.
+           # ASKED OF THE ONE PLACE THAT READS THOSE COLUMNS, not worked
+           # out again here. `the_bypass_is_enabled_here` already ANDs the
+           # funder's own `accepts_override` with this pharmacy's
+           # `override_enabled`, and its own docstring says it is "the one
+           # place that reads them, so the mode a counter is shown and the
+           # object on the claim cannot disagree about whether a bypass
+           # exists". Repeating the AND here was a second copy of that rule
+           # that could drift from it - and a planted fault proved it was
+           # dead code, because removing it changed no answer.
+           "can_bypass": the_bypass_is_enabled_here(funder)}
 
     if funder is None:
         # No funder, no biometric question: nothing is going to NH263 and the

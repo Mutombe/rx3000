@@ -9250,6 +9250,67 @@ ${d.action}`}
                                           onClick={() => setTakingPrint(true)}>
                                     {print ? "Take it again" : "Take the print"}
                                   </button>
+                                  {/* AND THE OTHER ANSWER, IN THE DIALOG.
+                                      `blockedBecause` has told the dispenser
+                                      to "take the print, or say it is going
+                                      without one" since the gate was written,
+                                      and the only way to say so was to open
+                                      the READER and press skip inside it. Two
+                                      presses and a sensor overlay to say the
+                                      sensor is not going to be used.
+
+                                      ONLY WHERE THE FUNDER WOULD TAKE IT.
+                                      That skip was offered on every scheme
+                                      that asks for a print, including the two
+                                      that refuse an override outright, under
+                                      the words "which they may check". For
+                                      FMH Gold (USD) and First Mutual Health
+                                      (ZWG) it is not a check, it is code 143
+                                      - "Biometric overrides not allowed" -
+                                      and by then the medicine has gone. So
+                                      the control appears on the 74 funds that
+                                      accept one and this pharmacy is enabled
+                                      for, and on the other two the row says
+                                      what will happen instead. */}
+                                  {!print && !noPrint && signing?.can_bypass && (
+                                    <button type="button"
+                                            className="btn small secondary"
+                                            title={`${schemeName} accept a claim `
+                                                   + "with no print on it, with "
+                                                   + "the reason stated. They may "
+                                                   + "still check it."}
+                                            onClick={() => {
+                                              setPrint(null);
+                                              setPrintCheck(null);
+                                              setNoPrint(true);
+                                              toast.warn(
+                                                `No print. This claim goes on `
+                                                + `${schemeName}'s own bypass, `
+                                                + `which they may check.`);
+                                            }}>
+                                      Going without a print
+                                    </button>
+                                  )}
+                                  {/* THE TWO THAT WILL NOT TAKE ONE, said
+                                      BEFORE the medicine goes rather than in
+                                      a remittance. There is no control here
+                                      because there is no choice: a claim
+                                      without a print is refused, so the
+                                      answer at the counter is the print, or a
+                                      private sale the patient claims back. */}
+                                  {!print && !noPrint
+                                   && signing && !signing.can_bypass && (
+                                    <span className="fin-note is-warn">
+                                      <Warning size={13} weight="fill" />
+                                      <span>
+                                        {schemeName} refuse a claim with no
+                                        print on it, so there is no going
+                                        without one: take the print, or take
+                                        it as a private sale and let the
+                                        patient claim it back.
+                                      </span>
+                                    </span>
+                                  )}
                                   {/* AND WHAT THEIR VAULT ACTUALLY WROTE.
                                       The line above is this product's sentence
                                       about their answer - "First Mutual matched
@@ -10035,7 +10096,7 @@ ${d.action}`}
                     void sendClaimAgain(taken);
                   }
                 }}
-                onSkip={() => {
+                onSkip={signing?.can_bypass ? () => {
                   setPrint(null);
                   setPrintCheck(null);
                   setNoPrint(true);
@@ -10043,7 +10104,11 @@ ${d.action}`}
                   setRecaptureWants(false);
                   toast.warn(`No print. This claim goes on ${schemeName}'s `
                              + "own bypass, which they may check.");
-                }}
+                // NOT OFFERED WHERE IT WOULD BE REFUSED. `FingerprintCheck`
+                // draws "Carry on without a print" only when it is handed an
+                // `onSkip`, so withholding it is how the reader stops
+                // promising something the funder will not do.
+                } : undefined}
                 onClose={() => { setTakingPrint(false);
                                  setRecaptureWants(false); }}
               />
