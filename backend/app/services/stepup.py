@@ -366,14 +366,15 @@ def request(db: Session, *, action_key: str, actor: User, password: str = "",
         named_holds_it = bool(approver.pin_hash) and pins.verify_pin(
             pin, approver.pin_hash or "")[0]
         if not named_holds_it:
-            try:
-                found = pins.whose(db, pin)
-            except pins.TooManyToIdentify:
-                found = []
-            if len(found) == 1:
-                approver = found[0]
-            elif len(found) > 1:
-                refuse("Two people here use that code. Choose the name.")
+            # THE ONE DOOR. This used to refuse a shared code with "Two
+            # people here use that code. Choose the name." - the same refusal
+            # the till lock carried, and the counter would have met it here
+            # after the till lock was fixed. `pins.identify` settles the pair
+            # instead: whoever set those digits first keeps them, the later
+            # duplicate is cleared, and the prompt goes through.
+            found_who, _cleared = pins.identify(db, pin, actor=actor)
+            if found_who is not None:
+                approver = found_who
             elif approver.id == actor.id:
                 # NOBODY HERE HOLDS THESE DIGITS, AND THAT IS WHAT IT SAYS.
                 #

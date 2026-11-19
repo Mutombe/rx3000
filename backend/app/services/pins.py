@@ -159,19 +159,130 @@ def set_pin(db: Session, user: User, pin: str) -> None:
     set.
     """
     pin = validate(pin)
+    # THE SAME POPULATION `whose` SEARCHES, AND NOT A WIDER ONE.
+    #
+    # `is_demo` was missing here and present there, so the two halves of one
+    # rule disagreed about who counts. In the demonstration tenant every
+    # visitor is issued the same four digits on purpose, which meant a real
+    # person setting a code there could be refused on account of a visitor the
+    # till would never try the code against. Uniqueness is for identifying
+    # staff; a population that cannot be identified cannot make a code
+    # ambiguous.
     taken = (db.query(User)
              .filter(User.id != user.id, User.active,
+                     User.is_demo.is_(False),
                      User.pin_hash.isnot(None)).all())
     for other in taken:
         ok, _ = verify_pin(pin, other.pin_hash or "")
         if ok:
-            raise PinError(
-                "Somebody else uses that code. Choose different digits.")
+            # IT DOES NOT SAY THAT SOMEBODY HAS IT.
+            #
+            # Asked for from the counter: "when people set pins, just tell
+            # them 'You cant have this one', if they set one that is already
+            # owned by someone in their branch, dont tell them 'someone has
+            # this'." Right, and for a reason worth writing down: the old
+            # sentence turned the prompt into an oracle. Four digits at a time,
+            # anybody could learn which codes are in use among the handful of
+            # people they work with - and a code that is in use belongs to
+            # somebody whose name is on the roster beside them.
+            raise PinError("You can't have this one. Choose another.")
     user.pin_hash = hash_pin(pin)
     user.pin_set_at = datetime.utcnow()
     user.pin_failures = 0
     user.pin_locked_until = None
     db.commit()
+
+
+def the_one_who_had_it_first(found: list[User]) -> tuple[User, list[User]]:
+    """Whose four digits these are, when more than one account answers to them.
+
+    WHY THIS EXISTS AT ALL. `set_pin` refuses digits a colleague already
+    holds, and did not always: every code set before that rule arrived was set
+    without it. So a live pharmacy can hold a pair that the rule would now
+    forbid, and the till met that pair with a refusal - "those four digits
+    belong to more than one person here, tap the name instead" - which is the
+    one thing a code is for, failing.
+
+    Asked for from the counter: "everyone should have a unique code ... i dont
+    ever want to see this error ... if i use vanessa's code while logged in as
+    another person, it should work, period."
+
+    THE CODE BELONGS TO WHOEVER HAD IT FIRST. That is not a tie-break pulled
+    out of the air, it is the rule `set_pin` would have applied: the first
+    person to set those digits was entitled to them, and the second would be
+    refused today. So the first keeps it and the duplicate is CLEARED - not
+    reassigned, not left to collide again - and that person chooses another
+    at their next prompt, through the same `ChooseACode` offer somebody with
+    no code has always been given. They can still sign in with a password in
+    the meantime, so nobody is shut out of anything.
+
+    It converges: the first time a shared code is typed, the sharing ends.
+
+    NULL `pin_set_at` SORTS LAST rather than first. A row with no timestamp is
+    one nothing in this system wrote - seed data, an import, a hand-edited
+    row - and "I cannot say when this was set" is not a claim to have been
+    first. See `never-a-dash-for-missing-data`: the absence is read as an
+    absence rather than silently given a value.
+
+    Returns (the holder, everybody whose code was just cleared). It does NOT
+    commit: the caller is in the middle of granting something and one
+    transaction should carry both facts or neither.
+    """
+    ordered = sorted(found, key=lambda u: (u.pin_set_at is None,
+                                           u.pin_set_at or datetime.utcnow(),
+                                           u.id))
+    keeps, loses = ordered[0], ordered[1:]
+    for other in loses:
+        other.pin_hash = None
+        other.pin_set_at = None
+        other.pin_failures = 0
+        other.pin_locked_until = None
+    return keeps, loses
+
+
+def identify(db: Session, pin: str, *, actor: User | None = None
+             ) -> tuple[User | None, list[User]]:
+    """Who is standing here, from four digits and nothing else.
+
+    ONE DOOR, BECAUSE THERE ARE THREE PROMPTS. The till lock, the
+    authorisation prompt and the period prompt each identify by code, and each
+    had grown its own answer to "what if two people hold these digits" - a
+    409, a refusal sentence, and silently giving up. So the rule was changed
+    in one of them and the counter met the old behaviour in the other two.
+    Whatever this returns is what all three do.
+
+    Returns (whoever holds the code or None, anybody whose duplicate was just
+    cleared). `None` means nobody here holds these digits, or that there are
+    too many people to try it against - what to SAY about that differs by
+    prompt and is deliberately not decided here.
+
+    It does NOT commit. The caller is in the middle of granting something, and
+    one transaction should carry both facts or neither.
+    """
+    try:
+        found = whose(db, pin)
+    except TooManyToIdentify:
+        # Nothing was tried and no attempt was spent. See `whose`: past the
+        # ceiling the code is not tried against anybody at all.
+        return None, []
+    if not found:
+        return None, []
+    if len(found) == 1:
+        return found[0], []
+    keeps, cleared = the_one_who_had_it_first(found)
+    if actor is not None:
+        # RECORDED, NOT ANNOUNCED. Clearing somebody's code with no record
+        # makes their next prompt an unexplained surprise; a line in the
+        # activity log is what makes it answerable afterwards. The screen says
+        # nothing, which is what was asked for.
+        from .. import audit
+        for lost in cleared:
+            audit.note(db, actor,
+                       f"{lost.full_name or lost.username} had the same till "
+                       f"code as {keeps.full_name or keeps.username}, who set "
+                       f"it first. The duplicate was cleared and they will be "
+                       f"asked to choose another.")
+    return keeps, cleared
 
 
 def locked_for(user: User) -> int:

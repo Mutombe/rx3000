@@ -49,6 +49,41 @@ the result's footer sentence.
 a patient refusing the price is refusing the bill, and the bill is the sale. The
 per-line *Not taken* it replaces promised one line and withdrew all of them.
 
+## Four digits belong to one person
+
+A till code that two people happened to share used to stop the till:
+
+> *Those four digits belong to more than one person here, so they cannot say
+> who is at this till. Tap the name instead.*
+
+It was true and it was useless. The pair exists because the rule that keeps
+codes unique arrived **after** those codes were set, and the person typing one
+has done nothing wrong. Now:
+
+- **the code works**, and it names **whoever set those digits first** — which is
+  the rule that would have been applied had it existed at the time;
+- **the duplicate is cleared in the same moment**, so the sharing ends the first
+  time the code is used instead of waiting for somebody to notice. That person
+  is offered a new code at their next prompt and can still sign in with their
+  password meanwhile;
+- **it is written to the activity log and said nowhere on screen.**
+
+**And setting a code that is taken now says only "You can't have this one."**
+It used to say *"Somebody else uses that code"* — which turned the prompt into
+an oracle: four digits at a time, anybody could learn which codes are in use
+among the handful of people whose names are on the roster beside them.
+
+A demonstration visitor can no longer block a code either. Every visitor is
+issued the same four digits on purpose, and the till has never tried a code
+against them, so they were never able to make one ambiguous.
+
+## The bar about your own code is gone
+
+A notice used to appear under the header listing where the signed-in person's
+own code had been used. Every use is still recorded and still on the activity
+log, which is where somebody actually looking into one should be. The screen
+says nothing.
+
 ## Colour, and what it is allowed to mean
 
 Refused is red, answered is green, waiting is blue, and partly-answered is

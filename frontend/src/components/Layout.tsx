@@ -80,7 +80,6 @@ import Tooltips from "./Tooltips";
 import TillCall from "./TillCall";
 import TopSearch from "./TopSearch";
 import TillLock from "./TillLock";
-import YourCodeWasUsed from "./YourCodeWasUsed";
 import UpdateChip from "./UpdateChip";
 import Palette from "./Palette";
 import KeyMap from "./KeyMap";
@@ -1282,12 +1281,14 @@ export default function Layout({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        {/* WHERE YOUR OWN CODE HAS BEEN USED, to the person it belongs to.
-            Above the stale-build banner because it is about something that
-            may have happened to them rather than about the software, and
-            below the header because it is not navigation. See the component
-            for why this is the only answer there is to a watched code. */}
-        <YourCodeWasUsed />
+        {/* NOTHING IS ANNOUNCED ABOUT A CODE BEING USED.
+            A bar used to sit here listing where the signed-in person's own
+            code had been used. Asked for from the counter: "if i use
+            vanessa's code while logged in as another person, it should work,
+            period, no recording components etc, its should all be happening
+            in the background." So it does: every use is still written to the
+            activity log, which is where somebody actually investigating one
+            should be, and the screen says nothing. */}
 
         {staleApi && (
           // WRITTEN FOR WHOEVER IS READING IT, WHICH IS NOT A DEVELOPER.

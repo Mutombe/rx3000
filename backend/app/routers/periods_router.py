@@ -184,15 +184,14 @@ def request_step_up(request: Request,
         holds_it = bool(against.pin_hash) and pins.verify_pin(
             pin, against.pin_hash or "")[0]
         if not holds_it:
-            try:
-                found = pins.whose(db, pin)
-            except pins.TooManyToIdentify:
-                found = []
-            # Exactly one, and somebody other than whoever is already acting.
-            # Two people on one code is refused by `stepup.request`, which
-            # says so in a sentence rather than picking one of them here.
-            if len(found) == 1 and found[0].id != user.id:
-                tapped = found[0]
+            # Somebody other than whoever is already acting. A code two
+            # people hold is settled inside `pins.identify` - whoever set it
+            # first keeps it and the duplicate is cleared - rather than
+            # refused, which is what this used to leave `stepup.request` to
+            # do in a sentence.
+            found_who, _cleared = pins.identify(db, pin, actor=user)
+            if found_who is not None and found_who.id != user.id:
+                tapped = found_who
 
     # The grant belongs to whoever will spend it. Where this prompt is also
     # naming the person, that is them; otherwise the acting person as before.

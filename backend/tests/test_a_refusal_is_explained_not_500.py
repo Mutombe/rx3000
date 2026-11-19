@@ -50,7 +50,7 @@ _SCRATCH = pathlib.Path(tempfile.mkdtemp(prefix="rx5000-stepup-"))
 os.environ["DATABASE_URL"] = f"sqlite:///{(_SCRATCH / 'stepup.db').as_posix()}"
 
 from app.database import Base, engine, job_session          # noqa: E402
-from app.models import StepUpGrant, User                    # noqa: E402
+from app.models import AuditLog, StepUpGrant, User          # noqa: E402
 from app.services import pins, stepup                       # noqa: E402
 
 Base.metadata.create_all(bind=engine)
@@ -67,6 +67,12 @@ def _staff(db, username: str, pin: str, role: str = "cashier") -> User:
 
 
 def _clean(db):
+    # THE AUDIT ROWS GO FIRST, and that is not tidiness. Identifying somebody
+    # by code can now write one - the line saying a duplicate code was
+    # cleared - and an audit row points at a user, so `DELETE FROM users`
+    # with one outstanding is a foreign key failure in teardown that reads as
+    # a fault in the thing being tested.
+    db.query(AuditLog).delete()
     db.query(StepUpGrant).delete()
     db.query(User).delete()
     db.commit()
@@ -87,12 +93,12 @@ def _through_the_route(db, *, acting, pin: str, action: str) -> dict:
     tapped = None
     if (tapped is None and pin and protected is not None
             and protected.self_approval):
-        try:
-            found = pins.whose(db, pin)
-        except pins.TooManyToIdentify:
-            found = []
-        if len(found) == 1 and found[0].id != acting.id:
-            tapped = found[0]
+        # `pins.identify`, because that is what the route calls. It is the
+        # one door all three prompts go through, and a stand-in that reaches
+        # past it is testing something the product does not do.
+        found_who, _cleared = pins.identify(db, pin, actor=acting)
+        if found_who is not None and found_who.id != acting.id:
+            tapped = found_who
     assert hasattr(route, "pins"), (
         "the route no longer reads codes at all, so nothing identifies the "
         "person who typed one")
@@ -239,25 +245,57 @@ def test_the_long_sentence_still_fits_when_it_is_the_holders_own_code():
         db.close()
 
 
-def test_two_people_on_one_code_are_not_guessed_between():
-    """Same rule as the lock screen: refuse, do not pick one."""
+def test_two_people_on_one_code_are_settled_by_who_had_it_first():
+    """Same rule as the lock screen, and the rule changed.
+
+    This used to assert a REFUSAL - "Two people here use that code. Choose
+    the name." - on the grounds that a code which cannot say who is holding
+    it must not pick one of them. True, and unusable: reported from the
+    counter as "i dont ever want to see this error ... if i use vanessa's
+    code while logged in as another person, it should work, period".
+
+    So it is settled rather than guessed, and the difference matters. A guess
+    picks whichever row the list yielded. This applies the rule `set_pin`
+    would have applied had it existed when those codes were set: the first
+    person to set those digits was entitled to them and the second would be
+    refused them today, so the first keeps the code and the duplicate is
+    cleared. The pair cannot recur.
+    """
     db = job_session()
     try:
         _clean(db)
         cashier = _staff(db, "tendai", "1122", role="cashier")
-        one = _staff(db, "mary", "3344", role="pharmacist")
-        two = _staff(db, "sonia", "3344", role="pharmacist")
-        assert {u.id for u in pins.whose(db, "3344")} == {one.id, two.id}
+        first = _staff(db, "mary", "3344", role="pharmacist")
+        later = _staff(db, "sonia", "3344", role="pharmacist")
+        # Explicit timestamps, because the whole rule is about WHICH WAS
+        # FIRST and `_staff` does not stamp one. Without these the test would
+        # pass on the id tie-break and prove nothing about the rule.
+        first.pin_set_at = datetime(2026, 9, 17, 10, 10)
+        later.pin_set_at = datetime(2026, 11, 4, 23, 36)
+        db.commit()
+        assert {u.id for u in pins.whose(db, "3344")} == {first.id, later.id}
 
-        try:
-            stepup.request(db, action_key="script.price_set", actor=cashier,
-                           pin="3344", context="product 7")
-        except stepup.StepUpError as exc:
-            assert "Two people here use that code" in str(exc), exc
-        else:
-            raise AssertionError(
-                "a code two people hold authorised an override, so the record "
-                "now names one of them with no evidence it was them")
+        grant = stepup.request(db, action_key="script.price_set",
+                               actor=cashier, pin="3344",
+                               context="product 7")
+        assert grant.granted, (
+            "a code two people hold authorised nothing, so a pharmacist "
+            "whose code was set before the uniqueness rule cannot approve "
+            "anything at a cashier's screen")
+        assert grant.approved_by_id == first.id, (
+            "the grant names the wrong pharmacist. Sonia set those digits "
+            "48 days after Mary and would be refused them today, so they are "
+            "Mary's - and every act approved on this grant is filed under "
+            f"whoever this named: approved_by={grant.approved_by_id}")
+        db.refresh(later)
+        db.refresh(first)
+        assert later.pin_hash is None, (
+            "the duplicate code was left in place, so the next person to "
+            "type it meets the same pair again. A resolution that does not "
+            "converge is a refusal with extra steps")
+        assert first.pin_hash is not None, (
+            "the holder's own code was cleared. She set it first, so hers is "
+            "the one that stands")
     finally:
         _clean(db)
         db.close()

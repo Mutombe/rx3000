@@ -9,7 +9,7 @@ from .periods_router import require_step_up
 from ..database import get_db
 from datetime import date, datetime as _dt
 
-from ..services import at_the_counter, auth_rules, demo, pins, terminals
+from ..services import at_the_counter, auth_rules, demo, pins
 from ..services import placement as placement_service
 from .. import models
 from ..models import User
@@ -468,10 +468,11 @@ def unlock_till(pin: str = Body(...), username: str = Body(default=""),
 
     So a code typed with no name attached is now tried against this pharmacy's
     active staff, and where exactly one of them holds it, that is who is
-    standing there. Where two do - which `set_pin` will not create but the
-    demonstration tenant's seeded data does, deliberately, for every visitor -
-    the code cannot name anybody and the roster is asked for by name, with a
-    sentence saying why.
+    standing there. Where two do - which `set_pin` will not create, but which
+    exists in any pharmacy whose codes were set before that rule arrived - the
+    earlier holder keeps the code, the later duplicate is cleared, and the
+    unlock goes through. Nobody is sent to the roster and nothing is said on
+    screen; see `pins.the_one_who_had_it_first`.
 
     WHAT THIS REMOVES: the per-account lockout on this path, because there is
     no account to count against until the code has already matched. A wrong
@@ -532,25 +533,20 @@ def unlock_till(pin: str = Body(...), username: str = Body(default=""),
         held_by_holder = bool(user.pin_hash) and pins.verify_pin(
             pin, user.pin_hash or "")[0]
         if not held_by_holder:
-            try:
-                found = pins.whose(db, pin)
-            except pins.TooManyToIdentify:
-                # Nothing was tried and no attempt was spent. The screen is
-                # asked for a name, which is where this started and is still
-                # the surest path.
-                found = []
-            if len(found) == 1:
-                who = found[0]
-            elif len(found) > 1:
-                # Two people on the same digits: the code proves somebody is
-                # staff and cannot say which, so it must not pick one.
-                if terminal is not None:
-                    terminals.code_refused(db, terminal)
-                raise HTTPException(
-                    status_code=409,
-                    detail="Those four digits belong to more than one person "
-                           "here, so they cannot say who is at this till. Tap "
-                           "the name instead.")
+            # TWO PEOPLE ON THE SAME DIGITS ARE SETTLED, NOT REFUSED.
+            #
+            # This used to be a 409 that sent the operator to the roster. It
+            # was honest and it was unusable: a code that cannot say who is
+            # holding it has failed at the only job it has, and the person
+            # typing it has done nothing wrong - the pair exists because
+            # `set_pin`'s uniqueness rule arrived after their codes did.
+            # `pins.identify` applies that rule retrospectively and is the one
+            # door all three prompts go through, because this is exactly the
+            # kind of decision that gets fixed in one of them and left in the
+            # other two.
+            found_who, _cleared = pins.identify(db, pin, actor=user)
+            if found_who is not None:
+                who = found_who
             # Nothing matched: `who` stays the session's holder and the check
             # below refuses it with that person's own sentence and their own
             # attempt count, exactly as it did before. A code typed by someone

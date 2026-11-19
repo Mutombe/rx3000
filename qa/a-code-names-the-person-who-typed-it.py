@@ -37,9 +37,17 @@ WHAT IS CHECKED
   * `pins.whose` counts no failures against any individual - no `pin_failures`
     and no `pin_locked_until` anywhere in it.
   * a failure on that path is counted against the machine instead.
-  * two people on the same digits are refused rather than guessed between.
-    The demonstration tenant seeds shared codes deliberately, and picking one
-    of two would write a confident, wrong name onto every record that follows.
+  * two people on the same digits are SETTLED rather than refused, and
+    settled the one way that is not a guess: the person who set those digits
+    first keeps them, which is the rule `set_pin` would have applied had it
+    existed when they were set, and the later duplicate is cleared so the
+    sharing ends at the first use. This replaced a 409 that sent the operator
+    to the roster - honest, and a failure at the only job four digits have.
+    Reported from the counter: "i dont ever want to see this error ... if i
+    use vanessa's code while logged in as another person, it should work,
+    period". The behaviour is checked in
+    `qa/four-digits-belong-to-one-person.py`; what is checked here is that
+    the route still has no way to pick between them arbitrarily.
   * the uniqueness rule that makes a code an identifier is still enforced
     where codes are set. Without it, identifying by code is guessing.
   * and the screen still offers the roster, because a code cannot answer for
@@ -55,17 +63,38 @@ PINS = ROOT / "backend" / "app" / "services" / "pins.py"
 ROUTE = ROOT / "backend" / "app" / "routers" / "auth_router.py"
 LOCK = ROOT / "frontend" / "src" / "components" / "TillLock.tsx"
 STEPUP_ROUTE = ROOT / "backend" / "app" / "routers" / "periods_router.py"
+#: The third prompt. It had its own refusal for a shared code and was the one
+#: nobody thought of when the till lock's was removed.
+STEPUP = ROOT / "backend" / "app" / "services" / "stepup.py"
+
+
+def only_the_code(text: str) -> str:
+    """The file with its `#` comment lines taken out.
+
+    WHY THIS IS NEEDED. The checks below look for refusal SENTENCES as text,
+    wherever somebody puts them, which is the right way round: what must not
+    come back is the refusal, not one particular spelling of the call that
+    raises it. But a comment explaining a refusal that was REMOVED quotes it
+    verbatim, and should - that is how the next person learns why it went. So
+    the first run of this check failed on the explanation of its own fix.
+
+    Only whole-line comments are dropped. A trailing `#` on a line of code
+    would need the tokenizer, and nothing here puts a refusal in one.
+    """
+    return "\n".join(line for line in text.split("\n")
+                      if not line.lstrip().startswith("#"))
 
 
 def faults() -> list[str]:
     bad: list[str] = []
-    for f in (PINS, ROUTE, LOCK, STEPUP_ROUTE):
+    for f in (PINS, ROUTE, LOCK, STEPUP_ROUTE, STEPUP):
         if not f.exists():
             return [f"`{f.name}` is gone, so nothing here can be judged."]
     pins = PINS.read_text(encoding="utf-8", errors="replace")
     route = ROUTE.read_text(encoding="utf-8", errors="replace")
     lock = LOCK.read_text(encoding="utf-8", errors="replace")
     prompt = STEPUP_ROUTE.read_text(encoding="utf-8", errors="replace")
+    stepup = STEPUP.read_text(encoding="utf-8", errors="replace")
 
     # ---- the code identifies ---------------------------------------------
     whose = re.search(r"def whose\(db: Session, pin: str\)[\s\S]*?(?=\ndef |\Z)",
@@ -110,34 +139,94 @@ def faults() -> list[str]:
                 "hires - and a till that waits seconds for a code is itself "
                 "a reason people start sharing codes.")
 
-    if "TooManyToIdentify" not in route:
+    # ---- ONE DOOR, AND EVERY PROMPT GOES THROUGH IT ----------------------
+    #
+    # THE FAULT THIS CHECK EXISTS FOR. Three prompts identify by code - the
+    # till lock, the authorisation prompt and the period prompt - and each had
+    # grown its own answer to "what if two people hold these digits": a 409, a
+    # refusal sentence, and silently giving up. So the rule was changed in the
+    # till lock and the counter met the old behaviour in the other two. Any
+    # prompt reading `pins.whose` directly is that fault returning.
+    door = re.search(r"def identify\(db: Session, pin: str[\s\S]*?"
+                     r"(?=\ndef |\Z)", pins)
+    if not door:
         bad.append(
-            "The unlock route does not handle `pins.TooManyToIdentify`, so "
-            "hitting the ceiling raises at a locked till instead of falling "
-            "back to the staff list.")
+            "`pins.identify` is gone, so each prompt is back to deciding for "
+            "itself what a code that two people hold means - which is how "
+            "one of them got fixed and the other two did not.")
+    else:
+        inside = door.group(0)
+        if "TooManyToIdentify" not in inside:
+            bad.append(
+                "`pins.identify` does not handle `pins.TooManyToIdentify`, "
+                "so hitting the ceiling raises at a locked till instead of "
+                "falling back to the staff list.")
+        if "whose(" not in inside:
+            bad.append(
+                "`pins.identify` never asks who a code belongs to, so typing "
+                "one with no name chosen cannot identify anybody.")
+        if "the_one_who_had_it_first" not in inside:
+            bad.append(
+                "Two people on the same digits are not settled by "
+                "`pins.the_one_who_had_it_first`. Either the code is refused "
+                "- which is the one job four digits have, failing - or one of "
+                "the two is picked with no rule behind the choice, which "
+                "writes a confident wrong name onto every record that "
+                "follows.")
 
-    if "pins.whose(" not in route:
-        bad.append(
-            "The unlock route never asks who a code belongs to, so typing "
-            "one with no name chosen cannot identify anybody.")
+    for where, text in (("the unlock route", route),
+                        ("the period prompt", prompt),
+                        ("the authorisation prompt", stepup)):
+        if "pins.identify(" not in text:
+            bad.append(
+                f"{where} does not go through `pins.identify`, so it has an "
+                f"opinion of its own about a code two people hold. That is "
+                f"the fault that produced the one door: the rule was changed "
+                f"in one prompt and left in the others.")
+        if "pins.whose(" in text:
+            bad.append(
+                f"{where} reads `pins.whose` directly. `whose` returns a "
+                f"LIST and does not guess; a caller holding that list decides "
+                f"for itself what two people mean, which is exactly what "
+                f"stopped being each prompt's business.")
 
     # ---- the machine counts instead --------------------------------------
-    if "terminals.code_refused" not in route:
+    # THE ROUTE NO LONGER CALLS THIS ITSELF, AND THAT IS NOT A LOSS.
+    #
+    # It used to, in the branch that refused an ambiguous code. That branch
+    # settles the pair now instead of refusing it, so there is no refusal left
+    # on this path for the route to count - every remaining one goes through
+    # `at_the_counter.confirm`, which counts it against the machine itself.
+    # This check used to pass on a mention of the name in a COMMENT, which is
+    # how it survived the call being removed, so it is pointed at the line
+    # that does the work.
+    counter = (ROOT / "backend" / "app" / "services"
+               / "at_the_counter.py").read_text(encoding="utf-8")
+    if "terminals.code_refused" not in counter:
         bad.append(
-            "A code refused on the identify path is not counted against the "
-            "terminal. That counter is the only thing that ever saw guessing "
-            "ACROSS names, and with the per-account lockout unavailable here "
-            "it is the whole of the protection.")
+            "A refused code is not counted against the terminal. That "
+            "counter is the only thing that ever saw guessing ACROSS names, "
+            "and with the per-account lockout unavailable on the identify "
+            "path it is the whole of the protection.")
 
-    # ---- ambiguity is refused, not guessed -------------------------------
-    if not re.search(r"len\(found\) > 1[\s\S]{0,400}?status_code=409", route):
-        bad.append(
-            "Two people on the same four digits are not refused with a 409. "
-            "The code then proves somebody is staff and cannot say which, "
-            "and picking one writes a confident wrong name onto every record "
-            "that follows - which is worse than no record, because nobody "
-            "doubts it. The demonstration tenant seeds shared codes on "
-            "purpose, so this is not hypothetical.")
+    # ---- and nothing refuses a shared code any more -----------------------
+    #
+    # Each of these sentences was a real refusal in one of the three prompts.
+    # They are matched as text rather than by structure because what must not
+    # come back is the REFUSAL, wherever somebody puts it.
+    for said in ("belong to more than one person",
+                 "use that code. Choose the name",
+                 "cannot say who is at this till"):
+        for where, text in (("the unlock route", only_the_code(route)),
+                            ("the authorisation prompt", only_the_code(stepup)),
+                            ("the period prompt", only_the_code(prompt))):
+            if said in text:
+                bad.append(
+                    f"{where} still refuses a code two people hold "
+                    f"({said!r}). The pair exists because the uniqueness "
+                    f"rule arrived after those codes did, and the person "
+                    f"typing it has done nothing wrong - this is the one job "
+                    f"four digits have, failing.")
 
     # ---- and the SAME rule at the authorisation prompt -------------------
     #
@@ -146,7 +235,7 @@ def faults() -> list[str]:
     # a cashier's screen produced a grant REQUESTED BY the cashier - and the
     # grant is what the act is spent against, so the price, the sale and the
     # trail all named the wrong person while every screen looked right.
-    if "pins.whose(" not in prompt:
+    if "pins.identify(" not in prompt:
         bad.append(
             "The authorisation prompt never asks whose code was typed, so a "
             "colleague acting on somebody else's screen is recorded as the "
@@ -154,7 +243,7 @@ def faults() -> list[str]:
             "them; this must agree with it or four digits mean two different "
             "things two seconds apart.")
     else:
-        at = prompt.find("pins.whose(")
+        at = prompt.find("pins.identify(")
         mint = prompt.find("stepup.request(")
         if 0 <= mint < at:
             bad.append(
@@ -197,18 +286,27 @@ def faults() -> list[str]:
             "The till screen has no way to tap a name any more. A code "
             "cannot answer for somebody who has not set one yet, and that "
             "person is left at a locked till with nothing to type.")
-    if "status === 409" not in lock:
+    # NOTHING ON THE SCREEN REACTS TO AMBIGUITY, BECAUSE NOTHING ARRIVES.
+    #
+    # This used to require a `status === 409` branch that opened the roster.
+    # The server settles the pair itself now, so that branch would be a
+    # reaction to a refusal that cannot happen - and a reaction nothing has
+    # ever tested is not insurance. It is a fault if it comes back, because
+    # its presence would mean the server started refusing again.
+    if "status === 409" in lock:
         bad.append(
-            "The till screen does not open the roster when the server says "
-            "those digits name more than one person. Somebody then reads "
-            "'tap the name instead' with no name in sight.")
+            "The till screen still reacts to a 409 on unlock. The server "
+            "settles a shared code rather than refusing it, so either this "
+            "is dead code on the one screen that must not surprise anybody, "
+            "or the refusal is back.")
     return bad
 
 
 def report(bad: list[str]) -> int:
     if not bad:
-        print("ok   a code names its owner, ambiguity is refused, and the "
-              "machine counts the failures")
+        print("ok   a code names its owner, a shared one is settled by the "
+              "first setter rather than refused, and the machine counts "
+              "the failures")
         return 0
     for line in bad:
         print(f"FAIL {line}")

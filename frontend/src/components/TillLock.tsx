@@ -20,7 +20,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Key } from "@phosphor-icons/react";
-import { ApiError, api, errorText, setActing } from "../api";
+import { api, errorText, setActing } from "../api";
 import Blobatar from "./Blobatar";
 import ChooseACode from "./ChooseACode";
 import PinInput from "./PinInput";
@@ -278,14 +278,14 @@ export default function TillLock({
       setWhoIsIt(null);
       if (res.took_over) onActorChange?.(res.user);
     } catch (e) {
-      // 409 IS THE ONE REFUSAL THE SCREEN CAN ACT ON ITSELF.
+      // NO AMBIGUITY REFUSAL TO HANDLE ANY MORE.
       //
-      // It means those four digits belong to more than one person here, so
-      // the code proved somebody is staff and could not say which. That is
-      // the one case the roster exists for, so the roster opens - with the
-      // server's own sentence above it - rather than leaving somebody to read
-      // "tap the name instead" and work out where the name is.
-      if (e instanceof ApiError && e.status === 409) setTakingOver(true);
+      // A 409 used to mean "those four digits belong to more than one person
+      // here", and this opened the roster. The server settles that case
+      // itself now - the earlier holder keeps the code, the duplicate is
+      // cleared - so the unlock goes through instead of coming back for a
+      // name. The branch is gone rather than kept as insurance: a reaction to
+      // a refusal that cannot arrive is a reaction nothing has ever tested.
       setError(errorText(e, "That code was not accepted."));
       setPin("");
     } finally {
