@@ -311,3 +311,115 @@ def _in_words(scheme, administrator: str, said: dict, fund: dict | None,
             f"fund {fund['fund_code']} settling in {fund['currency']}.{named}"
             f" That is their answer about one member of {scheme.name}, not "
             f"about all of them.{warn}")
+
+
+def the_fund_they_answer_on(db: Session, *, funder_code: str,
+                            administrator: str, policy: str, suffix: str,
+                            national: str = "", practice: str = "") -> str:
+    """Which of ONE administrator's funds a membership is actually on.
+
+    THE SAME TRICK AS `ask_the_funder`, WITH NOTHING HUMAN IN THE WAY.
+
+    That call exists to tell a person which fund a scheme row ought to point
+    at, and it takes a scheme and a patient and answers in sentences. This one
+    takes a membership number and a dependant code and answers with a fund
+    code or nothing at all, because its caller is the member lookup itself and
+    there is a patient at the counter.
+
+    WHY IT IS NEEDED AT THE COUNTER AND NOT ONLY IN A SETTINGS SCREEN.
+
+        "because we the user fails to select the perfect funder ... whatever
+        type of medical aid the user select the system is the one that has to
+        figure out which funder it is [whichever gives a successful lookup]
+        and set that one as the one, users dont have to waste their time
+        looking"
+
+    Exactly right, and the machinery was all here. `member_standing` walks
+    every plausible DEPENDANT CODE before it gives up, and it never walked the
+    FUND - so a Cimas member on Cimas Tongaat Hulett, looked up against a
+    scheme row pointing at Cimas USD, drew "no beneficiary" under every suffix
+    and was reported as a membership nobody could find. Four funds share the
+    funder code CIMAS and only one of them holds that person.
+
+    ONE CALL, NOT FOUR. Their platform resolves the fund itself when asked
+    with the administrator and no fund - their validator insists on exactly
+    one of the two - so this does not probe the family a fund at a time. That
+    is both faster and the thing NH263 actually offer; walking the register
+    would be four lookups to learn what one asks.
+
+    IT NEVER RAISES. Every caller is already handling a refusal and is in the
+    middle of composing one for a screen; a failure to improve on that refusal
+    is not an event, it is the ordinary case. An empty string means "no better
+    answer", and the refusal the caller already had stands.
+    """
+    policy = (policy or "").strip()
+    funder_code = (funder_code or "").strip().upper()
+    practice = (practice or "").strip()
+    if not (policy and funder_code and practice):
+        return ""
+
+    try:
+        creds = nexus.Credentials()
+        creds.require(nexus.Credentials.FOR_LOOKUP)
+        body = nexus_member.request(
+            {"policy_number": policy,
+             "dependent_code": (suffix or "").strip(),
+             "national_id": (national or "").strip()},
+            practice_number=practice,
+            # The administrator alone. See this module's docstring: with a
+            # fund code in it their reply only echoes the fund we named, and
+            # the fund we named is the thing in doubt.
+            funder_code=funder_code,
+            fund_code="",
+            system_identifier=creds.nexus_system_identifier,
+            auth_key=creds.nexus_auth_key,
+            test_indicator=nexus.test_indicator(),
+        )
+    except Exception:                                          # noqa: BLE001
+        return ""
+
+    txn = gateway.new_transaction_id()
+    started = time.monotonic()
+    try:
+        reply = nexus_member.ask(body, timeout=gateway.LOOKUP_TIMEOUT_SECONDS)
+    except Exception as exc:                                   # noqa: BLE001
+        # RECORDED EVEN THOUGH IT IS SWALLOWED. This call is invisible on the
+        # screen by design, and an invisible call that leaves no trace is one
+        # nobody can account for afterwards when a funder asks why their
+        # platform was asked twice about one person.
+        try:
+            gateway.record(db, transaction_id=txn, kind="eligibility",
+                           funder_id=f"NX_{funder_code}", switch_id="HEALTH_263",
+                           request=body,
+                           response=getattr(exc, "body", None)
+                           or {"said": str(exc)},
+                           status="FAILED",
+                           error_code=getattr(exc, "code", "") or "",
+                           http_status=0, started=started)
+            db.commit()
+        except Exception:                                      # noqa: BLE001
+            db.rollback()
+        return ""
+
+    try:
+        gateway.record(db, transaction_id=txn, kind="eligibility",
+                       funder_id=f"NX_{funder_code}", switch_id="HEALTH_263",
+                       request=body, response=reply, status="PROCESSED",
+                       error_code="", http_status=200, started=started)
+        db.commit()
+    except Exception:                                          # noqa: BLE001
+        db.rollback()
+
+    try:
+        said = nexus_member.read(reply, suffix=(suffix or "").strip())
+    except Exception:                                          # noqa: BLE001
+        # They answered and hold nobody on it under this administrator. That
+        # is a real answer and it is the one the caller already has.
+        return ""
+
+    theirs = str(said.get("fund_code") or "").strip().upper()
+    if not theirs:
+        return ""
+    log.info("NH263 put membership on fund %s at %s", theirs,
+             administrator or funder_code)
+    return theirs

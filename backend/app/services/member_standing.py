@@ -35,9 +35,13 @@ import time
 from collections import OrderedDict
 from datetime import datetime
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from . import biometric_mode, claim_switch, gateway, nexus, nexus_member
+from .. import nexus_funders
+from ..models import Funder
+from . import (biometric_mode, claim_switch, fund_discovery, gateway,
+               nexus, nexus_member)
 
 log = logging.getLogger(__name__)
 
@@ -253,6 +257,97 @@ def look_up(db: Session, patient, provider: dict, *, fresh: bool = False) -> dic
     if remember is not None and answer.get("state") in ("ok", "bad"):
         _remember(remember, answer)
     return answer
+
+
+def _another_fund_of_theirs(db, patient, scheme, way, provider, exc,
+                            *, policy: str, suffix: str):
+    """The administrator's OTHER funds, asked about once, as one question.
+
+    THE DEPENDANT CODE WAS WALKED AND THE FUND NEVER WAS.
+
+    `_ask_the_funder` tries every plausible suffix before it reports a
+    membership as unfindable - and every one of those tries goes to the SAME
+    fund, the one the scheme row happens to point at. An administrator runs
+    many funds. Four share the funder code CIMAS. A member on Cimas Tongaat
+    Hulett, looked up against a row pointing at Cimas USD, draws "no
+    beneficiary" under 00, 01 and the filed code alike, and the counter is
+    told their card is not known - about a person their funder knows
+    perfectly well.
+
+        "because we the user fails to select the perfect funder ... whatever
+        type of medical aid the user select the system is the one that has to
+        figure out which funder it is [whichever gives a successful lookup]
+        and set that one as the one, users dont have to waste their time
+        looking, you are the system has to do that job for them"
+
+    So the fund is now walked too - in ONE call, not one per fund, because
+    their platform resolves it itself when asked with the administrator and no
+    fund. See `fund_discovery.the_fund_they_answer_on`.
+
+    WHEN IT IS WORTH ASKING, which is narrower than it looks:
+
+      * only on a genuine blank. A refusal that FOUND somebody, or that came
+        back with the policy's beneficiaries named, is an answer from the
+        right fund about the right membership - the person is simply not on
+        it, and asking a second fund the same question wastes a counter's
+        time to learn nothing.
+      * only where the administrator has more than one fund. With one there
+        is nothing to discover and the call is pure delay.
+      * only while there is time left. The budget that stops the suffix walk
+        stops this for the same reason - a complete answer nobody waits for
+        is worth less than the partial one already in hand.
+      * never under `nexus.conformance`, where the refusal IS the result
+        being tested.
+
+    Returns the `Funder` row to ask instead, or None. Writing the fund onto
+    the patient is left to the caller's success path, which already does it.
+    """
+    if nexus.conformance():
+        return None
+    if exc.code != "MEMBER_NOT_COVERED":
+        return None
+    body = exc.body or {}
+    if body.get("found") or body.get("policy"):
+        return None
+
+    ours = str(getattr(way.funder, "switch_fund_code", "") or "").strip().upper()
+    if not ours:
+        return None
+    # THE ADMINISTRATOR IS READ OFF THE FUND WE JUST TRIED, not guessed from
+    # the scheme's name. We know exactly which fund was asked, and their
+    # register says who runs it - so there is no name matching in this path
+    # and no way for it to pick the wrong society.
+    known = nexus_funders.by_fund_code(ours)
+    if not known:
+        return None
+    funder_code = str(known.get("funder_code") or "").strip().upper()
+    if not funder_code:
+        return None
+    family = [f for f in nexus_funders.FUNDS if (f[2] or "").upper() == funder_code]
+    if len(family) < 2:
+        return None
+
+    theirs = fund_discovery.the_fund_they_answer_on(
+        db, funder_code=funder_code,
+        administrator=known.get("administrator") or funder_code,
+        policy=policy, suffix=suffix,
+        national=str(getattr(patient, "id_number", "") or ""),
+        practice=str((provider or {}).get("ahfoz_number") or ""))
+    if not theirs or theirs == ours:
+        return None
+
+    instead = (db.query(Funder)
+               .filter(func.upper(Funder.switch_fund_code) == theirs,
+                       Funder.active.is_(True))
+               .order_by(Funder.id).first())
+    if instead is None:
+        # THEY NAMED A FUND THIS INSTALLATION HOLDS NO ROW FOR. Their register
+        # is shipped whole, so this means the row was never created rather
+        # than that the fund is unknown - and inventing one here, mid-lookup,
+        # would put a funder on the books that nobody reviewed.
+        log.info("NH263 named fund %s, which has no active Funder row", theirs)
+        return None
+    return instead
 
 
 def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
@@ -475,12 +570,57 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
                                  "their_message": theirs_verbatim(exc)},
                        started=started)
         db.commit()
+
+        # BEFORE GIVING UP: THE SAME QUESTION, PUT TO THE RIGHT FUND.
+        #
+        # Every suffix above went to one fund. Where that fund's administrator
+        # runs others, their own platform will say which of them holds this
+        # membership - and until it was asked, a member on a sibling fund was
+        # reported as a member nobody could find. See `_another_fund_of_theirs`.
+        #
+        # Falling out of this handler WITHOUT returning is deliberate: the
+        # success path below records the call, writes `funder_fund_code` from
+        # their reply and builds the ordinary answer. There is no second copy
+        # of any of that here.
+        elsewhere = None
+        if time.monotonic() - started < gateway.LOOKUP_BUDGET_SECONDS:
+            try:
+                elsewhere = _another_fund_of_theirs(
+                    db, patient, scheme, way, provider, exc,
+                    policy=policy, suffix=answered_under or filed)
+            except Exception:                                  # noqa: BLE001
+                log.exception("Asking %s which fund holds %s failed",
+                              scheme.name, policy)
+                elsewhere = None
+        if elsewhere is not None:
+            instead = gateway.ADAPTERS.get((elsewhere.switch_id or "").upper())
+            if instead is not None and instead.switch_id != "SIMULATOR":
+                try:
+                    enquiry = enquire(answered_under or filed)
+                    started = time.monotonic()
+                    answer = instead.eligibility(enquiry, elsewhere)
+                    way = claim_switch.Route(funder=elsewhere, linked=True)
+                    adapter = instead
+                    txn = gateway.new_transaction_id()
+                except gateway.GatewayError:
+                    # THEIR FUND, THEIR REFUSAL, AND THE FIRST ONE STILL
+                    # STANDS. A second blank is not a better sentence than the
+                    # one already composed below, and composing a different
+                    # one would describe a fund the dispenser never chose.
+                    elsewhere = None
+                except Exception:                              # noqa: BLE001
+                    log.exception("The lookup on fund %s failed",
+                                  elsewhere.switch_fund_code)
+                    elsewhere = None
+            else:
+                elsewhere = None
+
         # A CALL WAS MADE AND IT CAME BACK, so asking again is a real
         # question. Not because their platform equivocates - measured on 23
         # October 2026 it does not, three identical asks give three identical
         # answers - but because the thing between here and it does: a timeout
         # or a dropped connection is exactly the case a second press settles.
-        if exc.code in THEIR_VERDICT:
+        if elsewhere is None and exc.code in THEIR_VERDICT:
             detail = exc.detail
             fixed = ""
             wrong_person = (exc.body or {}).get("name_agrees") is False
@@ -611,7 +751,7 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
                           # else of theirs to show.
                           policy=(exc.body or {}).get("policy") or [],
                           dependant_code_corrected=fixed)
-        if exc.code in NOT_THE_MEMBER:
+        if elsewhere is None and exc.code in NOT_THE_MEMBER:
             return _blank("warn", exc.detail, funder_name=scheme.name,
                           transaction_id=txn, retry=True,
                           their_message=theirs_verbatim(exc),
@@ -620,10 +760,11 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
         # ANYTHING ELSE IS AMBER, NOT RED. A refusal this software has not met
         # before might be about the member and might be about the request, and
         # a red mark beside somebody's name is an accusation to be sure of.
-        return _blank("warn", exc.detail, funder_name=scheme.name,
-                      transaction_id=txn, retry=True,
-                      their_message=theirs_verbatim(exc),
-                      biometric_mode=how_the_claim_signs())
+        if elsewhere is None:
+            return _blank("warn", exc.detail, funder_name=scheme.name,
+                          transaction_id=txn, retry=True,
+                          their_message=theirs_verbatim(exc),
+                          biometric_mode=how_the_claim_signs())
     except Exception as exc:                                   # noqa: BLE001
         log.exception("The member lookup for patient %s failed", patient.id)
         return _blank(
