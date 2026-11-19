@@ -69,6 +69,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { MagnifyingGlass, Warning, X } from "@phosphor-icons/react";
 import { api } from "../api";
+import { spaceApproves } from "../sigSpace";
 import ModalClose from "./ModalClose";
 import InfoHint from "./InfoHint";
 import { Link } from "react-router-dom";
@@ -150,7 +151,21 @@ export function expandLocal(shorthand: string, codes: Map<string, string>): stri
     // Trailing punctuation stays attached to whatever it followed. Hyphens are
     // left alone: `r-eye` is a code, not two words.
     const bare = token.replace(/[.,;]+$/, "").toLowerCase();
-    return codes.get(bare) ?? token;
+    const said = codes.get(bare);
+    if (!said) return token;
+    // AND THE PUNCTUATION GOES BACK ON, WHICH IT DID NOT.
+    //
+    // The comment above has always claimed trailing punctuation stays
+    // attached, and it only did for a word the book does not hold: a token
+    // that MATCHED a code was replaced by the expansion alone and its
+    // punctuation left with the original. "1t, tds" previewed as TAKE ONE
+    // TABLET THREE TIMES A DAY and the comma was gone.
+    //
+    // A comma is the one piece of punctuation in a direction that carries
+    // meaning - it separates one phase of a course from the next, "TAKE TWO
+    // DAILY FOR FIVE DAYS, THEN ONE DAILY" - so a taper with its commas
+    // dropped is a different instruction.
+    return said + token.slice(token.replace(/[.,;]+$/, "").length);
   });
 
   const out = words.join(" ").split(" ");
@@ -539,27 +554,29 @@ export default function SigInput({
                 return;
               }
             }
-            // SPACE IS NOT HANDLED HERE, AND THAT IS THE POINT.
-            //
-            // It used to be: if the word before the caret was a code, space
-            // expanded it instead of inserting a space. The comment sitting
-            // here said "A SPACE IS ALWAYS A SPACE" directly above the branch
-            // that made it not one - the swallow had been taken out and the
-            // expansion left in, which fixed nobody. Reported twice:
-            //
-            //     "THEY STILL STRUGGLING TO MAKE SPACES IN THE DIRECTIONS,
-            //     SOMETIMES THEY JUST WANT TO WRITE 30 MINUTES, why is this
-            //     so hard, after selecting an available thing its prohibits
-            //     from making a space after"
-            //
-            // `30` is a code in this book. So is `1`. So the dispenser typing
-            // "30 MINUTES" pressed space after `30` and got an expansion and
-            // no space - and there was no key they could press to get one.
-            //
-            // A code still expands, at every moment the word is genuinely
-            // finished: Enter, leaving the field, or choosing it from the
-            // list. None of those is a key somebody presses in the middle of
-            // a sentence.
+            // SPACE APPROVES WHAT IS MATCHED, AND A SPACE ALWAYS ARRIVES.
+            // The rule itself is `spaceApproves`, above, where it can be
+            // tested - this key has been got wrong twice and the second time
+            // was a comment defending the wrong behaviour. A null answer
+            // means the browser inserts the space; a non-null one already has
+            // the space in it.
+            if (e.key === " " && !e.ctrlKey && !e.altKey && !e.metaKey) {
+              const said = spaceApproves(
+                value, e.currentTarget.selectionStart ?? value.length,
+                e.currentTarget.selectionEnd ?? value.length,
+                withFlipped(codes));
+              if (said) {
+                e.preventDefault();
+                setExpandedFrom(said.word);
+                setTyping(null);
+                onChange(said.value);
+                requestAnimationFrame(() => {
+                  field.current?.focus();
+                  field.current?.setSelectionRange(said.caret, said.caret);
+                });
+                return;
+              }
+            }
             if (e.key === "Enter") { e.preventDefault(); commit(); }
             onKeyDown?.(e);
           }}

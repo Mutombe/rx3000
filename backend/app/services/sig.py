@@ -243,6 +243,32 @@ SEED: list[tuple[str, str, str, str, str]] = [
     ("leftnos", "into the LEFT nostril", "", "route", ""),
     ("rightnos", "into the RIGHT nostril", "", "route", ""),
     ("bothnos", "into BOTH nostrils", "", "route", ""),
+
+    # ------------------------------------------------- one phase, then next
+    #
+    # WHAT A COMMA MEANS IN A DIRECTION, which is a real question with a
+    # narrow answer: nothing. No sig system treats it as a code. Fred
+    # Dispense and FSI, the two whose manuals say, both match SPACE-SEPARATED
+    # tokens against their code file and let punctuation ride along on
+    # whatever it was typed after. There is no Latin for it.
+    #
+    # What it DOES is separate one phase of a course from the next, and in a
+    # taper it reads as "then":
+    #
+    #     ii PO qAM x 5d, then i PO qAM x 5d, then 1/2 PO qAM x 5d
+    #
+    # So it is punctuation that carries meaning, and the thing that was
+    # actually broken was that this function deleted it - see the note in
+    # `expand`. A comma typed after a code is now kept.
+    #
+    # These two are the typeable half of the same idea, because a comma on
+    # its own is not a word a dispenser can look up in the panel, and `x`
+    # is already taken here ("expiry date:"). `then` reads as itself, which
+    # is the point: it is in the book so the code panel can explain the
+    # comma, and it costs nobody anything to type.
+    ("then", "then", "a comma separates one phase of a course from the next, "
+             "and reads as this", "timing", ""),
+    ("tn", "then", "short for `then`", "timing", ""),
 ]
 
 #: Expansions this file used to ship, which a correction should overwrite.
@@ -515,9 +541,28 @@ def expand(db: Session, shorthand: str, *, user_id: int | None = None,
     for token in re.split(r"\s+", text):
         # Keep trailing punctuation attached to whatever it followed. Hyphens
         # are left alone: `r-eye` is a code, not two words.
+        #
+        # AND PUT IT BACK, WHICH THIS DID NOT. The comment above has always
+        # said punctuation stays attached and it only did so for a word the
+        # book does not hold: a token that MATCHED a code was replaced by the
+        # expansion alone and its punctuation went with the original. So
+        # "1t, tds" printed TAKE ONE TABLET THREE TIMES A DAY and the comma
+        # was gone.
+        #
+        # That comma is the one piece of punctuation in a direction that
+        # carries meaning. It separates one phase of a course from the next -
+        # "TAKE TWO DAILY FOR FIVE DAYS, THEN ONE DAILY" - and a taper with
+        # its commas removed is a different instruction. It survived only by
+        # accident, when the word in front of it happened not to be a code:
+        # "for 5 days," kept it, "5d," would not have.
         bare = token.strip(".,;").lower()
         replacement = codes.get(bare)
-        out.append(replacement if replacement else token)
+        if replacement:
+            # Only the TRAILING run, and only what was actually there.
+            tail = token[len(token.rstrip(".,;")):]
+            out.append(replacement + tail)
+        else:
+            out.append(token)
     sentence = _pluralise(" ".join(out).strip())
     # CAPITALS, and a full stop, because this prints on a box.
     #

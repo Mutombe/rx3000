@@ -48,6 +48,18 @@ from app import tenancy                            # noqa: E402
 from app.services import sig                       # noqa: E402
 
 #: shorthand a dispenser would really type -> what the box must read
+#:
+#: WRITTEN IN SENTENCE CASE AND COMPARED WITHOUT IT. These expectations were
+#: typed before the counter asked for capitals - "also all directions should
+#: be in CAPS(CAPITAL LETTERS)" - and every one of them then failed on the
+#: case alone while the words were right. A guard that is red for a reason
+#: nobody is going to act on is a guard nobody reads, so the comparison below
+#: folds case and the wording stays as written, which is still the readable
+#: way to see what a code is for.
+#:
+#: The capitals themselves are not unguarded: `a-space-is-a-space-and-a-label
+#: -shouts` checks that what reaches a label shouts, which is where that rule
+#: belongs.
 CASES: list[tuple[str, str]] = [
     ("1t tds pc", "Take ONE tablet three times a day after food."),
     ("2t bd pc", "Take TWO tablets twice a day after food."),
@@ -88,7 +100,8 @@ def main() -> int:
 
         for shorthand, expected in CASES:
             got = sig.expand(db, shorthand)
-            check(got == expected, f"{shorthand:<24} -> {got}",
+            check(got.upper() == expected.upper(),
+                  f"{shorthand:<24} -> {got}",
                   f"`{shorthand}` prints \"{got}\", not \"{expected}\"")
 
         print()
@@ -119,8 +132,10 @@ def main() -> int:
         # Plurals, on every countable noun the book can produce.
         for one, many in (("1t", "2t"), ("1c", "2c")):
             plural = sig.expand(db, f"{many} od")
-            check(plural.rstrip(".").endswith("once a day")
-                  and ("tablets" in plural or "capsules" in plural),
+            # Case folded for the same reason as CASES above: a label shouts.
+            said = plural.upper()
+            check(said.rstrip(".").endswith("ONCE A DAY")
+                  and ("TABLETS" in said or "CAPSULES" in said),
                   f"{many} pluralises: {plural}",
                   f"`{many}` prints \"{plural}\"")
 

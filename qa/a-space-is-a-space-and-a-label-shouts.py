@@ -19,10 +19,36 @@ removed; the second was left, under a comment reading "A SPACE IS ALWAYS A
 SPACE". It is not a space while any branch can take it, and `30` is a code in
 this book, so "30 MINUTES" was unreachable with no key that would produce it.
 
-So this guard is on the KEY, not on either branch: nothing in the directions
-field may stop a space being a space. A code expands on Enter, on leaving the
-field, and on being chosen from the list - three moments when the word is
-genuinely finished, none of them a key pressed mid-sentence.
+So this guard was put on the KEY: nothing in the directions field may be bound
+to the space key at all.
+
+AND THAT WAS THE WRONG RULE, WHICH IS THE THIRD REPORT.
+
+    "you're not permitting the usre to make space with a space button, you're
+    onlu give space after they press Enter, which is wrong ... after typing
+    the stored direction its okay for the use to use space, once the user
+    presses space it means the've selected waht they had typed,
+    spacing='approve what is currently matched'"
+
+Forbidding the key froze the swallow's opposite in place: a dispenser who
+typed a code and pressed space got a space and no expansion, and had to reach
+for Enter to approve the word they had just finished. "A space always arrives"
+is the rule worth keeping; "nothing is bound to the key" was a proxy for it,
+and a proxy for a rule is not the rule. A source search cannot tell the two
+apart - both versions of this field contain `e.key === " "` and only one of
+them is broken.
+
+So THE SPACE CHECKS HAVE MOVED to `qa/a-space-arrives-every-time.mjs`, which
+asks the front end's own `spaceApproves` what the key does and asserts the
+invariant on the answer: however it decides, a space arrives. What is left
+here is the part this file can actually test - that the label shouts - plus
+the one source check that keeps the two guards tied together.
+
+The note that `30` is a code in this book was also wrong, and it is worth
+saying so because it was the reason given for forbidding the key. CareXpress's
+book holds 0, 00, 1, 2, 3, 4, 5, 10, 12, 122, 223 and 324 as numeric codes and
+no `30` at all, so "30 MINUTES" was never going to expand - the swallow alone
+was the fault.
 
 AND THE LABEL SHOUTS.
 
@@ -75,21 +101,24 @@ def run() -> list[str]:
     wrong: list[str] = []
     code = source()
 
-    # ---- 1. NOTHING IS BOUND TO THE SPACE KEY ----------------------------
-    for hit in re.finditer(r'e\.key\s*===\s*" "', code):
-        line = code[:hit.start()].count("\n") + 1
+    # ---- 1. THE SPACE KEY IS GUARDED SOMEWHERE THAT CAN TEST IT --------
+    #
+    # This used to be a search for `e.key === " "` and a failure on every hit.
+    # See the note at the top: that forbade the correct behaviour along with
+    # the broken one, and a source search cannot tell them apart. The rule now
+    # lives in its own file so a test can call it.
+    rule = ROOT / "frontend/src/sigSpace.ts"
+    if not rule.exists():
         wrong.append(
-            f"SigInput.tsx line {line} still acts on the space key. A space "
-            f"has to reach the box every time it is pressed; a dispenser who "
-            f"wants to write \"30 MINUTES\" has no other key to try, and this "
-            f"has been reported from the counter twice.")
-
-    # A space must also not be stolen by the generic handler.
-    for hit in re.finditer(r'key\s*===\s*["\']\s["\']', code):
-        line = code[:hit.start()].count("\n") + 1
+            "frontend/src/sigSpace.ts is gone. The space key's rule has been "
+            "wrong three times and guarded wrong once; it lives in a file of "
+            "its own so `qa/a-space-arrives-every-time.mjs` can import it and "
+            "assert on what it actually returns.")
+    elif "spaceApproves" not in code:
         wrong.append(
-            f"SigInput.tsx line {line} compares a key against a space by "
-            f"another spelling. Same rule: the space key is the typist's.")
+            "SigInput.tsx no longer calls `spaceApproves`, so the space key "
+            "is back to doing nothing and a dispenser has to press Enter to "
+            "approve a code they have finished typing.")
 
     # ---- 2. THE PREVIEW IS CAPITALS --------------------------------------
     if "return sentence.toUpperCase();" not in code:
