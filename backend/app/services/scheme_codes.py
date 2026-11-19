@@ -31,9 +31,19 @@ SCHEME = "scheme"        # this funder's own code, published or typed here
 GENERAL = "general"      # the pharmacy's own NAPPI, standing in
 NONE = "none"
 
-#: How long a real NAPPI is. Six and seven digits are the common forms and nine
-#: occurs with a check digit; the two approved claims this software has filed
-#: carried 003064 and 007286.
+#: How long a NAPPI was believed to be, and NOTHING READS IT ANY MORE.
+#:
+#: It was written from two approved claims carrying 003064 and 007286. Four
+#: months and 237 claim lines later the estate says something else: four-digit
+#: codes are in approved claims 69% of the time against 45% for six-digit
+#: ones, and 5,875 of this catalogue's entries are four digits. Two samples
+#: were not a length rule, they were two samples.
+#:
+#: Kept, and kept here, because this is the shape of the mistake and the next
+#: person to reach for a length rule should meet it before they write one -
+#: and because the guard that holds the line plants exactly this constant back
+#: into `nappi_shaped` to prove it would be caught.
+#: See `qa/a-short-code-is-not-a-wrong-code.py`.
 NAPPI_DIGITS = range(6, 10)
 
 
@@ -58,15 +68,31 @@ def nappi_shaped(code: str) -> bool:
     wrong in the strict direction would mark correct codes and teach dispensers
     to click past the mark, which is how a warning stops working.
 
-    Asked of every code regardless of where it came from. A four-digit code is
-    refused by the funder whether the pharmacy's catalogue supplied it, an
-    importer did, or a dispenser typed it, so there is no origin that earns the
-    benefit of the doubt. Nothing is blocked by it - the code is still stored
-    and still sent, because a pharmacy may know something this does not; what
-    changes is that the screen says what the funder will do with it.
+    THE LENGTH RULE IS GONE, AND IT WAS WRONG. This used to require six to
+    nine digits and mark everything else as a code the funder would reject.
+    Measured against every claim this pharmacy has actually filed on the NH263
+    production estate, 19 November 2026:
+
+        4 digits    26 sent    18 in an APPROVED claim   (69%)
+        5 digits    25 sent    14 in an APPROVED claim   (56%)
+        6 digits   186 sent    83 in an APPROVED claim   (45%)
+
+    Short codes are approved MORE often than six-digit ones, and not one
+    refusal in the log mentions the code at all - they are biometric and test
+    environment. Meanwhile 5,875 of this catalogue's own entries are four
+    digits, so the rule marked most of the shop. Reported from the counter:
+
+        "4 digit codes are okay just as much as the 6 digit codes, there is
+        no need to shame them"
+
+    Right, and the register proves it. A warning that is wrong most of the
+    time teaches a dispenser to click past the one that is right, which is
+    what this function was written to avoid and what it caused instead. What
+    is left is the only thing that is actually true: a code is there, or it is
+    not.
     """
     code = (code or "").strip()
-    return bool(code) and code.isdigit() and len(code) in NAPPI_DIGITS
+    return bool(code)
 
 
 def for_products(db: Session, medical_aid_id: int | None,

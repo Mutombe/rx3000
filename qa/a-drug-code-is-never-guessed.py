@@ -280,8 +280,18 @@ check("a code the name AND the padded number agree on is confirmed",
       one["confidence"] == code_proposals.CONFIRMED, str(one))
 check("and it is the padded form of what the pharmacy already held",
       one["codes"] == ["021186"], str(one["codes"]))
-check("the screen is told the code it holds today is not usable",
-      one["has"] == "21186" and one["has_is_usable"] is False, str(one))
+# THIS USED TO ASSERT THE CODE IT HOLDS IS *NOT* USABLE, because "21186" is
+# five digits and the length rule refused anything under six. The rule is
+# gone - measured, not argued: on the production estate five-digit codes are
+# in APPROVED claims 56% of the time and four-digit ones 69%, against 45% for
+# six-digit ones, so the rule marked codes this pharmacy had been PAID on.
+# See `qa/a-short-code-is-not-a-wrong-code.py`.
+#
+# The proposal itself is untouched and is the point of this block: the book
+# was reached by TWO independent routes, and the padded form is still offered
+# so somebody can take the book's spelling if they want it.
+check("the code it holds today is not called unusable for its length",
+      one["has"] == "21186" and one["has_is_usable"] is True, str(one))
 
 # PADDING ALONE PROPOSES NOTHING. 002181 is a real code and this is a tin of
 # cotton buds; the only thing joining them is a four-digit number.

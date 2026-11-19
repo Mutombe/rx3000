@@ -299,9 +299,12 @@ def for_products(db: Session, products: list[Product],
             "product_id": product.id,
             "name": product.name,
             "has": had,
-            # Said in the words the funder will answer in. A four-digit
-            # catalogue number is not a code the funder can find, and the
-            # screen has to say that rather than show a filled-in field.
+            # Whether this medicine has a code at all. It used to be
+            # whether the code was six to nine digits, and the estate
+            # disagrees: four-digit codes appear in APPROVED claims 69% of
+            # the time against 45% for six-digit ones. What is still worth
+            # saying is that a medicine with NOTHING cannot be claimed.
+            # See `scheme_codes.nappi_shaped`.
             "has_is_usable": scheme_codes.nappi_shaped(had),
             "listed_by": listed_by,
             "confidence": guess["confidence"],

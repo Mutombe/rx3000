@@ -317,12 +317,11 @@ export default function SigInput({
    *  dispenser has finished — they may be on their way to `iii`. Those wait to
    *  be chosen, as they always did.
    */
-  /** Whether a word is a code, and nothing longer starts with it. */
-  const settled = (word: string) => {
-    const w = word.toLowerCase();
-    if (!codes.has(w) && !alias.has(w)) return false;
-    return !longerThan(w);
-  };
+  /* `settled` was here - whether a word is a code with nothing longer
+     starting with it - and it existed to decide whether to expand a word
+     MID-TYPING. Nothing expands mid-typing any more (see the field's
+     `onChange`), so the question has no asker. `longerThan` below is still
+     read, by the completion list. */
 
   /** Whether some code carries on where this word stops — `t1` into `t12`. */
   const longerThan = (word: string) =>
@@ -488,18 +487,23 @@ export default function SigInput({
             const atWordEnd = caret === text.length || text[caret] === " ";
 
             spaced.current = null;
-            if (typed && atWordEnd && word && settled(word)) {
-              // Complete, and nothing longer begins with it: the space goes in
-              // straight away. Written the other way round — `t1` for `1t` — it
-              // is corrected to the book's spelling on the way in.
-              //
-              // Where a longer code does begin with it — `t1`, with `t12` and
-              // `t1h` behind it — nothing happens here, because guessing which
-              // one was meant is guessing a dose. The dispenser says which by
-              // pressing space, or Enter, and both are handled below.
-              advance(text, caret, word);
-              return;
-            }
+            // NOTHING EXPANDS WHILE A WORD IS STILL BEING TYPED.
+            //
+            // This used to expand the moment a word was a complete code with
+            // nothing longer beginning with it - so a dispenser typing a word
+            // the book has never heard of had it rewritten underneath them as
+            // soon as its first letters happened to spell a code. "inhaler"
+            // and "spray" begin that way. Reported from the counter:
+            //
+            //     "the directions fields in dispensary console should allow
+            //     for putting spaces and typing time, spray, inhaler ... it
+            //     should be flexible enought to let them put a space and type
+            //     whats no in the codes, OKAY ?"
+            //
+            // A code still expands - on SPACE, on Enter and on leaving the
+            // field, all below - which is every moment the word is actually
+            // finished and not one moment before it. `1t tds pc` is unchanged;
+            // "2 puffs of the inhaler" is now typeable.
             onChange(text);
             track(text, caret);
           }}
@@ -547,12 +551,16 @@ export default function SigInput({
             }
             if (e.key === " ") {
               const caret = e.currentTarget.selectionStart ?? value.length;
-              // The space this field put in a moment ago. A second one here is
-              // the dispenser reaching for a key the software already pressed.
-              if (spaced.current === caret) {
-                e.preventDefault();
-                return;
-              }
+              // A SPACE IS ALWAYS A SPACE.
+              //
+              // This used to swallow one, on the theory that a space right
+              // where the field had just put one was the dispenser reaching
+              // for a key the software had already pressed. Sometimes it was.
+              // The rest of the time it was somebody starting the next word
+              // and watching nothing happen, which is the complaint this
+              // whole field earned: a text box that eats a keystroke is one
+              // nobody trusts. A doubled space costs a label nothing; a
+              // refused one costs the typist their place.
               const from = value.lastIndexOf(" ", Math.max(0, caret - 1)) + 1;
               const word = value.slice(from, caret);
               // Space says which code was meant, so `t1` is taken as `t1`

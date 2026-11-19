@@ -1,24 +1,46 @@
-"""A code that looks answered and is not.
+"""A line with no code is marked. A short code is not.
 
-WHAT THIS IS GUARDING
+WHAT THIS GUARDED, AND WHY THE RULE IT GUARDED IS GONE
 
-A claim line with no NAPPI is marked on every screen and a dispenser fixes it.
-A line carrying the pharmacy's own catalogue number in the NAPPI field is not
-marked, reads as answered, and comes back from the funder weeks later as
-`A21 Drug/Tariff code/ICD not found` - observed from Alliance Health on 18
-October 2026 against the four-digit code 1182, and again as an approval once a
-real NAPPI was sent in its place.
+This suite was written around one observation: Alliance Health, 18 October
+2026, the four-digit code 1182, answered `A21 Drug/Tariff code/ICD not found`,
+and approved once a real NAPPI went in its place. From that, `nappi_shaped`
+required six to nine digits and every shorter code was marked on the line, in
+the billing list, and in the count of lines the funder cannot identify.
 
-It is not a rare case. At one pharmacy on this installation 6,078 of 7,833
-coded products carry a four-digit catalogue code and 57 medicines carry a
-numeric code of NAPPI length, so almost every claim line would have been
-rejected for a field that appeared filled in.
+The inference was wrong, and the production estate says so. Every claim this
+pharmacy has filed through NH263, read on 19 November 2026:
 
-So the rule is shape, it is the same rule whoever supplied the code, and it
-blocks nothing: the value is stored and sent, and the screen says what the
-funder will do with it.
+    4 digits     26 sent     18 in an APPROVED claim   (69%)
+    5 digits     25 sent     14 in an APPROVED claim   (56%)
+    6 digits    186 sent     83 in an APPROVED claim   (45%)
 
-    python -m pytest tests/test_a_code_that_cannot_be_a_nappi.py
+Four fully-approved claims - FMH Gold, Alliance Health, Cimas USD, Cellmed
+Zesa - carried four-digit codes. `A21` does not appear in the log at all, nor
+does 1182: that was the rehearsal estate, before the 12 November cutover.
+Meanwhile 5,875 of this catalogue's 8,000-odd coded products are four digits,
+so the rule marked most of the shop. Reported from the counter:
+
+    "4 digit codes are okay just as much as the 6 digit codes, there is no
+    need to shame them"
+
+1182 was refused for being the WRONG code for that medicine, not for being a
+short one, and length cannot tell those apart. A mark that is wrong about most
+of the lines it appears on teaches a dispenser to look past the one that is
+right - which is the cost this file's own comments were already written to
+avoid.
+
+WHAT THIS SUITE GUARDS NOW: a line with NO code is still marked, because that
+line really is rejected and it is the only thing left that is true. And a code
+that has been paid is never called unpayable.
+
+HOW FAR THE EVIDENCE GOES, said plainly: their reply carries no per-line
+outcome, so a short code inside a PARTIAL claim cannot be cleared one way or
+the other. The fully-approved claims are what this rests on.
+
+See `qa/a-short-code-is-not-a-wrong-code.py`.
+
+    python -m pytest tests/test_a_line_with_no_code_is_the_one_to_mark.py
 """
 import os
 import sys
@@ -85,44 +107,43 @@ def _product(db, pharmacy, name, code):
 
 # --- the shape rule itself -------------------------------------------------
 
-def test_the_codes_that_were_actually_approved_are_nappi_shaped():
-    # Both of these were sent to NH263 and adjudicated: 007286 in their own
-    # pharmacy sample, 003064 in the claim Alliance Health approved in full.
-    assert scheme_codes.nappi_shaped("007286")
-    assert scheme_codes.nappi_shaped("003064")
+def test_the_codes_that_were_actually_approved_are_usable():
+    # Sent to NH263 and adjudicated: 007286 and 003064 in their own samples,
+    # and 2160, 2193 and 11346 on claims the production estate approved.
+    for code in ("007286", "003064", "2160", "2193", "11346"):
+        assert scheme_codes.nappi_shaped(code), code
 
 
-def test_the_code_that_was_rejected_is_not():
-    # 1182, from the pharmacy's catalogue, answered A21.
-    assert not scheme_codes.nappi_shaped("1182")
+def test_a_code_this_pharmacy_has_been_paid_on_is_never_called_unusable():
+    """The rule that marked 2160 marked a code that was PAID.
+
+    This is the whole correction. 1182 was refused for being the wrong code
+    for that medicine; 2160 is four digits too and sits on an approved claim.
+    Length cannot tell the two apart, so it must not try.
+    """
+    assert scheme_codes.nappi_shaped("2160")
+    assert scheme_codes.nappi_shaped("1182")
 
 
-def test_a_catalogue_code_with_letters_in_it_is_not_one():
-    assert not scheme_codes.nappi_shaped("CA0365")
-
-
-def test_nothing_is_not_one():
+def test_nothing_is_not_a_code():
+    """The one thing still worth marking. A line with nothing on it cannot be
+    identified by any funder, and that is said on the line, in the billing
+    list and in the count."""
     assert not scheme_codes.nappi_shaped("")
     assert not scheme_codes.nappi_shaped(None)
     assert not scheme_codes.nappi_shaped("   ")
 
 
-def test_the_rule_is_generous_at_both_ends():
-    """Six to nine digits, because a NAPPI is written all of those ways.
-
-    Strictness has a cost paid in the wrong direction: a rule that marked
-    correct codes would teach dispensers to click past the mark, and then the
-    mark stops working on the lines that need it.
-    """
-    assert scheme_codes.nappi_shaped("123456")
-    assert scheme_codes.nappi_shaped("123456789")
-    assert not scheme_codes.nappi_shaped("12345")
-    assert not scheme_codes.nappi_shaped("1234567890")
-
-
 # --- what the dispensary screen is told ------------------------------------
 
-def test_a_catalogue_number_standing_in_is_reported_as_unclaimable():
+def test_a_short_catalogue_number_standing_in_says_nothing_about_itself():
+    """The screen is silent about a code that may well be paid.
+
+    It used to read "1182 is the pharmacy's catalogue number, not a NAPPI - a
+    funder cannot identify the medicine from it and will reject the line",
+    which was a claim about the funder that the funder's own log does not
+    support.
+    """
     db, pharmacy, aid = _shop()
     try:
         product = _product(db, pharmacy, "TENORIC 50/1.5", "1182")
@@ -130,53 +151,52 @@ def test_a_catalogue_number_standing_in_is_reported_as_unclaimable():
 
         assert known["origin"] == scheme_codes.GENERAL
         assert known["code"] == "1182", known
-        assert known["doubtful"] is True, known
-        # In words, because a dispenser reads the sentence and not the flag.
-        assert "not a NAPPI" in known["said"], known["said"]
-        assert "on the box" in known["said"], known["said"]
+        assert known.get("doubtful") is False, known
+        assert known["said"] == "", known
     finally:
         db.close()
 
 
-def test_a_real_nappi_standing_in_is_not_doubted():
-    """The ordinary case stays silent. This is the whole reason the rule is
-    shape and not origin: most pharmacies' NAPPI field holds a NAPPI."""
+def test_a_six_digit_nappi_standing_in_says_nothing_either():
+    """The ordinary case was always silent and still is - what changed is
+    that the short case is silent too."""
     db, pharmacy, aid = _shop()
     try:
         product = _product(db, pharmacy, "ABACAVIR 300MG", "003064")
         known = scheme_codes.for_products(db, aid.id, [product.id])[product.id]
 
         assert known["origin"] == scheme_codes.GENERAL
-        assert known["doubtful"] is False, known
+        assert known.get("doubtful") is False, known
         assert known["said"] == "", known
     finally:
         db.close()
 
 
-def test_a_line_that_cannot_be_claimed_is_counted_whichever_way_it_fails():
-    """`missing_for` drives the badge on the billing step, which counted
-    blanks only - so a basket of catalogue codes reported nothing wrong and
-    was then rejected line by line."""
+def test_only_a_line_with_no_code_is_counted_as_unidentifiable():
+    """`missing_for` drives the badge on the billing step.
+
+    It used to count short codes too, so a basket of ordinary catalogue codes
+    reported most of itself as about to be rejected - and the one line that
+    genuinely had nothing was lost among them.
+    """
     db, pharmacy, aid = _shop()
     try:
         blank = _product(db, pharmacy, "NOTHING AT ALL", "")
-        wrong = _product(db, pharmacy, "CATALOGUE CODE", "1182")
-        right = _product(db, pharmacy, "A REAL NAPPI", "007286")
+        short = _product(db, pharmacy, "SHORT CODE", "1182")
+        long_ = _product(db, pharmacy, "A SIX DIGIT ONE", "007286")
 
-        short = scheme_codes.missing_for(db, aid.id, [blank.id, wrong.id, right.id])
-        assert sorted(short) == sorted([blank.id, wrong.id]), short
-        assert right.id not in short
+        counted = scheme_codes.missing_for(
+            db, aid.id, [blank.id, short.id, long_.id])
+        assert counted == [blank.id], counted
     finally:
         db.close()
 
 
-def test_a_short_code_typed_at_the_counter_is_doubted_too():
-    """ONE RULE, WHOEVER SUPPLIED IT.
-
-    Trusting a code because a human asserted it would put the mark on the
-    catalogue's mistakes and not on the ones made at the counter, and the
-    funder does not care which of the two it was.
-    """
+def test_a_short_code_typed_at_the_counter_is_taken_at_its_word():
+    """ONE RULE, WHOEVER SUPPLIED IT - and the rule is now that a code is a
+    code. A dispenser reading four digits off a box is answering the question
+    the field asked, and arguing with them about the length was arguing from
+    two samples."""
     db, pharmacy, aid = _shop()
     try:
         product = _product(db, pharmacy, "TENORIC 50/1.5", "")
@@ -186,37 +206,34 @@ def test_a_short_code_typed_at_the_counter_is_doubted_too():
 
         assert known["origin"] == scheme_codes.SCHEME
         assert known["code"] == "1182"
-        assert known["doubtful"] is True, known
-        assert "cannot be a NAPPI" in known["said"], known["said"]
+        assert known.get("doubtful") is False, known
+        assert known["said"] == "", known
     finally:
         db.close()
 
 
-def test_nothing_is_blocked_by_the_doubt():
-    """The code is still stored and still sent.
-
-    A pharmacy may know something this rule does not - a funder's own short
-    code, a register that changed. What the doubt buys is a sentence on the
-    screen, not a refusal to dispense or to claim.
-    """
+def test_the_code_is_stored_and_sent_exactly_as_typed():
+    """Unchanged by any of this, and the reason nothing was ever blocked: a
+    pharmacy may know something this software does not."""
     db, pharmacy, aid = _shop()
     try:
         product = _product(db, pharmacy, "TENORIC 50/1.5", "")
         scheme_codes.remember(db, medical_aid_id=aid.id, product_id=product.id,
                               code="1182", pharmacy_id=pharmacy.id)
         known = scheme_codes.for_products(db, aid.id, [product.id])[product.id]
-        # Stored, readable, and what a claim line would carry.
         assert known["code"] == "1182"
     finally:
         db.close()
 
 
-def test_correcting_it_teaches_the_catalogue_and_the_doubt_lifts():
+def test_correcting_a_code_still_teaches_the_catalogue():
+    """The mark lifting is no longer the point, because there is no mark. The
+    correction reaching every future script still is."""
     db, pharmacy, aid = _shop()
     try:
         product = _product(db, pharmacy, "TENORIC 50/1.5", "1182")
         before = scheme_codes.for_products(db, aid.id, [product.id])[product.id]
-        assert before["doubtful"] is True
+        assert before["origin"] == scheme_codes.GENERAL
 
         scheme_codes.remember(db, medical_aid_id=aid.id, product_id=product.id,
                               code="007286", pharmacy_id=pharmacy.id)
@@ -224,15 +241,15 @@ def test_correcting_it_teaches_the_catalogue_and_the_doubt_lifts():
 
         assert after["origin"] == scheme_codes.SCHEME
         assert after["code"] == "007286"
-        assert after["doubtful"] is False, after
-        assert after["said"] == ""
     finally:
         db.close()
 
 
 def test_every_answer_carries_the_same_keys():
-    """So no caller needs a guard. The screen reads `doubtful` and `said` on
-    every row, including the ones where there is nothing to doubt."""
+    """So no caller needs a guard. `doubtful` and `said` are still on every
+    row - the screens have stopped reading `doubtful`, and removing a key an
+    older build still asks for is a different change from removing the rule
+    behind it."""
     db, pharmacy, aid = _shop()
     try:
         blank = _product(db, pharmacy, "NOTHING", "")
@@ -246,6 +263,7 @@ def test_every_answer_carries_the_same_keys():
         for row in known.values():
             assert set(row) >= {"product_id", "code", "origin", "source",
                                 "set_by", "updated_at", "doubtful", "said"}, row
+            assert row["doubtful"] is False, row
     finally:
         db.close()
 

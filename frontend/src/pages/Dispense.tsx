@@ -1532,7 +1532,24 @@ export default function Dispense() {
   const [shortStock, setShortStock] = useState<
     { product_id: number; name: string; wanted: number; on_hand: number;
       short: number }[]>([]);
-  const stockKey = items.map((i) => `${i.product.id}:${i.quantity}`).join(",");
+  // THE SHELF FIGURE IS PART OF THE QUESTION.
+  //
+  // It was not in this key, so correcting the stock on a line - the pencil on
+  // "In stock", which updates `items[].product` right here - changed nothing
+  // this effect could see. The check never re-ran, `shortStock` kept the
+  // answer from before the correction, and Pay & dispense went on refusing a
+  // line whose stock the dispenser had just fixed, with the table beside it
+  // showing the new figure. Reported from the counter:
+  //
+  //     "Sometimes when we overide the stock in the dispensary console table,
+  //     and go to the 'PAY & DISPENSE', that modal usually is saying that so
+  //     and so medicine does not have enough stock to fullfil the dispensing,
+  //     and yet we'd have already overidden the stock in the table"
+  //
+  // Exactly right, and it was not the modal being stale: nothing had asked
+  // again since the correction.
+  const stockKey = items.map((i) => `${i.product.id}:${i.quantity}:`
+    + `${i.product.here ?? i.product.quantity_on_hand ?? 0}`).join(",");
   useEffect(() => {
     if (!items.length) { setExpiryNeeded([]); setShortStock([]); return; }
     const t = window.setTimeout(() => {
@@ -5397,18 +5414,35 @@ export default function Dispense() {
 
   /** Put a copied block back on the console.
    *
-   *  WHAT COMES BACK AND WHAT DOES NOT.
+   *  WHAT COMES BACK. The medicine, how many, the directions, the diagnosis -
+   *  and the prices, which is the change. Matched on the catalogue id the
+   *  block carries rather than on the name: two strengths of one medicine read
+   *  almost identically in a table, and dispensing the wrong one is the worst
+   *  possible price for a convenience.
    *
-   *  The medicine, how many, the directions and the diagnosis come back, which
-   *  is the typing. A price somebody got a code for does NOT: it is read out of
-   *  the block and said out loud, so the dispenser knows which lines to set
-   *  again and at what, and then it asks for the code exactly as it did the
-   *  first time. A clipboard that could re-apply an approved price would be an
-   *  approval, and a block of text is a piece of paper.
+   *  THE PRICES USED TO BE READ OUT AND DROPPED. The block named them, a toast
+   *  said which lines to set again, and the dispenser retyped each one and
+   *  approved each one. The reasoning was that a clipboard which could
+   *  re-apply an approved price would itself be an approval, and a block of
+   *  text is a piece of paper. That part is still true and is still honoured.
+   *  What was wrong was the conclusion: the way to keep the approval is to
+   *  ASK for it, not to make somebody type the numbers again first. Reported
+   *  from the counter:
    *
-   *  Matched on the catalogue id the block carries rather than on the name. Two
-   *  strengths of the same medicine read almost identically in a table and
-   *  dispensing the wrong one is the worst possible price for a convenience.
+   *      "when i copy lines in the table and then paste them, it takes too
+   *      long for them to paste and when they paster they usually don't have
+   *      the correct overridden prices"
+   *
+   *  So the hand-set prices are put up for ONE authorisation covering every
+   *  line that carries one - the same `script.price_set`, the same server
+   *  endpoint writing the same override record per line, the same approver
+   *  named on each. Nothing is priced by hand without that code. Cancel it
+   *  and the lines are still here, at the shelf price, which is exactly what
+   *  refusing the old prompt gave you.
+   *
+   *  AND IT FETCHED THE MEDICINES ONE AT A TIME. Six lines was six round trips
+   *  one after another, with the console frozen behind them - the "takes too
+   *  long" above. They go together now.
    */
   async function pasteLines(text: string) {
     const read = readBasket(text);
@@ -5420,33 +5454,42 @@ export default function Dispense() {
       return;
     }
     setPasting(true);
-    const added: DraftItem[] = [];
-    const byHand: string[] = [];
-    const missed: string[] = [];
-    for (const line of wanted) {
+    // ALL OF THEM AT ONCE. One request per line, awaited in turn, meant the
+    // console sat still for as long as the slowest six put together.
+    const fetched = await Promise.all(wanted.map(async (line) => {
       try {
         const full = await api.get<any>(`/api/products/${line.productId}`);
-        const product: Product = full.product ?? full;
-        const pol = policyFor(product.schedule || 0);
-        const maxRepeats = pol && pol.max_repeats >= 0 ? pol.max_repeats : 6;
-        added.push({
-          product,
-          quantity: line.quantity,
-          dosage_instructions: line.directions || "",
-          repeats_allowed: Math.min(0, maxRepeats),
-          repeat_interval_days: 30,
-          auto_refill: false,
-          icd10_code: line.icd10 || DEFAULT_DIAGNOSIS,
-        });
-        // Only where it differs from the shelf. Saying "set this to what the
-        // catalogue already says" on every line would bury the one line that
-        // genuinely was authorised at something else.
-        if (line.each !== undefined
-            && Math.abs(line.each - perUnit(product)) > 0.005) {
-          byHand.push(`${lineName(product)} at ${money(line.each)} each`);
-        }
+        return { line, product: (full.product ?? full) as Product };
       } catch {
+        return { line, product: null };
+      }
+    }));
+
+    const added: DraftItem[] = [];
+    const byHand: { product: Product; each: number; quantity: number }[] = [];
+    const missed: string[] = [];
+    for (const { line, product } of fetched) {
+      if (!product) {
         missed.push(line.name || `item ${line.productId}`);
+        continue;
+      }
+      const pol = policyFor(product.schedule || 0);
+      const maxRepeats = pol && pol.max_repeats >= 0 ? pol.max_repeats : 6;
+      added.push({
+        product,
+        quantity: line.quantity,
+        dosage_instructions: line.directions || "",
+        repeats_allowed: Math.min(0, maxRepeats),
+        repeat_interval_days: 30,
+        auto_refill: false,
+        icd10_code: line.icd10 || DEFAULT_DIAGNOSIS,
+      });
+      // Only where it differs from the shelf. A line already priced at what
+      // the catalogue says was never set by hand, and putting it up for
+      // authorisation would ask somebody to approve the ordinary.
+      if (line.each !== undefined
+          && Math.abs(line.each - perUnit(product)) > 0.005) {
+        byHand.push({ product, each: line.each, quantity: line.quantity });
       }
     }
     setItems((rows) => [...rows, ...added]);
@@ -5455,12 +5498,70 @@ export default function Dispense() {
       toast.ok(`${added.length} medicine${added.length === 1 ? "" : "s"} put `
                + "back on the script.");
     }
-    if (byHand.length) {
-      toast.warn("These were priced by hand and need the code again: "
-                 + `${byHand.join(", ")}.`);
-    }
     if (missed.length) {
-      toast.error(`Not found in the catalogue: ${missed.join(", ")}.`);
+      toast.error(`Not in the catalogue: ${missed.join(", ")}.`);
+    }
+    if (byHand.length) await authoriseThePastedPrices(byHand);
+  }
+
+  /** Put the hand-set prices from a pasted block back, on one code.
+   *
+   *  One prompt for the lot, and one override record written per line through
+   *  the same endpoint a price typed on the row goes through - so each line
+   *  carries its own approver, its own reason and its own figure, and the
+   *  claim and the till read them the way they always did.
+   *
+   *  Refusing it is not a failure: the medicines are on the script at the
+   *  shelf price and anybody can set a line by hand from the row, which is
+   *  what somebody who cancelled the old prompt was left with anyway.
+   */
+  async function authoriseThePastedPrices(
+    lines: { product: Product; each: number; quantity: number }[],
+  ) {
+    const what = lines.length === 1
+      ? `${lineName(lines[0].product)} · ${money(lines[0].each)} each`
+      : `${lines.length} pasted lines priced by hand`;
+    setAuthorisingPrice(lines[0].product.id);
+    try {
+      const said = await guarded<({ id: number; now: number } | null)[]>(
+        "script.price_set",
+        async (token) => Promise.all(lines.map((l) =>
+          api.post<{ id: number; now: number }>("/api/price-override", {
+            product_id: l.product.id,
+            now: Number(l.each.toFixed(4)),
+            was: perUnit(l.product),
+            quantity: l.quantity,
+            reason: "Put back from a copied script",
+            keep: false,
+          }, token).catch(() => null))),
+        what,
+      );
+      if (said === CANCELLED) {
+        toast.warn(`${lines.length === 1 ? "That line is" : "Those lines are"} `
+                   + "on the script at the shelf price.");
+        return;
+      }
+      const byProduct = new Map<number, { id: number; now: number }>();
+      said.forEach((answer, i) => {
+        if (answer) byProduct.set(lines[i].product.id, answer);
+      });
+      setItems((all) => all.map((x) => {
+        const got = byProduct.get(x.product.id);
+        return got ? { ...x, price: got.now, priceOverrideId: got.id } : x;
+      }));
+      const short = lines.length - byProduct.size;
+      if (byProduct.size) {
+        toast.ok(`${byProduct.size} price${byProduct.size === 1 ? "" : "s"} `
+                 + "put back.");
+      }
+      if (short) {
+        toast.warn(`${short} price${short === 1 ? "" : "s"} could not be set. `
+                   + "Those lines are at the shelf price.");
+      }
+    } catch (e) {
+      toast.error(errorText(e, "Those prices could not be authorised."));
+    } finally {
+      setAuthorisingPrice(null);
     }
   }
 
@@ -8809,6 +8910,16 @@ ${d.action}`}
                                       <li key={i.product.id}>
                                         <SchemeCodeField
                                           compact
+                                          // The cursor starts on the first
+                                          // line with nothing in it, and
+                                          // Enter walks to the next. Where
+                                          // every line already has a code,
+                                          // nothing is focused at all: this
+                                          // dialog's job is then to be read
+                                          // and confirmed, not typed into.
+                                          autoFocus={at === items.findIndex(
+                                            (x) => !(schemeCodes[x.product.id]?.code
+                                                     || "").trim())}
                                           medicalAidId={Number(aidScheme)}
                                           scheme={schemeName}
                                           productId={i.product.id}
