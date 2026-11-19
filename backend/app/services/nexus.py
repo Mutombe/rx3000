@@ -17,6 +17,13 @@ than discovered again later:
   request somebody has run beats a table somebody has typed. Overridable with
   NEXUS_SCOPE so a correction does not need a release.
 
+  THAT WAS HALF RIGHT AND THE OTHER HALF COST 38 CLAIMS. The cURL scope works
+  for member lookups and claims, and it omits `nexus-profile` and `email`,
+  which their 1.2 table requires and their authorisation server hands over for
+  the asking. Every document upload this pharmacy has ever attempted - 43 of
+  them, from the first day on production - came back 403. All four strings are
+  now asked for at once; see `_scope`.
+
 * **The host.** Section 1 prose and section 8.1 both put the token endpoint on
   `nexus.peek…`; the section 1.1 table and the working request put it on
   `iams.peek…`. It is `iams`, a different host from the one the APIs are on,
@@ -114,8 +121,62 @@ TOKEN_URL = _token_endpoint(os.getenv("NEXUS_TOKEN_URL", ""))
 API_BASE = os.getenv("NEXUS_API_BASE",
                      "https://nexus.peek.health263.co.zw").rstrip("/")
 
+#: Their 1.2: the scope "Must include 'openid' 'profile email nexus-web
+#: nexus-profile'". Asked for in addition to whatever is configured, never
+#: instead of it - see `_scope`.
+REQUIRED_SCOPES = ("openid", "profile", "email", "nexus-web", "nexus-profile")
+
 #: From the request NH263 supplied working. See the note above.
 SCOPE = os.getenv("NEXUS_SCOPE", "openid nexus-access profile groups nexus-web")
+
+
+def _scope(configured: str = "") -> str:
+    """Everything their authorisation server will grant, asked for together.
+
+    THE NOTE AT THE TOP OF THIS FILE WAS HALF RIGHT, AND THE HALF IT GOT
+    WRONG COST 38 CLAIMS.
+
+    Four scope strings across their two documents. This file picked the one
+    from the cURL request NH263 supplied already working, on the reasoning
+    that "a request somebody has run beats a table somebody has typed". That
+    is sound, and it is why member lookups and claims have worked since the
+    first day. It is also how `nexus-profile` and `email` - which their 1.2
+    table requires and the cURL sample omits - were never asked for at all.
+
+    MEASURED AGAINST THEIR PRODUCTION AUTHORISATION SERVER, 19 NOVEMBER 2026.
+    Five scope strings, one sign-in each:
+
+        asked  openid nexus-access profile groups nexus-web   (what we sent)
+        got    groups nexus-web openid profile                nexus-access DROPPED
+
+        asked  openid profile email nexus-web nexus-profile   (their 1.2)
+        got    email nexus-profile nexus-web openid profile   nothing dropped
+
+        asked  openid nexus-access                            nexus-access DROPPED
+        asked  everything named                               nexus-access DROPPED
+
+    So `nexus-access` is refused to this client in every combination - that
+    one is theirs to grant, and it is their documented 403 "insufficient_scope
+    - Requested scope is not permitted for this client". Everything else they
+    hand over for the asking, and two of those we were not asking for.
+
+    WHY A UNION RATHER THAN A NEW DEFAULT. The scope is an environment
+    variable so a correction needs no release, and production's copy of it
+    predates this. A new default would be ignored there and the fault would
+    survive the fix. Asking for a scope they refuse costs nothing - it is
+    dropped from the grant, not an error - so the safe request is everything,
+    and a stale variable can no longer take a required scope away.
+
+    WHAT THIS DOES NOT PROMISE. It is not proof that `nexus-profile` is what
+    the documents endpoint wanted; only an upload can show that, and the next
+    real one will. It is that we are now asking for everything they will give,
+    which we were not.
+    """
+    want = list(REQUIRED_SCOPES)
+    for word in (configured or SCOPE).split():
+        if word not in want:
+            want.append(word)
+    return " ".join(want)
 
 #: Clause 6.2: under ten seconds normally, up to thirty, hold for sixty.
 CALL_TIMEOUT = 60
@@ -505,7 +566,8 @@ class _Session:
                 "grant_type": "password",
                 "username": creds.nexus_username,
                 "password": creds.nexus_password,
-                "scope": SCOPE,
+                # EVERYTHING THEY WILL GRANT, not only what is configured.
+                "scope": _scope(),
             })
             return self._access, self._org
 
