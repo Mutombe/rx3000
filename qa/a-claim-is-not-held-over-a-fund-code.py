@@ -237,23 +237,52 @@ def faults() -> list[str]:
     finally:
         db.close()
 
-    # 6. THE LOOKUP EXISTS, AND IT IS NOT IN THE BADGE'S PATH.
+    # 6. THE LOOKUP EXISTS, IT IS NOT IN THE BADGE'S PATH, AND THE FUND THE
+    #    FUNDER NAMED IS USED WHETHER OR NOT OUR OWN TABLE COULD ROUTE.
     #
-    # What replaces the guess is asking the funder which fund the member is
-    # actually on - `route` does it, because that is the claim-sending path
-    # and already costs a round trip. `route_in` must stay network-free: the
-    # sidebar badge asks it on every navigation and on a timer.
+    # THE FAULT THIS CHECK WAS WRITTEN AROUND, AND THEN LOCKED IN. The first
+    # version of this rule said only "route asks, route_in does not", and it
+    # matched the bare name `member_fund` in each. Both halves were true and
+    # the rule they encoded was wrong: `route` reaches `member_fund` only
+    # when `route_in` has FAILED, and a scheme with fund rows linked never
+    # fails - so every such patient kept the guess, and this guard asserted
+    # that they should. At Care Xpress on 19 November 2026 that guess sent 18
+    # fingerprints to the wrong fund of the right administrator, and not one
+    # of them matched.
+    #
+    # So the rule is split into the two separate things it was conflating:
+    #
+    #   * `route_in` must make NO NETWORK CALL - the sidebar badge asks it on
+    #     every navigation and on a timer. That is about calls, not about the
+    #     word, and a comment explaining the history is not a call.
+    #   * `route_in` must USE the fund the funder named, which is a column
+    #     `member_standing` fills from a lookup that has already happened.
     import inspect
     if "member_fund" not in inspect.getsource(claim_switch.route):
         bad.append(
             "claim_switch.route no longer asks the funder which fund the "
             "member is on, so an unlinked scheme is back to being held at a "
             "counter over this pharmacy's own setup.")
-    if "member_fund" in inspect.getsource(claim_switch.route_in):
+
+    inner = inspect.getsource(claim_switch.route_in)
+    code_only = "\n".join(line for line in inner.split("\n")
+                           if not line.lstrip().startswith("#"))
+    for call in ("member_fund(", "ask_the_funder(", "fund_discovery."):
+        if call in code_only:
+            bad.append(
+                f"route_in calls {call!r}. That is the sidebar badge's own "
+                f"question, asked on every navigation and on a timer, so a "
+                f"counter would wait on sixteen funders to draw a number "
+                f"nobody asked for.")
+    if "funder_fund_code" not in code_only:
         bad.append(
-            "route_in asks the funder. That is the sidebar badge's own "
-            "question, asked on every navigation and on a timer, so a counter "
-            "would wait on sixteen funders to draw a number nobody asked for.")
+            "route_in ignores the fund the funder named. It is a column, "
+            "already filled from the lookup that happens when a patient is "
+            "chosen, and without it a scheme linked to any fund at all keeps "
+            "this pharmacy's guess - which is the fund whose currency "
+            "matches and, where several match, the lowest row id. The print "
+            "is then matched against the wrong vault and the claim settles "
+            "into the wrong account, both silently.")
 
     return bad
 

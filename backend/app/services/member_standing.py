@@ -837,6 +837,30 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
         patient.biometric_enrolment = told
         db.commit()
 
+    # AND THEIR FUND, FOR THE SAME REASON AND AT THE SAME COST: none.
+    #
+    # One administrator runs many funds and this reply says which of them
+    # this membership is on. The fund decides the vault a fingerprint is
+    # matched against and the account a claim settles into, and nothing on
+    # this side can work it out - a scheme is linked to whichever fund
+    # somebody set up, and `claim_switch.decide` then picks between a
+    # society's funds by currency and, where several share one, by row id.
+    #
+    # That guess is why Care Xpress saw "Cimas has rejected this fingerprint
+    # without saying a reason" on patients whose prints were fine: on 19
+    # November 2026, of every print sent under a fund the funder had not
+    # named, NOT ONE matched. The same wrong fund priced their claim in ZWG.
+    #
+    # This is the answer that was already in hand. It is written here rather
+    # than fetched later precisely so `route_in` - which the sidebar badge
+    # asks on every navigation - stays network-free.
+    their_fund = str(said_by_them.get("fund_code") or "").strip().upper()
+    if their_fund and str(
+            getattr(patient, "funder_fund_code", "") or "") != their_fund:
+        patient.funder_fund_code = their_fund
+        patient.funder_fund_seen_at = datetime.utcnow()
+        db.commit()
+
     return {
         "state": state,
         # Their platform answered the same lookup differently minutes apart on

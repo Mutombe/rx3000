@@ -409,6 +409,13 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         # claim is built long after the lookup that answers it. See the column
         # note on `models.Patient.biometric_enrolment`.
         "biometric_enrolment": "VARCHAR(20) DEFAULT ''",
+        # WHICH OF THE ADMINISTRATOR'S FUNDS THEY SAY THIS MEMBER IS ON.
+        # Their answer, kept because the fund decides both the vault a print
+        # is matched against and the account a claim settles into, and our
+        # own table can only guess between a society's funds. See the column
+        # note on `models.Patient.funder_fund_code`.
+        "funder_fund_code": "VARCHAR(20) DEFAULT ''",
+        "funder_fund_seen_at": "DATETIME",
         # The portal's own second factor, replacing date of birth, which a
         # forwarded message usually reaches somebody who already knows.
         "portal_code": "VARCHAR(8) DEFAULT ''",

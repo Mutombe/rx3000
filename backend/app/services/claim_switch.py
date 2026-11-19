@@ -207,6 +207,44 @@ def route_in(db: Session, patient: Patient, currency: str) -> Route:
     if not patient or not patient.medical_aid_id:
         return Route(said="This patient has no medical aid on file.")
 
+    # THE FUND THEY NAMED BEATS ANYTHING THIS SIDE CAN WORK OUT.
+    #
+    # WHAT THIS IS FIXING, because the first version of it was shipped with a
+    # headline wider than the thing itself. `member_fund` asks the funder
+    # which fund a member is on - and it hangs off `route`, which only
+    # reaches it when `route_in` has FAILED. A scheme with fund rows linked
+    # never fails, so every such patient kept the guess below: the fund whose
+    # currency matches, and where several match, the lowest row id.
+    #
+    # Measured at Care Xpress Chinamano on 19 November 2026, against their
+    # production estate: every fingerprint sent under a fund the funder had
+    # named matched (25 of 39); every one sent under a different fund of the
+    # same administrator was refused (0 of 18). Their platform answers a
+    # wrong-fund verify with "Biometric VERIFY Failed" and three null scores,
+    # which this product then read out as a finding about the patient. One
+    # Cimas member whose own reply put them on CHINZW in US dollars had their
+    # print refused seven times and their claim priced in ZWG.
+    #
+    # NO CALL IS MADE HERE. This is a column, written by `member_standing`
+    # from the lookup that already happens when a patient is chosen at the
+    # counter. `route_in` is what the sidebar badge asks on every navigation
+    # and on a timer, and it stays as cheap as it was - which was the whole
+    # reason the question was left to `route`, and the whole reason this is
+    # remembered rather than asked.
+    named = str(getattr(patient, "funder_fund_code", "") or "").strip().upper()
+    if named:
+        theirs = (db.query(Funder)
+                  .filter(func.upper(Funder.switch_fund_code) == named,
+                          Funder.active.is_(True))
+                  .order_by(Funder.id).first())
+        if theirs is not None:
+            adapter = gateway.ADAPTERS.get((theirs.switch_id or "").upper())
+            # A simulator is not a switch; see `decide`. Falling through to
+            # the table is right here - their fund existing on a row that
+            # goes nowhere is not a reason to stop claiming.
+            if adapter is not None and adapter.switch_id != "SIMULATOR":
+                return Route(funder=theirs, linked=True)
+
     funders = (db.query(Funder)
                .filter(Funder.medical_aid_id == patient.medical_aid_id,
                        Funder.active.is_(True))

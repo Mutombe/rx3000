@@ -1182,6 +1182,35 @@ class Patient(Base, TenantMixin):
     #: corrected from it. Never guessed, and no print is implied by it: this is
     #: a word about a membership, not biometric data.
     biometric_enrolment = Column(String(20), default="")
+
+    #: WHICH OF THE ADMINISTRATOR'S FUNDS THEY SAY THIS MEMBERSHIP IS ON.
+    #:
+    #: Their word, written only from their own lookup reply, exactly like
+    #: `biometric_enrolment` above. Never guessed and never typed.
+    #:
+    #: WHY IT HAS TO BE KEPT. One administrator runs many funds - Cimas alone
+    #: answers on CIMUZW, CIMSZW and CHINZW - and a scheme on this side is
+    #: linked to whichever of them somebody set up. The fund decides the
+    #: vault a fingerprint is matched against AND the account a claim settles
+    #: into, so the wrong one is not a near miss: their platform answers
+    #: "Biometric VERIFY Failed" with no score, which reads at the counter as
+    #: a patient whose print does not match their own card.
+    #:
+    #: Measured at Care Xpress Chinamano, 19 November 2026: of every
+    #: fingerprint sent under the fund the funder had NAMED, 25 matched. Of
+    #: every one sent under a different fund of the same administrator, 0
+    #: matched and 18 were refused. The same wrong fund then priced one
+    #: Cimas claim in ZWG for a member their own reply put on a USD fund.
+    #:
+    #: It costs no call. `member_standing` already asks this question when a
+    #: patient is chosen at the counter, and `gateway.eligibility` already
+    #: returns `fund_code`, `currency` and a flag named
+    #: `answered_on_another_fund`. All three were read and dropped.
+    funder_fund_code = Column(String(20), default="")
+    #: When they last said it, so a stale answer can be told from a fresh one
+    #: rather than trusted for ever.
+    funder_fund_seen_at = Column(DateTime, nullable=True)
+
     loyalty_points = Column(Integer, default=0)
 
     # ---- the portal ---------------------------------------------------
