@@ -107,16 +107,23 @@ def _as_row(account: CreditAccount, owed: float) -> dict:
 
 @router.get("")
 def list_accounts(q: str = "", include_closed: bool = False,
+                  patient_id: int = 0,
                   db: Session = Depends(get_db),
                   _: User = Depends(get_current_user)):
     """Every account, with what it owes.
 
     Readable by anyone signed in: a cashier has to find the account to charge
     it, and the balance is the thing they most need to see before they do.
+
+    `patient_id` answers the dispensary's question - "does the person in front
+    of me have an account" - which is asked of every patient chosen and must
+    therefore be one request and not a list to search through.
     """
     query = db.query(CreditAccount)
     if not include_closed:
         query = query.filter(CreditAccount.closed_at.is_(None))
+    if patient_id:
+        query = query.filter(CreditAccount.holder_patient_id == patient_id)
     term = (q or "").strip().lower()
     if term:
         like = f"%{term}%"

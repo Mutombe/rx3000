@@ -298,6 +298,14 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // Medicine that has gone out unpaid for. Beside the lay-bys
       // because both are money the shop is waiting on.
       { to: "/money-owed", label: "Money owed", icon: Coins },
+      // WHO THE PHARMACY BILLS RATHER THAN CHARGES. Beside Money owed
+      // because they are two halves of one question: the accounts are
+      // who may run a balance, and Money owed is what is on them now.
+      //
+      // NOT "/accounts" - that is the CRM's Key Accounts, which is
+      // companies and contacts and a different screen entirely.
+      { to: "/credit-accounts", label: "Credit accounts", icon: Buildings,
+        needs: "reports.money" },
     ],
   },
   {

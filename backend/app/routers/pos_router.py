@@ -574,6 +574,35 @@ def _basket_onto(db: Session, sale: Sale, items, *, user: User,
     return round(subtotal, 2), round(vat_total, 2)
 
 
+def _billed_to(db: Session, account_id: int | None) -> int | None:
+    """The account this sale is billed to, or a refusal naming why not.
+
+    Checked here and not taken on trust. The id arrives in a request body, and
+    a body naming an account this pharmacy does not have - or one somebody has
+    closed since the screen was drawn - would put a debt on nobody, which is
+    exactly the unattributed balance the aged analysis keeps reporting and
+    cannot chase.
+
+    Closed is refused as well as missing. A closed account can still be paid
+    off, which is usually why it was closed; it cannot take anything new.
+    """
+    if not account_id:
+        return None
+    account = db.get(CreditAccount, account_id)
+    if account is None:
+        raise HTTPException(
+            status_code=400,
+            detail="That account is not on file, so this sale has nobody to "
+                   "bill. Choose the account again.")
+    if not account.usable:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{account.name} is closed, so nothing further can be "
+                   f"charged to it. What is already owed can still be "
+                   f"collected.")
+    return account.id
+
+
 def _customer_is_paying(body) -> bool:
     """Is the counter taking money from the person standing in front of it.
 
@@ -678,6 +707,11 @@ def create_sale(body: schemas.SaleCreate, db: Session = Depends(get_db),
         taken_offline_at=body.taken_offline_at,
         sale_number=helpers.next_number(db, Sale, "INV", "sale_number"),
         patient_id=body.patient_id,
+        # WHO IS BILLED, where that is not the patient. Validated
+        # below rather than trusted: an id from a body that names no
+        # real account of this pharmacy would be a debt owed by
+        # nobody, which is the one thing an account must never be.
+        account_id=_billed_to(db, body.account_id),
         # WHO RANG IT UP, which is this column's own stated meaning and was
         # the session user only because that was the one person the server
         # knew about. The drawer above stays the session's: the money goes
@@ -1347,6 +1381,11 @@ def pay_sale(sale_id: int, body: schemas.PayRequest, db: Session = Depends(get_d
     # for a loan nobody was making. See `_would_leave_a_balance`.
     if getattr(body, "part_payment", False) and _would_leave_a_balance(db, sale, body):
         _require_part_payment_approval(db, user, step_up, acting)
+    # WHO IS BILLED, WHERE THE TILL IS THE ONE BEING TOLD. A bag the
+    # dispensary already billed keeps its account; this is the
+    # front-shop basket and the customer who says it at the counter.
+    if body.account_id:
+        sale.account_id = _billed_to(db, body.account_id)
     drawer = None
     if _customer_is_paying(body):
         # Settling a bag at the counter is the other half of taking money, and

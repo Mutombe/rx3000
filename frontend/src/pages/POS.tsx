@@ -15,6 +15,7 @@ import { Hotkey } from "../hooks/useHotkeys";
 import { actingPersonId, api, dayStart, fmtDate, fmtDateTime, money, errorText,
          Refused, whenWords } from "../api";
 import { usePatientSearch } from "../hooks/usePatientSearch";
+import { useAccountSearch, CreditAccount } from "../hooks/useAccountSearch";
 import PageTabs, { TabDef, usePageTabs } from "../components/PageTabs";
 import { ScanBar, ScanResult } from "../components/Scanner";
 import { useLaneList } from "../hooks/useLaneList";
@@ -177,6 +178,12 @@ export default function POS() {
   const { q: patientQ, setQ: setPatientQ, hits: patients,
           failed: patientsFailed, clear: clearPatients } = usePatientSearch();
   const [patient, setPatient] = useState<Patient | null>(null);
+  // WHO IS BEING BILLED, which is not always who is standing there. The same
+  // box finds both, because a cashier has one box; the hooks stay separate so
+  // the six other screens using the patient search do not gain a debtor list.
+  const { hits: accountHits, setQ: setAccountQ, failed: accountsFailed,
+          clear: clearAccounts } = useAccountSearch();
+  const [account, setAccount] = useState<CreditAccount | null>(null);
   const [payMethod, setPayMethod] = useState("cash");
   const [tendered, setTendered] = useState("");
   const [redeem, setRedeem] = useState("0");
@@ -890,6 +897,7 @@ export default function POS() {
         packNeeded.filter((l) => packExpiry[l.product_id])
           .map((l) => [l.product_id, packExpiry[l.product_id]])),
       method: payMethod,
+      account,
       tendered: Number(tendered) || 0,
       splitMode, tenderLines, changeCurrency, card, wallet, walletCurrency,
     };
@@ -940,6 +948,10 @@ export default function POS() {
         : null;
       const paid = await api.post<Sale>(`/api/pos/sales/${grown.id}/pay`, {
         payment_method: was.method,
+        // Who is billed, on the path that grows a bag before settling it.
+        // The other path says it when the sale is created; this one has to
+        // say it here or an account sale taken this way is owed by nobody.
+        account_id: was.account?.id ?? null,
         // The figure the cashier actually typed, so the change on the slip is
         // the change they counted out. Nought on anything but cash: a card
         // tender has no "tendered".
@@ -1883,7 +1895,7 @@ export default function POS() {
     // Everything needed to put the counter back, taken before it is cleared,
     // and everything the sale is built from, taken before the screen moves on.
     const before: Counter = {
-      cart, patient, payMethod, tendered, redeem, card, splitMode,
+      cart, patient, account, payMethod, tendered, redeem, card, splitMode,
       tenderLines, changeCurrency, mobilePhone, wallet, walletCurrency,
       payable, redeemValue,
       // Snapshotted with everything else. The basket clears on the keystroke,
@@ -2015,6 +2027,8 @@ export default function POS() {
   interface Counter {
     cart: CartLine[];
     patient: Patient | null;
+    /** Who is billed, where that is not the patient. */
+    account: CreditAccount | null;
     payMethod: string;
     tendered: string;
     redeem: string;
@@ -2068,6 +2082,9 @@ export default function POS() {
       : null;
     const sale = await api.post<Sale>("/api/pos/sales", {
       patient_id: was.patient?.id ?? null,
+      // WHO IS BILLED. Null on almost every sale, which is why it changes
+      // nothing for the counter that never uses an account.
+      account_id: was.account?.id ?? null,
       items: was.cart.map((l) => ({ product_id: l.product.id, quantity: l.quantity,
                                     price_override_id: l.priceOverrideId ?? null })),
       payment_method: was.payMethod,
@@ -3682,6 +3699,46 @@ export default function POS() {
         <div>
           <div className="card">
             <h3>Customer / loyalty</h3>
+            {/* THE ACCOUNT SITS ABOVE THE PATIENT, NOT INSTEAD OF IT. A
+                hospital patient is both: a real person who took the medicine
+                and an institution that pays for it, and the till needs to
+                show both or somebody will think choosing one replaced the
+                other. */}
+            {account && (
+              <div className="alert ok set-below">
+                <div style={{ flex: 1 }}>
+                  <b>{account.name}</b>
+                  <div className="muted small">
+                    Account {account.account_number}
+                    {account.balance > 0
+                      ? ` · owes ${money(account.balance)}`
+                      : " · owes nothing"}
+                    {account.credit_limit != null
+                      ? ` of ${money(account.credit_limit)}`
+                      : ""}
+                  </div>
+                  {/* A WARNING, NOT A REFUSAL. Said here, where the decision
+                      is being made, and said in full - a number on its own
+                      leaves the cashier to work out whether it matters. */}
+                  {account.credit_limit != null
+                    && account.balance + payable > account.credit_limit + 0.005 && (
+                    <div className="muted small">
+                      This bill of {money(payable)} takes them past the{" "}
+                      {money(account.credit_limit)} agreed on this account.
+                      It will go through — say so to whoever decides, because
+                      nothing here will stop it.
+                    </div>
+                  )}
+                  {!account.usable && (
+                    <div className="muted small">
+                      This account is closed, so nothing further can go on it.
+                      What is already owed can still be collected.
+                    </div>
+                  )}
+                </div>
+                <IconButton action="remove" onClick={() => setAccount(null)} />
+              </div>
+            )}
             {patient ? (
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div>
@@ -3715,17 +3772,41 @@ export default function POS() {
               </div>
             ) : (
               <>
-                <input type="search" placeholder="Link a patient (optional)…" value={patientQ} onChange={(e) => setPatientQ(e.target.value)} />
+                <input type="search" placeholder="Link a patient or an account (optional)…"
+                       value={patientQ}
+                       onChange={(e) => { setPatientQ(e.target.value); setAccountQ(e.target.value); }} />
                 {patients.map((p) => (
-                  <div key={p.id} className="product-pick" onClick={() => { setPatient(p); clearPatients(); setPatientQ(""); }}>
+                  <div key={p.id} className="product-pick" onClick={() => { setPatient(p); clearPatients(); setPatientQ(""); setAccountQ(""); }}>
                     <span>{p.last_name}, {p.first_name}</span>
                     <span className="muted">{p.loyalty_points} pts</span>
+                  </div>
+                ))}
+                {/* ONE BOX, TWO KINDS OF ANSWER. A hospital is not a patient
+                    and will never be found by a patient search, and a second
+                    search box for the rarer case is a box that is empty all
+                    day. The account's balance comes with it, because what is
+                    already owed is the thing worth knowing BEFORE adding to
+                    it. */}
+                {accountHits.map((a) => (
+                  <div key={`acct-${a.id}`} className="product-pick"
+                       onClick={() => { setAccount(a); clearAccounts(); clearPatients(); setPatientQ(""); setAccountQ(""); }}>
+                    <span><span className="badge">Account</span> {a.name}</span>
+                    <span className="muted">
+                      {a.balance > 0 ? `owes ${money(a.balance)}` : "owes nothing"}
+                    </span>
                   </div>
                 ))}
                 {patientsFailed && (
                   <p data-said className="hint is-warn">
                     That lookup could not be run, so this says nothing about
                     whether they are on file. Type the name again.
+                  </p>
+                )}
+                {accountsFailed && !patientsFailed && (
+                  <p data-said className="hint is-warn">
+                    Accounts could not be looked up, so this says nothing about
+                    whether they have one. Type the name again rather than
+                    taking the money.
                   </p>
                 )}
               </>
@@ -3806,6 +3887,17 @@ export default function POS() {
                   // code and entering the confirmation, and hiding the option
                   // only meant those sales were rung up as cash.
                   { value: "mobile_money", label: "Mobile money" },
+                  /* ON ACCOUNT, AND ONLY WHERE THERE IS AN ACCOUNT TO PUT
+                     IT ON. Offered with nothing chosen it would be a button
+                     that fails, and the server refuses it for exactly that
+                     reason: a debt owed by nobody is the unattributed balance
+                     the aged analysis keeps reporting. A closed account is
+                     dropped too, which is the one hard stop there is - the
+                     limit deliberately only warns. */
+                  ...(account && account.usable
+                    ? [{ value: "account",
+                         label: `On account — ${account.name}` }]
+                    : []),
                   /* NO "MEDICAL AID CLAIM" HERE.
                      A claim needs the script, the prescriber, the diagnosis
                      and the lines being billed, and all four exist at the

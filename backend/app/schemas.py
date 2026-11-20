@@ -731,6 +731,11 @@ class DispenseRequest(BaseModel):
     #: `Sale.agreed_payment`. One of cash, card, mobile_money, medical_aid, or
     #: empty where nobody said - which is most scripts, and is not a gap.
     agreed_payment: str = ""
+    #: Which account settles this bag, where the dispenser chose one. Carried
+    #: from here because the dispensary is where a hospital's patient is
+    #: identified, and the till would otherwise be guessing. Validated
+    #: against the pharmacy's own accounts, never trusted.
+    account_id: Optional[int] = None
     #: Print the receipt without naming the medicines. Decided at the
     #: dispensary, before anything prints, and carried on the sale so the
     #: till honours it too.
@@ -1005,6 +1010,11 @@ class CardTender(BaseModel):
 
 class SaleCreate(CardTender):
     patient_id: Optional[int] = None
+    #: WHO IS BILLED, where that is not the patient. A hospital
+    #: account pays for a real person's medicine; both are recorded,
+    #: because choosing one of them loses something the pharmacy
+    #: needs. Null on almost every sale ever rung up.
+    account_id: Optional[int] = None
     items: list[SaleItemIn]
     payment_method: str = "cash"
     amount_tendered: float = 0.0
@@ -1118,6 +1128,12 @@ class SaleOut(ORM):
     #: the till so the cashier knows what to have ready; never a statement
     #: that anything has been paid. See `Sale.agreed_payment`.
     agreed_payment: str = ""
+    #: WHO IS BILLED, where that is not the patient. The till reads this off
+    #: a waiting bag so the cashier is told whose account it goes on rather
+    #: than having to know. Null on almost every sale.
+    account_id: Optional[int] = None
+    #: That account's name, so the till can say it without a second request.
+    account_name: str = ""
     #: The script this came off, or empty for a counter sale. Derived on the
     #: model from the sale's own lines — see `Sale.rx_number` for why it is not
     #: a column. The till searches on it and shows it, because a bag on the
@@ -1241,6 +1257,12 @@ class CardReconciliation(BaseModel):
 
 class PayRequest(CardTender):
     payment_method: str = "cash"
+    #: Put this bag on an account at the till, where the dispensary
+    #: did not. The customer says at the counter as often as at the
+    #: dispensary - and on a front-shop basket there is no dispensary
+    #: to have said it. Leaves the sale's own account alone when
+    #: omitted, so a bag that arrived billed stays billed.
+    account_id: Optional[int] = None
     amount_tendered: float = 0.0
     loyalty_points_redeemed: int = 0
     tenders: list[TenderIn] = []

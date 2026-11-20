@@ -84,6 +84,7 @@ const AccountDetail = lazy(() => import("./pages/AccountDetail"));
 const Profile = lazy(() => import("./pages/Profile"));
 const PhoneScanner = lazy(() => import("./pages/PhoneScanner"));
 const Accounts = lazy(() => import("./pages/Accounts"));
+const CreditAccounts = lazy(() => import("./pages/CreditAccounts"));
 const Admin = lazy(() => import("./pages/Admin"));
 const Assistant = lazy(() => import("./pages/Assistant"));
 const CardReconciliation = lazy(() => import("./pages/CardReconciliation"));
@@ -399,6 +400,7 @@ export default function Staff() {
                 <Route path="/crm-reports" element={<CrmReports />} />
                 <Route path="/profile" element={<Profile />} />
                 <Route path="/accounts" element={<Accounts />} />
+                <Route path="/credit-accounts" element={<CreditAccounts />} />
                 <Route path="/accounts/:id" element={<AccountDetail />} />
                 <Route path="/contacts/:id" element={<ContactDetail />} />
                 <Route path="/marketing" element={<Marketing />} />

@@ -7,6 +7,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Said, api, errorText, fmtDate, fmtDateTime, fmtWhen, money } from "../api";
 import { looksLikeCode } from "../codeShape";
 import { usePatientSearch } from "../hooks/usePatientSearch";
+import { CreditAccount } from "../hooks/useAccountSearch";
 import { closeTo, matches } from "../searching";
 import { useLaneList } from "../hooks/useLaneList";
 import { useSession } from "../session";
@@ -849,6 +850,20 @@ export default function Dispense() {
    *  behalf of somebody who has not decided. It is a note for the cashier,
    *  not a payment - the till records what actually happened. */
   const [agreedPay, setAgreedPay] = useState("");
+  /** The account this patient is billed to, where they have one.
+   *
+   *  THE DISPENSARY KNOWS THIS FIRST AND THE TILL NEEDS IT. A hospital's
+   *  patient is identified here, at the counter where somebody asks who they
+   *  are - and that knowledge was reaching the till as a guess, or not at
+   *  all. Read when the patient is chosen so the intent row can offer it,
+   *  and so the bag arrives at the till already saying who pays.
+   *
+   *  Null is "they have none", and the failure of the lookup is NOT that:
+   *  see `accountUnknown`. A dispenser told "no account" when the question
+   *  could not be asked sends a hospital's patient to pay cash. */
+  const [patientAccount, setPatientAccount] =
+    useState<CreditAccount | null>(null);
+  const [accountUnknown, setAccountUnknown] = useState(false);
   /** Whether the dispenser has moved the payment picker themselves.
    *
    *  Without it, following the patient's scheme would fight them: choose Cash
@@ -5151,6 +5166,13 @@ export default function Dispense() {
         // rounded, which is every cash sale and every round shortfall.
         // What the patient said at the counter, for the cashier to read.
         agreed_payment: agreedPay,
+        // WHO PAYS, carried to the till rather than left to be
+        // guessed at by a cashier who never met the hospital.
+        // Sent only when the dispenser actually chose it, so a
+        // patient who happens to have an account and is paying cash
+        // today is not billed to it.
+        account_id: agreedPay === "account" && patientAccount
+          ? patientAccount.id : null,
         // The code scanned for each line, keyed by the script's own item ids,
         // which only exist once the script has been written.
         scanned_codes: Object.fromEntries(
@@ -5482,6 +5504,29 @@ export default function Dispense() {
       return rest;
     });
   }, [agreedPay]);
+
+  /** Does the person in front of us have an account somebody else settles?
+   *
+   *  One request per patient chosen, not a list to search: the dispenser is
+   *  not looking for an account, they are being told there is one. Cleared
+   *  first so a previous patient's account can never be shown against this
+   *  one, which on a screen that bills somebody is the worst possible stale
+   *  value. */
+  useEffect(() => {
+    setPatientAccount(null);
+    setAccountUnknown(false);
+    if (!patient?.id) return;
+    let stale = false;
+    api.get<{ items: CreditAccount[] }>(
+      `/api/accounts?patient_id=${patient.id}`)
+      .then((found) => {
+        if (stale) return;
+        const live = (found?.items || []).filter((a) => a.usable);
+        setPatientAccount(live[0] || null);
+      })
+      .catch(() => { if (!stale) setAccountUnknown(true); });
+    return () => { stale = true; };
+  }, [patient?.id]);
 
   // A MATCH IS AGAINST ONE CARD, so editing the card throws the answer away.
   // Left alone, "First Mutual matched this print" would sit under a
@@ -8965,7 +9010,16 @@ ${d.action}`}
                                  ["card", "Card"],
                                  ["mobile_money", "Mobile money"],
                                  ...(patient?.medical_aid_id
-                                   ? [["medical_aid", "Medical aid"]] : [])] as
+                                   ? [["medical_aid", "Medical aid"]] : []),
+                                 /* ON ACCOUNT, where this patient has one.
+                                    Offered on the same terms as Medical aid
+                                    and for the same reason: it is a real way
+                                    this bill gets settled, it is known here
+                                    and nowhere earlier, and a button for a
+                                    thing the patient does not have is a
+                                    button that fails at the till. */
+                                 ...(patientAccount
+                                   ? [["account", "On account"]] : [])] as
                                  [string, string][]).map(([key, label]) => (
                                 <button key={key || "none"} type="button" role="radio"
                                         aria-checked={agreedPay === key}

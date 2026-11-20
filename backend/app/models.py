@@ -2135,6 +2135,17 @@ class Sale(Base, TenantMixin):
     claim = relationship("Claim", back_populates="sale", uselist=False)
 
     @property
+    def account_name(self) -> str:
+        """Whose account this is billed to, named. Empty for most sales.
+
+        Derived rather than stored, exactly as `rx_number` below is: a
+        copy of the name would go stale the first time an account was
+        renamed, and a receipt naming a hospital that has changed its
+        name is a receipt somebody has to explain.
+        """
+        return self.account.name if self.account else ""
+
+    @property
     def rx_number(self) -> str:
         """The script this sale came off, or empty for a counter sale.
 

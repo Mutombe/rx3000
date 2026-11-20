@@ -605,7 +605,23 @@ def cancel_script(rx_id: int, reason: str = Body(..., embed=True),
 #: and an unknown value is dropped rather than stored - a sale carrying
 #: "visa_maybe" would be a note nobody can act on and a column nobody can
 #: group by.
-AGREED_PAYMENTS = ("cash", "card", "mobile_money", "medical_aid")
+# "account" is a way a bill gets settled like any other here: somebody
+# else pays it, later. It is still only an INTENT - the till records what
+# actually happened - but it is the one intent that also decides who the
+# bill belongs to, which is why a sale carries the account as well.
+AGREED_PAYMENTS = ("cash", "card", "mobile_money", "medical_aid",
+                   "account")
+
+
+def _billed_to(db: Session, account_id):
+    """Which account this bag is billed to. One rule, not two.
+
+    Borrowed from the till rather than written again: an account good
+    enough to charge at one counter and not at the other is a difference
+    nobody would ever find on purpose.
+    """
+    from .pos_router import _billed_to as checked
+    return checked(db, account_id)
 
 
 def _agreed(value: str) -> str:
@@ -916,6 +932,10 @@ def _dispense(
         # dispenser heard "I'll put it on the card" and the cashier should have
         # the machine ready when the bag reaches them.
         agreed_payment=_agreed(getattr(body, "agreed_payment", "")),
+        # WHO IS BILLED, carried from the counter that identified them.
+        # Validated by the till's own rule: an account this pharmacy does
+        # not have, or one since closed, would be a debt owed by nobody.
+        account_id=_billed_to(db, getattr(body, "account_id", None)),
         status="pending",
         # THE CURRENCY, SET HERE AND NOT AT THE TILL, BECAUSE THE CLAIM LEAVES
         # HERE. The till has always written `sale.currency_code or base_code()`

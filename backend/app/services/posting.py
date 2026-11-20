@@ -141,12 +141,26 @@ def post_sale(db: Session, sale: Sale, user_id: int | None = None) -> dict:
     else:
         account = TENDER_ACCOUNT.get(sale.payment_method or "cash", "1000")
         party_type = "patient" if account == PATIENT_DEBTORS else ""
+        party_id = sale.patient_id if party_type else None
+        # WHO THE LEDGER WILL CHASE, which on an account sale is not the
+        # person who took the medicine.
+        #
+        # `TENDER_ACCOUNT["account"]` has always been 1100, so the debit side
+        # was right before anything could produce such a sale. The PARTY was
+        # not: a hospital's bill would have aged against the patient, and the
+        # debtors analysis would have shown forty patients owing small sums
+        # where one hospital owes a large one. Nobody would have chased the
+        # hospital, because the ledger would never have named it.
+        if getattr(sale, "account_id", None):
+            party_type, party_id = "account", sale.account_id
         lines.append(ledger.Line(
             account_code=account,
             debit=round(float(sale.total or 0.0) + rounded, 2),
-            description=f"Settled by {sale.payment_method}",
+            description=(f"On account: {sale.account_name}"
+                         if getattr(sale, "account_id", None)
+                         else f"Settled by {sale.payment_method}"),
             party_type=party_type,
-            party_id=sale.patient_id if party_type else None))
+            party_id=party_id))
 
     # --- cost of what left the shelf, at the cost frozen when it left ---
     cost_total = round(cost_total, 2)
