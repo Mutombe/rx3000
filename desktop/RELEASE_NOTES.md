@@ -1,3 +1,32 @@
+# ZIMRA fiscalisation is gone
+
+The pharmacy never integrated with ZIMRA's fiscalisation and does not intend
+to, and the product had been acting as though it had: every receipt it "filed"
+was accepted by a simulated device and filed nowhere.
+
+It is all removed. The Fiscalisation page, the fiscal day, the sidebar entry
+and the "Filed with ZIMRA" panel on a sale are gone.
+
+**A sale is now reversed by voiding it, and that is the only way.** A sale with
+a filed receipt could not be voided at all - it had to be credit-noted,
+because a filed receipt may not be withdrawn. There is no filing now, so
+there is nothing for that rule to stand on, and **176 sales that could not be
+reversed can be.** The void returns the stock to the batches it came from and
+reverses the claim, which is the whole of what reversing a sale means.
+
+The sale page used to read the filing before it would offer you a button, show
+either "Credit note" or "Void this sale" depending on the answer, and refuse
+to do anything at all if that read failed. One button now.
+
+Credit notes go with it. None was ever raised, so nothing on any past report
+moves.
+
+**Kept:** the tax clearance (ITF263) on Compliance, which is a real licence -
+without a valid one every customer who pays you must withhold 10% - and the
+medical expense statement a patient hands to ZIMRA themselves. Neither has
+anything to do with fiscalising a receipt. The receipts already issued are
+also kept on the record; nothing reads them.
+
 # A ZiG swipe is counted in ZiG
 
 ## A card payment in ZiG is recorded in ZiG
