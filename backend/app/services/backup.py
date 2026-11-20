@@ -173,7 +173,11 @@ def take(note: str = "") -> dict:
         "verified": True,
         "tables": len(_counts(target)),
         "pruned": pruned,
-        "taken_at": datetime.now(),
+        # UTC, like every other stored instant in this product. It used
+        # to be `datetime.now()`, which was invisible while the API sent its
+        # timestamps bare and became a two-hour error the moment they started
+        # saying UTC - a backup taken at 08:15 reported as 10:15.
+        "taken_at": datetime.utcnow(),
         "note": note,
         "off_machine": sent.ok,
         "off_machine_key": sent.key,
@@ -228,7 +232,7 @@ def status() -> dict:
     """Whether this pharmacy is actually protected, said plainly."""
     files = listing()
     latest = files[0] if files else None
-    age_hours = (round((datetime.now() - latest["taken_at"]).total_seconds() / 3600, 1)
+    age_hours = (round((datetime.utcnow() - latest["taken_at"]).total_seconds() / 3600, 1)
                  if latest else None)
     stale = age_hours is None or age_hours > 24
     # Whether anything has left this machine is a separate question from

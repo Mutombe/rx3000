@@ -792,6 +792,8 @@ def filename(report, params: dict, extension: str, *, branch: str = "",
     the document, where it was always stated and where it belongs - it is
     provenance, not identity.
     """
+    # local time on purpose: this prints at the foot of a page somebody
+    # reads in Harare, so it says the time on their own clock.
     generated = generated or _dt.datetime.now()
 
     def when(value):
@@ -1080,6 +1082,8 @@ def build(report, params: dict, rows: list[dict], totals: dict | None = None,
     style = _styles()
     totals = totals or {}
     symbol = symbol or ""
+    # local time on purpose: this prints at the foot of a page somebody
+    # reads in Harare, so it says the time on their own clock.
     generated = generated or _dt.datetime.now()
 
     # PORTRAIT UNLESS THE COLUMNS CANNOT BE HAD FOR IT.

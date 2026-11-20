@@ -1,7 +1,7 @@
 import logging
 import time
 from importlib import import_module
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 import os
 from contextlib import asynccontextmanager
@@ -12,6 +12,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from .middleware_tenancy import TenancyMiddleware
 from .middleware_freeze import BranchFreezeMiddleware
 from fastapi.responses import JSONResponse
+from fastapi import encoders
 
 from . import schedule_policy
 from .services import pharmacy_identity
@@ -207,6 +208,38 @@ async def lifespan(app: FastAPI):
 # to find.
 _STARTED_EPOCH = time.time()
 _STARTED = datetime.utcnow()
+
+# ---------------------------------------------------------------------------
+# EVERY TIME THIS API SENDS SAYS WHICH ZONE IT IS IN
+# ---------------------------------------------------------------------------
+#
+# This software stores UTC - 315 calls to `datetime.utcnow()` against a
+# handful of `datetime.now()`, and those few are filenames and printed
+# strings. What it SENT was bare: `jsonable_encoder` turns a naive datetime
+# into "2026-11-20T06:15:33" with nothing to say which zone that is, and
+# `new Date(...)` in a browser reads a string with no zone as LOCAL time.
+#
+# Harare is UTC+2, so every timestamp this API has ever drawn on a screen was
+# TWO HOURS EARLY. A sale at 08:15 showed as 06:15. The till picks up a
+# shortfall bag by its time, a cash-up is argued from the times on the sales
+# in it, and an audit row is only worth having if its clock agrees with the
+# clock on the wall.
+#
+# It was found and fixed twice already, module by module - `script_documents`
+# and `nexus_documents` each grew their own `_utc` helper, and the first one's
+# comment says why. Two modules out of forty is not a fix, it is two places
+# that happen to be right. This is the one place every response passes
+# through, so it is where the rule belongs.
+#
+# NAIVE ONLY. A value that already carries a zone is sent as it is - it knows
+# better than this does. `date` is untouched: a date of birth is not an
+# instant and has no zone.
+def _as_utc(value: datetime) -> str:
+    return (value.replace(tzinfo=timezone.utc)
+            if value.tzinfo is None else value).isoformat()
+
+
+encoders.ENCODERS_BY_TYPE[datetime] = _as_utc
 
 app = FastAPI(title="RX5000 Pharmacy Management System", version="1.0.0", lifespan=lifespan)
 

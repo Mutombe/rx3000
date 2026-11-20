@@ -10698,6 +10698,33 @@ ${d.action}`}
             setProductResults((all) => all.map(put));
             setItems((all) => all.map((i) =>
               (i.product.id === id ? { ...i, product: put(i.product) } : i)));
+            // AND THE OLD REFUSAL GOES NOW, NOT WHEN THE RE-CHECK ANSWERS.
+            //
+            // Reported a THIRD time, after two fixes that were both right
+            // about the cause and both left this gap:
+            //
+            //     "it seems like the modal is not getting updated
+            //     before/when we clik the 'finish' button that summons it"
+            //
+            // Exactly so. Correcting the stock bumps `stockSettled`, the
+            // effect re-asks the server - behind a 250ms debounce, then a
+            // round trip. A dispenser who corrects a line and goes straight
+            // for Finish gets there first, and `blockedBecause` reads the
+            // refusal recorded BEFORE the correction. The window is small,
+            // and it is exactly the window a fast counter works in.
+            //
+            // A refusal about a figure somebody has just changed is stale the
+            // moment they change it, whether or not its replacement has
+            // arrived. So it is dropped here, on BOTH calls - the optimistic
+            // one and the settled one - and the re-check puts it back if the
+            // server still disagrees.
+            //
+            // NOTHING IS LET THROUGH BY THIS. The server checks the shelf
+            // again when the dispensing is submitted and refuses it there;
+            // `shortStock` exists to say so sooner and more kindly, not to be
+            // the only one who knows. Clearing a stale line costs a worse
+            // sentence in a rare case, which is the right way round.
+            setShortStock((all) => all.filter((l) => l.product_id !== id));
             // The server has it now, so the shelf question is worth asking
             // again - and this is the ONLY moment at which its answer can
             // have changed. See `stockKey`.

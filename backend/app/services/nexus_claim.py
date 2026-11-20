@@ -695,6 +695,10 @@ def _first_date(lines: list):
     for line in lines:
         if line.get("service_date"):
             return line["service_date"]
+    # local time on purpose: a service date is the local day the medicine was
+    # handed over, not an instant. Their claim carries `timeZone:
+    # Africa/Harare` beside it, so Harare is what they are expecting - and at
+    # 01:00 local, UTC would file the claim against yesterday.
     return datetime.now()
 
 

@@ -177,6 +177,10 @@ def info(db=None) -> dict:
         "trading_period": period,
         "next_rx_number": next_rx,
         "next_sale_number": next_sale,
-        "server_time": datetime.now(),
+        # UTC, like every stored instant here, and said so on the wire by
+        # `main`'s encoder. It was `datetime.now()`: a station asking the
+        # server what time it is was told Harare time labelled UTC, which is
+        # the one answer on this screen that has to be right.
+        "server_time": datetime.utcnow(),
         "licence": licence(),
     }

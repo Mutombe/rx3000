@@ -490,6 +490,8 @@ def filename(dataset: str, extension: str, *, branch: str = "",
     month - because then the days IN the file are what somebody is looking
     for and the day it was pressed is noise.
     """
+    # local time on purpose: this prints at the foot of a page somebody
+    # reads in Harare, so it says the time on their own clock.
     generated = generated or _dt.datetime.now()
     title = CATALOGUE.get(dataset, (dataset.replace("-", " ").capitalize(),
                                     ""))[0]
