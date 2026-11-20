@@ -33,8 +33,10 @@
  *  reason it is being closed, so it stays readable and stays collectable.
  */
 import { useCallback, useEffect, useState } from "react";
-import { Buildings, Coins, Plus, Prohibit, ArrowCounterClockwise } from "@phosphor-icons/react";
-import { api, errorText, fmtDate, money } from "../api";
+import { Buildings, Coins, Printer, Plus, Prohibit, ArrowCounterClockwise } from "@phosphor-icons/react";
+import { api, currentCurrency, errorText, fmtDate, money } from "../api";
+import { letterhead } from "../letterhead";
+import { printAccountStatement } from "../accountPaper";
 import PageHead from "../components/PageHead";
 import ModalClose from "../components/ModalClose";
 import BusyButton from "../components/BusyButton";
@@ -164,6 +166,28 @@ export default function CreditAccounts() {
       .catch(() => { if (!stale) { setSplit(null); setLeftOver(0); } });
     return () => { stale = true; };
   }, [viewing?.id, collecting, taking.amount]);
+
+  /** Print the statement that is open. */
+  async function paper() {
+    if (!viewing || !statement) return;
+    const head = await letterhead();
+    const { symbol, decimals } = currentCurrency();
+    const money = (v: number) => `${symbol}${v.toFixed(decimals ?? 2)}`;
+    await printAccountStatement(head, {
+      name: viewing.name,
+      account_number: viewing.account_number,
+      contact_name: viewing.contact_name,
+      address: viewing.address,
+      terms_days: viewing.terms_days,
+      items: statement.items,
+      owed: statement.owed,
+      credit: statement.credit,
+      net: statement.net,
+      overdue: statement.overdue,
+      buckets: statement.buckets,
+      payments: statement.payments,
+    }, money);
+  }
 
   async function collect() {
     if (!viewing) return;
@@ -511,6 +535,12 @@ export default function CreditAccounts() {
                 <div className="modal-actions">
                   <button className="btn secondary"
                           onClick={() => setViewing(null)}>Close</button>
+                  {/* THE ONE ARTEFACT THAT LEAVES THE BUILDING. A hospital
+                      pays against a statement, read by somebody who has
+                      never seen these screens. See `accountPaper.ts`. */}
+                  <button className="btn secondary" onClick={paper}>
+                    <Printer size={14} weight="bold" /> Print statement
+                  </button>
                   <button className="btn" onClick={() => setCollecting(true)}>
                     <Coins size={14} weight="bold" /> Take a payment
                   </button>

@@ -39,7 +39,7 @@ class Aged:
 #: What each kind of party is called when it has to be described rather than
 #: named, so the sentence reads in English rather than in column names.
 PARTY_WORDS = {"patient": "patient", "supplier": "supplier",
-               "scheme": "medical aid"}
+               "scheme": "medical aid", "account": "credit account"}
 
 
 def _party_name(db: Session, party_type: str, party_id: int | None) -> str:
@@ -55,9 +55,15 @@ def _party_name(db: Session, party_type: str, party_id: int | None) -> str:
     """
     if not party_id:
         return "(unattributed)"
-    from ..models import MedicalAid, Patient, Supplier
+    from ..models import CreditAccount, MedicalAid, Patient, Supplier
+    # A CREDIT ACCOUNT IS A DEBTOR LIKE ANY OTHER, and the ledger has been
+    # stamping sales with `party_type="account"` since accounts existed.
+    # What it could not do was name one: this map had no entry, so a
+    # hospital owing four thousand printed as "an unrecognised kind of
+    # party (#5)" on the one report an accountant uses to decide who to
+    # chase.
     model = {"patient": Patient, "supplier": Supplier,
-             "scheme": MedicalAid}.get(party_type)
+             "scheme": MedicalAid, "account": CreditAccount}.get(party_type)
     word = PARTY_WORDS.get(party_type, party_type or "party")
     if not model:
         return f"an unrecognised kind of party (#{party_id})"

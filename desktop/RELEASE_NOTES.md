@@ -50,6 +50,20 @@ own terms, and how old the debt is in 30-day bands.
 patient, and it does not call the till — money due in thirty days is not
 somebody waiting at the counter.
 
+**The statement prints.** It is the only part of this that leaves the building:
+a hospital pays against a statement, read by somebody in an accounts office
+who has never seen these screens. Every bill is listed rather than one closing
+figure, because "you owe 4,312.80" cannot be ticked against their records and
+comes back as "send us the detail" a month later. The ageing runs across the
+foot, money paid in advance is shown as its own line instead of being quietly
+netted off, and the sentence under the table says what to pay and why your
+figure differs from theirs.
+
+**An account now has a name on the aged debtors report.** The ledger has been
+recording account debt correctly since accounts existed, but the report had no
+way to look a credit account up, so a hospital owing four thousand printed as
+"an unrecognised kind of party". It prints its name.
+
 # ZIMRA fiscalisation is gone
 
 The pharmacy never integrated with ZIMRA's fiscalisation and does not intend
