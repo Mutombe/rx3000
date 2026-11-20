@@ -87,7 +87,7 @@ The card panel has always let you choose the currency. The arithmetic behind
 it was missing, so choosing ZiG sent the **dollar** figure with a ZiG label on
 it. An eighty-three dollar bill went down as eighty-three ZiG, came back as
 about two dollars, and the till then said the sale was eighty short and asked
-for a tendered amount and a part payment â€” on a card the customer had already
+for a tendered amount and a part payment — on a card the customer had already
 tapped.
 
 The only way to take the money was to clear the currency box, which records
@@ -97,7 +97,7 @@ groups by instrument **and currency**, so the payment sat under Swipe/USD
 where nobody counting ZiG would meet it.
 
 Now the figure is converted before it is sent. A ZiG card payment records the
-ZiG that was swiped, at the rate on file, and its dollar value is unchanged â€”
+ZiG that was swiped, at the rate on file, and its dollar value is unchanged —
 so the takings total does not move and the payment stops claiming to have been
 made in dollars.
 
@@ -110,7 +110,7 @@ payment has gone through the machine.
 
 Auth code, Last 4, Reference and Terminal are gone from the keyed card panel.
 **Scheme** and **Currency** sit side by side, because those two are the ones
-that cannot be recovered afterwards â€” a drawer line reading "card 83.00"
+that cannot be recovered afterwards — a drawer line reading "card 83.00"
 cannot be matched to a bank, and cannot be told from ZiG. The other four are
 in the terminal's own batch and on the paper in the customer's hand.
 
@@ -123,7 +123,7 @@ refusing to record it is the worse record.
 
 ## More than one thing to pay with, one press away
 
-A mixed bill â€” a script and a basket of shop goods on one receipt â€” is exactly
+A mixed bill — a script and a basket of shop goods on one receipt — is exactly
 where a customer pays part on a card and the rest in cash. That used to mean a
 mode switch that started from a blank cash row, with the method, the currency
 and the amount all typed again.
@@ -151,7 +151,7 @@ warning icon that says the shelf cannot cover the line.
 
 ## A refill warning counts only what was handed over
 
-A dispensing is recorded when the medicine is bagged â€” before the claim is
+A dispensing is recorded when the medicine is bagged — before the claim is
 sent, and before anyone knows the sale will hold. Every one of those rows
 counted, so an attempt that came apart was read as thirty days of medicine in
 the patient's hands, and the next try at the same script was warned about
@@ -166,7 +166,7 @@ dispensing with no sale behind it, because a ward issue is not a cancellation.
 - Linked images now open in their preview in the desktop app, as they always
   did in the browser.
 - Both counters open with the cursor already in the field you were reaching
-  for â€” the patient box in the dispensary, the scan box at the till â€” unless
+  for — the patient box in the dispensary, the scan box at the till — unless
   there is a draft on the screen or a dialog has the keyboard.
 - Typing a space in the directions field no longer opens the line's drawer.
 - Every time shown on every screen is the time it actually happened. Stored
