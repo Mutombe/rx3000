@@ -190,7 +190,12 @@ export default function MyCodes() {
                   <td>
                     {c.hidden
                       ? <span className="muted">not offered at all</span>
-                      : c.expansion}
+                      /* CAPITALS, because a direction is read in capitals
+                         everywhere else it appears and the codes page is
+                         where somebody decides what one will say. The book
+                         is stored in sentence case; the rule is applied
+                         where it is read. */
+                      : c.expansion.toUpperCase()}
                   </td>
                   <td>
                     <span className={`badge ${c.mine ? "" : "warn"}`}>
@@ -280,13 +285,13 @@ export default function MyCodes() {
                   <tr key={c.code} className={own ? "is-mine" : undefined}>
                     <td className="mono"><b>{c.code}</b></td>
                     <td>
-                      {c.expansion}
+                      {c.expansion.toUpperCase()}
                       {/* WHAT IT WAS, where somebody changed it. Without this
                           a dispenser cannot tell their own wording from the
                           installed one, and cannot decide whether to keep it. */}
                       {own && c.standard !== c.expansion && (
                         <div className="mc-was">
-                          installed as &ldquo;{c.standard}&rdquo;
+                          installed as &ldquo;{c.standard.toUpperCase()}&rdquo;
                         </div>
                       )}
                       {c.caution && (

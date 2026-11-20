@@ -118,76 +118,18 @@ const GROUP_TITLES: Record<string, string> = {
 };
 
 /** Nouns a numeral in front of has to agree with. Mirrors `sig.PLURALS`. */
-const PLURALS: Record<string, string> = {
-  tablet: "tablets", capsule: "capsules", drop: "drops", puff: "puffs",
-  spoon: "spoons", sachet: "sachets", suppository: "suppositories",
-  pessary: "pessaries", spray: "sprays", patch: "patches",
-  lozenge: "lozenges",
-};
-const MANY = new Set(["two", "three", "four", "five", "six", "seven", "eight",
-  "nine", "ten"]);
-
-/** The same expansion the server does, done here so it is instant.
- *
- *  Unknown tokens pass through untouched rather than being dropped: a label
- *  missing part of its instruction is worse than one that reads awkwardly,
- *  because nothing on the box shows the omission.
- */
-/** The book, with the transposed quantity spellings added. Mirrors `sig.table`. */
-export function withFlipped(codes: Map<string, string>): Map<string, string> {
-  const all = new Map(codes);
-  for (const [code, expansion] of codes) {
-    if (!/^\d[a-z]+$/.test(code)) continue;
-    const other = code.slice(1) + code[0];
-    if (!all.has(other)) all.set(other, expansion);
-  }
-  return all;
-}
-
-export function expandLocal(shorthand: string, codes: Map<string, string>): string {
-  const text = (shorthand || "").trim();
-  if (!text) return "";
-  const words = text.split(/\s+/).map((token) => {
-    // Trailing punctuation stays attached to whatever it followed. Hyphens are
-    // left alone: `r-eye` is a code, not two words.
-    const bare = token.replace(/[.,;]+$/, "").toLowerCase();
-    const said = codes.get(bare);
-    if (!said) return token;
-    // AND THE PUNCTUATION GOES BACK ON, WHICH IT DID NOT.
-    //
-    // The comment above has always claimed trailing punctuation stays
-    // attached, and it only did for a word the book does not hold: a token
-    // that MATCHED a code was replaced by the expansion alone and its
-    // punctuation left with the original. "1t, tds" previewed as TAKE ONE
-    // TABLET THREE TIMES A DAY and the comma was gone.
-    //
-    // A comma is the one piece of punctuation in a direction that carries
-    // meaning - it separates one phase of a course from the next, "TAKE TWO
-    // DAILY FOR FIVE DAYS, THEN ONE DAILY" - so a taper with its commas
-    // dropped is a different instruction.
-    return said + token.slice(token.replace(/[.,;]+$/, "").length);
-  });
-
-  const out = words.join(" ").split(" ");
-  for (let i = 1; i < out.length; i++) {
-    const before = out[i - 1].replace(/[.,;]+$/, "").toLowerCase();
-    const many = MANY.has(before) || (/^\d+$/.test(before) && Number(before) !== 1);
-    if (!many) continue;
-    const bare = out[i].replace(/[.,;]+$/, "").toLowerCase();
-    if (PLURALS[bare]) out[i] = out[i].toLowerCase().replace(bare, PLURALS[bare]);
-  }
-
-  let sentence = out.join(" ").trim();
-  if (!sentence) return "";
-  // CAPITALS, because that is what goes on the box. Asked for from the
-  // counter - "all directions should be in CAPS(CAPITAL LETTERS)" - and it
-  // is also the one case a pharmacy label has always been set in: it reads
-  // at arm's length, in a kitchen, by somebody who may not have their
-  // glasses. The server's `sig.expand` does the same thing, so the preview
-  // and the printed label cannot disagree.
-  if (!".!".includes(sentence[sentence.length - 1])) sentence += ".";
-  return sentence.toUpperCase();
-}
+// THE RULES THEMSELVES LIVE IN `../sigSpace`, WHICH IMPORTS NO REACT.
+//
+// `expandLocal` was the fault behind four rounds of "the space bar is
+// broken": it collapsed every run of spaces, and it ran on BLUR, so
+// everything a dispenser typed survived until they looked away. No guard ever
+// saw it, because it sat in a file importing React and a guard cannot bundle
+// a component - the same wall `spaceApproves` hit, and the same answer.
+//
+// Imported for this file's own use and re-exported so every caller that
+// reached for them here is unchanged.
+import { expandLocal, withFlipped } from "../sigSpace";
+export { expandLocal, withFlipped };
 
 export default function SigInput({
   value, onChange, placeholder, id, compact = false, autoFocus, onKeyDown, onBlur,
@@ -662,7 +604,14 @@ export default function SigInput({
                 onMouseEnter={() => setCursor(i)}
               >
                 <b>{c.code}</b>
-                <span>{c.expansion}</span>
+                {/* CAPITALS HERE TOO. "all direction inclsuing the ones
+                    in the codes page and in the dropdown and ones that are
+                    autofilled per medicine, they should all be in capital
+                    letters inluding when they do on the label" - and the
+                    book itself is stored in sentence case, so the rule is
+                    applied where it is READ, exactly as `sig.shown` does it
+                    on the server for the archive. */}
+                <span>{c.expansion.toUpperCase()}</span>
                 {c.caution && (
                   <span className="sig-caution">
                     <Warning size={11} weight="fill" /> {c.caution}
@@ -847,7 +796,7 @@ export default function SigInput({
                         built from several codes, and a picker that overwrote the
                         field would make the second click undo the first. */}
                     <button type="button" onClick={() => append(c.code)}>
-                      <b>{c.code}</b> {c.expansion}
+                      <b>{c.code.toUpperCase()}</b> {c.expansion.toUpperCase()}
                       {c.meaning && <span className="muted"> · {c.meaning}</span>}
                       {c.caution && (
                         <span className="sig-caution">

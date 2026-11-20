@@ -81,6 +81,14 @@ from app.services import sig                                        # noqa: E402
 
 Base.metadata.create_all(engine)
 
+#: `expandLocal` MOVED on 20 November 2026, to `frontend/src/sigSpace.ts`,
+#: which imports no React - so it can be CALLED by a guard instead of read.
+#: It was in a component, no guard could bundle it, and the fault that cost
+#: four rounds of "the space bar is broken" lived in it unseen: it collapsed
+#: every run of spaces, on blur. The behaviour is now interrogated properly by
+#: `qa/a-direction-survives-the-field.mjs`; what is left here is the source
+#: half, pointed at the file the rule actually lives in.
+SIGSPACE = ROOT / "frontend/src/sigSpace.ts"
 FIELD = ROOT / "frontend/src/components/SigInput.tsx"
 
 
@@ -114,14 +122,22 @@ def run() -> list[str]:
             "wrong three times and guarded wrong once; it lives in a file of "
             "its own so `qa/a-space-arrives-every-time.mjs` can import it and "
             "assert on what it actually returns.")
-    elif "spaceApproves" not in code:
+    # THE CALL, not the word. The import line names it too, so searching for
+    # the bare name passes on a field that imports the rule and never calls
+    # it - which a plant proved, by doing exactly that.
+    elif "spaceApproves(" not in code:
         wrong.append(
             "SigInput.tsx no longer calls `spaceApproves`, so the space key "
             "is back to doing nothing and a dispenser has to press Enter to "
             "approve a code they have finished typing.")
 
     # ---- 2. THE PREVIEW IS CAPITALS --------------------------------------
-    if "return sentence.toUpperCase();" not in code:
+    #
+    # Read off `sigSpace.ts`, where the rule moved: the behaviour itself is
+    # interrogated by `qa/a-direction-survives-the-field.mjs`, which can now
+    # CALL it because that file imports no React.
+    if "return sentence.toUpperCase();" not in SIGSPACE.read_text(
+            encoding="utf-8", errors="replace"):
         wrong.append(
             "`expandLocal` does not return capitals, so the preview under "
             "the field and the label coming out of the printer disagree "
@@ -179,23 +195,33 @@ def run() -> list[str]:
 
 
 def plant() -> int:
-    """The space key is bound again, exactly as it used to be."""
+    """Take the space rule out of the field, which is what this file checks.
+
+    THE PLANT THIS REPLACES DID NOT BITE, and finding that out is the only
+    reason it is written down here. It injected a space-SWALLOWING branch into
+    the component and expected this guard to notice - and nothing here looks
+    for one. Every check in this file reads either `sigSpace.ts` or the
+    column; none of them can see a branch added to the component's own key
+    handler. A plant that cannot fail is a guard reporting on itself.
+
+    So the plant now removes the thing this file actually checks: the field's
+    call into the rule.
+
+    AND THE GAP IS NAMED RATHER THAN PAPERED OVER. The component's key handler
+    is not covered by any guard in this repository. It is covered by driving
+    the real component in a browser, which is how the fault of 20 November
+    2026 was finally found after four rounds of reading the source -
+    `expandLocal` collapsing every run of spaces on blur. The harness is
+    `qa/harness/sig/`; `qa/a-direction-survives-the-field.mjs` carries the
+    half that can be interrogated without a browser.
+    """
     was = FIELD.read_text(encoding="utf-8", newline="")
-    anchor = '            if (e.key === "Enter") { e.preventDefault(); commit(); }'
-    if was.count(anchor) != 1:
-        print("PLANT CANNOT BE SET - the Enter handler has moved:")
-        print("  " + anchor.strip())
+    anchor = "spaceApproves("
+    if was.count(anchor) < 1:
+        print("PLANT CANNOT BE SET - the field no longer calls the rule:")
+        print("  " + anchor)
         return 1
-    broken = was.replace(anchor, (
-        '            if (e.key === " ") {\n'
-        '              const caret = e.currentTarget.selectionStart ?? value.length;\n'
-        '              const from = value.lastIndexOf(" ", Math.max(0, caret - 1)) + 1;\n'
-        '              const word = value.slice(from, caret);\n'
-        '              if (word && codes.has(word.toLowerCase())) {\n'
-        '                e.preventDefault();\n'
-        '                return;\n'
-        '              }\n'
-        '            }\n') + anchor, 1)
+    broken = was.replace(anchor, "noSuchRule(", 1)
     mine = pathlib.Path(tempfile.gettempdir()) / "rx-sigspace-plant.db"
     if mine.exists():
         mine.unlink()

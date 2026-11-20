@@ -99,3 +99,110 @@ export function spaceApproves(
     .toUpperCase();
   return { value: next, caret: from + said.length + 1, word };
 }
+
+const PLURALS: Record<string, string> = {
+  tablet: "tablets", capsule: "capsules", drop: "drops", puff: "puffs",
+  spoon: "spoons", sachet: "sachets", suppository: "suppositories",
+  pessary: "pessaries", spray: "sprays", patch: "patches",
+  lozenge: "lozenges",
+};
+const MANY = new Set(["two", "three", "four", "five", "six", "seven", "eight",
+  "nine", "ten"]);
+
+/** The same expansion the server does, done here so it is instant.
+ *
+ *  Unknown tokens pass through untouched rather than being dropped: a label
+ *  missing part of its instruction is worse than one that reads awkwardly,
+ *  because nothing on the box shows the omission.
+ */
+/** The book, with the transposed quantity spellings added. Mirrors `sig.table`. */
+export function withFlipped(codes: Map<string, string>): Map<string, string> {
+  const all = new Map(codes);
+  for (const [code, expansion] of codes) {
+    if (!/^\d[a-z]+$/.test(code)) continue;
+    const other = code.slice(1) + code[0];
+    if (!all.has(other)) all.set(other, expansion);
+  }
+  return all;
+}
+
+export function expandLocal(shorthand: string, codes: Map<string, string>): string {
+  const text = shorthand || "";
+  if (!text.trim()) return "";
+  // THE SPACING IS THE TYPIST'S AND IS NOT OURS TO TIDY.
+  //
+  // This used to be `text.trim().split(/\s+/)` joined back with one space,
+  // which quietly rewrote the field the moment anybody left it: every run of
+  // spaces collapsed to one. Reported from the counter, after four rounds of
+  // me looking at the space KEY, which was never the problem:
+  //
+  //     "i should even be able to do more spaces after that 'F    APPLY', we
+  //     need that fredom ... the freedom to type whatever i want and it still
+  //     allows me to do spaces after that, right now its so restrictive"
+  //
+  // Everything they typed survived until blur, and `commit` then put it
+  // through here and handed back a different sentence. A field that accepts a
+  // keystroke and discards it when you look away is worse than one that
+  // refuses it, because the dispenser does not find out until the label.
+  //
+  // So the split CAPTURES the whitespace and puts it back exactly: a code is
+  // still a code wherever it sits, and the gaps between them are left alone.
+  const parts = text.split(/(\s+)/);
+  const words = parts.map((token) => {
+    if (/^\s+$/.test(token)) return token;      // the typist's spacing, kept
+    // Trailing punctuation stays attached to whatever it followed. Hyphens are
+    // left alone: `r-eye` is a code, not two words.
+    const bare = token.replace(/[.,;]+$/, "").toLowerCase();
+    const said = codes.get(bare);
+    if (!said) return token;
+    // AND THE PUNCTUATION GOES BACK ON, WHICH IT DID NOT.
+    //
+    // The comment above has always claimed trailing punctuation stays
+    // attached, and it only did for a word the book does not hold: a token
+    // that MATCHED a code was replaced by the expansion alone and its
+    // punctuation left with the original. "1t, tds" previewed as TAKE ONE
+    // TABLET THREE TIMES A DAY and the comma was gone.
+    //
+    // A comma is the one piece of punctuation in a direction that carries
+    // meaning - it separates one phase of a course from the next, "TAKE TWO
+    // DAILY FOR FIVE DAYS, THEN ONE DAILY" - so a taper with its commas
+    // dropped is a different instruction.
+    return said + token.slice(token.replace(/[.,;]+$/, "").length);
+  });
+
+  // THE PLURAL PASS, OVER THE WORDS ONLY. It reads each word's predecessor -
+  // "2 tablet" has to become "2 tablets" - so the whitespace runs are stepped
+  // over rather than counted as words, and they stay where they were.
+  const out = words.join("").split(/(\s+)/);
+  let previous = "";
+  for (let i = 0; i < out.length; i++) {
+    if (/^\s+$/.test(out[i])) continue;
+    const before = previous.replace(/[.,;]+$/, "").toLowerCase();
+    previous = out[i];
+    const many = MANY.has(before) || (/^\d+$/.test(before) && Number(before) !== 1);
+    if (!many) continue;
+    const bare = out[i].replace(/[.,;]+$/, "").toLowerCase();
+    if (PLURALS[bare]) out[i] = out[i].toLowerCase().replace(bare, PLURALS[bare]);
+  }
+
+  // Trailing space kept, leading space kept: both are keystrokes somebody
+  // made on purpose, and a caret that jumps backwards when you look away is
+  // the same complaint in a smaller hat.
+  let sentence = out.join("");
+  if (!sentence.trim()) return "";
+  // CAPITALS, because that is what goes on the box. Asked for from the
+  // counter - "all directions should be in CAPS(CAPITAL LETTERS)" - and it
+  // is also the one case a pharmacy label has always been set in: it reads
+  // at arm's length, in a kitchen, by somebody who may not have their
+  // glasses. The server's `sig.expand` does the same thing, so the preview
+  // and the printed label cannot disagree.
+  // The full stop goes on the END OF THE WORDS, not after the typist's
+  // trailing space - otherwise a dispenser mid-sentence watches a full stop
+  // appear beyond their caret the moment they tab away.
+  const tail = sentence.length - sentence.trimEnd().length;
+  const body = sentence.trimEnd();
+  if (!".!".includes(body[body.length - 1])) {
+    sentence = body + "." + sentence.slice(sentence.length - tail);
+  }
+  return sentence.toUpperCase();
+}

@@ -38,6 +38,14 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RULE = ROOT / "backend/app/services/sig.py"
+#: `expandLocal` MOVED on 20 November 2026, to `frontend/src/sigSpace.ts`,
+#: which imports no React - so it can be CALLED by a guard instead of read.
+#: It was in a component, no guard could bundle it, and the fault that cost
+#: four rounds of "the space bar is broken" lived in it unseen: it collapsed
+#: every run of spaces, on blur. The behaviour is now interrogated properly by
+#: `qa/a-direction-survives-the-field.mjs`; what is left here is the source
+#: half, pointed at the file the rule actually lives in.
+SIGSPACE = ROOT / "frontend/src/sigSpace.ts"
 FIELD = ROOT / "frontend/src/components/SigInput.tsx"
 
 os.environ.setdefault(
@@ -148,7 +156,7 @@ def check():
         # this file that reads source rather than behaviour. Its own guard is
         # `qa/a-space-arrives-every-time.mjs`, which does run the front end's
         # copy of the neighbouring rule.
-        tsx = FIELD.read_text(encoding="utf-8", errors="replace")
+        tsx = SIGSPACE.read_text(encoding="utf-8", errors="replace")
         body = re.sub(r"(^|[^:])//.*$", r"\1", tsx, flags=re.M)
         if "token.slice(token.replace" not in body:
             wrong.append(

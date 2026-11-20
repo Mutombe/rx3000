@@ -512,16 +512,25 @@ def _pluralise(sentence: str) -> str:
     Only ever acts on a word immediately after a number, so ordinary prose in
     the field is untouched: "one tablet with water" keeps its "water".
     """
-    words = sentence.split(" ")
-    for i in range(1, len(words)):
-        before = words[i - 1].strip(".,;").lower()
+    # Split on the whitespace RUNS, keeping them, so a direction somebody
+    # spaced out on purpose comes back spaced the same way - and so the word
+    # before `tablet` is the word, not the gap. Splitting on a single space
+    # left empty strings between the pieces of a double space, which read as
+    # the preceding word and quietly switched the plural off.
+    pieces = re.split(r"(\s+)", sentence)
+    previous = ""
+    for i, piece in enumerate(pieces):
+        if not piece or piece.isspace():
+            continue
+        before = previous.strip(".,;").lower()
+        previous = piece
         plural = before in MANY or (before.isdigit() and int(before) != 1)
         if not plural:
             continue
-        bare = words[i].strip(".,;").lower()
+        bare = piece.strip(".,;").lower()
         if bare in PLURALS:
-            words[i] = words[i].lower().replace(bare, PLURALS[bare], 1)
-    return " ".join(words)
+            pieces[i] = piece.lower().replace(bare, PLURALS[bare], 1)
+    return "".join(pieces)
 
 
 def expand(db: Session, shorthand: str, *, user_id: int | None = None,
@@ -533,12 +542,22 @@ def expand(db: Session, shorthand: str, *, user_id: int | None = None,
     missing part of its instruction is worse than one that reads slightly
     awkwardly, because nothing on the box shows the omission.
     """
-    text = (shorthand or "").strip()
-    if not text:
+    text = shorthand or ""
+    if not text.strip():
         return ""
     codes = table(db, user_id=user_id, branch_id=branch_id)
     out: list[str] = []
-    for token in re.split(r"\s+", text):
+    # THE SPACING IS THE TYPIST'S. Split so that the whitespace runs come
+    # back as pieces of their own and are put down again exactly as they
+    # were: `re.split(r"\s+", text)` collapsed every run to one space, so a
+    # direction typed `F    APPLY` printed `F APPLY`. The console's field did
+    # the same thing on its way out and that is what was reported - "i should
+    # even be able to do more spaces after that" - so both halves are fixed
+    # together or the preview and the label disagree again.
+    for token in re.split(r"(\s+)", text):
+        if token.isspace():
+            out.append(token)
+            continue
         # Keep trailing punctuation attached to whatever it followed. Hyphens
         # are left alone: `r-eye` is a code, not two words.
         #
@@ -563,7 +582,7 @@ def expand(db: Session, shorthand: str, *, user_id: int | None = None,
             out.append(replacement + tail)
         else:
             out.append(token)
-    sentence = _pluralise(" ".join(out).strip())
+    sentence = _pluralise("".join(out))
     # CAPITALS, and a full stop, because this prints on a box.
     #
     # Asked for from the counter on 19 November 2026 - "all directions should
@@ -577,9 +596,12 @@ def expand(db: Session, shorthand: str, *, user_id: int | None = None,
     # dispensary console's own field is still capitals on the box. The
     # front-end's `expandLocal` does the same thing to the preview, so the
     # two cannot show different labels for one script.
-    if sentence:
-        if sentence[-1] not in ".!":
-            sentence += "."
+    # The full stop goes after the last WORD, not after a trailing space the
+    # dispenser left there on purpose.
+    if sentence.strip():
+        body = sentence.rstrip()
+        if body[-1] not in ".!":
+            sentence = body + "." + sentence[len(body):]
     return sentence.upper()
 
 

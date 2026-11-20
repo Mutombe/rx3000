@@ -114,8 +114,18 @@ class Suggestion:
     withheld: str = ""
 
     def as_dict(self) -> dict:
+        # CAPITALS ON THE WAY OUT. A direction offered for a medicine is one a
+        # dispenser accepts with a keystroke, so it lands in the field and
+        # then on the box - and `sig.shown` is the one rule for how a stored
+        # direction reads. Asked for from the counter: "all direction
+        # inclsuing the ones in the codes page and in the dropdown and ones
+        # that are autofilled per medicine, they should all be in capital
+        # letters inluding when they do on the label". The archive holds
+        # whatever case it was written in, which is exactly why this is
+        # applied where it is READ.
+        from . import sig
         return {
-            "directions": self.directions, "source": self.source,
+            "directions": sig.shown(self.directions), "source": self.source,
             "says": self.says, "used": self.used, "of": self.of,
             "caution": self.caution, "withheld": self.withheld,
         }
