@@ -33,12 +33,12 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from .. import schedule_policy
 from ..models import (Dispensing, Patient, Prescription, PrescriptionItem,
-                      Product)
+                      Product, Sale)
 
 #: Collect with this much of the last supply still unused and it is queried.
 #: A quarter is deliberately generous — see the module docstring.
@@ -78,8 +78,43 @@ def check(db: Session, patient: Patient | None,
         .join(PrescriptionItem, PrescriptionItem.product_id == Product.id)
         .join(Dispensing, Dispensing.prescription_item_id == PrescriptionItem.id)
         .join(Prescription, Prescription.id == PrescriptionItem.prescription_id)
+        .outerjoin(Sale, Sale.id == Dispensing.sale_id)
         .filter(Prescription.patient_id == patient.id,
-                Product.id.in_(ids))
+                Product.id.in_(ids),
+                # ONLY A DISPENSING THAT STANDS.
+                #
+                # This counted every `Dispensing` row there was, and a row is
+                # written when the medicine is bagged - BEFORE the claim is
+                # sent and before anybody knows whether the sale will hold. So
+                # an attempt that came apart afterwards was still read as
+                # thirty days of medicine in the patient's hands, and the next
+                # try at the same script was met with a warning about itself:
+                #
+                #     "most of the things that appear in the 'Settle' modals
+                #     before the 'Pay&Dispense' modal, assumes that the the
+                #     previous claim or dispensing for the same patient had
+                #     succeeded so it throws this at us even through we didnt
+                #     manage to dispense, sometimes because the claim was
+                #     rejected because of not having a fingerprint, i
+                #     understand thats not its problem but it doesnt have to
+                #     assume , it should know"
+                #
+                # It can know. Two facts on the record already say the medicine
+                # did not stay with the patient, and both were being ignored:
+                #
+                #   * the dispensing was REVERSED - `reversed_at`, which is
+                #     what the counter writes when a bag comes back;
+                #   * the SALE it belonged to was voided or credited, which is
+                #     this product's one spelling of a cancelled sale and the
+                #     thing a dispenser does when a claim will not go through.
+                #
+                # `outerjoin` and the `is_(None)` arm are deliberate: a
+                # dispensing with no sale behind it - a ward issue, an import -
+                # is not a cancelled one, and must keep counting.
+                Dispensing.reversed_at.is_(None),
+                or_(Dispensing.sale_id.is_(None),
+                    Sale.id.is_(None),
+                    Sale.status.notin_(("void", "credited"))))
         .group_by(Product.id)
         .all())
 

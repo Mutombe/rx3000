@@ -412,6 +412,45 @@ export default function POS() {
   const scanRef = useRef<HTMLInputElement>(null);
   const { online } = useConnection();
 
+  // THE CARET IS IN THE SCAN BOX WHEN THE TILL OPENS.
+  //
+  //     "its the same thing in the till, the focus goes into the product
+  //     search field"
+  //
+  // The box was focused after a scan, after a line was taken, after a payment
+  // and on F2 - everywhere except on arriving at the screen, which is where a
+  // cashier starts. A till whose first pack needs a mouse click before it can
+  // be scanned costs that click on every sale.
+  //
+  // NOT OVER A BASKET THAT IS ALREADY THERE. Lines on the counter are a sale
+  // in progress - come back to from the patient lane, or left by the last
+  // interruption - and focus belongs wherever the cashier left it. Nor over a
+  // dialog: `document.activeElement` already being a control says one is open.
+  const landed = useRef(false);
+  useEffect(() => {
+    if (landed.current) return;
+    landed.current = true;
+    if (cart.length) return;
+    // ACROSS A FEW FRAMES. Focusing a box the browser has not laid out yet
+    // does nothing and says nothing, so one frame is a rule that works on a
+    // fast machine and silently does not on a slow one. Measured in a
+    // browser: on a cold mount the caret landed on the fourth frame. It gives
+    // up rather than waiting, so it cannot take the caret off something the
+    // cashier has already started typing into.
+    let frame = 0;
+    let t = 0;
+    const settle = () => {
+      const box = scanRef.current;
+      const busy = document.activeElement;
+      if (busy && busy !== document.body && busy !== box) return;
+      if (box) { box.focus(); return; }
+      if (++frame < 12) t = window.requestAnimationFrame(settle);
+    };
+    t = window.requestAnimationFrame(settle);
+    return () => window.cancelAnimationFrame(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // THE DEBOUNCED EFFECT BELOW ALREADY RUNS ON MOUNT.
   //
   // This one did too, so opening the till asked for the waiting bags twice -

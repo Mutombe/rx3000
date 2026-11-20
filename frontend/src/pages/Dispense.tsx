@@ -669,6 +669,54 @@ export default function Dispense() {
   const [productsNear, setProductsNear] = useState<Product[]>([]);
   const [productResults, setProductResults] = useState<Product[]>([]);
   const [items, setItems] = useState<DraftItem[]>([]);
+  // THE CARET IS IN THE PATIENT BOX WHEN THIS SCREEN OPENS.
+  //
+  //     "wehn the user clicks the dispensary tab in the side bar to go into
+  //     the dispensary console, what they are expecting is that the systme
+  //     will focus in the patient field automatically whout them touching the
+  //     mouse, this saves them time. unless the fields are filled with draft"
+  //
+  // The first thing anybody does here is name the patient, so the one
+  // keystroke this saves is paid on every script of the day.
+  //
+  // AND NOT WHEN THERE IS SOMETHING TO COME BACK TO. A draft reopened with a
+  // patient on it, or lines already on the table, is work in progress: moving
+  // the caret to a search box then would be this screen deciding the dispenser
+  // meant to start again. It also must not steal focus from a dialog, which is
+  // what `document.activeElement` already being a field means.
+  //
+  // Runs once, on arrival. `patient`/`items` are read through a ref-free guard
+  // deliberately: adding them to the dependencies would re-focus the box every
+  // time a line changed.
+  const landed = useRef(false);
+  useEffect(() => {
+    if (landed.current) return;
+    landed.current = true;
+    if (patient || items.length) return;
+    // ACROSS A FEW FRAMES, because the field is not always there on the first
+    // one. Focusing an element the browser has not laid out yet does nothing
+    // AND REPORTS NOTHING, so a single `requestAnimationFrame` is a rule that
+    // works on a fast machine and silently does not on a slow one. Measured
+    // in a browser: on a cold mount the caret landed on the fourth frame.
+    //
+    // It gives up rather than waiting for ever: a screen that grabs the caret
+    // a second after it opened takes it off whatever the dispenser has
+    // already started typing into.
+    let frame = 0;
+    let t = 0;
+    const settle = () => {
+      const box = document.getElementById("disp-patient");
+      const busy = document.activeElement;
+      // Somebody got there first - a dialog, or the dispenser themselves.
+      if (busy && busy !== document.body && busy !== box) return;
+      if (box instanceof HTMLInputElement) { box.focus(); return; }
+      if (++frame < 12) t = window.requestAnimationFrame(settle);
+    };
+    t = window.requestAnimationFrame(settle);
+    return () => window.cancelAnimationFrame(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   /** Whether a copied block of lines is being put back on the script. Each
    *  medicine is fetched from the catalogue by its own id, so six of them is
    *  six round trips and the button has to say it is working. */
@@ -7514,15 +7562,45 @@ ${d.action}`}
                           loud when the shelf cannot cover the line. */}
                       <span className={`rx-item-qty${editingCell(it, "qty") ? " is-editing" : ""}`
                             + (short ? " is-short" : "")}
-                            onDoubleClick={() => startCellEdit(it, idx, "qty")}
+                            // ONE CLICK IS THE QUANTITY, TWO IS THE SHELF.
+                            //
+                            // This column carries two jobs, which no other
+                            // cell on the row does, so it gets its own rule:
+                            //
+                            //     "a single click should means editiing the
+                            //     quantity, a double click should mean wanting
+                            //     to overide stock... these are exceptions for
+                            //     that field becuase it has 2 functionalities
+                            //     in it"
+                            //
+                            // The quantity is the thing typed all day, so it
+                            // is on the cheaper gesture. `stopPropagation` is
+                            // what keeps the click off `rx-item-head`, which
+                            // would otherwise open the row underneath it.
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              startCellEdit(it, idx, "qty");
+                            }}
+                            // The first click has already opened the number
+                            // box by the time this fires; the edit is dropped
+                            // rather than left behind the modal, and nothing
+                            // is written, because a double-click was never a
+                            // decision about the quantity.
+                            onDoubleClick={(e) => {
+                              e.stopPropagation();
+                              cellEditRef.current = null;
+                              setCellEdit(null);
+                              setTip(null);
+                              setAdjusting(it.product);
+                            }}
                             onMouseEnter={(e) => tellTip(e,
                               short
                                 ? `${it.quantity} on this line, and the shelf here holds `
                                   + `${here}`
                                 : `${it.quantity} on this line, of ${here} on the shelf here`,
                               short
-                                ? "The shelf cannot cover it. Put the count right, or owe them the rest"
-                                : "Double-click to change it")}
+                                ? "Click to put the line right. Double-click to correct the shelf count"
+                                : "Click to change it. Double-click to correct the shelf count")}
                             onMouseLeave={() => setTip(null)}>
                         {editingCell(it, "qty") ? (
                           <input className="cell-input is-num" type="number" min={1} autoFocus
