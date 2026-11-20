@@ -20872,6 +20872,13 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 .pf-name:hover { text-decoration: underline; }
 .pf-acts { display: inline-flex; align-items: center; gap: 0; flex: 0 0 auto; }
 .cp-doc-note { margin: 0; }
+/* The button that offers a document again, and the sentence that says what
+   pressing it does. Wrapping rather than nowrap: the sentence is the half
+   that stops somebody fearing a double claim, so it must never be clipped. */
+.cp-doc-again {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin: 2px 0 0;
+}
 .cp-doc p { margin: 0; }
 .cp-doc .ok, .cp-doc .warn {
   display: inline-flex; align-items: flex-start; gap: 6px;

@@ -1928,6 +1928,47 @@ def claim_documents_list(claim_id: int, db: Session = Depends(get_db)):
             "on_file": shelf}
 
 
+@router.post("/documents/uploads/{upload_id}/try-again")
+def try_the_upload_again(upload_id: int,
+                         db: Session = Depends(get_db),
+                         user: User = Depends(get_current_user)):
+    """Offer a document to the switch again, after its hour ran out.
+
+    ASKED FOR BECAUSE IT HAD BEEN WATCHED WORKING:
+
+        "did you put a retry button for old claims so that we can go to old
+        claims and submit properly, i have seen people using NH263 TO SUBMIT
+        OLD CLAIMS, I THINK ITS POSSIBLE, SOME WERE 2DAYS OLD"
+
+    No, there was no such button. `claim_documents.work` only ever looks at
+    rows that are `waiting`, and the hour moves a row to `missed`, so a
+    document that ran out of time had nowhere left to go - while the file
+    itself is still held here in full.
+
+    WHAT IS BEING RETRIED IS THE DOCUMENT, NOT THE CLAIM, which is what makes
+    this safe to offer. Nothing is billed twice. The worst answer is the
+    switch saying there is no such claim to attach it to, and that answer is
+    itself the thing nobody can currently find out: their API has no call that
+    reports a claim's state, so until somebody offers them a document, "has
+    this claim been reversed" is unanswerable.
+
+    WHAT IT DOES NOT DO. It does not raise a claim again. A claim their
+    section 7 really did reverse has to be filed afresh, which is a dispensing
+    decision with money in it and belongs to a person, not to this button.
+    """
+    from ..services import claim_documents
+
+    said = claim_documents.try_again(db, upload_id)
+    audit.note(
+        db, user,
+        f"Offered document {upload_id} to the switch again after its window "
+        f"had closed: "
+        + ("the switch took it" if said.get("sent")
+           else f"refused — {said.get('said', '')[:160]}"),
+        path=f"/api/claiming/documents/uploads/{upload_id}/try-again")
+    return said
+
+
 @router.post("/documents")
 async def upload_document(file: UploadFile = File(...),
                           kind: str = Form(default="prescription"),

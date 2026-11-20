@@ -543,6 +543,65 @@ def _note(db: Session, row: SwitchDocument, said: str) -> None:
     db.commit()
 
 
+def try_again(db: Session, document_id: int, *,
+              now: datetime | None = None) -> dict:
+    """One more attempt at a document the hour ran out on, because somebody asked.
+
+    WHY THIS EXISTS. Every document Care Xpress has ever sent NH263 came back
+    403 - 43 of them across 38 claims, from the first day on production. The
+    cause was a scope the sign-in was never asking for, fixed on 19 November
+    2026. Forty-three prescriptions are still held here in full, and until
+    this there was no way to offer them again: `work` only ever looks at rows
+    that are `waiting`, and the hour had moved all of these to `missed`.
+
+    WHY IT IS NOT AUTOMATIC. Their section 7 says the window shuts after an
+    hour and the claim is reversed, so a retry is a question about a claim
+    that may no longer exist - and this product cannot tell, because their API
+    has no call that reports a claim's state. A person decides, and they are
+    told plainly what is and is not known before they do.
+
+    THE RISK IS NOT A DOUBLE CLAIM. This sends the DOCUMENT, not the claim. At
+    worst the switch says there is no such claim to attach it to, which is an
+    answer worth having: it is the thing nobody can currently find out.
+
+    `deliver` is called directly and deliberately, because it is `work` that
+    enforces the deadline and `deliver` that does the sending. Nothing here
+    re-opens the window or pretends the row is waiting: the state it moves to
+    is whatever their answer earns it.
+    """
+    now = now or datetime.utcnow()
+    row = db.query(SwitchDocument).filter(SwitchDocument.id == document_id).first()
+    if row is None:
+        return {"sent": False, "said": "There is no such document to send."}
+    if row.state == "uploaded":
+        return {"sent": True, "state": "uploaded",
+                "said": "The funder already has this one."}
+
+    was = row.state
+    # The deadline stands as the record of what happened; it is not moved to
+    # make this attempt look timely. An honest row says the hour ran out AND
+    # that somebody tried anyway.
+    sent = deliver(db, row, now=now)
+    db.refresh(row)
+    if sent:
+        log.warning("Claim %s: a document the hour had run out on was accepted "
+                    "on a later attempt", row.claim_number)
+        if row.claim_id:
+            claim_trail.record(db, row.claim_id, "documents_late_accepted",
+                               at=now, source="them",
+                               said=f"{row.file_name} was accepted after the "
+                                    f"window had closed.")
+            db.commit()
+    elif was == "missed":
+        # Put it back where it was. A failed retry must not look like a row
+        # that is still working its way through a live deadline.
+        row.state = "missed"
+        db.commit()
+    return {"sent": sent, "state": row.state,
+            "attempts": row.attempts or 0,
+            "said": row.said or row.last_error or ""}
+
+
 def _out_of_time(db: Session, row: SwitchDocument, now: datetime) -> None:
     """The window has shut. Say so where somebody will find it."""
     row.state = "missed"

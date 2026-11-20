@@ -47,6 +47,9 @@ export type PaperLink = {
   removed_at: string | null;
   removed_by: string;
   removed_reason: string;
+  /** The upload row itself, so a document whose hour ran out can be
+    *  offered again. Null where this claim never went to a switch. */
+  upload_id: number | null;
   upload_state: string;
   upload_said: string;
   uploaded_at: string | null;
@@ -172,6 +175,9 @@ export default function ClaimPaper({ claim, onClose, onChanged }: {
   const [documents, setDocuments] = useState<PaperDocument[] | null>(null);
   const [onFile, setOnFile] = useState<PaperDocument[]>([]);
   const [failed, setFailed] = useState("");
+  /** The upload currently being offered again, so its own button says so
+   *  and no second press lands while the first is in the air. */
+  const [sending, setSending] = useState<number | null>(null);
   /** WHAT THE SWITCH WROTE BACK ABOUT THE LAST FILE SENT.
    *
    *  It used to go into a toast and vanish with it. NH263 answer an upload
@@ -274,6 +280,34 @@ export default function ClaimPaper({ claim, onClose, onChanged }: {
       onChanged?.();
     } catch (e) {
       setFailed(errorText(e, "That document could not be linked."));
+    }
+  }
+
+  /** Offer a document to the switch again, after its hour ran out.
+   *
+   *  THE DOCUMENT, NOT THE CLAIM. Nothing is billed twice by pressing this:
+   *  at worst the switch says there is no such claim to attach it to, and
+   *  that answer is itself worth having - their API has no call that reports
+   *  a claim's state, so until somebody offers them a document, "has this
+   *  claim been reversed" cannot be asked at all.
+   */
+  async function sendAgain(link: PaperLink) {
+    if (!link.upload_id) return;
+    setSending(link.upload_id);
+    try {
+      const r = await api.post<{ sent: boolean; said: string }>(
+        `/api/claiming/documents/uploads/${link.upload_id}/try-again`, {});
+      if (r.sent) toast.ok("The funder has it.");
+      // THEIR WORDS, NOT A TIDIER SENTENCE OF OURS. This is the one screen
+      // built to quote the switch, and their refusal is the whole reason
+      // somebody pressed the button.
+      else toast.warn(r.said || "The switch would not take it.");
+      load();
+      onChanged?.();
+    } catch (e) {
+      setFailed(errorText(e, "That document could not be sent again."));
+    } finally {
+      setSending(null);
     }
   }
 
@@ -506,6 +540,36 @@ export default function ClaimPaper({ claim, onClose, onChanged }: {
                     <p className="muted small">
                       Filed here. This claim was not sent to a switch that
                       takes documents, so there was nowhere to upload it to.
+                    </p>
+                  )}
+                  {/* AND A WAY TO OFFER IT AGAIN.
+                      `claim_documents.work` only ever looks at rows that are
+                      waiting, and the hour moves a row to `missed`, so until
+                      this there was nowhere for a document to go once its
+                      window had shut - while the file itself is still held
+                      here in full. 43 of them were, across 38 claims, every
+                      one refused 403 for a scope the sign-in was not asking
+                      for.
+
+                      NOT WHILE IT IS STILL QUEUED. A waiting row is already
+                      being attempted every few minutes, and a button that
+                      does what is happening anyway invites somebody to press
+                      it and believe it helped. */}
+                  {d.link?.upload_id
+                   && (d.link.upload_state === "missed"
+                       || d.link.upload_state === "unsendable") && (
+                    <p className="cp-doc-again">
+                      <button className="btn small secondary"
+                              disabled={sending === d.link.upload_id}
+                              onClick={() => d.link && sendAgain(d.link)}>
+                        {sending === d.link.upload_id
+                          ? "Sending\u2026" : "Send it to them again"}
+                      </button>
+                      <span className="muted small">
+                        This sends the document, not the claim, so nothing is
+                        billed twice. If the funder has already reversed the
+                        claim, they will say so.
+                      </span>
                     </p>
                   )}
                   {/* OURS, AND SAID AS OURS. This is RX5000's own check

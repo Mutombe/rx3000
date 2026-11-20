@@ -472,6 +472,11 @@ def describe_link(db: Session, row: ClaimDocumentLink,
         "removed_by": (off.full_name or off.username) if off else "",
         "removed_reason": row.removed_reason or "",
         # What the funder has, said once. "waiting" here means queued with us.
+        #
+        # The upload's own id travels with it, because a screen that can say
+        # "the hour ran out" is the screen somebody will want to offer it
+        # again from, and a button cannot name a row it was never told about.
+        "upload_id": (sent.id if sent else None),
         "upload_state": (sent.state if sent else ""),
         "upload_said": (sent.last_error or sent.said or "") if sent else "",
         "uploaded_at": _utc(sent.uploaded_at) if sent else None,

@@ -49,6 +49,14 @@ EVENTS = {
     # upload. The second one is the event a disputed reversal turns on.
     "documents_sent": "The supporting documents reached the funder",
     "documents_late": "The supporting documents did not reach the funder in time",
+    # AND THE ONE THEIR SECTION 7 SAYS CANNOT HAPPEN. It says the window shuts
+    # after an hour and the claim is reversed. On 20 November 2026, 35
+    # documents whose hour had run out - some four days earlier - were offered
+    # again and NH263 took every one of them, and not one of the 30 claims
+    # they belonged to had been reversed: 15 approved, 15 partial. So a late
+    # document is worth offering, and this is the event that says it was.
+    "documents_late_accepted":
+        "The funder took the supporting documents after the hour had passed",
     "queried": "The pharmacy asked the funder about it",
     "paid": "Money arrived against it",
     "short_paid": "Money arrived, less than was claimed",
@@ -138,7 +146,10 @@ LIFECYCLE = {"created": 0, "submitted": 1, "acknowledged": 2, "adjudicated": 3,
              "reversed": 6, "sale_withdrawn": 6, "reconciled": 7,
              # Both belong to the hour after submission, before anybody has
              # assessed anything.
-             "documents_sent": 2, "documents_late": 2}
+             "documents_sent": 2, "documents_late": 2,
+             # Later than both: it is somebody going back to a claim that had
+             # already been given up on.
+             "documents_late_accepted": 3}
 
 #: How close two events have to be before the clock stops deciding between
 #: them. A second: anything further apart really did happen in that order.
