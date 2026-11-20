@@ -3531,10 +3531,26 @@ export default function Dispense() {
   }, [finishing, finishStage]);
 
   const hotkeys: Hotkey[] = [
-    // Mix — a preparation made up here rather than dispensed from a box.
-    // Made up here, onto the script in front of us — not a different screen
+    /* F1 REGISTERS THE PERSON IN FRONT OF YOU.
+       The commonest dead end at a dispensary counter is a patient who is not
+       on file: the name has already been typed into the search box, nothing
+       came back, and the way on was a mouse to "Add them" or a three-finger
+       Ctrl+Shift+N. F1 is the first key on the board and this is the first
+       thing that stops a script.
+       WHAT WAS TYPED COMES WITH IT. `PatientForm` is handed
+       `draftFrom(patientQ)` wherever it is opened from, so the search box's
+       own text is already in the form - this key needed no special case for
+       that, and would be wrong if it did: two ways in that prefill
+       differently is the fault, not the feature. */
+    { combo: "F1", label: "New patient", short: "Patient+", group: "Capture",
+      run: () => setNewPatient(true) },
+    // Mix - a preparation made up here rather than dispensed from a box.
+    // Made up here, onto the script in front of us - not a different screen
     // with the patient left waiting on this one.
-    { combo: "F1", label: "Mix", group: "Capture",
+    // MOVED OFF F1, which it held until registering a patient wanted the
+    // first key on the board. Still a key rather than palette-only: a
+    // compounding counter reaches for this all day.
+    { combo: "Ctrl+M", label: "Mix", group: "Capture",
       run: () => setMixing(true) },
     { combo: "F2", label: "Find patient", short: "Patient", group: "Capture",
       run: () => document.querySelector<HTMLInputElement>("[data-hk='patient']")?.focus() },
