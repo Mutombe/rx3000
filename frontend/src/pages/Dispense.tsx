@@ -3558,29 +3558,18 @@ export default function Dispense() {
        differently is the fault, not the feature. */
     { combo: "F1", label: "New patient", short: "Patient+", group: "Capture",
       run: () => setNewPatient(true) },
-    // Mix - a preparation made up here rather than dispensed from a box.
-    // Made up here, onto the script in front of us - not a different screen
-    // with the patient left waiting on this one.
-    // MOVED OFF F1, which it held until registering a patient wanted the
-    // first key on the board. Still a key rather than palette-only: a
-    // compounding counter reaches for this all day.
-    { combo: "Ctrl+M", label: "Mix", group: "Capture",
-      run: () => setMixing(true) },
+    /* MIX IS BACK ON A FUNCTION KEY, AND IT IS F4.
+
+       It held F1 until registering a patient wanted the first key on the
+       board, and went to Ctrl+M - which bound it correctly and took it off
+       the strip, because the strip shows function keys. A compounding
+       counter reaches for Mix all day, and a key nobody can see is a key
+       nobody presses. Ctrl+M still works; it is bound in `flow` and kept
+       out of the palette so the same action is not listed twice. */
     { combo: "F2", label: "Find patient", short: "Patient", group: "Capture",
       run: () => document.querySelector<HTMLInputElement>("[data-hk='patient']")?.focus() },
     { combo: "F3", label: "Add medicine", short: "Add line", group: "Capture",
       run: () => document.querySelector<HTMLInputElement>("[data-hk='product']")?.focus() },
-    // Opens the line being worked on with the cursor in its diagnosis. It used
-    // to focus `[data-hk='dx']`, which nothing on the page carried, so F4 did
-    // nothing at all.
-    { combo: "F4", label: "Diagnosis", group: "Capture",
-      disabled: items.length === 0,
-      run: () => {
-        const at = openItem < items.length ? openItem : 0;
-        setChecking(null); setFinishing(null); setEditing(at);
-        window.setTimeout(() => document
-          .querySelector<HTMLElement>("#ed-dx input, #ed-dx button")?.focus(), 60);
-      } },
     // WayBill — who is driving this one, where to, and what the fee is. It is a
     // section of this script rather than another screen, so the key opens it
     // and puts the cursor in it.
@@ -3593,14 +3582,47 @@ export default function Dispense() {
         setDeliver(true);
         openFinish("finish-delivery");
       } },
-    // Auth — the scheme's authorisation number, without which the claim is
-    // raised and refused.
-    { combo: "F6", label: "Auth", group: "Safety",
-      run: () => navigate("/authorisations") },
-    { combo: "F8", label: "Repts", group: "Lists",
-      run: () => setWorklistPanel("due") },
-    { combo: "F9", label: "Hist", group: "Lists",
-      run: () => navigate("/dispensing-history") },
+    /* THE STRIP ANSWERS THE SAME QUESTIONS ABOUT WHOEVER IS IN FRONT OF YOU.
+
+       F6, F8 and F9 have always been cover, repeats and history. With nobody
+       selected those can only mean the shop's: the authorisations page, the
+       repeats due across every patient, the whole dispensing history. The
+       moment a patient is on the script they can mean something far more
+       useful, and the dispenser almost always meant the narrower one - they
+       are dispensing to a person, not auditing a pharmacy.
+
+       SO THE KEY DOES NOT MOVE AND THE QUESTION DOES NOT CHANGE; only its
+       subject does, and the strip relabels itself so what the key will do is
+       on the screen before it is pressed. A key that means "history" and is
+       always in the same place is learnable. Thirteen keys, six of them
+       dead half the time, is not.
+
+       Nothing is lost on the wide versions: the authorisations page and the
+       dispensing history are both in the sidebar and both in the palette,
+       and the repeats-due worklist is a command by name. */
+    ...(patient ? [
+      // Will the claim go through, and what has this scheme already said.
+      { combo: "F6", label: "Medical aid standing", short: "Cover",
+        group: "Safety", run: () => setLaneOpen("insurance") },
+      // Their repeats, each one addable straight onto the script in front of
+      // us. This is the one that saves the most time: the commonest reason a
+      // chronic patient walks out with four of their five items is that the
+      // fifth was never in front of the dispenser.
+      { combo: "F8", label: "Repeats due for this patient",
+        short: "Repeats", group: "Lists",
+        run: () => setLaneOpen("repeats") },
+      // What they have had before, which is the question a dispenser asks
+      // out loud at the counter.
+      { combo: "F9", label: "This patient's history", short: "History",
+        group: "Lists", run: () => setLaneOpen("history") },
+    ] : [
+      { combo: "F6", label: "Auth", group: "Safety",
+        run: () => navigate("/authorisations") },
+      { combo: "F8", label: "Repts", group: "Lists",
+        run: () => setWorklistPanel("due") },
+      { combo: "F9", label: "Hist", group: "Lists",
+        run: () => navigate("/dispensing-history") },
+    ]),
     // Finish opens the dialog; pressed again inside it, it dispenses. Two presses
     // of one key for the common case, and between them is where how it is paid
     // and who checked it are settled.
@@ -3659,13 +3681,33 @@ export default function Dispense() {
     { id: "dispense.alter", title: "Alter this script", short: "Alter",
       /* The label gives the table up: the script being corrected is about
          to be drawn there. See `newScript`. */
-      group: "Start", keys: "F7",
+      group: "Start",
+      // F7 ONLY WHILE THERE IS NOBODY ON THE SCRIPT. Altering is how you
+      // pull a past script up to correct it, which is a thing you start
+      // from an empty counter. With a patient selected the key is worth
+      // more as their record - see `dispense.patient-card`. Altering keeps
+      // its name in the palette either way.
+      keys: patient ? undefined : "F7",
       run: () => { setTyping(false); setAltering(true); } },
+    /* THEIR RECORD: cover, allergies, what they live with, who to call.
+       Every value in it can be changed in place, which is the point - these
+       are facts learned at the counter, mid-script, from the person standing
+       there, and a form is more ceremony than one fact deserves. */
+    { id: "dispense.patient-card", title: "Patient record: allergies and conditions",
+      short: "Health", group: "Safety",
+      keys: patient ? "F7" : undefined,
+      when: () => !!patient,
+      because: "there is nobody on this script yet",
+      run: () => setLaneOpen("details") },
     { id: "dispense.new-patient", title: "Register a new patient",
       group: "Start", keys: "Ctrl+Shift+N", run: () => setNewPatient(true) },
     // ---- working the script ------------------------------------------
     { id: "dispense.hold", title: "Hold this script", short: "Hold",
-      group: "Capture", keys: "F10",
+      group: "Capture",
+      // F10 ONLY WHILE THERE IS SOMETHING TO HOLD. It sat on the strip
+      // greyed out for the whole of every empty counter, which is a key
+      // telling you what you cannot do. See `dispense.worklist-drafts`.
+      keys: items.length > 0 ? "F10" : undefined,
       when: () => items.length > 0,
       because: "there is nothing on the script to hold",
       run: () => setHolding(true) },
@@ -3677,8 +3719,26 @@ export default function Dispense() {
     // matches on it and a Propharm hand will type that word.
     { id: "dispense.freetype", title: "Type a label", short: "Label",
       group: "Capture", keys: "F11", run: () => setTyping(true) },
-    { id: "dispense.mix", title: "Mix a preparation", group: "Capture",
-      run: () => setMixing(true) },
+    { id: "dispense.mix", title: "Mix a preparation", short: "Mix",
+      group: "Capture", keys: "F4", run: () => setMixing(true) },
+    // The chord it moved to when F1 was taken. Still bound, because telling
+    // somebody a shortcut moved and moving it again is how a counter stops
+    // trusting the shortcuts. Hidden so Mix is not listed twice.
+    { id: "dispense.mix-chord", title: "Mix a preparation", group: "Capture",
+      keys: "Ctrl+M", hidden: true, run: () => setMixing(true) },
+    /* Diagnosis gave F4 up to Mix. It stays reachable by name, and it is
+       also one click away on the line itself, which is where somebody
+       setting a diagnosis is already looking. */
+    { id: "dispense.diagnosis", title: "Diagnosis for the line being worked on",
+      group: "Capture",
+      when: () => items.length > 0,
+      because: "there is nothing on the script yet",
+      run: () => {
+        const at = openItem < items.length ? openItem : 0;
+        setChecking(null); setFinishing(null); setEditing(at);
+        window.setTimeout(() => document
+          .querySelector<HTMLElement>("#ed-dx input, #ed-dx button")?.focus(), 60);
+      } },
     // ---- the worklist, one command per panel -------------------------
     //
     // Five panels that were five clicks. None of them is worth a function key
@@ -3692,8 +3752,14 @@ export default function Dispense() {
       group: "Worklist", run: () => setWorklistPanel("chronics") },
     { id: "dispense.worklist-due", title: "Worklist: repeats due",
       group: "Worklist", run: () => setWorklistPanel("due") },
-    { id: "dispense.worklist-drafts", title: "Worklist: drafts",
-      group: "Worklist", run: () => setWorklistPanel("drafts") },
+    /* AND THE OPPOSITE OF HOLD TAKES THE KEY BACK. An empty counter's
+       question is "what did I park?", and the answer was four clicks into a
+       worklist panel. Holding and resuming are the same action from the two
+       ends, so they share a key and only one of them is ever possible. */
+    { id: "dispense.worklist-drafts", title: "Worklist: drafts", short: "Drafts",
+      group: "Worklist",
+      keys: items.length > 0 ? undefined : "F10",
+      run: () => setWorklistPanel("drafts") },
   ];
 
   // The keyed eleven, given ids so they are in the registry and the palette
@@ -9042,6 +9108,24 @@ ${d.action}`}
                                 </button>
                               ))}
                             </div>
+                          )}
+                          {/* A LOOKUP THAT COULD NOT RUN IS NOT AN ANSWER.
+                              `accountUnknown` was being set and shown
+                              nowhere, so a counter whose account lookup
+                              failed saw exactly what a counter with no
+                              account sees: no "On account" button and
+                              nothing else. That sends a hospital's patient
+                              to pay cash for a bill their employer settles,
+                              and nobody finds out until the hospital
+                              queries a month of them. It says so now. */}
+                          {!quoting && items.length > 0 && accountUnknown && (
+                            <p data-said className="hint is-warn">
+                              Whether {patient?.first_name || "this patient"} is
+                              billed to an account could not be checked just
+                              now, so On account is not offered. If you know
+                              they are on one, the till can still put this
+                              bill on it.
+                            </p>
                           )}
                           {/* THE SCHEME PANEL BELONGS TO THE SCHEME ANSWER.
                               It appeared whenever the patient had a card, so

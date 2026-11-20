@@ -1,3 +1,55 @@
+# The key strip follows the patient
+
+The twelve keys along the bottom of the dispensary asked the same questions
+whoever was in front of you. With nobody selected they could only mean the
+shop's: the authorisations page, every patient's repeats, the whole dispensing
+history. The moment a patient is on the script they can mean something far
+more useful — and that is almost always what the dispenser meant, because
+they are dispensing to a person, not auditing a pharmacy.
+
+**So the key does not move and the question does not change. Only its subject
+does**, and the strip relabels itself, so what a key will do is on the screen
+before it is pressed.
+
+**With a patient on the script:**
+
+- **F6 Cover** — their medical aid standing: whether the claim will go through
+  and what the scheme has already said.
+- **F7 Health** — their record: allergies, what they live with, who to call.
+  Every value in it can be changed in place, because these are facts learned
+  at the counter, mid-script, from the person standing there.
+- **F8 Repeats** — their repeats, each one addable straight onto the script.
+  This is the one that saves the most time: the commonest reason a chronic
+  patient walks out with four of their five items is that the fifth was never
+  put in front of the dispenser.
+- **F9 History** — what they have had before, which is the question asked out
+  loud at the counter.
+
+With nobody selected those four keys stay exactly as they were: Auth, Alter,
+Repts, Hist.
+
+**Mix is back on a function key, and it is F4.** It held F1 until registering
+a patient wanted the first key on the board, and moved to Ctrl+M — which bound
+it correctly and took it off the strip, because the strip shows function keys.
+A compounding counter reaches for Mix all day, and a key nobody can see is a
+key nobody presses. **Ctrl+M still works.**
+
+**F10 is Hold while there is something to hold, and the drafts when there is
+not.** It used to sit there greyed out for the whole of every empty counter,
+which is a key telling you what you cannot do. An empty counter's question is
+"what did I park?", and that was four clicks away. Holding and resuming are
+the same action from the two ends, so they share a key.
+
+Diagnosis gave F4 up to Mix. It is still one click away on the line itself,
+which is where somebody setting a diagnosis is already looking, and still
+reachable by name.
+
+**And a fix:** when the dispensary could not check whether a patient is billed
+to an account, it showed exactly what it shows for a patient who has none —
+nothing. That sends a hospital's patient to pay cash for a bill their employer
+settles, and nobody finds out until the hospital queries a month of them. It
+now says the question could not be asked.
+
 # Account billing
 
 Hospitals and people who settle monthly can now be billed instead of charged
