@@ -1,116 +1,95 @@
-# One customer, one bill — and a colour you can read across the room
+# A ZiG swipe is counted in ZiG
 
-## A script and a basket go through as one sale
+## A card payment in ZiG is recorded in ZiG
 
-A patient collecting a script with a shortfall picks a toothbrush off the
-shelf on the way to the counter. That is one person in one queue, and it is now
-one bill.
+The card panel has always let you choose the currency. The arithmetic behind
+it was missing, so choosing ZiG sent the **dollar** figure with a ZiG label on
+it. An eighty-three dollar bill went down as eighty-three ZiG, came back as
+about two dollars, and the till then said the sale was eighty short and asked
+for a tendered amount and a part payment — on a card the customer had already
+tapped.
 
-Put the waiting bag on the till from **Awaiting payment** and:
+The only way to take the money was to clear the currency box, which records
+the payment in dollars. That is why a ZiG swipe appeared in the history and on
+the receipt as USD, and why the cash office never showed a ZiG column: it
+groups by instrument **and currency**, so the payment sat under Swipe/USD
+where nobody counting ZiG would meet it.
 
-- **the script is the first line of the basket**, with the amount to collect in
-  the Total column;
-- **every figure underneath it is the whole bill** — the subtotal, the Due, the
-  amount tendered and the change. It used to add up only the shop goods, and
-  the script's own money appeared for the first time in a second dialog *after*
-  the button had been pressed;
-- **one press takes the money.** Type what the customer handed over, read the
-  change, press the button. Nothing else opens, and the receipt prints itself;
-- **the method is already chosen** from what the dispenser recorded at Finish,
-  so nobody is asked the same question twice;
-- it works with an **empty basket** too, which is the commonest case of all: a
-  shortfall collected on its own.
+Now the figure is converted before it is sent. A ZiG card payment records the
+ZiG that was swiped, at the rate on file, and its dollar value is unchanged —
+so the takings total does not move and the payment stops claiming to have been
+made in dollars.
 
-Still only one row for the script, and never its medicines. A till screen faces
-the shop, and a dispensed line on it discloses a diagnosis to whoever is next
-in the queue.
+**And it is refused on the screen, not at the server.** A till with no rate on
+file for the currency you picked says so while the card is still in the
+customer's hand, and says what to do about it, instead of failing after the
+payment has gone through the machine.
 
-## And afterwards you can see it was one bill for two counters
+## The card panel asks two questions instead of six
 
-- The **register** marks those invoices **Rx + shop**, with both halves on the
-  hover.
-- The **sale's own page** says what each half came to and marks every line
-  **Dispensary** or **Front shop**.
-- The **receipt** now itemises the shop goods. It used to collapse the whole
-  bill into a single *Script charge* line priced at the medicines **plus** the
-  toothbrush — so a customer held a tax invoice that itemised nothing, not even
-  the part that is nobody's business but their own. The medicines are still
-  named nowhere.
+Auth code, Last 4, Reference and Terminal are gone from the keyed card panel.
+**Scheme** and **Currency** sit side by side, because those two are the ones
+that cannot be recovered afterwards — a drawer line reading "card 83.00"
+cannot be matched to a bank, and cannot be told from ZiG. The other four are
+in the terminal's own batch and on the paper in the customer's hand.
 
-## The dispensing result has its buttons where your hand already is
+A till that **drives** a card machine still records all four, read off the
+terminal rather than typed with a queue waiting.
 
-On a dispensing nobody is claiming for — cash, card, mobile money, an account —
-**Labels**, **Attach script**, **Claim form** and **Not dispensed** are now
-buttons along the bottom of the console, in the same place as the claim
-result's own Reverse and Attach script. They were small underlined links inside
-the result's footer sentence.
+Naming the bank is also no longer required to settle a waiting sale. It is
+asked, not insisted on: the money is taken on the machine either way, and
+refusing to record it is the worse record.
 
-**Not dispensed** is one button on the whole bag, which is what it always did:
-a patient refusing the price is refusing the bill, and the bill is the sale. The
-per-line *Not taken* it replaces promised one line and withdrew all of them.
+## More than one thing to pay with, one press away
 
-## Four digits belong to one person
+A mixed bill — a script and a basket of shop goods on one receipt — is exactly
+where a customer pays part on a card and the rest in cash. That used to mean a
+mode switch that started from a blank cash row, with the method, the currency
+and the amount all typed again.
 
-A till code that two people happened to share used to stop the till:
+**The customer is paying with more than one thing** sits on the card panel and
+carries the panel's own answers across. The first row is already the card
+payment for the whole bill; the second row is the only thing left to say.
 
-> *Those four digits belong to more than one person here, so they cannot say
-> who is at this till. Tap the name instead.*
+## F1 registers the person at the counter
 
-It was true and it was useless. The pair exists because the rule that keeps
-codes unique arrived **after** those codes were set, and the person typing one
-has done nothing wrong. Now:
+The commonest dead end at a dispensary counter is a patient who is not on
+file: the name is typed, nothing comes back, and the way on was a mouse or a
+three-finger shortcut. **F1** now opens the new-patient form, and what you
+have already typed in the search box comes with it.
 
-- **the code works**, and it names **whoever set those digits first** — which is
-  the rule that would have been applied had it existed at the time;
-- **the duplicate is cleared in the same moment**, so the sharing ends the first
-  time the code is used instead of waiting for somebody to notice. That person
-  is offered a new code at their next prompt and can still sign in with their
-  password meanwhile;
-- **it is written to the activity log and said nowhere on screen.**
+Mix moves to **Ctrl+M** and keeps its place in the command palette. If F1 is
+in your fingers for Mix, it will now give you the patient form.
 
-**And setting a code that is taken now says only "You can't have this one."**
-It used to say *"Somebody else uses that code"* — which turned the prompt into
-an oracle: four digits at a time, anybody could learn which codes are in use
-among the handful of people whose names are on the roster beside them.
+## One click is the quantity, two is the shelf
 
-A demonstration visitor can no longer block a code either. Every visitor is
-issued the same four digits on purpose, and the till has never tried a code
-against them, so they were never able to make one ambiguous.
+In the dispensary table, a **single click** on a quantity opens the quantity
+for editing. A **double click** opens the stock correction. Neither opens the
+line's drawer underneath any more. The pencil stays, because it carries the
+warning icon that says the shelf cannot cover the line.
 
-## The bar about your own code is gone
+## A refill warning counts only what was handed over
 
-A notice used to appear under the header listing where the signed-in person's
-own code had been used. Every use is still recorded and still on the activity
-log, which is where somebody actually looking into one should be. The screen
-says nothing.
+A dispensing is recorded when the medicine is bagged — before the claim is
+sent, and before anyone knows the sale will hold. Every one of those rows
+counted, so an attempt that came apart was read as thirty days of medicine in
+the patient's hands, and the next try at the same script was warned about
+itself.
 
-## Colour, and what it is allowed to mean
+A dispensing that was reversed, or whose sale was voided or credited, no
+longer counts as a previous supply. A completed sale still does, and so does a
+dispensing with no sale behind it, because a ward issue is not a cancellation.
 
-Refused is red, answered is green, waiting is blue, and partly-answered is
-amber — on every badge, table cell, bar and line in the product, decided in one
-place instead of nine. Eight screens had their own idea of it; on one of them a
-*rejected* claim was amber.
+## Smaller things
 
-- **Colour is never the only thing saying it.** Every mark keeps its shape and
-  its word, because the red/green pair is precisely the one a colour-blind
-  reader cannot separate.
-- **Charts use a separate, measured set** of the same four meanings, checked for
-  readable separation in both light and dark.
-- **A zero is not green.** "0 answered" is grey, because nothing happened.
-
-## What a day's claims actually came to
-
-The medical-aid tile said *10 answered · 5 refused*. Both figures were right
-and neither said that **6 of those 10 were only part paid** — so four claims in
-fifteen were paid in full. There is now a slim bar under the tile showing
-answered in full, answered in part, still waiting and refused as shares of the
-day, with the words and counts beneath it.
-
-## Fixed
-
-- **A branch's claim figures included the whole pharmacy's.** Every other
-  figure on the dispensary performance screen was filtered to the branch on
-  screen; the claims band was not. It gave the right answer only because no day
-  in any pharmacy had two branches claiming at once.
-- **A code nobody holds now says so**, in one short sentence, instead of four
-  sentences of advice nobody has time for mid-transaction.
+- Linked images now open in their preview in the desktop app, as they always
+  did in the browser.
+- Both counters open with the cursor already in the field you were reaching
+  for — the patient box in the dispensary, the scan box at the till — unless
+  there is a draft on the screen or a dialog has the keyboard.
+- Typing a space in the directions field no longer opens the line's drawer.
+- Every time shown on every screen is the time it actually happened. Stored
+  times were correct and were being sent without a zone, so screens drew them
+  two hours early.
+- A fingerprint is checked against the fund the funder names, not the one we
+  guessed at.
