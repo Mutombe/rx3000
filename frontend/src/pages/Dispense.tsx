@@ -7404,6 +7404,39 @@ export default function Dispense() {
                          role="button" tabIndex={0}
                          aria-current={open ? "true" : undefined}
                          onKeyDown={(e) => {
+                           // ONLY WHEN THE ROW ITSELF HOLDS THE KEY.
+                           //
+                           // THIS IS WHAT ATE EVERY SPACE IN THE DIRECTIONS
+                           // FIELD, through five rounds of looking in the
+                           // wrong place:
+                           //
+                           //     "there is still no freedom to type at all,
+                           //     I TOLD YOU... how many times do we have to
+                           //     discuss something for you actually do it"
+                           //
+                           // The row is a `role="button"` with `tabIndex={0}`,
+                           // so it activates on Space like a button should.
+                           // Every cell editor on the row - directions,
+                           // quantity, repeats, days, money - sits INSIDE it.
+                           // A space typed in one of them was handled
+                           // correctly by the field, then bubbled up to here,
+                           // where this saw `e.key === " "` and cancelled it.
+                           // The character never arrived and the row toggled
+                           // instead. Enter did the same.
+                           //
+                           // Nothing in `SigInput` could have fixed it, which
+                           // is why four fixes in `SigInput` did not: the
+                           // field was never the thing refusing. A harness
+                           // that renders the field on its own cannot see it
+                           // either - there is no row above it to bubble to -
+                           // so this was invisible from both of the places I
+                           // kept looking.
+                           //
+                           // `e.target !== e.currentTarget` is the whole rule:
+                           // a key pressed inside a control belongs to that
+                           // control. The row still opens on Space and Enter
+                           // when the ROW is what is focused.
+                           if (e.target !== e.currentTarget) return;
                            if (e.key === "Enter" || e.key === " ") {
                              e.preventDefault(); setOpenItem(idx);
                            }

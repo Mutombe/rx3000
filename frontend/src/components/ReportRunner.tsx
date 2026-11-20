@@ -677,6 +677,15 @@ value={values[p.key] ?? ""}
                       tabIndex={to ? 0 : undefined}
                       role={to ? "link" : undefined}
                       onKeyDown={to ? (e) => {
+                        // A key pressed inside a control belongs to that
+                        // control. This row holds only rendered cells today,
+                        // so there is nothing here to break - and the row in
+                        // the dispensary console, which is the same pattern
+                        // with cell editors inside it, ate every space a
+                        // dispenser typed into the directions field for the
+                        // life of the product. The rule goes on both, not on
+                        // the one that was reported.
+                        if (e.target !== e.currentTarget) return;
                         if (e.key === "Enter" || e.key === " ") {
                           e.preventDefault();
                           navigate(to);
