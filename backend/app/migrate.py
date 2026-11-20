@@ -2624,6 +2624,10 @@ def run_migrations(engine: Engine) -> int:
         ("making room to record a refusal in full", "step_up_grants",
          lambda conn, _f=_a_refusal_needs_room_for_a_sentence:
              _f(conn, existing_tables)),
+        ("forgetting a fund that was only our own guess echoed back",
+         "patients",
+         lambda conn, _f=_a_fund_we_asked_under_is_not_a_fund_they_named:
+             _f(conn, existing_tables)),
     ]:
         if needs not in existing_tables:
             continue
@@ -2939,4 +2943,66 @@ def _an_uncounted_drawer_has_no_verdict(conn, existing_tables: set[str]) -> int:
             "on a shift nobody counted, which a screen reads as a drawer that "
             "balanced. A cash-up from here on writes nothing to them until a "
             "count is committed.", exc)
+        return 0
+
+
+def _a_fund_we_asked_under_is_not_a_fund_they_named(
+        conn, existing_tables: set[str]) -> int:
+    """Clear `funder_fund_code` where it is indistinguishable from our guess.
+
+    WHAT WAS WRITTEN THERE WAS NOT ALWAYS AN ANSWER.
+
+    An ordinary member lookup sends `fundCode` - whichever fund the scheme row
+    points at - and NH263's platform echoes it back in the reply.
+    `fund_discovery` records the measurement: "their reply then echoes it,
+    which is why an ordinary lookup tells us nothing we did not already say."
+
+    `member_standing` wrote that echoed value into `patients.funder_fund_code`,
+    a column whose whole meaning is "the fund their own platform named". So a
+    member sitting on a sibling fund of the same administrator could answer
+    perfectly - in force, named, benefits and all - against a fund they are
+    not on, and this pharmacy wrote its own guess down as their answer.
+    `claim_switch.route_in` then trusted it for the fingerprint, the claim and
+    the price, and their platform answers a wrong-fund verify with "Biometric
+    VERIFY Failed" and three null scores:
+
+        "the fingerprint always return the unknow reason for rjection if we
+        get the funder wrong, even of the looup worked"
+
+    WHAT IS CLEARED, AND WHAT IS KEPT. A value that MATCHES a fund the
+    patient's own scheme is linked to cannot be told apart from an echo, so it
+    is forgotten and asked again - one call, the next time anything needs it.
+    A value that DIFFERS from every fund on that scheme could not have come
+    from us, because we never asked under it: that is their answer and it
+    stays.
+
+    ADVISORY, as every backfill here is. Left undone, the fix still holds for
+    every patient looked up from here on; what remains is a value written
+    before the distinction existed.
+    """
+    if "patients" not in existing_tables or "funders" not in existing_tables:
+        return 0
+    try:
+        done = conn.execute(text(
+            "UPDATE patients SET funder_fund_code = '', "
+            "                    funder_fund_seen_at = NULL "
+            "WHERE funder_fund_code IS NOT NULL "
+            "  AND funder_fund_code <> '' "
+            "  AND EXISTS (SELECT 1 FROM funders f "
+            "              WHERE f.medical_aid_id = patients.medical_aid_id "
+            "                AND UPPER(f.switch_fund_code) "
+            "                    = UPPER(patients.funder_fund_code))"
+        )).rowcount or 0
+        if done:
+            log.info("Forgot a fund that was our own guess echoed back on %d "
+                     "patient(s); it will be asked again when needed", done)
+        return 1 if done else 0
+    except Exception as exc:                                   # noqa: BLE001
+        log.warning(
+            "Could not clear the funder fund code on patients where it only "
+            "repeats a fund their scheme is already linked to (%s). Those "
+            "patients may keep a fund that was this pharmacy's guess rather "
+            "than the funder's answer, which reads as a fingerprint refused "
+            "for no stated reason. Every lookup from here on records only a "
+            "fund their platform named.", exc)
         return 0

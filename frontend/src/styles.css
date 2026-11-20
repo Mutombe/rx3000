@@ -22383,3 +22383,7 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
    leaving a gap. */
 .dw-lead .value { font-size: var(--t-2xl); }
 .days-work-rule { margin: 0; border-top: 1px solid var(--line); padding-top: var(--s3); }
+
+/* The scheme, its number, and what the funder says about it, on one line. The
+   mark carries its own explanation; see `prose goes behind the icon`. */
+.pd-cover { display: inline-flex; align-items: center; gap: 6px; }

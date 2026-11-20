@@ -17,7 +17,7 @@ from ..services import (advice_excel, advice_pdf, claim_assessment,
                         claim_recon_sheet,
                         claim_receivables as claim_receivables_service,
                         claim_recovery, claim_rules,
-                        claim_trail, nexus_member)
+                        claim_trail, member_standing, nexus_member)
 from ..auth import acting_user, get_current_user, require_role
 from .. import auth
 from ..database import get_db
@@ -389,6 +389,25 @@ def verify_print(biometric: schemas.BiometricCapture = Body(...),
     started = _time.monotonic()
     txn = gateway.new_transaction_id()
 
+    # THE FUND THEY NAMED, ASKED FOR BEFORE THE PRINT GOES, NOT AFTER.
+    #
+    # `route_in` reads `patient.funder_fund_code` and asks nobody, which is
+    # right - but nothing filled that column until a patient had been chosen
+    # at the dispensing counter. A patient added at the front desk arrived
+    # here with it empty, so the print went under the scheme's guessed fund.
+    # Of prints sent that way on 19 November 2026, NOT ONE of eighteen
+    # matched, and their refusal reads "Biometric VERIFY Failed" with three
+    # null scores - which this product reported as a finding about the
+    # patient. The pharmacist was told the funder had rejected a fingerprint
+    # that was never wrong. An enrolment under the wrong fund is the same
+    # mistake made durable, so both paths ask.
+    #
+    # One call, once per patient, and only where nobody has asked yet. See
+    # `member_standing.the_fund_before_we_need_it`.
+    if asking is not None:
+        member_standing.the_fund_before_we_need_it(
+            db, asking, claim_switch.provider_at(db))
+
     chosen = claim_switch.route_in(db, asking,
                                    currency or (scheme.currency_code or ""))
     if not chosen.usable:
@@ -618,6 +637,25 @@ def enrol_prints(prints: list[schemas.BiometricCapture] = Body(...),
 
     started = _time.monotonic()
     txn = gateway.new_transaction_id()
+
+    # THE FUND THEY NAMED, ASKED FOR BEFORE THE PRINT GOES, NOT AFTER.
+    #
+    # `route_in` reads `patient.funder_fund_code` and asks nobody, which is
+    # right - but nothing filled that column until a patient had been chosen
+    # at the dispensing counter. A patient added at the front desk arrived
+    # here with it empty, so the print went under the scheme's guessed fund.
+    # Of prints sent that way on 19 November 2026, NOT ONE of eighteen
+    # matched, and their refusal reads "Biometric VERIFY Failed" with three
+    # null scores - which this product reported as a finding about the
+    # patient. The pharmacist was told the funder had rejected a fingerprint
+    # that was never wrong. An enrolment under the wrong fund is the same
+    # mistake made durable, so both paths ask.
+    #
+    # One call, once per patient, and only where nobody has asked yet. See
+    # `member_standing.the_fund_before_we_need_it`.
+    if asking is not None:
+        member_standing.the_fund_before_we_need_it(
+            db, asking, claim_switch.provider_at(db))
 
     chosen = claim_switch.route_in(db, asking,
                                    currency or (scheme.currency_code or ""))

@@ -34,7 +34,7 @@ import re
 import threading
 import time
 from collections import OrderedDict
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -260,6 +260,167 @@ def look_up(db: Session, patient, provider: dict, *, fresh: bool = False) -> dic
     return answer
 
 
+#: How long an UNANSWERED question about a member's fund stands before it is
+#: worth putting again. Their platform places a membership or it does not, and
+#: the reason it does not - a wrong number, a suffix nobody holds, a fund they
+#: have not launched this provider on - does not change minute to minute. One
+#: call an hour, never one call per fingerprint.
+ASK_AGAIN_AFTER = timedelta(hours=1)
+
+
+def the_fund_before_we_need_it(db: Session, patient, provider: dict) -> dict | None:
+    """Have the funder's own answer in hand before anything depends on it.
+
+    WHAT WENT WRONG, and it is not the walking - that was built and works.
+    `_another_fund_of_theirs` asks an administrator which of their funds holds
+    a membership, and `look_up` writes the answer onto
+    `patient.funder_fund_code`. Everything downstream reads that column:
+    `claim_switch.route_in` uses it for the fingerprint, the claim and the
+    price, and uses it WITHOUT a call, which is the whole reason it is a
+    column.
+
+    But it was only ever filled when a patient was chosen at the dispensing
+    counter. So:
+
+      * a patient added at the front desk had an EMPTY column. Nothing had
+        asked yet, and the next thing to touch them - a fingerprint - got the
+        guess instead: the scheme's linked fund, or where several match, the
+        lowest row id.
+      * the fingerprint itself never asked. Measured against their production
+        estate on 19 November 2026: of prints sent under a fund the funder had
+        named, 25 of 39 matched; of prints sent under a different fund of the
+        SAME administrator, 0 of 18 did. Their platform answers a wrong-fund
+        verify with "Biometric VERIFY Failed" and three null scores, which
+        this product read out as a finding about the patient.
+
+    That is the error nobody could act on:
+
+        "IT SHOULD HAPPEN ON add-patient-path, on old patient lookup,
+        new-patient adding, and fingerprint too, so that the pharmacist does
+        not get errors he/she does not understand, we never want that"
+
+    A pharmacist told "Cimas has rejected this fingerprint" cannot know that
+    the print was fine and the fund was ours. So the question is asked at each
+    of those moments instead, through this one door.
+
+    CHEAP BY DESIGN, because one of those moments is a fingerprint with a
+    person waiting. It returns at once when the column is already filled -
+    which is the ordinary case, every time after the first - so the call
+    happens once per patient and not once per print. `look_up` holds its own
+    answer on top of that.
+
+    NEVER RAISES. Every caller is something a counter is waiting on, and a
+    lookup that cannot be put is not a reason to refuse a dispensing. The
+    callers keep whatever they would have concluded without it.
+    """
+    if patient is None:
+        return None
+    # ALREADY THEIRS. The column now holds only a fund their own platform
+    # named - never one of ours echoed back - so when it is set there is
+    # nothing to find out and no call to make. This is the ordinary case on
+    # every print after the first.
+    if str(getattr(patient, "funder_fund_code", "") or "").strip():
+        return None
+    # AND IF IT WAS ASKED AND THEY DID NOT SAY, THAT IS ALSO AN ANSWER FOR NOW.
+    #
+    # Without this, a membership their platform cannot place - a wrong number,
+    # a suffix nobody holds, a fund they have not launched this provider on -
+    # would be asked about again on EVERY print, for ever. The attempt is
+    # stamped whether or not it produced a fund, so a question that came back
+    # empty costs one call an hour and not one call a finger.
+    asked_at = getattr(patient, "funder_fund_seen_at", None)
+    if asked_at is not None and (
+            datetime.utcnow() - asked_at) < ASK_AGAIN_AFTER:
+        return None
+    if getattr(patient, "medical_aid_id", None) is None:
+        return None
+    # Nothing to ask ABOUT. A lookup needs a membership number to match on,
+    # and a patient with none is a cash patient until somebody adds a card.
+    policy_raw = str(getattr(patient, "medical_aid_number", "") or "").strip()
+    if not policy_raw:
+        return None
+
+    scheme = getattr(patient, "medical_aid", None)
+    if scheme is None:
+        return None
+
+    # ONE CALL, NOT A STANDING LOOKUP.
+    #
+    # `look_up` walks the dependant codes and composes sentences for an icon,
+    # which is the right thing when a patient is chosen and the wrong thing
+    # with a finger on the reader. All that is needed here is the fund, and
+    # their platform answers that in a single question when it is asked with
+    # the administrator and no fund code.
+    #
+    #     "elts be clever, but is should be fast. we dont want to introduce
+    #     another time waster"
+    #
+    # So: one call, only for a patient whose fund nobody has established, and
+    # the answer is written down - which is what stops it happening twice.
+    ours = str(getattr(_linked_fund_of(db, scheme), "switch_fund_code", "")
+               or "").strip().upper()
+    if not ours:
+        return None
+    known = nexus_funders.by_fund_code(ours)
+    if not known:
+        return None
+    funder_code = str(known.get("funder_code") or "").strip().upper()
+    if not funder_code:
+        return None
+    # WITH ONE FUND THERE IS NOTHING TO DISCOVER. The administrator runs a
+    # single fund, so ours cannot be the wrong one of theirs, and the call
+    # would be pure delay in front of a print.
+    family = [f for f in nexus_funders.FUNDS
+              if (f[2] or "").upper() == funder_code]
+    if len(family) < 2:
+        return None
+
+    # THE DEPENDANT CODE IS OFTEN INSIDE THE MEMBERSHIP NUMBER, and a question
+    # put with it still glued on finds nobody - 958 of 3,950 numbers here
+    # carry one. `split_membership` offers the split; the funder settles it.
+    bare, glued = _as_written_and_split(policy_raw)
+    policy, suffix = (bare or policy_raw), (
+        glued or str(getattr(patient, "dependent_code", "") or "").strip())
+    try:
+        theirs = fund_discovery.the_fund_they_answer_on(
+            db, funder_code=funder_code,
+            administrator=known.get("administrator") or funder_code,
+            policy=policy, suffix=suffix,
+            national=str(getattr(patient, "id_number", "") or ""),
+            practice=str((provider or {}).get("ahfoz_number") or ""))
+    except Exception:                                          # noqa: BLE001
+        log.exception("Asking %s which fund holds %s failed",
+                      funder_code, policy)
+        return None
+    if not theirs:
+        # STAMPED EVEN THOUGH THERE IS NOTHING TO WRITE. The question was put
+        # and they did not place this membership; asking the same thing again
+        # on the next print would be a second second nobody has. The stamp is
+        # what `ASK_AGAIN_AFTER` reads.
+        patient.funder_fund_seen_at = datetime.utcnow()
+        db.commit()
+        return None
+    patient.funder_fund_code = theirs
+    patient.funder_fund_seen_at = datetime.utcnow()
+    db.commit()
+    return {"fund_code": theirs, "asked_under": funder_code,
+            "administrator": known.get("administrator") or funder_code,
+            "was_ours": ours, "changed": theirs != ours}
+
+
+def _linked_fund_of(db: Session, scheme):
+    """The fund row this scheme points at, whichever one answers for it.
+
+    Only ever used to read the ADMINISTRATOR off, which every fund of a
+    society shares - so where a scheme has several, any of them names the
+    right society and there is nothing to choose between them.
+    """
+    return (db.query(Funder)
+            .filter(Funder.medical_aid_id == scheme.id,
+                    Funder.active.is_(True))
+            .order_by(Funder.id).first())
+
+
 #: THE ONE COPY OF THIS RULE LIVES IN `nexus_member`, because the claim, the
 #: fingerprint enrolment and the verification need it too and were reading the
 #: column raw. A second copy here is how the lookup comes to find a patient
@@ -370,6 +531,31 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
                 not about the member at all
       "none"    there is no card on this patient, so there is no question
     """
+    # WHETHER THE FUND IN THE REPLY IS THEIRS OR OURS COMING BACK.
+    #
+    # An ordinary lookup sends `fundCode` - the fund this scheme row points at
+    # - and their platform ECHOES it in the reply. `fund_discovery` says so in
+    # as many words: "their reply then echoes it, which is why an ordinary
+    # lookup tells us nothing we did not already say."
+    #
+    # So a lookup that SUCCEEDS is not evidence that the fund is right. A
+    # member on a sibling fund of the same administrator can answer perfectly
+    # - in force, named, with benefits - against a fund they are not on, and
+    # the reply hands our own guess straight back. Writing that into
+    # `funder_fund_code` put a guess on the record wearing the authority of
+    # their answer, and `route_in` then trusted it for the fingerprint, the
+    # claim and the price.
+    #
+    #     "even the ones that have a loopup thats working they may still be on
+    #     the wrong funder so we always have reiterate on the fingerprint,
+    #     because the fingerprint always return the unknow reason for rjection
+    #     if we get the funder wrong, even of the looup worked"
+    #
+    # Exactly that. The column means ONE thing - the fund their own platform
+    # named when asked with no fund code - and an echo is not it. Only a reply
+    # to a funderCode-only question sets this, or a reply naming a fund we did
+    # not ask about, which could not have come from us.
+    their_own_answer = False
     scheme = getattr(patient, "medical_aid", None)
     if scheme is None or not getattr(patient, "medical_aid_id", None):
         return _blank("none", "This patient has no medical aid on file.")
@@ -654,6 +840,10 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
                     way = claim_switch.Route(funder=elsewhere, linked=True)
                     adapter = instead
                     txn = gateway.new_transaction_id()
+                    # THIS fund came from a funderCode-only question, so it is
+                    # genuinely theirs. See `_their_own_answer` below for why
+                    # that has to be recorded rather than assumed.
+                    their_own_answer = True
                 except gateway.GatewayError:
                     # THEIR FUND, THEIR REFUSAL, AND THE FIRST ONE STILL
                     # STANDS. A second blank is not a better sentence than the
@@ -1085,7 +1275,13 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
     # than fetched later precisely so `route_in` - which the sidebar badge
     # asks on every navigation - stays network-free.
     their_fund = str(said_by_them.get("fund_code") or "").strip().upper()
-    if their_fund and str(
+    # AND ONLY IF IT IS THEIR ANSWER AND NOT OURS ECHOED BACK. An ordinary
+    # lookup sends the fund code and gets it returned; see `their_own_answer`
+    # at the top of this function. A fund we asked under proves nothing, so it
+    # does not get written down as something they said.
+    asked_under = str(getattr(way.funder, "switch_fund_code", "")
+                      or "").strip().upper()
+    if their_fund and (their_own_answer or their_fund != asked_under) and str(
             getattr(patient, "funder_fund_code", "") or "") != their_fund:
         patient.funder_fund_code = their_fund
         patient.funder_fund_seen_at = datetime.utcnow()

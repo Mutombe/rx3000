@@ -28,6 +28,7 @@ import RowLink from "../components/RowLink";
 import { usePharmacy } from "../hooks/usePharmacy";
 import SharePortalLink, { PortalLink } from "../components/SharePortalLink";
 import PatientPortalPreview from "../components/PatientPortalPreview";
+import InsuranceStanding from "../components/InsuranceStanding";
 import RepeatValue from "../components/RepeatValue";
 import Person from "../components/Person";
 import Th from "../components/Th";
@@ -373,7 +374,25 @@ export default function PatientDetail() {
         { label: "Medical aid",
           value: !patient ? ""
             : patient.medical_aid
-            ? `${patient.medical_aid.name} #${patient.medical_aid_number}`
+            // AND WHAT THE FUNDER SAYS ABOUT IT, not just what we hold.
+            //
+            // The name and the number are this pharmacy's own record, and
+            // being able to read them back says nothing about whether the
+            // card works. The mark asks the funder - and asking is what
+            // writes `funder_fund_code`, the fund their own platform names.
+            // Everything downstream reads that column: the fingerprint, the
+            // claim and the price. Until it was asked somewhere other than
+            // the dispensing counter, a patient registered at the front desk
+            // reached their first fingerprint with it empty, and the print
+            // went under a guessed fund. Not one of eighteen sent that way
+            // matched.
+            //
+            // The explanation lives behind the icon, which is where a
+            // standing explanation belongs by the tenth visit.
+            ? <span className="pd-cover">
+                {`${patient.medical_aid.name} #${patient.medical_aid_number}`}
+                <InsuranceStanding patientId={patient.id} variant="icon" />
+              </span>
             : <span className="muted">Private patient</span>,
           edit: patient && {
             label: "Medical aid", kind: "select" as const,
