@@ -161,6 +161,18 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
     # Nothing about the screen would have looked wrong.
     ("stock.transfer", "Move stock from one branch to another",
      ("admin", "manager", "supervisor", "pharmacist", "assistant", "cashier")),
+    # WHO MAY DECIDE THE PHARMACY CARRIES SOMEBODY'S DEBT, and who may
+    # then put a bill on it. Two different acts, deliberately split.
+    #
+    # Opening an account commits the pharmacy to credit it may not get
+    # back, and is done once, at a desk, with a decision behind it.
+    # Charging to an account already opened happens at a counter, many
+    # times a day, by whoever is standing there. One question would
+    # mean a cashier who can bill a hospital can also invent one.
+    ("account.open", "Open a credit account, set its limit, close it",
+     ("admin", "manager")),
+    ("account.charge", "Put a sale on a customer's account",
+     ("admin", "manager", "supervisor", "pharmacist", "cashier")),
     # COUNTING A VAN IN IS NOT THE SAME ACT AS SENDING ONE OUT, and until now
     # both were `stock.transfer`. That made "may receive deliveries from our
     # other shops" and "may decide what leaves this shop" one question, so a
@@ -433,6 +445,7 @@ BOUNDED: dict[str, str] = {
     "stock.write_off": "the cost of the stock being written off",
     "stock.adjust": "the cost value of the correction",
     "stock.settle_transfer": "the cost of the difference being settled",
+    "account.charge": "the value going onto the account",
 }
 
 BY_KEY = {c[0]: c for c in CAPABILITIES}

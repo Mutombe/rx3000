@@ -10,7 +10,8 @@ from ..auth import get_current_user
 from .. import audit
 from ..database import get_db
 from .periods_router import require_step_up
-from ..models import (AuditLog, BatchAllocation, Patient, Prescription,
+from ..models import (AuditLog, BatchAllocation, CreditAccount, Patient,
+                      Prescription,
                       PrescriptionItem, Product, Sale, SaleItem,
                       SaleTender, User, PriceOverride,
 )
@@ -163,11 +164,12 @@ def _settle_split_tender(db: Session, sale: Sale, body, amount_due: float,
                            f"{currency.base_code()}. Mark it as a part payment to "
                            f"let the patient owe the balance.",
                 )
-            if not sale.patient_id:
+            if not sale.patient_id and not sale.account_id:
                 raise HTTPException(
                     status_code=400,
                     detail="A balance has to be owed by somebody. Link the "
-                           "patient before taking a part payment.")
+                           "patient, or choose an account, before taking a "
+                           "part payment.")
             sale.status = "part_paid"
             return
 
@@ -334,6 +336,40 @@ def _settle_payment(db: Session, sale: Sale, payment_method: str,
     sale.payment_method = payment_method
     sale.currency_code = sale.currency_code or currency.base_code()
 
+    # ON ACCOUNT, WHICH IS THE ABSENCE OF A PAYMENT AND NOT A WAY OF MAKING ONE.
+    #
+    # It has to be decided here, ahead of everything below, because every path
+    # below ends at `status = "paid"` - and that is exactly wrong for this one.
+    # Settling on account would write the debt off in the act of creating it:
+    # the goods gone, the sale closed, and nothing anywhere saying anybody owes
+    # for it. `HOW_PAID` has said what this means all along - "No tender is
+    # ever written for this: the pharmacy is owed, and the money arrives later
+    # against the account rather than at the till" - and nothing could produce
+    # the state it describes.
+    #
+    # So: no tender, because there is nothing in the drawer to count. No
+    # `paid`, because nobody has paid. `transferred_at` and `account_id`
+    # stamped, which is what the aged analysis and Money owed read.
+    if payment_method == "account":
+        account = db.get(CreditAccount, sale.account_id) if sale.account_id else None
+        if account is None:
+            raise HTTPException(
+                status_code=400,
+                detail=("A sale can only go on account if it says whose "
+                        "account. Choose the customer's account first."))
+        if not account.usable:
+            raise HTTPException(
+                status_code=400,
+                detail=(f"{account.name} is closed, so nothing further can be "
+                        f"charged to it. It can still be paid off."))
+        sale.transferred_at = sale.transferred_at or datetime.utcnow()
+        sale.transferred_by_id = (acting or user).id
+        # The stock went out of the door whichever way the bill is settled, and
+        # it is not waiting for the money. Billed here exactly as a paid sale
+        # bills it, because for the shelf nothing is different.
+        stock_at_the_till.bill_the_stock(db, sale, (acting or user).id)
+        return
+
     # Split tender takes over when supplied — the single-tender fields below
     # stay for callers that never need more than one payment.
     if getattr(body_tenders, "tenders", None):
@@ -374,11 +410,12 @@ def _settle_payment(db: Session, sale: Sale, payment_method: str,
                     detail=f"Tendered {amount_tendered:.2f} of {amount_due:.2f}, "
                            f"short by {short:.2f}. Mark it as a part payment to "
                            f"let the patient owe the balance.")
-            if not sale.patient_id:
+            if not sale.patient_id and not sale.account_id:
                 raise HTTPException(
                     status_code=400,
                     detail="A balance has to be owed by somebody. Link the "
-                           "patient before taking a part payment.")
+                           "patient, or choose an account, before taking a "
+                           "part payment.")
             # Recorded as a tender, not merely stamped on the sale.
             #
             # A settled sale can get away with `amount_tendered` alone because
@@ -546,11 +583,18 @@ def _customer_is_paying(body) -> bool:
     swipe or EcoCash or a voucher or a split of them, is money arriving at a
     counter, and money arriving at a counter belongs to a drawer somebody
     opened in their own name.
+
+    AND NEITHER IS A SALE THAT GOES ON AN ACCOUNT. Nothing is handed over: the
+    pharmacy is owed, and the money arrives later by some means nobody has
+    chosen yet. Requiring a drawer for it would stop a dispenser putting a
+    hospital's script on the hospital's account at seven in the morning,
+    before any till has been opened — and would then record the debt against a
+    drawer that had nothing to do with it.
     """
     methods = {(t.method or "").strip().lower() for t in (getattr(body, "tenders", None) or [])}
     if not methods:
         methods = {(getattr(body, "payment_method", "") or "").strip().lower()}
-    return bool(methods - {"medical_aid", ""})
+    return bool(methods - {"medical_aid", "account", ""})
 
 
 def _who_rang_it_up(db: Session, body, user: User, acting: User) -> User:
@@ -933,10 +977,24 @@ def money_owed(patient_id: int = 0, db: Session = Depends(get_db),
     A work list, not a report. Every row is medicine the pharmacy has already
     handed over and money it has not been given, and it stays here until
     somebody collects it, which is exactly why it has to be visible.
+
+    TWO WAYS A SALE GETS HERE, and for a long time this read only one of them.
+
+    A part payment leaves `part_paid` and was the only case asked for. A sale
+    put on an account stays `pending` - deliberately, because it IS still
+    awaiting payment - so it matched nothing here and appeared on no
+    collection list at all. The one screen whose job is to say who to chase
+    was silent about the debts the pharmacy had most formally agreed to carry,
+    and the only trace was an aged report nobody opens daily.
+
+    That made putting a sale on account worse than leaving it alone, which is
+    the opposite of what the button is for.
     """
     query = (db.query(Sale)
                .options(*_sale_graph())
-               .filter(Sale.status == "part_paid"))
+               .filter(or_(Sale.status == "part_paid",
+                           and_(Sale.status == "pending",
+                                Sale.transferred_at.isnot(None)))))
     if patient_id:
         query = query.filter(Sale.patient_id == patient_id)
     sales = query.order_by(Sale.created_at).limit(500).all()
@@ -960,6 +1018,11 @@ def money_owed(patient_id: int = 0, db: Session = Depends(get_db),
         if balance <= 0.005:
             continue
         person = sale.patient
+        # WHO WILL BE ASKED FOR THIS MONEY. Not always the person who took the
+        # goods: an account sale is collected from the account, and a row that
+        # named the patient would send somebody to ask a hospital's patient
+        # for a hospital's bill.
+        account = sale.account
         rows.append({
             "sale_id": sale.id,
             "sale_number": sale.sale_number,
@@ -967,6 +1030,9 @@ def money_owed(patient_id: int = 0, db: Session = Depends(get_db),
             "patient_id": sale.patient_id,
             "patient": (f"{person.first_name} {person.last_name}".strip()
                         if person else "Walk-in"),
+            "account_id": sale.account_id,
+            "account": account.name if account else "",
+            "on_account": sale.transferred_at is not None,
             "phone": (person.phone or "") if person else "",
             "total": round(sale.total or 0.0, 2),
             "paid": collected,
@@ -978,6 +1044,9 @@ def money_owed(patient_id: int = 0, db: Session = Depends(get_db),
         "items": rows,
         "total_owed": round(sum(r["balance"] for r in rows), 2),
         "patients": len({r["patient_id"] for r in rows if r["patient_id"]}),
+        "accounts": len({r["account_id"] for r in rows if r["account_id"]}),
+        "owed_on_account": round(
+            sum(r["balance"] for r in rows if r["on_account"]), 2),
     }
 
 
@@ -1393,6 +1462,7 @@ def _sale_graph():
 
 @router.get("/sales", response_model=list[schemas.SaleOut])
 def list_sales(status: str = "", q: str = "", limit: int = 100,
+               on_account: str = "",
                db: Session = Depends(get_db), _: User = Depends(get_current_user)):
     """What the till has taken, newest first.
 
@@ -1421,6 +1491,20 @@ def list_sales(status: str = "", q: str = "", limit: int = 100,
     per row, and fifty rows was fifty extra queries against a hosted database.
     """
     query = db.query(Sale).options(*_sale_graph())
+    # WHETHER TO SHOW SALES THAT ARE SOMEBODY'S ACCOUNT DEBT.
+    #
+    # An account sale is `pending`, because it genuinely is awaiting
+    # payment, so it arrives in this list beside the bags waiting at
+    # the counter. Those are two different jobs: one is "who is here now",
+    # the other is "who owes us".
+    #
+    # Unset keeps every caller seeing exactly what it saw, which is
+    # why this is a parameter and not a new default. "exclude" is the
+    # awaiting-payment list; "only" is the account view.
+    if (on_account or "").strip() == "exclude":
+        query = query.filter(Sale.transferred_at.is_(None))
+    elif (on_account or "").strip() == "only":
+        query = query.filter(Sale.transferred_at.isnot(None))
     wanted = [s.strip() for s in (status or "").split(",") if s.strip()]
     if len(wanted) == 1:
         query = query.filter(Sale.status == wanted[0])

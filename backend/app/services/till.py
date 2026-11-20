@@ -288,6 +288,18 @@ def call(db: Session, user: User, *, now: datetime | None = None) -> dict:
                .options(joinedload(Sale.claim).joinedload(Claim.medical_aid),
                         joinedload(Sale.patient))
                .filter(Sale.status.in_(STILL_OWED))
+               # A DEBT IS NOT AN INTERRUPTION.
+               #
+               # A sale on an account is still unpaid and still
+               # `pending`, so it matches the statuses above - but
+               # nobody is standing at the counter with it and
+               # nothing is owed today. Left in, every hospital bill
+               # of the month would call a cashier to the till for
+               # money due in thirty days, and the real calls would
+               # be lost among them. It is collected from Money owed
+               # and from the statement, which are lists you go to
+               # rather than ones that come to you.
+               .filter(Sale.transferred_at.is_(None))
                # NEWEST FIRST, and twice the cap, because the two filters
                # below remove rows: a bag covered in full owes nothing and
                # yesterday's uncollected one is not a call. Taking the cap

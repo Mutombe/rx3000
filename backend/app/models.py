@@ -1884,6 +1884,77 @@ class OTCSale(Base, TenantMixin):
     pharmacist = relationship("User")
 
 
+class CreditAccount(Base, TenantMixin):
+    """Somebody the pharmacy bills rather than charges at the counter.
+
+    A hospital that sends patients, a company that settles monthly, a person
+    known well enough to take medicine now and pay later. The account is the
+    PAYER, and that is the whole of the idea: a sale already records who
+    received the goods, and until now the product assumed that was also who
+    owed for them. A hospital is the case where it is not.
+
+    NOT TO BE CONFUSED WITH THE OTHER TWO THINGS CALLED ACCOUNT HERE, which is
+    why this one carries a longer name than it would like:
+
+      * `Account` is the chart of accounts - "1000 Cash on hand". Bookkeeping.
+      * `PatientAccount` is a patient's phone-number login for the mobile app.
+
+    Neither is a debtor, and a reader who conflates them will reach for the
+    wrong one. The name is deliberate.
+    """
+
+    __tablename__ = "credit_accounts"
+    __table_args__ = (
+        # One number per pharmacy, not per estate. The same mistake the chart
+        # of accounts made - a globally unique code - left sixteen pharmacies
+        # unable to seed anything at all. See `Account` above.
+        UniqueConstraint("pharmacy_id", "account_number",
+                         name="uq_credit_account_number"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    #: What the account is called. A hospital's name, or a person's.
+    name = Column(String(160), nullable=False, index=True)
+    account_number = Column(String(30), nullable=False, index=True)
+    #: Set when the account IS a person - "that person will be called an
+    #: account holder". Null for an institution, which has a contact rather
+    #: than a patient record.
+    holder_patient_id = Column(Integer, ForeignKey("patients.id"),
+                               nullable=True, index=True)
+
+    #: NULL MEANS NO LIMIT, not a limit of nothing. A pharmacy that has not
+    #: thought about a ceiling for this account must not thereby refuse every
+    #: charge, which is what zero would do.
+    credit_limit = Column(Float, nullable=True)
+    #: Days from the charge to when it is due. Drives the aged buckets.
+    terms_days = Column(Integer, default=30)
+
+    contact_name = Column(String(120), default="")
+    contact_phone = Column(String(40), default="")
+    contact_email = Column(String(160), default="")
+    address = Column(Text, default="")
+    notes = Column(Text, default="")
+
+    #: A pharmacy that wants a hard stop sets this false: the limit warns and
+    #: does not refuse, deliberately, so this is the only refusal there is.
+    active = Column(Boolean, default=True, index=True)
+    #: CLOSED, NOT DELETED. An account with history cannot be removed without
+    #: taking the history with it, and a closed account must still be
+    #: collectable - that is usually the reason it is being closed.
+    closed_at = Column(DateTime, nullable=True)
+
+    opened_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    opened_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+    holder = relationship("Patient", foreign_keys=[holder_patient_id])
+    opened_by = relationship("User", foreign_keys=[opened_by_id])
+
+    @property
+    def usable(self) -> bool:
+        """Whether anything may be charged to this today."""
+        return bool(self.active) and self.closed_at is None
+
+
 class Sale(Base, TenantMixin):
     __tablename__ = "sales"
     id = Column(Integer, primary_key=True)
@@ -2006,6 +2077,19 @@ class Sale(Base, TenantMixin):
     # more than that.
     transferred_at = Column(DateTime, nullable=True, index=True)
     transferred_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    #: WHO IS BEING BILLED, which is not always who took the goods.
+    #:
+    #: `patient_id` above is the person the medicine was handed to and
+    #: keeps that meaning exactly. This is the payer. For almost every
+    #: sale ever rung up they are the same person and this is null, which
+    #: is why adding it cannot disturb anything.
+    #:
+    #: A hospital account is the case where they differ: the patient is a
+    #: real person with a real record, and the bill goes to the hospital.
+    #: Without this column the pharmacy has to choose which of the two to
+    #: record, and either choice loses something it needs.
+    account_id = Column(Integer, ForeignKey("credit_accounts.id"),
+                        nullable=True, index=True)
 
     # When the till actually took the money, as against when the server heard
     # about it. On a queued sale these are hours apart, and the first is the one
@@ -2045,6 +2129,7 @@ class Sale(Base, TenantMixin):
         """Who took the money. Empty until somebody has."""
         return (self.settled_by.full_name or self.settled_by.username) if self.settled_by else ""
     transferred_by = relationship("User", foreign_keys=[transferred_by_id])
+    account = relationship("CreditAccount", foreign_keys=[account_id])
     tenders = relationship("SaleTender", back_populates="sale", cascade="all, delete-orphan")
     items = relationship("SaleItem", back_populates="sale", cascade="all, delete-orphan")
     claim = relationship("Claim", back_populates="sale", uselist=False)

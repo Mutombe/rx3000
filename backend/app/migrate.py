@@ -365,6 +365,10 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         # is still on the shelf" must never look alike on a column that
         # decides whether to deduct it a second time.
         "stock_taken": "BOOLEAN DEFAULT 1",
+        # WHO IS BILLED, where that is not who took the goods: a
+        # hospital or a monthly account. Null on every sale that
+        # exists, which is what makes this safe to add.
+        "account_id": "INTEGER",
         # Who actually took the money, as against who rang the sale up. A
         # dispensary sale is created by the dispenser and paid at the till.
         "settled_by_id": "INTEGER",
