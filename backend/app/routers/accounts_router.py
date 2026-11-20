@@ -26,8 +26,9 @@ from sqlalchemy.orm import Session
 from ..auth import get_current_user
 from ..database import get_db
 from ..helpers import next_number
-from ..models import CreditAccount, Patient, Sale, User
-from ..services import permissions, till
+from ..models import AccountPayment, CreditAccount, Patient, Sale, User
+from . import shifts_router
+from ..services import account_collect, permissions, till
 
 router = APIRouter(prefix="/api/accounts", tags=["accounts"],
                    dependencies=[Depends(get_current_user)])
@@ -291,4 +292,171 @@ def account_sales(account_id: int, outstanding: bool = True,
     return {
         "account": _as_row(account, sum(r["balance"] for r in rows)),
         "items": rows,
+    }
+
+
+class AllocationIn(BaseModel):
+    sale_id: int
+    amount: float
+
+
+class PaymentIn(BaseModel):
+    amount: float
+    currency_code: str = ""
+    instrument: str = ""
+    method: str = ""
+    reference: str = ""
+    notes: str = ""
+    #: Which bills this clears. Omitted means oldest first, which is what a
+    #: pharmacy means by paying off an account - but a payer who says "this is
+    #: for September" must be able to say so, so it can be given.
+    allocations: list[AllocationIn] | None = None
+
+
+@router.get("/{account_id}/owing")
+def what_is_owing(account_id: int, amount: float = 0.0,
+                  db: Session = Depends(get_db),
+                  _: User = Depends(get_current_user)):
+    """The open bills, and how a payment of `amount` would be split.
+
+    Shown BEFORE the money is taken. A split nobody saw is a split nobody can
+    dispute, and the first time a payer disagrees about which month was
+    settled the pharmacy has no way to answer them.
+    """
+    account = db.get(CreditAccount, account_id)
+    if not account:
+        raise HTTPException(404, "That account no longer exists.")
+    bills = [{
+        "sale_id": sale.id,
+        "sale_number": sale.sale_number,
+        "created_at": sale.created_at,
+        "total": round(sale.total or 0.0, 2),
+        "owed": owed,
+        "days": (datetime.utcnow() - sale.created_at).days if sale.created_at else 0,
+        "patient": (f"{sale.patient.first_name} {sale.patient.last_name}".strip()
+                    if sale.patient else "Walk-in"),
+    } for sale, owed in account_collect.open_bills(db, account_id)]
+    proposed, left_over = (account_collect.propose(db, account_id, amount)
+                           if amount > 0 else ([], 0.0))
+    return {
+        "account": _as_row(account, sum(b["owed"] for b in bills)),
+        "items": bills,
+        "owed": round(sum(b["owed"] for b in bills), 2),
+        "proposed": proposed,
+        "unallocated": left_over,
+    }
+
+
+@router.post("/{account_id}/payments")
+def take_payment(account_id: int, body: PaymentIn,
+                 db: Session = Depends(get_db),
+                 user: User = Depends(get_current_user)):
+    """Take one payment against the account and clear what it clears.
+
+    MONEY ARRIVING AT A TILL BELONGS TO A DRAWER SOMEBODY OPENED. This is the
+    same money as a payment against a sale - counted in the same cash-up, in
+    the same currency column - so it is held to the same rule, and for the
+    same reason: otherwise it lands on the count of whoever happened to be
+    trading at the time.
+
+    A CLOSED ACCOUNT IS STILL COLLECTABLE, deliberately. Nothing further may
+    be charged to it; what is already owed is usually why it was closed.
+    """
+    _guard(db, user, "account.collect")
+    account = db.get(CreditAccount, account_id)
+    if not account:
+        raise HTTPException(404, "That account no longer exists.")
+    drawer = shifts_router.require_drawer(db, user)
+    try:
+        payment = account_collect.take(
+            db, account=account, amount=body.amount,
+            currency_code=body.currency_code, instrument=body.instrument,
+            method=body.method, reference=body.reference, notes=body.notes,
+            allocations=([a.model_dump() for a in body.allocations]
+                         if body.allocations is not None else None),
+            shift_id=drawer.id if drawer else None,
+            taken_by_id=user.id,
+            reference_no=next_number(db, AccountPayment, "RCT", "reference_no"),
+        )
+    except account_collect.CollectError as refused:
+        raise HTTPException(400, str(refused))
+    db.commit()
+    db.refresh(payment)
+    cleared = len(payment.allocations)
+    said = (f"{payment.reference_no}: {payment.amount:,.2f} "
+            f"{payment.currency_code} taken against {account.name}, clearing "
+            f"{cleared} bill{'' if cleared == 1 else 's'}.")
+    if payment.unallocated > 0.005:
+        said += (f" {payment.unallocated:,.2f} is more than was owed and "
+                 f"stays on the account as credit.")
+    return {
+        "ok": True,
+        "message": said,
+        "reference_no": payment.reference_no,
+        "amount": payment.amount,
+        "currency_code": payment.currency_code,
+        "amount_in_base": payment.amount_in_base,
+        "unallocated": payment.unallocated,
+        "cleared": cleared,
+    }
+
+
+@router.get("/{account_id}/statement")
+def statement(account_id: int, db: Session = Depends(get_db),
+              _: User = Depends(get_current_user)):
+    """What this account owes, how old it is, and what has been paid.
+
+    The aged buckets are measured from the day the bill was raised, against
+    the account's own terms. A pharmacy chasing a hospital has to be able to
+    say "this is ninety days old" and be right about it.
+    """
+    account = db.get(CreditAccount, account_id)
+    if not account:
+        raise HTTPException(404, "That account no longer exists.")
+    now = datetime.utcnow()
+    buckets = {"current": 0.0, "30": 0.0, "60": 0.0, "90": 0.0, "older": 0.0}
+    rows = []
+    for sale, owed in account_collect.open_bills(db, account_id):
+        days = (now - sale.created_at).days if sale.created_at else 0
+        key = ("current" if days < 30 else "30" if days < 60
+               else "60" if days < 90 else "90" if days < 120 else "older")
+        buckets[key] = round(buckets[key] + owed, 2)
+        rows.append({
+            "sale_id": sale.id,
+            "sale_number": sale.sale_number,
+            "created_at": sale.created_at,
+            "total": round(sale.total or 0.0, 2),
+            "owed": owed,
+            "days": days,
+            "overdue": days > (account.terms_days or 0),
+            "patient": (f"{sale.patient.first_name} {sale.patient.last_name}".strip()
+                        if sale.patient else "Walk-in"),
+        })
+    payments = (db.query(AccountPayment)
+                  .filter(AccountPayment.account_id == account_id)
+                  .order_by(AccountPayment.taken_at.desc())
+                  .limit(100).all())
+    credit = round(sum(p.unallocated or 0.0 for p in payments), 2)
+    owed_total = round(sum(r["owed"] for r in rows), 2)
+    return {
+        "account": _as_row(account, owed_total),
+        "items": rows,
+        "owed": owed_total,
+        # Money paid that no bill needed. Stated rather than quietly netted:
+        # a payer is entitled to see that the pharmacy is holding it.
+        "credit": credit,
+        "net": round(owed_total - credit, 2),
+        "buckets": buckets,
+        "overdue": round(sum(r["owed"] for r in rows if r["overdue"]), 2),
+        "payments": [{
+            "reference_no": p.reference_no,
+            "taken_at": p.taken_at,
+            "amount": p.amount,
+            "currency_code": p.currency_code,
+            "amount_in_base": p.amount_in_base,
+            "instrument": p.instrument,
+            "reference": p.reference,
+            "unallocated": p.unallocated,
+            "cleared": len(p.allocations),
+        } for p in payments],
     }

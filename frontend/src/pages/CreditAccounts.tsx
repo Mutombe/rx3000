@@ -33,11 +33,12 @@
  *  reason it is being closed, so it stays readable and stays collectable.
  */
 import { useCallback, useEffect, useState } from "react";
-import { Buildings, Plus, Prohibit, ArrowCounterClockwise } from "@phosphor-icons/react";
-import { api, errorText, money } from "../api";
+import { Buildings, Coins, Plus, Prohibit, ArrowCounterClockwise } from "@phosphor-icons/react";
+import { api, errorText, fmtDate, money } from "../api";
 import PageHead from "../components/PageHead";
 import ModalClose from "../components/ModalClose";
 import BusyButton from "../components/BusyButton";
+import Select from "../components/Select";
 import { Figure, TableSkeleton } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 import { useConfirm } from "../components/Confirm";
@@ -49,6 +50,42 @@ interface Answer {
   items: CreditAccount[];
   total_owed: number;
   over_limit: number;
+}
+
+/** One unpaid bill on an account. */
+interface Bill {
+  sale_id: number;
+  sale_number: string;
+  created_at: string;
+  total: number;
+  owed: number;
+  days: number;
+  overdue?: boolean;
+  patient: string;
+}
+
+/** A slice of a payment, as the server proposes splitting it. */
+interface Slice {
+  sale_id: number;
+  sale_number: string;
+  owed: number;
+  amount: number;
+  clears: boolean;
+}
+
+interface Statement {
+  account: CreditAccount;
+  items: Bill[];
+  owed: number;
+  credit: number;
+  net: number;
+  buckets: Record<string, number>;
+  overdue: number;
+  payments: {
+    reference_no: string; taken_at: string; amount: number;
+    currency_code: string; amount_in_base: number; instrument: string;
+    reference: string; unallocated: number; cleared: number;
+  }[];
 }
 
 const BLANK = {
@@ -72,6 +109,16 @@ export default function CreditAccounts() {
   const [opening, setOpening] = useState(false);
   const [editing, setEditing] = useState<CreditAccount | null>(null);
   const [form, setForm] = useState(BLANK);
+  /** The account whose statement is open, and what it says. */
+  const [viewing, setViewing] = useState<CreditAccount | null>(null);
+  const [statement, setStatement] = useState<Statement | null>(null);
+  const [statementFailed, setStatementFailed] = useState(false);
+  /** Collecting: what is being handed over, and how it would be split. */
+  const [collecting, setCollecting] = useState(false);
+  const [taking, setTaking] = useState({ amount: "", method: "cash",
+                                         reference: "", notes: "" });
+  const [split, setSplit] = useState<Slice[] | null>(null);
+  const [leftOver, setLeftOver] = useState(0);
   const toast = useToast();
   const confirm = useConfirm();
 
@@ -82,6 +129,64 @@ export default function CreditAccounts() {
   }, [showClosed]);
 
   useEffect(() => { load(); }, [load]);
+
+  /** Read the statement whenever an account is opened. */
+  useEffect(() => {
+    setStatement(null);
+    setStatementFailed(false);
+    if (!viewing) return;
+    let stale = false;
+    api.get<Statement>(`/api/accounts/${viewing.id}/statement`)
+      .then((s) => { if (!stale) setStatement(s); })
+      .catch(() => { if (!stale) setStatementFailed(true); });
+    return () => { stale = true; };
+  }, [viewing?.id]);
+
+  /** HOW THIS MONEY WOULD BE SPLIT, SHOWN BEFORE IT IS TAKEN.
+   *
+   *  A split nobody saw is a split nobody can dispute, and the first time a
+   *  payer disagrees about which month was settled the pharmacy has no way
+   *  to answer them. Asked of the server rather than worked out here, so
+   *  what is shown is what will happen. */
+  useEffect(() => {
+    const amount = Number(taking.amount) || 0;
+    if (!viewing || !collecting || amount <= 0) {
+      setSplit(null); setLeftOver(0); return;
+    }
+    let stale = false;
+    api.get<{ proposed: Slice[]; unallocated: number }>(
+      `/api/accounts/${viewing.id}/owing?amount=${amount}`)
+      .then((r) => {
+        if (stale) return;
+        setSplit(r.proposed || []);
+        setLeftOver(r.unallocated || 0);
+      })
+      .catch(() => { if (!stale) { setSplit(null); setLeftOver(0); } });
+    return () => { stale = true; };
+  }, [viewing?.id, collecting, taking.amount]);
+
+  async function collect() {
+    if (!viewing) return;
+    try {
+      const said = await api.post<{ message: string }>(
+        `/api/accounts/${viewing.id}/payments`, {
+          amount: Number(taking.amount) || 0,
+          currency_code: "",
+          method: taking.method,
+          reference: taking.reference.trim(),
+          notes: taking.notes.trim(),
+        });
+      toast.ok(said.message);
+      setCollecting(false);
+      setTaking({ amount: "", method: "cash", reference: "", notes: "" });
+      // Both move: the statement behind it and the balance on the list.
+      api.get<Statement>(`/api/accounts/${viewing.id}/statement`)
+        .then(setStatement).catch(() => setStatementFailed(true));
+      load();
+    } catch (e) {
+      toast.error(errorText(e));
+    }
+  }
 
   function openForm(account: CreditAccount | null) {
     setEditing(account);
@@ -248,6 +353,8 @@ export default function CreditAccounts() {
                   </td>
                   <td className="actions">
                     <button className="btn small secondary"
+                            onClick={() => setViewing(a)}>Statement</button>
+                    <button className="btn small secondary"
                             onClick={() => openForm(a)}>Edit</button>
                     {a.usable ? (
                       <button className="btn small ghost" onClick={() => close(a)}>
@@ -265,6 +372,236 @@ export default function CreditAccounts() {
           </table>
         )}
       </div>
+
+      {viewing && (
+        <div className="modal-backdrop" onClick={() => setViewing(null)}>
+          <div className="modal wide" onClick={(e) => e.stopPropagation()}>
+            <ModalClose onClose={() => setViewing(null)} />
+            <h3>{viewing.name}</h3>
+            <div className="muted small mono set-below">
+              {viewing.account_number}
+            </div>
+
+            {statementFailed && (
+              <div className="alert error">
+                That statement could not be read, so nothing here is a
+                statement about what they owe. Try again before telling
+                anybody their account is clear.
+              </div>
+            )}
+
+            {!statement && !statementFailed ? <TableSkeleton rows={3} cols={4} /> : null}
+
+            {statement && (
+              <>
+                <div className="strip set-below">
+                  <div>
+                    <span className="strip-label">Owed</span>
+                    <span className="strip-figure">
+                      {statement.owed > 0 ? money(statement.owed) : "nothing"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="strip-label">Overdue</span>
+                    <span className="strip-figure">
+                      {statement.overdue > 0
+                        ? money(statement.overdue) : "none"}
+                    </span>
+                  </div>
+                  {/* HELD, NOT NETTED AWAY. A payer is entitled to see that
+                      the pharmacy is sitting on money of theirs. */}
+                  {statement.credit > 0.005 && (
+                    <div>
+                      <span className="strip-label">Paid in advance</span>
+                      <span className="strip-figure">
+                        {money(statement.credit)}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* HOW OLD THE DEBT IS, which is the thing somebody chasing
+                    it has to be able to say and be right about. */}
+                <div className="strip set-below">
+                  {([["current", "Under 30 days"], ["30", "30-59 days"],
+                     ["60", "60-89 days"], ["90", "90-119 days"],
+                     ["older", "120 days and over"]] as [string, string][])
+                    .map(([key, label]) => (
+                    <div key={key}>
+                      <span className="strip-label">{label}</span>
+                      {/* NOTHING IS SAID IN WORDS, NOT AS A DASH. A bucket
+                          with no money in it is a real answer and a good one;
+                          a dash leaves the reader to decide whether it means
+                          nought or means nobody looked. */}
+                      <span className="strip-figure">
+                        {statement.buckets[key] > 0
+                          ? money(statement.buckets[key]) : "nothing"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                <table className="dt">
+                  <thead>
+                    <tr>
+                      <Th>Bill</Th>
+                      <Th>For</Th>
+                      <Th align="right">Owed</Th>
+                      <Th align="right">Age</Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {statement.items.length === 0 && (
+                      <EmptyRow cols={4} title="Nothing outstanding">
+                        Every bill on this account has been paid.
+                      </EmptyRow>
+                    )}
+                    {statement.items.map((b) => (
+                      <tr key={b.sale_id}>
+                        <td>
+                          <b>{b.sale_number}</b>
+                          <div className="muted small">
+                            {fmtDate(b.created_at)}
+                          </div>
+                        </td>
+                        <td>{b.patient}</td>
+                        <td className="num"><b>{money(b.owed)}</b></td>
+                        <td className="num">
+                          {b.days} days
+                          {b.overdue && (
+                            <div className="muted small">past terms</div>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+
+                {statement.payments.length > 0 && (
+                  <>
+                    <h4>Payments</h4>
+                    <table className="dt">
+                      <tbody>
+                        {statement.payments.slice(0, 8).map((p) => (
+                          <tr key={p.reference_no}>
+                            <td>
+                              <b>{p.reference_no}</b>
+                              <div className="muted small">
+                                {fmtDate(p.taken_at)}
+                                {p.reference ? ` \u00b7 ${p.reference}` : ""}
+                              </div>
+                            </td>
+                            <td className="num">
+                              {money(p.amount)}
+                              {p.currency_code !== "USD" ? ` ${p.currency_code}` : ""}
+                            </td>
+                            <td className="muted small">
+                              cleared {p.cleared}{" "}
+                              bill{p.cleared === 1 ? "" : "s"}
+                              {p.unallocated > 0.005
+                                ? `, ${money(p.unallocated)} held` : ""}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </>
+                )}
+
+                <div className="modal-actions">
+                  <button className="btn secondary"
+                          onClick={() => setViewing(null)}>Close</button>
+                  <button className="btn" onClick={() => setCollecting(true)}>
+                    <Coins size={14} weight="bold" /> Take a payment
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {collecting && viewing && (
+        <div className="modal-backdrop" onClick={() => setCollecting(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <ModalClose onClose={() => setCollecting(false)} />
+            <h3>Take a payment \u2014 {viewing.name}</h3>
+            <div className="form-row">
+              <div className="field">
+                <label htmlFor="pay-amount">Amount handed over</label>
+                <input id="pay-amount" type="number" inputMode="decimal"
+                       autoFocus value={taking.amount}
+                       onChange={(e) => setTaking({ ...taking, amount: e.target.value })} />
+              </div>
+              <div className="field">
+                <label htmlFor="pay-method">How</label>
+                <Select id="pay-method" value={taking.method}
+                        onChange={(v) => setTaking({ ...taking, method: v })}
+                        options={[
+                          { value: "cash", label: "Cash" },
+                          { value: "card", label: "Card" },
+                          { value: "mobile_money", label: "Mobile money" },
+                          { value: "direct", label: "Direct deposit" },
+                        ]} />
+              </div>
+            </div>
+            <div className="field">
+              <label htmlFor="pay-ref">Reference</label>
+              <input id="pay-ref" value={taking.reference}
+                     placeholder="cheque number, transfer reference\u2026"
+                     onChange={(e) => setTaking({ ...taking, reference: e.target.value })} />
+            </div>
+
+            {/* WHAT THIS MONEY WILL CLEAR, BEFORE IT IS TAKEN. Oldest first,
+                which is what a pharmacy means by paying off an account - and
+                shown, because a payer who disagrees about which month was
+                settled has to be answerable. */}
+            {split && split.length > 0 && (
+              <>
+                <p data-said className="hint">
+                  Oldest bills first. This is what the payment will clear.
+                </p>
+                <table className="dt">
+                  <tbody>
+                    {split.map((s) => (
+                      <tr key={s.sale_id}>
+                        <td>{s.sale_number}</td>
+                        <td className="num muted">owes {money(s.owed)}</td>
+                        <td className="num"><b>{money(s.amount)}</b></td>
+                        <td className="muted small">
+                          {s.clears ? "clears it" : "part of it"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            )}
+            {leftOver > 0.005 && (
+              <p data-said className="hint is-warn">
+                {money(leftOver)} is more than this account owes. It will be
+                taken and held as credit against their next bill, and it is
+                counted in today's drawer either way.
+              </p>
+            )}
+            {Number(taking.amount) > 0 && split && split.length === 0
+              && leftOver <= 0.005 && (
+              <p data-said className="hint">
+                This account has nothing outstanding.
+              </p>
+            )}
+
+            <div className="modal-actions">
+              <button className="btn secondary"
+                      onClick={() => setCollecting(false)}>Cancel</button>
+              <BusyButton onClick={collect}
+                          disabled={!(Number(taking.amount) > 0)}>
+                Take it
+              </BusyButton>
+            </div>
+          </div>
+        </div>
+      )}
 
       {opening && (
         <div className="modal-backdrop" onClick={() => setOpening(false)}>

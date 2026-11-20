@@ -44,7 +44,8 @@ from datetime import datetime
 from sqlalchemy import and_, case, func, or_
 from sqlalchemy.orm import Session
 
-from ..models import PaymentInstrument, Sale, SaleTender, Shift, User
+from ..models import (AccountPayment, PaymentInstrument, Sale, SaleTender,
+                      Shift, User)
 from . import instruments, permissions
 
 
@@ -300,6 +301,34 @@ def instrument_totals(db: Session, shift: Shift) -> list[dict]:
         r["in_base"] = round(r["in_base"] + float(tender.amount_in_base or 0), 2)
         if not tender.is_change:
             r["count"] += 1
+
+    # MONEY PAID ON ACCOUNT THAT NO BILL NEEDED.
+    #
+    # An account payment reaches this sheet as ordinary tenders, one per bill
+    # it cleared, which is the whole reason it was built that way. What cannot
+    # be a tender is the part that cleared nothing: a hospital handing over a
+    # round two hundred against a hundred and sixty owed leaves forty with no
+    # sale to hang it on.
+    #
+    # That forty is in the drawer. The cashier is holding it, and a sheet that
+    # left it out would send somebody to count a till that is over by forty
+    # with nothing on the sheet explaining why - exactly the unexplained
+    # variance this document exists to prevent. So it is added here, under the
+    # instrument and currency it arrived in, like everything else.
+    for payment in (db.query(AccountPayment)
+                      .filter(AccountPayment.shift_id == shift.id,
+                              AccountPayment.unallocated > 0.005).all()):
+        code = payment.instrument or ""
+        if code and code not in known:
+            code = ""
+        r = row(code, payment.method or "cash",
+                (payment.currency_code or "").upper())
+        # In the currency it was handed over in, at the payment's own rate,
+        # exactly as its tenders were.
+        r["amount"] = round(r["amount"] + round(
+            float(payment.unallocated or 0.0) * float(payment.rate_used or 1.0), 2), 2)
+        r["in_base"] = round(r["in_base"] + float(payment.unallocated or 0), 2)
+        r["count"] += 1
 
     # Sales settled without a tender breakdown: an older till, or an import.
     seen = {t.sale_id for t in tenders}

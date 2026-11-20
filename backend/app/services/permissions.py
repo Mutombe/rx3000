@@ -173,6 +173,12 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
      ("admin", "manager")),
     ("account.charge", "Put a sale on a customer's account",
      ("admin", "manager", "supervisor", "pharmacist", "cashier")),
+    # TAKING THE MONEY IS A THIRD ACT. Collecting against an account
+    # is a cashier standing at a till with notes in their hand, and it
+    # belongs with the other things a cashier does - not with deciding
+    # who may run a balance.
+    ("account.collect", "Take a payment against an account",
+     ("admin", "manager", "supervisor", "cashier")),
     # COUNTING A VAN IN IS NOT THE SAME ACT AS SENDING ONE OUT, and until now
     # both were `stock.transfer`. That made "may receive deliveries from our
     # other shops" and "may decide what leaves this shop" one question, so a

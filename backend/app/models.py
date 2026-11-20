@@ -1955,6 +1955,96 @@ class CreditAccount(Base, TenantMixin):
         return bool(self.active) and self.closed_at is None
 
 
+class AccountPayment(Base, TenantMixin):
+    """One payment against an account, covering however many bills it covers.
+
+    A HOSPITAL DOES NOT PAY A SALE. It pays an amount against a statement, and
+    the pharmacy decides what that clears. Collecting one bill at a time works
+    for a person settling a single shortfall and is unusable for a month of
+    ward issues, which is the case this exists for.
+
+    WHAT THIS ROW IS, AND WHAT IT IS NOT.
+
+    It is the HEADER: the money as it arrived - one figure, one currency, one
+    instrument, one drawer, one reference. What it is not is the record of the
+    money reaching the sales. Each allocation writes a real `SaleTender`
+    against the sale it clears, which is the whole trick here: the cash
+    office, `till.collected_on`, every balance on every screen and the day's
+    takings all read tenders, and not one of them has to learn a new idea.
+    A payment that did not reach the cash office would be a payment that did
+    not happen.
+
+    `unallocated` is what is left over when the money is more than the bills.
+    It cannot be a tender - there is no sale to hang it on - so it stays here
+    as a credit and comes off the account's balance.
+    """
+
+    __tablename__ = "account_payments"
+
+    id = Column(Integer, primary_key=True)
+    account_id = Column(Integer, ForeignKey("credit_accounts.id"),
+                        nullable=False, index=True)
+    reference_no = Column(String(30), nullable=False, index=True)
+
+    #: As it was handed over, in the currency it was handed over in.
+    amount = Column(Float, default=0.0)
+    currency_code = Column(String(5), nullable=False)
+    rate_used = Column(Float, default=1.0)
+    #: The same money in base, which is what every balance here is counted in.
+    amount_in_base = Column(Float, default=0.0)
+    #: What could not be put against a bill, held as credit on the account.
+    unallocated = Column(Float, default=0.0)
+
+    #: How it arrived, named the way the drawer names it.
+    method = Column(String(20), default="cash")
+    instrument = Column(String(30), default="", index=True)
+    reference = Column(String(60), default="")
+    notes = Column(Text, default="")
+
+    #: Whose drawer it landed in and who took it. Money arriving at a till
+    #: belongs to a drawer somebody opened in their own name, exactly as it
+    #: does when it arrives against a sale.
+    shift_id = Column(Integer, ForeignKey("shifts.id"), nullable=True, index=True)
+    taken_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    taken_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+    account = relationship("CreditAccount")
+    taken_by = relationship("User", foreign_keys=[taken_by_id])
+    allocations = relationship("AccountPaymentAllocation",
+                               back_populates="payment",
+                               cascade="all, delete-orphan")
+
+
+class AccountPaymentAllocation(Base, TenantMixin):
+    """Which bill a slice of a payment cleared, and for how much.
+
+    OLDEST FIRST IS A DEFAULT, NOT A TRUTH. A payer who says "this is for
+    September" has to be able to say so, or the pharmacy's books and theirs
+    stop agreeing and nobody can tell why afterwards. So the split is
+    proposed, shown, and changeable before the money is taken - and recorded
+    once it has been.
+
+    The amount is in base, because that is what a sale's balance is in. The
+    tender this writes carries both that and the figure in the currency the
+    money actually arrived in.
+    """
+
+    __tablename__ = "account_payment_allocations"
+
+    id = Column(Integer, primary_key=True)
+    payment_id = Column(Integer, ForeignKey("account_payments.id"),
+                        nullable=False, index=True)
+    sale_id = Column(Integer, ForeignKey("sales.id"), nullable=False, index=True)
+    #: In base. See the class docstring.
+    amount = Column(Float, default=0.0)
+    #: The tender this wrote, so the two can be reconciled and so removing a
+    #: payment knows exactly what to take back out of the drawer.
+    tender_id = Column(Integer, ForeignKey("sale_tenders.id"), nullable=True)
+
+    payment = relationship("AccountPayment", back_populates="allocations")
+    sale = relationship("Sale")
+
+
 class Sale(Base, TenantMixin):
     __tablename__ = "sales"
     id = Column(Integer, primary_key=True)

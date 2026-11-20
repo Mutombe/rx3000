@@ -1,3 +1,40 @@
+# Account billing
+
+Hospitals and people who settle monthly can now be billed instead of charged
+at the counter.
+
+**An account is who pays, which is not always who took the medicine.** A
+hospital sends a patient; the patient is on your books as themselves and the
+bill goes to the hospital. Both are recorded, because choosing one of them
+loses something you need.
+
+**Credit accounts** is a new screen under Money. Open an account for a
+hospital or a regular customer, give it a limit and payment terms, and say
+who to ask for payment.
+
+**The limit warns; it does not refuse.** A counter that passes it is told what
+is owed, what this bill adds, and that the sale will go through anyway. A
+refusal with the medicine already bagged and the patient in front of you is a
+refusal somebody works around. To stop an account being billed at all, close
+it — and closing it does not touch what is already owed, which can still be
+collected.
+
+**At the till**, the customer box now finds accounts as well as patients, and
+shows what each one already owes before you add to it. Choose one and **On
+account** appears as a way to settle.
+
+**At the dispensary**, when the patient has an account it says so, and **On
+account** joins the row where you say how they are paying. The bag then
+reaches the till already knowing who pays, instead of the cashier having to
+know.
+
+**What is owed appears on Money owed**, named by account rather than by
+patient, and it does not call the till — money due in thirty days is not
+somebody waiting at the counter.
+
+Collecting one payment against many bills, and the printed statement, are
+still to come. For now an account is collected a sale at a time.
+
 # ZIMRA fiscalisation is gone
 
 The pharmacy never integrated with ZIMRA's fiscalisation and does not intend
