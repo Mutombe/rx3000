@@ -266,6 +266,37 @@ def run() -> int:
          f"excess belongs on the account as credit, not on a bill that did "
          f"not need it")
 
+    # ---- 8. Credit is spent on a later bill, and no drawer moves -----
+    #
+    # The worry this checks is double counting: credit arrived on an earlier
+    # day and was counted in that day's drawer. Spending it moves an amount
+    # from that payment's unallocated part onto a tender on the SAME shift,
+    # so the shift's total must not budge. If it rises, the pharmacy has
+    # counted the same money twice and the till is over for no reason.
+    before = drawer_holds(shop_id)
+    later_id, later_no = a_bill(shop_id, branch_id, patient_id, account_id,
+                                50.00, 0)
+    from app import tenancy
+    from app.database import job_session
+    from app.services import account_collect
+
+    with tenancy.unscoped():
+        with job_session() as db:
+            tenancy.set_current_pharmacy(shop_id)
+            spent = account_collect.apply_credit(db, account_id)
+            db.commit()
+    says(abs(spent - 30.00) < 0.005,
+         "money already paid is spent on a bill raised later",
+         f"{spent:,.2f} of the 30.00 held on the account went onto "
+         f"{later_no}. Money the payer has already handed over should not "
+         f"be asked for twice")
+    after = drawer_holds(shop_id)
+    says(abs(after - before) < 0.005,
+         "and spending it moves no drawer, because no money came in",
+         f"the cash office went from {before:,.2f} to {after:,.2f} by "
+         f"spending credit. No money arrived, so a till that now reads "
+         f"higher is counting the same money twice")
+
     for line in ok:
         print(f"   ok   {line}")
     for line in bad:

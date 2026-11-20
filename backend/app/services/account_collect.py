@@ -233,3 +233,76 @@ def take(db: Session, *, account: CreditAccount, amount: float,
 
     payment.unallocated = round(max(0.0, in_base - spent), 2)
     return payment
+
+
+def apply_credit(db: Session, account_id: int) -> float:
+    """Spend money already paid on bills that have since been raised.
+
+    WHY THIS CAN BE DONE AT ALL WITHOUT BREAKING A CASH-UP.
+
+    Credit is money that arrived on some earlier day and was counted in that
+    day's drawer. The obvious worry is that spending it now counts it twice:
+    once when it was taken, again when it settles a bill. It does not, and the
+    reason is worth writing down.
+
+    A shift's takings are the tenders written against it PLUS the unallocated
+    part of any account payment taken on it - that second term is there
+    because money that cleared no bill is still in the drawer. Allocating
+    credit moves an amount from the second term into the first, on the SAME
+    shift, in the same currency, at the same rate. The shift's total does not
+    move by a cent. Nothing that was ever counted is counted again, and
+    nothing that was counted stops being counted.
+
+    So the tender is deliberately written against the ORIGINAL payment's
+    shift, not today's. Today's drawer must not rise: no money came in today.
+    Putting it on today's shift is the version of this that is wrong, and it
+    would be wrong in the direction nobody notices - a till that is over.
+
+    Returns how much was spent, in base.
+    """
+    held = (db.query(AccountPayment)
+              .filter(AccountPayment.account_id == account_id,
+                      AccountPayment.unallocated > 0.005)
+              .order_by(AccountPayment.taken_at)
+              .all())
+    if not held:
+        return 0.0
+
+    spent_in_all = 0.0
+    for sale, owed in open_bills(db, account_id):
+        left = owed
+        for payment in held:
+            if left <= 0.005:
+                break
+            available = round(payment.unallocated or 0.0, 2)
+            if available <= 0.005:
+                continue
+            take_base = round(min(available, left), 2)
+            rate = float(payment.rate_used or 1.0)
+            tender = SaleTender(
+                sale_id=sale.id,
+                method=payment.method or "cash",
+                currency_code=payment.currency_code,
+                amount=round(currency.from_base(
+                    take_base, payment.currency_code, rate), 2),
+                rate_used=rate,
+                amount_in_base=take_base,
+                is_change=False,
+                reference=(payment.reference_no or "")[:60],
+                instrument=payment.instrument or "",
+                # THE DAY THE MONEY ARRIVED, not today. See the docstring.
+                shift_id=payment.shift_id,
+            )
+            db.add(tender)
+            db.flush()
+            db.add(AccountPaymentAllocation(
+                payment_id=payment.id, sale_id=sale.id,
+                amount=take_base, tender_id=tender.id))
+            payment.unallocated = round(available - take_base, 2)
+            left = round(left - take_base, 2)
+            spent_in_all = round(spent_in_all + take_base, 2)
+        if left <= 0.005:
+            sale.status = "paid"
+        elif left < owed - 0.005:
+            sale.status = "part_paid"
+    return spent_in_all

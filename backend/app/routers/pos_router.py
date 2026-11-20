@@ -15,7 +15,7 @@ from ..models import (AuditLog, BatchAllocation, CreditAccount, Patient,
                       PrescriptionItem, Product, Sale, SaleItem,
                       SaleTender, User, PriceOverride,
 )
-from ..services import (claim_switch, claims_engine, currency, fefo,
+from ..services import (account_collect, claim_switch, claims_engine, currency, fefo,
                         pack_dates, paging, permissions, posting,
                         reconciliation, rounding, stepup,
                         stock_at_the_till, till)
@@ -369,6 +369,12 @@ def _settle_payment(db: Session, sale: Sale, payment_method: str,
         # bills it, because for the shelf nothing is different.
         stock_at_the_till.bill_the_stock(db, sale, (acting or user).id)
         return
+        # MONEY ALREADY PAID IS SPENT ON THIS BILL BEFORE ANYBODY IS
+        # ASKED FOR IT AGAIN. An account that overpaid last month has
+        # that money sitting on it, and chasing a bill it already
+        # covers is how a pharmacy loses trust in its own books. No
+        # drawer moves - see `account_collect.apply_credit`.
+        account_collect.apply_credit(db, account.id)
 
     # Split tender takes over when supplied — the single-tender fields below
     # stay for callers that never need more than one payment.

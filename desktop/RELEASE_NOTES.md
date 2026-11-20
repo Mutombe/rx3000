@@ -1,7 +1,8 @@
 # Account billing
 
 Hospitals and people who settle monthly can now be billed instead of charged
-at the counter.
+at the counter, and paid off in one payment covering however many bills it
+covers.
 
 **An account is who pays, which is not always who took the medicine.** A
 hospital sends a patient; the patient is on your books as themselves and the
@@ -9,8 +10,8 @@ bill goes to the hospital. Both are recorded, because choosing one of them
 loses something you need.
 
 **Credit accounts** is a new screen under Money. Open an account for a
-hospital or a regular customer, give it a limit and payment terms, and say
-who to ask for payment.
+hospital or a regular customer, give it a limit and payment terms, and say who
+to ask for payment.
 
 **The limit warns; it does not refuse.** A counter that passes it is told what
 is owed, what this bill adds, and that the sale will go through anyway. A
@@ -19,21 +20,35 @@ refusal somebody works around. To stop an account being billed at all, close
 it — and closing it does not touch what is already owed, which can still be
 collected.
 
-**At the till**, the customer box now finds accounts as well as patients, and
-shows what each one already owes before you add to it. Choose one and **On
+**At the till**, the customer box now finds accounts as well as patients and
+shows what each already owes before you add to it. Choose one and **On
 account** appears as a way to settle.
 
 **At the dispensary**, when the patient has an account it says so, and **On
-account** joins the row where you say how they are paying. The bag then
-reaches the till already knowing who pays, instead of the cashier having to
-know.
+account** joins the row where you say how they are paying. The bag reaches the
+till already knowing who pays, instead of the cashier having to know.
 
-**What is owed appears on Money owed**, named by account rather than by
+**Taking the money.** Open an account's **Statement** and take one payment
+against it. It clears the oldest bills first, and shows you exactly which ones
+and for how much **before** you take it — so when a payer says "that was for
+September" there is something to point at.
+
+**More than is owed can be handed over.** What no bill needed is held on the
+account as paid in advance, and it is spent on their next bill by itself — an
+account that paid 200 against 160 owed is asked for 10 on a 50 bill, not 50.
+Today's takings do not move when that happens, because no money came in
+today; it was counted on the day it arrived.
+
+**It is in the drawer like any other money.** An account payment needs an open
+till and counts in that shift's cash-up, in the currency it arrived in —
+including the part that cleared no bill.
+
+**The statement** shows what is owed, what is overdue against the account's
+own terms, and how old the debt is in 30-day bands.
+
+**What is owed also appears on Money owed**, named by account rather than by
 patient, and it does not call the till — money due in thirty days is not
 somebody waiting at the counter.
-
-Collecting one payment against many bills, and the printed statement, are
-still to come. For now an account is collected a sale at a time.
 
 # ZIMRA fiscalisation is gone
 
@@ -72,7 +87,7 @@ The card panel has always let you choose the currency. The arithmetic behind
 it was missing, so choosing ZiG sent the **dollar** figure with a ZiG label on
 it. An eighty-three dollar bill went down as eighty-three ZiG, came back as
 about two dollars, and the till then said the sale was eighty short and asked
-for a tendered amount and a part payment — on a card the customer had already
+for a tendered amount and a part payment â€” on a card the customer had already
 tapped.
 
 The only way to take the money was to clear the currency box, which records
@@ -82,7 +97,7 @@ groups by instrument **and currency**, so the payment sat under Swipe/USD
 where nobody counting ZiG would meet it.
 
 Now the figure is converted before it is sent. A ZiG card payment records the
-ZiG that was swiped, at the rate on file, and its dollar value is unchanged —
+ZiG that was swiped, at the rate on file, and its dollar value is unchanged â€”
 so the takings total does not move and the payment stops claiming to have been
 made in dollars.
 
@@ -95,7 +110,7 @@ payment has gone through the machine.
 
 Auth code, Last 4, Reference and Terminal are gone from the keyed card panel.
 **Scheme** and **Currency** sit side by side, because those two are the ones
-that cannot be recovered afterwards — a drawer line reading "card 83.00"
+that cannot be recovered afterwards â€” a drawer line reading "card 83.00"
 cannot be matched to a bank, and cannot be told from ZiG. The other four are
 in the terminal's own batch and on the paper in the customer's hand.
 
@@ -108,7 +123,7 @@ refusing to record it is the worse record.
 
 ## More than one thing to pay with, one press away
 
-A mixed bill — a script and a basket of shop goods on one receipt — is exactly
+A mixed bill â€” a script and a basket of shop goods on one receipt â€” is exactly
 where a customer pays part on a card and the rest in cash. That used to mean a
 mode switch that started from a blank cash row, with the method, the currency
 and the amount all typed again.
@@ -136,7 +151,7 @@ warning icon that says the shelf cannot cover the line.
 
 ## A refill warning counts only what was handed over
 
-A dispensing is recorded when the medicine is bagged — before the claim is
+A dispensing is recorded when the medicine is bagged â€” before the claim is
 sent, and before anyone knows the sale will hold. Every one of those rows
 counted, so an attempt that came apart was read as thirty days of medicine in
 the patient's hands, and the next try at the same script was warned about
@@ -151,7 +166,7 @@ dispensing with no sale behind it, because a ward issue is not a cancellation.
 - Linked images now open in their preview in the desktop app, as they always
   did in the browser.
 - Both counters open with the cursor already in the field you were reaching
-  for — the patient box in the dispensary, the scan box at the till — unless
+  for â€” the patient box in the dispensary, the scan box at the till â€” unless
   there is a draft on the screen or a dialog has the keyboard.
 - Typing a space in the directions field no longer opens the line's drawer.
 - Every time shown on every screen is the time it actually happened. Stored

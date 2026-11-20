@@ -436,7 +436,13 @@ def statement(account_id: int, db: Session = Depends(get_db),
                   .filter(AccountPayment.account_id == account_id)
                   .order_by(AccountPayment.taken_at.desc())
                   .limit(100).all())
-    credit = round(sum(p.unallocated or 0.0 for p in payments), 2)
+    # ASKED OF EVERY PAYMENT, NOT THE HUNDRED SHOWN. The list below is
+    # capped so the statement stays readable; a balance computed from a
+    # capped list is simply wrong, and wrong in the direction that tells an
+    # account it has no money on it when it has.
+    credit = round(float(db.query(func.coalesce(
+        func.sum(AccountPayment.unallocated), 0.0))
+        .filter(AccountPayment.account_id == account_id).scalar() or 0.0), 2)
     owed_total = round(sum(r["owed"] for r in rows), 2)
     return {
         "account": _as_row(account, owed_total),
