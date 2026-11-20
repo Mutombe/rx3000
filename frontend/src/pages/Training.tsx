@@ -57,8 +57,6 @@ const COURSES: { role: string; who: string; lessons: Lesson[] }[] = [
         body: "Reorder levels, generated orders, receiving by scan and batch expiry." },
       { title: "Claiming and remittances", minutes: 12,
         body: "Batching per pay office, reading a rejection, and reconciling what a scheme actually paid." },
-      { title: "Fiscalisation", minutes: 6,
-        body: "What ZIMRA receives, and why a fiscalised sale is credited rather than voided." },
       { title: "Reading the reports", minutes: 9,
         body: "The eighty-eight reports, which four you should read weekly, and what each one refuses to guess." },
       { title: "Staff, PINs and permissions", minutes: 7,

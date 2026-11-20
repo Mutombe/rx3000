@@ -1949,6 +1949,8 @@ def patient_repeats(patient_id: int, db: Session = Depends(get_db)):
     here, the script already exists, and the medicine is on the shelf or it is
     not.
     """
+    from ..services import sig
+
     from ..models import PrescriptionItem
 
     today = date.today()

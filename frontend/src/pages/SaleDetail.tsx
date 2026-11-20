@@ -17,12 +17,6 @@ import ReturnLines from "../components/ReturnLines";
 import { useToast } from "../components/Toast";
 import { useRowWork } from "../hooks/useRowWork";
 
-/** What the tax authority holds against this sale. */
-interface FiscalReceipt {
-  id: number; receipt_type: string; global_counter: number; status: string;
-  verification_url: string; reverses_receipt_id: number | null; total: number;
-}
-
 export default function SaleDetail() {
   const pharmacy = usePharmacy();
   const { id } = useParams();
@@ -37,10 +31,6 @@ export default function SaleDetail() {
       .catch(() => undefined);
   }, [patients.length]);
   const [error, setError] = useState("");
-  const [receipts, setReceipts] = useState<FiscalReceipt[]>([]);
-  /** Whether the filing could not be read. An empty list means "never filed",
-   *  which is a different thing and decides which reversal is offered. */
-  const [receiptsUnknown, setReceiptsUnknown] = useState(false);
   const [returning, setReturning] = useState(false);
   const { guarded, prompt } = useStepUp();
   const confirm = useConfirm();
@@ -49,85 +39,47 @@ export default function SaleDetail() {
 
   function load() {
     api.get<Sale>(`/api/pos/sales/${id}`).then(setSale).catch((e) => setError(e.message));
-    // Whether this sale was filed decides how it can be reversed, so it is
-    // read before anybody presses anything rather than discovered from a 400.
-    api.get<FiscalReceipt[]>(`/api/fiscal/receipts?sale_id=${id}`)
-      .then((r) => { setReceipts(r); setReceiptsUnknown(false); })
-      /* AN EMPTY LIST IS "NEVER FILED", AND THAT ROUTES THE REVERSAL.
-       *
-       * The comment above says these are read before anybody presses anything
-       * precisely so the right reversal is offered. A failed read produced an
-       * empty list, which means the same thing as a sale that was never filed
-       * with the revenue authority — so the screen would offer a void on a
-       * receipt that has been filed, which is the one reversal that is not
-       * allowed once it has. */
-      .catch(() => { setReceipts([]); setReceiptsUnknown(true); });
   }
   useEffect(load, [id]);
 
-  const filed = receipts.find((r) => r.receipt_type !== "credit_note");
-  const creditNote = receipts.find((r) => r.receipt_type === "credit_note");
   const reversed = sale?.status === "void" || sale?.status === "credited";
 
-  /** Undo a sale the right way round.
+  /** Undo a sale.
    *
-   *  Two different operations, and which one is legal is not the cashier's
-   *  judgement to make. A receipt already filed with ZIMRA can never be
-   *  withdrawn: the record stands and a credit note is filed against it. One
-   *  that was never filed is simply voided. The server enforces this; until
-   *  now it enforced it by returning a 400 telling the caller to POST to a
-   *  URL, which is a sentence written for somebody with curl.
+   *  ONE OPERATION, WHERE THERE USED TO BE TWO. A receipt filed with the
+   *  revenue authority could never be withdrawn, so this screen read the
+   *  filing first and offered a credit note instead of a void - and refused
+   *  to act at all when that read failed, because offering the wrong one was
+   *  worse than offering neither.
+   *
+   *  Nothing is filed any more. A void returns the stock to the batches it
+   *  came from and reverses the claim, which is the whole of what reversing a
+   *  sale means here, so there is no second path and nothing to look up
+   *  before pressing.
    */
   async function reverse() {
     if (!sale) return;
-    /* WHETHER IT WAS FILED DECIDES WHICH REVERSAL IS LEGAL, SO NOT KNOWING
-     * HAS TO STOP HERE.
-     *
-     * Everywhere else in this pass a failed read is surfaced and the work
-     * carries on, because a checker being down must not stop a pharmacy
-     * trading. This one is different: the two reversals are not
-     * interchangeable, offering a void on a filed receipt is the one thing
-     * ZIMRA does not allow, and the consequence of guessing is a refusal
-     * nobody can undo rather than a figure somebody can look up.
-     */
-    if (receiptsUnknown) {
-      toast.error("Whether this sale was filed with ZIMRA could not be read, "
-                  + "and that decides whether it is voided or credited. "
-                  + "Reload the page and try again.");
-      return;
-    }
     const ok = await confirm({
-      title: filed ? "File a credit note?" : "Void this sale?",
-      body: filed
-        ? <>Fiscal receipt <b>{filed.global_counter}</b> has been filed with
-            ZIMRA and cannot be withdrawn. A credit note will be filed against
-            it, the stock returned to the batches it came from, and any claim
-            reversed. Both documents stay on the record.</>
-        : <>This sale was never filed with ZIMRA, so it can be voided outright.
-            The stock returns to the batches it came from and any claim is
-            reversed.</>,
-      confirmLabel: filed ? "File the credit note" : "Void it",
+      title: "Void this sale?",
+      body: <>The stock returns to the batches it came from and any claim is
+             reversed.</>,
+      confirmLabel: "Void it",
       destructive: true,
     });
     if (!ok) return;
     // Reversing a sale puts stock back and moves money. It takes a moment, and
     // the page said nothing while it did, so the only way to know whether it
-    // had gone was to press it again — which on a void is the worst possible
+    // had gone was to press it again - which on a void is the worst possible
     // second press.
-    const result = await work.run(sale.id,
-      filed ? "Filing the credit note…" : "Reversing the sale…",
+    const result = await work.run(sale.id, "Reversing the sale…",
       () => guarded(
         "sale.void",
-        (token) => filed
-          ? api.post<any>(`/api/fiscal/credit-note/${sale.id}`, {}, token)
-          : api.post<any>(`/api/pos/sales/${sale.id}/void`, {}, token),
-        `${filed ? "Credit note against" : "Void"} ${sale.sale_number}`,
+        (token) => api.post<any>(`/api/pos/sales/${sale.id}/void`, {}, token),
+        `Void ${sale.sale_number}`,
       ),
       { failed: `${sale.sale_number} was not reversed. It stands as it was.` });
     if (result === undefined || result === CANCELLED) return;
-    toast.ok(filed
-      ? "Credit note filed. The original receipt still stands."
-      : `${sale.sale_number} voided and the stock returned.`);
+    toast.ok(`${sale.sale_number} voided and the stock returned.`);
     load();
   }
 
@@ -314,13 +266,12 @@ export default function SaleDetail() {
               <ArrowUUpLeft size={13} weight="bold" /> Return part
             </button>
           )}
-          {/* Which reversal is legal depends on whether this was filed, so the
-              button waits for the sale rather than guessing at its own
-              label. */}
+          {/* One label, because there is one reversal. It used to read
+              "Credit note" on a filed sale and wait for the filing to load
+              before it knew which it was. */}
           {sale && !reversed && (
             <button className="btn danger" onClick={reverse}>
-              <ArrowUUpLeft size={13} weight="bold" />
-              {filed ? " Credit note" : " Void this sale"}
+              <ArrowUUpLeft size={13} weight="bold" /> Void this sale
             </button>
           )}
           <Link to="/pos" className="btn secondary"><ArrowLeft size={13} weight="bold" /> Front Shop</Link>
@@ -392,54 +343,6 @@ export default function SaleDetail() {
           </div>
         )}
       </div>
-
-      {/* What the revenue authority holds. Shown on the sale rather than only
-          on the fiscal page, because this is where somebody stands when a
-          customer is disputing a receipt. */}
-      {receipts.length > 0 && (
-        <div className="card">
-          <h3><Receipt size={15} /> Filed with ZIMRA</h3>
-          <table className="dt">
-            <tbody>
-              {receipts.map((r) => (
-                <tr key={r.id}>
-                  <td>
-                    <b>{r.receipt_type === "credit_note" ? "Credit note" : "Fiscal receipt"}</b>
-                    <div className="muted small mono">no. {r.global_counter}</div>
-                  </td>
-                  <td className="num">{money(r.total)}</td>
-                  <td>
-                    <span className={`badge ${r.status === "accepted" ? "ok"
-                      : r.status === "rejected" ? "danger" : "warn"}`}>
-                      {r.status}
-                    </span>
-                  </td>
-                  <td className="actions">
-                    {r.verification_url && (
-                      <a className="btn small secondary" href={r.verification_url}
-                         target="_blank" rel="noreferrer">Verify</a>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {creditNote && (
-            <p className="muted small">
-              The original receipt still stands and is still reported. A
-              fiscalised sale is credited, never withdrawn. Reports have to be
-              able to tell those apart.
-            </p>
-          )}
-        </div>
-      )}
-
-      {reversed && !creditNote && (
-        <div className="alert warn">
-          This sale was voided. It was never filed with ZIMRA, so no credit note
-          was needed.
-        </div>
-      )}
 
       {/* ONE BILL FOR BOTH, SAID BEFORE THE LINES RATHER THAN LEFT TO BE
           ADDED UP. The table has every line and a reader counting medicines

@@ -818,7 +818,7 @@ check("and none of the dispensary, the claims cycle, the stock room or the "
 # stand at a counter, which is a bigger question than adding a role, and
 # inventing the answer here would hide the till from an accountant and a
 # supervisor on the way past. It is named so the next person reads a decision.
-front = [r for r in ("/pos", "/shifts", "/fiscal", "/laybys", "/money-owed")
+front = [r for r in ("/pos", "/shifts", "/laybys", "/money-owed")
          if r in selling]
 print(f"       still open to everybody, deliberately: {', '.join(front)} — "
       f"no capability exists for the Front Shop's own screens")

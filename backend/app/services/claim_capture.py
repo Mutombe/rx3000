@@ -732,8 +732,6 @@ def reverse(db: Session, claim: Claim, *, reason: str, user) -> dict:
       a sale already paid    the patient has their money's worth; that is a
                              refund, which is the till's to do and has its own
                              record
-      a filed receipt        a fiscalised sale cannot be withdrawn, only
-                             credited - the same rule `void_sale` states
       a bag already given    the medicine has left the building, so putting
                              the stock back would be a lie about the shelf
       a claim not sent       there is nothing at the funder to reverse
@@ -837,9 +835,12 @@ def reverse(db: Session, claim: Claim, *, reason: str, user) -> dict:
 
 
 def _refuse_if_settled(db: Session, sale: Sale) -> None:
-    """The three states where undoing a dispensing would be a lie."""
-    from . import fiscal
+    """The states where undoing a dispensing would be a lie.
 
+    There were three. The fourth - a receipt filed with ZIMRA - went with
+    fiscalisation itself: nothing is filed any more, so there is no filing
+    for a refusal to stand on.
+    """
     if (sale.status or "") == "void":
         raise CaptureError("This sale has already been withdrawn.")
     if (sale.status or "") not in ("pending", "held", "parked"):
@@ -847,11 +848,6 @@ def _refuse_if_settled(db: Session, sale: Sale) -> None:
             "This sale has already been paid at the till, so taking it back "
             "is a refund rather than a reversal. The sale's own screen does "
             "that, and it keeps the money right.")
-    if fiscal.is_locked(db, sale):
-        raise CaptureError(
-            "This sale was filed with ZIMRA and cannot be withdrawn. A filed "
-            "receipt stands; it is reversed by a credit note, which the "
-            "sale's own page will issue.")
     handed = (db.query(Dispensing)
               .filter(Dispensing.sale_id == sale.id,
                       Dispensing.collected_at.isnot(None)).count())

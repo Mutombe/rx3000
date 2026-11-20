@@ -331,29 +331,36 @@ def run() -> int:
     # ---- 5. a paid bag is reported paid even when the filing fails ------
     #
     # THE FAULT THAT COST THE FIRST LIVE BILLING. Everything past the commit -
-    # fiscalisation, the ledger, the paperwork - is about a payment that has
-    # already happened. If any of it can turn a 200 into a 500 then the
-    # counter is told to take the money again, which is the one wrong answer.
-    from app.services import fiscal as _fiscal
+    # the ledger, the paperwork - is about a payment that has already
+    # happened. If any of it can turn a 200 into a 500 then the counter is
+    # told to take the money again, which is the one wrong answer.
+    #
+    # These two broke `fiscal.fiscalise` until fiscalisation was removed.
+    # The rule is about `_file_after_the_money` and not about the one step
+    # it happened to name, so they now break the ledger posting, which
+    # still goes through it. Deleting them with the step would have taken
+    # the rule - and both real incidents - with it.
+    from app.services import posting as _posting
 
     broke_id, broke_no = a_bag(shop_id, branch_id, patient_id, 20.00, 20.00)
-    real = _fiscal.fiscalise
+    real = _posting.post_sale
 
     def explodes(*a, **k):
-        raise RuntimeError("the fiscal device is unplugged")
+        raise RuntimeError("the ledger is unreachable")
 
-    _fiscal.fiscalise = explodes
+    _posting.post_sale = explodes
     try:
         r = client.post(f"/api/pos/sales/{broke_id}/pay", headers=head,
                         json={"payment_method": "cash", "amount_tendered": 20.00,
                               "tenders": [{"method": "cash", "amount": 20.00,
                                            "currency_code": "USD"}]})
     finally:
-        _fiscal.fiscalise = real
+        _posting.post_sale = real
     says(r.status_code == 200,
-         f"filing that fails does not report a taken payment as failed "
+         f"a post-commit step that fails does not report a taken payment "
+         f"as failed "
          f"({broke_no})",
-         f"fiscalisation threw and the counter was told the payment failed "
+         f"the posting threw and the counter was told the payment failed "
          f"({r.status_code}) - so it will be taken twice")
     state, _total, taken, _sh = status_of(shop_id, broke_id)
     says(state == "paid" and abs(taken - 20.00) < 0.005,
@@ -406,25 +413,26 @@ def run() -> int:
     # cashier shown "Something went wrong at our end".
     poisons_id, poisons_no = a_bag(shop_id, branch_id, patient_id, 15.00, 15.00)
 
-    def dies_mid_flush(db_, sale_):
+    def dies_mid_flush(db_, sale_, *a):
         from app import models as _m
         # A write that fails in the FLUSH rather than before it.
         # `claims.claim_number` is NOT NULL.
         db_.add(_m.Claim(claim_number=None, sale_id=sale_.id))
         db_.flush()
 
-    _fiscal.fiscalise = dies_mid_flush
+    _posting.post_sale = dies_mid_flush
     try:
         r = client.post(f"/api/pos/sales/{poisons_id}/pay", headers=head,
                         json={"payment_method": "cash", "amount_tendered": 15.00,
                               "tenders": [{"method": "cash", "amount": 15.00,
                                            "currency_code": "USD"}]})
     finally:
-        _fiscal.fiscalise = real
+        _posting.post_sale = real
     says(r.status_code == 200,
-         f"filing that dies inside a flush still reports the payment as "
+         f"a post-commit step that dies inside a flush still reports the "
+         f"payment as "
          f"taken ({poisons_no})",
-         f"a payment whose filing broke the session answered {r.status_code}: "
+         f"a payment whose posting broke the session answered {r.status_code}: "
          f"{r.text[:200]} - the money is in the drawer and the counter has "
          f"been told it is not")
     state, _total, tendered, _shift = status_of(shop_id, poisons_id)

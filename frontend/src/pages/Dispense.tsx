@@ -3281,10 +3281,9 @@ export default function Dispense() {
    *  reversible in its turn and because the medicine has physically left the
    *  shelf — somebody has to put it back.
    *
-   *  A fiscalised sale cannot be voided at all; the server refuses it and says
-   *  so, and the sale's own page issues the credit note that stands in its
-   *  place. Not duplicated here: a second implementation of "which way does
-   *  this reverse" is a second chance to get it wrong.
+   *  Which way a sale reverses is not decided here. There is one way now -
+   *  a void - and a second implementation of it would be a second chance
+   *  to get it wrong.
    */
   async function reverseTheClaim(sale: Sale) {
     const owed = patientPortion(sale);

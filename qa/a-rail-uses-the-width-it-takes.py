@@ -79,7 +79,7 @@ ROUTES = [
     "/accounts", "/marketing", "/reminders", "/branches", "/pharmacies",
     "/rfqs", "/samples", "/recall", "/compounding", "/remittances",
     "/money-owed", "/compliance", "/leads", "/to-follows", "/will-call",
-    "/repeats", "/stock-take", "/periods", "/fiscal", "/shifts",
+    "/repeats", "/stock-take", "/periods", "/shifts",
     "/settlements", "/head-office", "/reconciliation", "/stock-performance",
     "/seasons", "/crm-reports", "/pipeline",
 ]

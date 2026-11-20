@@ -14,7 +14,7 @@ from ..models import (AuditLog, BatchAllocation, Patient, Prescription,
                       PrescriptionItem, Product, Sale, SaleItem,
                       SaleTender, User, PriceOverride,
 )
-from ..services import (claim_switch, claims_engine, currency, fefo, fiscal,
+from ..services import (claim_switch, claims_engine, currency, fefo,
                         pack_dates, paging, permissions, posting,
                         reconciliation, rounding, stepup,
                         stock_at_the_till, till)
@@ -674,14 +674,13 @@ def create_sale(body: schemas.SaleCreate, db: Session = Depends(get_db),
     # the money again.
     #
     # That is not hypothetical. Care Xpress's first live billing - a $7.90
-    # shortfall - was taken, tendered, settled and fiscalised, and the cashier
+    # shortfall - was taken, tendered and settled, and the cashier
     # was shown "Something went wrong at our end. The pharmacy's support log
     # has the detail." She had no way to know she was holding a paid bag.
     #
     # Two of these steps already said in their own comments that they were
     # non-fatal, and one of them genuinely was. Saying it is not the same as
     # being it, so it is enforced here rather than described.
-    _file_after_the_money(db, sale, "fiscalisation", lambda: fiscal.fiscalise(db, sale))
     # Post to the ledger. Deliberately after the sale is committed and
     # deliberately non-fatal: the medicine has gone out, and the bookkeeping
     # must not be able to undo that. A refusal lands on the unposted queue.
@@ -1248,7 +1247,6 @@ def hand_over_sale(sale_id: int, db: Session = Depends(get_db),
 
     # Past this line the bag has been handed over; see `pay_sale` for why none
     # of the filing below may report a failure to the counter.
-    _file_after_the_money(db, sale, "fiscalisation", lambda: fiscal.fiscalise(db, sale))
     _file_after_the_money(db, sale, "ledger posting", lambda: posting.post_sale(db, sale, user.id))
     def record_how_it_was_paid():
         from ..services import supply_facts
@@ -1310,14 +1308,13 @@ def pay_sale(sale_id: int, body: schemas.PayRequest, db: Session = Depends(get_d
     # the money again.
     #
     # That is not hypothetical. Care Xpress's first live billing - a $7.90
-    # shortfall - was taken, tendered, settled and fiscalised, and the cashier
+    # shortfall - was taken, tendered and settled, and the cashier
     # was shown "Something went wrong at our end. The pharmacy's support log
     # has the detail." She had no way to know she was holding a paid bag.
     #
     # Two of these steps already said in their own comments that they were
     # non-fatal, and one of them genuinely was. Saying it is not the same as
     # being it, so it is enforced here rather than described.
-    _file_after_the_money(db, sale, "fiscalisation", lambda: fiscal.fiscalise(db, sale))
     # Post to the ledger. Deliberately after the sale is committed and
     # deliberately non-fatal: the medicine has gone out, and the bookkeeping
     # must not be able to undo that. A refusal lands on the unposted queue.
@@ -1690,18 +1687,6 @@ def void_sale(sale_id: int, request: Request, db: Session = Depends(get_db),
             status_code=400,
             detail="This sale has already been voided, so there is nothing "
                    "left to reverse.")
-    if fiscal.is_locked(db, sale):
-        # A receipt filed with the revenue authority cannot be withdrawn.
-        raise HTTPException(
-            status_code=400,
-            # Written for whoever is standing at the till with a customer, not
-            # for somebody holding curl. The sale screen offers the credit note
-            # itself now, so nobody should reach this, but an error message is
-            # read precisely when something unexpected happened.
-            detail="This sale was filed with ZIMRA and cannot be voided. A "
-                   "filed receipt stands; it is reversed by a credit note "
-                   "instead, which the sale's own page will issue.",
-        )
     # AND WHAT IT WAS WORTH, WEIGHED AGAINST WHOEVER AUTHORISED IT.
     #
     # The paragraphs above are why this is not a capability check: demanding

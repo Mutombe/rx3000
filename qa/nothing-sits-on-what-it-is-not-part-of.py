@@ -68,7 +68,7 @@ ROUTES = [
     "/will-call", "/repeats", "/stock", "/stock-categories", "/orders",
     "/suppliers", "/deliveries", "/drivers", "/register", "/laybys",
     "/claiming", "/claims-held", "/authorisations", "/payables", "/ledger",
-    "/periods", "/fiscal", "/shifts", "/helpdesk", "/accounts", "/pipeline",
+    "/periods", "/shifts", "/helpdesk", "/accounts", "/pipeline",
     "/marketing", "/reminders", "/branches", "/pharmacies", "/head-office",
     "/admin", "/stock-take", "/rfqs", "/samples", "/recall", "/compounding",
     "/remittances", "/money-owed", "/compliance", "/leads", "/scorecard",

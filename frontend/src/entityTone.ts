@@ -174,7 +174,6 @@ export const LABEL_FAMILY: Record<string, Family> = {
   Account: "money", "Till session": "money", Claim: "money",
   "Claim batch": "money", "Remittance advice": "money",
   Opportunity: "money", Waybill: "money", "Owed to a patient": "money",
-  "Fiscal day": "money",
   // FIVE MORE THE LANGUAGE HAD NOT REACHED. Four are money by the same
   // reasoning the map already uses: a funder is who the money comes from, a
   // pay office is where it is claimed from, and claiming is the act of asking
@@ -201,7 +200,7 @@ export const ROUTE_FAMILY: Record<string, Family> = {
   "/register": "medicine", "/deliveries": "money", "/drivers": "person",
   "/reminders": "person",
 
-  "/pos": "money", "/shifts": "money", "/fiscal": "money",
+  "/pos": "money", "/shifts": "money",
   "/laybys": "money", "/money-owed": "money",
   // A price rule decides what money changes hands, so it is money — not
   // medicine, even though it is aimed at products.

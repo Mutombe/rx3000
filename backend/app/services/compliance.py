@@ -83,10 +83,6 @@ KINDS: list[tuple[str, str, str, int, bool, str]] = [
      "Environmental Management Agency", 12, False,
      "Covers disposal of expired medicines and sharps, which a pharmacy "
      "generates whether or not it has thought about it."),
-    ("fiscal_device", "Fiscal device registration",
-     "ZIMRA", 0, False,
-     "Registration of the fiscalised till. Not dated in the same way, but the "
-     "certificate is asked for at audit."),
     ("public_liability", "Public liability insurance",
      "Insurer", 12, False,
      "A customer injured on the premises, and the stock itself."),

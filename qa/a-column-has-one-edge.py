@@ -71,7 +71,7 @@ ROUTES = [
     "/", "/accounts", "/authorisations", "/branches", "/claiming",
     "/claims-held", "/compliance", "/compounding", "/crm-reports",
     "/deliveries", "/dispensary/operations", "/dispensing-history", "/drivers",
-    "/fiscal", "/head-office", "/helpdesk", "/laybys", "/leads", "/ledger",
+    "/head-office", "/helpdesk", "/laybys", "/leads", "/ledger",
     "/marketing", "/money-owed", "/orders", "/patients", "/payables",
     "/periods", "/pharmacies", "/pipeline", "/recall", "/reconciliation",
     "/reconciliation/bank", "/reconciliation/card",

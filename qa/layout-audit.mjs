@@ -22,7 +22,7 @@ export const WIDTHS = (process.env.AUDIT_WIDTHS || "900,1100,1280,1440,1680")
 
 export const ROUTES = [
   "/", "/dispense", "/patients", "/to-follows", "/repeats", "/compounding",
-  "/register", "/deliveries", "/pos", "/shifts", "/fiscal", "/laybys",
+  "/register", "/deliveries", "/pos", "/shifts", "/laybys",
   "/stock", "/orders", "/stock-take", "/branches", "/claiming",
   "/authorisations", "/claims-held", "/remittances", "/reconciliation",
   "/ledger", "/periods", "/reports", "/leads", "/pipeline", "/contacts/1",

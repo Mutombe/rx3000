@@ -137,8 +137,6 @@ const Repeats = lazy(() => import("./pages/Repeats"));
 const Reports = lazy(() => import("./pages/Reports"));
 const SaleDetail = lazy(() => import("./pages/SaleDetail"));
 const Shifts = lazy(() => import("./pages/Shifts"));
-const Fiscal = lazy(() => import("./pages/Fiscal"));
-const FiscalDay = lazy(() => import("./pages/FiscalDay"));
 const Claiming = lazy(() => import("./pages/Claiming"));
 const StockTake = lazy(() => import("./pages/StockTake"));
 const LayBys = lazy(() => import("./pages/LayBys"));
@@ -343,8 +341,6 @@ export default function Staff() {
                   <RequiresConnection what="The controlled register"><Register /></RequiresConnection>} />
                 <Route path="/reminders" element={<Reminders />} />
                 <Route path="/shifts" element={<Shifts />} />
-                <Route path="/fiscal" element={<Fiscal />} />
-                <Route path="/fiscal/days/:id" element={<FiscalDay />} />
                 <Route path="/claim-recovery" element={<ClaimRecovery />} />
                 <Route path="/claim-check" element={<ClaimCheck />} />
                 <Route path="/codes-to-decide" element={<CodesToDecide />} />

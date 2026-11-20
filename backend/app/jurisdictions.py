@@ -283,7 +283,12 @@ ZIMBABWE = Jurisdiction(
     tax_year_start_day=1,
     medical_schemes=["CIMAS", "PSMAS", "First Mutual Health", "Alliance Health", "Fidelity Life"],
     schedules=ZW_SCHEDULES,
-    fiscalisation="ZIMRA_FDMS",
+    # NOT FISCALISED. The pharmacy never integrated with ZIMRA FDMS and
+    # does not intend to, so the product stopped pretending to: every
+    # receipt it "filed" was accepted by a simulated device and filed
+    # nowhere. `fiscal.fiscalise` returns None on this flag, which is
+    # the one gate all three call sites passed through.
+    fiscalisation=None,
     verified=False,
     caveat=(
         "Medicines are classified by MCAZ distribution category (HR, P, PIM, PP, "

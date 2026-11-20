@@ -34,7 +34,6 @@ from .routers import (
     transfer_notes_router,
     dispensing_extras_router, freetype_router, gateway_router,
     dispensing_router,
-    fiscal_router,
     helpdesk_router, leads_router, ledger_router, marketing_router, payables_router,
     clinical_terms_router,
     scorecard_router,
@@ -448,7 +447,7 @@ for router_module in (
     auth_router, patients_router, prescriptions_router, dispensing_router, pos_router,
     stock_router, register_router, reminders_router, reports_router,
     shifts_router, admin_router, crm_router, leads_router, marketing_router,
-    helpdesk_router, ai_router, currency_router, fiscal_router, claiming_router,
+    helpdesk_router, ai_router, currency_router, claiming_router,
     compounding_router, gateway_router, claims_admin_router, periods_router,
     to_follows_router, deferred_router, messages_router, ledger_router,
     dispensing_extras_router, system_router, profile_router, portal_router,
@@ -623,7 +622,6 @@ def jurisdiction(db: Session = Depends(get_db)):
         "schedule_codes": {s: p.code for s, p in sorted(j.schedules.items())},
         "classification": ("MCAZ distribution category" if j.code == "ZW"
                            else "Schedule"),
-        "fiscalisation": j.fiscalisation,
         "verified": j.verified,
         "caveat": j.caveat,
         # WHOSE PHARMACY THIS IS, FROM THE PHARMACY'S OWN RECORD.

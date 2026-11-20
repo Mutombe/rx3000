@@ -51,12 +51,6 @@ const WORK = [
     body: "Claims batched per pay office, remittances reconciled line by line, "
         + "and every rejection with the reason the scheme gave for it.",
   },
-  {
-    Icon: ShieldCheck,
-    title: "Fiscalisation",
-    body: "ZIMRA fiscal records raised with the sale, and a credit note where a "
-        + "void would be illegal.",
-  },
 ];
 
 export default function Welcome() {
@@ -74,7 +68,7 @@ export default function Welcome() {
         <h1>The whole pharmacy, on one screen.</h1>
         <p>
           Dispensing, the controlled register, the till, stock, medical aid
-          claiming and fiscalisation. Built for how a Zimbabwean pharmacy actually
+          claiming and medical aid. Built for how a Zimbabwean pharmacy actually
           runs: two currencies, three mobile wallets, and an inspector who wants
           the register in order.
         </p>

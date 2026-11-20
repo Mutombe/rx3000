@@ -42,7 +42,7 @@ const ROUTES = [
   ["/orders", "Orders"],
   ["/reminders", "Reminders"],
   ["/remittances", "Remittances"],
-  ["/fiscal", "Fiscalisation"],
+  ["Fiscalisation"],
   ["/payables", "Payables"],
   ["/claiming", "Claiming"],
   ["/register", "Controlled register"],

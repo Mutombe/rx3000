@@ -310,42 +310,9 @@ register(Integration(
           "same state. The sensor itself is still the one thing untried.",
 ))
 
-register(Integration(
-    key="fiscal.simulator", name="Fiscal device simulator", category="fiscal",
-    state="simulated", module="app/services/fiscal_devices.py:SimulatorFiscalDevice",
-    blocked_on=("set FISCAL_DEVICE=cloudesd and supply CloudESD credentials",),
-    unblocks="Receipts actually filed with ZIMRA rather than signed locally.",
-    notes="Signs receipts plausibly and files nothing. The hash chain it "
-          "produces is valid, but no revenue authority has seen it.",
-))
-
 # ZIMRA publishes no driver. There are three real routes to the same obligation,
 # and a pharmacy picks one before RX5000 is installed, so all three are
 # registered, rather than one being treated as "the" integration.
-register(Integration(
-    key="fiscal.external", name="Approved Supplier fiscal device", category="fiscal",
-    state="live", module="app/services/fiscal_devices.py:ExternalFiscalDevice",
-    notes="The device fiscalises; RX5000 files nothing and does not pretend to. "
-          "Nothing to implement, but the pharmacy must procure and register the "
-          "device through a ZIMRA Approved Supplier and declare it with "
-          "FISCAL_SUPPLIER and FISCAL_DEVICE_SERIAL, or the record cannot say "
-          "which device carries the obligation.",
-))
-
-register(Integration(
-    key="fiscal.zimra_fdms", name="Virtual fiscalisation direct to ZIMRA",
-    category="fiscal", state="blocked",
-    module="app/services/fiscal_devices.py:ZimraFdmsDevice",
-    blocked_on=("ZIMRA's Fiscal Device Gateway API Specification",
-                "Device registration with ZIMRA, and the certificate it issues",
-                "Server certificate retrieval and the signature scheme"),
-    unblocks="A multi-till operator filing receipts itself, without a device per "
-             "counter and without a hosted intermediary.",
-    notes="The route for an operator large enough to own the integration. "
-          "Smaller pharmacies should use fiscal.external or fiscal.cloudesd "
-          "instead, both discharge the same obligation.",
-))
-
 register(Integration(
     key="fiscal.cloudesd", name="CloudESD (ZIMRA FDMS)", category="fiscal",
     state="blocked", module="app/services/fiscal_devices.py:CloudEsdDevice",

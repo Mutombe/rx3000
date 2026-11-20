@@ -68,9 +68,10 @@ export const SCRIPT_KEYS: KeyBinding[] = [
     group: "Finish",
     divergent: true,
     note:
-      "Same key, but this asks before committing. Finishing is irreversible once " +
-      "the receipt is fiscalised. In Zimbabwe it can then only be reversed by a " +
-      "credit note. Pressed again inside the dialog, it dispenses.",
+      "Same key, but this asks before committing. Finishing hands over "
+      + "medicine and bills for it, which is undone by voiding the sale "
+      + "rather than by editing it. Pressed again inside the dialog, it "
+      + "dispenses.",
   },
   { combo: "Escape", label: "Close, or clear the script", group: "Finish" },
 ];
