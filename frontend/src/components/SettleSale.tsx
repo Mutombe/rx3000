@@ -108,7 +108,13 @@ export default function SettleSale({
   const incomplete = lines.find((l) =>
     Number(l.amount) > 0 && (
       (l.method === "mobile_money" && !l.wallet) ||
-      (l.method === "card" && !l.scheme) ||
+      // NOT THE CARD SCHEME ANY MORE. Naming the bank is what makes a
+      // card line matchable against a statement, and it is still asked
+      // for on the till panel - but asked is not the same as REQUIRED.
+      // Blocking Confirm on it stopped a counter settling a card payment
+      // that had already gone through the machine, which is a worse
+      // record than one with no bank on it: the money is taken either
+      // way, and the only question is whether the sale says so.
       (l.currency_code !== base && !rates[l.currency_code])
     ));
 
@@ -151,9 +157,7 @@ export default function SettleSale({
           <div className="alert warn">
             {incomplete.method === "mobile_money"
               ? "Say which wallet it came from. A drawer that says only “mobile money” cannot be matched to EcoCash, Omari or InnBucks at cash-up."
-              : incomplete.method === "card"
-                ? "Say which card or bank. The settlement arrives from one of them, on their own timetable."
-                : `There is no exchange rate on file for ${incomplete.currency_code}, so this cannot be converted.`}
+              : `There is no exchange rate on file for ${incomplete.currency_code}, so this cannot be converted.`}
           </div>
         )}
 

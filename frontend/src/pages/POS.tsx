@@ -932,7 +932,9 @@ export default function POS() {
       const cardCcy = (was.card.currency || "").toUpperCase();
       const cardTenders = !was.splitMode && was.method === "card"
                           && cardCcy && cardCcy !== base.toUpperCase()
-        ? [{ method: "card", currency_code: cardCcy, amount: owed,
+        ? [{ method: "card", currency_code: cardCcy,
+             // Converted, not relabelled. See `inCurrency`.
+             amount: inCurrency(owed, cardCcy),
              reference: [was.card.scheme, was.card.last4 && `..${was.card.last4}`,
                          was.card.auth].filter(Boolean).join(" ") }]
         : null;
@@ -1385,6 +1387,30 @@ export default function POS() {
   const rateFor = (code: string) =>
     currencyState?.currencies.find((c) => c.code === code)?.rate ?? 0;
 
+  /** The same money, counted in the currency the machine actually took.
+   *
+   *  THE FAULT THIS REMOVES, which is the one behind "it resolves as USD".
+   *  A ZiG card payment sent the USD figure with a ZWG label tied to it:
+   *  83.00 owed went down the wire as `{currency_code: "ZWG", amount: 83}`,
+   *  the server converted that back at the rate and got about three dollars,
+   *  found the sale eighty dollars short, and asked for a TENDERED AMOUNT and
+   *  a part payment - on a card that had already been tapped. The currency
+   *  control was added to the panel without the arithmetic behind it, so the
+   *  only way past it was to leave the box blank, which records the sale in
+   *  base currency: a ZiG swipe in the history and on the receipt as USD, and
+   *  a cash-up that cannot see the ZiG column it belongs in.
+   *
+   *  `rate` is foreign units per base unit, the same direction as the
+   *  server's `to_base` (amount / rate), so going out it multiplies.
+   */
+  const inCurrency = (baseAmount: number, code: string) => {
+    const rate = rateFor(code);
+    // Unreachable from the panel - `tenderProblem` refuses the press when a
+    // currency has no rate - and left honest rather than clever: the base
+    // figure in the base currency is the one thing that is never wrong.
+    return rate ? round2(baseAmount * rate) : baseAmount;
+  };
+
   // Each line is converted to base at its own rate; a line whose currency has
   // no rate on record contributes nothing rather than a wrong number. Through
   // the shared converter so the till and the modals cannot disagree about what
@@ -1541,7 +1567,25 @@ export default function POS() {
    *  what to do next and one reading an arithmetic error.
    */
   function tenderProblem(): string {
-    if (splitMode || payMethod !== "cash" || payable <= 0) return "";
+    if (splitMode || payable <= 0) return "";
+    /* WHICH MONEY, ANSWERED BEFORE THE PRESS AND NOT AFTER THE TAP.
+       Choosing a currency this till has no rate for used to reach the server,
+       which refused the whole sale with "No exchange rate on record for ZWG"
+       - by which time the customer had already tapped and the cashier had a
+       refusal they could do nothing about. The rate is on this screen
+       already, so the answer is too, and it names the way out. */
+    if (payMethod === "card") {
+      const code = (card.currency || "").toUpperCase();
+      const home = (currencyState?.base ?? "").toUpperCase();
+      if (code && code !== home && !rateFor(code)) {
+        return `This till has no ${code} rate on file, so a ${code} card `
+          + `payment cannot be converted and would not be counted in the `
+          + `${code} column at cash-up. Put today's rate on file, or take `
+          + `it in ${home}.`;
+      }
+      return "";
+    }
+    if (payMethod !== "cash") return "";
     if (tendered.trim() === "") {
       return "Enter what the customer handed over before billing this.";
     }
@@ -2016,7 +2060,9 @@ export default function POS() {
     const cardCcy = (was.card.currency || "").toUpperCase();
     const cardTenders = !was.splitMode && was.payMethod === "card"
                         && cardCcy && cardCcy !== base.toUpperCase()
-      ? [{ method: "card", currency_code: cardCcy, amount: was.payable,
+      ? [{ method: "card", currency_code: cardCcy,
+           // Converted, not relabelled. See `inCurrency`.
+           amount: inCurrency(was.payable, cardCcy),
            reference: [was.card.scheme, was.card.last4 && `••${was.card.last4}`,
                        was.card.auth].filter(Boolean).join(" ") }]
       : null;
@@ -3837,29 +3883,37 @@ export default function POS() {
               ) : (
                 <>
                   <div className="device-note">
-                    No terminal connected to this till, key the amount into the card machine,
-                    then capture the slip so the sale can be reconciled.
+                    No terminal connected to this till, so key the amount into
+                    the card machine. Say which card and which money, so the
+                    drawer can be matched to the bank's own statement.
                   </div>
+                  {/* ONLY THE TWO THAT DECIDE SOMETHING.
+                      The auth code, the last four, the slip reference and the
+                      terminal id all came off this panel. Four boxes a
+                      cashier tabbed past with a queue behind them, and every
+                      one of them recoverable afterwards from the terminal's
+                      own batch and from the paper in the customer's hand.
+                      What CANNOT be recovered later is which card and which
+                      money: a drawer reading "card 83.00" cannot be matched
+                      to a bank, and cannot be told from ZiG. So those two
+                      stay, side by side, and nothing else is asked.
+                      A till DRIVING a machine still records all four - the
+                      device agent returns them from the terminal, where they
+                      are read off the machine rather than typed by a person
+                      with a queue waiting. */}
                   <div className="form-row">
-                    <div className="field"><label>Auth code</label>
-                      <input value={card.auth} onChange={(e) => setCard({ ...card, auth: e.target.value })}
-                        placeholder="from the slip" /></div>
-                    <div className="field" style={{ maxWidth: 120 }}><label>Last 4</label>
-                      <input value={card.last4} maxLength={4}
-                        onChange={(e) => setCard({ ...card, last4: e.target.value.replace(/\D/g, "") })} /></div>
-                    {/* WHICH MONEY THE MACHINE TOOK, and only where the till
-                        is not driving the machine itself.
-                        On the keyed path the cashier is reading a slip, and
-                        the slip says which currency - so this is a fact being
-                        transcribed, like the auth code beside it. Where a
-                        terminal IS connected there is deliberately no control:
-                        `deviceAgent.takePayment` sends a bare amount and the
-                        machine settles it in its own configured currency, so a
-                        box there would be the cashier guessing at something
-                        this till never told the machine.
-                        Offered only to a shop that has more than one currency
-                        on file, and blank means the base one - a single-
-                        currency till is asked nothing new. */}
+                    <div className="field" style={{ maxWidth: 140 }}><label>Scheme</label>
+                      <Select
+                        value={card.scheme}
+                        onChange={(v) => setCard({ ...card, scheme: v })}
+                        placeholder="Not stated"
+                        clearable
+                        options={[
+                          { value: "visa", label: "Visa" },
+                          { value: "mastercard", label: "Mastercard" },
+                          { value: "amex", label: "Amex" },
+                        ]}
+                      /></div>
                     {(currencyState?.currencies ?? []).length > 1 && (
                       <div className="field" style={{ maxWidth: 130 }}>
                         <label>Currency</label>
@@ -3877,28 +3931,44 @@ export default function POS() {
                         /></div>
                     )}
                   </div>
-                  <div className="form-row">
-                    <div className="field"><label>Reference (optional)</label>
-                      <input value={card.reference}
-                        onChange={(e) => setCard({ ...card, reference: e.target.value })} /></div>
-                    <div className="field" style={{ maxWidth: 140 }}><label>Scheme</label>
-                      <Select
-                        value={card.scheme}
-                        onChange={(v) => setCard({ ...card, scheme: v })}
-                        placeholder="Not stated"
-                        clearable
-                        options={[
-                          { value: "visa", label: "Visa" },
-                          { value: "mastercard", label: "Mastercard" },
-                          { value: "amex", label: "Amex" },
-                        ]}
-                      /></div>
-                    <div className="field" style={{ maxWidth: 140 }}><label>Terminal</label>
-                      <input value={card.terminal}
-                        onChange={(e) => setCard({ ...card, terminal: e.target.value })} /></div>
-                  </div>
+                  {/* THE CURRENCY ANSWER, BESIDE THE CONTROL THAT CAUSED IT.
+                      Only the cash panel ever showed this, so a card sale in
+                      a currency the till cannot convert said nothing here and
+                      failed at the server instead. */}
+                  {tenderProblem() !== "" && (
+                    <div className="muted set-close">{tenderProblem()}</div>
+                  )}
                 </>
               )
+            )}
+            {/* MORE THAN ONE THING TO PAY WITH, ONE PRESS AWAY.
+                A mixed bill - a script and a basket of shop goods on one
+                receipt - is exactly where a customer pays part on a card and
+                the rest in cash, and the only way there was a mode toggle
+                higher up the panel that starts from a blank cash row: the
+                method, the currency and the amount all typed again, which is
+                what "why is it asking me for an amount" was really about.
+                This carries the panel's own answers across, so the first row
+                is already the card payment for the whole bill and the second
+                row is the only thing left to say. */}
+            {!splitMode && payMethod === "card" && payable > 0 && (
+              <button type="button" className="btn ghost small"
+                      onClick={() => {
+                        const home = (currencyState?.base ?? "").toUpperCase();
+                        const code = (card.currency || home).toUpperCase();
+                        const amt = code && code !== home
+                          ? inCurrency(payable, code) : payable;
+                        setTenderLines([{
+                          method: "card", currency_code: code,
+                          amount: amt ? amt.toFixed(2) : "",
+                          scheme: card.scheme || undefined,
+                          last4: card.last4 || undefined,
+                          auth: card.auth || undefined,
+                        }]);
+                        setSplitMode(true);
+                      }}>
+                The customer is paying with more than one thing
+              </button>
             )}
             {patient && (patient.loyalty_points ?? 0) > 0 && (addingTo ? (
               /* WHY THE FIELD IS NOT HERE, SAID RATHER THAN HIDDEN. The
