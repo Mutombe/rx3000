@@ -40,7 +40,26 @@ import os
 import threading
 import time
 
-import requests
+#: NOT A PLAIN IMPORT, AND THIS TOOK THE WHOLE API DOWN TO LEARN.
+#:
+#: `import requests` at module scope, with `requests` not in
+#: requirements.txt, is a `ModuleNotFoundError` inside
+#: `routers/captures_router` inside `main.py` - so uvicorn could not load the
+#: application at all and every till, claim and report answered nothing. It
+#: worked on the machine it was written on, which has `requests` by way of
+#: something else, and the hosted deployment installs requirements.txt and
+#: nothing more. Same shape as the undeclared `openpyxl` below it in that
+#: file, and worse: that one broke a download, this one broke the pharmacy.
+#:
+#: Declared in requirements.txt now. Guarded here as well, because the
+#: declaration is what makes it work and the guard is what stops a missing
+#: optional library ever being able to stop a dispensing again. Reading a
+#: photograph is a convenience on top of typing a script in; it may fail, and
+#: it may not take the product with it.
+try:
+    import requests
+except ModuleNotFoundError:                                    # pragma: no cover
+    requests = None
 
 log = logging.getLogger(__name__)
 
@@ -71,6 +90,13 @@ def configured() -> bool:
     at the counter instead of quietly taking photographs that can never be
     read.
     """
+    if requests is None:
+        # Says no rather than offering a shutter that cannot work. The phone
+        # reads this as "this pharmacy cannot read photographs" and stays the
+        # barcode scanner it always was.
+        log.warning("`requests` is not installed, so photographs cannot be "
+                    "read on this deployment")
+        return False
     path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS", "").strip()
     return bool(path) and os.path.exists(path)
 
@@ -78,6 +104,10 @@ def configured() -> bool:
 def _token() -> str:
     """A live access token, minted at most once an hour per process."""
     global _creds
+    if requests is None:
+        raise Unreadable(
+            "This deployment cannot reach Google, so a photograph cannot be "
+            "read. Type the script in.")
     path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS", "").strip()
     if not path:
         raise Unreadable(
@@ -102,8 +132,12 @@ def _token() -> str:
                  or expiry is None
                  or (expiry.timestamp() - time.time()) < TOKEN_MARGIN_SECONDS)
         if stale:
-            from google.auth.transport.requests import Request
             try:
+                # Inside the try with the refresh it enables: a missing
+                # `google-auth` is the same event as a credential Google will
+                # not accept, and both are a photograph that cannot be read -
+                # never a traceback out of a background task.
+                from google.auth.transport.requests import Request
                 _creds.refresh(Request())
             except Exception as exc:                            # noqa: BLE001
                 raise Unreadable(

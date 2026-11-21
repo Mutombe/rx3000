@@ -33,6 +33,37 @@ reportlab>=4.0
 # because the developer's laptop has openpyxl and always will.
 openpyxl>=3.1
 
+# READING A PHOTOGRAPHED PRESCRIPTION, AND THE DEPLOY THIS BROKE.
+#
+# `services/ocr_vision.py` makes one authenticated POST to Google's Vision
+# API: `requests` for the call, `google-auth` for the service-account token.
+# `google-cloud-vision` is deliberately not here - it is a large dependency
+# for one HTTP request.
+#
+# Neither was declared. Both are present on the machine this was written on,
+# by way of something else, so every test and every guard passed - and the
+# hosted deployment installs this file and nothing more. `import requests` sits
+# at the top of a module that `routers/captures_router` imports, which
+# `main.py` imports, so uvicorn could not load the application AT ALL: not the
+# captures, the whole API. Every till, every claim, every report, down, with
+# `ModuleNotFoundError: No module named 'requests'` as the only clue.
+#
+# The same fault as the undeclared `openpyxl` above, which broke a download
+# link. This one broke the pharmacy. `ocr_vision` now also survives their
+# absence and reports that photographs cannot be read, so a missing optional
+# library can never stop a dispensing again.
+requests>=2.32
+google-auth>=2.35
+
+# PRINTING ONTO A FUNDER'S OWN CLAIM FORM, AND READING ONE BACK.
+#
+# `services/claim_form.py` fills a scanned claim form and `services/advice_pdf`
+# reads a remittance advice; both import pypdf inside the function that needs
+# it, so their absence 500s that one feature instead of stopping the API. It
+# was still absent on the hosted deployment, which means printing a claim form
+# there has never worked. Pure Python, no system libraries.
+pypdf>=4.2
+
 # Off-machine backups to an S3-compatible bucket (DigitalOcean Spaces here;
 # Backblaze, MinIO and AWS all speak the same protocol). Optional at runtime:
 # with no credentials set, services/objects.py is inert and a pharmacy running
