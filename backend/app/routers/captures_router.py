@@ -23,8 +23,9 @@ from sqlalchemy.orm import Session
 
 from ..auth import get_current_user
 from ..database import get_db
-from ..models import PrescriptionCapture, Prescription, ScannerLink, User
-from ..services import prescription_capture
+from ..models import (Doctor, Patient, Prescription,
+                      PrescriptionCapture, ScannerLink, User)
+from ..services import capture_records, prescription_capture
 
 router = APIRouter(prefix="/api/captures", tags=["captures"])
 
@@ -101,6 +102,52 @@ def used(capture_id: int, body: dict = Body(default={}),
     prescription_capture.used_on(db, row, script.id)
     return {"ok": True, "capture": prescription_capture.shape(row),
             "message": "The photograph is filed against this script."}
+
+
+@router.post("/{capture_id}/fill")
+def fill(capture_id: int, body: dict = Body(default={}),
+         db: Session = Depends(get_db),
+         user: User = Depends(get_current_user)):
+    """Put what the script says onto the records, where they are blank.
+
+    One endpoint for both the patient and the prescriber because from the
+    dispenser's side it is one act - "the paper knows more than we do, write
+    it down" - and because the rule it enforces is the same for both and must
+    live in one place. See `services/capture_records` for which fields are
+    filled, which are never touched, and why a disagreement is reported
+    rather than resolved.
+    """
+    row = _mine(db, capture_id, user)
+    out: dict = {"patient": None, "prescriber": None}
+    filled: list[str] = []
+    differs: list[str] = []
+
+    patient_id = body.get("patient_id")
+    if isinstance(patient_id, int):
+        who = db.get(Patient, patient_id)
+        if who is None:
+            raise HTTPException(404, "That patient is not on file.")
+        got = capture_records.fill_patient(db, row, who)
+        out["patient"] = got
+        filled += got["filled"]
+        differs += got["differs"]
+
+    doctor_id = body.get("doctor_id")
+    if isinstance(doctor_id, int):
+        whom = db.get(Doctor, doctor_id)
+        if whom is None:
+            raise HTTPException(404, "That prescriber is not on file.")
+        got = capture_records.fill_prescriber(db, row, whom)
+        out["prescriber"] = got
+        filled += got["filled"]
+        differs += got["differs"]
+
+    if out["patient"] is None and out["prescriber"] is None:
+        raise HTTPException(400, "Say which record the script should be "
+                                 "written onto.")
+    return {"ok": True, "filled": filled, "differs": differs,
+            "message": capture_records.said(filled, differs),
+            **out}
 
 
 @router.post("/{capture_id}/discard")

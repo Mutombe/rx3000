@@ -793,6 +793,18 @@ class DispenseRequest(BaseModel):
     batch_choice: dict[int, int] = {}
     batch_reason: str = ""
     batch_note: str = ""
+    #: The photograph this script was filled from, where it was filled from
+    #: one.
+    #:
+    #: IT TRAVELS WITH THE DISPENSING AND IT HAS TO. The paper is filed
+    #: against the script before the claim is raised - and the claim is raised
+    #: inside this request. Filing it afterwards, which is what the console
+    #: did, meant `claim_switch` looked for a photograph that was not yet
+    #: linked and found none: the funder received the generated claim copy and
+    #: never the doctor's own writing, which is the whole second half of why
+    #: the feature exists. The console's own call after dispensing cannot be
+    #: early enough, because by then the claim is answered.
+    capture_id: Optional[int] = None
     # Paid by medical aid, chosen at Finish. Absent, a patient with a scheme on
     # file is claimed automatically, as before.
     claim: Optional[DispenseClaim] = None

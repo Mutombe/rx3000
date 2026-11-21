@@ -111,7 +111,8 @@ import { EntityLink } from "../components/Filters";
 import PageHead from "../components/PageHead";
 import InsuranceStanding from "../components/InsuranceStanding";
 import RepeatsDue, { DueRepeat } from "../components/RepeatsDue";
-import PatientForm, { draftFrom, draftOf, EMPTY_PATIENT as EMPTY_DRAFT }
+import PatientForm, { draftFrom, draftOf, EMPTY_PATIENT as EMPTY_DRAFT,
+                      PatientDraft }
   from "../components/PatientForm";
 import NewMedicine, { MedicineDraft } from "../components/NewMedicine";
 import ScriptTotals, { useScriptPricing } from "../components/ScriptTotals";
@@ -239,6 +240,10 @@ interface Shot {
   parsed: {
     patient?: {
       id: number | null; name_read: string; dob_read: string;
+      /** The date `dob_read` means, as a date. Parsed day-first on the
+       *  server, once, so nothing here reads "02/04/1969" a second time and
+       *  turns the third of April into the fourth of March. */
+      dob?: string;
       membership_read: string; scheme_read: string; matched_on: string;
       options?: { id: number; name: string; date_of_birth: string | null;
                   medical_aid_number: string; phone: string }[];
@@ -1816,6 +1821,14 @@ export default function Dispense() {
    *  away. Captured here, beside the search that failed. */
   const [newDoctor, setNewDoctor] = useState<null | {
     name: string; practice_number: string; ahfoz_number: string; phone: string }>(null);
+  /** The new-patient form's fields, where a photograph is offering them.
+   *
+   *  A PHOTOGRAPH NEVER CREATES A PATIENT BY ITSELF. It fills the form in and
+   *  somebody presses save, so the duplicate check behind `POST /api/patients`
+   *  still runs and still answers 409 naming whoever is already on file. This
+   *  register has 172 near-miss names in it; a camera allowed to add people
+   *  unattended is how it would get more. */
+  const [shotDraft, setShotDraft] = useState<Partial<PatientDraft> | null>(null);
   const [altering, setAltering] = useState(false);
   /** Pricing a basket for somebody deciding, rather than dispensing it.
    *
@@ -4679,6 +4692,18 @@ export default function Dispense() {
                         + "in, or photograph it again.");
           return;
         }
+        // A READING THAT FOUND NOTHING OF A SCRIPT IS SAID OUT LOUD, for the
+        // same reason an unreadable one is: the screen has just moved on its
+        // own and what it moved for has come to nothing. The commonest cause
+        // is the wrong photograph - the pack, the card, a receipt - and the
+        // server says which in `error`.
+        const found = said.parsed || {};
+        if ((found.lines || []).length === 0
+            && !found.patient?.name_read && !found.prescriber?.name_read) {
+          toast.warn(said.error
+                     || "Nothing on that photograph reads like a prescription.");
+          return;
+        }
         // AN EMPTY CONSOLE TAKES IT. Anything else is offered it, below.
         if (!patient && items.length === 0) takeTheShot(said);
         return;
@@ -4836,6 +4861,77 @@ export default function Dispense() {
    */
   const shotReading = Boolean(shot?.reading) && !patient && items.length === 0;
 
+  /** What the script knows that the records on this console do not.
+   *
+   *  ADD WHEN IT IS MISSING, FILL WHEN IT IS BLANK, NEVER OVERWRITE. The
+   *  reading often carries a date of birth, a membership number and an AHFoZ
+   *  number that the pharmacy's own records do not - and the AHFoZ number is
+   *  what the claim is adjudicated on, so a blank one is money. Writing them
+   *  over something a person typed is the opposite: the paper is not
+   *  automatically right, OCR reads 1969 off a handwritten 1960, and the
+   *  server refuses to do it (services/capture_records). What it does instead
+   *  is say that the two disagree, and somebody corrects whichever is wrong on
+   *  the record itself.
+   *
+   *  Offered, never done on arrival. A reading is a proposal. */
+  const shotKnowsMore = (() => {
+    if (!shot || shot.reading || shot.state === "unreadable") return null;
+    const read = shot.parsed || {};
+    const said = read.patient;
+    const wrote = read.prescriber;
+    const doc = doctors.find((d) => d.id === doctorId);
+    const wants: string[] = [];
+    if (patient) {
+      if (!patient.date_of_birth && said?.dob) wants.push("a date of birth");
+      if (!patient.medical_aid_number && said?.membership_read)
+        wants.push("a membership number");
+    }
+    if (doc) {
+      if (!doc.ahfoz_number && wrote?.ahfoz_read) wants.push("an AHFoZ number");
+      if (!doc.practice_number && wrote?.practice_read)
+        wants.push("a practice number");
+    }
+    if (!wants.length) return null;
+    return { wants,
+             patient_id: patient ? patient.id : null,
+             doctor_id: doc ? doc.id : null };
+  })();
+
+  /** Write those onto the records, and say what actually happened.
+   *
+   *  The server decides field by field, so what comes back is the truth
+   *  rather than what was asked for: what it filled, and what it refused to
+   *  touch because the record already said something else.
+   */
+  async function fillFromTheShot() {
+    if (!shot || !shotKnowsMore) return;
+    try {
+      const said = await api.post<{ message: string; filled: string[];
+                                    differs: string[] }>(
+        `/api/captures/${shot.id}/fill`,
+        { patient_id: shotKnowsMore.patient_id,
+          doctor_id: shotKnowsMore.doctor_id });
+      if (said.differs?.length) toast.warn(said.message);
+      else toast.ok(said.message);
+      // The records have changed underneath the console, so the copies it is
+      // holding are re-read rather than patched: a hand-patched copy that
+      // disagrees with the row is worse than a round trip.
+      if (shotKnowsMore.patient_id) {
+        try {
+          setPatient(await api.get<Patient>(
+            `/api/patients/${shotKnowsMore.patient_id}`));
+        } catch { /* the write landed; the refresh is a convenience */ }
+      }
+      if (shotKnowsMore.doctor_id) {
+        try { setDoctors(await api.get<Doctor[]>("/api/doctors")); }
+        catch { /* as above */ }
+      }
+    } catch (e) {
+      toast.error(errorText(e, "The script's details could not be written "
+                               + "onto the records."));
+    }
+  }
+
   const shotOffer = (() => {
     if (!shot) return null;
     const read = shot.parsed || {};
@@ -4857,12 +4953,23 @@ export default function Dispense() {
       );
     }
 
-    if (shot.state === "unreadable") {
+    // A READING THAT FOUND NOTHING IS A FAILURE, NOT AN EMPTY SCRIPT.
+    //
+    // Measured on a photograph of an advert: it came back `read`, with no
+    // patient, no prescriber and no lines, and the bar said "This script was
+    // filled from a photograph" over a console that had been filled with
+    // nothing. The server now says what it did not find; this is where that
+    // sentence has to land, beside the words it did read.
+    const nothingUsable = lines.length === 0 && !read.patient?.id && !whoFor
+      && !read.prescriber?.name_read;
+
+    if (shot.state === "unreadable" || nothingUsable) {
       return (
         <div className="rx-shot is-bad">
           <div className="rx-shot-body">
             <span className="rx-shot-what">
-              {shot.error || "That photograph could not be read."}
+              {shot.error || read.trouble
+               || "That photograph could not be read."}
             </span>
             {/* WHAT IT DID MANAGE TO READ, where it read anything. A failure
                 with the words on screen is one a dispenser can work from;
@@ -4913,6 +5020,58 @@ export default function Dispense() {
           )}
           {read.trouble && (
             <span className="rx-shot-detail">{read.trouble}</span>
+          )}
+          {/* NOT ON FILE AT ALL. Named rather than counted, and the form is
+              filled in from the paper so the one thing left to do is look at
+              it and press save - which is where the duplicate check lives. */}
+          {!read.patient?.id && !patient && whoFor
+           && (read.patient?.options?.length ?? 0) === 0 && (
+            <span className="rx-shot-detail">
+              {whoFor} is not on file.{" "}
+              <button type="button" className="btn-link small"
+                      onClick={() => {
+                        setShotDraft({
+                          ...draftFrom(whoFor),
+                          date_of_birth: read.patient?.dob || "",
+                          medical_aid_number:
+                            read.patient?.membership_read || "",
+                        });
+                        setNewPatient(true);
+                      }}>
+                Add them from the script
+              </button>
+            </span>
+          )}
+          {!read.prescriber?.id && doctorId === ""
+           && read.prescriber?.name_read
+           && (read.prescriber?.options?.length ?? 0) === 0 && (
+            <span className="rx-shot-detail">
+              {read.prescriber.name_read} is not on your prescriber list.{" "}
+              <button type="button" className="btn-link small"
+                      onClick={() => setNewDoctor({
+                        name: read.prescriber?.name_read || "",
+                        practice_number: read.prescriber?.practice_read || "",
+                        ahfoz_number: read.prescriber?.ahfoz_read || "",
+                        phone: "" })}>
+                Add them from the script
+              </button>
+            </span>
+          )}
+          {/* ON FILE, AND THE PAPER KNOWS MORE. One tap, and it names what
+              will be written before it is written. */}
+          {shotKnowsMore && (
+            <span className="rx-shot-detail">
+              The script carries {shotKnowsMore.wants.join(" and ")} that{" "}
+              {shotKnowsMore.patient_id && shotKnowsMore.doctor_id
+                ? "these records do"
+                : shotKnowsMore.doctor_id
+                  ? "the prescriber's record does"
+                  : "this patient's record does"} not.{" "}
+              <button type="button" className="btn-link small"
+                      onClick={() => void fillFromTheShot()}>
+                Record {shotKnowsMore.wants.length === 1 ? "it" : "them"}
+              </button>
+            </span>
           )}
         </div>
         <div className="rx-shot-acts">
@@ -5695,6 +5854,16 @@ export default function Dispense() {
         (token) => api.post<Sale>(`/api/prescriptions/${rx.id}/dispense`, {
         item_ids: selected,
         receipt_private: receiptPrivate,
+        // THE PHOTOGRAPH GOES WITH THE DISPENSING, NOT AFTER IT.
+        //
+        // This used to be a POST of its own once the dispensing came back,
+        // and it was too late by a whole claim: the claim is raised inside
+        // this request, and `claim_switch` sends the funder the photographed
+        // script by looking for a capture already filed against it. So the
+        // lookup found nothing every time and the funder kept receiving only
+        // the claim copy — the exact gap this feature was built to close.
+        capture_id: shot && (shot.state === "read" || shot.state === "reading")
+          ? shot.id : null,
         // What the counter should ask for, where the dispenser rounded it. A
         // FIGURE, not an amount to move by: the server works out the
         // difference against what the adjudication actually left, which is the
@@ -5837,18 +6006,14 @@ export default function Dispense() {
       // nobody did it. Sixteen files at Chinamano are now permanently
       // unlinkable against USD 541.81 and ZWG 3,344.85 of claims.
       //
-      // Done here rather than in the dispensing endpoint because this is the
-      // only place that knows which photograph the lines came off. Fired and
-      // not waited on: the medicine has gone out and the sale exists, and a
-      // filing that failed must not be reported as a dispensing that did.
+      // THE FILING ITSELF NOW TRAVELS IN THE DISPENSE REQUEST, as
+      // `capture_id` above, because it has to happen before the claim is
+      // raised and the claim is raised inside that request. All that is left
+      // here is saying so on screen.
       if (shot && (shot.state === "read" || shot.state === "reading")) {
-        const filing = shot.id;
-        api.post(`/api/captures/${filing}/used`, { prescription_id: rx.id })
-          .then(() => setShot((was) => (was && was.id === filing
-            ? { ...was, state: "used" } : was)))
-          .catch(() => toast.warn(
-            "Dispensed, but the photograph of the script could not be filed "
-            + "against it. Link it from the claim before the hour is out."));
+        const filed = shot.id;
+        setShot((was) => (was && was.id === filed
+          ? { ...was, state: "used" } : was));
       }
       if (screenStillOn(before.patient)) {
         setDoneSale(finished); setDoneRxId(rx.id);
@@ -11470,9 +11635,11 @@ ${d.action}`}
       )}
       <PatientForm
         open={newPatient}
-        initial={draftFrom(patientQ)}
-        onClose={() => setNewPatient(false)}
-        onSaved={(p) => { setPatient(p); clearPatients(); }}
+        /* What the photograph read, where a photograph is what opened this.
+           Otherwise whatever was typed into the search box, as before. */
+        initial={shotDraft ?? draftFrom(patientQ)}
+        onClose={() => { setNewPatient(false); setShotDraft(null); }}
+        onSaved={(p) => { setPatient(p); clearPatients(); setShotDraft(null); }}
       />
 
       {altering && (

@@ -415,6 +415,66 @@ def match_prescriber(db: Session, read: dict) -> tuple[int | None, list[dict], s
 # The whole reading
 # ---------------------------------------------------------------------------
 
+#: Words that only appear on THIS PROGRAM'S OWN SCREENS, never on a
+#: prescription. A phone pointed at the counter's monitor instead of the paper
+#: reads back a patient and a medicine - found by photographing the Pay and
+#: dispense screen, which came through as "Emmah Muzvidziwa" with a line of
+#: amoxycillin and not one word of warning. Nothing else in this module can
+#: tell that apart from a script, because as data it IS a script; what gives
+#: it away is the furniture around it.
+OUR_OWN_SCREEN = (
+    "pay & dispense", "pay and dispense", "the bill", "mobile money",
+    "not said", "new script", "worklist", "dispense & bill", "shortfall",
+    "gross", "settle", "rx5000",
+)
+
+
+def _photograph_of_a_screen(text: str) -> bool:
+    low = (text or "").lower()
+    return sum(1 for word in OUR_OWN_SCREEN if word in low) >= 3
+
+
+def _not_a_prescription(patient: dict, prescriber: dict,
+                        lines: list[dict]) -> str:
+    """What this photograph is, where it is plainly not a script.
+
+    THE WRONG PHOTOGRAPH IS AN ORDINARY EVENT AT A COUNTER, and it was
+    answered with silence. Measured on four of them: a photograph of a person
+    is refused by Vision with a sentence, which is right - but an advert came
+    back `read`, with every field empty and nothing said, which on screen is
+    indistinguishable from a script with nothing on it; a medical aid card
+    came back as a patient with no medicines; and a photograph of the PACK
+    came back as one dispensable line, 28 of Pantoprazole 40mg, with no
+    patient, no prescriber and no warning at all. That last one is the
+    dangerous one: the medicine in the dispenser's hand is exactly the
+    medicine that fills, so nothing about the screen looks wrong.
+
+    A prescription names a person and it names who prescribed. A photograph
+    with medicines on it and neither of those is a pack or a shelf label, and
+    saying so costs one sentence. The proposal is still handed over - a
+    dispenser who meant to photograph the pack may well want the line - but it
+    is handed over labelled.
+    """
+    has_patient = bool(patient.get("name_read") or patient.get("membership_read"))
+    has_prescriber = bool(prescriber.get("name_read")
+                          or prescriber.get("ahfoz_read"))
+    if not lines and not has_patient and not has_prescriber:
+        return ("Nothing on this photograph reads like a prescription. Check "
+                "that it is the script itself and not the pack, the card or a "
+                "receipt, then photograph it again.")
+    if lines and not has_patient and not has_prescriber:
+        return ("This photograph has medicines on it but names no patient and "
+                "no prescriber, so it may be the pack rather than the script. "
+                "Check it against the paper before dispensing.")
+    if not lines:
+        what = ("a patient's details" if has_patient
+                else "a prescriber's details")
+        return (f"No medicine could be read off this photograph, only {what}. "
+                "If this is the medical aid card rather than the script, the "
+                "script still has to be photographed or typed in.")
+    return ""
+
+
 def parse(db: Session, text: str) -> dict:
     """The proposal this photograph makes, as the station will receive it.
 
@@ -466,11 +526,35 @@ def parse(db: Session, text: str) -> dict:
             "diagnosis_read": (raw.get("diagnosis_read") or "").strip(),
         })
 
+    # Said only where the structuring itself worked: a reading that could not
+    # be sorted into fields has nothing to judge, and "this is not a
+    # prescription" on top of "this could not be sorted" would be a second
+    # sentence making a claim the first one has already withdrawn.
+    #: Day first, decided once, here. `_dates` returns every reading a written
+    #: date could have, most likely first.
+    reads = _dates(patient_read.get("dob_read") or "")
+    born = reads[0] if reads else None
+
+    if not trouble:
+        trouble = (
+            "This is a photograph of this program's own screen rather than "
+            "the prescription. Point the phone at the paper."
+            if _photograph_of_a_screen(text)
+            else _not_a_prescription(patient_read, prescriber_read, lines))
+
     return {
         "patient": {
             "id": patient_id,
             "name_read": (patient_read.get("name_read") or "").strip(),
             "dob_read": (patient_read.get("dob_read") or "").strip(),
+            #: The same date as `dob_read`, as a date rather than as writing,
+            #: so nothing downstream parses "02/04/1969" a second time. Day
+            #: first is decided here, once, by `_dates` - a console that read
+            #: it again would be a second place for the third of April to
+            #: become the fourth of March. Empty where the writing was not a
+            #: date this understands, which is a thing to type and not a
+            #: thing to guess.
+            "dob": born.isoformat() if born else "",
             "membership_read": (patient_read.get("membership_read") or "").strip(),
             "scheme_read": (patient_read.get("scheme_read") or "").strip(),
             "matched_on": patient_by,

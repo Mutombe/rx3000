@@ -35,6 +35,7 @@ after the fact, not the act itself.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import time
@@ -56,6 +57,41 @@ RECENT_MINUTES = 20
 #: it failed rather than left on skeletons for ever - a process restarted
 #: mid-read leaves a row saying `reading` that nothing will ever finish.
 STUCK_SECONDS = 90
+
+
+def _the_same_photograph(db: Session, link: ScannerLink,
+                         digest: str) -> PrescriptionCapture | None:
+    """A capture on this pairing holding these exact bytes, still open.
+
+    THE SAME PHOTOGRAPH SENT TWICE IS ONE PHOTOGRAPH, and it happens for
+    ordinary reasons: a thumb on the button twice, a send that looked like it
+    failed on a bad line and was pressed again. Left alone it opened two
+    captures, kept the image twice, and sent the counter to the console twice
+    - the second arriving as an offer on a console the first one had just
+    filled, which reads as a second script for the same patient.
+
+    Matched on the digest `script_documents` already records, so this is the
+    same bytes and not a guess. TWO SEPARATE PHOTOGRAPHS OF THE SAME SHEET
+    ARE NOT CAUGHT HERE AND MUST NOT BE: a patient can bring two scripts for
+    the same medicine on the same day, and the console's own duplicate check
+    is what stops the lines being added twice.
+
+    A capture already `used` or `discarded` is not reused - the dispenser has
+    finished with it, and photographing the same sheet again after that is
+    somebody asking for it back.
+    """
+    if not digest:
+        return None
+    since = datetime.utcnow() - timedelta(minutes=RECENT_MINUTES)
+    return (db.query(PrescriptionCapture)
+            .join(ScriptDocument,
+                  PrescriptionCapture.document_id == ScriptDocument.id)
+            .filter(PrescriptionCapture.link_id == link.id,
+                    PrescriptionCapture.taken_at >= since,
+                    PrescriptionCapture.state.in_(("reading", "read")),
+                    ScriptDocument.sha256 == digest)
+            .order_by(PrescriptionCapture.id.desc())
+            .first())
 
 
 def take(db: Session, link: ScannerLink, *, content: bytes,
@@ -83,6 +119,14 @@ def take(db: Session, link: ScannerLink, *, content: bytes,
     # the fault that hid 1,081 stock findings - and the background reading
     # then could not find its own capture.
     set_current_pharmacy(link.pharmacy_id)
+    # Before anything is written, because the answer may be that this
+    # photograph is already here. Same digest `script_documents` computes.
+    again = _the_same_photograph(db, link,
+                                 hashlib.sha256(content).hexdigest())
+    if again is not None:
+        log.info("Capture %s was sent again and was not opened twice",
+                 again.id)
+        return again
     stamp = datetime.utcnow().strftime("%Y%m%d-%H%M%S")
     document = script_documents.take(
         db, content=content,
@@ -200,6 +244,18 @@ def read_in_background(capture_id: int, pharmacy_id: int | None) -> None:
         if row is None:
             log.warning("Capture %s vanished before it could be read",
                         capture_id)
+            return
+        # A ROW THAT HAS ALREADY BEEN READ IS NOT READ AGAIN.
+        #
+        # The phone's endpoint queues this for whatever `take` handed back,
+        # and `take` now hands back the existing capture when the same
+        # photograph arrives twice. Re-reading it would spend a second Vision
+        # call to overwrite a finished answer with the same one - and would
+        # put a console that is already showing the proposal back onto
+        # skeletons.
+        if (row.state or "reading") != "reading":
+            log.info("Capture %s was already %s, so it was not read again",
+                     capture_id, row.state)
             return
         read(db, row)
     except Exception:                                          # noqa: BLE001

@@ -27,7 +27,8 @@ import logging
 
 log = logging.getLogger("rx5000.dispensing")
 from ..models import (
-    Branch, Claim, Dispensing, Patient, Pharmacy, Prescription, PrescriptionItem,
+    Branch, Claim, Dispensing, Patient, Pharmacy, Prescription,
+    PrescriptionCapture, PrescriptionItem,
     PriceOverride, Product, Sale, SaleItem, User,
 )
 # `sig` is imported here, at module level, and not inside one function.
@@ -40,7 +41,7 @@ from ..models import (
 from ..services import stock_at_the_till  # noqa: E402  (the shelf, at billing)
 from ..services import (branches, claims_engine, counselling, currency, fefo,
                         holds, messages, paging,
-                        permissions, proppharm, rounding,
+                        permissions, prescription_capture, proppharm, rounding,
                         sig, supply_facts, to_follows)
 
 router = APIRouter(prefix="/api", tags=["prescriptions"])
@@ -1189,6 +1190,37 @@ def _dispense(
     sale.subtotal = round(subtotal, 2)
     sale.vat_amount = round(vat_total, 2)
     sale.total = round(subtotal + vat_total, 2)
+
+    # THE PHOTOGRAPH IS FILED AGAINST THE SCRIPT BEFORE THE CLAIM IS RAISED.
+    #
+    # Order, not politeness. `claim_switch._documents` sends the funder the
+    # photographed script by looking for a capture already linked to this
+    # prescription, and the claim goes out a few lines below. The console used
+    # to file the photograph after this request returned, so that lookup found
+    # nothing every single time: the paper was linked to the script correctly,
+    # on screen and on the patient's record, and the funder still got only the
+    # claim copy this software draws itself.
+    #
+    # Done for every dispensing, not only a claimed one. A patient paying cash
+    # has no funder to send anything to, and the pharmacy's own record of the
+    # paper behind the script is worth exactly as much either way.
+    if body.capture_id:
+        try:
+            shot = db.get(PrescriptionCapture, body.capture_id)
+            if shot is None or shot.pharmacy_id != rx.pharmacy_id:
+                log.warning("dispensing %s named capture %s, which is not "
+                            "this pharmacy's", rx.rx_number, body.capture_id)
+            elif shot.prescription_id and shot.prescription_id != rx.id:
+                log.warning("capture %s is already filed against script %s, "
+                            "so it was not moved to %s", shot.id,
+                            shot.prescription_id, rx.id)
+            else:
+                prescription_capture.used_on(db, shot, rx.id)
+        except Exception as exc:                       # noqa: BLE001
+            # The medicine has left the shelf. A photograph that could not be
+            # filed is a document to link by hand, never a failed dispensing.
+            log.warning("the photograph behind %s could not be filed: %s",
+                        rx.rx_number, exc)
 
     # Bill the scheme here, while the patient is still at the dispensary.
     #

@@ -61,7 +61,8 @@ from app.models import (Claim, Doctor, Funder, MedicalAid,        # noqa: E402
                         PrescriptionCapture, PrescriptionItem,
                         Product, Sale, SaleItem, ScannerLink,
                         ScriptDocument, SwitchDocument, User)
-from app.services import claim_switch, gateway                    # noqa: E402
+from app.services import (claim_switch, gateway,                  # noqa: E402
+                           prescription_capture)
 
 #: The photographed script's bytes. Distinctive, so the row that carries them
 #: cannot be confused with the generated claim copy.
@@ -79,8 +80,18 @@ class Answer:
         self.reference = reference
 
 
-def a_dispensing(db, shop_id: int, *, photographed: bool, status: str):
-    """One claim, on one script, with or without a photograph behind it."""
+def a_dispensing(db, shop_id: int, *, photographed: bool, status: str,
+                 prelinked: bool = True):
+    made_shot = None
+    """One claim, on one script, with or without a photograph behind it.
+
+    `prelinked` is the state the capture starts in. True is a photograph
+    already filed against the script; False is the state EVERY REAL
+    DISPENSING IS IN when the claim goes out, because the phone took the
+    picture minutes before anybody chose which script it was for. Returns the
+    capture and the script too, so a test can do the filing itself and prove
+    the order it happens in matters.
+    """
     with tenancy.unscoped():
         tenancy.set_current_pharmacy(shop_id)
         aid = MedicalAid(name="Generation Health", scheme_code="GH")
@@ -101,7 +112,8 @@ def a_dispensing(db, shop_id: int, *, photographed: bool, status: str):
         db.add(item)
         db.commit()
         sale = Sale(pharmacy_id=shop_id,
-                    sale_number=f"INV-{status}-{int(photographed)}",
+                    sale_number=f"INV-{status}-{int(photographed)}"
+                                f"-{int(prelinked)}",
                     total=15.0, patient_id=patient.id)
         db.add(sale)
         db.commit()
@@ -112,7 +124,8 @@ def a_dispensing(db, shop_id: int, *, photographed: bool, status: str):
         db.add(line)
         db.commit()
         claim = Claim(pharmacy_id=shop_id,
-                      claim_number=f"CLM-{status}-{int(photographed)}",
+                      claim_number=f"CLM-{status}-{int(photographed)}"
+                                   f"-{int(prelinked)}",
                       sale_id=sale.id, patient_id=patient.id,
                       medical_aid_id=aid.id, amount_claimed=15.0,
                       status=status)
@@ -130,26 +143,36 @@ def a_dispensing(db, shop_id: int, *, photographed: bool, status: str):
             db.add(document)
             db.commit()
             keeper = User(pharmacy_id=shop_id,
-                          username=f"kdeshe-{status}-{int(photographed)}",
+                          username=f"kdeshe-{status}"
+                                   f"-{int(photographed)}-{int(prelinked)}",
                           password_hash="x", full_name="K Deshe",
                           role="pharmacist", active=True)
             db.add(keeper)
             db.commit()
             link = ScannerLink(pharmacy_id=shop_id,
-                               code=f"A{status[:2].upper()}11{int(photographed)}",
+                               code=f"A{status[:2].upper()}1"
+                                    f"{int(photographed)}{int(prelinked)}",
                                status="live", user_id=keeper.id)
             db.add(link)
             db.commit()
-            db.add(PrescriptionCapture(
+            # UNLINKED UNLESS ASKED FOR, because that is the state a real
+            # dispensing starts in: the phone took the photograph minutes
+            # before anybody chose which script it was for.
+            shot = PrescriptionCapture(
                 pharmacy_id=shop_id, link_id=link.id,
-                document_id=document.id, state="used",
-                prescription_id=script.id, patient_id=patient.id,
-                taken_at=datetime.utcnow()))
+                document_id=document.id,
+                state="used" if prelinked else "read",
+                prescription_id=script.id if prelinked else None,
+                patient_id=patient.id, taken_at=datetime.utcnow())
+            if not prelinked:
+                document.prescription_id = None
+            db.add(shot)
             db.commit()
+            made_shot = shot
         # Refreshed so `sale.items` is populated: `_script_of` walks the
         # lines, and a sale whose lines have not been loaded has no script.
         db.refresh(sale)
-        return sale, claim
+        return sale, claim, made_shot, script
 
 
 def faults() -> list[str]:
@@ -188,8 +211,8 @@ def faults() -> list[str]:
     # ------------------------------------------------------------------
     # 1. AN ACCEPTED CLAIM ON A PHOTOGRAPHED SCRIPT SENDS THE PHOTOGRAPH.
     # ------------------------------------------------------------------
-    sale, claim = a_dispensing(db, shop_id, photographed=True,
-                              status="approved")
+    sale, claim, _, _ = a_dispensing(db, shop_id, photographed=True,
+                                     status="approved")
     rows = queued(sale, claim, status="approved")
     picture = [r for r in rows if (r.content or b"") == PICTURE]
     copies = [r for r in rows if (r.content or b"") != PICTURE]
@@ -218,8 +241,8 @@ def faults() -> list[str]:
     # 2. A REJECTED CLAIM SENDS NOTHING AT ALL. A refused claim must not put
     #    a patient's prescription on somebody else's platform.
     # ------------------------------------------------------------------
-    sale2, claim2 = a_dispensing(db, shop_id, photographed=True,
-                                 status="rejected")
+    sale2, claim2, _, _ = a_dispensing(db, shop_id, photographed=True,
+                                       status="rejected")
     refused = queued(sale2, claim2, status="rejected")
     if refused:
         bad.append(f"a rejected claim queued {len(refused)} document(s), "
@@ -229,8 +252,8 @@ def faults() -> list[str]:
     # 3. AND A SCRIPT WITH NO PHOTOGRAPH STILL FILES EXACTLY AS IT DID.
     #    Every claim raised before this feature existed is this case.
     # ------------------------------------------------------------------
-    sale3, claim3 = a_dispensing(db, shop_id, photographed=False,
-                                 status="approved")
+    sale3, claim3, _, _ = a_dispensing(db, shop_id, photographed=False,
+                                       status="approved")
     plain = queued(sale3, claim3, status="approved")
     if len(plain) != 1:
         bad.append(f"a claim on a script with no photograph queued "
@@ -238,6 +261,71 @@ def faults() -> list[str]:
     if any((r.content or b"") == PICTURE for r in plain):
         bad.append("a claim on a script with no photograph queued another "
                    "script's photograph")
+
+    # ------------------------------------------------------------------
+    # 4. THE ORDER, WHICH IS THE WHOLE OF WHETHER THIS FEATURE WORKS.
+    #
+    # Everything above handed `_documents` a capture that was ALREADY filed
+    # against the script, and on that fixture the feature passed from the day
+    # it was written. The running product never did that: the console filed
+    # the photograph in a POST of its own AFTER the dispensing came back, and
+    # the claim is raised inside the dispensing. So the lookup ran against an
+    # unfiled capture every single time and the funder kept receiving nothing
+    # but the claim copy - the exact gap this was built to close, with four
+    # green guards over it.
+    #
+    # This section runs the two orders against each other on the state a real
+    # dispensing is in, so a regression to the old one fails here rather than
+    # in a funder's reversal months later.
+    # ------------------------------------------------------------------
+    sale4, claim4, shot4, script4 = a_dispensing(
+        db, shop_id, photographed=True, status="approved", prelinked=False)
+    before_filing = queued(sale4, claim4, status="approved")
+    if any((r.content or b"") == PICTURE for r in before_filing):
+        bad.append("a claim raised before the photograph was filed against "
+                   "the script queued the photograph anyway, so this guard "
+                   "can no longer tell the two orders apart and proves "
+                   "nothing about either")
+    with tenancy.unscoped():
+        tenancy.set_current_pharmacy(shop_id)
+        prescription_capture.used_on(db, shot4, script4.id)
+    after_filing = queued(sale4, claim4, status="approved")
+    if not any((r.content or b"") == PICTURE for r in after_filing):
+        bad.append("filing the photograph against the script did not make it "
+                   "reachable from the claim, so no ordering in the "
+                   "dispensing can send it")
+
+    # And the dispensing has to carry the capture, which is the only way the
+    # filing can happen before the claim: the console cannot be early enough
+    # from outside the request.
+    body = (ROOT / "backend" / "app" / "schemas.py").read_text(encoding="utf-8")
+    opens = body.find("class DispenseRequest")
+    ends = body.find(chr(10) + "class ", opens + 10)
+    request = body[opens:ends] if opens != -1 else ""
+    if "capture_id:" not in request:
+        bad.append("the dispense request no longer carries `capture_id`, so "
+                   "the photograph can only be filed after the claim has "
+                   "already been answered")
+    handler = (ROOT / "backend" / "app" / "routers"
+               / "prescriptions_router.py").read_text(encoding="utf-8")
+    files_it = handler.find("prescription_capture.used_on")
+    claims_it = handler.find("claims_engine.submit_claim(db")
+    if files_it == -1:
+        bad.append("the dispensing no longer files the photograph against "
+                   "the script at all")
+    elif claims_it == -1:
+        bad.append("the dispensing no longer raises a claim where this guard "
+                   "can see it, so the order cannot be checked")
+    elif files_it > claims_it:
+        bad.append("the dispensing files the photograph AFTER it raises the "
+                   "claim, which is the fault this section exists for: the "
+                   "funder gets the claim copy and never the script")
+    console = (ROOT / "frontend" / "src" / "pages"
+               / "Dispense.tsx").read_text(encoding="utf-8")
+    if "capture_id:" not in console:
+        bad.append("the console does not send the photograph with the "
+                   "dispensing, so the server has nothing to file before it "
+                   "raises the claim")
 
     return bad
 
@@ -247,8 +335,10 @@ def report() -> int:
     if not bad:
         print("ok  an accepted claim on a photographed script queues the "
               "photograph as well as the claim copy, both under the funder's "
-              "own transaction number; a rejected claim queues nothing; and a "
-              "script with no photograph files exactly as it always did")
+              "own transaction number; a rejected claim queues nothing; a "
+              "script with no photograph files exactly as it always did; and "
+              "the photograph is filed against the script BEFORE the claim is "
+              "raised, which is the only order in which any of it works")
         return 0
     print(f"\nFAIL  {len(bad)} thing(s) about what the funder is sent\n")
     for line in bad:
@@ -286,11 +376,48 @@ def plant() -> int:
         said = (done.stdout or "") + (done.stderr or "")
     finally:
         target.write_text(src, encoding="utf-8")
+    if not caught:
+        print("FAIL  the planted fault went unreported")
+        print(said[-1500:])
+        return 1
+    print("ok  planted fault caught: only the generated claim copy was "
+          "queued and the doctor's own writing never left the pharmacy")
+    return _plant_the_order()
+
+
+def _plant_the_order() -> int:
+    """And the fault that actually shipped: the right code, too late.
+
+    `capture_id` taken back out of the dispense request puts the product
+    exactly where it was - the photograph filed by the console after the
+    dispensing returns, and the claim already answered by then. Nothing
+    errors, nothing logs, and every screen says the paper is on the script.
+    """
+    target = ROOT / "backend" / "app" / "schemas.py"
+    src = target.read_text(encoding="utf-8")
+    anchor = "    capture_id: Optional[int] = None"
+    if anchor not in src:
+        print("FAIL  could not plant the ordering fault: the dispense request "
+              "does not carry `capture_id` where this expects it")
+        return 1
+    broken = src.replace(anchor, "    # the field, removed by the plant", 1)
+    target.write_text(broken, encoding="utf-8")
+    try:
+        import subprocess
+        done = subprocess.run(
+            [sys.executable, "-E", str(Path(__file__).resolve())],
+            capture_output=True, text=True, cwd=str(ROOT / "backend"),
+            env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+        caught = done.returncode != 0
+        said = (done.stdout or "") + (done.stderr or "")
+    finally:
+        target.write_text(src, encoding="utf-8")
     if caught:
-        print("ok  planted fault caught: only the generated claim copy was "
-              "queued and the doctor's own writing never left the pharmacy")
+        print("ok  planted fault caught: the photograph was filed against the "
+              "script only after the claim had already been answered")
         return 0
-    print("FAIL  the planted fault went unreported")
+    print("FAIL  the planted ordering fault went unreported, which is the "
+          "fault that shipped")
     print(said[-1500:])
     return 1
 

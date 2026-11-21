@@ -138,8 +138,54 @@
   .stage.digits .reticle::after {
     content: "Line the number up inside";
     position: absolute; left: 0; right: 0; bottom: -28px;
-    text-align: center; font-size: 12px; color: var(--dim);
+    text-align: center; font-size: 12px; color: var(--ink-soft);
   }
+  /* PHOTOGRAPHING THE SCRIPT, not reading a pack. A prescription is a
+     portrait sheet held at arm's length, so the guide stands up and comes in
+     close to the edges: a sheet with its bottom outside the corners is a
+     reading with a medicine missing, and nothing further down the line can
+     tell that one went astray. */
+  .stage.paper { min-height: 52vh; }
+  .stage.paper .reticle { inset: 4% 9%; border-radius: 10px; }
+  .stage.paper .reticle::after {
+    content: "The whole sheet inside the corners";
+    position: absolute; left: 0; right: 0; bottom: -26px;
+    text-align: center; font-size: 12px; color: var(--ink-soft);
+  }
+  /* ON THE VIEWFINDER, not in the panel. The hand holding a phone up to a
+     sheet of paper is not the hand that can reach a button underneath it. */
+  .shutter {
+    position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%);
+    width: 68px; height: 68px; border-radius: 50%;
+    border: 4px solid rgba(255,255,255,.92);
+    background: rgba(255,255,255,.22); color: #fff; cursor: pointer;
+    display: grid; place-items: center;
+  }
+  .shutter:active { background: rgba(255,255,255,.5); }
+  .shutter[hidden] { display: none !important; }
+
+  /* THE TWO THINGS THIS PHONE CAN DO, side by side and both always visible.
+     One button that changes what it means leaves the operator working out
+     which mode they are in from the shape of a guide box. */
+  .modes { display: flex; gap: 6px; padding: 4px; margin-bottom: 12px;
+           border-radius: 12px; background: var(--sunk); }
+  .modes button {
+    flex: 1 1 0; min-height: 44px; border: 0; border-radius: 9px;
+    background: transparent; color: var(--ink-soft); cursor: pointer;
+    font: inherit; font-size: .92rem; font-weight: 600;
+  }
+  .modes button.on { background: var(--panel); color: var(--ink); }
+
+  /* The picture, before it is sent. A blurred script is worse than no script,
+     and this is the only moment anybody can tell. */
+  .still { display: grid; gap: 10px; margin-bottom: 12px; }
+  .still img { width: 100%; max-height: 38vh; object-fit: contain;
+               border-radius: 12px; background: #000; }
+  .still-acts { display: flex; gap: 8px; }
+  .still-acts .go, .still-acts .quiet {
+    flex: 1 1 auto; width: auto; min-height: 48px; margin-top: 0;
+  }
+
   .stage.hit::after {
     content: ""; position: absolute; inset: 0;
     background: #ffffff; opacity: .5;
@@ -153,18 +199,18 @@
   .read {
     display: grid; gap: 8px; padding: 14px 16px; margin: 12px 0;
     border-radius: 14px; border: 1px solid var(--line);
-    background: var(--card);
+    background: var(--sunk);
   }
   .read.unsure { border-color: #8a5a12; }
   .read-cap {
     font-size: 11px; font-weight: 700; letter-spacing: .09em;
-    text-transform: uppercase; color: var(--dim);
+    text-transform: uppercase; color: var(--ink-soft);
   }
   .read-code {
     font-size: 30px; font-weight: 700; letter-spacing: .12em;
     font-variant-numeric: tabular-nums; line-height: 1.1;
   }
-  .read-why { font-size: 13px; color: var(--dim); line-height: 1.45; }
+  .read-why { font-size: 13px; color: var(--ink-soft); line-height: 1.45; }
   .read-acts { display: flex; gap: 8px; margin-top: 4px; }
   .read-acts .go, .read-acts .quiet { flex: 1 1 auto; min-height: 48px; }
   .chip.warn { border-color: #8a5a12; color: #e3b45c; }
@@ -254,6 +300,10 @@
     <video id="video" playsinline muted></video>
     <div class="reticle" id="reticle"></div>
     <div class="over" id="over">Starting the camera…</div>
+    <button class="shutter" id="shutter" hidden type="button"
+            aria-label="Photograph the script">
+      <svg width="26" height="26" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M208,56H180.28L166.65,35.56A8,8,0,0,0,160,32H96a8,8,0,0,0-6.65,3.56L75.71,56H48A24,24,0,0,0,24,80V192a24,24,0,0,0,24,24H208a24,24,0,0,0,24-24V80A24,24,0,0,0,208,56Zm8,136a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V80a8,8,0,0,1,8-8H80a8,8,0,0,0,6.66-3.56L100.28,48h55.43l13.63,20.44A8,8,0,0,0,176,72h32a8,8,0,0,1,8,8ZM128,88a44,44,0,1,0,44,44A44.05,44.05,0,0,0,128,88Zm0,72a28,28,0,1,1,28-28A28,28,0,0,1,128,160Z"/></svg>
+    </button>
   </div>
 
   <div class="panel" id="panel"></div>
@@ -302,6 +352,19 @@ try {
 } catch {}
 let shots = [];
 let problem = "";
+/* ------------------------------------------------ the two modes after pairing
+
+   A paired phone is a scanner for codes and a camera for prescriptions, and
+   which of those it is at any moment is a thing the operator chooses, never
+   something the page infers. The second mode exists only where the pharmacy's
+   server can actually read a photograph: `can_capture` comes back from the
+   pairing, so a pharmacy without the reading configured is never offered a
+   button that would answer "this pharmacy cannot read photographs yet". */
+let mode = "code";          // "code" | "paper"
+let canCapture = false;
+let held = null;            // the still taken, waiting to be looked at
+let sending = false;
+let papers = [];            // what has been sent, so "I sent it" has a list
 /* True only while a code is being claimed, so the panel can say so rather
    than showing instructions for a thing that has already been done. */
 let claiming = false;
@@ -355,6 +418,30 @@ async function ask(path, body, token) {
   return said;
 }
 
+/* Sending a picture is the same conversation in a different envelope, so it
+   keeps the same shape: the server's own sentence, shown as written.
+
+   NO Content-Type IS SET HERE, DELIBERATELY. The browser writes the multipart
+   boundary into that header itself; a hand-written "multipart/form-data"
+   loses the boundary and the server reads an empty form and says the image is
+   missing, which is a true statement about a request that did carry one. */
+async function upload(path, form, token) {
+  const r = await fetch(API + path, {
+    method: "POST",
+    headers: token ? { "X-Scanner": token } : {},
+    body: form,
+  });
+  let said = {};
+  try { said = await r.json(); } catch {}
+  if (!r.ok) {
+    const detail = said && said.detail;
+    throw new Error(
+      (detail && detail.message) || (typeof detail === "string" && detail) ||
+      "That did not arrive.");
+  }
+  return said;
+}
+
 /* ------------------------------------------------------------ the decoder
    The browser's own where it exists, which on most Android phones means
    nothing is downloaded. Only where it is missing is the bundled one fetched,
@@ -380,7 +467,16 @@ function getDetector() {
   return detectorPromise;
 }
 
-/* ------------------------------------------------------------ the camera */
+/* ------------------------------------------------------------ the camera
+
+   `tick` IS DECLARED OUT HERE ON PURPOSE, AND IT WAS A BUG THAT IT WAS NOT.
+   It used to be a `const` inside startCamera, while `tickDigits` below — at
+   module scope — schedules the next frame with `setTimeout(tick, …)`. In a
+   module that is a ReferenceError, not a global lookup, so the printed-number
+   reader read exactly one frame and then threw, killing the whole camera loop:
+   barcode scanning stopped too, silently, until the page was reloaded. */
+let tick = null;
+
 async function startCamera() {
   const over = $("over"), video = $("video");
   if (!window.isSecureContext) {
@@ -429,7 +525,15 @@ async function startCamera() {
   } catch {}
 
   const detector = await getDetector();
-  const tick = async () => {
+  tick = async () => {
+    // PHOTOGRAPHING A SCRIPT DECODES NOTHING.
+    //
+    // A prescription often has a barcode on it — the surgery's own, a
+    // hospital number, a pharmacy sticker from somewhere else — and decoding
+    // one while somebody is lining up a sheet of paper would put a code onto
+    // the counter's screen that nobody asked for. The loop is kept turning
+    // slowly rather than stopped, so coming back to codes resumes at once.
+    if (mode === "paper") { setTimeout(tick, 300); return; }
     // READING THE NUMBER TAKES THE WHOLE LOOP WHILE IT IS ON.
     //
     // Not run alongside the decoder: a pack held under a wide guide will
@@ -566,6 +670,112 @@ function stopDigits() {
   draw();
 }
 
+/* ------------------------------------------- photographing the prescription
+
+   The slowest part of a dispensing is a dispenser typing a patient, a
+   prescriber and four medicines off a sheet of paper. There is already a
+   phone paired to this counter, so point the same camera at the sheet.
+
+   THE DOWNSCALE IS MOST OF THE FEATURE. A phone photograph is 3–5 MB, and on
+   mobile data in a Zimbabwean pharmacy the upload IS the wait — longer than
+   the OCR and the structuring put together. 1600px on the long edge at JPEG
+   72 is about 50 KB and loses nothing a reader needs: the text on a script is
+   large, and the limit on reading it is the handwriting, not the pixels. */
+const STILL_EDGE = 1600;
+const STILL_QUALITY = 0.72;
+
+function dropStill() {
+  if (held && held.url) URL.revokeObjectURL(held.url);
+  held = null;
+}
+
+function setMode(next) {
+  if (next === mode) return;
+  if (readingDigits) stopDigits();
+  mode = next;
+  const paper = mode === "paper";
+  $("stage").classList.toggle("paper", paper);
+  $("shutter").hidden = !paper;
+  // The printed-number reader belongs to the code side. Leaving its button up
+  // in the other mode offers a thing that cannot happen there.
+  $("ocr").hidden = paper;
+  if (!paper) dropStill();
+  // A SCRIPT IS DENSE TEXT AND A PACK IS A BARCODE.
+  //
+  // 720p decodes bars from across a counter and is plenty for it. A sheet of
+  // paper with a prescriber's handwriting on it wants every pixel the handset
+  // will give, so the running track is asked to change rather than the camera
+  // restarted — a restart drops the torch handle and the decoder with it.
+  const want = paper ? { width: { ideal: 2560 }, height: { ideal: 1440 } }
+                     : { width: { ideal: 1280 }, height: { ideal: 720 } };
+  try { void track?.applyConstraints(want)?.catch?.(() => {}); } catch {}
+  problem = "";
+  draw();
+}
+
+async function shoot() {
+  const video = $("video");
+  const w = video.videoWidth, h = video.videoHeight;
+  if (!w || !h) {
+    problem = "The camera has not opened yet. Give it a moment and press again.";
+    draw();
+    return;
+  }
+  const scale = Math.min(1, STILL_EDGE / Math.max(w, h));
+  const cw = Math.max(1, Math.round(w * scale));
+  const ch = Math.max(1, Math.round(h * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = cw; canvas.height = ch;
+  canvas.getContext("2d").drawImage(video, 0, 0, cw, ch);
+  const blob = await new Promise((done) => {
+    try { canvas.toBlob(done, "image/jpeg", STILL_QUALITY); } catch { done(null); }
+  });
+  if (!blob) {
+    problem = "This browser would not save the picture. Type the script in "
+            + "instead; nothing is wrong with the camera.";
+    draw();
+    return;
+  }
+  dropStill();
+  held = { blob, url: URL.createObjectURL(blob) };
+  navigator.vibrate?.(30);
+  beep(true);
+  const stage = $("stage");
+  stage.classList.add("hit");
+  setTimeout(() => stage.classList.remove("hit"), 240);
+  draw();
+}
+
+async function sendPaper() {
+  if (!held || sending) return;
+  sending = true;
+  problem = "";
+  draw();
+  const at = Date.now();
+  try {
+    const form = new FormData();
+    // `image` is the field POST /api/scanner/capture reads.
+    form.append("image", held.blob, "script.jpg");
+    await upload("/api/scanner/capture", form, pairing.token);
+    papers = [{ at, ok: true }, ...papers].slice(0, 20);
+    // Only on success. A picture that did not arrive is still the only copy
+    // of a sheet that has gone back into a patient's bag by now, so a failure
+    // keeps it on screen to be sent again rather than asking for it twice.
+    dropStill();
+    navigator.vibrate?.([40, 60, 40]);
+    beep(true);
+  } catch (e) {
+    papers = [{ at, ok: false, why: e.message }, ...papers].slice(0, 20);
+    problem = e.message;
+    navigator.vibrate?.([70, 60, 70]);
+    beep(false);
+    if (/paired/i.test(e.message)) forget();
+  } finally {
+    sending = false;
+  }
+  draw();
+}
+
 /* -------------------------------------------------------------- the flow */
 function onScan(value, format, source) {
   if (!pairing) { void claim(value); return; }
@@ -595,6 +805,7 @@ async function claim(raw) {
     const said = await ask("/api/scanner/claim",
       { code, device: navigator.userAgent.slice(0, 80) });
     pairing = { token: said.token, station: said.station, id: said.id };
+    canCapture = !!said.can_capture;
     localStorage.setItem(HELD, JSON.stringify(pairing));
     navigator.vibrate?.([40, 60, 40]);
     beep(true);
@@ -633,8 +844,10 @@ async function send(code, format, source) {
 function forget() {
   localStorage.removeItem(HELD);
   pairing = null;
+  canCapture = false;
   shots = [];
-  draw();
+  papers = [];
+  if (mode === "paper") setMode("code"); else { dropStill(); draw(); }
 }
 
 /* ---------------------------------------------------------------- drawing
@@ -700,7 +913,55 @@ function draw() {
       </span>
     </li>`).join("");
 
-  panel.innerHTML = `
+  const papersList = papers.slice(0, 6).map((p) => `
+    <li class="${p.ok ? "" : "bad"}">
+      <span class="mark">${p.ok ? "&#10003;" : "!"}</span>
+      <span class="body">
+        <span class="code">${p.ok ? "Script sent" : "Not sent"}</span>
+        <span class="meta">
+          <span class="why">${p.ok
+            ? esc(new Date(p.at).toLocaleTimeString())
+            : esc(p.why || "did not arrive")}</span>
+        </span>
+      </span>
+    </li>`).join("");
+
+  const paper = mode === "paper";
+  const modes = canCapture ? `
+    <div class="modes">
+      <button type="button" id="modecode" class="${paper ? "" : "on"}">Barcodes</button>
+      <button type="button" id="modepaper" class="${paper ? "on" : ""}">Prescription</button>
+    </div>` : "";
+
+  /* The picture side. Short on purpose: in this mode the screen the operator
+     is actually watching is the counter's, and this one has one job — hold
+     the still long enough for somebody to see whether it is readable. */
+  const papersSent = papers.filter((p) => p.ok).length;
+  const paperSide = `
+    <p class="say">${held
+      ? `Look at it before you send it. Every line has to be readable, or the
+         counter gets half a script and has to type the rest anyway.`
+      : `Hold the whole script inside the corners and press the round button.
+         <b>${esc(pairing.station || "The counter")}</b> opens it as it arrives.`}</p>
+    ${alert}
+    ${held ? `
+      <div class="still">
+        <img src="${held.url}" alt="The script just photographed">
+        <div class="still-acts">
+          <button class="quiet" id="retake" type="button">Take it again</button>
+          <button class="go" id="sendshot" type="button"${sending ? " disabled" : ""}>${
+            sending ? "Sending&#8230;" : "Send it"}</button>
+        </div>
+      </div>` : ""}
+    ${papersSent ? `
+      <div class="count">
+        <b>${papersSent}</b>
+        <span>script${papersSent === 1 ? "" : "s"} sent to ${
+          esc(pairing.station || "the counter")}</span>
+      </div>` : ""}
+    ${papers.length ? `<ul class="shots">${papersList}</ul>` : ""}`;
+
+  const codeSide = `
     <div class="count">
       <b>${sent}</b>
       <span>scan${sent === 1 ? "" : "s"} sent to ${esc(pairing.station || "the counter")}</span>
@@ -726,8 +987,19 @@ function draw() {
                autocapitalize="characters" autocorrect="off" spellcheck="false">
         <button class="go" type="submit">Send</button>
       </div>
-    </form>
+    </form>`;
+
+  panel.innerHTML = `${modes}${paper ? paperSide : codeSide}
     <button class="quiet" id="unpair">Stop using this phone as a scanner</button>`;
+
+  const toCode = $("modecode"), toPaper = $("modepaper");
+  if (toCode) toCode.onclick = () => setMode("code");
+  if (toPaper) toPaper.onclick = () => setMode("paper");
+
+  const again = $("retake");
+  if (again) again.onclick = () => { dropStill(); draw(); };
+  const sendShot = $("sendshot");
+  if (sendShot) sendShot.onclick = () => void sendPaper();
 
   const ocrBtn = $("ocr");
   if (ocrBtn) {
@@ -754,13 +1026,18 @@ function draw() {
   const dropBtn = $("dropread");
   if (dropBtn) { dropBtn.onclick = () => { offered = null; draw(); }; }
 
-  $("handform").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const v = $("hand").value.trim();
-    if (!v) return;
-    $("hand").value = "";
-    void send(v, "");
-  });
+  // Only on the code side: typing a number is the fallback for a barcode, and
+  // there is nothing to type instead of a photograph.
+  const handForm = $("handform");
+  if (handForm) {
+    handForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const v = $("hand").value.trim();
+      if (!v) return;
+      $("hand").value = "";
+      void send(v, "");
+    });
+  }
   $("unpair").addEventListener("click", forget);
 }
 
@@ -776,6 +1053,9 @@ function draw() {
    phone that arrives paired opens straight into a viewfinder that is already
    sending to the counter, which is what the person walked over to do. */
 (async () => {
+  // Wired once, because the shutter lives on the viewfinder rather than in
+  // the panel and so is not redrawn with it.
+  $("shutter").addEventListener("click", () => void shoot());
   draw();
   if (invited) {
     await claim(invited);
@@ -783,6 +1063,7 @@ function draw() {
     try {
       const said = await ask("/api/scanner/paired", undefined, pairing.token);
       if (said.status !== "live") forget();
+      else { canCapture = !!said.can_capture; draw(); }
     } catch { forget(); }
   }
   void startCamera();
