@@ -41,6 +41,18 @@ log = logging.getLogger("rx5000.claims")
 EVENTS = {
     "created": "The claim was raised",
     "submitted": "The claim was sent to the funder",
+    # AND SENT AGAIN AS AN AMENDMENT, WHICH IS NOT THE SAME EVENT.
+    #
+    # `claim_capture` has recorded `"amended" if mode == "amend" else
+    # "submitted"` since amendments existed, and `amended` was never
+    # registered here - so `record` declined it, logged "Unknown claim event",
+    # and wrote nothing. Every amendment this pharmacy has ever sent is
+    # missing from the one page that answers "what happened to this claim",
+    # and the half of that line that says `submitted` worked perfectly, which
+    # is why it read as complete. Found by
+    # `qa/a-trail-write-never-breaks-what-it-records.py`, which now checks
+    # that every call site names an event that exists.
+    "amended": "The claim was corrected and sent again",
     "acknowledged": "The funder confirmed receiving it",
     "adjudicated": "The funder assessed it",
     # A switch that gives an hour to upload the prescription behind a claim is
@@ -55,7 +67,17 @@ EVENTS = {
     # again and NH263 took every one of them, and not one of the 30 claims
     # they belonged to had been reversed: 15 approved, 15 partial. So a late
     # document is worth offering, and this is the event that says it was.
-    "documents_late_accepted":
+    # THE NAME FITS THE COLUMN, which is not a style point.
+    #
+    # This was `documents_late_accepted`, 23 characters against
+    # `ClaimEvent.what`, which is `String(20)`. SQLite does not enforce a
+    # varchar length and Postgres does, so it passed every local run and threw
+    # `StringDataRightTruncation` on the live database - on the one code path
+    # that writes it, at the only moment it is ever written: a late document
+    # the funder had just ACCEPTED. The success end of the retry was the one
+    # place with a landmine in it, and `_names_fit_the_column` below now
+    # refuses to let any name be registered that cannot be stored.
+    "documents_late_ok":
         "The funder took the supporting documents after the hour had passed",
     "queried": "The pharmacy asked the funder about it",
     "paid": "Money arrived against it",
@@ -95,6 +117,39 @@ EVENTS = {
     "deferred": "The claim is being held, and has not been sent",
 }
 
+
+#: The width of `ClaimEvent.what`. Named here because this is the file that
+#: has to respect it, and read off the model rather than retyped so the two
+#: cannot drift.
+def _names_fit_the_column() -> None:
+    """Refuse at import to register a name the database cannot store.
+
+    `documents_late_accepted` was 23 characters against a `String(20)` column.
+    SQLite ignores a varchar length and Postgres enforces it, so every local
+    run and every test passed and the live database threw
+    `StringDataRightTruncation` - at the one moment the name was ever written,
+    which was a funder ACCEPTING a document somebody had gone back for.
+
+    Checked here rather than left to a guard alone, because the cost of
+    getting it wrong is paid on production by a pharmacy and the check is one
+    comparison at import. A name too long is a programming mistake and says so
+    immediately, in the words of whoever has to fix it.
+    """
+    from ..models import ClaimEvent
+
+    width = ClaimEvent.__table__.c.what.type.length or 0
+    if not width:
+        return
+    over = sorted((len(k), k) for k in EVENTS if len(k) > width)
+    if over:
+        raise RuntimeError(
+            f"ClaimEvent.what holds {width} characters and these event names "
+            f"are longer, so they can be registered and never stored: "
+            + ", ".join(f"{name} ({n})" for n, name in over))
+
+
+_names_fit_the_column()
+
 #: Who says so. The weight of an event depends on it: "the funder received
 #: this" is worth something when the switch said so and nothing when somebody
 #: typed it, and a dispute turns on that distinction.
@@ -129,6 +184,37 @@ def record(db: Session, claim_id: int, what: str, *,
     except Exception as exc:                                   # noqa: BLE001
         log.warning("Claim event %r for claim %s not recorded: %s",
                     what, claim_id, exc)
+        # SWALLOWING THE EXCEPTION IS NOT ENOUGH ON POSTGRES, and this module
+        # promises at the top that nothing here may break a dispensing.
+        #
+        # A failed `flush` leaves Postgres' transaction ABORTED. Returning None
+        # kept that promise to the caller's eye and broke it in fact: the next
+        # statement on the session - the caller's own commit, the thing being
+        # recorded - died with `PendingRollbackError`, and the real cause was
+        # twenty lines back in a log nobody was reading.
+        #
+        # It stayed invisible because the trail is written one claim per HTTP
+        # request, and a poisoned session is thrown away at the end of a
+        # request. Offering 32 held documents in ONE session is what showed
+        # it: the first document NH263 accepted took the whole run down with
+        # it, and the 31 behind it were never sent.
+        #
+        # So the session is put back into a state the caller can use - but
+        # ONLY where the failure actually broke it.
+        #
+        # `is_active` is false exactly when a flush has left the transaction
+        # needing a rollback, which is the Postgres case above. A failure that
+        # did not abort anything - something raised before any SQL went out -
+        # leaves it true, and rolling back there would throw away the caller's
+        # pending work to fix a problem it does not have. That would be this
+        # module breaking a dispensing to tidy up after itself, which is the
+        # thing it is not allowed to do.
+        try:
+            if not db.is_active:
+                db.rollback()
+        except Exception:                                      # noqa: BLE001
+            log.exception("Claim trail could not release the session it "
+                          "failed inside")
         return None
 
 
@@ -142,6 +228,10 @@ def record(db: Session, claim_id: int, what: str, *,
 #: submitted; that is a fact about the world, not about which assignment ran
 #: first.
 LIFECYCLE = {"created": 0, "submitted": 1, "acknowledged": 2, "adjudicated": 3,
+             # An amendment is somebody going back to a claim a funder has
+             # already answered, so it weighs as late as the query that
+             # usually prompts it rather than as the first submission.
+             "amended": 4,
              "queried": 4, "rejected": 5, "short_paid": 5, "paid": 5,
              "reversed": 6, "sale_withdrawn": 6, "reconciled": 7,
              # Both belong to the hour after submission, before anybody has
@@ -149,7 +239,7 @@ LIFECYCLE = {"created": 0, "submitted": 1, "acknowledged": 2, "adjudicated": 3,
              "documents_sent": 2, "documents_late": 2,
              # Later than both: it is somebody going back to a claim that had
              # already been given up on.
-             "documents_late_accepted": 3}
+             "documents_late_ok": 3}
 
 #: How close two events have to be before the clock stops deciding between
 #: them. A second: anything further apart really did happen in that order.

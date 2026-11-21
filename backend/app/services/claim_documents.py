@@ -587,7 +587,7 @@ def try_again(db: Session, document_id: int, *,
         log.warning("Claim %s: a document the hour had run out on was accepted "
                     "on a later attempt", row.claim_number)
         if row.claim_id:
-            claim_trail.record(db, row.claim_id, "documents_late_accepted",
+            claim_trail.record(db, row.claim_id, "documents_late_ok",
                                at=now, source="them",
                                said=f"{row.file_name} was accepted after the "
                                     f"window had closed.")
