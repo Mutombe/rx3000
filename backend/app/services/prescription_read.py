@@ -434,6 +434,48 @@ def _photograph_of_a_screen(text: str) -> bool:
     return sum(1 for word in OUR_OWN_SCREEN if word in low) >= 3
 
 
+def _did_you_mean(wrote: str, rows: list[Product],
+                  limit: int = 3) -> list[dict]:
+    """The catalogue rows closest to what was written, best first.
+
+    FOR A LINE THE READING WOULD NOT MATCH, WHICH IS A DIFFERENT THING FROM A
+    LINE IT COULD NOT READ. The model is told to take a product id from the
+    shortlist or none at all, and to refuse a different strength or form -
+    correctly, because 5mg and 10mg of the same tablet sit on the same shelf
+    and `dispensing the wrong strength is the worst possible outcome of a
+    convenience`. So it refuses often, and the console was left saying "no
+    medicine on it could be matched to the catalogue" over a shortlist that
+    had the right shelf in it all along.
+
+    This is not a second attempt at matching. It is the same shortlist the
+    model was given, ordered by how much of the written line each row shares,
+    offered as a question with the whole row quoted - name, strength, form -
+    for somebody to answer. A tap is a decision by a pharmacist; a silent
+    match would be this module guessing a strength, which it must never do.
+    """
+    want = set(_words(wrote))
+    if not want or not rows:
+        return []
+    scored: list[tuple[int, int, Product]] = []
+    for row in rows:
+        whole = " ".join(filter(None, (row.name, row.active_ingredient,
+                                       row.strength, row.dosage_form))).lower()
+        hits = sum(1 for word in want if word in whole)
+        if not hits:
+            continue
+        # A strength written on the paper and present on the row is worth more
+        # than another shared word: it is the thing that distinguishes two rows
+        # of the same medicine, which is the only distinction that matters.
+        strength = (row.strength or "").lower().replace(" ", "")
+        bonus = 1 if strength and strength in wrote.lower().replace(" ", "") else 0
+        scored.append((hits + bonus, -len(whole), row))
+    scored.sort(key=lambda got: (-got[0], got[1]))
+    return [{"id": row.id, "name": row.name or "",
+             "strength": row.strength or "",
+             "dosage_form": row.dosage_form or ""}
+            for _, _, row in scored[:limit]]
+
+
 def _not_a_prescription(patient: dict, prescriber: dict,
                         lines: list[dict]) -> str:
     """What this photograph is, where it is plainly not a script.
@@ -517,6 +559,10 @@ def parse(db: Session, text: str) -> dict:
         lines.append({
             "medicine_read": wrote,
             "product_id": product.id if product else None,
+            #: Where nothing was matched, what it might have been - as a
+            #: question for the counter, never as an answer. Empty on a line
+            #: that matched, because there is nothing to ask.
+            "options": [] if product else _did_you_mean(wrote, rows),
             "product_name": product.name if product else "",
             "strength": (product.strength or "") if product else "",
             "dosage_form": (product.dosage_form or "") if product else "",

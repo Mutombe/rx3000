@@ -15687,6 +15687,68 @@ button.fin-ack { cursor: pointer; }
   background: var(--surface);
 }
 .rx-shot-acts { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+
+/* THE PICTURE AND ITS OWN BUTTONS, as one column at the far end.
+   The paper is what every line is being checked against, so it sits to one
+   side whole, and the things you can do with it stack underneath it rather
+   than queueing beside it in a row that also acts on the script. */
+.rx-shot-aside {
+  display: flex; flex-direction: column; align-items: stretch;
+  gap: var(--s2); flex: 0 0 11.5rem;
+}
+/* Bigger than the thumbnail's own 132px here, and the same width as the
+   buttons under it. This picture is not a file icon in a list — it is the
+   paper every line is being read against, so it is as large as the strip can
+   afford, and a column where the image and the buttons share one edge reads
+   as one object instead of two. */
+.rx-shot-aside .pf-thumb { width: 100%; height: 14rem; }
+.rx-shot-aside-acts {
+  display: flex; flex-direction: column; gap: var(--s1);
+}
+.rx-shot-aside-acts .btn { width: 100%; justify-content: center; }
+
+/* ONE QUESTION PER ROW: what kind of thing, the question itself, one button.
+   Three columns rather than a sentence, because the whole point is that a
+   dispenser's eye runs down the buttons - and because a question with its
+   answer inside a paragraph is a question people read instead of answer. */
+/* A LIST, NOT FOUR BOXES INSIDE A BOX. Each row carried its own border and
+   its own background inside a strip that already has both, which is a frame
+   round every question claiming each one is a thing of its own. A hairline
+   between them says the same and says it once. */
+.rx-shot-asks {
+  list-style: none; margin: var(--s2) 0 0; padding: 0;
+  border-top: 1px solid var(--line);
+}
+.rx-shot-asks > li {
+  display: grid; grid-template-columns: 5.5rem 1fr auto;
+  align-items: center; gap: var(--s2);
+  padding: var(--s2) 0;
+  border-bottom: 1px solid var(--line);
+}
+.rx-shot-ask-kind {
+  font-size: var(--t-xs); font-weight: 600; letter-spacing: .04em;
+  text-transform: uppercase; color: var(--ink-faint);
+}
+.rx-shot-ask-what {
+  display: flex; flex-direction: column; min-width: 0;
+  font-size: var(--t-sm); line-height: 1.35;
+}
+/* THE QUESTION IS ONE FLEX ITEM. Written as bare words around a <b>, each
+   run of text became an anonymous flex item and the sentence came apart into
+   a line each - down to the question mark sitting alone on the third. */
+.rx-shot-ask-line { min-width: 0; }
+.rx-shot-ask-what b { font-weight: 600; }
+/* What the camera read, under the guess it produced. Quieter and smaller: it
+   is the evidence for the question, not the question. */
+.rx-shot-ask-said {
+  font-size: var(--t-xs); color: var(--ink-faint);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+@media (max-width: 40rem) {
+  .rx-shot-asks > li { grid-template-columns: 1fr auto; }
+  .rx-shot-ask-kind { display: none; }
+  .rx-shot-aside { max-width: none; width: 100%; }
+}
 .rx-shot.is-offered { border-color: var(--line-strong); }
 .rx-shot.is-bad { border-color: var(--warn); }
 /* Reading: no border emphasis and no button. There is nothing to decide yet,

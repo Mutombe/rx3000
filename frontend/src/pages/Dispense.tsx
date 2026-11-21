@@ -219,6 +219,11 @@ interface ShotLine {
   quantity_read: string;
   directions_read: string;
   diagnosis_read: string;
+  /** Where the reading would not match a medicine, the catalogue rows closest
+   *  to what was written — a question for the counter, never an answer. Empty
+   *  on a line that matched, because there is nothing to ask. */
+  options?: { id: number; name: string; strength: string;
+              dosage_form: string }[];
 }
 
 /** A photographed prescription, as the counter is served it.
@@ -1829,6 +1834,20 @@ export default function Dispense() {
    *  register has 172 near-miss names in it; a camera allowed to add people
    *  unattended is how it would get more. */
   const [shotDraft, setShotDraft] = useState<Partial<PatientDraft> | null>(null);
+  /** The capture whose reading has been put onto this console.
+   *
+   *  THE OFFER USED TO BE DERIVED FROM WHETHER THE CONSOLE HAD ANYTHING ON
+   *  IT, and the reading is what puts things on it. So the moment a capture
+   *  landed on an empty console - the ordinary case, every time - the strip
+   *  decided the console was busy and offered to put the reading on a script
+   *  it had just filled, under a sentence saying a script had been
+   *  photographed while another one was open. Both were false, and both were
+   *  there from the first build; the sentence only made it obvious.
+   *
+   *  Held as an id rather than a flag so a SECOND photograph is offered
+   *  properly: a new capture has a different id, so it is unanswered again
+   *  without anything having to remember to reset this. */
+  const [shotTaken, setShotTaken] = useState<number | null>(null);
   const [altering, setAltering] = useState(false);
   /** Pricing a basket for somebody deciding, rather than dispensing it.
    *
@@ -3064,7 +3083,12 @@ export default function Dispense() {
   }
 
   function editingCell(it: DraftItem, col: CellCol) {
-    return cellEdit?.id === it.product.id && cellEdit.col === col;
+    // `cellEdit?.id === it.product.id` was true when BOTH were undefined -
+    // nobody editing anything, and a line whose product arrived without an
+    // id - and the next term then read `.col` off null and took the whole
+    // console down with it. A line with no id is not being edited.
+    if (!cellEdit || it.product.id == null) return false;
+    return cellEdit.id === it.product.id && cellEdit.col === col;
   }
 
   function startCellEdit(it: DraftItem, idx: number, col: CellCol) {
@@ -4726,6 +4750,9 @@ export default function Dispense() {
    *  words, for somebody to act on.
    */
   function takeTheShot(said: Shot) {
+    // Answered, so it stops being offered - whether it was taken by somebody
+    // pressing a button or by an empty console taking it on arrival.
+    setShotTaken(said.id);
     const read = said.parsed || {};
     const lines = read.lines || [];
     const matched = lines.filter((l) => l.product_id);
@@ -4794,18 +4821,15 @@ export default function Dispense() {
       });
     }
 
-    // THE LINES THE CATALOGUE COULD NOT PLACE ARE SAID, NOT SWALLOWED.
+    // THE LINES THE CATALOGUE COULD NOT PLACE ARE ASKED ABOUT, NOT ANNOUNCED.
     //
-    // A script with four medicines on it that fills three rows looks finished.
-    // Naming the fourth is the difference between a dispenser searching for
-    // one more medicine and a patient going home without it.
-    if (unmatched.length) {
-      toast.warn(
-        `${unmatched.length} medicine${unmatched.length === 1 ? "" : "s"} on `
-        + "that script could not be found in the catalogue: "
-        + unmatched.map((l) => l.medicine_read || "an unreadable line")
-            .join(", ") + ". Search for them by hand.");
-    }
+    // This used to raise a warning listing them and telling the dispenser to
+    // search by hand. A script with four medicines that fills three rows does
+    // look finished, so saying so mattered - but a toast says it once, to
+    // somebody who then has to remember it, and gives them nothing to press.
+    // Each one is now a row beside the picture carrying the closest thing on
+    // the shelf and a button, or a button to put it on the shelf. The notice
+    // would be the same fact a third time.
     if (!matched.length && !unmatched.length) {
       toast.warn("No medicines could be read off that photograph. The words "
                  + "it did read are shown beside the table.");
@@ -4829,8 +4853,16 @@ export default function Dispense() {
     for (const line of lines) {
       if (!line.product_id) continue;
       try {
-        const full = await api.get<Product>(`/api/products/${line.product_id}`);
-        setItems((all) => all.map((it) => (it.product.id === full.id
+        // THROUGH `fetchProduct`, because `GET /api/products/{id}` does not
+        // return a product - it returns the record page's envelope with the
+        // product one level down. Called raw, as this was, `full.id` is
+        // undefined, nothing matches, nothing throws, and every photographed
+        // line quietly keeps the thin product it was drawn with: no price, no
+        // schedule, no stock. See products.ts, which exists for this exact
+        // footgun and which this call site walked straight past.
+        const full = await fetchProduct(line.product_id);
+        const want = line.product_id;
+        setItems((all) => all.map((it) => (it.product.id === want
           ? { ...it, product: full } : it)));
       } catch {
         // Left as it was. A line showing the name that was read is still a
@@ -4876,6 +4908,10 @@ export default function Dispense() {
    *  Offered, never done on arrival. A reading is a proposal. */
   const shotKnowsMore = (() => {
     if (!shot || shot.reading || shot.state === "unreadable") return null;
+    // Same rule as the asks: a reading nobody has accepted does not get to
+    // write onto the patient and prescriber records of the script it is
+    // sitting on top of.
+    if (shotTaken !== shot.id) return null;
     const read = shot.parsed || {};
     const said = read.patient;
     const wrote = read.prescriber;
@@ -4931,6 +4967,161 @@ export default function Dispense() {
                                + "onto the records."));
     }
   }
+
+  /** Put a patient the reading offered onto the console. */
+  async function takeThePatient(id: number) {
+    try {
+      const who = await api.get<Patient>(`/api/patients/${id}`);
+      setPatient(who);
+      setPatientQ("");
+      clearPatients();
+    } catch {
+      toast.error("That patient could not be opened. Choose them by hand.");
+    }
+  }
+
+  /** Put a catalogue row onto the console as this photographed line.
+   *
+   *  The whole row is fetched rather than built from what the reading knew: a
+   *  line needs a price, a schedule and what is in stock, and a half-built
+   *  product is a line that prices at nothing.
+   */
+  async function takeTheProduct(productId: number, line: ShotLine) {
+    try {
+      // `fetchProduct`, not `api.get` - see fleshOutShotLines above.
+      const full = await fetchProduct(productId);
+      setItems((all) => {
+        if (all.some((i) => i.product.id === full.id)) return all;
+        return [...all, {
+          product: full,
+          quantity: line.quantity && line.quantity > 0 ? line.quantity : 1,
+          dosage_instructions: line.directions_read || "",
+          repeats_allowed: 0,
+          repeat_interval_days: 30,
+          auto_refill: false,
+          icd10_code: DEFAULT_DIAGNOSIS,
+          // Still somebody else's reading until a cell is touched, exactly as
+          // a line the reading placed on its own is.
+          fromShot: true,
+        } as DraftItem];
+      });
+      // Resolved, so it stops being asked about.
+      setShotDone((was) => [...was, line.medicine_read]);
+    } catch {
+      toast.error("That medicine could not be opened. Search for it by hand.");
+    }
+  }
+
+  /** What the console has already answered about this photograph.
+   *
+   *  Kept by what was WRITTEN on the line rather than by an index: the asks
+   *  are rebuilt from the reading on every render, and an index would move
+   *  under them the moment one was answered.
+   */
+  const [shotDone, setShotDone] = useState<string[]>([]);
+  useEffect(() => { setShotDone([]); }, [shot?.id]);
+
+  /** The medicine being added to the catalogue from a photographed line, so
+   *  that when it is saved the quantity and directions the paper gave go onto
+   *  the console with it. */
+  const [shotAdding, setShotAdding] = useState<ShotLine | null>(null);
+
+  /** EVERYTHING THE READING COULD NOT SETTLE, AS ONE QUESTION EACH.
+   *
+   *  This replaced three sentences of prose - "X is not on file", "Y is not on
+   *  your prescriber list", "no medicine on it could be matched to the
+   *  catalogue" - which between them told a dispenser what was wrong and gave
+   *  them nothing to press. A reading that cannot settle something should ask
+   *  about it, with its best single guess written out in full and one tap to
+   *  accept, because a tap is a pharmacist's decision and a silent match
+   *  would be this software guessing a strength.
+   *
+   *  Everything the reading DID settle is already in its field by now:
+   *  `takeTheShot` sets the patient on a sure identification, the prescriber
+   *  on a matched one, and every line the catalogue placed. Only what is left
+   *  appears here.
+   */
+  const shotAsks = (() => {
+    // NOTHING IS ASKED ABOUT A READING NOBODY HAS ACCEPTED YET. While the
+    // strip is still offering a capture over work that is already on the
+    // console, a "Use" button would write that reading onto the open script
+    // behind the offer - which is the one thing the offer exists to stop.
+    if (!shot || shot.reading || shotTaken !== shot.id) return [];
+    const read = shot.parsed || {};
+    const asks: {
+      key: string; kind: string; read: string; guess: string;
+      take: () => void; label: string;
+      /** Why there is no guess, said quietly under the words that were read.
+       *  A row with nothing offered otherwise looks like a row whose guess
+       *  failed to load, and the two want completely different answers. */
+      nothing: string;
+    }[] = [];
+
+    const said = read.patient;
+    if (said && !patient && said.name_read) {
+      const best = (said.options || [])[0];
+      asks.push(best
+        ? { key: "patient", kind: "Patient", read: said.name_read,
+            guess: best.date_of_birth
+              ? `${best.name}, born ${fmtDate(best.date_of_birth)}`
+              : best.name,
+            take: () => void takeThePatient(best.id), label: "Use",
+            nothing: "" }
+        : { key: "patient", kind: "Patient", read: said.name_read, guess: "",
+            nothing: "nobody on file reads like this name",
+            take: () => {
+              setShotDraft({
+                ...draftFrom(said.name_read),
+                date_of_birth: said.dob || "",
+                medical_aid_number: said.membership_read || "",
+              });
+              setNewPatient(true);
+            }, label: "Add" });
+    }
+
+    const wrote = read.prescriber;
+    if (wrote && doctorId === "" && wrote.name_read) {
+      const best = (wrote.options || [])[0];
+      asks.push(best
+        ? { key: "prescriber", kind: "Prescriber", read: wrote.name_read,
+            guess: best.ahfoz_number
+              ? `${best.name} · AHFoZ ${best.ahfoz_number}` : best.name,
+            take: () => { setDoctorId(best.id); setDoctorQ(""); },
+            label: "Use", nothing: "" }
+        : { key: "prescriber", kind: "Prescriber", read: wrote.name_read,
+            guess: "", nothing: "no prescriber on file reads like this name",
+            take: () => setNewDoctor({
+              name: wrote.name_read,
+              practice_number: wrote.practice_read || "",
+              ahfoz_number: wrote.ahfoz_read || "",
+              phone: "" }), label: "Add" });
+    }
+
+    for (const line of (read.lines || [])) {
+      if (line.product_id || !line.medicine_read) continue;
+      if (shotDone.includes(line.medicine_read)) continue;
+      const best = (line.options || [])[0];
+      asks.push(best
+        ? { key: `line:${line.medicine_read}`, kind: "Medicine",
+            read: line.medicine_read,
+            guess: [best.name, best.strength, best.dosage_form]
+              .filter(Boolean).join(" "),
+            take: () => void takeTheProduct(best.id, line), label: "Use",
+            nothing: "" }
+        : { key: `line:${line.medicine_read}`, kind: "Medicine",
+            read: line.medicine_read, guess: "",
+            nothing: "nothing on the shelf reads like this",
+            take: () => {
+              setShotAdding(line);
+              setNewMedicine({
+                name: line.medicine_read, strength: "",
+                dosage_form: "Tablet", schedule: "3", pack_size: "",
+                units_per_pack: 1, unit_price: 0, cost_price: 0,
+                quantity: "", batch: "", expiry: "" });
+            }, label: "Add" });
+    }
+    return asks;
+  })();
 
   const shotOffer = (() => {
     if (!shot) return null;
@@ -4989,73 +5180,85 @@ export default function Dispense() {
       );
     }
 
-    const busy = Boolean(patient) || items.length > 0;
+    // AN UNANSWERED READING OVER WORK THAT IS ALREADY ON THE CONSOLE. Once
+    // this capture has been taken, what is on the console is partly the
+    // reading itself, so it can no longer be the reason to offer it.
+    const busy = shotTaken !== shot.id
+      && (Boolean(patient) || items.length > 0);
     return (
       <div className={"rx-shot" + (busy ? " is-offered" : " is-taken")}>
         <div className="rx-shot-body">
-          <span className="rx-shot-what">
-            {busy
-              ? "A script was photographed while this one was open."
-              : "This script was filled from a photograph. Check every line "
-                + "against the paper."}
-          </span>
-          <span className="rx-shot-detail">
-            {placed === 0
-              ? "No medicine on it could be matched to the catalogue"
-              : `${placed} medicine${placed === 1 ? "" : "s"} matched`}
-            {whoFor ? ` · for ${whoFor}` : ""}
-            {read.prescriber?.name_read ? ` · ${read.prescriber.name_read}` : ""}
-            {shot.read_ms ? ` · read in ${(shot.read_ms / 1000).toFixed(1)}s` : ""}
-          </span>
-          {/* The candidates, where the reading was not sure enough to choose.
-              Named rather than counted: "two patients match" is a number, and
-              the dispenser needs the names. */}
-          {!read.patient?.id && (read.patient?.options?.length ?? 0) > 0 && (
-            <span className="rx-shot-detail">
-              Could be{" "}
-              {(read.patient?.options ?? []).slice(0, 4)
-                .map((p) => p.name).join(", ")}
-              . Choose the patient yourself.
+          {/* THE STANDING EXPLANATION IS BEHIND THE ICON, not on the strip.
+              "This script was filled from a photograph. Check every line
+              against the paper." was true, important once, and furniture by
+              the tenth script - and it sat on top of the one thing a
+              dispenser needed to act on. A photograph being offered is a
+              thing with a picture beside it and a camera mark on every line it
+              filled; it does not also need announcing in a sentence.
+
+              A capture arriving ON TOP OF OPEN WORK still gets its sentence.
+              That is an event, not a description: somebody else's phone has
+              just moved this screen, and the console will not touch what is
+              already on it until this is answered. */}
+          {busy && (
+            <span className="rx-shot-what">
+              A script was photographed while this one was open.
             </span>
           )}
+          <span className="rx-shot-detail">
+            {/* WHAT LANDED, COUNTED. What did not is asked about below, so it
+                is not also said here: "no medicine could be matched" over a
+                list of medicines waiting to be confirmed is the same fact
+                twice, once uselessly. */}
+            {placed === 0
+              ? `${lines.length} medicine${lines.length === 1 ? "" : "s"} read`
+              : `${placed} of ${lines.length} medicine${
+                  lines.length === 1 ? "" : "s"} placed`}
+            {shot.read_ms ? ` · read in ${(shot.read_ms / 1000).toFixed(1)}s` : ""}
+            {" "}
+            <InfoHint label="What a photographed script is">
+              Every field and line here was read off the photograph beside it,
+              and is marked as read off a photograph until somebody touches
+              it. It is a proposal: check each line against the paper before
+              dispensing. A medicine is only placed where it matched a row in
+              this pharmacy&rsquo;s own catalogue — a name on its own is never
+              enough, because two strengths of the same tablet sit on the same
+              shelf.
+            </InfoHint>
+          </span>
           {read.trouble && (
             <span className="rx-shot-detail">{read.trouble}</span>
           )}
-          {/* NOT ON FILE AT ALL. Named rather than counted, and the form is
-              filled in from the paper so the one thing left to do is look at
-              it and press save - which is where the duplicate check lives. */}
-          {!read.patient?.id && !patient && whoFor
-           && (read.patient?.options?.length ?? 0) === 0 && (
-            <span className="rx-shot-detail">
-              {whoFor} is not on file.{" "}
-              <button type="button" className="btn-link small"
-                      onClick={() => {
-                        setShotDraft({
-                          ...draftFrom(whoFor),
-                          date_of_birth: read.patient?.dob || "",
-                          medical_aid_number:
-                            read.patient?.membership_read || "",
-                        });
-                        setNewPatient(true);
-                      }}>
-                Add them from the script
-              </button>
-            </span>
-          )}
-          {!read.prescriber?.id && doctorId === ""
-           && read.prescriber?.name_read
-           && (read.prescriber?.options?.length ?? 0) === 0 && (
-            <span className="rx-shot-detail">
-              {read.prescriber.name_read} is not on your prescriber list.{" "}
-              <button type="button" className="btn-link small"
-                      onClick={() => setNewDoctor({
-                        name: read.prescriber?.name_read || "",
-                        practice_number: read.prescriber?.practice_read || "",
-                        ahfoz_number: read.prescriber?.ahfoz_read || "",
-                        phone: "" })}>
-                Add them from the script
-              </button>
-            </span>
+          {/* ONE QUESTION PER THING THE READING COULD NOT SETTLE, each with
+              its best single guess written out and one tap to accept. What it
+              did settle is already in its field and is not mentioned. */}
+          {shotAsks.length > 0 && (
+            <ul className="rx-shot-asks">
+              {shotAsks.map((ask) => (
+                <li key={ask.key}>
+                  <span className="rx-shot-ask-kind">{ask.kind}</span>
+                  <span className="rx-shot-ask-what">
+                    {/* ONE SENTENCE ON ONE LINE. The question used to be
+                        written straight into a flex column, where every bare
+                        word between the elements became a row of its own:
+                        "Did you mean", the name, and a question mark, three
+                        lines deep, on every row. */}
+                    <span className="rx-shot-ask-line">
+                      {ask.guess
+                        ? <>Did you mean <b>{ask.guess}</b>?</>
+                        : <b>{ask.read}</b>}
+                    </span>
+                    <span className="rx-shot-ask-said">
+                      {ask.guess ? `the paper says ${ask.read}` : ask.nothing}
+                    </span>
+                  </span>
+                  <button type="button" className="btn secondary small"
+                          onClick={ask.take}>
+                    {ask.label}
+                  </button>
+                </li>
+              ))}
+            </ul>
           )}
           {/* ON FILE, AND THE PAPER KNOWS MORE. One tap, and it names what
               will be written before it is written. */}
@@ -5074,24 +5277,31 @@ export default function Dispense() {
             </span>
           )}
         </div>
-        <div className="rx-shot-acts">
+        {/* THE PICTURE AT THE FAR END, WITH WHAT TO DO WITH IT UNDER IT.
+            The paper is the thing being checked against, so it sits where a
+            sheet of paper would — to one side, whole — and its own buttons
+            belong beneath it rather than in a row of controls that also act on
+            the script. */}
+        <div className="rx-shot-aside">
           {paper && <PaperThumb file={paper} />}
-          {busy && (
-            <>
-              <button type="button" className="btn primary"
-                      onClick={() => { takeTheShot(shot); }}>
-                Put it on this script
-              </button>
-              <button type="button" className="btn secondary"
-                      onClick={() => { newScript(); takeTheShot(shot); }}>
-                Start a new script with it
-              </button>
-            </>
-          )}
-          <button type="button" className="btn secondary"
-                  onClick={() => void discardTheShot()}>
-            {busy ? "Ignore it" : "Put it away"}
-          </button>
+          <div className="rx-shot-aside-acts">
+            {busy && (
+              <>
+                <button type="button" className="btn primary small"
+                        onClick={() => { takeTheShot(shot); }}>
+                  Put it on this script
+                </button>
+                <button type="button" className="btn secondary small"
+                        onClick={() => { newScript(); takeTheShot(shot); }}>
+                  Start a new script
+                </button>
+              </>
+            )}
+            <button type="button" className="btn secondary small"
+                    onClick={() => void discardTheShot()}>
+              {busy ? "Ignore it" : "Put it away"}
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -11679,10 +11889,24 @@ ${d.action}`}
       {newMedicine && (
         <NewMedicine
           draft={newMedicine}
-          onClose={() => setNewMedicine(null)}
+          onClose={() => { setNewMedicine(null); setShotAdding(null); }}
           // Straight onto the script that is already open, which is the whole
           // point of adding it from here.
-          onAdded={(product) => { setProductQ(""); setProductResults([]); addItem(product); }}
+          onAdded={(product) => {
+            setProductQ("");
+            setProductResults([]);
+            // ADDED FROM A PHOTOGRAPHED LINE, so it lands with what the paper
+            // said about it. `addItem` opens every line on a quantity of one
+            // and no directions, which is right for a medicine somebody is
+            // typing and wrong for one a script already specified.
+            const from = shotAdding;
+            if (from) {
+              setShotAdding(null);
+              void takeTheProduct(product.id, from);
+            } else {
+              addItem(product);
+            }
+          }}
           onRefused={(draft) => setNewMedicine(draft)}
         />
       )}
