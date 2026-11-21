@@ -41,7 +41,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError, apiBase, errorText } from "../api";
-import { Check, Copy, Keyboard, PaperPlaneTilt, Prohibit, Warning } from "@phosphor-icons/react";
+import { Camera, Check, Copy, Keyboard, PaperPlaneTilt, Prohibit, Warning } from "@phosphor-icons/react";
 import { ScanCamera, beep, cameraSupported } from "../components/Scanner";
 import { readStored, writeStored } from "../storage";
 import { OneScan, PAIRING_SHAPE, notAPairingCode } from "../utils/oneScan";
@@ -86,6 +86,33 @@ async function ask<T>(path: string, body?: unknown, token?: string): Promise<T> 
   return said as T;
 }
 
+/** Send a photograph up, with the pairing token and nothing else.
+ *
+ *  Its own function rather than a branch inside `ask`, because a multipart
+ *  body and a JSON body share nothing but the header: no `Content-Type` is
+ *  set here on purpose, since the browser has to add the multipart boundary
+ *  itself and setting the type by hand produces a request the server cannot
+ *  parse and cannot explain.
+ */
+async function upload<T>(path: string, shot: Blob, token: string): Promise<T> {
+  const form = new FormData();
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "");
+  form.append("image", shot, `script-${stamp}.jpg`);
+  const r = await fetch(apiBase + path, {
+    method: "POST",
+    headers: token ? { "X-Scanner": token } : {},
+    body: form,
+  });
+  const said = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const spoken = said?.detail?.message
+      ?? (typeof said?.detail === "string" ? said.detail : "");
+    throw new ApiError(r.status, spoken || "That photograph did not reach the "
+                                          + "counter.");
+  }
+  return said as T;
+}
+
 /** The pairing, kept so a phone that locks its screen comes back to work. */
 const HELD = "scanner_pairing";
 
@@ -122,7 +149,19 @@ function invitation(): string {
 // utils/oneScan.ts now, which the app's scanner shares. See that file: the
 // window this used to send on was a clock rather than the lens.
 
-interface Pairing { token: string; station: string; id: number }
+interface Pairing {
+  token: string; station: string; id: number;
+  /** Whether this deployment can read a photograph at all.
+   *
+   *  Decided by the server, not here, because it depends on a Google
+   *  credential this phone knows nothing about. Absent on a pairing stored by
+   *  an older version of this page, which is why every read of it treats
+   *  undefined as no: a shutter that is offered and then refuses is worse
+   *  than one that was never there, and the person holding the phone has the
+   *  patient's paper in their hand while they find out.
+   */
+  can_capture?: boolean;
+}
 
 /** One scan this phone has taken, and what became of it. */
 interface Shot {
@@ -193,6 +232,24 @@ export default function PhoneScanner() {
    *  unpairing: an accidental tap should not cost somebody the pairing and a
    *  walk back to the counter. */
   const [scanning, setScanning] = useState(true);
+  /** Which camera the phone is being, because they are not the same job.
+   *
+   *  "scan" reads a code off a pack and fires the instant it sees one.
+   *  "capture" photographs a prescription when somebody presses the shutter.
+   *  A decoder that fires on its own would be actively wrong while somebody
+   *  is lining a page up - a script with a repeat barcode printed on it would
+   *  send that code to the counter the moment it came into frame - so the two
+   *  modes are exclusive rather than one camera doing both.
+   */
+  const [mode, setMode] = useState<"scan" | "capture">("scan");
+  /** A photograph taken and not yet sent. Held so it can be looked at and
+   *  retaken: a blurred script is worse than no script, because it arrives at
+   *  the counter looking like an answer. */
+  const [held, setHeld] = useState<{ shot: Blob; url: string } | null>(null);
+  /** How many scripts this phone has sent this session, for the same reason
+   *  the scan count exists: somebody needs to know it registered. */
+  const [scripts, setScripts] = useState(0);
+  const [sending, setSending] = useState(false);
   /** One box, moved past the lens, is one scan. See utils/oneScan.ts: this
    *  was a 2.5 second window, which sent a pack held still four times and
    *  swallowed the second of two identical boxes. */
@@ -222,10 +279,15 @@ export default function PhoneScanner() {
     // asking after.
     if (invited.current) return;
     if (!pairing) return;
-    ask<{ status: string; station: string }>("/api/scanner/paired", undefined,
-                                            pairing.token)
+    ask<{ status: string; station: string; can_capture?: boolean }>(
+        "/api/scanner/paired", undefined, pairing.token)
       .then((said) => {
-        if (said.status !== "live") forget();
+        if (said.status !== "live") { forget(); return; }
+        // Picked up here rather than only at pairing, so a phone already
+        // paired when the credential was installed gains the shutter on its
+        // next wake instead of needing a walk back to the counter.
+        setPairing((was) => (was && !!was.can_capture !== !!said.can_capture
+          ? { ...was, can_capture: !!said.can_capture } : was));
       })
       .catch(() => forget());
   }, [pairing?.token, forget]);
@@ -284,10 +346,11 @@ export default function PhoneScanner() {
     setProblem("");
     try {
       const said = await ask<{ token: string; station: string; id: number;
-                               message: string }>(
+                               can_capture?: boolean; message: string }>(
         "/api/scanner/claim",
         { code, device: navigator.userAgent.slice(0, 80) });
-      const held = { token: said.token, station: said.station, id: said.id };
+      const held = { token: said.token, station: said.station, id: said.id,
+                     can_capture: !!said.can_capture };
       writeStored(HELD, JSON.stringify(held));
       setPairing(held);
       if (navigator.vibrate) navigator.vibrate([40, 60, 40]);
@@ -325,6 +388,52 @@ export default function PhoneScanner() {
       // holding the phone can fix, so it is said plainly rather than left as
       // a failed scan they will repeat.
       if (/paired/i.test(said)) forget();
+    }
+  }
+
+  /** Let go of a photograph, revoking the preview's own object URL.
+   *
+   *  Not housekeeping for its own sake: each of these holds a few hundred
+   *  kilobytes of image alive, and a phone used all morning at a counter
+   *  takes thirty of them.
+   */
+  const release = useCallback(() => {
+    setHeld((was) => {
+      if (was) { try { URL.revokeObjectURL(was.url); } catch { /* gone */ } }
+      return null;
+    });
+  }, []);
+
+  /** Send the photograph being held, and say what the counter will do next.
+   *
+   *  THE ANSWER CARRIES NOTHING ABOUT THE SCRIPT, AND THAT IS THE DESIGN.
+   *
+   *  The server replies "sent". Not the patient it matched, not the medicines
+   *  it read, not the words off the paper. This phone is an input device
+   *  holding a three-minute pairing token, and a phone left on a counter must
+   *  not be a way to read a patient's prescription. So the only thing shown
+   *  here is that it arrived, and the counter screen is where the reading
+   *  appears.
+   */
+  async function sendScript() {
+    if (!pairing || !held || sending) return;
+    setSending(true);
+    setProblem("");
+    try {
+      await upload("/api/scanner/capture", held.shot, pairing.token);
+      setScripts((n) => n + 1);
+      release();
+      if (navigator.vibrate) navigator.vibrate([40, 60, 40]);
+    } catch (e) {
+      const said = errorText(e, "That photograph did not reach the counter.");
+      setProblem(said);
+      if (navigator.vibrate) navigator.vibrate([70, 60, 70]);
+      // The photograph is deliberately KEPT on a failure. Throwing it away
+      // would mean asking somebody to photograph a piece of paper a patient
+      // may already have taken back.
+      if (/paired/i.test(said)) forget();
+    } finally {
+      setSending(false);
     }
   }
 
@@ -473,6 +582,88 @@ export default function PhoneScanner() {
     </>
   );
 
+  /** Switching between reading a pack and photographing a page.
+   *
+   *  Two taps away from each other and never both at once. Put under the
+   *  lens rather than in the header because it is a thing somebody does
+   *  mid-task - a patient hands over a script, then three boxes come off the
+   *  shelf - and the header is where Done lives, which is the tap that must
+   *  not be hit by accident.
+   */
+  const modeSwitch = !pairing.can_capture ? null : (
+    <div className="ph-modes" role="group" aria-label="What this camera is for">
+      <button type="button"
+              className={"btn " + (mode === "scan" ? "primary" : "secondary")}
+              aria-pressed={mode === "scan"}
+              onClick={() => { release(); setMode("scan"); }}>
+        Scan a pack
+      </button>
+      <button type="button"
+              className={"btn " + (mode === "capture" ? "primary" : "secondary")}
+              aria-pressed={mode === "capture"}
+              onClick={() => setMode("capture")}>
+        <Camera size={14} weight="bold" /> Photograph a script
+      </button>
+    </div>
+  );
+
+  if (scanning && mode === "capture" && pairing.can_capture) {
+    return (
+      <ScanCamera
+        continuous={false}
+        title={`Photographing for ${pairing.station || "the counter"}`}
+        // The decoder is deliberately inert here. See `mode` above: a script
+        // with a repeat barcode on it would otherwise send that code to the
+        // counter while somebody was still lining the page up.
+        onScan={() => { /* not reading codes in this mode */ }}
+        onStill={(shot) => {
+          release();
+          setProblem("");
+          setHeld({ shot, url: URL.createObjectURL(shot) });
+        }}
+        stillLabel="Capture"
+        onClose={() => setScanning(false)}
+      >
+        {/* WHAT WAS TAKEN, BEFORE IT IS SENT.
+            A photograph of a prescription arrives at the counter looking like
+            an answer, and a blurred one is worse than none at all - somebody
+            will squint at it and type what they think it says. So it is shown
+            back at the size of the screen, with a retake beside the send. */}
+        {held ? (
+          <div className="ph-shot">
+            <img src={held.url} alt="The script just photographed" />
+            <p className="ph-say">
+              Can you read every line of this? If not, take it again.
+            </p>
+            {problem && <p className="alert error ph-problem">{problem}</p>}
+            <div className="ph-shot-acts">
+              <button type="button" className="btn secondary"
+                      onClick={release} disabled={sending}>
+                Take it again
+              </button>
+              <button type="button" className="btn primary"
+                      onClick={() => void sendScript()} disabled={sending}>
+                <PaperPlaneTilt size={14} weight="bold" />{" "}
+                {sending ? "Sending…" : "Send to the counter"}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <p className="ph-say">
+              Lay the script flat and fill the frame with it, then press
+              Capture. {scripts > 0 && (
+                <>{scripts} script{scripts === 1 ? "" : "s"} sent so far.</>
+              )}
+            </p>
+            {problem && <p className="alert error ph-problem">{problem}</p>}
+            {modeSwitch}
+          </>
+        )}
+      </ScanCamera>
+    );
+  }
+
   if (scanning) {
     return (
       <ScanCamera
@@ -482,6 +673,7 @@ export default function PhoneScanner() {
         onClose={() => setScanning(false)}
       >
         {tally}
+        {modeSwitch}
         {/* A LABEL THE CAMERA WILL NOT READ.
             Torn, creased, under shrink wrap, or printed by a ribbon that ran
             out half way: a pharmacy is full of barcodes that no longer scan,
@@ -522,9 +714,23 @@ export default function PhoneScanner() {
           </div>
         </div>
         {tally}
-        <button type="button" className="btn secondary" onClick={() => setScanning(true)}>
-          Scan
-        </button>
+        {pairing.can_capture ? (
+          <div className="ph-modes">
+            <button type="button" className="btn primary"
+                    onClick={() => { setMode("scan"); setScanning(true); }}>
+              Scan a pack
+            </button>
+            <button type="button" className="btn secondary"
+                    onClick={() => { setMode("capture"); setScanning(true); }}>
+              <Camera size={14} weight="bold" /> Photograph a script
+            </button>
+          </div>
+        ) : (
+          <button type="button" className="btn secondary"
+                  onClick={() => { setMode("scan"); setScanning(true); }}>
+            Scan
+          </button>
+        )}
         {/* Below the one they want, because unpairing means walking back to
             the counter for a new code. */}
         <button type="button" className="btn secondary" onClick={forget}><Prohibit size={14} weight="bold" /> 

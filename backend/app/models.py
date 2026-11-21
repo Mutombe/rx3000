@@ -6345,6 +6345,100 @@ class ScannerScan(Base, TenantMixin):
     link = relationship("ScannerLink")
 
 
+class PrescriptionCapture(Base, TenantMixin):
+    """A photograph of a script, and what was read off it.
+
+    WHY NOT A `ScannerScan`
+
+    A scan is a string: `code` is `String(200)` and the whole contract of that
+    table is "a string the desktop resolves". A capture is a photograph that
+    gets read, proposed, accepted or thrown away - it has a state, a lifetime
+    and an answer - so it gets its own table rather than being squeezed into a
+    column that was never about images.
+
+    WHAT IT IS FOR
+
+    Everything this product knows about a prescription was typed in by a
+    dispenser: the patient, the prescriber, three to six medicines, their
+    quantities, their directions. That typing is the slowest part of a
+    dispensing and the place where a mistake reaches a patient. The phone
+    already paired to the counter has a camera; this is what it sends.
+
+    A PARSE IS A PROPOSAL, NEVER AN ANSWER
+
+    `parsed_json` is what a reading of the paper suggests, and the station
+    shows it as somebody else's reading until a dispenser has looked at it.
+    Which is why the parse is kept here and the console is filled FROM it,
+    rather than the parse being written straight onto a script: a proposal
+    that has already been saved is not a proposal.
+
+    THE BYTES ARE NOT HERE
+
+    They are in a `ScriptDocument`, which already knows how to keep a file
+    with its digest, how to find it again by patient, and how to be sent to a
+    funder. A second place to keep an image would be a second place for the
+    pharmacy's own record of the paper to go missing from.
+    """
+    __tablename__ = "prescription_captures"
+    #: A capture belongs to whichever pharmacy the pairing does - the same rule
+    #: as a scan, and for the same reason: there is no signed-in user on the
+    #: phone's side of this, so the pairing is the only thing that knows.
+    TENANT_PARENT = "link"
+
+    id = Column(Integer, primary_key=True)
+    #: The pairing it was taken on. What says which counter's screen this is
+    #: about to move, and nullable for nothing: a capture with no pairing has
+    #: nowhere to go.
+    link_id = Column(Integer, ForeignKey("scanner_links.id"), nullable=False,
+                     index=True)
+    #: The file itself, kept where every other photograph of paper is kept.
+    document_id = Column(Integer, ForeignKey("script_documents.id"),
+                         nullable=True, index=True)
+    #: reading | read | unreadable | used | discarded
+    #:
+    #: `reading` is what the counter's skeletons are standing in for, and it is
+    #: the state the row is created in - before the reading is attempted, not
+    #: after - because the screen is told to go and wait the instant the image
+    #: lands. `unreadable` is a real answer and says so in `error`; a capture
+    #: that failed must not look like one that is still going.
+    state = Column(String(12), default="reading", index=True)
+    #: What the OCR read, verbatim, kept for two reasons: a dispenser who can
+    #: see the words can find a medicine the catalogue did not match, and a
+    #: parse that went wrong can be explained afterwards instead of guessed at.
+    ocr_text = Column(Text, default="")
+    #: The structured proposal, as JSON: patient, prescriber, lines. Every
+    #: field in it carries what was READ beside what was matched, so a failed
+    #: match cannot render the same as an empty one.
+    parsed_json = Column(Text, default="")
+    #: Filled only where the reading identified one person beyond doubt - a
+    #: unique name AND date of birth. Anything less is candidates on the
+    #: screen, because a script dispensed under the wrong patient's name is a
+    #: fault this product has already had.
+    patient_id = Column(Integer, ForeignKey("patients.id"), nullable=True,
+                        index=True)
+    #: Where the dispenser took the proposal, once they did. A capture that
+    #: filled a script is the evidence linking the paper to the claim.
+    prescription_id = Column(Integer, ForeignKey("prescriptions.id"),
+                             nullable=True, index=True)
+    taken_at = Column(DateTime, default=datetime.utcnow, index=True)
+    #: Set when a desktop stream has told the counter about it. The same rule
+    #: as a scan, and for the same reason: a high-water mark held inside one
+    #: open stream loses anything that arrives while that stream is
+    #: reconnecting, and a capture the phone says it sent and no screen ever
+    #: moved for is the worst failure this feature has.
+    delivered_at = Column(DateTime, nullable=True, index=True)
+    #: How long the reading took, in milliseconds. On the row rather than in
+    #: the log because the whole proposal rests on this being quick enough to
+    #: stand behind a skeleton, and that is a claim somebody should be able to
+    #: check against real scripts rather than a demo.
+    read_ms = Column(Integer, nullable=True)
+    #: In words, for the screen. Empty while it is going and while it worked.
+    error = Column(String(300), default="")
+
+    link = relationship("ScannerLink")
+    document = relationship("ScriptDocument")
+
+
 class Terminal(Base, TenantMixin):
     """A machine the shop has vouched for, so a four-digit code works on it.
 

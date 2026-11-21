@@ -42,7 +42,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from .. import nexus_funders
-from ..models import Branch, Funder, Patient, Pharmacy, Sale
+from ..models import Branch, Funder, Patient, Pharmacy, Sale, ScriptDocument
 from . import claim_documents, claim_trail, currency, gateway, scheme_codes
 
 log = logging.getLogger("rx5000.claims")
@@ -2099,4 +2099,100 @@ def _documents(db: Session, sale: Sale, claim, funder: Funder, adapter,
         row.last_error = f"{said}. {row.last_error or ''}".strip()[:500]
     db.flush()
 
-    return {"required": True} | claim_documents.describe(row)
+    paper = _queue_the_real_prescription(db, sale, claim, funder, adapter,
+                                         result, transaction)
+
+    return ({"required": True} | claim_documents.describe(row)
+            | ({"prescription": paper} if paper else {}))
+
+
+def _queue_the_real_prescription(db: Session, sale: Sale, claim, funder: Funder,
+                                 adapter, result, transaction: str) -> dict:
+    """Send the funder the actual photographed script, beside the claim copy.
+
+    WHY THIS EXISTS
+
+    Everything above queues `claim-copy-CLM….pdf`, which this software draws
+    itself. It is a faithful statement of what was dispensed and it is not the
+    prescription: the funder has never once received the doctor's own writing,
+    because uploading the paper was a separate job inside a one-hour window
+    and at a counter nobody does a separate job. Sixteen documents at Care
+    Xpress Chinamano are now permanently unlinkable, against USD 541.81 and
+    ZWG 3,344.85 of claims, and the funder reverses what it cannot see.
+
+    A script photographed at the counter is already on file by the time the
+    claim is raised, so it goes up with it and that backlog stops being
+    possible.
+
+    THE CLAIM COPY IS KEPT.
+
+    Deliberately, and said here so it can be argued with. NH263 have been
+    accepting the generated copy for weeks; dropping it would be a second
+    change to a live claim path in the same release, and the two documents
+    answer different questions - what the pharmacy says it dispensed, and what
+    the doctor wrote. `claim_documents` already uploads one file per row
+    precisely so one file their scanner dislikes does not take the other down.
+
+    NEVER RAISES. The claim is with the funder and the patient is at the
+    counter; a photograph that could not be queued is a line in the log and a
+    document to link by hand, not a failed dispensing.
+    """
+    try:
+        from . import prescription_capture
+
+        script_id = _script_of(sale)
+        if not script_id:
+            return {}
+        shot = prescription_capture.for_prescription(db, script_id)
+        if shot is None or not shot.document_id:
+            return {}
+        document = db.get(ScriptDocument, shot.document_id)
+        if document is None or not document.content:
+            return {}
+        row = claim_documents.owe(
+            db, switch_id=adapter.switch_id,
+            claim_number=result.claim_number or claim.claim_number,
+            file_name=(document.file_name
+                       or f"prescription-{claim.claim_number}.jpg"),
+            content=document.content,
+            document_type="",
+            funder_code=(funder.switch_funder_code
+                         or funder.switch_fund_code or ""),
+            provider_number=provider(db, sale)["ahfoz_number"],
+            member_number=(claim.patient.medical_aid_number or "")
+                          if claim.patient else "",
+            suffix=(claim.patient.dependent_code or "00")
+                   if claim.patient else "00",
+            # Their transaction number, for the same hard-won reason the claim
+            # copy uses it: NH263 find the claim by the number their own reply
+            # carried, and ours is indistinguishable from theirs in a log.
+            transaction_number=(result.reference or transaction),
+            claim_id=claim.id,
+            commit=False)
+        if row is None:
+            return {}
+        db.flush()
+        log.info("Queued the photographed prescription for claim %s",
+                 claim.claim_number)
+        return claim_documents.describe(row)
+    except Exception:                                          # noqa: BLE001
+        log.exception("The photographed prescription for claim %s could not "
+                      "be queued", getattr(claim, "claim_number", "?"))
+        return {}
+
+
+def _script_of(sale: Sale) -> int | None:
+    """The prescription this sale dispensed, where it dispensed one.
+
+    Reached through the sale's lines, because nothing points straight at it: a
+    `SaleItem` names a `PrescriptionItem` and the item names its script. There
+    is no `Claim.prescription_id` and no `Sale.prescription_id`, which is
+    worth saying here rather than discovering again - a `getattr` for either
+    returns None for ever and looks like a script that was not found.
+    """
+    for line in (getattr(sale, "items", None) or []):
+        item = getattr(line, "prescription_item", None)
+        got = getattr(item, "prescription_id", None) if item else None
+        if got:
+            return got
+    return None

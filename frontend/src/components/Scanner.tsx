@@ -36,7 +36,7 @@ import React, {
 import { api, errorText  } from "../api";
 import * as catalogue from "../offline/catalogue";
 import { useConnection } from "./Connection";
-import { Check, Flashlight, Plus, X } from "@phosphor-icons/react";
+import { Camera, Check, Flashlight, Plus, X } from "@phosphor-icons/react";
 import { useToast } from "./Toast";
 import BusyButton from "./BusyButton";
 
@@ -342,7 +342,38 @@ interface CameraProps {
   /** What has been captured so far, shown under the viewfinder. */
   children?: React.ReactNode;
   title?: string;
+  /** Offer a shutter, and hand back a still of whatever is in frame.
+   *
+   *  WHY A STILL BELONGS IN THE SAME COMPONENT AS THE DECODER
+   *
+   *  Not because a photograph is a kind of scan - it is not - but because
+   *  everything around the lens is the same work, and it is work that took a
+   *  long time to get right: the back camera rather than the selfie one, the
+   *  secure-context refusal explained in words, the lamp that some devices
+   *  claim and then deny, and the track teardown that is the only thing that
+   *  turns the camera light off. A second camera component would be a second
+   *  copy of all of that, and the copy is the one that leaves the light on.
+   *
+   *  The blob is already downscaled and compressed. See `shoot` below: that
+   *  decision is most of what makes a capture feel instant on Zimbabwean
+   *  mobile data, and leaving it to each caller would mean a caller forgets.
+   */
+  onStill?: (shot: Blob) => void;
+  /** What the shutter says. Named by the caller, because "Capture" and
+   *  "Photograph the script" are different promises. */
+  stillLabel?: string;
 }
+
+/** The long edge a still is reduced to before it leaves the handset.
+ *
+ *  1600 pixels at quality 72 is about 50KB against a four megabyte phone
+ *  photograph, and it is still comfortably enough resolution to read a
+ *  doctor's printed strength. The upload is the whole of the delay on a
+ *  mobile connection - not the camera, not the reading - so this one number
+ *  is most of what "fast" means here.
+ */
+const STILL_EDGE = 1600;
+const STILL_QUALITY = 0.72;
 
 /** The viewfinder.
  *
@@ -354,6 +385,7 @@ interface CameraProps {
  */
 export function ScanCamera({
   onScan, onClose, continuous = true, children, title = "Scan",
+  onStill, stillLabel = "Capture",
 }: CameraProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState("");
@@ -370,6 +402,12 @@ export function ScanCamera({
   const lastHit = useRef<{ code: string; at: number }>({ code: "", at: 0 });
   const onScanRef = useRef(onScan);
   onScanRef.current = onScan;
+  /** Whether this viewfinder is also a shutter, read inside the start effect.
+   *  A ref rather than a dependency: changing it would tear the camera down
+   *  and build it again, and the camera is the slow part. */
+  const wantsStill = useRef(Boolean(onStill));
+  wantsStill.current = Boolean(onStill);
+  const [shooting, setShooting] = useState(false);
 
   useEffect(() => {
     let stream: MediaStream | null = null;
@@ -403,8 +441,15 @@ export function ScanCamera({
             facingMode: { ideal: "environment" },
             // A barcode is fine detail, and the default resolution loses the
             // bars at arm's length.
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
+            //
+            // A PAGE OF PRINT NEEDS MORE THAN A BARCODE DOES. A barcode is a
+            // dozen thick bars and 1280 reads them at arm's length; a
+            // prescription is three or four hundred small characters, and at
+            // 1280 a 5mg reads as 6mg often enough to matter. So a viewfinder
+            // that offers a shutter asks for as much as the device will give,
+            // and the picture is reduced on the way out instead.
+            width: { ideal: wantsStill.current ? 2560 : 1280 },
+            height: { ideal: wantsStill.current ? 1440 : 720 },
           },
         });
         const video = videoRef.current;
@@ -499,8 +544,48 @@ export function ScanCamera({
     }
   }
 
+  /** A still of whatever is in frame, reduced and compressed before it goes.
+   *
+   *  Drawn off the live video rather than taken with `ImageCapture`, which
+   *  two of the three browsers a Zimbabwean pharmacy's phones actually run
+   *  do not implement. A canvas draw of the video is what every phone can do,
+   *  and what it costs is one frame's worth of motion blur if the hand moves -
+   *  which is also what a retake is for.
+   */
+  async function shoot() {
+    const video = videoRef.current;
+    if (!video || !onStill || shooting) return;
+    const wide = video.videoWidth;
+    const high = video.videoHeight;
+    if (!wide || !high) return;
+    setShooting(true);
+    try {
+      const scale = Math.min(1, STILL_EDGE / Math.max(wide, high));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(wide * scale);
+      canvas.height = Math.round(high * scale);
+      const pen = canvas.getContext("2d");
+      if (!pen) return;
+      pen.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const shot: Blob | null = await new Promise((done) => {
+        canvas.toBlob((b) => done(b), "image/jpeg", STILL_QUALITY);
+      });
+      if (shot) {
+        setFlash(true);
+        window.setTimeout(() => setFlash(false), 180);
+        // A shutter is the one place a phone should buzz without being asked:
+        // the person is looking at the paper, not at this screen.
+        if (navigator.vibrate) navigator.vibrate(30);
+        onStill(shot);
+      }
+    } finally {
+      setShooting(false);
+    }
+  }
+
   return (
-    <div className="scan-sheet" role="dialog" aria-modal="true" aria-label={title}>
+    <div className={"scan-sheet" + (onStill ? " is-page" : "")}
+         role="dialog" aria-modal="true" aria-label={title}>
       <div className="scan-sheet-head">
         <span>{title}</span>
         <div className="scan-sheet-tools">
@@ -530,6 +615,17 @@ export function ScanCamera({
                 inside it. */}
             <div className="scan-reticle" aria-hidden="true" />
             {!ready && <p className="scan-hint scan-hint-over">Starting the camera…</p>}
+            {/* THE SHUTTER SITS ON THE LENS, NOT UNDER THE LIST.
+                Somebody holding a phone flat over a prescription is steadying
+                it with both hands and pressing with a thumb. A button below
+                the feed means moving the hand that is holding the paper
+                still. */}
+            {onStill && ready && (
+              <button type="button" className="btn primary scan-shutter"
+                      onClick={() => void shoot()} disabled={shooting}>
+                <Camera size={20} weight="fill" /> {stillLabel}
+              </button>
+            )}
           </>
         )}
       </div>

@@ -35,6 +35,7 @@
 import {
   createContext, useCallback, useContext, useEffect, useMemo, useRef, useState,
 } from "react";
+import { useNavigate } from "react-router-dom";
 
 import { api, apiBase, errorText } from "../api";
 import { readStored, writeStored } from "../storage";
@@ -86,6 +87,7 @@ let nextId = 1;
 
 export function ScannerProvider({ children }: { children: React.ReactNode }) {
   const toast = useToast();
+  const navigate = useNavigate();
   const [link, setLink] = useState<Link | null>(null);
   const [live, setLive] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -224,6 +226,23 @@ export function ScannerProvider({ children }: { children: React.ReactNode }) {
   const deliverRef = useRef(deliver);
   deliverRef.current = deliver;
 
+  // A PHOTOGRAPH MOVES THIS SCREEN. Held through a ref for exactly the reason
+  // the deliverer above is: `navigate` changes identity, and listing it in the
+  // stream's dependencies would tear the connection down and rebuild it, which
+  // is how the `paired` frame was missed for a fortnight.
+  //
+  // This is the whole of "it works from whatever page the counter is on": the
+  // provider sits at the app root rather than on a page, so it is listening
+  // whether the dispenser is in reports, the till or a patient's file.
+  const goToRef = useRef<(id: number) => void>(() => {});
+  goToRef.current = (id: number) => {
+    // Said before it moves. Somebody's screen changing under them with no
+    // explanation is alarming even when it is what they asked for, and the
+    // person who pressed Capture is holding a phone, not looking here.
+    toast.ok("A script was photographed. Reading it now.");
+    navigate(`/dispense?capture=${id}`);
+  };
+
   // The stream. `fetch` rather than `EventSource`, which cannot carry an
   // Authorization header; moving the credential into the URL would put a
   // bearer token into every proxy log between here and the server.
@@ -282,6 +301,18 @@ export function ScannerProvider({ children }: { children: React.ReactNode }) {
               } catch { /* being told it paired is the part that matters */ }
             }
             if (kind === "closed") { setLive(false); setLink(null); writeStored(HELD, null); }
+            if (kind === "capture") {
+              try {
+                const said = JSON.parse(data) as { id?: number };
+                // Only the id. The reading is still happening when this
+                // arrives, which is the point of it arriving now: the console
+                // goes and waits on skeletons rather than the counter learning
+                // nothing for two seconds. It fetches the capture itself, on
+                // the signed-in dispenser's own authority - the phone's token
+                // never buys a look at a patient.
+                if (said.id) goToRef.current(said.id);
+              } catch { /* a frame we cannot read is not worth a crash */ }
+            }
             if (kind === "scan") {
               try {
                 const said = JSON.parse(data) as

@@ -5051,6 +5051,23 @@ img { -webkit-user-drag: none; user-select: none; }
     linear-gradient(#fff, #fff) right bottom / 26px 2px no-repeat,
     linear-gradient(#fff, #fff) right bottom / 2px 26px no-repeat;
 }
+/* PHOTOGRAPHING A PAGE IS A DIFFERENT SHAPE FROM READING A BARCODE.
+   A barcode sits in a band across a pack and 46vh of landscape viewfinder is
+   generous for it. A prescription is a portrait page held flat under the
+   phone, and the same viewfinder shows a third of it: whatever is outside the
+   frame is simply not read, so the lens gets the whole sheet. */
+.scan-sheet.is-page .scan-stage { flex: 1 1 auto; }
+.scan-sheet.is-page .scan-reticle {
+  width: min(88vw, 460px); aspect-ratio: 0.74;
+}
+/* The shutter sits on the lens, bottom centre, where a thumb already is when
+   both hands are steadying a phone over a piece of paper. */
+.scan-shutter {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  bottom: max(var(--s5), env(safe-area-inset-bottom));
+  z-index: 2; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+}
+
 .scan-hint {
   margin: 0; padding: var(--s4);
   padding-bottom: max(var(--s4), env(safe-area-inset-bottom));
@@ -15637,6 +15654,51 @@ button.fin-ack { cursor: pointer; }
 
 /* A line whose pack was scanned and matched. */
 .rx-scan-ok { display: inline-grid; place-items: center; flex: 0 0 auto; color: var(--ok); margin-left: 2px; }
+/* A line a camera proposed and nobody has checked. Soft ink rather than a
+   warning colour: it is not a fault, it is a statement about where the line
+   came from, and a row of amber marks on every script read off paper would
+   teach everybody to ignore the column. */
+.rx-from-shot { display: inline-grid; place-items: center; flex: 0 0 auto;
+                color: var(--ink-faint); margin-left: 2px; }
+
+/* THE PHOTOGRAPH'S OWN STRIP, above the table and never over it.
+   One row: what was read on the left, the picture and what to do with it on
+   the right. Sunk, because it is a thing being offered to the console rather
+   than part of the console. */
+.rx-shot {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: var(--s4); flex-wrap: wrap;
+  padding: var(--s3) var(--s4); margin-bottom: var(--s3);
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--surface-sunk);
+}
+.rx-shot-body { display: flex; flex-direction: column; gap: 2px; min-width: 24ch; flex: 1 1 32ch; }
+.rx-shot-what { font-weight: 600; line-height: 1.4; }
+.rx-shot-detail { color: var(--ink-soft); font-size: var(--t-sm); line-height: 1.45; }
+/* The words the reading did manage to get, where it failed. Monospaced and
+   scrollable: it is a transcript, not prose, and its line breaks are the ones
+   that were on the paper. */
+.rx-shot-text {
+  margin: var(--s2) 0 0; padding: var(--s2);
+  max-height: 11em; overflow: auto; white-space: pre-wrap;
+  font-family: var(--font-mono); font-size: var(--t-sm);
+  color: var(--ink-soft);
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--surface);
+}
+.rx-shot-acts { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.rx-shot.is-offered { border-color: var(--line-strong); }
+.rx-shot.is-bad { border-color: var(--warn); }
+/* Reading: no border emphasis and no button. There is nothing to decide yet,
+   and a control that appears and then changes what it says is worse than one
+   that arrives when it means something. */
+.rx-shot.is-reading .rx-shot-what { font-weight: 500; color: var(--ink-soft); }
+
+/* The patient's spot while a photograph is being read into an empty console.
+   The field's own height, so the lane does not jump when the name lands. */
+.disp-patient-field.is-waiting {
+  display: flex; align-items: center;
+}
 
 /* ========================================================================
    DISPENSARY OPERATIONS — the day as it happens.
@@ -18404,6 +18466,27 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
    colour of its own; it inherits the right one. */
 .scan-feed .ph-count { background: var(--surface-sunk); }
 .ph-say { margin: 0 0 var(--s2); line-height: 1.45; }
+
+/* Two things this camera can be, side by side and never both at once.
+   Equal width, because neither is the lesser job: a dispensing starts with
+   the script and continues with the packs. */
+.ph-modes {
+  display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2);
+  margin-top: var(--s3);
+}
+.ph-modes .btn { width: 100%; justify-content: center; }
+
+/* The script just photographed, shown back before it is sent. As big as the
+   panel allows: the question it has to answer is "can you read every line of
+   this", and a thumbnail cannot answer it. */
+.ph-shot { display: flex; flex-direction: column; gap: var(--s2); }
+.ph-shot img {
+  display: block; width: 100%; max-height: 42vh; object-fit: contain;
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--surface-sunk);
+}
+.ph-shot-acts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
+.ph-shot-acts .btn { width: 100%; justify-content: center; }
 
 /* ---------- Putting a delivery on a bill ----------
    Ordered by how far each invoice differs from what arrived, so the list is

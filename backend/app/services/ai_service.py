@@ -44,6 +44,48 @@ def _with_style(system: str) -> str:
     return f"{system}\n\n{HOUSE_STYLE}"
 
 
+#: The model for structuring work rather than writing work.
+#:
+#: Reading a photographed prescription into fields is not a clinical opinion -
+#: it is "put these words in these boxes, and pick an id from this list or
+#: none". A dispenser is standing at a counter waiting for it, so the budget
+#: is seconds, and Haiku does this job inside it. `MODEL` stays what it was
+#: for everything that reasons.
+FAST_MODEL = "claude-haiku-5-5"
+
+
+def ask_json(system: str, user: str, *, model: str = FAST_MODEL,
+             max_tokens: int = 4000) -> str:
+    """One call that must come back as JSON, and nothing else.
+
+    DELIBERATELY WITHOUT `_with_style`. The house style tells the model how to
+    write for a pharmacist - full sentences, no jargon, no em dashes - which is
+    right for every other call here and actively wrong for this one: it is
+    guidance about prose, and what is wanted back is a data structure. A model
+    asked for JSON and told how to write English returns JSON wrapped in an
+    explanation often enough to matter.
+
+    Raises rather than returning a sentence. The "AI features are disabled"
+    string the prose helpers return is meant to be shown to somebody; handed
+    to `json.loads` it is a crash a long way from the cause, so a caller that
+    needs a structure is told plainly that there is none.
+    """
+    if not ai_enabled():
+        raise RuntimeError("No ANTHROPIC_API_KEY is configured, so nothing "
+                           "can be structured.")
+    client = _get_client()
+    response = client.messages.create(
+        model=model,
+        max_tokens=max_tokens,
+        system=system,
+        messages=[{"role": "user", "content": user}],
+    )
+    if response.stop_reason == "refusal":
+        raise RuntimeError("The model declined to structure this.")
+    return "".join(block.text for block in response.content
+                   if block.type == "text")
+
+
 def _ask_claude(system: str, user: str, max_tokens: int = 16000) -> str:
     if not ai_enabled():
         return (

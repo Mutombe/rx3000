@@ -18,7 +18,8 @@ import asyncio
 import json
 from datetime import datetime
 
-from fastapi import APIRouter, Body, Depends, Header, HTTPException, Request
+from fastapi import (APIRouter, BackgroundTasks, Body, Depends, File, Header,
+                     HTTPException, Request, UploadFile)
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -26,7 +27,8 @@ from ..auth import get_current_user
 from ..database import SessionLocal, get_db
 from ..models import ScannerLink, User
 from ..services import branches as branch_svc
-from ..services import scanner_link
+from ..services import ocr_vision, prescription_capture, scanner_link
+from ..services import script_documents
 from ..tenancy import set_current_pharmacy, unscoped
 
 router = APIRouter(prefix="/api/scanner", tags=["scanner"])
@@ -159,6 +161,42 @@ async def stream(link_id: int, request: Request,
                 # which there are none. The stream stayed open, said nothing,
                 # and looked exactly like a phone nobody was scanning with.
                 set_current_pharmacy(pharmacy_id)
+                # A PHOTOGRAPH, WHICH MOVES THE SCREEN RATHER THAN TYPING ON IT.
+                #
+                # Looked for first, because a capture is the more consequential
+                # of the two: a scan puts a code in a box on the page somebody
+                # is already on, and a capture sends them to another page. If
+                # both are waiting, the station should be told to go there
+                # before it is handed something to put on the page it is
+                # leaving.
+                #
+                # The frame carries the id and nothing else. The reading is
+                # still happening when this is sent - that is the point, it is
+                # what the counter's skeletons are standing in for - so there
+                # is nothing yet to carry, and the station fetches the capture
+                # itself on its own authority.
+                shots = prescription_capture.undelivered(db, link)
+                if shots:
+                    quiet = 0.0
+                    for shot in shots:
+                        # WRITTEN DOWN BEFORE IT IS SENT, AND COMMITTED PER
+                        # CAPTURE RATHER THAN AFTER THE BATCH.
+                        #
+                        # The scans below commit once the whole queue has gone
+                        # out, which is fine for a scan: the worst a re-sent
+                        # one does is put a code in a box twice. A capture
+                        # MOVES THE COUNTER'S SCREEN. A stream that dropped
+                        # between the yield and the commit - a reload, a
+                        # proxy, a shift ending - would hand the same
+                        # photograph to the next stream and send a dispenser
+                        # to the console a second time, from wherever they had
+                        # got to in the meantime.
+                        shot.delivered_at = datetime.utcnow()
+                        db.commit()
+                        yield ("event: capture\ndata: "
+                               + json.dumps({"id": shot.id,
+                                             "state": shot.state or "reading"})
+                               + "\n\n")
                 rows = scanner_link.waiting(db, link, after_id=seen)
                 if rows:
                     quiet = 0.0
@@ -248,6 +286,14 @@ def claim(body: dict = Body(...), db: Session = Depends(get_db)):
             device=str(body.get("device") or "")[:80])
         said = scanner_link.shape(link)
     said["token"] = token
+    # WHETHER THIS DEPLOYMENT CAN READ A PHOTOGRAPH AT ALL.
+    #
+    # Sent so the phone can leave the shutter off its screen rather than
+    # offering it and refusing it. A control that is always there and never
+    # works is worse than no control: somebody photographs a script, waits,
+    # and is told the pharmacy cannot read it - having had the paper in their
+    # hand a moment ago.
+    said["can_capture"] = ocr_vision.configured()
     said["message"] = (f"Paired to {link.station or 'the counter'}. "
                        "Scans will appear on that screen.")
     return said
@@ -285,4 +331,52 @@ def scan(body: dict = Body(...), db: Session = Depends(get_db),
 @router.get("/paired")
 def paired(link: ScannerLink = Depends(_paired)):
     """What this phone is attached to, for the screen it is showing."""
-    return scanner_link.shape(link)
+    return scanner_link.shape(link) | {
+        "can_capture": ocr_vision.configured()}
+
+
+@router.post("/capture")
+def capture(background: BackgroundTasks,
+            image: UploadFile = File(...),
+            db: Session = Depends(get_db),
+            link: ScannerLink = Depends(_paired)):
+    """A phone photographs a prescription, and is told only that it arrived.
+
+    THE SAME ASYMMETRY AS A SCAN, WHICH IS LOAD-BEARING HERE
+
+    `services/scanner_link` states the property this side of the product
+    keeps: "A phone left on a counter can put a code onto one screen somebody
+    is looking at. It cannot read a record." A capture must not weaken it. The
+    phone is authenticated by a pairing token - three minutes, no account, the
+    code was the credential - and what that token buys is still exactly one
+    thing: putting something onto one counter's screen.
+
+    So the answer is `{"sent": true}`. Not the patient it matched, not the
+    medicines, not the words off the paper. Everything the reading produces is
+    fetched by a signed-in dispenser at the counter, and the phone never
+    learns whose script it just photographed.
+
+    THE READING HAPPENS AFTER THE REPLY
+
+    Because the screen that matters is the desktop's. The counter is told at
+    once and starts waiting; the reading runs behind this response and lands
+    on the row. A phone holding a connection open for two seconds helps
+    nobody.
+    """
+    if not ocr_vision.configured():
+        raise HTTPException(
+            503, "This pharmacy cannot read photographs yet, so the script "
+                 "has to be typed in. Nothing is wrong with the phone.")
+    content = image.file.read()
+    try:
+        row = prescription_capture.take(
+            db, link, content=content,
+            file_name=image.filename or "",
+            mime_type=image.content_type or "")
+    except script_documents.DocumentError as exc:
+        raise HTTPException(exc.status, exc.said)
+    background.add_task(prescription_capture.read_in_background,
+                        row.id, link.pharmacy_id)
+    return {"sent": True,
+            "station": link.station or "the counter",
+            "message": "Sent. Watch the counter screen."}

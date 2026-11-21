@@ -117,7 +117,8 @@ import NewMedicine, { MedicineDraft } from "../components/NewMedicine";
 import ScriptTotals, { useScriptPricing } from "../components/ScriptTotals";
 import { spreadOverLines } from "../spreadTotal";
 import MarginTag, { shelfMargin } from "../components/MarginTag";
-import { TableSkeleton } from "../components/Skeleton";
+import { Block, TableSkeleton } from "../components/Skeleton";
+import { PaperThumb } from "../components/PaperFile";
 import AdjustStock from "../components/AdjustStock";
 import AlterScript from "../components/AlterScript";
 import CopyNumber from "../components/CopyNumber";
@@ -199,6 +200,61 @@ interface HoldSummary {
   placed_by: string; placed_at: string; open: boolean; hours_held: number;
 }
 
+/** One medicine a photographed script proposes.
+ *
+ *  `product_id` is null where the catalogue could not place what was written,
+ *  and `medicine_read` is then the only thing there is - which is why it is
+ *  carried on every line rather than only on the ones that failed. A line
+ *  whose medicine could not be matched must not render the same as an empty
+ *  line: the dispenser needs to see the words so they can search for them.
+ */
+interface ShotLine {
+  medicine_read: string;
+  product_id: number | null;
+  product_name: string;
+  strength: string;
+  dosage_form: string;
+  quantity: number | null;
+  quantity_read: string;
+  directions_read: string;
+  diagnosis_read: string;
+}
+
+/** A photographed prescription, as the counter is served it.
+ *
+ *  Every field carries what was READ beside what was matched. `id` on the
+ *  patient or prescriber is filled only where the match was beyond doubt -
+ *  a unique name AND date of birth for a patient, an AHFoZ number for a
+ *  prescriber - and `options` holds the candidates otherwise.
+ */
+interface Shot {
+  id: number;
+  state: "reading" | "read" | "unreadable" | "used" | "discarded";
+  reading: boolean;
+  error: string;
+  read_ms: number | null;
+  document_id: number | null;
+  patient_id: number | null;
+  ocr_text: string;
+  parsed: {
+    patient?: {
+      id: number | null; name_read: string; dob_read: string;
+      membership_read: string; scheme_read: string; matched_on: string;
+      options?: { id: number; name: string; date_of_birth: string | null;
+                  medical_aid_number: string; phone: string }[];
+    };
+    prescriber?: {
+      id: number | null; name_read: string; ahfoz_read: string;
+      practice_read: string; matched_on: string;
+      options?: { id: number; name: string; ahfoz_number: string;
+                  practice_number: string }[];
+    };
+    date_read?: string;
+    lines?: ShotLine[];
+    trouble?: string;
+  };
+}
+
 interface DraftItem {
   product: Product;
   quantity: number;
@@ -219,6 +275,15 @@ interface DraftItem {
    *  draft replaces its items and issues new ids.
    */
   item_id?: number;
+  /** This line came off a photograph and nobody has touched it yet.
+   *
+   *  Marked so the row can say so. A line read off a script by a camera and a
+   *  line typed by a pharmacist are not the same claim about the world, and a
+   *  table that draws them identically has quietly turned a proposal into an
+   *  answer. Cleared the moment any cell on the row is edited, because at
+   *  that point a person has looked at it.
+   */
+  fromShot?: boolean;
   /** A price set by hand for this line, per unit, instead of the shelf's.
    *
    *  Undefined on almost every line, and that is the point: undefined means
@@ -670,6 +735,19 @@ export default function Dispense() {
   const [productsNear, setProductsNear] = useState<Product[]>([]);
   const [productResults, setProductResults] = useState<Product[]>([]);
   const [items, setItems] = useState<DraftItem[]>([]);
+  /** A photograph of a script the paired phone sent, and what was read off it.
+   *
+   *  NOT the claim result, which this file has called `capture` since before
+   *  there was a camera. Named `shot` throughout to keep the two apart: one
+   *  is a funder's answer to a claim and the other is a picture of paper, and
+   *  a single misread identifier between them would put a photograph where an
+   *  adjudication goes.
+   *
+   *  A PROPOSAL, NEVER AN ANSWER. Held beside the console rather than written
+   *  into it, so a reading can be looked at, taken or thrown away without
+   *  anything on the table changing by itself.
+   */
+  const [shot, setShot] = useState<Shot | null>(null);
   // THE CARET IS IN THE PATIENT BOX WHEN THIS SCREEN OPENS.
   //
   //     "wehn the user clicks the dispensary tab in the side bar to go into
@@ -4029,8 +4107,21 @@ export default function Dispense() {
       .catch(() => { /* the dispenser types it, as they always have */ });
   }
 
+  /** Change one line.
+   *
+   *  THE ONE PLACE A CELL IS WRITTEN, which is why the photograph mark is
+   *  cleared here. A line read off a camera is drawn as a proposal until
+   *  somebody has looked at it, and "somebody has looked at it" is exactly
+   *  "somebody changed something on it". Clearing the mark at each of the ten
+   *  cells instead would mean ten chances to forget one, and the one that was
+   *  forgotten would be a line that goes on claiming to be unchecked after a
+   *  pharmacist checked it.
+   *
+   *  A patch that names `fromShot` itself wins, so the reader can set it.
+   */
   const updateItem = (idx: number, patch: Partial<DraftItem>) =>
-    setItems(items.map((it, i) => (i === idx ? { ...it, ...patch } : it)));
+    setItems(items.map((it, i) => (i === idx
+      ? { ...it, fromShot: false, ...patch } : it)));
 
   /** Print this script's labels, straight to the roll where there is one.
    *
@@ -4520,6 +4611,345 @@ export default function Dispense() {
       }
     })();
   }, [params]);
+
+  /** THE PAPER READS ITSELF.
+   *
+   *  A third loader beside `?rx=` and `?like=`, and the same shape as both:
+   *  something elsewhere decided what this console should be holding, and
+   *  this is where it lands.
+   *
+   *  What is different is that it arrives before it is finished. The phone
+   *  sends a photograph, the server replies to the phone at once, and the
+   *  counter is told over the stream it already holds - so this screen opens
+   *  on a reading that is still happening. That is what the skeletons on the
+   *  value cells are standing in for, and it is why this polls: there is a
+   *  record with a state, and it is asked until the state stops being
+   *  `reading`.
+   *
+   *  AND IT NEVER OVERWRITES. An empty console takes the reading. A console
+   *  with a patient or a line on it is OFFERED it, because a capture moves
+   *  somebody else's screen - the person holding the phone cannot see what is
+   *  on the counter - and a photograph that wipes a half-typed script is a
+   *  feature that gets switched off.
+   */
+  const openedShot = useRef(0);
+  useEffect(() => {
+    const shotId = Number(params.get("capture"));
+    if (!Number.isFinite(shotId) || shotId <= 0
+        || openedShot.current === shotId) return;
+    openedShot.current = shotId;
+    // Out of the address straight away. A capture id left in the query is one
+    // that gets reloaded, and a reload would re-offer a reading the dispenser
+    // has already taken or thrown away.
+    const next = new URLSearchParams(params);
+    next.delete("capture");
+    setParams(next, { replace: true });
+    void watchShot(shotId);
+  }, [params]);
+
+  /** Ask after a photograph until the reading is done, then hold the answer.
+   *
+   *  A plain loop with a short wait rather than anything cleverer: the whole
+   *  wait is about two seconds, the row is one indexed lookup, and the cost of
+   *  a transport that pushes the result is a transport to maintain. The stream
+   *  already said a photograph happened, which is the part worth pushing.
+   */
+  async function watchShot(shotId: number) {
+    const began = Date.now();
+    // Long enough that a slow link finishes, short enough that nobody is left
+    // on skeletons: the server turns a reading that has stalled into a plain
+    // failure of its own after ninety seconds, and this agrees with it.
+    const giveUpAfter = 95_000;
+    while (Date.now() - began < giveUpAfter) {
+      let said: Shot;
+      try {
+        said = await api.get<Shot>(`/api/captures/${shotId}`);
+      } catch (e) {
+        setShot(null);
+        toast.error(errorText(e, "That photograph could not be fetched."));
+        return;
+      }
+      setShot(said);
+      if (!said.reading) {
+        if (said.state === "unreadable") {
+          // Said out loud as well as shown, because the screen has just moved
+          // on its own and the reason it moved has come to nothing.
+          toast.warn(said.error
+                     || "That photograph could not be read. Type the script "
+                        + "in, or photograph it again.");
+          return;
+        }
+        // AN EMPTY CONSOLE TAKES IT. Anything else is offered it, below.
+        if (!patient && items.length === 0) takeTheShot(said);
+        return;
+      }
+      await new Promise((r) => window.setTimeout(r, 400));
+    }
+    setShot((was) => (was && was.id === shotId
+      ? { ...was, reading: false, state: "unreadable",
+          error: "This photograph is taking too long to read. Type the script "
+                 + "in, or photograph it again." }
+      : was));
+  }
+
+  /** Put a reading onto the console.
+   *
+   *  Each part lands only where it is safe to land it. The patient is set
+   *  only on an identification the server was sure of - a unique name AND
+   *  date of birth - and a line is added only where the catalogue matched a
+   *  product. Everything else stays on the offer beside the table, named in
+   *  words, for somebody to act on.
+   */
+  function takeTheShot(said: Shot) {
+    const read = said.parsed || {};
+    const lines = read.lines || [];
+    const matched = lines.filter((l) => l.product_id);
+    const unmatched = lines.filter((l) => !l.product_id);
+
+    // EVERY WRITE BELOW ADDS; NONE OF THEM REPLACES.
+    //
+    // This is the rule the whole feature stands on. A capture moves somebody
+    // else's screen - the person holding the phone cannot see what is on the
+    // counter - so a reading that replaced the patient, the prescriber or the
+    // lines would be a remote action that destroys work, and the first time
+    // it happened mid-script the feature would be switched off for good.
+    //
+    // Written as functional updates rather than against `patient` and `items`
+    // in scope, and not for tidiness: "Start a new script with it" clears the
+    // console and takes the reading in the same breath, and the values in
+    // scope are the ones from before the clear.
+    if (read.patient?.id) {
+      api.get<Patient>(`/api/patients/${read.patient.id}`)
+        .then((p) => {
+          setPatient((was) => {
+            if (was) return was;         // somebody is already named: theirs wins
+            setPatientQ("");
+            clearPatients();
+            return p;
+          });
+        })
+        .catch(() => toast.warn("The patient this script names could not be "
+                                + "opened. Choose them by hand."));
+    }
+    if (read.prescriber?.id) {
+      setDoctorId((was) => (was === "" ? (read.prescriber?.id as number) : was));
+    }
+
+    if (matched.length) {
+      // No `item_id` and no `fromRx`, exactly as `?like=` does not carry
+      // them: this is a new script, and a line that remembered another one
+      // would write back to it.
+      setItems((all) => {
+        const already = new Set(all.map((i) => i.product.id));
+        const fresh = matched
+          .filter((l) => !already.has(l.product_id as number))
+          .map((l) => ({
+            product: { id: l.product_id as number, name: l.product_name,
+                       strength: l.strength,
+                       dosage_form: l.dosage_form } as unknown as Product,
+            quantity: l.quantity && l.quantity > 0 ? l.quantity : 1,
+            dosage_instructions: l.directions_read || "",
+            repeats_allowed: 0,
+            repeat_interval_days: 30,
+            auto_refill: false,
+            // The diagnosis is not read off a photograph. A doctor's written
+            // diagnosis is prose and a claim line needs an ICD-10 code, and a
+            // code guessed from prose is a code the funder refuses in the
+            // patient's name. The line starts on the same default a typed one
+            // does.
+            icd10_code: DEFAULT_DIAGNOSIS,
+            // READ OFF A PHOTOGRAPH, AND SAYING SO. Until a dispenser touches
+            // the line it is visibly somebody else's reading - which is the
+            // whole promise of this feature, and the day a line stops saying
+            // it is the day a photograph starts looking like something that
+            // was typed.
+            fromShot: true,
+          } as DraftItem));
+        return [...all, ...fresh];
+      });
+    }
+
+    // THE LINES THE CATALOGUE COULD NOT PLACE ARE SAID, NOT SWALLOWED.
+    //
+    // A script with four medicines on it that fills three rows looks finished.
+    // Naming the fourth is the difference between a dispenser searching for
+    // one more medicine and a patient going home without it.
+    if (unmatched.length) {
+      toast.warn(
+        `${unmatched.length} medicine${unmatched.length === 1 ? "" : "s"} on `
+        + "that script could not be found in the catalogue: "
+        + unmatched.map((l) => l.medicine_read || "an unreadable line")
+            .join(", ") + ". Search for them by hand.");
+    }
+    if (!matched.length && !unmatched.length) {
+      toast.warn("No medicines could be read off that photograph. The words "
+                 + "it did read are shown beside the table.");
+    }
+    // Reload the product rows properly. The lines above are built from what
+    // the reading knew - an id, a name, a strength - and the console needs the
+    // whole catalogue row for a price, a schedule and what is in stock.
+    void fleshOutShotLines(matched);
+  }
+
+  /** Replace each proposed line's thin product with its real catalogue row.
+   *
+   *  The reading returns an id and a name, which is enough to show a dispenser
+   *  what was read and nothing like enough to dispense from: the price, the
+   *  schedule, the pack size and what is on the shelf all live on the product.
+   *  Fetched after the table is already drawn, so the lines appear at once and
+   *  fill in - rather than the dispenser waiting on six more requests before
+   *  seeing anything.
+   */
+  async function fleshOutShotLines(lines: ShotLine[]) {
+    for (const line of lines) {
+      if (!line.product_id) continue;
+      try {
+        const full = await api.get<Product>(`/api/products/${line.product_id}`);
+        setItems((all) => all.map((it) => (it.product.id === full.id
+          ? { ...it, product: full } : it)));
+      } catch {
+        // Left as it was. A line showing the name that was read is still a
+        // line the dispenser can see and replace; dropping it would be the
+        // silent loss this whole feature is supposed to end.
+      }
+    }
+  }
+
+  /** What the console shows about a photograph, if anything.
+   *
+   *  Three situations and three different things to say, because a console
+   *  that only has skeletons cannot tell "still going" from "could not read
+   *  it" and a dispenser left guessing between those two reloads the page.
+   *
+   *    reading     - say so, and let the value cells below carry the waiting.
+   *    read        - an offer, if there is already work on the table. On an
+   *                  empty console the reading has already landed and this is
+   *                  just the picture and a way out of it.
+   *    unreadable  - the reason, in the server's own words, with whatever
+   *                  text was read if any was.
+   */
+  /** Whether a photograph is being read into THIS empty console right now.
+   *
+   *  Only while the console is empty: a reading landing beside a script
+   *  somebody is typing is an offer, and skeletons over a script in progress
+   *  would be this screen claiming that work is about to be replaced.
+   */
+  const shotReading = Boolean(shot?.reading) && !patient && items.length === 0;
+
+  const shotOffer = (() => {
+    if (!shot) return null;
+    const read = shot.parsed || {};
+    const lines = read.lines || [];
+    const placed = lines.filter((l) => l.product_id).length;
+    const paper = shot.document_id
+      ? { id: shot.document_id, file_name: "The photographed script",
+          mime_type: "image/jpeg" }
+      : null;
+    const whoFor = read.patient?.name_read || "";
+
+    if (shot.reading) {
+      return (
+        <div className="rx-shot is-reading" aria-live="polite">
+          <span className="rx-shot-what">
+            Reading the script that was just photographed…
+          </span>
+        </div>
+      );
+    }
+
+    if (shot.state === "unreadable") {
+      return (
+        <div className="rx-shot is-bad">
+          <div className="rx-shot-body">
+            <span className="rx-shot-what">
+              {shot.error || "That photograph could not be read."}
+            </span>
+            {/* WHAT IT DID MANAGE TO READ, where it read anything. A failure
+                with the words on screen is one a dispenser can work from;
+                the same failure with nothing on screen is a dead end. */}
+            {shot.ocr_text && (
+              <p className="rx-shot-text">{shot.ocr_text.slice(0, 600)}</p>
+            )}
+          </div>
+          <div className="rx-shot-acts">
+            {paper && <PaperThumb file={paper} />}
+            <button type="button" className="btn secondary"
+                    onClick={() => void discardTheShot()}>
+              Put it away
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    const busy = Boolean(patient) || items.length > 0;
+    return (
+      <div className={"rx-shot" + (busy ? " is-offered" : " is-taken")}>
+        <div className="rx-shot-body">
+          <span className="rx-shot-what">
+            {busy
+              ? "A script was photographed while this one was open."
+              : "This script was filled from a photograph. Check every line "
+                + "against the paper."}
+          </span>
+          <span className="rx-shot-detail">
+            {placed === 0
+              ? "No medicine on it could be matched to the catalogue"
+              : `${placed} medicine${placed === 1 ? "" : "s"} matched`}
+            {whoFor ? ` · for ${whoFor}` : ""}
+            {read.prescriber?.name_read ? ` · ${read.prescriber.name_read}` : ""}
+            {shot.read_ms ? ` · read in ${(shot.read_ms / 1000).toFixed(1)}s` : ""}
+          </span>
+          {/* The candidates, where the reading was not sure enough to choose.
+              Named rather than counted: "two patients match" is a number, and
+              the dispenser needs the names. */}
+          {!read.patient?.id && (read.patient?.options?.length ?? 0) > 0 && (
+            <span className="rx-shot-detail">
+              Could be{" "}
+              {(read.patient?.options ?? []).slice(0, 4)
+                .map((p) => p.name).join(", ")}
+              . Choose the patient yourself.
+            </span>
+          )}
+          {read.trouble && (
+            <span className="rx-shot-detail">{read.trouble}</span>
+          )}
+        </div>
+        <div className="rx-shot-acts">
+          {paper && <PaperThumb file={paper} />}
+          {busy && (
+            <>
+              <button type="button" className="btn primary"
+                      onClick={() => { takeTheShot(shot); }}>
+                Put it on this script
+              </button>
+              <button type="button" className="btn secondary"
+                      onClick={() => { newScript(); takeTheShot(shot); }}>
+                Start a new script with it
+              </button>
+            </>
+          )}
+          <button type="button" className="btn secondary"
+                  onClick={() => void discardTheShot()}>
+            {busy ? "Ignore it" : "Put it away"}
+          </button>
+        </div>
+      </div>
+    );
+  })();
+
+  /** Throw a reading away, keeping the photograph on file. */
+  async function discardTheShot() {
+    const was = shot;
+    setShot(null);
+    if (!was) return;
+    try {
+      await api.post(`/api/captures/${was.id}/discard`, {});
+    } catch {
+      // The console has already let go of it, which is what the dispenser
+      // asked for. The row's state is bookkeeping and not worth a message.
+    }
+  }
 
   /* Whatever was on the table, a script arriving takes it: see
      `newScript`. This is the landing point for the worklist and for the
@@ -5398,6 +5828,28 @@ export default function Dispense() {
       // the outcome — and it is only put on the bar if the dispenser has not
       // already started the next script, because taking their screen over to
       // report on the last one is the thing this change exists to stop.
+      // THE PHOTOGRAPH IS FILED AGAINST THE SCRIPT IT BECAME.
+      //
+      // This is the second half of why the feature is worth building. Until
+      // now the funder has never received the actual prescription - every
+      // supporting document in production is a generated claim copy - because
+      // linking the paper was a separate job inside a one-hour window, and
+      // nobody did it. Sixteen files at Chinamano are now permanently
+      // unlinkable against USD 541.81 and ZWG 3,344.85 of claims.
+      //
+      // Done here rather than in the dispensing endpoint because this is the
+      // only place that knows which photograph the lines came off. Fired and
+      // not waited on: the medicine has gone out and the sale exists, and a
+      // filing that failed must not be reported as a dispensing that did.
+      if (shot && (shot.state === "read" || shot.state === "reading")) {
+        const filing = shot.id;
+        api.post(`/api/captures/${filing}/used`, { prescription_id: rx.id })
+          .then(() => setShot((was) => (was && was.id === filing
+            ? { ...was, state: "used" } : was)))
+          .catch(() => toast.warn(
+            "Dispensed, but the photograph of the script could not be filed "
+            + "against it. Link it from the claim before the hour is out."));
+      }
       if (screenStillOn(before.patient)) {
         setDoneSale(finished); setDoneRxId(rx.id);
         // THE CONSOLE FILLS WITH THE CLAIM IT JUST MADE, where there was one.
@@ -6513,6 +6965,22 @@ export default function Dispense() {
                     <X size={14} weight="bold" />
                   </button>
                 </div>
+              ) : shotReading ? (
+                /* A PHOTOGRAPH IS BEING READ AND THE PATIENT IS ABOUT TO LAND
+                   HERE, so this is the one place a skeleton belongs: the spot
+                   a fetched value goes into. The label and the lane around it
+                   are drawn as they always are.
+
+                   It stands in for the search field rather than sitting beside
+                   it, and only while the console is EMPTY. On a console with
+                   work on it the reading is an offer and this field stays a
+                   field, because a dispenser mid-script must not lose the box
+                   they were about to type a name into. */
+                <div className="lane-field disp-patient-field is-waiting"
+                     aria-live="polite"
+                     aria-label="Reading the patient off the photographed script">
+                  <Block w="58%" h={14} />
+                </div>
               ) : (
                 <>
                   {/* Labelled, like every other field. Without one this input
@@ -7494,6 +7962,12 @@ export default function Dispense() {
                   the table gives the screen up to it - there is nothing on
                   the script to show, because it has just gone out - and New
                   script or Escape brings the table back. */}
+              {/* A PHOTOGRAPH, WAITING TO BE LOOKED AT.
+                  Above the table and never over it: the table is what the
+                  dispenser is working in, and a reading that covered it would
+                  be this screen deciding the reading matters more than the
+                  script already being built. */}
+              {shotOffer}
               {/* THE LABEL TAKES THE TABLE, exactly as the claim result does
                   below it. The console has one working area and lends it to
                   whatever is being done; typing a label is one of those
@@ -7714,6 +8188,20 @@ ${d.action}`}
                           );
                         })()}
                         <span className="cell-text">{it.product.name} {it.product.strength}</span>
+                        {/* READ OFF A PHOTOGRAPH, AND NOBODY HAS CHECKED IT.
+                            A line a camera proposed and a line a pharmacist
+                            typed are not the same claim about what was
+                            prescribed, and a table that draws them identically
+                            has turned a proposal into an answer. It goes the
+                            moment any cell on the row is touched - see
+                            `updateItem`. */}
+                        {it.fromShot && (
+                          <span className="rx-from-shot" role="img"
+                                title="Read off the photographed script. Check it against the paper."
+                                aria-label="Read off the photographed script and not yet checked">
+                            <Camera size={12} weight="fill" />
+                          </span>
+                        )}
                         {/* The pack on the counter was scanned and is this line's
                             medicine. Absent, not red, when it has not been: most
                             tills have no scanner, and a row of warnings nobody can
@@ -8128,7 +8616,17 @@ ${d.action}`}
                 // not fit in the Medicine column and "Double-click here to
                 // start, or p" is an instruction that stops before the part
                 // nobody would guess.
-                const hintHere = i === 0 && items.length === 0 && !newLine;
+                // A PHOTOGRAPH IS BEING READ, SO THE CELLS SAY SO.
+                //
+                // Only the cells where values are about to land: the column
+                // heads above are already drawn and the row rules are already
+                // there, because they are furniture and furniture does not
+                // arrive. Four rows' worth, which is about the length of a
+                // Zimbabwean script - more would be a promise about how many
+                // medicines were read, which nobody knows yet.
+                const waitingHere = shotReading && i < 4;
+                const hintHere = i === 0 && items.length === 0 && !newLine
+                                 && !shotReading;
                 return (
                 <div key={`waiting-${i}`}
                      className={`rx-item rx-item-waiting${hintHere ? " is-hint" : ""}`}
@@ -8138,13 +8636,25 @@ ${d.action}`}
                       {hintHere && (
                         <em className="rx-item-hint">Double-click here to start, or press F3</em>
                       )}
+                      {waitingHere && <Block w="62%" h={12} />}
                     </span>
                     {/* THE RULED ROWS CARRY THE SAME TEN COLUMNS.
                         Named, not nine bare spans: a ruled row one cell short
                         of the header draws every rule after it in the wrong
                         place, and nine anonymous spans are nine things nobody
                         can count. Named, a guard can. */}
-                    <span className="rx-item-qty" /><span className="rx-item-sig" />
+                    <span className="rx-item-qty">
+                      {waitingHere && <Block w="2ch" h={12} />}
+                    </span>
+                    <span className="rx-item-sig">
+                      {waitingHere && <Block w="70%" h={12} />}
+                    </span>
+                    {/* The four narrow columns and the money stay empty while
+                        a photograph is read, and on purpose. A diagnosis, the
+                        repeats, the days and the price are NOT read off a
+                        script - they are decided here - so a skeleton over
+                        them would be this screen promising something it is
+                        not about to deliver. */}
                     <span className="rx-item-dx" /><span className="rx-item-rpt" />
                     <span className="rx-item-days" /><span className="rx-item-auto" />
                     <span className="rx-item-money" />
