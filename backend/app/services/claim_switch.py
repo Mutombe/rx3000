@@ -1297,6 +1297,15 @@ def lines(db: Session, sale: Sale, patient: Patient, claimable: list) -> list:
             "total_price": amount,
             "supply_days": int(getattr(script, "supply_days", 0) or 0),
             "icd10_code": (getattr(script, "icd10_code", "") or "").strip(),
+            # THE DIRECTIONS, WHICH NO FUNDER IS SENT AND THE RESULT SCREEN
+            # NEEDS. `nexus_claim._consumable` builds their records from named
+            # keys, so nothing here reaches the wire - but the capture result
+            # is built from this same payload, and it is the last place a
+            # dispensed basket exists once the console has cleared. Without
+            # this, a basket copied off the claim result pasted back with six
+            # medicines and no directions on any of them.
+            "directions": (getattr(script, "dosage_instructions", "")
+                           or "").strip(),
         })
     return out
 

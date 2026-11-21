@@ -1,3 +1,48 @@
+# A copied line comes back priced
+
+A price set by hand at the counter was being lost on the way back, three
+different ways, and all three had the same cause.
+
+**A code authorises the whole basket now, and it did not before.** An
+authorisation is spent once — deliberately, because a code given to approve
+one thing must not go on to approve a second nobody saw. But the dispensary
+prices a *basket*. Pasting a copied script put six hand-set prices up for
+authorisation and then sent six separate requests carrying the same code: the
+first one through was written and the other five were refused as a code
+already used. Six prices approved, one applied, five lines standing quietly at
+the shelf price.
+
+**The same fault broke "set the script total" outright.** On any script with
+more than one line it repriced the first line, was refused on the second, and
+reported that the total could not be set — having already moved a price. A
+total half spread is worse than one refused, because the figure on the screen
+is then nobody's decision.
+
+Both now send the whole basket in one request against one code, and a row is
+written per line naming that approver. A line with a decimal point in the
+wrong place is refused **by itself**, with the reason and the medicine's name,
+and the other prices still land: five good prices and one typo is five prices
+worth keeping.
+
+**"Put these on a new script" carries the prices, and it works on a cash
+dispensing.** Two faults. The hand-set price was never sent to the browser at
+all, so a repriced script came back at the shelf price and the dispenser found
+out from the total; it travels now and goes up for one authorisation, because
+a price is only real behind a code. And the button read the script off the
+*claim* result, so on a dispensing paid in cash, by card, by mobile money or
+on an account — where there is no claim — it warned about a claim nobody had
+raised and did nothing at all.
+
+**A basket copied off the claim result keeps its directions.** The claim
+result is the last place a dispensed basket exists once the console has
+cleared, and it was the one screen whose copied block had no directions
+column. Six medicines came back with their quantities, prices and diagnoses
+and six blank labels, and the sigs were retyped.
+
+What still does not travel: the figure a scheme was asked for by hand, and the
+price on "Same script, another patient" — that price was a decision about
+somebody else's bill.
+
 # The key strip follows the patient
 
 The twelve keys along the bottom of the dispensary asked the same questions

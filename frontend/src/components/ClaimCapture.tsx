@@ -50,6 +50,12 @@ export type CaptureLine = {
   product_id?: number | null;
   description: string;
   icd10: string;
+  /** What the label said, taken from what we sent rather than from the
+   *  funder's reply. This screen is the last place a dispensed basket exists,
+   *  and a basket copied off it used to paste back with no directions on any
+   *  line. Absent on a server that predates it, and on a capture read from a
+   *  claim raised before it. */
+  directions?: string;
   quantity: number | null;
   gross: number | null;
   /** What the funder priced the line at, where that is not what was asked
@@ -372,6 +378,12 @@ export default function ClaimCapture({ capture, onClear, dropped = [],
           each: line.gross === null || line.gross === undefined
             ? undefined : Number(line.gross) / qty,
           icd10: line.icd10,
+          // THE DIRECTIONS TRAVEL. They were the one thing the console writes
+          // and this screen did not, so a basket copied from a refusal pasted
+          // back with the medicines, the quantities and the prices and six
+          // blank labels - and the dispenser retyped the sigs they had just
+          // typed. The block carries the same column either way now.
+          directions: line.directions || "",
           extra: [
             { header: "Code", value: line.code || "" },
             { header: "Status", value: line.answered ? line.status : "" },

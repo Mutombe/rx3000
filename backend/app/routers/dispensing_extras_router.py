@@ -525,6 +525,103 @@ def set_a_price(product_id: int = Body(...),
     }
 
 
+class PricedLine(BaseModel):
+    """One line being priced by hand, inside a basket of them."""
+    product_id: int
+    now: float
+    was: float | None = None
+    quantity: int = 1
+
+
+@router.post("/price-overrides")
+def set_several_prices(lines: list[PricedLine] = Body(...),
+                       reason: str = Body(default=""),
+                       prescription_id: int | None = Body(default=None),
+                       db: Session = Depends(get_db),
+                       user: User = Depends(get_current_user),
+                       grant=Depends(require_step_up("script.price_set"))):
+    """One basket of hand-set prices, authorised once.
+
+    WHY THIS EXISTS, AND WHY THE SINGULAR ROUTE WAS NOT ENOUGH.
+
+    A step-up grant is single-use on purpose — `stepup.redeem` refuses a token
+    that has been spent, and that rule is right: a grant minted to approve one
+    act must not approve a second one nobody saw. But the console asks for a
+    whole BASKET of prices at once. Pasting a copied script put six overrides
+    up for authorisation, the browser sent six requests carrying the same
+    token, and whichever one reached the database first spent the grant. The
+    other five came back 403 "that authorisation has already been used", were
+    swallowed as nulls, and the script quietly stood at the shelf price on
+    five of six lines. Reported from the counter:
+
+        "when i copy lines them paste them, they now donte have the overidden
+        prices i gave them"
+
+    One decision, one code, one grant, one request. Every line still gets its
+    own `PriceOverride` row naming the same approver and the same grant, so the
+    till, the claim and the audit trail read them exactly as they read a price
+    typed on a single row — nothing downstream knows the difference.
+
+    A line this refuses does not stop the others: the figures come back per
+    product with a sentence against any that could not be set, because five
+    good prices and one bad one is five prices the dispenser should keep.
+    """
+    if not lines:
+        raise HTTPException(status_code=400,
+                            detail="No lines were sent to be priced.")
+    # `keep` is deliberately absent. Writing a price to the shelf is a second
+    # decision about the catalogue and it belongs to the row it was typed on,
+    # one product at a time, where the dispenser can see what it was before.
+    out: list[dict] = []
+    refused: list[dict] = []
+    for line in lines:
+        product = db.get(Product, line.product_id)
+        if not product:
+            refused.append({"product_id": line.product_id,
+                            "why": "That medicine is not in the catalogue."})
+            continue
+        price = round(float(line.now or 0.0), 4)
+        shelf = round(product.per_unit(), 4)
+        if price < 0:
+            refused.append({"product_id": product.id,
+                            "why": "A price cannot be negative."})
+            continue
+        # The same decimal-point guard the single route applies, per line, so
+        # a basket cannot smuggle through what one row would be refused.
+        if shelf > 0 and price > shelf * 100:
+            refused.append({
+                "product_id": product.id,
+                "why": f"{price:.2f} each is a hundred times the shelf price "
+                       f"of {shelf:.2f}. Check the decimal point.",
+            })
+            continue
+        row = PriceOverride(
+            product_id=product.id,
+            was=round(float(line.was), 4) if line.was is not None else shelf,
+            now=price,
+            quantity=max(1, int(line.quantity or 1)),
+            reason=(reason or "").strip()[:160],
+            requested_by_id=user.id,
+            approved_by_id=getattr(grant, "approved_by_id", None),
+            grant_id=getattr(grant, "id", None),
+            prescription_id=prescription_id or None,
+            branch_id=branches.standing_branch(db, user),
+        )
+        db.add(row)
+        db.flush()
+        out.append({"product_id": product.id, "id": row.id,
+                    "now": row.now, "was": row.was,
+                    "product": f"{product.name} {product.strength}".strip()})
+    db.commit()
+    return {
+        "lines": out,
+        "refused": refused,
+        "approved_by": (getattr(grant, "approved_by", None)
+                        and (grant.approved_by.full_name
+                             or grant.approved_by.username)) or "",
+    }
+
+
 # ---------------------------------------------------------------------------
 # Waybills
 # ---------------------------------------------------------------------------

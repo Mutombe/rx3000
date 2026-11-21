@@ -669,6 +669,16 @@ class PrescriptionItemOut(ORM):
     supply_days: int = 30
     no_claim: bool = False
     not_dispensed: bool = False
+    #: A PRICE SOMEBODY SET BY HAND ON THIS LINE, per unit, and what the scheme
+    #: was asked for. Both were on the row and neither was ever sent out, so
+    #: every screen that copies a script - "Put these on a new script", "Same
+    #: script, another patient" - rebuilt the basket at the shelf price and the
+    #: dispenser had to notice. They are READ-ONLY here: a price only becomes
+    #: real again behind a fresh authorisation, which is what `/price-overrides`
+    #: is for. Null means "whatever the catalogue and the cover rule say today",
+    #: which is what a repeat should do.
+    unit_price_override: Optional[float] = None
+    claim_override: Optional[float] = None
     product: Optional[ProductOut] = None
     prescription: Optional[PrescriptionRef] = None
 

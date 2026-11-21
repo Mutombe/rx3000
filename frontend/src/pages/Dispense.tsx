@@ -1843,12 +1843,20 @@ export default function Dispense() {
    *  work this button exists to remove.
    */
   async function dispenseTheseAgain() {
-    const rxId = capture?.prescription_id;
+    // EITHER RESULT, BECAUSE BOTH OF THEM OFFER THE BUTTON.
+    //
+    // This read the script id off `capture`, which is the CLAIM result - and
+    // `HandedOver`, the result for a dispensing paid in cash, by card, by
+    // mobile money or on an account, is drawn only when there is no capture
+    // at all. So "Put these on a new script" was dead on every dispensing
+    // that was not a medical aid claim: it warned about a claim the dispenser
+    // had not raised and did nothing. `doneRxId` is the same script, named by
+    // the other result.
+    const rxId = capture?.prescription_id || doneRxId;
     if (!rxId) {
-      toast.warn("That claim has no script behind it to copy from.");
+      toast.warn("That result has no script behind it to copy from.");
       return;
     }
-    const was = capture;
     try {
       const rx = await api.get<any>(`/api/prescriptions/${rxId}`);
       const copied = (rx.items ?? [])
@@ -1870,12 +1878,27 @@ export default function Dispense() {
         toast.warn("There is nothing on that script to put on a new one.");
         return;
       }
+      // THE PRICES SOMEBODY SET BY HAND, which is what this button was asked
+      // for. The medicines, quantities, directions and diagnoses came across
+      // and the prices did not, so a script repriced at the counter came back
+      // at the shelf price and the dispenser found out from the total. They
+      // are not simply carried: a price is real only behind a code, so they
+      // go up for ONE authorisation below, exactly as a pasted block does.
+      const byHand = (rx.items ?? [])
+        .filter((i: any) => !i.not_dispensed && i.product
+                            && i.unit_price_override !== null
+                            && i.unit_price_override !== undefined)
+        .map((i: any) => ({ product: i.product as Product,
+                            each: Number(i.unit_price_override),
+                            quantity: i.quantity ?? 1 }));
       // The patient only needs fetching where this result was opened without
       // one on screen - from the claims list rather than straight off a
       // dispensing. Where they are already here, they are already right.
-      if (!patient && was.patient_id) {
+      // Taken from the script rather than from the capture, because the cash
+      // result has no capture to take it from.
+      if (!patient && rx.patient_id) {
         try {
-          setPatient(await api.get<Patient>(`/api/patients/${was.patient_id}`));
+          setPatient(await api.get<Patient>(`/api/patients/${rx.patient_id}`));
           setPatientQ("");
         } catch {
           // Not fatal: the basket is the hard part and the name can be
@@ -1901,6 +1924,9 @@ export default function Dispense() {
       toast.ok(`${copied.length} medicine${copied.length === 1 ? "" : "s"} on a `
                + "new script. Correct what the funder refused, then dispense.");
       window.scrollTo({ top: 0, behavior: "smooth" });
+      if (byHand.length) {
+        await authoriseThePastedPrices(byHand, "Put back from a copied script");
+      }
     } catch (e) {
       toast.error(errorText(e, "Those medicines could not be copied."));
     }
@@ -2699,12 +2725,19 @@ export default function Dispense() {
    *  prevent. The remainder lands on the largest line, where it is smallest
    *  as a proportion of what that line charges.
    *
-   *  ONE AUTHORISATION, NOT ONE PER LINE. The whole change goes inside a
-   *  single `guarded` call, so a dispenser is asked once, for the script. If
-   *  the first line is allowed without a password and a later one is not, the
-   *  retry writes the first line's override a second time - the same figure,
-   *  twice in the trail. That is a cosmetic cost in a case that needs the
-   *  capability to be per-line, which it is not.
+   *  ONE AUTHORISATION, ONE REQUEST, NOT ONE PER LINE.
+   *
+   *  It was one `guarded` call around a LOOP of `/api/price-override` posts,
+   *  all carrying the same token - and a step-up grant is spent once. The
+   *  first line's override was written, the grant was gone, the second post
+   *  came back 403 "that authorisation has already been used", and the whole
+   *  closure threw: a script of two or more lines could not have its total
+   *  set AT ALL, and it failed having already repriced the first line. A
+   *  total half spread is worse than a total refused, because the figure on
+   *  the screen is nobody's decision.
+   *
+   *  `/api/price-overrides` takes the whole spread and writes a row per line
+   *  under the one grant, so the arithmetic either lands or does not.
    */
   async function setScriptGross(target: number): Promise<boolean> {
     const now = pricing?.totals?.gross ?? 0;
@@ -2737,46 +2770,53 @@ export default function Dispense() {
 
     setAuthorisingPrice(items[0].product.id);
     try {
-      const said = await guarded<{ id: number; now: number }[]>(
+      const said = await guarded<{
+        lines: { product_id: number; id: number; now: number }[];
+        refused: { product_id: number; why: string }[];
+      }>(
         "script.price_set",
-        async (token) => {
-          const written: { id: number; now: number }[] = [];
-          for (let i = 0; i < items.length; i += 1) {
-            const it = items[i];
-            const answer = await api.post<{ id: number; now: number }>(
-              "/api/price-override", {
-                product_id: it.product.id,
-                now: Number(wanted[i].each.toFixed(4)),
-                was: perUnit(it.product),
-                quantity: it.quantity,
-                reason: `Script total set to ${money(target)}`,
-                keep: false,
-              }, token);
-            written.push(answer);
-          }
-          return written;
-        },
+        (token) => api.post("/api/price-overrides", {
+          lines: items.map((it, i) => ({
+            product_id: it.product.id,
+            now: Number(wanted[i].each.toFixed(4)),
+            was: perUnit(it.product),
+            quantity: it.quantity,
+          })),
+          reason: `Script total set to ${money(target)}`,
+        }, token),
         `This script · ${money(now)} → ${money(target)}`,
       );
       if (said === CANCELLED) return false;
+      // A LINE THE SERVER WOULD NOT PRICE LEAVES THE TOTAL UNTRUE, so it is
+      // said rather than left to be read off the figure. Nothing is rolled
+      // back: the rows that were written are authorised and real, and the
+      // dispenser can see which line is still at the shelf price.
+      const byProduct = new Map((said.lines ?? [])
+        .map((r) => [r.product_id, r] as const));
+      for (const no of said.refused ?? []) {
+        const which = items.find((it) => it.product.id === no.product_id);
+        toast.warn(`${which ? lineName(which.product) : "One line"}: ${no.why}`);
+      }
 
       // The script on the worklist is the one being dispensed, so each line's
       // authorised price has to reach the line that already exists - exactly
       // as one price set by hand does.
       if (fromRxRef.current?.id) {
-        for (let i = 0; i < items.length; i += 1) {
-          const it = items[i];
-          if (!it.item_id) continue;
+        for (const it of items) {
+          const got = byProduct.get(it.product.id);
+          if (!it.item_id || !got) continue;
           await api.post(
             `/api/prescriptions/${fromRxRef.current.id}/items/${it.item_id}/price`,
-            { price_override_id: said[i].id });
+            { price_override_id: got.id });
         }
       }
-      setItems((list) => list.map((x, j) => (
-        said[j] ? { ...x, price: said[j].now, priceOverrideId: said[j].id } : x
-      )));
+      setItems((list) => list.map((x) => {
+        const got = byProduct.get(x.product.id);
+        return got ? { ...x, price: got.now, priceOverrideId: got.id } : x;
+      }));
+      if (!byProduct.size) return false;
       toast.ok(`This script is now ${money(target)}, spread over `
-               + `${items.length} line${items.length === 1 ? "" : "s"}.`);
+               + `${byProduct.size} line${byProduct.size === 1 ? "" : "s"}.`);
       return true;
     } catch (e) {
       toast.error(errorText(e, "That total could not be authorised."));
@@ -5754,23 +5794,43 @@ export default function Dispense() {
    */
   async function authoriseThePastedPrices(
     lines: { product: Product; each: number; quantity: number }[],
+    reason = "Put back from a copied script",
   ) {
     const what = lines.length === 1
       ? `${lineName(lines[0].product)} · ${money(lines[0].each)} each`
-      : `${lines.length} pasted lines priced by hand`;
+      : `${lines.length} lines priced by hand`;
     setAuthorisingPrice(lines[0].product.id);
     try {
-      const said = await guarded<({ id: number; now: number } | null)[]>(
+      // ONE REQUEST, BECAUSE A GRANT IS SPENT ONCE.
+      //
+      // This sent one `/api/price-override` per line, all carrying the same
+      // step-up token, and `stepup.redeem` refuses a token that has already
+      // been spent - correctly: a grant minted to approve one act must not
+      // approve a second nobody saw. So whichever request reached the
+      // database first took the grant and every other one came back 403,
+      // was swallowed by its own `.catch(() => null)`, and the script stood
+      // at the SHELF price on all but one line. Six overrides authorised,
+      // one written, and the toast that said so was buried under the others.
+      // Reported from the counter: "they now donte have the overidden prices
+      // i gave them".
+      //
+      // `/api/price-overrides` takes the basket and writes a `PriceOverride`
+      // per line under the one grant, so each line still names its own
+      // approver and figure and nothing downstream knows the difference.
+      const said = await guarded<{
+        lines: { product_id: number; id: number; now: number }[];
+        refused: { product_id: number; why: string }[];
+      }>(
         "script.price_set",
-        async (token) => Promise.all(lines.map((l) =>
-          api.post<{ id: number; now: number }>("/api/price-override", {
+        (token) => api.post("/api/price-overrides", {
+          lines: lines.map((l) => ({
             product_id: l.product.id,
             now: Number(l.each.toFixed(4)),
             was: perUnit(l.product),
             quantity: l.quantity,
-            reason: "Put back from a copied script",
-            keep: false,
-          }, token).catch(() => null))),
+          })),
+          reason,
+        }, token),
         what,
       );
       if (said === CANCELLED) {
@@ -5778,22 +5838,24 @@ export default function Dispense() {
                    + "on the script at the shelf price.");
         return;
       }
-      const byProduct = new Map<number, { id: number; now: number }>();
-      said.forEach((answer, i) => {
-        if (answer) byProduct.set(lines[i].product.id, answer);
-      });
+      const byProduct = new Map((said.lines ?? [])
+        .map((r) => [r.product_id, r] as const));
       setItems((all) => all.map((x) => {
         const got = byProduct.get(x.product.id);
         return got ? { ...x, price: got.now, priceOverrideId: got.id } : x;
       }));
-      const short = lines.length - byProduct.size;
       if (byProduct.size) {
         toast.ok(`${byProduct.size} price${byProduct.size === 1 ? "" : "s"} `
                  + "put back.");
       }
-      if (short) {
-        toast.warn(`${short} price${short === 1 ? "" : "s"} could not be set. `
-                   + "Those lines are at the shelf price.");
+      // SAID IN THE SERVER'S OWN WORDS, ONE LINE AT A TIME. "Three prices
+      // could not be set" told a dispenser a number and left them to find
+      // out which three and why; the refusal names the medicine and the
+      // reason, which is usually a decimal point.
+      for (const no of said.refused ?? []) {
+        const which = lines.find((l) => l.product.id === no.product_id);
+        toast.warn(`${which ? lineName(which.product) : "One line"}: `
+                   + `${no.why} It is on the script at the shelf price.`);
       }
     } catch (e) {
       toast.error(errorText(e, "Those prices could not be authorised."));

@@ -873,6 +873,10 @@ def capture(body: dict, payload: dict, head: dict, lines: list,
             "code": row.get("nappi_code") or "",
             "description": row.get("description") or "",
             "icd10": row.get("icd10_code") or "",
+            # WHAT THE LABEL SAID, from what we sent and not from their reply.
+            # This screen is the last place the basket exists, and a basket
+            # copied off it used to come back wordless.
+            "directions": row.get("directions") or "",
             "quantity": row.get("quantity"),
             "gross": row.get("total_price"),
             # WHAT THEY PRICED IT AT, where that is not what was asked for.
