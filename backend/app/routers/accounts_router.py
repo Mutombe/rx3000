@@ -26,7 +26,8 @@ from sqlalchemy.orm import Session
 from ..auth import get_current_user
 from ..database import get_db
 from ..helpers import next_number
-from ..models import AccountPayment, CreditAccount, Patient, Sale, User
+from ..models import (AccountOpeningBalance, AccountPayment, CreditAccount,
+                      Patient, Sale, User)
 from . import shifts_router
 from ..services import account_collect, permissions, till
 
@@ -62,14 +63,24 @@ def _balance_of(db: Session, account_ids: list[int]) -> dict[int, float]:
     """
     if not account_ids:
         return {}
+    owed: dict[int, float] = {}
+    # WHAT THEY ALREADY OWED WHEN THEY ARRIVED. Added here, in the one place
+    # every screen asks, rather than at each of them - a balance worked out a
+    # second way is a balance that disagrees with the screen somebody is
+    # standing at. It is deliberately NOT a sale: see `AccountOpeningBalance`.
+    for brought in (db.query(AccountOpeningBalance)
+                      .filter(AccountOpeningBalance.account_id.in_(account_ids))
+                      .all()):
+        if abs(brought.total) > 0.005:
+            owed[brought.account_id] = round(
+                owed.get(brought.account_id, 0.0) + brought.total, 2)
     sales = (db.query(Sale)
                .filter(Sale.account_id.in_(account_ids),
                        Sale.status.in_(("pending", "part_paid")))
                .all())
     if not sales:
-        return {}
+        return owed
     collected = till.collected_on(db, [s.id for s in sales])
-    owed: dict[int, float] = {}
     for sale in sales:
         balance = till.owed_on(sale, collected.get(sale.id, 0.0))
         if balance > 0.005:
@@ -415,6 +426,19 @@ def statement(account_id: int, db: Session = Depends(get_db),
         raise HTTPException(404, "That account no longer exists.")
     now = datetime.utcnow()
     buckets = {"current": 0.0, "30": 0.0, "60": 0.0, "90": 0.0, "older": 0.0}
+    # WHAT CAME ACROSS, IN THE AGE THE OLD SYSTEM GAVE IT. Its ageing is not
+    # recomputed from a date here: those months were aged by the software
+    # that raised the bills, and re-ageing them from the day of the import
+    # would call a two-year-old debt current.
+    brought = (db.query(AccountOpeningBalance)
+                 .filter(AccountOpeningBalance.account_id == account_id)
+                 .one_or_none())
+    if brought is not None:
+        for key, amount in (("current", brought.current),
+                            ("30", brought.days_30), ("60", brought.days_60),
+                            ("90", brought.days_90),
+                            ("older", brought.days_older)):
+            buckets[key] = round(buckets[key] + (amount or 0.0), 2)
     rows = []
     for sale, owed in account_collect.open_bills(db, account_id):
         days = (now - sale.created_at).days if sale.created_at else 0
@@ -443,11 +467,26 @@ def statement(account_id: int, db: Session = Depends(get_db),
     credit = round(float(db.query(func.coalesce(
         func.sum(AccountPayment.unallocated), 0.0))
         .filter(AccountPayment.account_id == account_id).scalar() or 0.0), 2)
-    owed_total = round(sum(r["owed"] for r in rows), 2)
+    carried = brought.total if brought is not None else 0.0
+    owed_total = round(sum(r["owed"] for r in rows) + carried, 2)
     return {
         "account": _as_row(account, owed_total),
         "items": rows,
         "owed": owed_total,
+        # SAID OUT LOUD, not folded into the bills above. Somebody reading
+        # this statement has to be able to see which part of what they owe
+        # was carried in from the old system and never had an invoice here.
+        "brought_forward": (None if brought is None else {
+            "as_at": brought.as_at,
+            "total": carried,
+            "current": round(brought.current or 0.0, 2),
+            "30": round(brought.days_30 or 0.0, 2),
+            "60": round(brought.days_60 or 0.0, 2),
+            "90": round(brought.days_90 or 0.0, 2),
+            "older": round(brought.days_older or 0.0, 2),
+            "source": brought.source or "",
+            "note": brought.note or "",
+        }),
         # Money paid that no bill needed. Stated rather than quietly netted:
         # a payer is entitled to see that the pharmacy is holding it.
         "credit": credit,

@@ -2015,6 +2015,74 @@ class AccountPayment(Base, TenantMixin):
                                cascade="all, delete-orphan")
 
 
+class AccountOpeningBalance(Base, TenantMixin):
+    """What an account already owed on the day it arrived in this system.
+
+    WHY IT CANNOT BE A SALE
+
+    A balance here is the sum of unpaid sales and nothing else, which is
+    right for every bill this pharmacy raises and wrong for the day it
+    changes systems. CareXpress came across with 99 accounts and 91,531.59
+    already on them, aged over months in software being switched off. Writing
+    that as sales would put ninety-one thousand dollars of medicine through
+    today's takings, today's reconciliation and today's VAT, for stock that
+    left the shelf last year.
+
+    So it is its own row: counted in what the account owes and shown on the
+    statement in its own aged buckets, and invisible to anything that counts
+    what was sold or what came into a drawer. `a-brought-forward-balance-is-
+    owed-but-never-taken` holds both halves of that.
+
+    IT IS NOT PAID OFF HERE
+
+    A payment against an account with no open bill already lands as
+    `AccountPayment.unallocated` and the statement already states it as
+    credit rather than quietly netting it off - "a payer is entitled to see
+    that the pharmacy is holding it". A brought-forward balance is settled
+    the same way and by the same arithmetic, so nothing about taking money
+    changes.
+
+    ONE ROW PER ACCOUNT
+
+    This is a migration from another system, not a running ledger. A second
+    row would be a second opinion about the same history.
+    """
+    __tablename__ = "account_opening_balances"
+    __table_args__ = (
+        UniqueConstraint("account_id", name="uq_opening_balance_account"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    account_id = Column(Integer, ForeignKey("credit_accounts.id"),
+                        nullable=False, index=True)
+    #: The day the figures were true, which is the day the old system was
+    #: read - not the day somebody got round to typing them in.
+    as_at = Column(Date, nullable=False, default=date.today)
+    #: The ageing as the previous system had it. `current` is its trading
+    #: period; the rest age what came before. They are kept apart rather than
+    #: summed because a pharmacy chasing a debt has to say how old it is.
+    current = Column(Float, default=0.0)
+    days_30 = Column(Float, default=0.0)
+    days_60 = Column(Float, default=0.0)
+    days_90 = Column(Float, default=0.0)
+    days_older = Column(Float, default=0.0)
+    #: Where it came from, in the words somebody would use in an argument
+    #: about it a year from now.
+    source = Column(String(120), default="")
+    note = Column(Text, default="")
+    created_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    account = relationship("CreditAccount")
+
+    @property
+    def total(self) -> float:
+        """Everything brought across, which is what the account owed."""
+        return round((self.current or 0.0) + (self.days_30 or 0.0)
+                     + (self.days_60 or 0.0) + (self.days_90 or 0.0)
+                     + (self.days_older or 0.0), 2)
+
+
 class AccountPaymentAllocation(Base, TenantMixin):
     """Which bill a slice of a payment cleared, and for how much.
 
