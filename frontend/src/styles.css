@@ -15751,16 +15751,27 @@ button.fin-ack { cursor: pointer; }
 }
 .rx-shot.is-offered { border-color: var(--line-strong); }
 .rx-shot.is-bad { border-color: var(--warn); }
-/* Reading: no border emphasis and no button. There is nothing to decide yet,
-   and a control that appears and then changes what it says is worse than one
-   that arrives when it means something. */
-.rx-shot.is-reading .rx-shot-what { font-weight: 500; color: var(--ink-soft); }
+/* A reading in flight has no strip. The fields and the first rows of the
+   table are skeletons while it runs, and a sentence under them saying the
+   same thing was furniture that arrived and left. See shotOffer. */
 
-/* The patient's spot while a photograph is being read into an empty console.
-   The field's own height, so the lane does not jump when the name lands. */
-.disp-patient-field.is-waiting {
+/* THE THREE BOXES WHILE A PHOTOGRAPH IS BEING READ.
+   All three, because one waiting beside two that look ready for typing says
+   the other two are not part of what is coming - and each keeps the BOX the
+   field had, not just the field's height. Drawn as bare bars on the lane's
+   own background, the skeletons sat in what looked like an empty strip:
+   `--surface-sunk` on `--surface` is a 1.5% difference, so the lane read as
+   broken rather than as busy. The box is the same one a chosen patient sits
+   in, which is also the box about to appear. */
+.lane-field.is-waiting {
   display: flex; align-items: center;
+  padding: 0 2px 0 12px;
+  border: 1px solid var(--line-strong); border-radius: var(--r-md);
+  background: var(--surface);
 }
+/* And the bar reads against the box it is inside, rather than against the
+   page the other skeletons sit on. */
+.lane-field.is-waiting .sk { background: var(--line); }
 
 /* ========================================================================
    DISPENSARY OPERATIONS — the day as it happens.

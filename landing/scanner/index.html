@@ -713,6 +713,31 @@ function setMode(next) {
   draw();
 }
 
+/** The part of the camera frame the viewfinder is actually showing.
+ *
+ *  THE PICTURE MUST BE WHAT WAS IN THE BOX. The preview is
+ *  `object-fit: cover` in a tall stage, and the camera track is asked for
+ *  2560×1440 — a landscape frame in a portrait window. So the preview shows
+ *  the middle slice of the frame and crops a third off each side, while the
+ *  capture took the WHOLE frame: everything smaller, wider, and further away
+ *  than the sheet that had just been lined up inside the corners. Somebody
+ *  frames a script properly, presses the button, and gets back a desk.
+ *
+ *  This reproduces `cover` in numbers, so the file is the rectangle the
+ *  operator was looking at and nothing else. Returns null where the element
+ *  has not been laid out yet, and the caller then keeps the whole frame
+ *  rather than guessing at a crop.
+ */
+function framedPart(video, w, h) {
+  const box = video.getBoundingClientRect();
+  if (!(box.width > 0) || !(box.height > 0)) return null;
+  // `cover` scales the source until BOTH sides of the box are covered.
+  const scale = Math.max(box.width / w, box.height / h);
+  const sw = Math.min(w, box.width / scale);
+  const sh = Math.min(h, box.height / scale);
+  return { sx: (w - sw) / 2, sy: (h - sh) / 2, sw, sh };
+}
+
 async function shoot() {
   const video = $("video");
   const w = video.videoWidth, h = video.videoHeight;
@@ -721,12 +746,14 @@ async function shoot() {
     draw();
     return;
   }
-  const scale = Math.min(1, STILL_EDGE / Math.max(w, h));
-  const cw = Math.max(1, Math.round(w * scale));
-  const ch = Math.max(1, Math.round(h * scale));
+  const seen = framedPart(video, w, h) || { sx: 0, sy: 0, sw: w, sh: h };
+  const scale = Math.min(1, STILL_EDGE / Math.max(seen.sw, seen.sh));
+  const cw = Math.max(1, Math.round(seen.sw * scale));
+  const ch = Math.max(1, Math.round(seen.sh * scale));
   const canvas = document.createElement("canvas");
   canvas.width = cw; canvas.height = ch;
-  canvas.getContext("2d").drawImage(video, 0, 0, cw, ch);
+  canvas.getContext("2d").drawImage(
+    video, seen.sx, seen.sy, seen.sw, seen.sh, 0, 0, cw, ch);
   const blob = await new Promise((done) => {
     try { canvas.toBlob(done, "image/jpeg", STILL_QUALITY); } catch { done(null); }
   });

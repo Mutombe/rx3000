@@ -1,88 +1,66 @@
-# A reading that asks instead of explaining
+# The picture is what was in the box
 
-The last build taught the counter to fill itself from a photographed script.
-This build is about what it said when it could not — and about two faults
-found while rebuilding that, one of which had been taking the whole console
-down.
+Three things about photographing a script, all of them reported from the
+counter, and one of them was quietly costing claims.
 
-## It asks one question per thing, with its best guess already in it
+## What you framed is what you get
 
-A reading that could not place something used to write you three sentences:
+> "The picture result has longer height than what I would have originally
+> captured, it also looks too zoomed out comparing to what I was seeing when
+> I was capturing."
 
-> No medicine on it could be matched to the catalogue
-> FUNGISAI CHIROCHANGU is not on file.
-> SAMUEL I FON MENTAL is not on your prescriber list.
+Exactly right, and the arithmetic says why. In Prescription mode the phone
+asks its camera for a 2560×1440 frame — **landscape** — and shows it in a
+**portrait** viewfinder, which fills the box and throws away what will not
+fit. On a handset you were looking at the middle 39% of the frame. The
+shutter then saved the *whole* frame.
 
-All true, all useless. The catalogue had the right shelf in it the whole time,
-the prescriber was on file under a differently spelled name, and nothing on
-that strip could be pressed.
+So a script lined up inside the corners came back as a photograph of the
+counter with a script somewhere in the middle of it — and the reading that
+followed had a third of the pixels on the handwriting it was trying to make
+out.
 
-Each of those is now one line, with the closest single match on this
-pharmacy's own records written out in full and a button:
+The shutter now saves exactly the rectangle the viewfinder was showing: same
+shape, same centre, nothing extra. On the measurements above that is a sheet
+arriving **996 pixels across instead of about 620**, so this is a better
+reading as well as an honest one.
 
-> **Patient** · Did you mean **Memory Andela, born 03 May 2007**? · the paper
-> says FUNGISAI CHIROCHANGU · **Use**
->
-> **Medicine** · Did you mean **Carbamazepine 200mg tablet**? · the paper says
-> CARBAMAZEPINE 200MG TABS · **Use**
+## Putting the picture away no longer loses it
 
-One tap puts it where it belongs — the patient in the patient field, the
-medicine on the table with the quantity and the directions the paper gave.
-Where there is nothing close, the row says so in four quiet words and the
-button reads **Add**: the medicine is added to the catalogue from the paper's
-own words and lands on the script in the same motion.
+Asked directly: *after I have taken the lines I want, if I press "Put it
+away" and then dispense, is the photograph still filed?*
 
-**Nothing is ever selected for you.** The strength is the reason: two
-strengths of the same tablet sit on the same shelf, and a suggestion that
-places itself is this software choosing one. The suggestion quotes the
-strength and the form so the question can be answered at a glance.
+It was not, and that was a real fault. One button carried two meanings. On a
+reading nobody had accepted, "Ignore it" threw the capture away — correct. On
+a reading whose lines were already on the script, "Put it away" did the same
+thing, so the dispensing was sent with no photograph: nothing was filed
+against the script, and the funder received the generated claim copy alone.
+No warning, and the only sign of it would be a refused claim weeks later with
+no prescription behind it.
 
-Everything the reading *did* settle is simply in its field already, and is not
-mentioned at all. The strip now carries one line of fact — `3 of 4 medicines
-placed · read in 8.5s` — and the standing explanation of what a photographed
-script is has moved behind the information icon, where it is there the first
-time and out of the way the tenth.
+Now "Put it away" means only that you are finished looking at the picture.
+The photograph stays attached and goes to the funder with the claim, whether
+the claim is paid, short-paid, or the patient is paying cash — in which case
+there is no funder, and it is still filed as the pharmacy's own record of the
+paper. "Ignore it", on an offer you never accepted, still discards it.
 
-## The paper sits where paper sits
+A new script clears it, as it should: the photograph belongs to the script it
+was read onto, and leaving it behind would file one patient's prescription
+against the next one's claim.
 
-The photograph and the buttons that act on it are now a column at the far end
-of the strip, the picture whole and the buttons beneath it, rather than a row
-of controls mixed in with the ones that act on the script.
+## Waiting looks like waiting
 
-## The console went blank, and now does not
+While a script is being read, the patient box, the prescriber box, the
+medicine box and the first three table rows now stand there as skeletons —
+the same way every other screen in this product waits. The line that used to
+sit under the fields saying "Reading the script that was just photographed"
+is gone: it said in words what the skeletons above it were already saying, in
+a box that then vanished and was replaced by a different box.
 
-Taking a suggested medicine fetched the catalogue row through an endpoint that
-does not return one: `GET /api/products/{id}` answers with the product record
-page's whole envelope, the product itself one level down. Read as a product,
-its id is simply `undefined` — and a line with no id made a comparison deep in
-the table true that should never be true, which then read a field off nothing
-and took the entire dispensary console to a blank white page.
-
-Two things were wrong and both are fixed:
-
-- the fetch goes through the one function that knows this endpoint's shape,
-  and a guard now fails any future call site that goes round it;
-- a line with no id is never the line being edited, whatever anything else
-  says.
-
-## Photographed lines were priced at nothing
-
-The same endpoint, the same mistake, quieter: after a photograph filled the
-table, the step that replaces each line's sketch with its real catalogue row
-matched on an id that was always `undefined`. It matched nothing, threw
-nothing and said nothing, so **every line read off a photograph kept the thin
-row it was drawn with** — no price, no schedule, no stock figure. That has
-been true since the feature shipped. It is now correct, and covered.
+The notice when somebody's phone moves your screen stays. That is the part
+you need if you were looking somewhere else.
 
 ## Smaller things in this build
 
-- A capture that lands on an empty console no longer offers to put itself onto
-  the script it has just filled, under a sentence claiming another script was
-  open. It was derived from whether the console had anything on it, and the
-  reading is what put it there.
-- While a reading is still only being offered — over work already on the
-  counter — its suggestions are not pressable at all. Accepting one would have
-  written onto the open script behind the offer, which is the one thing the
-  offer exists to prevent.
-- The questions are a list with a hairline between them rather than four boxes
-  inside a box.
+- On a photograph that could not be read, "Put it away" now sits under the
+  picture, the same arrangement as every other state of that strip.

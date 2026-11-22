@@ -1914,6 +1914,12 @@ export default function Dispense() {
     clearScriptDraft();
     setItems([]); setPatient(null); setPatientQ(""); setDoneSale(null);
     setCapture(null);
+    // THE PHOTOGRAPH BELONGS TO THE SCRIPT IT WAS READ ONTO. Left behind, the
+    // next dispensing would file the previous patient's prescription against
+    // it and send that to their funder. The strip's own "Start a new script"
+    // clears here and takes the reading again straight afterwards, which is
+    // why takeTheShot puts the strip back up itself.
+    setShot(null); setShotTaken(null); setShotDone([]);
     // The prescriber belongs to the script, so it goes with it. It was left
     // behind here, which never showed while every fresh visit to the screen
     // started blank: now that a part-typed script comes back, pressing New
@@ -4751,7 +4757,10 @@ export default function Dispense() {
    */
   function takeTheShot(said: Shot) {
     // Answered, so it stops being offered - whether it was taken by somebody
-    // pressing a button or by an empty console taking it on arrival.
+    // pressing a button or by an empty console taking it on arrival. The
+    // strip is put back up here as well, because "Start a new script" clears
+    // the console first and a new script clears the photograph with it.
+    setShot(said);
     setShotTaken(said.id);
     const read = said.parsed || {};
     const lines = read.lines || [];
@@ -5134,15 +5143,19 @@ export default function Dispense() {
       : null;
     const whoFor = read.patient?.name_read || "";
 
-    if (shot.reading) {
-      return (
-        <div className="rx-shot is-reading" aria-live="polite">
-          <span className="rx-shot-what">
-            Reading the script that was just photographed…
-          </span>
-        </div>
-      );
-    }
+    // A READING IN FLIGHT HAS NO STRIP AT ALL.
+    //
+    // There was one, saying "Reading the script that was just photographed".
+    // It was a second announcement of something the screen was already
+    // saying better: the patient, the prescriber, the medicine box and the
+    // first rows of the table all stand there as skeletons, which is what
+    // waiting looks like everywhere else in this product. A sentence under
+    // them repeated it in words, in a box that then vanished and was
+    // replaced by a different box - two layout changes to say one thing.
+    //
+    // The toast stays. That is the part a dispenser who was looking at
+    // another screen needs, and it is not furniture under the fields.
+    if (shot.reading) return null;
 
     // A READING THAT FOUND NOTHING IS A FAILURE, NOT AN EMPTY SCRIPT.
     //
@@ -5169,12 +5182,19 @@ export default function Dispense() {
               <p className="rx-shot-text">{shot.ocr_text.slice(0, 600)}</p>
             )}
           </div>
-          <div className="rx-shot-acts">
+          {/* THE SAME COLUMN AS EVERY OTHER CARD. A photograph that could not
+              be read is still a photograph, and the one thing to do with it
+              belongs under it rather than beside it — the strip right next
+              door lays it out that way, and two arrangements for the same
+              two things is the sort of difference nobody can unsee. */}
+          <div className="rx-shot-aside">
             {paper && <PaperThumb file={paper} />}
-            <button type="button" className="btn secondary"
-                    onClick={() => void discardTheShot()}>
-              Put it away
-            </button>
+            <div className="rx-shot-aside-acts">
+              <button type="button" className="btn secondary small"
+                      onClick={() => void discardTheShot(false)}>
+                Put it away
+              </button>
+            </div>
           </div>
         </div>
       );
@@ -5297,8 +5317,10 @@ export default function Dispense() {
                 </button>
               </>
             )}
+            {/* Put away, not thrown away, once its lines are on the script.
+                See discardTheShot. */}
             <button type="button" className="btn secondary small"
-                    onClick={() => void discardTheShot()}>
+                    onClick={() => void discardTheShot(!busy)}>
               {busy ? "Ignore it" : "Put it away"}
             </button>
           </div>
@@ -5308,10 +5330,24 @@ export default function Dispense() {
   })();
 
   /** Throw a reading away, keeping the photograph on file. */
-  async function discardTheShot() {
+  /** Take the photograph off the screen.
+   *
+   *  TWO DIFFERENT THINGS WORE ONE BUTTON, and the quiet one lost a claim's
+   *  evidence. On a reading nobody accepted, "Ignore it" means the proposal
+   *  was wrong and the capture is thrown away - right. On a reading whose
+   *  lines are already on the script, "Put it away" means only that the
+   *  dispenser is finished looking at the picture: the paper is what the
+   *  script was built from, it is what the funder is owed, and discarding it
+   *  because the strip was dismissed would file the claim with the generated
+   *  copy alone - the exact gap this feature exists to close.
+   *
+   *  So `keep` hides the strip and nothing else. `shotTaken` still holds the
+   *  id, which is what the dispensing sends.
+   */
+  async function discardTheShot(keep: boolean) {
     const was = shot;
     setShot(null);
-    if (!was) return;
+    if (!was || keep) return;
     try {
       await api.post(`/api/captures/${was.id}/discard`, {});
     } catch {
@@ -6072,8 +6108,13 @@ export default function Dispense() {
         // script by looking for a capture already filed against it. So the
         // lookup found nothing every time and the funder kept receiving only
         // the claim copy — the exact gap this feature was built to close.
-        capture_id: shot && (shot.state === "read" || shot.state === "reading")
-          ? shot.id : null,
+        // `shotTaken` FIRST, because the strip can be dismissed. A dispenser
+        // who takes the lines and then puts the picture away has not changed
+        // their mind about the paper; reading the capture off `shot` alone
+        // meant that one tap dropped the prescription from the claim.
+        capture_id: shotTaken
+          ?? (shot && (shot.state === "read" || shot.state === "reading")
+              ? shot.id : null),
         // What the counter should ask for, where the dispenser rounded it. A
         // FIGURE, not an amount to move by: the server works out the
         // difference against what the adjudication actually left, which is the
@@ -7515,6 +7556,19 @@ export default function Dispense() {
                     </div>
                   );
                 }
+                /* THE PRESCRIBER IS ALSO ABOUT TO LAND HERE. Only the
+                   patient's spot waited, so a reading in flight drew one
+                   skeleton and left the two fields beside it looking ready
+                   for typing that was about to be overwritten. */
+                if (shotReading) {
+                  return (
+                    <div className="lane-field disp-doctor is-waiting"
+                         aria-live="polite"
+                         aria-label="Reading the prescriber off the photographed script">
+                      <Block w="52%" h={14} />
+                    </div>
+                  );
+                }
                 return (
                   <div className="lane-field disp-doctor">
                     <input id="disp-doctor" data-hk="doctor" type="search"
@@ -7663,6 +7717,17 @@ export default function Dispense() {
                   The heading went with the reorder: a table under a search box
                   labelled "Medicine" does not need telling it holds script
                   items. */}
+              {shotReading ? (
+                /* The box the first medicine would be typed into. A reading
+                   is about to fill the table under it, so it waits with the
+                   rest rather than inviting a search that is about to be
+                   answered. */
+                <div className="lane-field disp-medicine is-waiting"
+                     aria-live="polite"
+                     aria-label="Reading the medicines off the photographed script">
+                  <Block w="46%" h={14} />
+                </div>
+              ) : (
               <div className="lane-field disp-medicine">
                 <input data-hk="product" id="disp-product" type="search"
                   // One box, one sentence. It named the tab's schedules, which
@@ -7714,6 +7779,7 @@ export default function Dispense() {
                 )}
                 <Pill className="lane-icon tone-medicine" size={15} weight="bold" aria-hidden="true" />
               </div>
+              )}
               {/* FOURTH. WHO IS PAYING.
                   Asked for as a field of its own, beside the other three, and
                   it belongs there: who carries the bill decides what is
@@ -8996,10 +9062,11 @@ ${d.action}`}
                 // Only the cells where values are about to land: the column
                 // heads above are already drawn and the row rules are already
                 // there, because they are furniture and furniture does not
-                // arrive. Four rows' worth, which is about the length of a
-                // Zimbabwean script - more would be a promise about how many
-                // medicines were read, which nobody knows yet.
-                const waitingHere = shotReading && i < 4;
+                // arrive. Three rows' worth: nobody knows yet how many
+                // medicines were read, so this is a shape rather than a
+                // count, and a shape that overshoots makes the table shrink
+                // as the answer lands, which reads as something removed.
+                const waitingHere = shotReading && i < 3;
                 const hintHere = i === 0 && items.length === 0 && !newLine
                                  && !shotReading;
                 return (

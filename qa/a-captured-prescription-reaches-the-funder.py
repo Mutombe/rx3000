@@ -327,6 +327,32 @@ def faults() -> list[str]:
                    "dispensing, so the server has nothing to file before it "
                    "raises the claim")
 
+    # ------------------------------------------------------------------
+    # PUTTING THE PICTURE AWAY IS NOT CHANGING YOUR MIND ABOUT THE PAPER.
+    #
+    # The strip's button meant two different things under one label. On a
+    # reading nobody accepted it is "Ignore it" and the capture is thrown
+    # away, which is right. On a reading whose lines are ALREADY ON THE
+    # SCRIPT it reads "Put it away", and it used to clear `shot` - after
+    # which the dispensing sent `capture_id: null`, the server filed
+    # nothing, and the funder received the generated claim copy alone. One
+    # tap, no warning, and the only sign of it is a refused claim weeks
+    # later with no prescription behind it.
+    sent = console[console.find("capture_id:"):][:320]
+    if "shotTaken" not in sent:
+        bad.append("the dispensing takes the photograph from the strip that "
+                   "is on screen rather than from the reading that was "
+                   "accepted, so putting the picture away drops the "
+                   "prescription from the claim")
+    away = console.find("discardTheShot(")
+    if away == -1:
+        bad.append("the strip no longer has a way to put the photograph "
+                   "away, so this section cannot check what it does")
+    elif "discardTheShot(keep: boolean)" not in console:
+        bad.append("putting the photograph away and throwing it away are "
+                   "the same call again: a reading whose lines are on the "
+                   "script must be hidden, never discarded")
+
     return bad
 
 
