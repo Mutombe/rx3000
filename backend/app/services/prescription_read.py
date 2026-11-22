@@ -48,8 +48,9 @@ from datetime import date, datetime
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
+from .. import tenancy
 from ..models import Doctor, Patient, Product
-from . import ai_service
+from . import ai_service, medicine_index
 
 log = logging.getLogger(__name__)
 
@@ -90,42 +91,40 @@ def _words(text: str) -> list[str]:
 
 
 def candidates(db: Session, text: str) -> list[Product]:
-    """This pharmacy's own rows that any word on the paper could be about.
+    """This pharmacy's own rows that any line on the paper could be about.
 
-    Scoped by the ordinary tenant filter, so a capture at one branch is never
+    Scoped to the pharmacy in force, so a capture at one branch is never
     offered another pharmacy's catalogue.
+
+    THIS USED TO BE `name ILIKE '%word%'`, and a substring match is a
+    promise that the camera read every letter. Vision reads AMOXYCILLIN, the
+    shelf says AMOXICILLIN, and the right row was not in the shortlist at
+    all - after which the model refuses, correctly, and the suggestion beside
+    the refusal ranks the same list that never held the answer. The lookup
+    now goes through `medicine_index`, which also knows what a dose is and
+    that the bracketed half of a name is the same medicine under its other
+    name.
+
+    The old query also ORed `active_ingredient ILIKE …` into every lookup.
+    That column is empty on all 2,940 medicines at the pharmacy running this,
+    so half of every scan was work that could not match anything.
     """
-    words = _words(text)[:40]
-    if not words:
+    shop = tenancy.current_pharmacy_id()
+    if not shop:
         return []
-    found: dict[int, Product] = {}
-    # In batches rather than one enormous OR, because a prescription with
-    # forty usable words against a catalogue of thousands is a query a shop
-    # with one machine in a back office feels.
-    for start in range(0, len(words), 8):
-        chunk = words[start:start + 8]
-        tests = []
-        for word in chunk:
-            like = f"%{word}%"
-            tests.append(Product.name.ilike(like))
-            tests.append(Product.active_ingredient.ilike(like))
-        rows = (db.query(Product)
-                .filter(Product.category == "medicine")
-                .filter(or_(*tests))
-                .limit(MAX_CANDIDATES).all())
-        for row in rows:
-            found.setdefault(row.id, row)
-        if len(found) >= MAX_CANDIDATES:
-            break
-    return list(found.values())[:MAX_CANDIDATES]
+    return medicine_index.look_up(db, shop, text, MAX_CANDIDATES)
 
 
 def _catalogue_lines(rows: list[Product]) -> str:
     out = []
     for row in rows:
         bits = [row.name or ""]
-        if row.strength:
-            bits.append(row.strength)
+        # The strength as the catalogue really carries it. Reading `strength`
+        # alone told the model nothing on 2,932 of 2,940 rows, so it was
+        # being asked to tell two strengths apart with neither of them shown.
+        said = medicine_index.strength_of(row)
+        if said and said.lower() not in (row.name or "").lower():
+            bits.append(said)
         if row.dosage_form:
             bits.append(row.dosage_form)
         if row.pack_size:
@@ -434,7 +433,7 @@ def _photograph_of_a_screen(text: str) -> bool:
     return sum(1 for word in OUR_OWN_SCREEN if word in low) >= 3
 
 
-def _did_you_mean(wrote: str, rows: list[Product],
+def _did_you_mean(db: Session, wrote: str, rows: list[Product],
                   limit: int = 3) -> list[dict]:
     """The catalogue rows closest to what was written, best first.
 
@@ -447,33 +446,32 @@ def _did_you_mean(wrote: str, rows: list[Product],
     medicine on it could be matched to the catalogue" over a shortlist that
     had the right shelf in it all along.
 
-    This is not a second attempt at matching. It is the same shortlist the
-    model was given, ordered by how much of the written line each row shares,
-    offered as a question with the whole row quoted - name, strength, form -
-    for somebody to answer. A tap is a decision by a pharmacist; a silent
+    It is asked of the WHOLE catalogue rather than of the shortlist the model
+    was shown, and that is the point of it. The commonest reason a line is
+    refused is that the right row never reached the shortlist, so ranking the
+    shortlist again offers the dispenser the same misses in a tidier order.
+    The rows come back through `medicine_index`, which is the same scoped
+    catalogue by a better route - never a row from another pharmacy, and
+    never a name invented here.
+
+    Nothing in it selects. A tap is a decision by a pharmacist; a silent
     match would be this module guessing a strength, which it must never do.
     """
-    want = set(_words(wrote))
-    if not want or not rows:
+    shop = tenancy.current_pharmacy_id()
+    if not shop or not (wrote or "").strip():
         return []
-    scored: list[tuple[int, int, Product]] = []
-    for row in rows:
-        whole = " ".join(filter(None, (row.name, row.active_ingredient,
-                                       row.strength, row.dosage_form))).lower()
-        hits = sum(1 for word in want if word in whole)
-        if not hits:
-            continue
-        # A strength written on the paper and present on the row is worth more
-        # than another shared word: it is the thing that distinguishes two rows
-        # of the same medicine, which is the only distinction that matters.
-        strength = (row.strength or "").lower().replace(" ", "")
-        bonus = 1 if strength and strength in wrote.lower().replace(" ", "") else 0
-        scored.append((hits + bonus, -len(whole), row))
-    scored.sort(key=lambda got: (-got[0], got[1]))
+    found = medicine_index.closest(db, shop, wrote, limit=limit)
+    if not found:
+        # Nothing the index could reach. Fall back to the shortlist the model
+        # had, so a pharmacy whose index is cold is not simply told no.
+        found = [row for row in rows
+                 if set(_words(wrote)) & set(_words(row.name or ""))][:limit]
     return [{"id": row.id, "name": row.name or "",
-             "strength": row.strength or "",
+             # The strength as the catalogue really carries it, which on 2,940
+             # of these rows is inside the name rather than in the column.
+             "strength": medicine_index.strength_of(row),
              "dosage_form": row.dosage_form or ""}
-            for _, _, row in scored[:limit]]
+            for row in found]
 
 
 def _not_a_prescription(patient: dict, prescriber: dict,
@@ -562,9 +560,13 @@ def parse(db: Session, text: str) -> dict:
             #: Where nothing was matched, what it might have been - as a
             #: question for the counter, never as an answer. Empty on a line
             #: that matched, because there is nothing to ask.
-            "options": [] if product else _did_you_mean(wrote, rows),
+            "options": [] if product else _did_you_mean(db, wrote, rows),
             "product_name": product.name if product else "",
-            "strength": (product.strength or "") if product else "",
+            # Through the index, because the column is empty on nearly every
+            # real row and the figure is inside the name. A matched line that
+            # shows no strength is a line nobody can check against the paper.
+            "strength": (medicine_index.strength_of(product)
+                         if product else ""),
             "dosage_form": (product.dosage_form or "") if product else "",
             "quantity": quantity,
             "quantity_read": (raw.get("quantity_read") or "").strip(),

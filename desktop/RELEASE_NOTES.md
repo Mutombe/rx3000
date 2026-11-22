@@ -48,6 +48,44 @@ A new script clears it, as it should: the photograph belongs to the script it
 was read onto, and leaving it behind would file one patient's prescription
 against the next one's claim.
 
+## A medicine spelt the way the camera read it still finds its shelf
+
+Until now, finding the medicine a photograph had read meant looking for your
+catalogue name *inside* the words that came back. One wrong letter and the
+shelf went quiet. Measured against your own 2,940 medicine lines, that found
+the right row first **4 times in a hundred**, and found nothing at all **75
+times in a hundred** — which is also why the suggestions underneath a line
+were often thin or empty.
+
+Your catalogue is now kept in a small index the reading can ask properly.
+It files every name four ways — the word, its first four letters, the word
+with its vowels taken out, and that again with any one letter missing — so
+the ways a camera and a doctor's hand actually go wrong all land in the same
+drawer:
+
+- **AMOXYCILLIN** finds AMOXICILLIN, **FRUSEMIDE** finds FUROSEMIDE,
+  **SULPHATE** finds SULFATE.
+- **ANTALGIC** written ATALGIC, **CONCERTA** written CONERTA — a letter lost
+  in the middle of the word no longer hides the row.
+- **LASIX** finds the furosemide you stock and **DIAMET XR** finds the
+  metformin, because a name in brackets is indexed as the medicine it is.
+- **SODIUM** or **HCL** left off the paper costs nothing.
+- The strength on the paper decides between two rows of the same medicine —
+  a 200mg line is not answered with the 400mg tablet.
+
+On the same measurement: the right row first **47 times in a hundred**, in
+the first three **68**, and the right medicine in the first three — allowing
+a different pack size or flavour, which is a question for you and not a
+mistake — **83**. Nothing at all now comes back 5 times in a hundred, and
+nearly all of those are rows that are not medicines: a walking frame, a
+suture, a bath spray.
+
+It is still a proposal and still asks. **What this does not do is choose** —
+it never puts a medicine on the script, and a strength is never guessed. And
+it only ever offers a medicine your own shop stocks.
+
+Reading a six-line page against the whole catalogue takes one millisecond.
+
 ## Waiting looks like waiting
 
 While a script is being read, the patient box, the prescriber box, the

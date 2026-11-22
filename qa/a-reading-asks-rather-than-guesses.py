@@ -173,18 +173,31 @@ def faults() -> list[str]:
                            "so tablets and a suspension look identical")
 
     # ------------------------------------------------------------------
-    # 5. ONLY ROWS FROM THE SHORTLIST THE MODEL WAS SHOWN. Suggesting
-    #    anything else is this module matching on a name of its own.
+    # 5. ONLY A MEDICINE ON THIS PHARMACY'S OWN SHELF. The earlier rule here
+    #    was narrower - only rows from the shortlist the model was shown -
+    #    and it is deliberately relaxed: a suggestion is now drawn from the
+    #    same scoped catalogue by a better route than the shortlist was, so
+    #    a good suggestion the model never saw is a feature. What must stay
+    #    true is the part that protects anybody: a suggestion is a medicine
+    #    this shop stocks, and never a row belonging to another pharmacy.
     # ------------------------------------------------------------------
     with tenancy.unscoped():
         tenancy.set_current_pharmacy(shop_id)
-        allowed = {r.id for r in prescription_read.candidates(db, PAPER)}
+        mine = {r.id for r in db.query(Product).filter(
+            Product.pharmacy_id == shop_id,
+            Product.category == "medicine").all()}
+        elsewhere = {r.id for r in db.query(Product).filter(
+            Product.pharmacy_id != shop_id).all()}
     for line in lines:
         for option in (line.get("options") or []):
-            if option.get("id") not in allowed:
+            if option.get("id") in elsewhere:
                 bad.append(f"product {option.get('id')} was offered for "
-                           f"{line.get('medicine_read')!r} and was never in "
-                           "the shortlist the reading was built from")
+                           f"{line.get('medicine_read')!r} and belongs to "
+                           "another pharmacy altogether")
+            elif option.get("id") not in mine:
+                bad.append(f"product {option.get('id')} was offered for "
+                           f"{line.get('medicine_read')!r} and is not a "
+                           "medicine on this shop's shelf")
 
     # A line about valproate must not be answered with amlodipine.
     for option in (valp.get("options") or []):
@@ -248,17 +261,17 @@ def plant() -> int:
     """
     target = ROOT / "backend" / "app" / "services" / "prescription_read.py"
     src = target.read_text(encoding="utf-8")
-    anchor = '            "options": [] if product else _did_you_mean(wrote, rows),'
+    anchor = '            "options": [] if product else _did_you_mean(db, wrote, rows),'
     if anchor not in src:
         print("FAIL  could not plant: the line no longer carries its "
               "suggestions where this guard expects")
         return 1
     broken = src.replace(
         anchor,
-        '            "options": [] if product else _did_you_mean(wrote, rows),\n'
+        '            "options": [] if product else _did_you_mean(db, wrote, rows),\n'
         '            # planted\n'
         '            **({} if product else\n'
-        '               {"product_id": (_did_you_mean(wrote, rows) or [{}])[0]\n'
+        '               {"product_id": (_did_you_mean(db, wrote, rows) or [{}])[0]\n'
         '                .get("id")}),', 1)
     target.write_text(broken, encoding="utf-8")
     try:
