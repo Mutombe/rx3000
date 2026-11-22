@@ -53,6 +53,7 @@ from __future__ import annotations
 
 import re
 import time
+from functools import lru_cache
 from dataclasses import dataclass, field
 
 from sqlalchemy import func
@@ -108,6 +109,10 @@ def _tidy(text: str) -> str:
     return re.sub(r"[^a-z0-9%./-]+", " ", (text or "").lower()).strip()
 
 
+# Held, because a catalogue of 16,622 rows says TABS, CAPS, 100S, BABY and
+# a few hundred other words over and over, and this walks a word character
+# by character in Python.
+@lru_cache(maxsize=200_000)
 def skeleton(word: str) -> str:
     """A word's consonant shape, so two spellings of it meet.
 
@@ -166,6 +171,11 @@ class Shape:
     doses: list[str] = field(default_factory=list)
     pack: str = ""
     form: str = ""
+    #: The same words and sounds as sets, built once by `read_shape`, because
+    #: scoring asks "is this word in that row" for every word of every row it
+    #: reached and a list says so in its own length.
+    word_set: set[str] = field(default_factory=set)
+    sound_set: set[str] = field(default_factory=set)
 
     @property
     def stem(self) -> str:
@@ -202,8 +212,10 @@ def read_shape(text: str) -> Shape:
                     and form_of_it not in FORMS
                     and form_of_it not in words):
                 words.append(form_of_it)
-    return Shape(words=words, sounds=[skeleton(w) for w in words],
-                 doses=doses, pack=pack, form=form)
+    sounds = [skeleton(w) for w in words]
+    return Shape(words=words, sounds=sounds, doses=doses, pack=pack,
+                 form=form, word_set=set(words),
+                 sound_set={s for s in sounds if s})
 
 
 @dataclass
@@ -213,6 +225,12 @@ class Entry:
     shape: Shape
     row: Product
 
+
+#: How many rows one written line will be scored against before it stops
+#: collecting. Measured: a nine line script against the 16,622 row CareXpress
+#: catalogue reached some 3,000 rows and took two seconds; the rows beyond the
+#: first few hundred came from drawers so crowded they separate nothing.
+BUDGET = 900
 
 class Shelf:
     """One pharmacy's medicines, indexed for a misspelling."""
@@ -232,9 +250,15 @@ class Shelf:
             keys.add("w:" + word)
             keys.add("p:" + word[:4])
         for sound in shape.sounds:
-            if sound:
+            # A one or two letter sound is noise, not a sound: "oil" becomes
+            # `ol` and files 370 rows of the shop under one drawer, "bed"
+            # becomes `bd` and files 403. Those drawers cost real time and
+            # separate nothing, so a sound has to be three letters to earn
+            # one; the whole word itself is still filed under `w:` either way.
+            if len(sound) >= 3:
                 keys.add("s:" + sound)
-                keys.add("q:" + sound[:3])
+                if len(sound) > 3:
+                    keys.add("q:" + sound[:3])
                 # A letter lost or swapped INSIDE the first few characters
                 # defeats both prefixes above, and the bench says that is the
                 # commonest miss left: ATALGIC for ANTALGIC, ASARAGINASE for
@@ -255,15 +279,30 @@ class Shelf:
         return keys
 
     def reachable(self, shape: Shape) -> list[Entry]:
-        """Every row any key of this written line can reach.
+        """The rows a written line can reach, smallest drawer first.
 
         Bounded work: the alternative is scoring the whole catalogue once per
-        word on the page, which on 2,940 rows and forty words is a wait a
+        word on the page, which on 16,622 rows and forty words is a wait a
         counter notices.
+
+        WHY IT STOPS
+
+        The drawers are taken in order of how crowded they are, and the line
+        stops collecting once it has `BUDGET` rows to score. A crowded drawer
+        is a drawer that separates nothing: `d:` for a short sound, or a four
+        letter prefix shared by a hundred rows. It is the least informative
+        thing this could look at and it costs the most, so when there is more
+        to score than the budget allows, the crowded drawer is the one that
+        goes - and whatever was in it is also filed under its own whole word,
+        which is never crowded.
         """
+        drawers = sorted((self.by_key[key] for key in self._keys(shape)
+                          if key in self.by_key), key=len)
         at: set[int] = set()
-        for key in self._keys(shape):
-            at |= self.by_key.get(key, set())
+        for drawer in drawers:
+            at |= drawer
+            if len(at) >= BUDGET:
+                break
         return [self.entries[i] for i in at]
 
 
@@ -275,13 +314,28 @@ _shelves: dict[int, tuple[Shelf, int, int]] = {}
 
 def _count(db: Session, pharmacy_id: int) -> tuple[int, int]:
     got = db.query(func.count(Product.id), func.max(Product.id)).filter(
-        Product.pharmacy_id == pharmacy_id,
-        Product.category == "medicine").one()
+        Product.pharmacy_id == pharmacy_id).one()
     return int(got[0] or 0), int(got[1] or 0)
 
 
 def shelf(db: Session, pharmacy_id: int) -> Shelf:
-    """This pharmacy's medicines, indexed, built at most once in a while."""
+    """Everything this pharmacy can dispense, indexed, built rarely.
+
+    WHY NOT JUST THE MEDICINES
+
+    Because `category` is where a row sits on the shop floor, not whether it
+    is a medicine. At CareXpress the column says `medicine` for 2,940 rows and
+    `front_shop` for 13,682 - and of 305 lines that have actually been
+    dispensed on a script, **187 of them, 61%, are rows filed as front shop**:
+    PREGABALIN 165MG, TENORIC 50MG, PREDNISOLONE 5MG and SULPIRIDE 200MG are
+    all front shop. Indexing only the medicine category made this blind to
+    most of what the pharmacy really dispenses, and no amount of better
+    matching can find a row that was never on the shelf it searched.
+
+    The cost of being right is a bigger index, paid once: the held copy is
+    only rebuilt when the catalogue's own count and highest id change, so a
+    process builds this once and then answers from memory.
+    """
     held = _shelves.get(pharmacy_id)
     if held is not None:
         made, count, top = held
@@ -291,8 +345,7 @@ def shelf(db: Session, pharmacy_id: int) -> Shelf:
             made.made_at = time.monotonic()
             return made
     rows = (db.query(Product)
-            .filter(Product.pharmacy_id == pharmacy_id,
-                    Product.category == "medicine")
+            .filter(Product.pharmacy_id == pharmacy_id)
             .all())
     entries = []
     for row in rows:
@@ -327,21 +380,29 @@ def score(written: Shape, against: Shape) -> int:
     """
     if not written.words:
         return 0
+    # Sets, and tested in order of cost. This used to work out all four
+    # answers before choosing between them, so an exact word match still paid
+    # for an edit distance against every word of the row: on a nine line
+    # script against 16,622 rows that was some 360,000 distance calculations
+    # and two seconds of a dispenser's time per photograph.
+    their_words = against.word_set or set(against.words)
+    their_sounds = against.sound_set or set(against.sounds)
     points = 0
     for word, sound in zip(written.words, written.sounds):
-        exact = word in against.words
-        heard = bool(sound) and sound in against.sounds
-        near = any(_distance(word, other) <= (1 if len(word) < 6 else 2)
-                   for other in against.words)
-        begins = any(other[:4] == word[:4] for other in against.words
-                     if len(other) >= 4 and len(word) >= 4)
-        if exact:
+        if word in their_words:
             points += 6
-        elif heard:
+            continue
+        if sound and sound in their_sounds:
             points += 5
-        elif near:
+            continue
+        allowed = 1 if len(word) < 6 else 2
+        if any(_distance(word, other) <= allowed for other in against.words
+               if abs(len(other) - len(word)) <= allowed):
             points += 4
-        elif begins:
+            continue
+        if len(word) >= 4 and any(other[:4] == word[:4]
+                                  for other in against.words
+                                  if len(other) >= 4):
             points += 3
     if not points:
         return 0
@@ -360,9 +421,13 @@ def score(written: Shape, against: Shape) -> int:
     return max(points, 0)
 
 
-def closest(db: Session, pharmacy_id: int, written: str,
-            limit: int = 3) -> list[Product]:
-    """The catalogue rows a written medicine is most likely to be about."""
+def graded(db: Session, pharmacy_id: int, written: str,
+           limit: int = 3) -> list[tuple[int, Product]]:
+    """The rows a written medicine is most likely to be about, with scores.
+
+    The score is returned because a page is scored line by line and the lines
+    then have to be compared with each other - see `look_up`.
+    """
     shape = read_shape(written)
     if not shape.words:
         return []
@@ -374,27 +439,66 @@ def closest(db: Session, pharmacy_id: int, written: str,
             # that happens to contain the same word.
             ranked.append((got, -len(entry.name), entry.row))
     ranked.sort(key=lambda got: (-got[0], got[1]))
-    return [row for _, _, row in ranked[:limit]]
+    return [(got, row) for got, _, row in ranked[:limit]]
+
+
+def closest(db: Session, pharmacy_id: int, written: str,
+            limit: int = 3) -> list[Product]:
+    """The catalogue rows a written medicine is most likely to be about."""
+    return [row for _, row in graded(db, pharmacy_id, written, limit)]
+
+
+#: How many rows one written line may put forward. Eight rather than three
+#: because this is the list a model chooses from, not a list a person reads.
+PER_LINE = 8
 
 
 def look_up(db: Session, pharmacy_id: int, text: str,
             limit: int) -> list[Product]:
     """The shortlist for a whole page of words.
 
-    Each line of the OCR text is asked about separately and the answers are
-    merged, because a page is not one medicine: scoring every row against
-    every word on the sheet at once lets a patient's surname decide which
-    tablets are offered.
+    Each line of the OCR text is asked about separately, because a page is not
+    one medicine: scoring every row against every word on the sheet at once
+    lets a patient's surname decide which tablets are offered.
+
+    WHY EVERY LINE'S BEST COMES BEFORE ANYBODY'S SECOND
+
+    This used to walk the page from the top, taking six rows per line, and
+    stop the moment it had `limit` of them. Measured on 23 real photographed
+    scripts that was close to useless: a prescription starts with a letterhead,
+    a patient, an address and a date, each of which reaches a few rows of a
+    2,940-row catalogue, so the eighty places were spent before the reading
+    got down to the medicines. The dispensed medicine was in the shortlist 23
+    times in a hundred and NEVER in its first ten rows - the ranks seen were
+    42, 57, 58, 60, 64 and 76 of 80, which is not a ranking, it is a row that
+    happened to fall inside the union.
+
+    So the whole page is read, nothing is cut short, and the shortlist is
+    filled a tier at a time: every written line's best row, then every line's
+    second, and so on, strongest score first within each tier. A letterhead
+    still puts its best guess forward and is still outranked, but it can no
+    longer crowd out the line that says the medicine.
     """
-    found: dict[int, Product] = {}
+    per_line: list[list[tuple[int, Product]]] = []
     for line in (text or "").splitlines():
         if not line.strip():
             continue
-        for row in closest(db, pharmacy_id, line, limit=6):
-            found.setdefault(row.id, row)
-        if len(found) >= limit:
-            break
-    return list(found.values())[:limit]
+        got = graded(db, pharmacy_id, line, limit=PER_LINE)
+        if got:
+            per_line.append(got)
+    out: list[Product] = []
+    seen: set[int] = set()
+    for depth in range(PER_LINE):
+        tier = sorted((got[depth] for got in per_line if depth < len(got)),
+                      key=lambda scored: -scored[0])
+        for _, row in tier:
+            if row.id in seen:
+                continue
+            seen.add(row.id)
+            out.append(row)
+            if len(out) >= limit:
+                return out
+    return out
 
 
 def strength_of(row: Product) -> str:

@@ -76,15 +76,53 @@ drawer:
 On the same measurement: the right row first **47 times in a hundred**, in
 the first three **68**, and the right medicine in the first three — allowing
 a different pack size or flavour, which is a question for you and not a
-mistake — **83**. Nothing at all now comes back 5 times in a hundred, and
-nearly all of those are rows that are not medicines: a walking frame, a
-suture, a bath spray.
+mistake — **83**.
+
+### Then we tested it on your own handwriting instead
+
+The measurement above misspells your catalogue names on purpose, so it only
+proves the index handles the mistakes we thought of. The real test is the 23
+photographs of real scripts already on file here, scored against the 43
+medicines **your own dispensers then chose off those same pieces of paper**.
+
+That test found two things that mattered far more than the matching:
+
+- **The index was only looking at the medicine shelf.** Of the 305 lines ever
+  dispensed on a script here, **187 — 61% — are rows your catalogue files as
+  front shop**: PREGABALIN 165MG, TENORIC 50MG, PREDNISOLONE 5MG and
+  SULPIRIDE 200MG among them. `category` says where a thing sits in the shop,
+  not whether anybody is prescribed it, so the reading now searches
+  everything you stock. It is 16,622 rows rather than 2,940.
+- **It gave up on the page too early.** It read the lines from the top and
+  stopped once it had enough rows — and a prescription begins with a
+  letterhead, a patient, an address and a date. The medicines at the bottom
+  were never looked up at all. Every line is read now, and every line's best
+  guess is put forward before any line's second.
+
+Against those 23 real photographs, before and after:
+
+| | the dispensed row was offered | it was chosen |
+|---|---|---|
+| before | 23 in a hundred | 4 in a hundred |
+| after | **53** | **25** |
+
+Allowing any row of the same medicine at the same strength — which is as much
+as anything can be held to on a catalogue that holds eight rows of
+`CIPROFLOXACIN 250MG 100S` differing only in punctuation — it is offered **62
+in a hundred**.
+
+**That is not good enough yet and we are not pretending otherwise.** Most of
+what is still missed is the photograph rather than the matching: pages where
+the camera returned `Ohyasure 15mg` for TENORIC and `Encab day po cleft th`
+for a whole line. The next piece of work is to give the reading the patient's
+own last dozen medicines and the prescriber's usual ones, because a chronic
+patient repeats and that is a stronger clue than any spelling.
 
 It is still a proposal and still asks. **What this does not do is choose** —
 it never puts a medicine on the script, and a strength is never guessed. And
-it only ever offers a medicine your own shop stocks.
+it only ever offers something your own shop stocks.
 
-Reading a six-line page against the whole catalogue takes one millisecond.
+Reading a whole page against all 16,622 rows takes about half a second.
 
 ## Waiting looks like waiting
 

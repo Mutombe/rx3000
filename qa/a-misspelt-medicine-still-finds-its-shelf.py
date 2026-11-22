@@ -108,6 +108,15 @@ def a_shop(db):
             # a fixture testing a column nothing writes to.
             db.add(Product(pharmacy_id=shop.id, name=name, category="medicine",
                            strength="", active_ingredient="", sep_price=1.0))
+        # A medicine this shop FILES AS FRONT SHOP. Not an edge case: at
+        # CareXpress 187 of the 305 lines ever dispensed on a script - 61% -
+        # are rows whose category says front_shop, PREGABALIN 165MG and
+        # TENORIC 50MG among them. `category` is where a row sits on the
+        # floor, not whether somebody is prescribed it.
+        db.add(Product(pharmacy_id=shop.id,
+                       name="PREGABALIN TABS 165MG EPIBALIN",
+                       category="front_shop", strength="",
+                       active_ingredient="", sep_price=1.0))
         # A second pharmacy with the SAME medicines, to prove the scoping.
         other = Pharmacy(name="Somebody Else")
         db.add(other)
@@ -213,6 +222,28 @@ def faults() -> list[str]:
             bad.append("the whole-page shortlist reached into another "
                        "pharmacy's catalogue")
 
+        # --------------------------------------------------------------
+        # A MEDICINE FILED AS FRONT SHOP IS STILL A MEDICINE. This is the
+        # one that was actually wrong in production: the index was built
+        # from category = 'medicine' and so could not see most of what the
+        # pharmacy dispenses.
+        # --------------------------------------------------------------
+        for written in ("Pregabalin 165mg", "Epibalin 165mg"):
+            found = medicine_index.closest(db, shop_id, written, limit=3)
+            if not any(r.name == "PREGABALIN TABS 165MG EPIBALIN"
+                       for r in found):
+                bad.append(
+                    f"{written!r} did not reach PREGABALIN TABS 165MG "
+                    "EPIBALIN, which this shop stocks and dispenses but "
+                    "files as front shop - it was offered "
+                    f"{[r.name for r in found] or 'nothing at all'}")
+        page_of_it = "1. Pregabalin 165mg - mitte 30" + chr(10)
+        if not any(r.name == "PREGABALIN TABS 165MG EPIBALIN" for r in
+                   medicine_index.look_up(db, shop_id, page_of_it, 80)):
+            bad.append("a whole page asking for pregabalin left the "
+                       "pregabalin this shop stocks out of the shortlist "
+                       "because of the shelf it sits on")
+
     db.close()
     return bad
 
@@ -233,45 +264,71 @@ def report() -> int:
     return 1
 
 
-def plant() -> int:
-    """Put the substring match back.
-
-    One line, and it is the line that was there: a medicine is found by
-    whether the catalogue name contains what was typed. It passes every
-    perfectly-read script and fails every handwritten one.
-    """
-    target = ROOT / "backend" / "app" / "services" / "medicine_index.py"
-    src = target.read_text(encoding="utf-8")
-    anchor = """    ranked = []
+#: Each plant is (what it is called, the text to find, what to put there).
+#: Two, because this guard holds two separate properties and a plant that
+#: only breaks one of them says nothing about the other.
+PLANTS = [
+    (
+        "a substring match - a medicine is found only when the catalogue "
+        "name contains what was typed, which passes every perfectly-read "
+        "script and fails every handwritten one",
+        """    ranked = []
     for entry in shelf(db, pharmacy_id).reachable(shape):
-        got = score(shape, entry.shape)"""
-    if anchor not in src:
-        print("FAIL  could not plant: closest() no longer ranks the rows the "
-              "index reached in the shape this guard knows")
-        return 1
-    broken = src.replace(anchor, """    ranked = []
+        got = score(shape, entry.shape)""",
+        """    ranked = []
     for entry in shelf(db, pharmacy_id).reachable(shape):
         # planted: the substring match this module was written to replace
         whole = entry.name.lower()
-        got = sum(6 for word in shape.words if word in whole)""", 1)
-    target.write_text(broken, encoding="utf-8")
-    try:
-        import subprocess
-        done = subprocess.run(
-            [sys.executable, "-E", str(Path(__file__).resolve())],
-            capture_output=True, text=True, cwd=str(ROOT / "backend"),
-            env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
-        caught = done.returncode != 0
-        said = (done.stdout or "") + (done.stderr or "")
-    finally:
-        target.write_text(src, encoding="utf-8")
-    if caught:
-        print("ok  planted fault caught: with a substring match, "
-              + said.split("FAIL")[-1].strip().splitlines()[-1][:150])
-        return 0
-    print("FAIL  the planted fault went unreported")
-    print(said[-1500:])
-    return 1
+        got = sum(6 for word in shape.words if word in whole)""",
+    ),
+    (
+        "the shelf built from category = 'medicine' again, which is how this "
+        "shipped and which hid 61% of everything the pharmacy dispenses",
+        """    rows = (db.query(Product)
+            .filter(Product.pharmacy_id == pharmacy_id)
+            .all())""",
+        """    rows = (db.query(Product)
+            .filter(Product.pharmacy_id == pharmacy_id,
+                    # planted: back to the shop-floor category
+                    Product.category == "medicine")
+            .all())""",
+    ),
+]
+
+
+def plant() -> int:
+    """Break each property in turn and require this guard to notice."""
+    target = ROOT / "backend" / "app" / "services" / "medicine_index.py"
+    src = target.read_text(encoding="utf-8")
+    worst = 0
+    for called, anchor, instead in PLANTS:
+        if anchor not in src:
+            print(f"FAIL  could not plant {called[:40]}...: the code it "
+                  "replaces is no longer shaped the way this guard knows")
+            worst = 1
+            continue
+        target.write_text(src.replace(anchor, instead, 1), encoding="utf-8")
+        try:
+            import subprocess
+            done = subprocess.run(
+                [sys.executable, "-E", str(Path(__file__).resolve())],
+                capture_output=True, text=True, cwd=str(ROOT / "backend"),
+                env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+            caught = done.returncode != 0
+            said = (done.stdout or "") + (done.stderr or "")
+        finally:
+            # Restored before the next plant, so one failure cannot leave the
+            # module broken for the one after it.
+            target.write_text(src, encoding="utf-8")
+        if caught:
+            told = said.split("FAIL")[-1].strip().splitlines()
+            print(f"ok  planted fault caught - {called}:")
+            print("      " + (told[-1].strip()[:150] if told else "reported"))
+        else:
+            print(f"FAIL  planted {called} and nothing was reported")
+            print(said[-1200:])
+            worst = 1
+    return worst
 
 
 if __name__ == "__main__":

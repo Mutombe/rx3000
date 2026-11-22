@@ -54,10 +54,13 @@ from . import ai_service, medicine_index
 
 log = logging.getLogger(__name__)
 
-#: How many catalogue rows the model is shown. Enough to cover a six line
-#: script where every line has three strengths on the shelf, and small enough
-#: that the prompt stays cheap and fast.
-MAX_CANDIDATES = 80
+#: How many catalogue rows the model is shown. A seven line script where each
+#: line puts forward eight rows of its own wants more than eighty places, and
+#: the letterhead, the patient and the date all put rows forward too; at
+#: eighty, real scripts were having their last medicines squeezed out. A
+#: catalogue row costs about sixty characters, so this is some seven thousand
+#: - cheap beside a photograph.
+MAX_CANDIDATES = 120
 
 #: Words too short or too common to look a medicine up by. Without this, "mg"
 #: and "tabs" match the entire catalogue and the shortlist is noise.
