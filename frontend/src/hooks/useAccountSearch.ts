@@ -48,6 +48,15 @@ export interface CreditAccount {
   over_limit: boolean;
   /** What is left before the limit, or null where there is no limit. */
   headroom: number | null;
+  /** How old the oldest money on this account is.
+   *
+   *  Null means NOTHING IS OWED, which is a different answer from nought
+   *  days and must never be drawn as "brand new". Where the balance was
+   *  carried in from the old system and has no bill behind it, this is the
+   *  age the bucket it arrived in gives it - see `_oldest_of`. */
+  oldest_days?: number | null;
+  /** Whether that oldest money has passed the account's own terms. */
+  past_terms?: boolean;
 }
 
 export interface AccountSearch {

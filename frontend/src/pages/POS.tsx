@@ -3707,7 +3707,13 @@ export default function POS() {
             {account && (
               <div className="alert ok set-below">
                 <div style={{ flex: 1 }}>
-                  <b>{account.name}</b>
+                  {/* The name opens the account, like every other name in
+                      the product. A cashier who wants to know what else is
+                      on it - and whether the last payment landed - should
+                      not have to go and find the accounts screen. */}
+                  <EntityLink kind="credit_account" id={account.id}>
+                    {account.name}
+                  </EntityLink>
                   <div className="muted small">
                     Account {account.account_number}
                     {account.balance > 0

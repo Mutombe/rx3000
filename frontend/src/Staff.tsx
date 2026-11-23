@@ -401,6 +401,10 @@ export default function Staff() {
                 <Route path="/profile" element={<Profile />} />
                 <Route path="/accounts" element={<Accounts />} />
                 <Route path="/credit-accounts" element={<CreditAccounts />} />
+                {/* The same screen with one account open. A credit
+                    account had no address of its own, so nothing
+                    anywhere in the product could link to one. */}
+                <Route path="/credit-accounts/:id" element={<CreditAccounts />} />
                 <Route path="/accounts/:id" element={<AccountDetail />} />
                 <Route path="/contacts/:id" element={<ContactDetail />} />
                 <Route path="/marketing" element={<Marketing />} />

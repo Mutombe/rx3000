@@ -97,6 +97,9 @@ export const FAMILY: Record<EntityKind, Family> = {
   invoice: "money",
   journal: "money",
   account: "money",
+  // The ledger a hospital's bills go to, which is money in the way
+  // the CRM account above it is not.
+  credit_account: "money",
   shift: "money",
   claim: "money",
   // A funder is money: it is who the money comes from.

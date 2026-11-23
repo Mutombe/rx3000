@@ -4278,6 +4278,46 @@ tr.is-leaving { animation: row-out 140ms ease-in forwards; pointer-events: none;
   background: var(--surface);
 }
 .dt-scroll { border-radius: var(--r-md); }
+
+/* THE CORNER CELLS CARRY THE CORNER.
+ *
+ * `.dt` is rounded and deliberately does not clip - an ancestor that clips,
+ * between a sticky cell and the box it sticks to, silently cancels the
+ * stickiness, which is the comment immediately above. So the header's own
+ * background, which is a different colour from the table's, was painted
+ * square over the frame's curve: at the top two corners of every table not
+ * inside a `.dt-scroll` you saw a sharp corner sitting on a rounded one.
+ *
+ * The cells at the corners are given the corner instead. It needs no
+ * clipping, so nothing about sticky changes, and it is right whether or not
+ * the table is in a scroller - inside one the clip and this agree.
+ *
+ * `calc(... - 1px)` because the frame's 1px border sits outside these cells:
+ * a curve of the same radius drawn 1px in from another is visibly tighter at
+ * the ends, which is the same two-layer look by a smaller margin.
+ *
+ * `> *` rather than `> th`, because a row-picker's tick column is a `td` in
+ * the head on several of these tables. */
+.dt > thead > tr:first-child > *:first-child {
+  border-top-left-radius: calc(var(--r-md) - 1px);
+}
+.dt > thead > tr:first-child > *:last-child {
+  border-top-right-radius: calc(var(--r-md) - 1px);
+}
+/* The last row's cells only reach the frame when nothing follows them. A
+   table with a foot hands the corner to the foot. */
+.dt:not(:has(> tfoot)) > tbody > tr:last-child > *:first-child {
+  border-bottom-left-radius: calc(var(--r-md) - 1px);
+}
+.dt:not(:has(> tfoot)) > tbody > tr:last-child > *:last-child {
+  border-bottom-right-radius: calc(var(--r-md) - 1px);
+}
+.dt > tfoot > tr:last-child > *:first-child {
+  border-bottom-left-radius: calc(var(--r-md) - 1px);
+}
+.dt > tfoot > tr:last-child > *:last-child {
+  border-bottom-right-radius: calc(var(--r-md) - 1px);
+}
 /* The one place a stronger rule earns itself: the boundary between the column
  * names and the data. Everything below it is a record; nothing above it is. */
 .dt thead th {

@@ -7,6 +7,12 @@
  */
 export const ENTITY_ROUTES = {
   account: (id: Id) => `/accounts/${id}`,
+  // THE MONEY ACCOUNT, NOT THE CRM ONE ABOVE IT. Two different things
+  // called an account in one pharmacy: `/accounts/:id` is a company the
+  // sales side is working on, and this is the ledger a hospital's bills go
+  // to. Linking a credit account to the one above sends somebody to a
+  // stranger's record with the same name, which is worse than no link.
+  credit_account: (id: Id) => `/credit-accounts/${id}`,
   batch: (id: Id) => `/batches/${id}`,
   branch: (id: Id) => `/branches/${id}`,
   // The certificate itself, not the branch that holds it.

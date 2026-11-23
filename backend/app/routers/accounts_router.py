@@ -18,12 +18,13 @@ about a hospital is better than a number typed in once. `active` and
 """
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from ..auth import get_current_user
+from ..config import settings
 from ..database import get_db
 from ..helpers import next_number
 from ..models import (AccountOpeningBalance, AccountPayment, CreditAccount,
@@ -89,7 +90,51 @@ def _balance_of(db: Session, account_ids: list[int]) -> dict[int, float]:
     return owed
 
 
-def _as_row(account: CreditAccount, owed: float) -> dict:
+def _oldest_of(db: Session, account_ids: list[int]) -> dict[int, int]:
+    """How many days old the oldest money on each account is.
+
+    TWO SOURCES, AND LEAVING EITHER OUT GETS IT WRONG.
+
+    An ordinary account's age is the oldest unpaid bill. But CareXpress came
+    across with 91,531.59 on 99 accounts and NO invoice in this system behind
+    any of it: 70 of those accounts show a balance and 0 of them have a sale.
+    Age taken from sales alone would call every one of them brand new, and
+    the colour on the screen - the whole point of which is "this one has been
+    outstanding too long" - would be green on the oldest debt in the
+    pharmacy.
+
+    So a carried balance is aged by the bucket it was carried in. The old
+    system aged those months; the bucket is the age it gave them, and the
+    bottom of each bucket is used rather than the middle, because claiming a
+    debt is older than it can be shown to be is the one error worth avoiding
+    when the figure is used to chase somebody.
+    """
+    if not account_ids:
+        return {}
+    oldest: dict[int, int] = {}
+    today = datetime.utcnow()
+    for account_id, raised in (
+            db.query(Sale.account_id, func.min(Sale.created_at))
+              .filter(Sale.account_id.in_(account_ids),
+                      Sale.status.in_(("pending", "part_paid")))
+              .group_by(Sale.account_id).all()):
+        if account_id and raised:
+            oldest[account_id] = max(0, (today - raised).days)
+    for brought in (db.query(AccountOpeningBalance)
+                      .filter(AccountOpeningBalance.account_id
+                              .in_(account_ids)).all()):
+        for days, amount in ((120, brought.days_older), (90, brought.days_90),
+                             (60, brought.days_60), (30, brought.days_30),
+                             (0, brought.current)):
+            if (amount or 0.0) > 0.005:
+                oldest[brought.account_id] = max(
+                    oldest.get(brought.account_id, 0), days)
+                break
+    return oldest
+
+
+def _as_row(account: CreditAccount, owed: float,
+            oldest_days: int | None = None) -> dict:
     limit = account.credit_limit
     return {
         "id": account.id,
@@ -114,6 +159,12 @@ def _as_row(account: CreditAccount, owed: float) -> dict:
         # closes the account.
         "over_limit": bool(limit is not None and owed > limit + 0.005),
         "headroom": (None if limit is None else round(limit - owed, 2)),
+        # HOW OLD THE OLDEST MONEY ON IT IS, so a screen can colour the row.
+        # Null means nothing is owed, which is a different answer from nought
+        # days and must not be shown as "brand new".
+        "oldest_days": oldest_days,
+        "past_terms": bool(oldest_days is not None
+                           and oldest_days > (account.terms_days or 0)),
     }
 
 
@@ -144,11 +195,15 @@ def list_accounts(q: str = "", include_closed: bool = False,
                                  func.lower(CreditAccount.contact_name).like(like)))
     accounts = query.order_by(CreditAccount.name).limit(300).all()
     owed = _balance_of(db, [a.id for a in accounts])
-    rows = [_as_row(a, owed.get(a.id, 0.0)) for a in accounts]
+    oldest = _oldest_of(db, [a.id for a in accounts])
+    rows = [_as_row(a, owed.get(a.id, 0.0),
+                    oldest.get(a.id) if owed.get(a.id, 0.0) > 0.005 else None)
+            for a in accounts]
     return {
         "items": rows,
         "total_owed": round(sum(r["balance"] for r in rows), 2),
         "over_limit": sum(1 for r in rows if r["over_limit"]),
+        "past_terms": sum(1 for r in rows if r["past_terms"]),
     }
 
 
@@ -159,7 +214,10 @@ def read_account(account_id: int, db: Session = Depends(get_db),
     if not account:
         raise HTTPException(404, "That account no longer exists.")
     owed = _balance_of(db, [account.id])
-    return _as_row(account, owed.get(account.id, 0.0))
+    oldest = _oldest_of(db, [account.id])
+    return _as_row(account, owed.get(account.id, 0.0),
+                   oldest.get(account.id)
+                   if owed.get(account.id, 0.0) > 0.005 else None)
 
 
 @router.post("")
@@ -410,6 +468,44 @@ def take_payment(account_id: int, body: PaymentIn,
         "unallocated": payment.unallocated,
         "cleared": cleared,
     }
+
+
+@router.get("/{account_id}/statement.pdf")
+def statement_pdf(account_id: int, db: Session = Depends(get_db),
+                  me: User = Depends(get_current_user)):
+    """The same statement, as a file to attach to an email.
+
+    WHY THIS EXISTS BESIDE THE PRINT BUTTON
+
+    Printing is the right answer when somebody is at the counter. It is the
+    wrong answer for what a statement is actually for: a hospital's accounts
+    office reads it three weeks later in another building, and what the
+    pharmacy needs is a file to attach. "Print it and scan it back in" is not
+    a workflow, it is what people do when the software has not given them the
+    file.
+
+    Built from `statement()` itself rather than from a second query, so the
+    document and the screen cannot disagree about what is owed.
+    """
+    from ..services import account_statement_pdf
+
+    said = statement(account_id, db=db, _=me)
+    account = db.get(CreditAccount, account_id)
+    pdf = account_statement_pdf.build(
+        said,
+        pharmacy=getattr(getattr(me, "pharmacy", None), "name", "")
+                 or settings.PHARMACY_NAME,
+        printed_by=(me.full_name or me.username or ""))
+    # A FILENAME SOMEBODY CAN FIND AGAIN. It lands in a downloads folder
+    # beside forty other things and is attached to an email an hour later,
+    # so it carries the account and the day rather than "statement.pdf".
+    safe = "".join(c for c in (account.name if account else "account")
+                   if c.isalnum() or c in " -_").strip().replace(" ", "-")
+    stamp = datetime.utcnow().strftime("%Y-%m-%d")
+    return Response(content=pdf, media_type="application/pdf", headers={
+        "Content-Disposition":
+            f'attachment; filename="statement-{safe or "account"}-{stamp}.pdf"',
+    })
 
 
 @router.get("/{account_id}/statement")

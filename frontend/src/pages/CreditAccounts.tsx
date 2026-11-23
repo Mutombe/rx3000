@@ -33,10 +33,13 @@
  *  reason it is being closed, so it stays readable and stays collectable.
  */
 import { useCallback, useEffect, useState } from "react";
-import { Buildings, Coins, Printer, Plus, Prohibit, ArrowCounterClockwise } from "@phosphor-icons/react";
+import { useNavigate, useParams } from "react-router-dom";
+import { Buildings, Coins, DownloadSimple, Printer, Plus, Prohibit,
+  ArrowCounterClockwise } from "@phosphor-icons/react";
 import { api, currentCurrency, errorText, fmtDate, money } from "../api";
 import { letterhead } from "../letterhead";
 import { printAccountStatement } from "../accountPaper";
+import { EntityLink } from "../components/Filters";
 import PageHead from "../components/PageHead";
 import ModalClose from "../components/ModalClose";
 import BusyButton from "../components/BusyButton";
@@ -90,6 +93,36 @@ interface Statement {
   }[];
 }
 
+/** What the money on an account is, said in one word and one colour.
+ *
+ *  ASKED FOR AS "what is due, what has taken too long, what is too much",
+ *  which is three different questions a column of figures cannot answer. A
+ *  reader scanning forty accounts for the ones to chase today was reading
+ *  forty amounts and doing the arithmetic against forty different terms.
+ *
+ *  The order matters and it is the order of the trouble:
+ *
+ *    - over the limit comes first, because it is the one that should stop
+ *      somebody charging more to it this morning;
+ *    - then past terms, with how far past, because that is the sentence
+ *      somebody has to say on the telephone and be right about;
+ *    - then owing within terms, which is normal and must not look like a
+ *      problem - a screen where everything is amber is a screen nobody
+ *      reads;
+ *    - then nothing owed, which is a state and not an absence.
+ */
+function standing(a: CreditAccount): { tone: string; says: string } {
+  if (a.balance <= 0.005) return { tone: "idle", says: "nothing owed" };
+  if (a.over_limit) return { tone: "danger", says: "over the limit" };
+  const days = a.oldest_days ?? null;
+  if (a.past_terms && days !== null) {
+    // Ninety days is the point at which this stops being late and starts
+    // being a debt somebody has to decide what to do about.
+    return { tone: days >= 90 ? "danger" : "warn", says: `${days} days old` };
+  }
+  return { tone: "ok", says: "within terms" };
+}
+
 const BLANK = {
   name: "",
   credit_limit: "",
@@ -102,6 +135,13 @@ const BLANK = {
 };
 
 export default function CreditAccounts() {
+  /* ONE ACCOUNT, BY ADDRESS. `/credit-accounts/:id` is the same screen with
+     that account's statement open, which is what makes a credit account
+     linkable from anywhere else in the product. Closing the statement goes
+     back to the list rather than leaving a URL pointing at something that
+     is no longer on screen. */
+  const { id: wanted } = useParams();
+  const goTo = useNavigate();
   const [answer, setAnswer] = useState<Answer | null>(null);
   /** The read failed, which is not the same as there being no accounts.
    *  A page that draws an empty table after a failed request tells a
@@ -115,6 +155,9 @@ export default function CreditAccounts() {
   const [viewing, setViewing] = useState<CreditAccount | null>(null);
   const [statement, setStatement] = useState<Statement | null>(null);
   const [statementFailed, setStatementFailed] = useState(false);
+  /** The PDF is built on the server and takes a moment, so the
+   *  button says so rather than looking like it did nothing. */
+  const [making, setMaking] = useState(false);
   /** Collecting: what is being handed over, and how it would be split. */
   const [collecting, setCollecting] = useState(false);
   const [taking, setTaking] = useState({ amount: "", method: "cash",
@@ -131,6 +174,24 @@ export default function CreditAccounts() {
   }, [showClosed]);
 
   useEffect(() => { load(); }, [load]);
+
+  /* THE ADDRESS DECIDES WHAT IS OPEN, not a click.
+     Keyed on the id in the URL and on the rows having arrived, so landing
+     on `/credit-accounts/41` from a link elsewhere opens 41 as soon as the
+     list can say which one that is. An id that is not in the list is left
+     alone rather than guessed at: the account may be closed, and the list
+     will say so once "include closed" is on. */
+  useEffect(() => {
+    if (!wanted) return;
+    const asked = (answer?.items ?? []).find((a) => String(a.id) === wanted);
+    if (asked && asked.id !== viewing?.id) setViewing(asked);
+  }, [wanted, answer, viewing]);
+
+  /** Shut the statement AND the address it was opened by. */
+  const shut = useCallback(() => {
+    setViewing(null);
+    if (wanted) goTo("/credit-accounts", { replace: true });
+  }, [wanted, goTo]);
 
   /** Read the statement whenever an account is opened. */
   useEffect(() => {
@@ -168,6 +229,40 @@ export default function CreditAccounts() {
   }, [viewing?.id, collecting, taking.amount]);
 
   /** Print the statement that is open. */
+  /** The statement as a file, to attach to an email.
+   *
+   *  A DOWNLOAD AND NOT A NEW TAB. The cash-up sheet opens in a tab, which
+   *  is right for something somebody reads and closes. This one exists to be
+   *  attached to an email to a hospital's accounts office, so it goes to the
+   *  downloads folder with a name that will still mean something there in an
+   *  hour: the account and the day, not "statement.pdf".
+   *
+   *  Fetched rather than linked, because the API needs the session's own
+   *  header and a bare href carries none - a link would open a tab asking
+   *  for a login.
+   */
+  async function pdf() {
+    if (!viewing) return;
+    setMaking(true);
+    try {
+      const file = await api.blob(
+        `/api/accounts/${viewing.id}/statement.pdf`);
+      const url = URL.createObjectURL(file.body);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = file.filename || `statement-${viewing.account_number}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      toast.ok(`${link.download} saved.`);
+    } catch (e) {
+      toast.error(errorText(e, "That statement could not be produced."));
+    } finally {
+      setMaking(false);
+    }
+  }
+
   async function paper() {
     if (!viewing || !statement) return;
     const head = await letterhead();
@@ -341,7 +436,12 @@ export default function CreditAccounts() {
               {rows.map((a) => (
                 <tr key={a.id} className={a.usable ? "" : "is-muted"}>
                   <td>
-                    <b>{a.name}</b>
+                    {/* THE NAME GOES SOMEWHERE. It was the only thing on this
+                        row that was not a link, on a screen whose whole job
+                        is to send somebody to one account. */}
+                    <EntityLink kind="credit_account" id={a.id}>
+                      {a.name}
+                    </EntityLink>
                     <div className="muted small mono">{a.account_number}</div>
                     {a.holder && (
                       <div className="muted small">Held by {a.holder}</div>
@@ -350,6 +450,12 @@ export default function CreditAccounts() {
                   </td>
                   <td className="num">
                     {a.balance > 0 ? <b>{money(a.balance)}</b> : "nothing"}
+                    {/* The figure says how much; this says what KIND of
+                        money it is, which is what somebody scanning the
+                        column is actually looking for. */}
+                    <div className={`state ${standing(a).tone}`}>
+                      {standing(a).says}
+                    </div>
                   </td>
                   <td className="num">
                     {/* NO LIMIT IS A FACT, NOT A BLANK. A dash here would be
@@ -398,9 +504,9 @@ export default function CreditAccounts() {
       </div>
 
       {viewing && (
-        <div className="modal-backdrop" onClick={() => setViewing(null)}>
+        <div className="modal-backdrop" onClick={shut}>
           <div className="modal wide" onClick={(e) => e.stopPropagation()}>
-            <ModalClose onClose={() => setViewing(null)} />
+            <ModalClose onClose={shut} />
             <h3>{viewing.name}</h3>
             <div className="muted small mono set-below">
               {viewing.account_number}
@@ -465,7 +571,11 @@ export default function CreditAccounts() {
                   ))}
                 </div>
 
-                <table className="dt">
+                {/* SET BELOW, like the two strips above it. It sat flush
+                    against the ageing strip while they were spaced from each
+                    other, so the last of the three read as part of the
+                    second rather than as its own thing. */}
+                <table className="dt set-below">
                   <thead>
                     <tr>
                       <Th>Bill</Th>
@@ -534,12 +644,21 @@ export default function CreditAccounts() {
 
                 <div className="modal-actions">
                   <button className="btn secondary"
-                          onClick={() => setViewing(null)}>Close</button>
+                          onClick={shut}>Close</button>
                   {/* THE ONE ARTEFACT THAT LEAVES THE BUILDING. A hospital
                       pays against a statement, read by somebody who has
                       never seen these screens. See `accountPaper.ts`. */}
                   <button className="btn secondary" onClick={paper}>
                     <Printer size={14} weight="bold" /> Print statement
+                  </button>
+                  {/* THE ONE THAT IS ACTUALLY SENT. Printing is right at the
+                      counter; a statement is read three weeks later in
+                      another building, and what the pharmacy needs is a file
+                      to attach to an email. */}
+                  <button className="btn secondary" onClick={pdf}
+                          disabled={making}>
+                    <DownloadSimple size={14} weight="bold" />{" "}
+                    {making ? "Making the PDF…" : "Download PDF"}
                   </button>
                   <button className="btn" onClick={() => setCollecting(true)}>
                     <Coins size={14} weight="bold" /> Take a payment
