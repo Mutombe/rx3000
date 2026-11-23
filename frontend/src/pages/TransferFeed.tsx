@@ -22,7 +22,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  Check, ClipboardText, Prohibit, Scales,
+  Check, ClipboardText, FilePdf, Plus, Prohibit, Scales, Truck,
 } from "@phosphor-icons/react";
 
 import { api, errorText, fmtDate } from "../api";
@@ -31,6 +31,7 @@ import InfoHint from "../components/InfoHint";
 import PageHead from "../components/PageHead";
 import PageTabs from "../components/PageTabs";
 import { useToast } from "../components/Toast";
+import { documentsFor, printNoteDocument } from "../transferDocuments";
 import { useCan } from "../session";
 
 type Line = { id: number; product: string; sent: number;
@@ -87,6 +88,20 @@ export default function TransferFeed() {
   const [failed, setFailed] = useState("");
   const maySend = useCan("stock.transfer");
   const mayCount = useCan("stock.count_in");
+  /** ASKING IS NOT SENDING, AND A TILL OPERATOR NEEDS THE FIRST.
+   *
+   *  Somebody at a till with a patient in front of them and an empty shelf
+   *  can see that another branch has six. `stock.request_transfer` is the
+   *  capability for doing something about it - it moves nothing, it raises a
+   *  note the holding branch approves - and `permissions.py` grants it to
+   *  every role down to cashier and assistant for exactly that reason.
+   *
+   *  Until now this page offered neither act. `RaiseTransferNote` already
+   *  handles both and picks the right one from these same two capabilities,
+   *  and the only route to it was a button on the Branches screen - which is
+   *  a manager's screen. So the people the request capability was written
+   *  for could not reach the page that uses it. */
+  const mayAsk = useCan("stock.request_transfer");
 
   const load = useCallback(async (which: Way) => {
     setFailed("");
@@ -117,6 +132,25 @@ export default function TransferFeed() {
     }
   }
 
+  /** One of the note's two documents, fetched and put on paper.
+   *
+   *  The list carries four fields a line - an id, a name, sent and counted -
+   *  and the paper needs the stock code, the pack size, the cost and the
+   *  retail on every one of them, plus the driver and the two signatures at
+   *  the foot. Sending all of that down with the list would be a van's worth
+   *  of pricing fetched to draw a summary nobody has asked to print. So the
+   *  list stays thin and the document is fetched on the click.
+   */
+  async function take(note: Note, which: "sent" | "received") {
+    try {
+      await printNoteDocument(note.id, which);
+    } catch (e) {
+      toast.error(errorText(e, which === "sent"
+        ? "That transfer note could not be drawn up."
+        : "That receipt could not be drawn up."));
+    }
+  }
+
   /** Waiting on somebody first, then moving, then done. */
   const sorted = useMemo(() => {
     const rank: Record<string, number> = {
@@ -139,6 +173,30 @@ export default function TransferFeed() {
             somebody being short.
           </InfoHint>
         }
+        /** THE ACT THIS PAGE WAS MISSING.
+         *
+         *  The list, the approvals, the counting and the paper were all
+         *  here, and starting one was not - so the screen named "Stock
+         *  between branches" was the one place in the product where stock
+         *  could not be sent between branches. The only route to
+         *  `RaiseTransferNote` was a button on the Branches screen, which a
+         *  cashier does not open and in most pharmacies cannot.
+         *
+         *  THE LABEL IS THE ACT, NOT THE PAGE. Whoever holds
+         *  `stock.transfer` is about to draw stock off their own shelf and
+         *  claim what left; whoever holds only `stock.request_transfer` is
+         *  about to ask another shop to do that. Those are two different
+         *  things and the button says which one this person is doing, rather
+         *  than a neutral "New transfer" that means whichever of the two the
+         *  server decides afterwards.
+         */
+        primary={(maySend || mayAsk) ? (
+          <Link className="btn primary" to="/branches/transfers/new">
+            {maySend
+              ? <><Truck size={16} weight="bold" /> Send stock to a branch</>
+              : <><Plus size={16} weight="bold" /> Ask a branch for stock</>}
+          </Link>
+        ) : undefined}
       />
 
       <PageTabs
@@ -243,6 +301,27 @@ export default function TransferFeed() {
               <Link className="btn sm ghost" to="/branches/differences">
                 <Scales size={14} /> Where the counts disagree
               </Link>
+            )}
+            {/* THE PAPER, ON BOTH SIDES OF EVERY NOTE.
+                 Both documents used to live on the receiving branch's count
+                 screen, so the shop whose stock had gone was the only party
+                 with no copy of the paperwork - and a transfer is the one
+                 record two shops argue about later. Each side can take
+                 either, at any point in the note's life where it says
+                 something true: the note from the moment there are lines,
+                 the receipt only once somebody has counted. See
+                 `transferDocuments.documentsFor`. */}
+            {documentsFor(note).sent && (
+              <BusyButton className="btn sm ghost" busyLabel="Drawing it up…"
+                          onClick={() => take(note, "sent")}>
+                <FilePdf size={14} /> IBT note
+              </BusyButton>
+            )}
+            {documentsFor(note).received && (
+              <BusyButton className="btn sm ghost" busyLabel="Drawing it up…"
+                          onClick={() => take(note, "received")}>
+                <FilePdf size={14} /> Receipt
+              </BusyButton>
             )}
             {note.paper_document_id ? (
               <span className="muted small">The signed sheet is on file.</span>

@@ -344,9 +344,20 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // `stock.count_in` rather than the manager's half: the people who need
       // this are the ones counting a van in and the ones being asked for
       // stock, which is the floor.
+      // ANY OF THE THREE, NOT JUST THE COUNTER'S.
+      //
+      // This asked for `stock.count_in` alone, which is the receiving half.
+      // The page is now where a transfer is STARTED as well as counted, and
+      // the capability written for exactly that - `stock.request_transfer`,
+      // "ask another branch to send stock", granted down to cashier and
+      // assistant - did not open the door to the only screen that offers it.
+      // A list means any one of them, so whoever has any business with a
+      // transfer can see the page, and the actions inside it stay gated on
+      // the capability each one needs.
       { to: "/branches/transfers", label: "Branch transfers",
         page: "Stock between branches", icon: ArrowsLeftRight,
-        needs: "stock.count_in" },
+        needs: ["stock.count_in", "stock.transfer",
+                "stock.request_transfer"] },
       // Its own entry rather than a tab inside Branches, because it is the
       // one screen head office opens to ask a question ABOUT the branches
       // rather than to manage one, and a difference nobody can find is a
