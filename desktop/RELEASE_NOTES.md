@@ -1,3 +1,68 @@
+# Settings, and a wait that looks like something is happening
+
+## A password was on screen, and is not any more
+
+The settings screen carried a row called **Database**. On a till keeping its
+own file it read `./rx5000.db`, which is harmless, and that is how it was
+written. Against a hosted database it printed the whole connection string -
+the server, the user and **the password** - in a row anybody standing at the
+counter could photograph.
+
+The server no longer sends it. It reads two things out of the setting and
+sends those: what kind of database this is and what it is called. The row
+naming the server this till talks to has gone the same way; which machine a
+till is on is a support question and the station id on the same screen
+answers it without handing anybody an address to try.
+
+If that screen has been photographed or shared, **the database password
+should be changed.** Nothing else here is affected.
+
+## This Till is now called Settings
+
+Your account menu has called it Settings all along, while the navigation
+called it This Till and the page itself said "This till" - three names for
+one screen. It is Settings everywhere now, and every message in the product
+that used to send you to "This Till, Printers" sends you to "Settings,
+Printers".
+
+## And it is laid out
+
+It was eight cards in one tall column, each opening with a paragraph
+explaining what it was. The question people actually arrive with - *is
+anything wrong here* - took a scroll and a read to answer.
+
+Now the first thing on the screen is four states in four words and four
+colours: **backups**, **whether a copy leaves this machine**, **the
+licence**, and **whether this pharmacy can trade**. Below them things that
+answer the same kind of question sit side by side at the same width - the
+licence beside the updates, the printers beside the reader - and the full
+width of the screen is spent only on the two cards that hold a table.
+
+The explanations are behind the small info icons. A paragraph telling you
+what a backup is becomes furniture by the third visit; the verdict does not.
+
+## The wait now looks like work
+
+Dispensing is slow, and on a medical aid it is slower: the claim goes to a
+switch, the switch goes to the administrator, and the answer comes back when
+it comes back. The spinner beside *Dispensing RX38117 for Kudzai Musarurwa*
+looked exactly the same at second one as at second six, so the longer it
+turned the more it looked like nothing was happening.
+
+It is now an orb of dots that **changes what it is doing every second and a
+half** - shaping, solving, working, connecting, weaving - and the line at the
+bottom of the chip now **travels all the way round it**, meets its own tail
+and starts again, instead of sweeping along the bottom edge and vanishing off
+the side.
+
+Both are in the medicine pink. The edge down the side of the chip takes the
+same colour, so a stack of them reads at a glance: pink is still out, green
+has landed, red was refused.
+
+**None of this makes a dispensing faster, and none of it pretends to know how
+far along one is.** It is honest about being a wait. It just stops looking
+like a stall.
+
 # Ask the dispensary history a question
 
 ## The rejected claims were always there; nothing asked for them
