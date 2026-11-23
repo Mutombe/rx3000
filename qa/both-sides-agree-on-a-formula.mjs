@@ -34,7 +34,15 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
 const plant = process.argv.includes("--plant");
 
-/** The formulas both sides must agree about, awkward ones included. */
+/** The formulas both sides must agree about, awkward ones included.
+ *
+ *  A line is [name, percent, qs] or [name, percent, qs, counted]. A counted
+ *  line is a number of whole units - tablets crushed into a syrup - and the
+ *  rule both sides have to share is that it does NOT come off the q.s. base:
+ *  a 100ml syrup made from ten tablets still takes 100ml of base. Getting
+ *  that wrong on one side only is how the screen and the batch record end up
+ *  disagreeing about how much syrup went in.
+ */
 const CASES = [
   { says: "the worked example", target: 50, unit: "g", basis: "w/w",
     lines: [["Hydrocortisone", 1, false], ["Base", null, true]] },
@@ -55,6 +63,22 @@ const CASES = [
     lines: [["Paracetamol", 2, false]] },
   { says: "a very small strength", target: 500, unit: "ml", basis: "w/v",
     lines: [["Active", 0.0125, false], ["Water", null, true]] },
+  // ---- counted lines ------------------------------------------------
+  { says: "tablets crushed into a syrup", target: 100, unit: "ml",
+    basis: "w/v",
+    lines: [["Paracetamol tabs", null, false, true], ["Syrup", null, true]],
+    quantities: [10, null] },
+  { says: "tablets and a weighed active together", target: 200, unit: "ml",
+    basis: "w/v",
+    lines: [["Tabs", null, false, true], ["Active", 1, false],
+            ["Syrup", null, true]],
+    quantities: [6, null, null] },
+  { says: "a percentage on something counted", target: 100, unit: "ml",
+    basis: "w/v",
+    lines: [["Tabs", 5, false, true], ["Syrup", null, true]],
+    quantities: [4, null] },
+  { says: "counted, with nothing said", target: 100, unit: "ml", basis: "w/v",
+    lines: [["Tabs", null, false, true], ["Syrup", null, true]] },
 ];
 
 const SERVER = `
@@ -63,7 +87,17 @@ sys.path.insert(0, ${JSON.stringify(join(root, "backend")).replace(/\\/g, "/")})
 from app.services.formulation import Ingredient, work_out
 out = []
 for case in json.load(sys.stdin):
-    lines = [Ingredient(name=n, percent=p, qs=q) for n, p, q in case["lines"]]
+    # A line is [name, percent, qs] or [name, percent, qs, counted].
+    given = case.get("quantities") or []
+    lines = []
+    for n, row in enumerate(case["lines"]):
+        name, percent, qs = row[0], row[1], row[2]
+        counted = bool(row[3]) if len(row) > 3 else False
+        start = given[n] if n < len(given) else None
+        lines.append(Ingredient(name=name, percent=percent, qs=qs,
+                                counted=counted,
+                                final=(None if start is None
+                                       else float(start))))
     f = work_out(case["target"], case["unit"], case["basis"], lines)
     out.append({
         "blocked": f.blocked,
@@ -104,8 +138,11 @@ async function main() {
     });
 
   let ours = CASES.map((c) => {
-    const lines = c.lines.map(([name, percent, qs]) => ({
-      name, percent, qs, calculated: null, final: null, unit: "",
+    const given = c.quantities || [];
+    const lines = c.lines.map(([name, percent, qs, counted], n) => ({
+      name, percent, qs, counted: !!counted, calculated: null,
+      final: given[n] === undefined || given[n] === null ? null : given[n],
+      unit: "",
     }));
     const f = mod.workOut(c.target, c.unit, c.basis, lines);
     return {

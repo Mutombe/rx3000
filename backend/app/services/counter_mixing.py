@@ -195,10 +195,19 @@ def make(db: Session, *, name: str, ingredients: list[dict], user_id: int,
         db.flush()
         for line in ingredients:
             percent = line.get("percent")
+            # THE UNIT IS WHAT SAYS A LINE IS COUNTED, and it was never
+            # written: every ingredient of every kept formula defaulted to
+            # "ml", including the tablets. Storing the real noun is what lets
+            # a formula come back knowing that ten of these are counted out
+            # whole rather than measured into a jug - and it needs no new
+            # column, because the one that says so has been here all along.
+            counted = bool(line.get("counted"))
             db.add(MixtureIngredient(
                 mixture_id=formula.id,
                 product_id=int(line["product_id"]),
                 quantity=float(line["quantity"]),
+                unit=(str(line.get("unit") or "tablets")[:20] if counted
+                      else str(line.get("unit") or "ml")[:20]),
                 percent=(float(percent) if percent not in (None, "") else None),
                 qs=bool(line.get("qs")),
                 # What the sum produced, kept even where somebody overruled it.

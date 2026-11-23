@@ -26,6 +26,10 @@ import { EmptyRow } from "./Empty";
 interface Line {
   product_id: number; description: string; quantity: number;
   gross: number; cost: number; claim: number; no_claim: boolean;
+  /** The medicine on its own, and the professional fee the scheme's model
+   *  adds to it. `gross` is the two together, which is why a line could look
+   *  as though it disagreed with the amount printed on the row. */
+  medicine?: number; fee?: number;
   /** What the patient is left with on this line. Beside the claim, because the
    *  two move together the moment somebody sets one by hand. */
   levy?: number;
@@ -36,6 +40,10 @@ interface Line {
 }
 interface Totals {
   rx_gross: number; gross: number; nett: number; no_claim: number;
+  /** The professional fee over the whole script. Nought on a cash patient,
+   *  and on a scheme it is the difference between the amounts on the rows and
+   *  the Gross under them - which is the whole reason it is on the screen. */
+  fee: number;
   surcharge: number; vat: number; levy: number; tot_levy: number;
   claim: number; cost: number; profit: number; profit_percent: number;
   patient_pays: number;
@@ -198,6 +206,27 @@ export default function ScriptTotals({ items, medicalAidId, data: given,
             <b><Figure ready={ready} w="8ch">{t && money(t.gross)}</Figure></b>
           )}
         </span>
+        {/* THE FEE, AND WHY IT IS WORTH A CELL OF ITS OWN.
+            The rows above this strip each show the medicine times the
+            quantity. Gross is what the script will be BILLED at, and on a
+            scheme that is the medicine plus this. So with the fee hidden the
+            footer read higher than the rows it totals - 3,468.00 of rows
+            under a Gross of 5,202.00 on First Mutual Health - and the only
+            safe reading of a total that disagrees with its own rows is that
+            the total is broken.
+
+            Both figures were always right. This is the one that explains
+            them, and it is the difference between the strip being wrong and
+            the strip being complete.
+
+            Hidden on a cash patient, where it is nought and a row of zeroes
+            teaches people to stop reading the strip. */}
+        {t && t.fee > 0.005 && (
+          <span className="st-foot-cell st-foot-fee">
+            <span>Fee</span>
+            <b><Figure ready={ready} w="8ch">{money(t.fee)}</Figure></b>
+          </span>
+        )}
         <span className={`st-foot-cell st-foot-cost`}>
           <span>Cost</span>
           <b><Figure ready={ready} w="8ch">{t && money(t.cost)}</Figure></b>
@@ -252,6 +281,9 @@ export default function ScriptTotals({ items, medicalAidId, data: given,
         {t && t.surcharge > 0.005 && (
           <div><span>{TERMS.aboveRate}</span><b>{money(t.surcharge)}</b></div>
         )}
+        {t && t.fee > 0.005 && (
+          <div><span>Fee</span><b>{money(t.fee)}</b></div>
+        )}
         <div><span>VAT</span><b><Figure ready={ready} w="7ch">{t && money(t.vat)}</Figure></b></div>
         <div><span>Cost</span><b><Figure ready={ready} w="8ch">{t && money(t.cost)}</Figure></b></div>
         <div className={t && t.profit < 0 ? "is-bad" : ""}>
@@ -272,13 +304,15 @@ export default function ScriptTotals({ items, medicalAidId, data: given,
           <thead>
             <tr>
               <Th>Item</Th><Th className="num">Qty</Th>
+              <Th className="num">Medicine</Th><Th className="num">Fee</Th>
               <Th className="num">Gross</Th><Th className="num">Cost</Th>
               <Th className="num">Claimed</Th><Th className="num">Margin</Th>
             </tr>
           </thead>
           {!data ? (
-            <GhostRows cols={6} rows={3} secondLine={[0]}
-                       widths={["70%", "30%", "50%", "50%", "50%", "40%"]} />
+            <GhostRows cols={8} rows={3} secondLine={[0]}
+                       widths={["70%", "30%", "50%", "40%", "50%", "50%",
+                                "50%", "40%"]} />
           ) : (
           <tbody>
             {data.lines.map((l) => (
@@ -288,6 +322,11 @@ export default function ScriptTotals({ items, medicalAidId, data: given,
                   {l.no_claim && <div className="muted small">not claimed</div>}
                 </td>
                 <td className="num">{l.quantity}</td>
+                {/* The two halves of the gross, because the amount on the
+                    console row is the first of them and a dispenser comparing
+                    the two should not have to work out the difference. */}
+                <td className="num">{money(l.medicine ?? l.gross)}</td>
+                <td className="num muted">{l.fee ? money(l.fee) : "none"}</td>
                 <td className="num">{money(l.gross)}</td>
                 <td className="num muted">{money(l.cost)}</td>
                 <td className="num">{l.claim ? money(l.claim) : <span className="muted">None</span>}</td>
@@ -298,7 +337,7 @@ export default function ScriptTotals({ items, medicalAidId, data: given,
             ))}
           
               {data.lines.length === 0 && (
-                <EmptyRow cols={6} title="Nothing has been dispensed on this script">
+                <EmptyRow cols={8} title="Nothing has been dispensed on this script">
                   The items, what they were worth and what the scheme took appear here once something goes out.
                 </EmptyRow>
               )}

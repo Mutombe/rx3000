@@ -69,6 +69,12 @@ class Ingredient:
     percent: float | None = None
     #: Where this line is the base, taking up whatever is left.
     qs: bool = False
+    #: COUNTED, NOT WEIGHED. A tablet crushed into a syrup is a number of
+    #: tablets. It is not a proportion of the preparation and it is not a
+    #: volume of it, so it takes no percentage and it does not come off the
+    #: q.s. base - a 100ml syrup made from ten tablets still needs 100ml of
+    #: base, and subtracting the 10 is what made the remainder wrong.
+    counted: bool = False
     #: What the sum produced. Never overwritten by an override.
     calculated: float | None = None
     #: What will actually be weighed. Equal to `calculated` unless somebody
@@ -77,6 +83,11 @@ class Ingredient:
     unit: str = ""
     product_id: int | None = None
     note: str = ""
+
+    @property
+    def measure(self) -> str:
+        """How this line is given out: counted, made up, or weighed."""
+        return "counted" if self.counted else ("q.s." if self.qs else "weighed")
 
     @property
     def source(self) -> str:
@@ -115,7 +126,14 @@ class Formula:
 
     @property
     def weighed(self) -> float:
-        return round(sum(i.final or 0.0 for i in self.ingredients), 4)
+        """What is actually made up, which excludes anything counted.
+
+        A count and a volume cannot be added. Ten tablets in a 100ml syrup
+        read as 110ml here and then reported that the formula did not
+        reconcile, about a preparation that was perfectly correct.
+        """
+        return round(sum(i.final or 0.0 for i in self.ingredients
+                         if not i.counted), 4)
 
     @property
     def says(self) -> str:
@@ -173,6 +191,28 @@ def work_out(target: float, unit: str, basis: str,
     percent_total = 0.0
     for line in formula.ingredients:
         if line.qs:
+            continue
+        if line.counted:
+            # A COUNT IS NOT A QUANTITY OF THE PREPARATION.
+            #
+            # It is not added to `actives`, so the base below still makes the
+            # preparation up to its full target. That one `continue` is the
+            # whole of "the q.s. for tablets is hard to work out on screen".
+            if line.percent is not None:
+                formula.notes.append(Note(
+                    "warning", "counted-has-percent",
+                    f"{line.name} is counted out in whole units, so a "
+                    f"strength of {line.percent}% cannot be applied to it. "
+                    f"Say how many to use instead."))
+            if line.final is None:
+                formula.notes.append(Note(
+                    "warning", "nothing-said",
+                    f"{line.name} has neither a strength nor a quantity, so "
+                    f"nothing has been worked out for it."))
+                continue
+            line.calculated = (line.calculated if line.calculated is not None
+                               else line.final)
+            line.unit = line.unit or "tablets"
             continue
         if line.percent is None:
             # A line can carry a quantity without a percentage: somebody who
@@ -272,14 +312,27 @@ def scale(formula: Formula, to: float) -> Formula:
     cannot know whether the reason scales. Those lines come back as they were,
     carrying a note that says so, for the pharmacist to settle.
     """
+    # A COUNTED LINE HAS NO PERCENTAGE TO RECOMPUTE FROM.
+    #
+    # Everything else is worked out again from its strength against the new
+    # target. A count cannot be: "ten tablets" is not a proportion of
+    # anything. So it is scaled from its own figure by the ratio of the two
+    # batch sizes and rounded to a whole unit - twice the syrup is twice the
+    # tablets, and half a tablet is not what the count meant.
+    ratio = (to / formula.target) if formula.target else 1.0
     kept = []
     for line in formula.ingredients:
+        counted_now = None
+        if line.counted and line.final is not None:
+            counted_now = float(max(0, round(line.final * ratio)))
         kept.append(Ingredient(
             name=line.name, percent=line.percent, qs=line.qs,
+            counted=line.counted,
             unit=line.unit, product_id=line.product_id, note=line.note,
             # The hand-set figure is carried over untouched; everything else
             # is worked out again from the percentage.
-            final=line.final if line.overridden else None))
+            final=(counted_now if line.counted
+                   else (line.final if line.overridden else None))))
     out = work_out(to, formula.unit, formula.basis, kept)
     for line in out.ingredients:
         if line.overridden:
@@ -305,6 +358,13 @@ def _says(formula: Formula) -> str:
         if line.qs:
             bits.append(f"{line.name} to make up to "
                         f"{formula.target:,.6g}{preparation_unit}")
+        elif line.counted:
+            # A space before the noun: "10 tablets", not "10tablets". The
+            # weighed branch below runs the figure and the unit together
+            # because "0.5g" is how a weight is written and "10tablets" is
+            # not how a count is.
+            bits.append(f"{line.name} {line.final:,.6g} "
+                        f"{line.unit or 'tablets'}")
         else:
             bits.append(f"{line.name} {line.final:,.6g}{line.unit}")
     warned = [n for n in formula.notes if n.level == "warning"]

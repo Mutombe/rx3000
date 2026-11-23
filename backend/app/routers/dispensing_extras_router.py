@@ -1930,6 +1930,22 @@ def script_totals(items: list[dict] = Body(...),
         "rx_gross": 0.0, "gross": 0.0, "nett": 0.0, "no_claim": 0.0,
         "surcharge": 0.0, "vat": 0.0, "levy": 0.0, "tot_levy": 0.0,
         "claim": 0.0, "cost": 0.0,
+        # THE FEE, BECAUSE WITHOUT IT THE FOOTER CANNOT BE MADE TO ADD UP.
+        #
+        # The console's Amount cell renders the shelf price times the quantity
+        # and knows nothing about a scheme. The footer's Gross is this, which
+        # on a scheme line is medicine + professional fee. So on a cash script
+        # the two agreed and the moment a medical aid was attached the footer
+        # read higher than the rows it is supposed to total - measured at
+        # 3,468.00 of rows against 5,202.00 of Gross on First Mutual Health,
+        # with Margin moving 1,194.00 -> 2,928.00.
+        #
+        # Both figures were right. Neither was wrong arithmetic. What was
+        # missing was the 1,734.00 that explains the difference, so a dispenser
+        # reading the strip had no way to tell a fee from an error - and the
+        # only safe conclusion from a total that does not match its own rows is
+        # that the total is broken.
+        "fee": 0.0,
     }
 
     # Every product in one query. This is recomputed on every basket change
@@ -1969,10 +1985,29 @@ def script_totals(items: list[dict] = Body(...),
         # Per unit, matching `price_line` above. A per-unit price against a
         # per-pack cost reports a margin of minus several thousand percent.
         cost = round(product.unit_cost() * quantity, 2)
-        vat = round(priced.gross - priced.gross / (1 + (product.vat_rate or 0.0)), 2)
+        # WHAT THE PHARMACY IS ACTUALLY OWED FOR THIS LINE: what the two payers
+        # between them hand over.
+        #
+        # `priced.gross` is not that figure. It is capped medicine + fee +
+        # markup, so it LEAVES OUT the MMAP excess - which the patient really
+        # pays, and which `patient_portion` includes - and it KEEPS IN the
+        # scheme discount, which nobody hands over at all.
+        #
+        # On today's data the two are identical to the cent: no product carries
+        # a reference price and every scheme's discount is zero, so this is a
+        # change of 0.00 on all 79 schemes. It is written this way because the
+        # day somebody loads an MMAP price the old line would have understated
+        # the script by the shortfall and nothing on screen would have said so.
+        #
+        # A no-claim line was priced with no scheme at all, so it has no
+        # claimable and no portion, and its gross IS the figure.
+        billed = (round(priced.gross, 2) if no_claim
+                  else round(priced.claimable + priced.patient_portion, 2))
+        vat = round(billed - billed / (1 + (product.vat_rate or 0.0)), 2)
 
         totals["rx_gross"] += priced.base_price
-        totals["gross"] += priced.gross
+        totals["gross"] += billed
+        totals["fee"] += priced.dispensing_fee
         totals["cost"] += cost
         totals["vat"] += vat
         if no_claim:
@@ -1986,7 +2021,13 @@ def script_totals(items: list[dict] = Body(...),
             "product_id": product.id,
             "description": priced.description,
             "quantity": quantity,
-            "gross": round(priced.gross, 2),
+            "gross": billed,
+            # What the rows on the console show, which is the medicine without
+            # the fee. Carried so the line's own margin tag can say which part
+            # of the difference is the fee rather than appearing to disagree
+            # with the amount printed beside it.
+            "medicine": round(priced.gross - priced.dispensing_fee, 2),
+            "fee": round(priced.dispensing_fee, 2),
             "cost": cost,
             "claim": 0.0 if no_claim else round(priced.claimable, 2),
             # What the patient is left with on this line. On screen beside the
@@ -1999,8 +2040,8 @@ def script_totals(items: list[dict] = Body(...),
             "no_claim": no_claim,
             # Per-line margin, because one bad line inside a profitable script
             # is invisible in the total and is exactly what a buyer needs told.
-            "margin_percent": (round(100 * (priced.gross - cost) / priced.gross, 1)
-                               if priced.gross else 0.0),
+            "margin_percent": (round(100 * (billed - cost) / billed, 1)
+                               if billed else 0.0),
         })
 
     for key in totals:
@@ -2011,7 +2052,17 @@ def script_totals(items: list[dict] = Body(...),
     totals["profit"] = profit
     totals["profit_percent"] = (round(100 * profit / totals["gross"], 1)
                                 if totals["gross"] else 0.0)
-    totals["patient_pays"] = round(totals["gross"] - totals["claim"], 2)
+    # THE PATIENT'S OWN MONEY, not "everything the scheme did not take".
+    #
+    # `gross - claim` is the levy plus the scheme's discount plus the MMAP
+    # excess, and only the first and third of those are the patient's. A
+    # discount is revenue the pharmacy granted the scheme; billing a member for
+    # it would be wrong. Zero on every scheme on file today, which is why this
+    # has never shown; it is still the wrong sum.
+    # Each line's own `levy` field is already the patient's share of that line
+    # - the portion on a scheme line, the whole thing on a no-claim one - so
+    # this is the sum of a figure the screen is already showing per row.
+    totals["patient_pays"] = round(sum(row["levy"] for row in lines), 2)
 
     return {
         "lines": lines,

@@ -395,6 +395,29 @@ const DEFAULT_DIAGNOSIS = "Z76.9";
  *  took - because a notice that appears on every dispensing is one nobody
  *  reads by the end of the first morning.
  */
+/** Did the money side of this fall through completely?
+ *
+ *  Not the same question as `claimTrouble`, which asks what to SAY. This one
+ *  decides whether to commit a roll of stickers, so it is deliberately narrow:
+ *
+ *    rejected / reversed     nothing is coming
+ *    partial, nothing paid   the scheme covered none of it
+ *
+ *  `deferred` and `submitted` are NOT included. A funder holding a claim for a
+ *  human to look at is still going to pay it, the bag still goes out, and a
+ *  medicine handed over without a sticker is a worse outcome than a sticker
+ *  printed twice.
+ *
+ *  A cash script returns false - there is no claim, so nothing fell through.
+ */
+function claimFellThrough(sale: Sale | null | undefined): boolean {
+  const claim: any = sale && (sale as any).claim;
+  if (!claim) return false;
+  if (claim.status === "rejected" || claim.status === "reversed") return true;
+  return claim.status === "partial"
+    && Number(claim.amount_approved ?? 0) <= 0.005;
+}
+
 function claimTrouble(sale: Sale): { tone: string; lead: string; said: string } | null {
   const claim: any = (sale as any).claim;
   if (!claim) return null;
@@ -895,6 +918,14 @@ export default function Dispense() {
   const [ixAcknowledged, setIxAcknowledged] = useState(false);
   const [busy, setBusy] = useState(false);
   const [doneSale, setDoneSale] = useState<Sale | null>(null);
+  /** The script whose labels were NOT printed because the claim fell through.
+   *
+   *  Held, never cancelled. The dispenser decides what happens next - the
+   *  patient pays cash, the claim goes again with a corrected membership
+   *  number, or the whole thing is reversed - and only one of those three ends
+   *  with the box going out. Printing before that is what wasted the roll.
+   */
+  const [heldLabelRx, setHeldLabelRx] = useState<number | null>(null);
   /** What the funder said about the claim this console just made.
    *
    *  The console used to clear itself and show a one-line bar. The rest
@@ -6326,8 +6357,21 @@ export default function Dispense() {
                        price: before.printPick.price ?? printDefault("price"),
                        barcode: before.printPick.barcode ?? printDefault("barcode") };
       const rxNumber = (rx as any).rx_number as string | undefined;
+      // THE ROLL IS COMMITTED ONLY ONCE THE MONEY IS SETTLED.
+      //
+      // The dispensing succeeded, so this block ran and the stickers came out
+      // - and then a refused claim sent the dispenser back to correct a
+      // membership number or reverse the lot, and every sticker went in the
+      // bin. The medicine is the same medicine, so the labels are not wrong;
+      // they are early.
+      //
+      // Held rather than skipped, and said out loud with the key that prints
+      // them, because the one outcome worse than a wasted sticker is a box
+      // handed over without one.
+      const fellThrough = claimFellThrough(finished);
+      setHeldLabelRx(prints.label && fellThrough ? rx.id : null);
       void (async () => {
-        if (prints.label) await printRxLabels(rx.id);
+        if (prints.label && !fellThrough) await printRxLabels(rx.id);
         // The receipt for money taken here, off the sale the dispensing raised.
         if (prints.receipt && sale) {
           // The till's own receipt printer where one is set, by the same
@@ -8957,9 +9001,22 @@ ${d.action}`}
                               const l = marginFor(it.product.id);
                               tellTip(e,
                                 l
+                                  // THE FEE NAMED, because the amount printed
+                                  // on this very row is the medicine alone and
+                                  // this tip quoted the medicine PLUS the fee.
+                                  // "150.00 made on this line" against an
+                                  // amount of 180.00 and a cost of 120.00 is
+                                  // arithmetic nobody can follow, and the
+                                  // missing 90.00 was the scheme's dispensing
+                                  // fee rather than a mistake.
                                   ? `${Math.round(l.margin_percent)}% of `
-                                    + `${money(l.gross)} — ${money(l.gross - l.cost)} `
-                                    + "made on this line"
+                                    + `${money(l.gross)} — `
+                                    + `${money(l.gross - l.cost)} made on this `
+                                    + "line"
+                                    + (l.fee
+                                        ? `, including ${money(l.fee)} `
+                                          + "dispensing fee"
+                                        : "")
                                   : "This line has not been priced yet",
                                 l
                                   ? (l.margin_percent < 0
@@ -9235,7 +9292,20 @@ ${d.action}`}
                         </span>
                       );
                     })()}
-                    {doneRxId && (
+                    {/* THE LABELS THAT DID NOT PRINT, AND THE ONE TAP THAT
+                        PRINTS THEM. Beside the refusal rather than in a toast:
+                        this is the same decision the dispenser is already
+                        making about the claim, and a toast is gone before they
+                        have finished reading the funder's sentence. */}
+                    {heldLabelRx === doneRxId && doneRxId && (
+                      <button type="button" className="linkish is-watch"
+                              onClick={() => { const rx = doneRxId;
+                                               setHeldLabelRx(null);
+                                               void printRxLabels(rx); }}>
+                        <Printer size={13} /> Labels are waiting - print them
+                      </button>
+                    )}
+                    {heldLabelRx !== doneRxId && doneRxId && (
                       <button type="button" className="linkish" onClick={() => setReprintRx(doneRxId)}
                   aria-label="Print these labels again" title="Print these labels again">
                         <Printer size={13} />

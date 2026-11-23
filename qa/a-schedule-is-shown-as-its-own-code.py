@@ -63,7 +63,13 @@ HANDED_OUT = re.compile(
     re.M | re.X)
 
 #: The South African label, built by hand.
-LITERAL = re.compile(r"`S\$\{[^}]*schedule|\"S\"\s*\+\s*\w*schedule", re.I)
+#:
+#: ANYWHERE IN A TEMPLATE LITERAL, not only against the opening backtick. The
+#: first version of this anchored on the backtick and walked straight past
+#: ` \u00b7 S${h.schedule}` in the Mix dialog's ingredient picker - a
+#: separator in front of the S was the whole of the disguise.
+LITERAL = re.compile(r"\bS\$\{[^}]*schedule|\"S\"\s*\+\s*\w*schedule",
+                     re.I)
 
 #: The one place the fallback belongs, because it IS the fallback.
 ALLOWED = {"schedules.ts"}
@@ -128,6 +134,10 @@ PLANTS = [
      "and the `",
      "? `S${p.schedule}: priced from the single exit price and the `",
      "the price-rule hint goes back to a hand-built S{n}"),
+    ("frontend/src/components/MixAtTheCounter.tsx",
+     "{h.schedule ? ` \u00b7 ${sched(h.schedule)}` : \"\"}",
+     "{h.schedule ? ` \u00b7 S${h.schedule}` : \"\"}",
+     "an S{n} literal hides behind a separator"),
     ("backend/app/routers/prescriptions_router.py",
      "schedule_code=schedule_policy.policy_for(product.schedule).code,",
      "schedule_code=\"\",",

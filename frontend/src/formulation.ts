@@ -39,6 +39,11 @@ export interface Ingredient {
   percent: number | null;
   /** This line takes up whatever the actives leave. */
   qs: boolean;
+  /** COUNTED, NOT WEIGHED. A tablet crushed into a syrup is a number of
+   *  tablets: no percentage applies to it, and it does not come off the q.s.
+   *  base, because a 100ml syrup made from ten tablets still takes 100ml of
+   *  base. Subtracting the 10 is what made the remainder wrong. */
+  counted?: boolean;
   /** What the sum produced. Never overwritten by an override. */
   calculated: number | null;
   /** What will actually be weighed. */
@@ -87,7 +92,11 @@ export function workOut(target: number, unit: string, basis: string,
   const give = (): Formula => ({
     target, unit, basis, ingredients, notes,
     blocked: notes.some((n) => n.level === "blocking"),
-    weighed: round(ingredients.reduce((s, i) => s + (i.final || 0), 0)),
+    // Counted lines are left out: a count and a volume cannot be added,
+    // and ten tablets in a 100ml syrup read as 110ml and then reported that
+    // a perfectly correct preparation did not reconcile.
+    weighed: round(ingredients.reduce(
+      (s, i) => s + (i.counted ? 0 : (i.final || 0)), 0)),
   });
 
   if (!BASES[basis]) {
@@ -124,6 +133,27 @@ export function workOut(target: number, unit: string, basis: string,
   let percentTotal = 0;
   for (const line of ingredients) {
     if (line.qs) continue;
+    if (line.counted) {
+      // A COUNT IS NOT A QUANTITY OF THE PREPARATION, so it is not added to
+      // `actives` and the base below still makes the preparation up to its
+      // full target. This `continue` is the whole of "the q.s. for tablets is
+      // hard to work out on screen".
+      if (line.percent !== null && !Number.isNaN(line.percent)) {
+        notes.push({ level: "warning", code: "counted-has-percent",
+          says: `${line.name} is counted out in whole units, so a strength of `
+              + `${line.percent}% cannot be applied to it. Say how many to `
+              + `use instead.` });
+      }
+      if (line.final === null) {
+        notes.push({ level: "warning", code: "nothing-said",
+          says: `${line.name} has neither a strength nor a quantity, so `
+              + `nothing has been worked out for it.` });
+        continue;
+      }
+      line.calculated = line.calculated ?? line.final;
+      line.unit = line.unit || "tablets";
+      continue;
+    }
     if (line.percent === null || Number.isNaN(line.percent)) {
       if (line.final === null) {
         notes.push({ level: "warning", code: "nothing-said",
@@ -163,7 +193,8 @@ export function workOut(target: number, unit: string, basis: string,
           + `is possible in a preparation that is all actives, and it is also `
           + `what a mistyped decimal looks like.` });
   }
-  const made = round(ingredients.reduce((s, i) => s + (i.final || 0), 0));
+  const made = round(ingredients.reduce(
+    (s, i) => s + (i.counted ? 0 : (i.final || 0)), 0));
   if (Math.abs(made - target) > Math.max(TOLERANCE, target * 0.0001)) {
     notes.push({ level: "warning", code: "does-not-reconcile",
       says: `The ingredients come to ${made}${preparationUnit} against a `
@@ -186,6 +217,40 @@ export function workOut(target: number, unit: string, basis: string,
     }
   }
   return give();
+}
+
+/** Units that come out of the box whole, and are therefore counted.
+ *
+ *  Tight on purpose. `\b` on each word keeps CAPTOPRIL out of `cap` and
+ *  TABERNACLE out of `tab`, and only genuinely whole dosage units are here -
+ *  a sachet of powder is emptied and weighed, so it is not one of them.
+ */
+const COUNTED_UNIT = new RegExp(
+  "\\b(tab|tabs|tablet|tablets|cap|caps|capsule|capsules|lozenge|lozenges|"
+  + "pastille|pastilles|pessary|pessaries|suppository|suppositories)\\b", "i");
+
+/** Is this ingredient counted out rather than weighed?
+ *
+ *  Read from the dosage form first, because that is the field that says so
+ *  outright, and from the name second, because the form is only filled in on
+ *  the lines somebody has matched to a reference list.
+ */
+export function countedOut(p: { name?: string | null;
+                                dosage_form?: string | null }): boolean {
+  return COUNTED_UNIT.test(`${p.dosage_form ?? ""} ${p.name ?? ""}`);
+}
+
+/** What to call them on screen: the word the pharmacist would say. */
+export function countedUnit(p: { name?: string | null;
+                                 dosage_form?: string | null }): string {
+  const got = COUNTED_UNIT.exec(`${p.dosage_form ?? ""} ${p.name ?? ""}`);
+  const word = (got?.[1] ?? "").toLowerCase();
+  if (word.startsWith("cap")) return "capsules";
+  if (word.startsWith("lozenge")) return "lozenges";
+  if (word.startsWith("pastille")) return "pastilles";
+  if (word.startsWith("pessar")) return "pessaries";
+  if (word.startsWith("supposit")) return "suppositories";
+  return "tablets";
 }
 
 /** The other direction: what percentage a weighed quantity represents. */

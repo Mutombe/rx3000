@@ -28,8 +28,8 @@ import { Product } from "../types";
 import InfoHint from "./InfoHint";
 import { Combination, because, guessPreparation, settles }
   from "../preparationName";
-import { BASES, Ingredient, overridden, strengthOf, workOut }
-  from "../formulation";
+import { BASES, Ingredient, countedOut, countedUnit, overridden,
+  strengthOf, workOut } from "../formulation";
 import Select from "./Select";
 
 interface Line {
@@ -42,6 +42,10 @@ interface Line {
   percent: string;
   /** This line is the base, taking up whatever the actives leave. */
   qs: boolean;
+  /** Counted out whole rather than weighed. Filled in from the product when
+   *  the line is added, and left alone afterwards so a pharmacist who turns
+   *  it off for an unusual preparation keeps their answer. */
+  counted: boolean;
 }
 
 /** A dosage form: what it is, and therefore how its strengths are read. */
@@ -134,6 +138,13 @@ export default function MixAtTheCounter(
       name: `${l.product.name} ${l.product.strength ?? ""}`.trim(),
       percent: l.percent.trim() === "" ? null : Number(l.percent),
       qs: l.qs,
+      // WITHOUT THIS THE SUM NEVER HEARS ABOUT IT. The row rendered as
+      // counted, the box stepped in ones and said "tablets" - and ten tablets
+      // still went into the arithmetic as ten millilitres, so a 100ml
+      // preparation reported "comes to 10ml" and complained that it did not
+      // reconcile. The flag has to reach the function that does the sum, not
+      // only the markup that draws the row.
+      counted: l.counted,
       calculated: null,
       // A quantity typed by hand is authoritative; one left blank is for the
       // sum to fill in.
@@ -270,6 +281,7 @@ export default function MixAtTheCounter(
           quantity: Number(weight) || 0,
           percent: l.percent.trim() === "" ? null : Number(l.percent),
           qs: l.qs,
+          counted: l.counted,
           calculated: got?.calculated ?? null,
         };
       })
@@ -523,7 +535,11 @@ export default function MixAtTheCounter(
               <span>Ingredient</span>
               <span className="num">Strength</span>
               <span className="num">Worked out</span>
-              <span className="num">Weighing</span>
+              {/* "Weighing" over a column that may hold a number of tablets
+                  is the wrong word for half the rows, and it was the word in
+                  the complaint. Each row still says its own unit beside the
+                  figure, so the heading only has to cover both. */}
+              <span className="num">Quantity</span>
               <span />
             </div>
           )}
@@ -548,7 +564,14 @@ export default function MixAtTheCounter(
                   <span className="mix-pc">
                     {/* A BASE HAS NO STRENGTH. It is the remainder, not a
                         proportion, so the field would be a lie. */}
-                    {l.qs ? <span className="muted">q.s.</span> : (
+                    {l.qs ? <span className="muted">q.s.</span>
+                      : l.counted ? (
+                        /* A PERCENTAGE OF A TABLET MEANS NOTHING. It is
+                           counted out whole, so the cell says how it is
+                           measured instead of offering a field that cannot
+                           be answered. */
+                        <span className="muted">counted</span>
+                      ) : (
                       <input type="number" min="0" step="0.001" value={l.percent}
                              aria-label={`Strength of ${l.product.name} per cent`}
                              placeholder="%"
@@ -564,27 +587,50 @@ export default function MixAtTheCounter(
                      worked out look identical on a shelf, and only one of them
                      is a decision. */
                   <span className="mix-calc num">
-                    {got?.calculated === null || got?.calculated === undefined
+                    {l.counted
+                      ? <span className="muted">—</span>
+                      : got?.calculated === null || got?.calculated === undefined
                       ? <span className="muted">nothing yet</span>
                       : <>{got.calculated}<span className="muted">{got.unit}</span></>}
                   </span>
                 )}
 
-                <input className={`mix-qty${own ? " is-own" : ""}`} type="number"
-                       min="0" step="0.001"
-                       value={l.qs
-                         ? (got?.final ?? "")
-                         : (l.quantity !== "" ? l.quantity
-                            : (got?.final ?? ""))}
-                       readOnly={l.qs}
-                       title={own
-                         ? `Worked out as ${got?.calculated}${got?.unit}, set `
-                           + `to this by hand`
-                         : undefined}
-                       aria-label={`How much ${l.product.name}`}
-                       onChange={(e) => change({ quantity: e.target.value })} />
+                {/* HOW MANY, OR HOW MUCH. A tablet goes in whole, so its
+                    box steps in ones and is named in tablets - "0.001 of a
+                    tablet" is not something a bench can produce. */}
+                <span className={`mix-qty-cell${l.counted ? " is-counted" : ""}`}>
+                  <input className={`mix-qty${own ? " is-own" : ""}`} type="number"
+                         min="0" step={l.counted ? "1" : "0.001"}
+                         value={l.qs
+                           ? (got?.final ?? "")
+                           : (l.quantity !== "" ? l.quantity
+                              : (got?.final ?? ""))}
+                         readOnly={l.qs}
+                         title={own
+                           ? `Worked out as ${got?.calculated}${got?.unit}, set `
+                             + `to this by hand`
+                           : l.counted
+                           ? `Counted out whole. These do not come off the `
+                             + `q.s. base, so the preparation is still made up `
+                             + `to its full size.`
+                           : undefined}
+                         aria-label={l.counted
+                           ? `How many ${l.product.name}`
+                           : `How much ${l.product.name}`}
+                         onChange={(e) => change({ quantity: e.target.value })} />
+                  {l.counted && (
+                    <span className="mix-qty-unit">
+                      {countedUnit(l.product)}
+                    </span>
+                  )}
+                </span>
 
-                {byStrength && (
+                {byStrength && l.counted && (
+                  /* The column still exists, because a column that is only
+                     sometimes there moves every column after it. */
+                  <span />
+                )}
+                {byStrength && !l.counted && (
                   <button type="button"
                           className={`btn ghost small${l.qs ? " is-on" : ""}`}
                           title={l.qs
@@ -640,13 +686,14 @@ export default function MixAtTheCounter(
                 <button key={h.id} type="button" className="product-pick"
                         onClick={() => {
                           setLines([...lines, { product: h, quantity: "",
-                                        percent: "", qs: false }]);
+                                        percent: "", qs: false,
+                                        counted: countedOut(h) }]);
                           setQuery(""); setHits([]);
                         }}>
                   <span><b>{h.name}</b> {h.strength}</span>
                   <span className="muted">
                     {h.here ?? h.quantity_on_hand ?? 0} in stock
-                    {h.schedule ? ` · S${h.schedule}` : ""}
+                    {h.schedule ? ` · ${sched(h.schedule)}` : ""}
                   </span>
                 </button>
               ))}
@@ -683,12 +730,18 @@ export default function MixAtTheCounter(
 
         {/* What it costs and what it will be, while it is still being typed. */}
         <div className="mix-sum">
+          {/* "Ingredients cost" over a column this width wrapped onto two
+              lines while Schedule and Price stayed on one, which pushed this
+              figure off the line its neighbours sit on. The panel it is in is
+              about the ingredients, so the long version is the title. */}
           <div>
-            <span className="muted">Ingredients cost</span>
+            <span className="mix-sum-label" title="What the ingredients cost">
+              Cost
+            </span>
             <b>{quote ? money(quote.total_cost) : "none"}</b>
           </div>
           <div>
-            <span className="muted">Schedule</span>
+            <span className="mix-sum-label">Schedule</span>
             <b>{quote ? (quote.effective_schedule
               ? sched(quote.effective_schedule) : "unscheduled") : "none"}</b>
           </div>

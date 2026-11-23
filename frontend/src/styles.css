@@ -469,6 +469,14 @@
   --m-ease: cubic-bezier(.2, .7, .3, 1);
 
   /* ---- control sizing: every interactive element lands on one of these ---- */
+  /* THE FOCUS RING IS 3px AND IT LIVES OUTSIDE THE BORDER.
+     `box-shadow: 0 0 0 3px var(--accent-ring)` paints beyond the
+     element's box, so any ancestor clipping at exactly the field's edge
+     cuts it - which is why a field flush to a panel edge looked sliced
+     down its left or right side the moment it took focus. Named here so
+     the panels that have to leave room can ask for the same number
+     rather than each hard-coding a 3. */
+  --ring-w: 3px;
   --control-sm: 32px;
   --control: 40px;
   --control-lg: 48px;
@@ -16114,7 +16122,16 @@ button.fin-ack { cursor: pointer; }
 .mix-body {
   display: grid; grid-template-columns: minmax(0, 1fr) 19rem;
   gap: var(--s4); align-items: start;
-  min-height: 0; overflow: hidden;
+  min-height: 0;
+  /* `clip` RATHER THAN `hidden`, SO THE RING CAN BE LET OUT.
+     Both keep the two columns inside the dialog, and only `clip` takes
+     `overflow-clip-margin` - the amount to let through before cutting. With
+     `hidden` and no padding, three fields sat flush against this box (the
+     name on the left at 0px, the shelf life and the price on the right at
+     0px) and every one of them had its focus ring sliced off down that side.
+     `hidden` is also a scroll container and this was never scrolled: the
+     ingredient list below does its own scrolling. */
+  overflow: clip; overflow-clip-margin: var(--ring-w);
 }
 .mix-left, .mix-side {
   display: flex; flex-direction: column; gap: var(--s4); min-height: 0;
@@ -16126,6 +16143,16 @@ button.fin-ack { cursor: pointer; }
 .mix-top {
   display: flex; align-items: flex-start; justify-content: space-between;
   gap: var(--s4);
+  /* ROOM FOR THE WAY OUT.
+     `.modal-shut` is sticky with `margin-left: auto` and a negative bottom
+     margin, so it takes no height and the header draws UNDERNEATH it. With
+     the chip flush right the two sat on top of each other - measured at a
+     chip ending on 1111 against an X starting on 1087, a 24px overlap, with
+     the X printed over the chip's corner.
+     Reserving the control's own width plus a gap moves the chip exactly
+     clear and keeps it clear if the control is ever resized, because both
+     read the same token. */
+  padding-right: calc(var(--modal-shut) + var(--s3));
 }
 .mix-titles { min-width: 0; }
 .mix-titles h2 { margin: 0 0 var(--s1); }
@@ -16188,23 +16215,68 @@ button.fin-ack { cursor: pointer; }
             margin-bottom: var(--s1); }
 /* The list grows into the room the four removed controls were using, and
    scrolls only past that. */
+/* A SCROLLPORT CANNOT USE `overflow-clip-margin`, so it buys the room
+   instead: pad by the ring and pull the padding back off the layout, which
+   leaves every measurement on this panel exactly where it was. */
 .mix-list { display: flex; flex-direction: column; gap: var(--s2);
-            min-height: 0; overflow-y: auto; overflow-x: clip; }
+            min-height: 0; overflow-y: auto; overflow-x: clip;
+            padding-inline: var(--ring-w);
+            margin-inline: calc(var(--ring-w) * -1); }
 .mix-line { display: grid; grid-template-columns: 1fr 6rem auto; gap: var(--s2); align-items: center; }
+/* The quantity and, where it is counted, what is being counted. One cell, so
+   the column keeps its width whether the word is there or not. */
+.mix-qty-cell { display: flex; align-items: center; gap: var(--s2);
+                min-width: 0; }
+.mix-qty-cell > input { min-width: 0; flex: 1 1 auto; }
+.mix-qty-unit { font-size: var(--t-xs); color: var(--ink-soft);
+                white-space: nowrap; }
 .mix-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mix-find { display: flex; align-items: center; gap: var(--s2);
             border-top: 1px solid var(--line); padding-top: var(--s3);
             margin-top: var(--s1); }
 .mix-find input { flex: 1 1 auto; border: 0; outline: 0; background: transparent; }
-.mix-hits { display: flex; flex-direction: column; max-height: 11rem; overflow-y: auto; overflow-x: clip; }
+.mix-hits { display: flex; flex-direction: column; max-height: 11rem;
+            overflow-y: auto; overflow-x: clip;
+            padding-inline: var(--ring-w);
+            margin-inline: calc(var(--ring-w) * -1); }
 .mix-row { display: grid; grid-template-columns: 5rem 1fr 6rem;
            gap: var(--s3); }
+/* THREE CELLS, ONE SHAPE.
+   Two of these are facts and the third is a field, and they were built out
+   of different parts: a `span.muted` above a `b` beside a `label` above an
+   `input`. Different type, different leading, and "Ingredients cost" wrapped
+   onto a second line while its neighbours did not - so three values that
+   belong on one line sat on three. The columns are equal, every label is the
+   same label, and every value is the height of a control, which is what puts
+   the figures and the price box on one line. */
 .mix-sum {
-  display: grid; grid-template-columns: 1fr 1fr 8rem; gap: var(--s2); align-items: end;
-  border-top: 1px solid var(--line); padding-top: var(--s2);
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s3); align-items: end;
+  border-top: 1px solid var(--line); padding-top: var(--s3);
 }
-.mix-sum > div { display: flex; flex-direction: column; }
-.mix-sum b { font-size: var(--t-lg); }
+.mix-sum > div { display: flex; flex-direction: column; gap: var(--field-gap);
+                 min-width: 0; margin: 0; }
+/* The SAME label as every other field in this column wears. An earlier go at
+   this made the three uniform by putting them in capitals, which made them
+   uniform with each other and odd beside "Makes", "Of what" and "Shelf life"
+   directly above - one row shouting in a dialog where nothing else does.
+   Uniform has to mean uniform with the dialog, not within the row. */
+.mix-sum .mix-sum-label {
+  /* The base `label` rule, because this one is a span: these two cells are
+     facts rather than fields, so there is no control for a real label to be
+     for, and a `<label>` pointing at nothing is a lie to a screen reader. */
+  display: block; font-size: var(--t-sm); font-weight: 500;
+  color: var(--ink-mid); letter-spacing: 0;
+}
+.mix-sum .mix-sum-label,
+.mix-sum > .field > label {
+  margin-bottom: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* The height of the input beside it, so the three sit on one line however
+   long the words above them are. */
+.mix-sum b { font-size: var(--t-lg); min-height: var(--control);
+             display: flex; align-items: center; }
 @media (max-width: 640px) {
   .mix-row, .mix-sum { grid-template-columns: 1fr 1fr; }
 }

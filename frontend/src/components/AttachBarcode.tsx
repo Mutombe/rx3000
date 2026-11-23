@@ -31,6 +31,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Barcode, Check, MagnifyingGlass, Plus, Warning, X } from "@phosphor-icons/react";
 import { api, errorText, fmtDate } from "../api";
+import { useScheduleCodes } from "../schedules";
 import ModalClose from "./ModalClose";
 import useOptimistic from "../hooks/useOptimistic";
 import BusyButton from "./BusyButton";
@@ -70,6 +71,10 @@ export default function AttachBarcode({
 }) {
   const toast = useToast();
   const run = useOptimistic();
+  /* The code this country writes, not the ordinal the database stores.
+     A picker that says which schedule is about to be attached has to
+     say the one printed on the box. */
+  const sched = useScheduleCodes();
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<Product[]>([]);
   const [picked, setPicked] = useState<Product | null>(null);
@@ -181,7 +186,7 @@ export default function AttachBarcode({
                 <span><b>{p.name}</b>{p.strength ? ` ${p.strength}` : ""}</span>
                 <span className="muted">
                   {p.here ?? p.quantity_on_hand ?? 0} in stock
-                  {p.schedule ? ` · S${p.schedule}` : ""}
+                  {p.schedule ? ` · ${sched(p.schedule)}` : ""}
                 </span>
               </button>
             ))}
