@@ -7513,6 +7513,36 @@ th.bulk-tick,
 .icon-btn.is-danger:hover { background: var(--danger-soft); color: var(--danger); border-color: var(--danger-soft); }
 .icon-btn:disabled { opacity: 0.4; }
 .icon-btn:disabled:hover { background: transparent; border-color: transparent; color: var(--ink-soft); }
+/* A COUNT BESIDE THE GLYPH. An icon button is a fixed square, which is right
+   until it has to carry a number - "3 pages on file" is worth a column of
+   its own glances, and putting it in a tooltip means opening every row to
+   find the empty one. So this one variant grows to fit, and only this one. */
+.icon-btn.has-count {
+  width: auto;
+  min-width: var(--control-sm);
+  padding: 0 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: var(--t-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+/* SOMETHING IS MISSING HERE AND SOMEBODY HAS TO DO IT.
+   The glyph takes the warning colour; the button stays as quiet as its
+   neighbours. A filled button would be the usual way to say this and is
+   wrong in a table: 114 of CareXpress's 159 claims have no prescription on
+   file, so it would put a solid block on seven rows in ten and the column
+   would read as decoration rather than as a list of work. Colour carries it
+   down a column, where the eye is comparing rows, at a weight that does not
+   shout in any single one. */
+.icon-btn.wants { color: var(--warn); }
+.icon-btn.wants:hover {
+  background: var(--warn-soft);
+  border-color: var(--warn-soft);
+  color: var(--warn);
+}
+
 /* Sat together in an action cell they need air, not a gap the size of a word. */
 td.actions .icon-btn + .icon-btn,
 td.lb-actions .icon-btn + .icon-btn { margin-left: 2px; }
@@ -23064,15 +23094,11 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
   display: inline-flex;
 }
 
-.rowmenu-open {
-  /* Square, because it holds one glyph and a button wider than its contents
-     reads as a word that failed to load. `aspect-ratio` rather than
-     `width: var(--control)`: a small button is 32px tall, so a 40px width
-     made it a rectangle. */
-  padding-inline: 0;
-  aspect-ratio: 1;
-  justify-content: center;
-}
+/* The trigger is an `.icon-btn` in the markup, which already makes it a
+   32x32 square that is quiet at rest. Nothing to add here but the note that
+   it USED to be `.btn small secondary` with its own sizing, and lost: a
+   one-class rule cannot beat `.btn.small`, so `padding-inline: 0` was
+   ignored and the trigger rendered 41x32 beside two 39x32 neighbours. */
 
 .rowmenu-list {
   /* FIXED, NOT ABSOLUTE, and placed by `RowMenu.tsx` rather than declared

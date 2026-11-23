@@ -81,7 +81,7 @@ function page(css) {
     + "<thead><tr>" + head + '<th class="actions"></th></tr></thead><tbody>'
     + "<tr>" + cells + '<td class="actions">'
     + '<div class="rowmenu" id="menu">'
-    + '<button class="btn small secondary rowmenu-open" id="trig"'
+    + '<button class="icon-btn rowmenu-open" id="trig"'
     + ' aria-haspopup="menu">&#8942;</button></div></td></tr>'
     + '<tr id="below">' + plain + '<td class="actions"></td></tr>'
     + "<tr>" + plain + '<td class="actions"></td></tr>'
@@ -309,8 +309,13 @@ const PLANTS = [
    "/* planted: relied on inheritance */"],
   ["a greyed item's reason faded until it says nothing",
    /(\.rowmenu-list > button:disabled \{[\s\S]*?)opacity: 1;/, "$1opacity: 0.4;"],
-  ["a trigger sized by a width that is not its height",
-   /(\.rowmenu-open \{[\s\S]*?)aspect-ratio: 1;/, "$1width: var(--control);"],
+  // The trigger is an `.icon-btn`, which is where its square comes from.
+  // Planted as the class it used to carry: `.btn.small` is two classes and
+  // beats anything `.rowmenu-open` can say, so it rendered 41x32 beside two
+  // 39x32 neighbours and nothing in the stylesheet could correct it.
+  ["a trigger sized by the full-height control width, not its own height",
+   /width: var\(--control-sm\); height: var\(--control-sm\); padding: 0;/,
+   "width: var(--control); height: var(--control-sm); padding: 0 12px;"],
 ];
 
 const css = readFileSync(CSS, "utf-8");

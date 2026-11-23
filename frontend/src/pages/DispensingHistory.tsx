@@ -1018,7 +1018,21 @@ export default function DispensingHistory() {
                           and nobody will ever ask it for one. */}
                       {r.claim_id && (
                         <button
-                          className={`btn small ${r.documents ? "secondary" : "primary"}`}
+                          /* QUIET AT REST, like every other action icon in
+                             the app. `.icon-btn`'s own comment says why: a
+                             row of filled boxes "reads as a row of coloured
+                             furniture", and this column carries three of
+                             them on every row.
+
+                             NOT a dark fill when nothing is on file, which
+                             is what a call-to-action would normally get.
+                             114 of CareXpress's 159 claims have no paper,
+                             so that would put a black button on seven rows
+                             in ten and be exactly the furniture the class
+                             exists to avoid. The glyph takes the warning
+                             colour instead: visible down a column, silent
+                             in a row. */
+                          className={`icon-btn${r.documents ? " has-count" : " wants"}`}
                           onClick={() => setPapering({
                             claimId: r.claim_id as number,
                             claimNumber: r.claim_number || "",
@@ -1043,7 +1057,7 @@ export default function DispensingHistory() {
                           between a button somebody trusts and a button
                           somebody opens a dialog from to check. */}
                       <button
-                        className="btn small secondary"
+                        className="icon-btn"
                         disabled={!r.prescription_id || label.busy(r.prescription_id)}
                         onClick={() => r.prescription_id
                           && void label.print(r.prescription_id)}

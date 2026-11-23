@@ -151,7 +151,12 @@ export default function RowMenu({ actions, label = "More actions" }: {
          onClick={(e) => { e.stopPropagation(); e.preventDefault(); }}>
       <button
         type="button"
-        className="btn small secondary rowmenu-open"
+        /* `.icon-btn`, not `.btn small secondary`: this sits in a row of
+           action icons and has to be as quiet as the two beside it. It also
+           ends the specificity fight - `.btn.small` is two classes and beat
+           every rule `.rowmenu-open` tried to set, so `padding-inline: 0`
+           never applied and the trigger rendered 41x32 instead of square. */
+        className="icon-btn rowmenu-open"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={label}
