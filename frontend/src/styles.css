@@ -22743,3 +22743,239 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
 }
 /* The icon slot was 15px wide for a 12px ring. The orb is 20. */
 .doing-chip.is-working .doing-icon { width: 20px; }
+
+/* ===================================================================
+   COLLECTING A PAYMENT
+
+   The stacked layout of the same tender rows the till and the dispensary
+   use inline. The difference is not decoration: inline, a payment is one
+   part of a screen somebody is working down; here it is the only thing the
+   screen is for, and the questions get the width to be answered once.
+   =================================================================== */
+
+.tenders-stacked {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+
+.pay-one {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+/* Numbered only when there is more than one. "Payment 1" above a single
+   payment is a label for a list that does not exist. */
+.pay-one-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+}
+
+.pay-one-n { font-weight: 600; }
+
+.pay-ask {
+  font-weight: 600;
+  font-size: var(--t-md, 15px);
+}
+
+/* THREE KEYS OF EQUAL WEIGHT.
+   Equal width on purpose: a grid that gives one method more room is a grid
+   that recommends it, and the whole fault being fixed here was a screen
+   recommending cash on every sale. */
+.pay-methods {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--s2);
+}
+
+.pay-methods:has(> :nth-child(4)) { grid-template-columns: repeat(2, 1fr); }
+
+.pay-method {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  /* Two control-heights. A till is tapped with a thumb beside a queue, and
+     these are the targets a mis-tap costs the most on. */
+  min-height: calc(var(--control) * 2);
+  padding: var(--s3) var(--s2);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.pay-method:hover { border-color: var(--line); }
+
+/* CHOSEN SAID THREE WAYS: a border of real weight, a wash behind it, and
+   the word. One of the three is enough for most people; all three is what
+   it takes on a glare-lit counter screen for somebody who cannot tell the
+   wash from the surface. */
+.pay-method.on {
+  border-color: var(--ok);
+  border-width: 2px;
+  padding: calc(var(--s3) - 1px) calc(var(--s2) - 1px);
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.pay-method-name { font-weight: 600; font-size: var(--t-md, 15px); }
+
+.pay-method-key {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-faint);
+}
+
+.pay-method.on .pay-method-key { color: var(--ok); }
+
+.pay-method-on {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--ok);
+  color: var(--accent-ink);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.pay-field { display: flex; flex-direction: column; gap: 4px; }
+
+.pay-field > label { font-weight: 600; font-size: 13px; }
+
+.pay-amount-row { display: flex; gap: var(--s2); align-items: stretch; }
+
+.pay-amount-row .pay-amount-ccy { flex: 0 0 auto; }
+
+/* The figure being typed, at the size of the figure above it. A cashier
+   reads these two against each other and a 13px entry under a 28px total
+   is read as a different kind of number. */
+.pay-amount {
+  flex: 1;
+  min-height: var(--control);
+  font-size: var(--t-lg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.pay-hint { padding: var(--s2) 0; }
+
+.pay-add { align-self: flex-start; }
+
+/* ------------------------------------------------------- what is owed */
+
+.pay-due {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--s3) 0 var(--s4);
+  border-bottom: 1px solid var(--line-soft);
+  margin-bottom: var(--s3);
+}
+
+.pay-due-of {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.pay-due-fig {
+  font-size: 34px;
+  line-height: 1.1;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pay-due-say { font-size: 13px; color: var(--ink-soft); }
+
+.pay-told { margin: 0 0 var(--s3); }
+
+/* ----------------------------------------------- where the money is up to */
+
+.pay-tally {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: var(--s4);
+  padding: var(--s3);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-lg);
+  background: var(--surface-sunk);
+}
+
+.pay-tally-head,
+.pay-tally-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s2);
+}
+
+.pay-tally-head { font-size: 13px; color: var(--ink-soft); }
+.pay-tally-of { font-variant-numeric: tabular-nums; color: var(--ink); }
+.pay-tally-foot { font-weight: 600; }
+.pay-tally-foot b { font-variant-numeric: tabular-nums; }
+
+.pay-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--line-soft);
+  overflow: hidden;
+}
+
+.pay-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ink-faint);
+  transition: width 140ms ease;
+}
+
+/* AMBER IS "STILL OUTSTANDING", GREEN IS "SETTLED", AND THERE IS NO RED
+   FOR CHANGE. Change is an ordinary thing a till hands back; painting it as
+   an error is how people learn to press through red. */
+.pay-tally.part { border-color: var(--warn); background: var(--warn-soft); }
+.pay-tally.part .pay-tally-foot { color: var(--warn); }
+.pay-tally.part .pay-bar > span { background: var(--warn); }
+
+.pay-tally.settled { border-color: var(--ok); background: var(--ok-soft); }
+.pay-tally.settled .pay-tally-foot { color: var(--ok); }
+.pay-tally.settled .pay-bar > span { background: var(--ok); }
+
+/* --------------------------------------------- recorded against received */
+
+.pay-seen {
+  display: flex;
+  gap: var(--s2);
+  align-items: flex-start;
+  margin-top: var(--s3);
+  padding: var(--s3);
+  border: 1px solid var(--warn);
+  border-radius: var(--r-lg);
+  background: var(--warn-soft);
+}
+
+.pay-seen.on { border-color: var(--ok); background: var(--ok-soft); }
+
+.pay-seen input { margin-top: 2px; flex: 0 0 auto; }
+
+.pay-confirm { min-height: calc(var(--control) + 8px); font-size: var(--t-md, 15px); }
+
+@media (max-width: 560px) {
+  .pay-methods { grid-template-columns: 1fr; }
+  .pay-due-fig { font-size: 28px; }
+}

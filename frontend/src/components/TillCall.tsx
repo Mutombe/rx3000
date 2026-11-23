@@ -120,8 +120,12 @@ interface Answer {
  *  the two never disagree by more than one tick. */
 const EVERY = 20_000;
 
-/** What the till is paid with, when the dispensary made no note of it. */
-const BY_DEFAULT = "cash";
+/* THERE IS NO DEFAULT PAYMENT METHOD, AND THAT IS THE POINT.
+   `BY_DEFAULT = "cash"` used to live here and was handed to the collect
+   dialog whenever the dispensary had made no note. It meant a sale paid by
+   EcoCash went into the ledger as cash whenever the cashier pressed the one
+   green button, which is most of the time. Where nobody said, nothing is
+   chosen and the dialog asks. */
 
 /** How long after the last keystroke somebody still counts as typing.
  *
@@ -487,7 +491,13 @@ export default function TillCall() {
           // patient said card at the dispensary; the machine is ready and the
           // dialog opens on card. Still changeable, because what somebody says
           // in one room and does in another are different things.
-          method={live.agreed_payment || BY_DEFAULT}
+          //
+          // AND NOTHING WHERE NOBODY SAID. This used to fall back to cash,
+          // which meant a dialog that could not tell "the patient said cash"
+          // from "the dispensary made no note", and recorded both as cash.
+          // The dialog opens blank instead and asks.
+          method={live.agreed_payment || ""}
+          methodFrom={live.agreed_payment ? "The dispensary noted" : ""}
           patientId={live.patient_id ?? null}
           aidCovers={live.covered}
           {...world}

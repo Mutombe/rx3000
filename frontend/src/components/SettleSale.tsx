@@ -1,27 +1,47 @@
-/** Confirm how a waiting sale is actually being settled.
+/** Collect what is owed on a sale.
  *
- *  The awaiting-payment list had three buttons, Cash, Card, Mobile, that
- *  settled the invoice the moment they were pressed. Fast, and unreconcilable:
- *  "cash" does not say USD or ZiG, "mobile" does not say EcoCash or Omari, and
- *  a drawer counted at five o'clock cannot be matched to a day of sales that
- *  each recorded one word.
+ *  WHAT THIS IS FOR, WHICH IS NOT WHAT IT USED TO BE FOR
  *
- *  So this is one step, not a form. It opens with the method already chosen and
- *  the amount already filled to what is owed, which means the common case is
- *  still a single press — the question is only asked where the answer cannot be
- *  guessed: which currency, which wallet, which bank.
+ *  It began as a confirmation. The awaiting-payment list had three buttons -
+ *  Cash, Card, Mobile - that settled the invoice the instant they were
+ *  pressed, which was fast and unreconcilable: "cash" does not say USD or
+ *  ZiG, "mobile" does not say EcoCash or Omari, and a drawer counted at five
+ *  o'clock cannot be matched to a day of sales that each recorded one word.
+ *  So this opened with the method already chosen and the amount already
+ *  filled, and the common case stayed one press.
  *
- *  It reuses the same tender rows as the till and the dispensary rather than
- *  asking a fourth, shallower version of the same question. Change is worked
- *  out and shown, because handing back the wrong change is the error a till
- *  makes most often.
+ *  THE PRE-SELECTION WAS A LIE THE WHOLE TIME. Every caller on the till
+ *  passed `"cash"`, hard-coded, from a button labelled "Pay" - not from
+ *  anything anybody had chosen. The dialog opened saying the patient was
+ *  paying cash, a cashier pressed the one green button, and a mobile payment
+ *  went into the ledger as cash. The fast path was fast because it was
+ *  answering a question nobody had asked.
+ *
+ *  So the method is now asked, from blank, as the first question - UNLESS
+ *  somebody really did say. `method` is the dispensary's note of what the
+ *  patient agreed to, and where there is one the dialog opens on it and says
+ *  on screen where it came from. A pre-selection that can name its source is
+ *  a help; one that cannot is a guess wearing a green border.
+ *
+ *  COLLECTING IS NOT THE SAME AS BEING PAID. Cash in a hand and a card
+ *  approval are money the pharmacy has. A mobile payment is money the
+ *  customer SAYS they have sent, and between the two sits a confirmation
+ *  message that has not arrived yet. The dialog asks for that separately
+ *  rather than folding it into the amount, because a cashier who has not
+ *  seen the message and a cashier who has are in different positions and the
+ *  ledger should be able to tell them apart.
+ *
+ *  It reuses the same tender rows as the till and the dispensary - in their
+ *  stacked layout - rather than asking a fourth, shallower version of the
+ *  same question. Change is worked out and shown, because handing back the
+ *  wrong change is the error a till makes most often.
  */
-import { ReactNode, useMemo, useState } from "react";
+import { ReactNode, useEffect, useMemo, useState } from "react";
 import { money } from "../api";
 import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
-import Tenders, { TenderLine, blankLine, inBase } from "./Tenders";
-import { HandArrowDown, X } from "@phosphor-icons/react";
+import Tenders, { TenderLine, blankLine, inBase, METHOD_FACE } from "./Tenders";
+import { HandArrowDown, Warning } from "@phosphor-icons/react";
 
 export interface SettleChoice {
   tenders: { method: string; currency_code: string; amount: number; reference: string }[];
@@ -29,12 +49,6 @@ export interface SettleChoice {
   taken: number;
   change: number;
 }
-
-const TITLE: Record<string, string> = {
-  cash: "Take cash",
-  card: "Take a card payment",
-  mobile_money: "Take a mobile payment",
-};
 
 /** Something else to do with this sale, offered beside taking the money.
  *
@@ -60,14 +74,23 @@ export interface SettleExtra {
 }
 
 export default function SettleSale({
-  sale, owed, method, patientId, currencies, base, rates, aidCovers = 0,
-  extra = [], onCancel, onConfirm, onPart,
+  sale, owed, method = "", methodFrom = "", patientId, currencies, base, rates,
+  aidCovers = 0, extra = [], onCancel, onConfirm, onPart,
 }: {
   /** The invoice number, so the person can see they are settling the right one. */
   sale: string;
   owed: number;
-  /** Which button was pressed. Pre-selected, still changeable. */
-  method: string;
+  /** What somebody actually said the patient would pay with.
+   *
+   *  EMPTY IS THE RIGHT ANSWER AND THE COMMON ONE. Pass a method only where
+   *  a person stated it - the dispensary's `agreed_payment` is the only such
+   *  source today. A screen's own habit, a button's label, or "most of them
+   *  are cash" is not a statement by anybody and must not arrive here: the
+   *  dialog records what it is told, and it is told on every sale. */
+  method?: string;
+  /** Who said so, in words, shown beside the pre-selection. A chosen method
+   *  the screen cannot account for is indistinguishable from a default. */
+  methodFrom?: string;
   patientId?: number | null;
   currencies: string[];
   base: string;
@@ -90,45 +113,165 @@ export default function SettleSale({
    *  finds that out while the amount is being typed - which is here. */
   onPart?: (choice: SettleChoice) => Promise<void>;
 }) {
-  // Pre-filled to what is owed, in the base currency, with the method already
-  // chosen. Everything the cashier would have typed to reach the old
-  // behaviour, so pressing Confirm is the same one press it used to be.
+  /* OPENS BLANK UNLESS SOMEBODY SAID. The amount is still filled to what is
+     owed, because that figure is the invoice's and not a guess about the
+     customer; the method is not, because that one is entirely a guess about
+     the customer. */
   const [lines, setLines] = useState<TenderLine[]>([
-    { ...blankLine(base), method, amount: owed ? owed.toFixed(2) : "" },
+    { ...blankLine(base, method), amount: owed ? owed.toFixed(2) : "" },
   ]);
+  /** Whether the cashier has confirmed an unverified payment really arrived. */
+  const [seen, setSeen] = useState(false);
 
   const taken = useMemo(
     () => Math.round(lines.reduce((n, l) => n + inBase(l, rates, base), 0) * 100) / 100,
     [lines, rates, base]);
   const change = Math.round((taken - owed) * 100) / 100;
   const short = Math.round((owed - taken) * 100) / 100;
+  const share = owed > 0.005
+    ? Math.max(0, Math.min(1, taken / owed)) : (taken > 0.005 ? 1 : 0);
 
-  // The same rule the rest of the product uses: a line nobody can match to a
-  // statement is a line somebody has to chase.
-  const incomplete = lines.find((l) =>
-    Number(l.amount) > 0 && (
-      (l.method === "mobile_money" && !l.wallet) ||
-      // NOT THE CARD SCHEME ANY MORE. Naming the bank is what makes a
-      // card line matchable against a statement, and it is still asked
-      // for on the till panel - but asked is not the same as REQUIRED.
-      // Blocking Confirm on it stopped a counter settling a card payment
-      // that had already gone through the machine, which is a worse
-      // record than one with no bank on it: the money is taken either
-      // way, and the only question is whether the sale says so.
-      (l.currency_code !== base && !rates[l.currency_code])
-    ));
+  /* GREEN SETTLES, AMBER IS STILL OUTSTANDING, RED CANNOT BE RECORDED.
+     Red is NOT "they have handed over too much" - change is an ordinary
+     thing a till gives back, and colouring it as an error teaches people to
+     press through red. Red is kept for a payment this screen cannot write
+     down truthfully. */
+  const tone = taken <= 0.005 ? "idle"
+    : short > 0.005 ? "part"
+    : "settled";
+
+  /* ---------------------------------------------------------------- faults
+     Each one is a sentence somebody can act on, in the order a cashier
+     would hit them. `blocking` decides the button; everything here is shown
+     either way, because a disabled button that does not say why is the
+     thing people ring the office about. */
+  const faults: { say: string; blocking: boolean; quiet?: boolean }[] = [];
+  for (const l of lines) {
+    if (!l.method) {
+      /* QUIET, BECAUSE IT IS NOT A MISTAKE YET. The amount opens prefilled
+         to what is owed, so without this the dialog would throw a warning
+         the instant it appeared - before the cashier had done anything at
+         all, about the very question it is asking them. It stops the
+         button, and the row itself already says what to do. An alert that
+         is up before you have touched anything is an alert people learn to
+         read past. */
+      faults.push({ say: "Choose how the money is coming in.",
+                    blocking: true, quiet: true });
+    }
+    if (Number(l.amount) <= 0) continue;
+    if (l.method === "mobile_money" && !l.wallet) {
+      faults.push({
+        say: "Say which wallet it came from. A drawer that says only "
+           + "“mobile money” cannot be matched to EcoCash, Omari or "
+           + "InnBucks at cash-up.", blocking: true });
+    }
+    if (l.currency_code !== base && !rates[l.currency_code]) {
+      faults.push({
+        say: `There is no exchange rate on file for ${l.currency_code}, so `
+           + "this cannot be converted.", blocking: true });
+    }
+  }
+  /* TWO ROWS THAT SAY THE SAME THING ARE USUALLY ONE PAYMENT TWICE.
+     A cashier adds a row, types the amount, is interrupted, comes back and
+     adds it again - and the sale is settled for double what came in, which
+     is found at cash-up if it is found at all. Not blocked: a customer can
+     genuinely hand over two twenties, and a screen that refuses a true
+     thing is a screen people learn to work around. Said, and left to
+     them. */
+  const same = new Map<string, number>();
+  for (const l of lines) {
+    if (Number(l.amount) <= 0) continue;
+    const key = [l.method, l.wallet ?? "", l.currency_code, l.amount].join("|");
+    same.set(key, (same.get(key) ?? 0) + 1);
+  }
+  const doubled = [...same.values()].some((n) => n > 1);
+
+  /* A PAYMENT THE PHARMACY HAS, AGAINST ONE IT HAS BEEN TOLD ABOUT.
+     Cash is in the drawer and a card has been approved by the machine. A
+     mobile payment is a message that may not have arrived, and the gap
+     between "they sent it" and "it is here" is where a counter loses
+     money. */
+  const unverified = lines.filter(
+    (l) => l.method === "mobile_money" && Number(l.amount) > 0);
+  const owing = unverified.reduce((n, l) => n + inBase(l, rates, base), 0);
+  const mustSee = unverified.length > 0;
+
+  const blocked = faults.some((f) => f.blocking)
+    || taken <= 0.005
+    || (short > 0.005 && !onPart)
+    || (mustSee && !seen);
+
+  /* ONE KEY PER METHOD, AND ENTER TO TAKE THE MONEY.
+     A counter runs the same dialog three hundred times a day and the mouse
+     is the slow part. Only while the dialog is open, only when nothing is
+     being typed into, and never when the button itself is refusing. */
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      const el = e.target as HTMLElement | null;
+      const typing = el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA"
+                            || el.isContentEditable);
+      if (e.key === "Escape") { onCancel(); return; }
+      if (typing) return;
+      const pick = { "1": "cash", "2": "mobile_money", "3": "card" }[e.key];
+      if (pick && lines.length === 1) {
+        e.preventDefault();
+        setLines([{ ...lines[0], method: pick, wallet: undefined,
+                    phone: undefined, scheme: undefined, last4: undefined,
+                    auth: undefined }]);
+      }
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [lines, onCancel]);
+
+  function choice(): SettleChoice {
+    return {
+      taken,
+      change: Math.max(0, change),
+      tenders: lines
+        .filter((l) => Number(l.amount) > 0)
+        .map((l) => ({
+          method: l.method,
+          currency_code: l.currency_code || base,
+          amount: Number(l.amount),
+          reference: [l.wallet, l.phone, l.scheme,
+                      l.last4 && `••${l.last4}`, l.auth]
+            .filter(Boolean).join(" "),
+        })),
+    };
+  }
 
   return (
     <div className="modal-backdrop" onClick={onCancel}>
-      <div className="modal modal-wide" onClick={(e) => e.stopPropagation()}>
+      <div className="modal modal-wide pay-modal"
+           onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onCancel} />
-        <h2>{TITLE[method] ?? "Take payment"}</h2>
-        <p className="muted">
-          <span className="mono">{sale}</span> · <b>{money(owed)}</b> to collect
-          {aidCovers > 0.005 && (
-            <> · {money(aidCovers)} is on the scheme</>
-          )}
-        </p>
+        <h2>Collect payment</h2>
+
+        {/* WHAT IS OWED, AT THE SIZE OF THE DECISION.
+            It was a line of muted small print sharing a row with the invoice
+            number. It is the one figure on this dialog that must not be
+            misread: everything else can be corrected afterwards and this
+            cannot, because the money has gone into a drawer or out of
+            somebody's wallet by then. */}
+        <div className="pay-due">
+          <span className="pay-due-of">Invoice <span className="mono">{sale}</span></span>
+          <span className="pay-due-fig">{money(owed)}</span>
+          <span className="pay-due-say">
+            Outstanding on this sale
+            {aidCovers > 0.005 && <> · {money(aidCovers)} is on the scheme</>}
+          </span>
+        </div>
+
+        {/* A PRE-SELECTION THAT NAMES ITS SOURCE. Without this the dialog
+            cannot be told apart from one that guessed, and a cashier who
+            learns it guesses stops reading it. */}
+        {method && methodFrom && (
+          <div className="muted small pay-told">
+            {methodFrom} · {METHOD_FACE[method]?.label ?? method} is chosen
+            below. Change it if that is not what is happening.
+          </div>
+        )}
 
         {/* NO SCHEME PANEL HERE, AND THAT IS THE POINT.
             This drew the member's scheme, their membership number, how far
@@ -151,34 +294,83 @@ export default function SettleSale({
           rates={rates}
           allowAid={false}
           aidCovers={aidCovers}
+          stacked
+          showTotal={false}
         />
 
-        {incomplete && (
+        {/* WHERE THE MONEY IS UP TO, AS ONE THING.
+            Three separate alerts used to say this - change here, shortfall
+            there, the running total inside the rows - and a cashier had to
+            assemble "am I done" out of all three. */}
+        <div className={`pay-tally ${tone}`}>
+          <div className="pay-tally-head">
+            <span>Payment allocation</span>
+            <span className="pay-tally-of">
+              <b>{money(taken)}</b> of {money(owed)}
+            </span>
+          </div>
+          <div className="pay-bar" role="img"
+               aria-label={`${Math.round(share * 100)} per cent allocated`}>
+            <span style={{ width: `${share * 100}%` }} />
+          </div>
+          <div className="pay-tally-foot">
+            {taken <= 0.005 ? (
+              <>
+                <span>Still to collect</span>
+                <b>{money(owed)}</b>
+              </>
+            ) : short > 0.005 ? (
+              <>
+                <span>Still to collect</span>
+                <b>{money(short)}</b>
+              </>
+            ) : change > 0.005 ? (
+              <>
+                <span>Change to give back</span>
+                <b>{money(change)}</b>
+              </>
+            ) : (
+              <>
+                <span>Settles this sale exactly</span>
+                <b>{money(0)}</b>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* RECORDING A PAYMENT IS NOT THE SAME AS HAVING BEEN PAID.
+            Asked as its own act, not as a tick folded into the amount: the
+            cashier is being asked to say they have SEEN it, and that is a
+            different claim from "the customer told me". */}
+        {mustSee && (
+          <label className={`cbx pay-seen${seen ? " on" : ""}`}>
+            <input type="checkbox" checked={seen}
+                   onChange={(e) => setSeen(e.target.checked)} />
+            <span>
+              <b>The {money(owing)} has arrived.</b> I have seen the
+              confirmation on the till's phone or the merchant line, not only
+              the customer's screen.
+            </span>
+          </label>
+        )}
+
+        {faults.filter((f) => !f.quiet).map((f, n) => (
+          <div className="alert warn" key={n}>{f.say}</div>
+        ))}
+
+        {doubled && (
           <div className="alert warn">
-            {incomplete.method === "mobile_money"
-              ? "Say which wallet it came from. A drawer that says only “mobile money” cannot be matched to EcoCash, Omari or InnBucks at cash-up."
-              : `There is no exchange rate on file for ${incomplete.currency_code}, so this cannot be converted.`}
+            <Warning size={14} weight="bold" /> Two of these payments are
+            identical — same method, same wallet, same amount. If that is
+            really two separate payments, take it. If it is one entered
+            twice, remove the second.
           </div>
         )}
 
-        {/* Change, worked out and stated. Handing back the wrong change is the
-            error a till makes most often, and it is the one a screen can
-            simply prevent. */}
-        {change > 0.005 && (
-          <div className="alert ok">
-            Give <b>{money(change)}</b> change.
-          </div>
-        )}
-        {short > 0.005 && taken > 0.005 && (
+        {short > 0.005 && taken > 0.005 && onPart && (
           <div className="alert warn">
-            {onPart ? (
-              <>
-                <b>{money(short)}</b> of this stays owing. The sale stays open
-                and the balance is on the account until it is paid.
-              </>
-            ) : (
-              <>That is <b>{money(short)}</b> short of what is owed.</>
-            )}
+            <b>{money(short)}</b> of this stays owing. The sale stays open and
+            the balance is on the account until it is paid.
           </div>
         )}
 
@@ -203,24 +395,11 @@ export default function SettleSale({
 
         <div className="modal-actions">
           <BusyButton
-            className="btn primary"
-            disabled={taken <= 0.005 || (short > 0.005 && !onPart) || !!incomplete}
+            className="btn primary pay-confirm"
+            disabled={blocked}
             busyLabel="Taking…"
-            onClick={() => (short > 0.005 && onPart ? onPart : onConfirm)({
-              taken,
-              change: Math.max(0, change),
-              tenders: lines
-                .filter((l) => Number(l.amount) > 0)
-                .map((l) => ({
-                  method: l.method,
-                  currency_code: l.currency_code || base,
-                  amount: Number(l.amount),
-                  reference: [l.wallet, l.phone, l.scheme,
-                              l.last4 && `••${l.last4}`, l.auth]
-                    .filter(Boolean).join(" "),
-                })),
-            })}
-          ><HandArrowDown size={14} weight="bold" /> 
+            onClick={() => (short > 0.005 && onPart ? onPart : onConfirm)(choice())}
+          ><HandArrowDown size={14} weight="bold" />{" "}
             {/* THE BUTTON SAYS WHAT PRESSING IT DOES, and a short payment is
                 a different thing to do - the sale stays open and somebody is
                 left owing. A button reading "Take $40.00" on a $60.00 bill
@@ -228,7 +407,7 @@ export default function SettleSale({
                 the consequence. */}
             {short > 0.005 && onPart
               ? `Take ${money(taken)}, leave ${money(short)} owing`
-              : `Take ${money(taken || owed)}`}
+              : `Confirm payment · ${money(taken || owed)}`}
           </BusyButton>
         </div>
       </div>

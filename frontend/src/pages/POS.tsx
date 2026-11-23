@@ -1277,7 +1277,7 @@ export default function POS() {
 
   const tillList = useLaneList(offers, (offer: TillOffer) => {
     if (offer.kind === "script") {
-      setSettling({ sale: offer.sale, method: "cash" });
+      setSettling({ sale: offer.sale, method: "" });
       setScan("");
       return;
     }
@@ -2204,7 +2204,7 @@ export default function POS() {
    */
   function openTake(sale: Sale) {
     if (!takeable(sale)) return;
-    setSettling({ sale, method: "cash" });
+    setSettling({ sale, method: "" });
   }
 
   /** Take less than is owed and let the patient carry the balance.
@@ -2341,7 +2341,7 @@ export default function POS() {
       // Straight to the money. Cash, because the shortfall on a dispensary bag
       // is settled in cash at the counter more often than anything else, and
       // the dialog lets it be changed before anything is taken.
-      setSettling({ sale, method: "cash" });
+      setSettling({ sale, method: "" });
       setScan("");
     } catch (e: any) {
       // Never silently. A cashier who scanned and saw nothing assumes the
@@ -2946,7 +2946,7 @@ export default function POS() {
                     <button className="btn secondary small"
                             title={`Take the ${money(patientOwes(s))} on `
                                    + `${s.sale_number}`}
-                            onClick={() => setSettling({ sale: s, method: "cash" })}>
+                            onClick={() => setSettling({ sale: s, method: "" })}>
                       Pay
                     </button>{" "}
                     {/* ADD MORE TO THIS BILL, FROM THE LIST THE BILL IS IN.
@@ -3391,7 +3391,7 @@ export default function POS() {
               <div key={`rx${s.id}`}
                    className={`product-pick${tillList.row(i).className}`}
                    onMouseEnter={tillList.row(i).onMouseEnter}
-                   onClick={() => { setSettling({ sale: s, method: "cash" }); setScan(""); }}>
+                   onClick={() => { setSettling({ sale: s, method: "" }); setScan(""); }}>
                 <span>
                   <b>{s.rx_number || s.sale_number}</b>{" "}
                   <span className="muted">
