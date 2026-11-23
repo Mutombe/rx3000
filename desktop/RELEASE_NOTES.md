@@ -1,3 +1,66 @@
+# Ask the dispensary history a question
+
+## The rejected claims were always there; nothing asked for them
+
+The dispensing history had eleven filters along the top - not paid for, not
+collected, reversed only, settled too, rated, unhappy, how it was supplied,
+how it was paid, a schedule, a period and a search. Each one was put there
+for a real question somebody had asked.
+
+Together they made the real questions hard to ask. To see the rejected
+claims you had to know which three of the eleven to set and which eight to
+leave alone, which meant nobody set them, which meant the rejected claims
+were not looked at.
+
+So the question is now picked by name, in its own row above everything else:
+
+**Everything · Rejected · Shortfalls · Fully claimed · Reversed · Rx linked
+(claims) · Rx linked (cash) · Not dispensed**
+
+and each one carries its own count. A tab that says nothing has to be opened
+to find out it is empty, and ruling things out is most of what this screen is
+for. Everything below the row still works exactly as it did, and now it does
+one job: narrowing the answer to the question above it.
+
+At Care Xpress, on your own data, that row reads: 290 dispensings, **62
+rejected**, 47 shortfalls, 48 fully claimed, 159 against a medical aid and
+131 cash.
+
+## Some of them have a filter underneath
+
+Under the four claim views - rejected, shortfalls, fully claimed and Rx
+linked (claims) - there is a second, smaller row: **whether the prescription
+behind the claim is on file**. It appears only there, because "is the paper
+on file" is a question about a claim and means nothing about a cash sale, and
+a control that cannot do anything where it is shown teaches people to stop
+reading the controls. The schedule, the supply, the payment and the ratings
+disappear the same way on **Not dispensed**, where none of them can act.
+
+That second row answers a question that could not be asked before. Of the 62
+rejected claims at Care Xpress, **all 62 have no prescription on file.**
+
+## Not dispensed is its own table
+
+A line on a script that was never supplied has no dispensing behind it, so it
+has no time, no dispenser, no money and nothing to collect. Rather than a row
+of eight empty cells, it has its own columns - the script, the date, the
+patient, the medicine, the quantity and why it was not supplied - and a
+button back into the dispensary to supply it now. Where no reason was
+recorded it says so in words.
+
+## And it is faster, which was the point of doing it properly
+
+Measured against the live database rather than estimated:
+
+- **The eight counts are one query**, not eight. Written the obvious way they
+  took 7.2 seconds, nearly all of it waiting on round trips and on four table
+  joins that no count ever needed.
+- **A page of rows costs the same wherever you are in it** - page 1 and page
+  40 of any view are the same seven queries. Nothing in it costs a query per
+  row.
+- **The counts are fetched separately from the rows**, so the list you are
+  waiting to read never queues behind them.
+
 # The picture is what was in the box
 
 Three things about photographing a script, all of them reported from the
