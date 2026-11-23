@@ -97,6 +97,7 @@ export default function ReaderCheck() {
 
   return (
     <section className="card">
+      <div className="card-head">
       <h3>
         Fingerprint reader
         <InfoHint>
@@ -120,6 +121,19 @@ export default function ReaderCheck() {
           <ArrowsClockwise size={13} />
         </button>
       </h3>
+      {/* THE VERDICT IN THE SAME PLACE AS EVERY OTHER CARD'S.
+          Backups and "what is connected" put their one-word answer in the
+          top right. This card said its verdict in a sentence underneath and
+          nowhere else, so somebody scanning the page for "is anything
+          wrong" found two cards answering and two staying silent. The
+          sentence stays: it says WHICH of the four states this is, which a
+          chip cannot. */}
+      {reader !== undefined && (
+        <span className={`badge ${ready ? "ok" : "danger"}`}>
+          {ready ? "Ready" : reader === null ? "No reader" : "Not answering"}
+        </span>
+      )}
+      </div>
 
       {/* THE STATE IN WORDS, not a green dot. A dot says "something is wrong"
           and a sentence says which of the four things it is. */}

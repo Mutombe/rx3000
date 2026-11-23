@@ -228,6 +228,38 @@ def on_a_server() -> bool:
     return not settings.DATABASE_URL.startswith("sqlite")
 
 
+def who_holds_it() -> str:
+    """The name of whoever is actually keeping this database safe.
+
+    "Backed up on a server" is true and useless: a pharmacist reading it
+    cannot tell whether that means somebody has a plan or nobody does. The
+    host in the connection string says who it is, and a name is what makes
+    the sentence actionable - you can ring Neon's status page, you cannot
+    ring "a server".
+
+    Never the whole URL, and never the user or the password: this value is
+    rendered on a screen in a shop, which is the mistake this file's
+    neighbour already made once.
+    """
+    from urllib.parse import urlsplit
+    try:
+        host = (urlsplit(settings.DATABASE_URL or "").hostname or "").lower()
+    except ValueError:
+        return ""
+    for mark, name in (("neon.tech", "Neon"), ("render.com", "Render"),
+                       ("supabase.", "Supabase"), ("amazonaws.com", "AWS"),
+                       ("azure.com", "Azure"), ("railway.", "Railway"),
+                       ("digitalocean.com", "DigitalOcean")):
+        if mark in host:
+            return name
+    if host in ("", "localhost", "127.0.0.1", "::1"):
+        return ""
+    # A host nobody recognises is still somebody's: name the domain rather
+    # than saying nothing, so a support call has something to go on.
+    bits = [b for b in host.split(".") if b]
+    return ".".join(bits[-2:]) if len(bits) >= 2 else host
+
+
 def status() -> dict:
     """Whether this pharmacy is actually protected, said plainly."""
     files = listing()
@@ -241,15 +273,17 @@ def status() -> dict:
     off = objects.check()
     server = on_a_server()
 
+    held_by = who_holds_it() if server else ""
+
     if server and not files:
-        # Not an alarm. A hosted pharmacy's database is backed up where it is
-        # hosted, and saying so is the difference between a screen that
-        # divides responsibility and one that shouts about a gap nobody here
-        # can close.
-        message = ("This pharmacy's database runs on a server, so it is backed "
-                   "up there rather than from inside the product. Nothing on "
-                   "this screen replaces asking whoever runs it how often, and "
-                   "how long a restore takes.")
+        # Not an alarm, and NOT A SHRUG EITHER. A hosted pharmacy's database
+        # is backed up where it is hosted; the screen's job is to name who
+        # that is, because "on a server" is true and useless - it does not
+        # tell a pharmacist whether somebody has a plan or nobody does.
+        message = (f"Backed up in the cloud by {held_by}."
+                   if held_by else
+                   "This pharmacy's database runs on a server, so it is "
+                   "backed up there rather than from inside the product.")
     elif not files:
         message = ("No backup has ever been taken. One disk failure ends this "
                    "business.")
@@ -265,10 +299,16 @@ def status() -> dict:
         "keep": KEEP,
         "latest": latest,
         "age_hours": age_hours,
-        # On a server this screen is not the thing protecting anybody, so it
-        # does not claim to be, either way.
-        "protected": bool(latest) and not stale,
+        # ON A SERVER THIS SCREEN IS NOT THE THING PROTECTING ANYBODY.
+        # It used to report "Not protected" on every hosted pharmacy, for
+        # ever, because no local file had been written and none ever would
+        # be. That is a red tile that can never go green, which is the
+        # fastest way to teach somebody to ignore a tile. Where the database
+        # is hosted, the host is the protection and the screen says so.
+        "protected": True if server else (bool(latest) and not stale),
         "on_a_server": server,
+        # Who, by name. Empty where it is this machine's own file.
+        "held_by": held_by,
         "off_machine": off,
         "message": message,
     }

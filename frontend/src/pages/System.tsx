@@ -64,6 +64,12 @@ interface BackupStatus {
    *  from whether a backup was taken. */
   off_machine?: { configured: boolean; reachable: boolean; message: string;
                   bucket?: string };
+  /** Whether the database is somebody else's to back up. */
+  on_a_server?: boolean;
+  /** Who that somebody is, by name - "Neon", "Render". Empty on a till
+   *  keeping its own file. A name is what makes the sentence actionable:
+   *  you can ring Neon's status page, you cannot ring "a server". */
+  held_by?: string;
 }
 
 const LICENCE_TONE: Record<string, string> = {
@@ -115,6 +121,11 @@ export default function System() {
   const [integrations, setIntegrations] = useState<any>(null);
   const [integrationsUnknown, setIntegrationsUnknown] = useState(false);
   const [backups, setBackups] = useState<{ status: BackupStatus; files: BackupFile[] } | null>(null);
+  /* Read once, used in five places. Who is holding the backups changes what
+     half this screen should say, and five copies of
+     `backups?.status.held_by` is five chances to get one of them wrong. */
+  const heldBy = backups?.status.held_by ?? "";
+  const onServer = !!backups?.status.on_a_server;
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
@@ -190,15 +201,28 @@ export default function System() {
           colours. Each tile is the verdict of one card below it, so the
           screen answers "is anything wrong" before anybody scrolls. */}
       <div className="grid cols-4">
+        {/* WHERE THE DATA IS SAFE, named. On a hosted pharmacy this tile
+            said "Not protected" on every visit for ever, because no local
+            file had been written and none ever would be - a red tile that
+            could never go green, which is the fastest way to teach somebody
+            to stop reading tiles. */}
         <Fact label="Backups"
               ready={!!backups}
               tone={backups?.status.protected ? "ok" : "error"}
-              says={backups?.status.protected
-                      ? "Protected" : "Not protected"}>
-          Every backup is opened, integrity-checked and its row counts
-          compared against the live database before it is kept. One that fails
-          is deleted rather than left to be relied on. This is the only thing
-          on this screen that ends a business if it is neglected.
+              says={!backups ? ""
+                    : backups.status.held_by
+                      ? `In the cloud · ${backups.status.held_by}`
+                      : backups.status.protected
+                        ? "Protected" : "Not protected"}>
+          {backups?.status.held_by
+            ? <>This pharmacy&rsquo;s database is hosted, so {backups.status.held_by}{" "}
+              keeps the backups and can restore to a point in time. Nothing on
+              this screen replaces asking them how far back that reaches.</>
+            : <>Every backup is opened, integrity-checked and its row counts
+              compared against the live database before it is kept. One that
+              fails is deleted rather than left to be relied on. This is the
+              only thing on this screen that ends a business if it is
+              neglected.</>}
         </Fact>
 
         <Fact label="Off this machine"
@@ -320,57 +344,132 @@ export default function System() {
       {/* THE PRINTERS BESIDE THE READER: the same two questions about the
           same machine - is it connected, and does it work. Each draws its own
           card, so they only need to be put side by side. */}
-      <div className="grid cols-2">
-        <PrinterRoutes />
-        <ReaderCheck />
-      </div>
+      {/* ONE UNDER THE OTHER, NOT SIDE BY SIDE.
+          They were paired because both are about hardware plugged into this
+          till. But a pharmacy with six document kinds and a label language
+          to set has a tall printers card, and the reader card is four lines
+          - so the pair drew a column of settings beside a column of white
+          space, and the shorter card's own box stretched to a height its
+          content never filled. Two things being the same KIND of thing is
+          not a reason to make them the same SIZE. */}
+      <PrinterRoutes />
+      <ReaderCheck />
 
-      {/* Full width, because it holds a table. */}
+      {/* WHAT THIS SECTION LOOKED LIKE, AND WHY IT WAS CHANGED.
+          A heading, then a paragraph of status, then a bare input and a
+          button in a filter bar, then a paragraph saying how many are kept
+          and where, then another paragraph about off-site, then a table.
+          Six blocks of different shapes stacked down the page, each one a
+          loose sentence, none of them lining up with any other. It read as
+          a page somebody had added to five times, because it is.
+
+          The facts are facts, so they are laid out as facts: a row of
+          labelled values that can be read across in one pass. The action is
+          an action, so it sits by itself. The list is a list. */}
       <section className="card">
-        <h3>Backups
-          <InfoHint>
-            Every backup is opened, integrity-checked and its row counts
-            compared against the live database before it is kept. One that
-            fails is deleted rather than left to be relied on.
-          </InfoHint>
-        </h3>
-        {/* An unread answer is not a bad one. This line took its tone from a
-            field that is undefined until the request lands, so every visit
-            opened on a red box announcing nothing. */}
-        <p className={!backups ? "muted" : backups.status.protected ? "muted" : "alert error"}>
+        <div className="card-head">
+          <h3>Backups
+            <InfoHint>
+              {onServer
+                ? "A hosted database is backed up where it is hosted. What "
+                  + "this screen can still do is say who that is, and keep "
+                  + "any local copies somebody has taken by hand."
+                : "Every backup is opened, integrity-checked and its row "
+                  + "counts compared against the live database before it is "
+                  + "kept. One that fails is deleted rather than left to be "
+                  + "relied on."}
+            </InfoHint>
+          </h3>
+          {backups && (
+            <span className={`badge ${backups.status.protected ? "ok" : "danger"}`}>
+              {heldBy ? `Held by ${heldBy}`
+                      : backups.status.protected ? "Protected" : "Not protected"}
+            </span>
+          )}
+        </div>
+
+        {/* THE STATUS SENTENCE, not an alert box unless it is one. A red
+            panel on every visit is a red panel nobody reads, and on a
+            hosted pharmacy this one could never turn green. */}
+        <p className={!backups ? "muted"
+                      : backups.status.protected ? "muted" : "alert error"}>
           <Figure ready={!!backups} w="42ch">{backups?.status.message}</Figure>
         </p>
-        <div className="dt-filters">
-          <label>
-            Note
+
+        {/* READ ACROSS IN ONE PASS. Three paragraphs became three labelled
+            values, which is what they always were. */}
+        <dl className="kv kv-across">
+          <dt>Where</dt>
+          <dd>
+            {heldBy
+              ? <>{heldBy}, in the cloud</>
+              : <Figure ready={!!backups} w="24ch">
+                  {backups?.status.directory}
+                </Figure>}
+          </dd>
+          <dt>Copies kept here</dt>
+          <dd>
+            <Figure ready={!!backups} w="6ch">
+              {backups ? (backups.status.count
+                ? `${backups.status.count} of ${backups.status.keep}`
+                : "none") : undefined}
+            </Figure>
+          </dd>
+          <dt>Last taken</dt>
+          <dd>
+            <Figure ready={!!backups} w="12ch">
+              {backups ? (backups.status.age_hours == null
+                ? "never on this machine"
+                : `${backups.status.age_hours} hours ago`) : undefined}
+            </Figure>
+          </dd>
+          <dt>Leaves this machine</dt>
+          <dd>
+            {/* A SEPARATE PROMISE, kept as its own row rather than a
+                paragraph underneath. A shelf of verified backups on the
+                disk that dies is not protection, and a screen reporting
+                only "protected" lets somebody believe it is. */}
+            {!backups ? <Figure ready={false} w="14ch">{null}</Figure>
+              : !backups.status.off_machine?.configured
+                ? <span className="state warn">nowhere</span>
+                : backups.status.off_machine.reachable
+                  ? <span className="state ok">
+                      <HardDrives size={12} weight="fill" />{" "}
+                      {backups.status.off_machine.bucket || "yes"}
+                    </span>
+                  : <span className="state danger">
+                      <Warning size={12} weight="fill" /> unreachable
+                    </span>}
+          </dd>
+        </dl>
+
+        {backups?.status.off_machine
+         && backups.status.off_machine.configured
+         && !backups.status.off_machine.reachable && (
+          <p className="alert warn">
+            {backups.status.off_machine.message} A backup kept only on this
+            machine does not survive the machine.
+          </p>
+        )}
+
+        {/* THE ACTION, ON ITS OWN LINE. It was inside a `dt-filters` bar,
+            which is the control strip that sits above a table and narrows
+            it - so the one control on this screen that WRITES something was
+            dressed as a filter. */}
+        <div className="backup-take">
+          <label className="field">
+            <span>Note</span>
             <input value={note} onChange={(e) => setNote(e.target.value)}
-              placeholder="Before the month-end close" />
+                   placeholder="Before the month-end close" />
           </label>
           <button className="btn primary" disabled={busy} onClick={takeBackup}>
             {busy ? "Taking and verifying…" : "Back up now"}
           </button>
         </div>
-        {/* What is kept and where is a FACT ABOUT THIS MACHINE and changes
-            with it, so it stays on the screen. Why it can be trusted is the
-            same sentence every time, and that is on the heading. */}
-        <p className="muted small">
-          Holding{" "}
-          <Figure ready={!!backups} w="2ch">{backups?.status.keep}</Figure> in{" "}
-          <Figure ready={!!backups} w="24ch">{backups?.status.directory}</Figure>.
-        </p>
-
-        {/* Said separately, because it is a separate promise. A shelf of
-            verified backups on the disk that dies is not protection, and a
-            screen that reports only "protected" lets somebody believe it is. */}
-        {backups?.status.off_machine && (
-          <p className={backups.status.off_machine.reachable
-                          ? "muted small" : "alert warn"}>
-            {backups.status.off_machine.reachable
-              ? <><HardDrives size={13} weight="fill" />{" "}
-                  {backups.status.off_machine.message}</>
-              : <><Warning size={13} weight="fill" />{" "}
-                  {backups.status.off_machine.message} A backup kept only on
-                  this machine does not survive the machine.</>}
+        {onServer && (
+          <p className="muted small">
+            A copy taken here is a snapshot you hold, not the protection
+            itself{heldBy ? <> — that is {heldBy}&rsquo;s</> : null}.
           </p>
         )}
 
@@ -411,10 +510,14 @@ export default function System() {
         </Refreshable>
       </section>
 
-      {/* WHAT IS CONNECTED BESIDE WHAT THIS MACHINE IS. One answers "can this
-          pharmacy trade", the other "which machine am I looking at", and
-          between them they are what a support call needs. */}
-      <div className="grid cols-2">
+      {/* ALSO ONE UNDER THE OTHER. One answers "can this pharmacy trade" and
+          holds a table that grows a row per integration; the other answers
+          "which machine am I looking at" and is a fixed list of nine. They
+          are what a support call needs, which is a reason to put them near
+          each other and no reason at all to force them to the same height.
+          Half a screen is not enough width for a three-column table whose
+          last column is a sentence. */}
+      <>
         {/* One card, drawn from the first frame.
             There were two of these, each behind its own answer, so the heading
             that names the question, the verdict badge and the three column
@@ -512,7 +615,7 @@ export default function System() {
               answers, without putting an address and a credential on a screen
               in a shop. */}
         </section>
-      </div>
+      </>
 
       {/* WHICH MACHINES A FOUR-DIGIT CODE WORKS ON.
           Last and full width: it holds a table, and it is the one block here

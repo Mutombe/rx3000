@@ -130,6 +130,7 @@ export default function PrinterRoutes() {
   if (!roll.canPrintDirect()) {
     return (
       <section className="card">
+        <div className="card-head">
         <h3>Printers
           <InfoHint>
             A browser cannot choose a printer. It always opens the print
@@ -138,12 +139,23 @@ export default function PrinterRoutes() {
             nothing to click.
           </InfoHint>
         </h3>
+        <span className="badge warn">A dialogue every time</span>
+        </div>
       </section>
     );
   }
 
+  /* WHERE EVERY DOCUMENT WOULD GO IF IT WERE PRINTED NOW.
+     The card lists six routes and says under each one where it goes; what
+     it never said in one place was whether ANY of them would stop at a
+     dialogue, which is the single thing that matters at a counter with a
+     patient standing there. */
+  const openingADialogue = roll.DOC_KINDS
+    .filter((d) => !roll.printerFor(d.kind)).length;
+
   return (
     <section className="card">
+      <div className="card-head">
       <h3>Printers
         <InfoHint>
           <p>
@@ -161,6 +173,17 @@ export default function PrinterRoutes() {
           </p>
         </InfoHint>
       </h3>
+      {/* THE VERDICT WHERE THIS PAGE'S OTHER CARDS PUT THEIRS. Counted, not
+          guessed: "all six go straight out" and "two of them stop and ask"
+          are different days at a counter. */}
+      {!loading && printers.length > 0 && (
+        <span className={`badge ${openingADialogue ? "warn" : "ok"}`}>
+          {openingADialogue
+            ? `${openingADialogue} will open a dialogue`
+            : "All go straight out"}
+        </span>
+      )}
+      </div>
 
       {/* WHAT THE MACHINE WORKED OUT, said plainly.
           Nothing here has to be filled in: where Windows can say which

@@ -1,0 +1,312 @@
+      <PageTabs tabs={TABS.map((t) => (
+        t.key === "refused"
+          ? { ...t, count: attempts ? attempts.length : undefined }
+          : t.key === "captures"
+            ? { ...t, count: captures ? captures.length : undefined }
+            : t))} tab={tab} setTab={setTab} />
+
+      {tab === "captures" && (
+        <div className="card">
+          <div className="filter-bar">
+            <input type="search" className="filter-search"
+                   placeholder="Claim number, sale number or patient…"
+                   value={q} onChange={(e) => setQ(e.target.value)} />
+            <span className="filter-dim">
+              <Select value={days} onChange={setDays} ariaLabel="Period"
+                      options={WINDOWS.map(([v, l]) => ({ value: v, label: l }))} />
+            </span>
+            <button className={`btn small ${reversedOnly ? "" : "ghost"}`}
+                    onClick={() => setReversedOnly(!reversedOnly)}>
+              Only the ones taken back
+            </button>
+            <button className="btn small ghost" onClick={loadCaptures}>
+              <ArrowClockwise size={14} /> Refresh
+            </button>
+          </div>
+
+          {failed && <div className="alert error">{failed}</div>}
+
+          {captures === null && (
+            <TableSkeleton cols={CAPTURED.length} rowHeight={60}
+              headers={["When", "Claim", "Patient", "What the funder said",
+                        "Money", "Paper", ""]}
+              widths={CAPTURED}
+              secondLine={[1, 3]} />
+          )}
+
+          {captures !== null && captures.length === 0 && (
+            <div className="empty">
+              <b>No claims were captured in this period.</b>
+              <p>
+                Every claim this dispensary sends is kept here with the
+                funder's own answer, so a capture can be read again long
+                after the console has cleared.
+              </p>
+            </div>
+          )}
+
+          {captures !== null && captures.length > 0 && (
+            <div className="dt-scroll">
+              <table className="dt">
+                <Proportions widths={CAPTURED} />
+                <thead>
+                  <tr>
+                    <Th>When</Th><Th>Claim</Th><Th>Patient</Th>
+                    <Th>What the funder said</Th><Th>Money</Th>
+                    <Th>Paper</Th><Th> </Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {captures.map((c) => (
+                    <tr key={c.claim_id}
+                        className={c.reversed_at ? "row-warn" : ""}>
+                      <td>
+                        {fmtDateTime(c.at)}
+                        <div className="muted small">{c.scheme
+                          || "The scheme was not recorded"}</div>
+                      </td>
+                      <td className="mono">
+                        <EntityLink kind="claim" id={c.claim_id}>
+                          {c.claim_number || `Claim ${c.claim_id}`}
+                        </EntityLink>
+                        <div className="muted small">{c.sale_number
+                          || "No sale number"}</div>
+                      </td>
+                      <td>
+                        <EntityLink kind="patient" id={c.patient_id ?? 0}>
+                          <Person name={c.patient}
+                                  absent="No patient on the claim" />
+                        </EntityLink>
+                      </td>
+                      <td>
+                        {/* The status in a word, then the funder's own
+                            sentence under it. A claim that was taken back
+                            says so first: that is the fact somebody came
+                            looking for. */}
+                        {c.reversed_at ? (
+                          <span className="neg">
+                            <ArrowUUpLeft size={13} weight="bold" /> Reversed
+                            {" "}{fmtDateTime(c.reversed_at)}
+                          </span>
+                        ) : (
+                          <b>{CAPTURE_WORDS[c.status] || c.status
+                            || "Not recorded"}</b>
+                        )}
+                        {/* THE SALE GONE AND THE CLAIM STILL THEIRS, which
+                            is neither of the two words above. Voiding a sale
+                            cancels its claim in this pharmacy and speaks to
+                            nobody; where the funder is holding that claim,
+                            this is the pharmacy billing a scheme for
+                            medicine it has taken back, and the row has to
+                            say so or nobody goes looking. */}
+                        {!c.reversed_at && c.sale_withdrawn
+                          && c.funder_holds_it && (
+                          <div className="neg small">
+                            The sale was taken back here and the funder has
+                            not been told, so they are still holding this
+                            claim.
+                          </div>
+                        )}
+                        {/* THE POINT THAT DECIDED IT, and a count of the
+                            rest. The whole joined answer was printed here
+                            and ran past the edge of the cell inside its
+                            first message, which on this claim was a warning
+                            the funder had acted around anyway. */}
+                        <div className={`small ${c.point_kind === "refused"
+                          ? "neg" : "muted"}`}>
+                          {c.reversed_at
+                            ? (c.reversal_reason || "No reason was recorded")
+                            : (c.point || c.said || (c.has_capture
+                                ? "The funder answered without a message"
+                                : "Nothing came back from a funder"))}
+                          {!c.reversed_at && !!c.points_more && (
+                            <span className="muted">
+                              {` and ${c.points_more} more `}
+                              {c.points_more === 1 ? "point" : "points"}
+                              {", on the claim"}
+                            </span>
+                          )}
+                        </div>
+                        {/* AND WHETHER A SWITCH WAS REACHED AT ALL. The
+                            sentence above is the claim's; this one is the
+                            wire's, and they are not the same thing. The
+                            calls themselves open on the dispensing. */}
+                        <div className={c.calls_worst ? "neg small" : "muted small"}>
+                          {callWords(c)}
+                        </div>
+                      </td>
+                      <td>
+                        {money(c.approved, c.currency || undefined)}
+                        <div className="muted small">
+                          {money(c.claimed, c.currency || undefined)} claimed
+                          {c.patient_pays > 0.005
+                            && `, ${money(c.patient_pays, c.currency || undefined)} to the patient`}
+                        </div>
+                      </td>
+                      {/* WHAT IS FILED AGAINST IT, which is the question a
+                          funder asks about a claim it is holding back. Said
+                          in words on every row rather than drawn only where
+                          there is something: "nothing attached" is the
+                          answer somebody came here for. */}
+                      {/* NOTHING IS DUE ON A CLAIM NOBODY IS HOLDING. The
+                          red "nothing attached" is about the hour the switch
+                          gives before an undocumented claim is reversed, and
+                          that clock only runs on a claim a funder has taken.
+                          On a refused, held or reversed one it was a warning
+                          about a deadline that does not exist, on the row
+                          where somebody is trying to find out why the claim
+                          failed. */}
+                      <td>
+                        {c.documents ? (
+                          <span className="cp-have">
+                            <Paperclip size={13} weight="bold" />
+                            {" "}{paperWords(c.documents)}
+                          </span>
+                        ) : THEY_HOLD_IT.includes(c.status) && !c.reversed_at ? (
+                          <span className="neg">
+                            <Warning size={13} weight="bold" />
+                            {" "}{paperWords(0)}
+                          </span>
+                        ) : (
+                          <span className="muted small">
+                            No document is due on this one
+                          </span>
+                        )}
+                      </td>
+                      <td className="right">
+                        {/* AND THE BUTTON SAYS WHICH OF THE TWO IT IS. On a
+                            claim the funder holds, linking the script to it
+                            is the thing to do from this row. On a refused
+                            one there is nothing to link it to, and what the
+                            row is being read for is the reason - which is on
+                            the claim, point by point. */}
+                        {THEY_HOLD_IT.includes(c.status) && !c.reversed_at ? (
+                          <button className="btn small"
+                                  onClick={() => setPaperOn(c)}>
+                            View and link
+                          </button>
+                        ) : (
+                          <EntityLink kind="claim" id={c.claim_id}>
+                            Why it failed
+                          </EntityLink>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === "refused" && (
+        <div className="card">
+          <div className="filter-bar">
+            <span className="filter-dim">
+              <Select value={days} onChange={setDays} ariaLabel="Period"
+                      options={WINDOWS.map(([v, l]) => ({ value: v, label: l }))} />
+            </span>
+            <button className={`btn small ${settledToo ? "" : "ghost"}`}
+                    onClick={() => setSettledToo(!settledToo)}>
+              Include the ones that went out later
+            </button>
+            <button className="btn small ghost" onClick={loadAttempts}>
+              <ArrowClockwise size={14} /> Refresh
+            </button>
+          </div>
+
+          {failed && <div className="alert error">{failed}</div>}
+
+          {attempts === null && (
+            <TableSkeleton cols={REFUSED.length} rowHeight={64}
+              headers={["When", "Script", "Patient", "What it said", ""]}
+              widths={REFUSED}
+              secondLine={[1, 3]} />
+          )}
+
+          {attempts !== null && attempts.length === 0 && (
+            <div className="empty">
+              <b>Nothing has been refused in this period.</b>
+              <p>
+                A dispensing that the counter could not finish is kept here
+                with the words the dispenser was shown, so somebody can pick
+                it up rather than start again.
+              </p>
+            </div>
+          )}
+
+          {attempts !== null && attempts.length > 0 && (
+            <div className="dt-scroll">
+              <table className="dt">
+                <Proportions widths={REFUSED} />
+                <thead>
+                  <tr>
+                    <Th>When</Th><Th>Script</Th><Th>Patient</Th>
+                    <Th>What it said</Th><th className="actions" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {attempts.map((a) => (
+                    <tr key={a.id} className={a.settled_at ? "" : "row-warn"}>
+                      <td>
+                        {fmtDateTime(a.attempted_at)}
+                        <div className="muted small">
+                          {a.tried_by
+                            ? `Tried by ${a.tried_by}`
+                            : "The dispenser was not recorded"}
+                        </div>
+                      </td>
+                      <td className="mono">
+                        <CopyNumber value={a.rx_number} what="Rx number" />
+                        <EntityLink kind="prescription" id={a.prescription_id}>
+                          {a.rx_number || "No number yet"}
+                        </EntityLink>
+                        <div className="muted small">{a.lines
+                          || "The lines were not recorded"}</div>
+                      </td>
+                      <td>
+                        <EntityLink kind="patient" id={a.patient_id}>
+                          <Person name={a.patient}
+                                  absent="No patient on the script" />
+                        </EntityLink>
+                      </td>
+                      <td>
+                        {/* THE WORDS, NOT A CODE. The sentence the dispenser
+                            read is the record: the rule behind it may well
+                            have been changed by the time anybody reads this,
+                            and "409" tells the person who has to finish the
+                            job nothing at all. */}
+                        <span className={a.kind === "fault" ? "neg" : undefined}>
+                          {a.kind === "fault" && (
+                            <Warning size={13} weight="fill" aria-hidden="true" />
+                          )}{" "}
+                          {sentence(a.reason) || "No reason was recorded"}
+                        </span>
+                        {a.settled_at && (
+                          <div className="muted small">
+                            Went out {fmtDateTime(a.settled_at)}
+                            {a.settled_sale ? ` on ${a.settled_sale}` : ""}
+                          </div>
+                        )}
+                      </td>
+                      <td className="actions">
+                        {/* BACK INTO THE DISPENSARY, with the script open.
+                            The point of keeping the row is that somebody can
+                            finish the work, and a list that only reports
+                            failures is a complaint rather than a worklist. */}
+                        {a.prescription_id && !a.settled_at ? (
+                          <Link className="btn small secondary"
+                                to={`/dispense?rx=${a.prescription_id}`}>
+                            <ArrowUUpLeft size={13} /> Pick it up
+                          </Link>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}

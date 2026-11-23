@@ -22979,3 +22979,76 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
   .pay-methods { grid-template-columns: 1fr; }
   .pay-due-fig { font-size: 28px; }
 }
+
+/* ===================================================================
+   SETTINGS: facts laid out as facts
+
+   The backups block had grown into six stacked shapes - a paragraph, a
+   filter bar, two more paragraphs, a table - each a loose sentence, none
+   lining up with any other. These two are what it became: the facts read
+   across in one pass, and the one control that WRITES something standing
+   on its own instead of dressed as a table filter.
+   =================================================================== */
+
+/* The vertical `.kv` is right in a narrow card, where a label and its value
+   want to be one above the other. Across a full-width section it draws a
+   column of labels against a column of values with a desert between them,
+   so the same list is laid out in columns that wrap. */
+.kv-across {
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: var(--s3);
+  align-items: start;
+  margin-top: var(--s3);
+  padding-top: var(--s3);
+  border-top: 1px solid var(--line-soft);
+}
+
+/* Each label sits directly over its own value. In a plain grid a `dt` and
+   its `dd` are two independent cells and a long value pushes the next pair
+   out of line; this pins each pair into one column of its own. */
+.kv-across dt {
+  grid-row: 1;
+  font-size: var(--t-sm);
+  color: var(--ink-mid);
+}
+
+.kv-across dd {
+  grid-row: 2;
+  font-weight: 600;
+}
+
+@media (max-width: 720px) {
+  /* Stacked, the two-row trick has nothing to align, so the pairs go back
+     to reading down the page. */
+  .kv-across { grid-template-columns: 1fr; gap: var(--s2); }
+  .kv-across dt, .kv-across dd { grid-row: auto; }
+}
+
+/* THE ACTION, NOT A FILTER. It lived in `.dt-filters`, the strip that sits
+   above a table and narrows it, so the only control on the screen that
+   writes something looked like one that reads. */
+.backup-take {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s3);
+  flex-wrap: wrap;
+  margin-top: var(--s4);
+  padding-top: var(--s3);
+  border-top: 1px solid var(--line-soft);
+}
+
+/* `.field` carries a bottom margin for stacked forms. In a row aligned on
+   its bottom edge that margin lifts the button off the baseline, so it is
+   cleared here rather than the button being nudged to compensate. */
+.backup-take .field {
+  flex: 1 1 260px;
+  max-width: 420px;
+  margin-bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.backup-take .field > span { font-size: var(--t-sm); color: var(--ink-mid); }
+.backup-take .field input { min-height: var(--control); }
+.backup-take .btn { flex: 0 0 auto; min-height: var(--control); }

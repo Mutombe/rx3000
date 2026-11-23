@@ -116,6 +116,7 @@ export default function TerminalsPanel() {
 
   return (
     <section className="card">
+      <div className="card-head">
       <h3><Desktop size={18} /> Machines that accept codes
         <InfoHint>
           A four-digit code is only worth anything at the counter it belongs
@@ -125,6 +126,19 @@ export default function TerminalsPanel() {
           password until it is enrolled too.
         </InfoHint>
       </h3>
+      {/* THE VERDICT, LIKE EVERY OTHER CARD ON THIS PAGE. And the honest
+          one: NO machine enrolled means codes work everywhere, which is the
+          state a pharmacy is in before anybody has thought about it and is
+          the opposite of safe. A count alone would have drawn a calm grey
+          nought over exactly that. */}
+      {!unknown && rows !== null && (
+        <span className={`badge ${rows.length ? "ok" : "warn"}`}>
+          {rows.length
+            ? `${rows.length} vouched for`
+            : "None — codes work anywhere"}
+        </span>
+      )}
+      </div>
 
       {/* THE SENTENCE AND THE TABLE ARE DRAWN AT ONCE; only the cells that
           are waiting on the server are skeletons. A heading that appears a
