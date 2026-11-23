@@ -1,3 +1,95 @@
+# Taking money says what was taken
+
+## The till stopped guessing how people pay
+
+The collect-payment dialog opened with **Cash** already chosen. Not because
+anybody had said cash: every button on the till that opened it passed the
+word "cash" through, hard-coded, and the counter call fell back to it
+whenever the dispensary had made no note. A cashier pressed the one green
+button, and a mobile payment went into the books as cash.
+
+So the method is now the first question, and it opens blank. The one
+exception is where somebody really did say - the dispensary's note of what
+the patient agreed to - and then the dialog opens on it **and says on screen
+where that came from**.
+
+This costs a press on a cash sale. It buys a day's takings that can be
+counted against the drawer.
+
+## Three choices of equal weight, and no doubt which is chosen
+
+Cash, Mobile and Card are the same size as each other, each about twice the
+height of an ordinary button so a thumb finds them beside a queue. The one
+chosen carries a heavier border, a different border colour, a tinted
+background **and the word "Selected"** - four signals, because a till screen
+is read at an angle in daylight by somebody in a hurry.
+
+Press **1**, **2** or **3** to choose one without reaching for the mouse.
+
+## What is owed, at the size of the decision
+
+It used to be small grey print beside the invoice number. It is now the
+largest thing on the dialog. It is the one figure there that cannot be put
+right afterwards, because by then the money has moved.
+
+Underneath, one running tally instead of three separate notices: a bar, what
+is still to collect or what change to hand back, amber while something is
+outstanding and green when the sale is settled. Change is **not** shown as
+an error - handing change back is an ordinary thing a till does.
+
+## Recording a payment is not the same as having been paid
+
+Cash is in the drawer. A card has been approved by the machine. A mobile
+payment is a message that may not have arrived yet, and the gap between "I
+have sent it" and "it is here" is where a counter loses money.
+
+So the dialog asks, separately, for the cashier to say they have seen the
+confirmation **on the till's phone or the merchant line, not only on the
+customer's screen**. The Confirm button will not fire until they do.
+
+## Paying with two things at once
+
+Add another payment and the new row opens on whatever is still outstanding,
+so a customer paying forty in cash and the rest on EcoCash does not have to
+do the subtraction. The method on that second row stays blank for the same
+reason as the first.
+
+Two rows that say exactly the same thing - same method, same wallet, same
+amount - are called out as probably one payment entered twice. Called out,
+not blocked: somebody can genuinely hand over two twenties.
+
+The wallet last used at this till is remembered, so a pharmacy whose
+customers are mostly on one wallet stops picking it forty times a day. Only
+the wallet. Never the method.
+
+## A statement you can send
+
+The creditor's statement now has a **Download PDF** button beside Print.
+Printing is right at the counter; a statement is read three weeks later in
+another building, and what the pharmacy needs is a file to attach to an
+email rather than a page to print and scan back in.
+
+Every unpaid bill is on it, the ageing, anything the pharmacy is holding
+that was paid in advance, and anything carried over from the previous system
+shown separately with the date it was true.
+
+## Account names go somewhere
+
+A credit account had no page of its own, so its name was the only thing on
+its row that was not a link. It has one now, and the till's account panel
+links to it too.
+
+The accounts table also says what **kind** of money each balance is - over
+the limit, how many days past terms, within terms, or nothing owed - instead
+of leaving somebody to check forty amounts against forty different payment
+terms.
+
+## Square corners on rounded ones
+
+A table's header row was painted square over the rounded frame it sat in, so
+the top two corners looked like two layers that disagreed. It affected every
+table inside a dialog. The corners are drawn on the cells now.
+
 # Settings, and a wait that looks like something is happening
 
 ## A password was on screen, and is not any more

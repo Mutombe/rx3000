@@ -367,10 +367,21 @@ export default function SettleSale({
           </div>
         )}
 
-        {short > 0.005 && taken > 0.005 && onPart && (
+        {short > 0.005 && taken > 0.005 && (
           <div className="alert warn">
-            <b>{money(short)}</b> of this stays owing. The sale stays open and
-            the balance is on the account until it is paid.
+            {onPart ? (
+              <>
+                <b>{money(short)}</b> of this stays owing. The sale stays open
+                and the balance is on the account until it is paid.
+              </>
+            ) : (
+              /* A DISABLED BUTTON MUST SAY WHY. Where this dialog cannot
+                 leave a balance owing, a short amount stops Confirm, and
+                 without this line the screen just refuses silently - which
+                 is the thing people ring the office about. */
+              <>That is <b>{money(short)}</b> short of what is owed, and this
+                sale cannot be left part paid from here.</>
+            )}
           </div>
         )}
 
