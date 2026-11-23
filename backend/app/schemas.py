@@ -726,6 +726,17 @@ class DispenseClaim(BaseModel):
     #: `claim_switch.bypass_reason`.
     biometric: Optional[dict] = None
 
+    #: Send it even though a claim today already carries one of these
+    #: medicines for this member.
+    #:
+    #: THE COUNTER'S CALL, NOT THIS SOFTWARE'S. The hold it passes is a
+    #: prediction about how a funder behaves, and a funder that refused a
+    #: claim is holding nothing - so a second claim for the same medicine
+    #: after a rejection is an ordinary thing to need. A pharmacist can see
+    #: the patient, the script and the bag; this software can see neither.
+    #: Recorded against the claim with their name when taken.
+    claim_anyway: bool = False
+
 
 class DispenseRequest(BaseModel):
     item_ids: list[int]

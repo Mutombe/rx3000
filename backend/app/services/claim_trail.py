@@ -79,6 +79,14 @@ EVENTS = {
     # refuses to let any name be registered that cannot be stored.
     "documents_late_ok":
         "The funder took the supporting documents after the hour had passed",
+    # A HOLD SOMEBODY OVERRULED, which is a different fact from the send
+    # that followed it and has to survive separately. The repeated-dispensing
+    # hold predicts how a funder behaves; it does not decide what may be
+    # claimed, and a funder that rejected a claim is holding nothing. So the
+    # counter can send past it - and when they do, the decision is theirs and
+    # belongs on the record under their name, because the alternative is a
+    # claim that looks identical to one nothing was ever said about.
+    "repeat_overruled": "A repeated-dispensing hold was overruled here",
     "queried": "The pharmacy asked the funder about it",
     "paid": "Money arrived against it",
     "short_paid": "Money arrived, less than was claimed",

@@ -1864,6 +1864,7 @@ def correct_capture(claim_id: int,
                     drop: list[int] = Body(default=[], embed=True),
                     reason: str = Body(default="", embed=True),
                     biometric: dict | None = Body(default=None, embed=True),
+                    anyway: bool = Body(default=False, embed=True),
                     db: Session = Depends(get_db),
                     user: User = Depends(get_current_user)):
     """Send this claim again, with whatever was wrong about it put right.
@@ -1877,6 +1878,11 @@ def correct_capture(claim_id: int,
     `drop` is the line numbers to leave off, which is the partially-accepted
     case: the funder paid four and refused the fifth, and the patient would
     rather not take the fifth.
+
+    `anyway` sends it past the repeated-dispensing hold, which is a warning
+    about how a funder behaves rather than a rule about what may be claimed.
+    See `claim_capture.correct`: it goes on the claim's trail with the name
+    of whoever overruled it.
     """
     from ..services import claim_capture
 
@@ -1896,7 +1902,8 @@ def correct_capture(claim_id: int,
             taken = None
     try:
         return claim_capture.correct(db, claim, drop=drop, reason=reason,
-                                     user=user, biometric=taken)
+                                     user=user, biometric=taken,
+                                     anyway=bool(anyway))
     except claim_capture.CaptureError as exc:
         db.rollback()
         raise HTTPException(exc.status, str(exc)) from None

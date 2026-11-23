@@ -309,7 +309,11 @@ def faults() -> list[str]:
     handler = (ROOT / "backend" / "app" / "routers"
                / "prescriptions_router.py").read_text(encoding="utf-8")
     files_it = handler.find("prescription_capture.used_on")
-    claims_it = handler.find("claims_engine.submit_claim(db")
+    # NOT `submit_claim(db`: the first argument is formatting, and this
+    # guard went red for a call that had only been wrapped onto two lines.
+    # What it is checking is the ORDER of two statements, so it anchors on
+    # the call and not on how its arguments are laid out.
+    claims_it = handler.find("claims_engine.submit_claim(")
     if files_it == -1:
         bad.append("the dispensing no longer files the photograph against "
                    "the script at all")

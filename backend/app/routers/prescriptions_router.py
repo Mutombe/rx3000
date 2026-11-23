@@ -1270,7 +1270,10 @@ def _dispense(
                     log.warning("the fingerprint sent with %s could not be "
                                 "read and was dropped: %s", rx.rx_number, exc)
             try:
-                claims_engine.submit_claim(db, sale, patient, biometric=taken)
+                send_anyway = bool(getattr(body.claim, "claim_anyway",
+                                           False))
+                claims_engine.submit_claim(db, sale, patient, biometric=taken,
+                                           anyway=send_anyway)
             except Exception as exc:                   # noqa: BLE001
                 log.warning("claim for %s could not be raised: %s", rx.rx_number, exc)
                 claims_engine.defer_claim(

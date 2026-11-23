@@ -141,6 +141,14 @@ const lineName = (p: Product) => `${p.name} ${p.strength || ""}`.trim();
 /** What to type, shown once the cursor is in a lane field. Worded for the
  *  narrowest the field gets — about 16 characters for Medicine at 1366px — and
  *  promising only what the search behind it actually matches. */
+//  A hold the counter may overrule says so in its own sentence, and this is
+//  the phrase it says it with. It MUST match `claim_capture.SEND_ANYWAY_CUE`
+//  on the server, which composes the sentence; if the two drift apart the
+//  override silently vanishes from this screen while every backend test
+//  keeps passing, so `qa/a-rejection-is-not-a-dead-end.py` holds them
+//  together.
+const CAN_SEND_ANYWAY = "send it anyway";
+
 const PATIENT_HINT = "Name, ID, phone or aid no.";
 const PRESCRIBER_HINT = "Name or practice no.";
 // Short because the field is: the tools on the patient beside it took the
@@ -3522,7 +3530,7 @@ export default function Dispense() {
    *  stays dispensed either way: a correction to a claim does not take a bag
    *  back off a counter.
    */
-  async function sendClaimAgain(taken?: Print | null) {
+  async function sendClaimAgain(taken?: Print | null, anyway = false) {
     if (!capture) return;
     // THE PRINT GOES WITH THE CORRECTION, OR THE SEND IS A WASTED ONE.
     //
@@ -3543,7 +3551,7 @@ export default function Dispense() {
       const next = await api.post<{ capture: Capture; mode: string;
                                     said: string }>(
         `/api/claiming/capture/${capture.claim_id}/correct`,
-        { drop: capDropped, reason: "",
+        { drop: capDropped, reason: "", ...(anyway ? { anyway: true } : {}),
           // Sent and then forgotten by both ends, exactly as the dispensing
           // sends it: there is no column for a template anywhere in this
           // product, which is why a correction cannot fetch one and has to
@@ -3561,7 +3569,30 @@ export default function Dispense() {
       if (next?.capture) setCapture(next.capture);
       toast.ok(next?.said || "Sent again.");
     } catch (err) {
-      toast.error(errorText(err));
+      // A HOLD THE COUNTER MAY OVERRULE IS OFFERED, NOT JUST REPORTED.
+      //
+      // The repeated-dispensing hold predicts what a funder will do; it
+      // does not decide what may be claimed, and a funder that rejected a
+      // claim is holding nothing. Reported as a bare error it read as a
+      // wall, and the counter went looking for a way round - reversing the
+      // rejected claim - which the funder also refuses. So the way through
+      // is offered here, where the hold happens.
+      //
+      // NO NEW CONTROL ON THE SCREEN. There is nothing to tap until a hold
+      // arrives, which is almost never; the alternative was a Send anyway
+      // button sitting on every capture for the one time in fifty it is
+      // the right thing to press.
+      const said = errorText(err);
+      if (!anyway && said.includes(CAN_SEND_ANYWAY)) {
+        const go = await askFor({
+          title: "Send this claim anyway?",
+          body: said + " Your name goes on the decision.",
+          confirmLabel: "Send it anyway",
+        });
+        if (go.ok) { setCorrectingClaim(false); await sendClaimAgain(signed, true); return; }
+        return;
+      }
+      toast.error(said);
     } finally {
       setCorrectingClaim(false);
     }

@@ -486,7 +486,7 @@ def _not_sent(claim: Claim, sale: Sale, patient: Patient, *,
 
 
 def submit_claim(db: Session, sale: Sale, patient: Patient, *, user=None,
-                 biometric=None) -> Claim:
+                 biometric=None, anyway: bool = False) -> Claim:
     """Claim for a dispensing: through the switch where there is one.
 
     THE SWITCH FIRST, AND THE LOCAL RULE ONLY IF THERE IS NO SWITCH.
@@ -497,6 +497,14 @@ def submit_claim(db: Session, sale: Sale, patient: Patient, *, user=None,
     an adjudication made in this software, so it is a stand-in and not an
     answer; `claim_switch` is where a real one comes from, and the register in
     `integrations.py` is where the difference is written down.
+
+    `anyway` sends it past the two holds that are PREDICTIONS about a
+    funder - a medicine already on a claim today, and a line with no
+    diagnosis on a funder that has refused one before. Neither is a fact
+    about whether the claim may be made, and a funder that rejected a claim
+    is holding nothing, so claiming the same medicine again after a
+    rejection is ordinary. The counter can see the patient, the script and
+    the bag; this cannot. Taken, it is on the claim.
     """
     from . import claim_switch
 
@@ -531,7 +539,15 @@ def submit_claim(db: Session, sale: Sale, patient: Patient, *, user=None,
     # naming the medicine and the claim already carrying it, so the line can
     # come off and the rest can go. `claim_switch.already_paid_for` has the
     # whole account of it.
-    repeat = claim_switch.already_paid_for(db, sale, patient)
+    # OVERRULABLE. This holds a claim the funder would probably refuse; it
+    # does not decide whether the claim may be made. A rejected claim means
+    # the funder paid nothing, so a fresh claim for the same medicine is an
+    # ordinary thing to need - a prescriber's AHFoZ number corrected, a new
+    # script written, the member re-verified - and the counter can see all
+    # of that and this software cannot. So `anyway` sends it, with the
+    # decision recorded under somebody's name.
+    repeat = ("" if anyway else
+              claim_switch.already_paid_for(db, sale, patient))
 
     # AND A CLAIM THIS FUNDER HAS ALREADY SAID IT WILL NOT READ.
     #
@@ -540,7 +556,9 @@ def submit_claim(db: Session, sale: Sale, patient: Patient, *, user=None,
     # provider, the print and every NAPPI code on them. Sending the next one
     # anyway spends an hour of the documenting window and tells the dispenser
     # nothing they could not have been told at the counter.
-    repeat = repeat or claim_switch.a_line_has_no_diagnosis(db, sale, patient)
+    repeat = repeat or ("" if anyway else
+                        claim_switch.a_line_has_no_diagnosis(
+                            db, sale, patient))
 
     # The print, where one was taken. Carried rather than fetched: it exists
     # for the length of this request and is never written down, so there is

@@ -770,7 +770,30 @@ def reverse(db: Session, claim: Claim, *, reason: str, user) -> dict:
 
     _refuse_if_settled(db, sale)
 
-    answer = _tell_the_funder(db, claim, sale, why, user)
+    # IS THERE ANYTHING OF THEIRS IN THIS CLAIM AT ALL?
+    #
+    # The rule above - the funder is told first, and a refusal moves nothing -
+    # was written for a claim a funder is PAYING, and for that claim it is
+    # right: stock back on the shelf while they still hold the claim is a
+    # worse state than being told no.
+    #
+    # It is not right for a claim they REFUSED. A rejected claim with nothing
+    # approved has no money of theirs in it, so there is nothing for a
+    # reversal to protect, and their answer about taking back a claim they
+    # never accepted decides nothing here. In practice they often answer their
+    # Y - "Claim Failed to reverse from the funder systems" - which for a
+    # claim that failed is simply true, and that true answer was stranding the
+    # dispensing: the claim could not be sent, could not be reversed, and the
+    # medicine stayed recorded as dispensed with the stock off the shelf. No
+    # way out from either end.
+    #
+    # So they are still told, and their words are still recorded on the trail
+    # and in the switch log - but on a refused claim they are being INFORMED
+    # rather than ASKED, and the dispensing comes back either way.
+    nothing_at_stake = (claim.status == "rejected"
+                        and float(claim.amount_approved or 0.0) <= 0.0)
+    answer = _tell_the_funder(db, claim, sale, why, user,
+                             must_agree=not nothing_at_stake)
 
     # ---- the dispensing, undone --------------------------------------
     from .. import helpers
@@ -904,8 +927,15 @@ def _the_beneficiary_as_filed(db: Session, claim: Claim, fresh: dict) -> dict:
 
 
 def _tell_the_funder(db: Session, claim: Claim, sale: Sale, why: str,
-                     user) -> dict:
+                     user, *, must_agree: bool = True) -> dict:
     """The RV message itself, recorded as its own gateway transaction.
+
+    `must_agree` is whether their "no" stops us. It is True whenever the
+    funder has money in this claim, and False on a claim they REFUSED and
+    paid nothing on, where they are holding nothing to give back and their
+    answer about giving it back therefore decides nothing here. See the note
+    on `nothing_at_stake` in `reverse`. Either way they are told and their
+    words are recorded; the only difference is whether we stop.
 
     A reversal is a second fact about a claim rather than an amendment of the
     first, which is why it is recorded separately - see the note on
@@ -961,6 +991,16 @@ def _tell_the_funder(db: Session, claim: Claim, sale: Sale, why: str,
                        error_code=exc.code, claimed=claim.amount_claimed,
                        request={"reverses": claim.claim_number, "reason": why},
                        response={"error": exc.detail}, started=started)
+        if not must_agree:
+            # THEY COULD NOT BE REACHED, AND THEY ARE HOLDING NOTHING.
+            # Recorded, named, and not allowed to strand a dispensing the
+            # funder already refused to pay for.
+            return {"said": (f"{funder.name} could not be reached to be told, "
+                             f"so the claim was taken back here. They refused "
+                             f"this claim and paid nothing on it, so there is "
+                             f"nothing of theirs left in it."),
+                    "their_message": exc.detail or "", "they_refused": True,
+                    "funder_name": funder.name or "", "reference": ""}
         raise CaptureError(
             f"{funder.name} did not take the claim back: {exc.detail} "
             "Nothing has been undone here, so the dispensing still stands.",
@@ -1008,6 +1048,22 @@ def _tell_the_funder(db: Session, claim: Claim, sale: Sale, why: str,
     # be - leaves the dispensing standing and says so in their words.
     if answer.status != "REVERSED":
         theirs = (answer.their_message or "").strip()
+        if not must_agree:
+            # AND WHERE THEY REFUSED THE CLAIM, THEIR "NO" HERE DECIDES
+            # NOTHING. This is the case the counter kept hitting: a claim the
+            # funder rejected, a reversal the funder then also refused -
+            # "Claim Failed to reverse from the funder systems", which for a
+            # claim they never accepted is very often just true - and a
+            # dispensing that could not be taken back from either end. There
+            # is no money of theirs in this claim, so nothing here can be a
+            # lie about their books. The dispensing comes back.
+            return {"said": (f"{funder.name} would not record a reversal, "
+                             f"which changes nothing: they refused this claim "
+                             f"and paid nothing on it, so the claim has been "
+                             f"taken back here."),
+                    "their_message": theirs, "they_refused": True,
+                    "funder_name": funder.name or "",
+                    "reference": answer.reference or ""}
         raise CaptureError(
             f"{funder.name} did not take the claim back"
             + (f": {theirs}" if theirs else
@@ -1108,9 +1164,30 @@ def how_to_correct(claim: Claim | None) -> str:
     return "none"
 
 
+#: The sentence that tells the counter a hold can be overruled, and the
+#: string the console matches on to offer it.
+#:
+#: ONE PLACE FOR IT. `Dispense.tsx` recognises the overrulable hold by
+#: `SEND_ANYWAY_CUE` below, so if this wording and that cue ever drift
+#: apart the override silently disappears from the screen while every
+#: test of the backend keeps passing.
+#: `qa/a-rejection-is-not-a-dead-end.py` holds them together.
+SEND_ANYWAY_CUE = "send it anyway"
+SEND_ANYWAY = (" If you mean to " + SEND_ANYWAY_CUE + ", say so and it "
+               "will go, with your name on the decision.")
+
+
 def correct(db: Session, claim: Claim, *, drop: list | None = None,
-            reason: str = "", user=None, biometric=None) -> dict:
+            reason: str = "", user=None, biometric=None,
+            anyway: bool = False) -> dict:
     """Send this claim again, as whichever of their messages fits.
+
+    `anyway` sends it past the repeated-dispensing hold. The hold is a WARNING
+    about the funder's behaviour, not a fact about what may be claimed, so it
+    is the pharmacist's to overrule: they can see the patient, the script and
+    the bag, and this software cannot. Taken, it is recorded on the claim's
+    trail with their name, because overruling it is a decision somebody made
+    and not a thing that happened.
 
     `drop` is the line numbers to leave off - the case a counter actually
     meets, where a funder pays four medicines and refuses the fifth and the
@@ -1160,8 +1237,18 @@ def correct(db: Session, claim: Claim, *, drop: list | None = None,
     # `claim_switch.already_paid_for`: all 11 live refusals are the second.
     repeat = claim_switch.already_paid_for(db, sale, patient, lines=keep,
                                            being=claim.id)
-    if repeat:
-        raise CaptureError(repeat, 409)
+    if repeat and not anyway:
+        # NAMED AS OVERRULABLE, or it reads as a wall. A hold nobody is told
+        # they can pass is indistinguishable from a refusal, and that is what
+        # it was taken for: the counter went looking for a way round instead
+        # of a way through, and reversing a rejected claim is the way round
+        # that does not work.
+        raise CaptureError(repeat + SEND_ANYWAY, 409)
+    if repeat and anyway:
+        claim_trail.record(
+            db, claim.id, "repeat_overruled", source="us",
+            said=f"Sent again although: {repeat[:260]}",
+            by=(getattr(user, "full_name", None) or ""))
 
     before = claim.status or ""
     answer = claim_switch.send(
