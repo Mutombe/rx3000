@@ -24,7 +24,6 @@ import AlterScript from "../components/AlterScript";
    list is where a capture is read back weeks later, which is when a funder
    has written asking to see the doctor's own writing — so the answer is
    given here rather than on a screen somebody has to go and find. */
-import ClaimPaper, { paperWords } from "../components/ClaimPaper";
 import CopyNumber from "../components/CopyNumber";
 import RowLink from "../components/RowLink";
 import LabelSheet from "../components/LabelSheet";
@@ -36,7 +35,6 @@ import { Figure, Refreshable, TableSkeleton } from "../components/Skeleton";
 import Person from "../components/Person";
 import PageHead from "../components/PageHead";
 import ReportsPicker from "../components/ReportsPicker";
-import PageTabs, { usePageTabs } from "../components/PageTabs";
 import ExportButton from "../components/ExportButton";
 import { Link } from "react-router-dom";
 import Th from "../components/Th";
@@ -117,104 +115,17 @@ interface Row {
  *  list for trouble is looking for. Said in words on every row, including the
  *  rows where there is nothing to say.
  */
-function callWords(c: Capture): string {
-  const said = (c.calls_said || "").trim();
-  if (!c.calls) return "No call to a switch was recorded against it.";
-  if (c.calls_worst === "NOT_SENT")
-    return said ? `Never sent to a switch: ${said}` : "Never sent to a switch.";
-  if (c.calls_worst === "FAILED")
-    return said ? `A switch could not be reached: ${said}`
-                : "A switch could not be reached.";
-  if (c.calls_worst === "REJECTED")
-    return said ? `A call was refused: ${said}` : "A call was refused.";
-  return c.calls === 1
-    ? "One call to a switch, which went through."
-    : `${c.calls} calls to a switch, all of which went through.`;
-}
+/* THE THREE TABS ARE GONE, and with them the two screens behind them.
+   "Went out", "Did not go through" and "Claims captured" sat above a second
+   strip of views - rejected, shortfall, claimed, reversed - so the page
+   carried two rows of navigation, and the outer one was mostly duplicating
+   the inner. What a funder answered is read off the claim views below;
+   what was refused and never dispensed is no longer kept on this screen.
 
-type Capture = {
-  claim_id: number;
-  claim_number: string;
-  at: string;
-  patient: string;
-  patient_id: number | null;
-  scheme: string;
-  sale_number: string;
-  currency: string;
-  claimed: number;
-  approved: number;
-  patient_pays: number;
-  status: string;
-  said: string;
-  /** Their leading message and how many followed it, which is what a row has
-   *  room for. `said` is the whole joined answer and stays for an older
-   *  server. See `claim_capture.points_of`. */
-  point?: string;
-  point_kind?: string;
-  point_code?: string;
-  points_more?: number;
-  rehearsal?: boolean;
-  /** How many documents stand against it today. Removed links do not count:
-   *  what this says is what the funder would actually be sent. */
-  documents: number;
-  /** How many calls to a switch stand behind it, and the worst of them.
-   *  A claim's own status cannot say this: "they refused it" and "nobody was
-   *  ever asked" both arrive here as a status on the row, and only the calls
-   *  tell them apart. Optional for an older server. */
-  calls?: number;
-  calls_worst?: string;
-  calls_said?: string;
-  has_capture: boolean;
-  reversed_at: string | null;
-  reversal_reason: string;
-  /** Whether the sale behind it was voided or credited here, and whether a
-   *  funder is still holding the claim. Two facts rather than one, because
-   *  the pair of them together is a pharmacy billing a scheme for medicine
-   *  it has taken back — which is the row somebody needs to find. Optional
-   *  for an older server. */
-  sale_withdrawn?: boolean;
-  funder_holds_it?: boolean;
-};
-
-interface Attempt {
-  id: number;
-  attempted_at: string;
-  prescription_id: number | null;
-  rx_number: string;
-  patient_id: number | null;
-  patient: string;
-  tried_by: string;
-  reason: string;
-  status_code: number;
-  /** "refused" where a rule said no, "fault" where this software broke. The
-   *  two are read by different people and fixed in different places. */
-  kind: string;
-  item_ids: number[];
-  lines: string;
-  settled_at: string;
-  settled_sale: string;
-}
-
-type Tab = "out" | "refused" | "captures";
-
-const TABS = [
-  { key: "out" as Tab, label: "Went out",
-    hint: "What has actually left the shelf" },
-  /* WHAT WAS TRIED AND REFUSED, which this screen could not show because
-     nothing kept it. A dispenser pressed Pay & dispense, read a red notice
-     and the script went back on the worklist looking untouched; the next
-     person tried the same thing. Here with the words they were shown, and a
-     door back into the dispensary with the same lines ticked. */
-  { key: "refused" as Tab, label: "Did not go through",
-    hint: "Dispensings that were refused, and can be picked up again" },
-  /* WHAT THE FUNDERS ANSWERED, and what was taken back. The capture result
-     lives on the console for as long as the dispenser is standing there and
-     then it is gone; this is where it is found afterwards. Reversals are in
-     the same list rather than in one of their own, because "was this claim
-     reversed" is asked about a claim, not about reversals. */
-  { key: "captures" as Tab, label: "Claims captured",
-    hint: "What each funder answered, and what was taken back" },
-];
+   The server still serves `/api/dispensing/attempts` and the capture list;
+   nothing in the product calls them now. Left standing rather than removed
+   in the same change, because deleting a route is a separate decision from
+   taking a screen off. */
 
 /** How it reached the patient. Keys are the server's own spelling — a lookup
  *  keyed on a capitalised value silently misses, which has cost this codebase
@@ -322,19 +233,13 @@ const CAPTURE_WORDS: Record<string, string> = {
 
 export default function DispensingHistory() {
   const sched = useScheduleCodes();
-  const [tab, setTab] = usePageTabs<Tab>(TABS, "out");
-  const [attempts, setAttempts] = useState<Attempt[] | null>(null);
-  const [captures, setCaptures] = useState<Capture[] | null>(null);
   /* The claim whose paper is being looked at. One at a time, because the
      dialog is about one claim and the row behind it is what was clicked. */
-  const [paperOn, setPaperOn] = useState<Capture | null>(null);
   /** Only what was taken back, which is what somebody is usually
    *  looking for when they come here: a reversal is rare and is the
    *  thing a funder or an owner asks about by name. */
-  const [reversedOnly, setReversedOnly] = useState(false);
   /** Closed ones too: "it failed twice at eleven and went out at noon" is the
    *  sentence somebody needs when a scheme asks why a claim is late. */
-  const [settledToo, setSettledToo] = useState(false);
   const [data, setData] = useState<Paged<Row> | null>(null);
   /** The named views and their counts. Asked for separately from the rows so
    *  the list - the thing somebody is waiting to read - is never held up
@@ -385,10 +290,6 @@ export default function DispensingHistory() {
   const label = useLabelPrinter(setReprint);
 
   const load = useCallback(() => {
-    // Not while the other tab is up. The dispensed list is the page's main
-    // query and asking for it behind a tab nobody is looking at is a page of
-    // rows nobody reads, on a counter's connection.
-    if (tab !== "out") return;
     setSpinning(true);
     const params = new URLSearchParams({
       page: String(page), per_page: "25", days, schedule,
@@ -430,17 +331,16 @@ export default function DispensingHistory() {
         setLoading(false);
         window.setTimeout(() => setSpinning(false), 400);
       });
-  }, [tab, page, q, days, schedule, unpaid, uncollected, supply, payment,
+  }, [page, q, days, schedule, unpaid, uncollected, supply, payment,
       unhappy, view, paper]);
 
-  /** The tab counts, under whatever filters are set.
+  /** The counts on the view chips, under whatever filters are set.
    *
    *  Its own request, and deliberately NOT keyed on the page: turning to
    *  page four does not change how many rejected claims there are, and
    *  re-counting eight views to find that out is eight counts nobody asked
    *  for. */
   const loadViews = useCallback(() => {
-    if (tab !== "out") return;
     const params = new URLSearchParams({
       days, schedule,
       ...(q.trim() ? { q: q.trim() } : {}),
@@ -453,46 +353,14 @@ export default function DispensingHistory() {
     });
     api.get<{ views: View[] }>(`/api/dispensing/history/views?${params}`)
       .then((r) => setViews(r.views))
-      // A COUNT THAT DID NOT ARRIVE IS NOT A ZERO. The tabs stay as they
+      // A COUNT THAT DID NOT ARRIVE IS NOT A ZERO. The chips stay as they
       // were and say nothing rather than claiming there is nothing there.
       .catch(() => setViews(null));
-  }, [tab, q, days, schedule, unpaid, uncollected, supply, payment, unhappy,
+  }, [q, days, schedule, unpaid, uncollected, supply, payment, unhappy,
       paper]);
-
-  const loadAttempts = useCallback(() => {
-    setAttempts(null);
-    const params = new URLSearchParams({
-      days, limit: "200",
-      outstanding_only: settledToo ? "false" : "true",
-    });
-    api.get<{ rows: Attempt[] }>(`/api/dispensing/attempts?${params}`)
-      .then((r) => { setAttempts(r.rows); setFailed(""); })
-      .catch((e) => {
-        setAttempts([]);
-        setFailed(errorText(e, "The refused dispensings could not be loaded."));
-      });
-  }, [days, settledToo]);
-
-  const loadCaptures = useCallback(() => {
-    setCaptures(null);
-    const params = new URLSearchParams({
-      days, limit: "200", ...(reversedOnly ? { only: "reversed" } : {}),
-      ...(q.trim() ? { q: q.trim() } : {}),
-    });
-    api.get<{ rows: Capture[] }>(`/api/dispensing/captures?${params}`)
-      .then((r) => { setCaptures(r.rows); setFailed(""); })
-      .catch((e) => {
-        setCaptures([]);
-        setFailed(errorText(e, "The captured claims could not be loaded."));
-      });
-  }, [days, reversedOnly, q]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => { loadViews(); }, [loadViews]);
-  useEffect(() => { if (tab === "refused") loadAttempts(); },
-    [tab, loadAttempts]);
-  useEffect(() => { if (tab === "captures") loadCaptures(); },
-    [tab, loadCaptures]);
   // Any filter change starts again at the first page — page 4 of a different
   // question is not a page anybody asked for.
   useEffect(() => { setPage(1); },
@@ -570,320 +438,7 @@ export default function DispensingHistory() {
         primary={<Link className="btn primary" to="/dispense"><Pill size={14} weight="bold" /> Dispense a script</Link>}
       />
 
-      <PageTabs tabs={TABS.map((t) => (
-        t.key === "refused"
-          ? { ...t, count: attempts ? attempts.length : undefined }
-          : t.key === "captures"
-            ? { ...t, count: captures ? captures.length : undefined }
-            : t))} tab={tab} setTab={setTab} />
-
-      {tab === "captures" && (
-        <div className="card">
-          <div className="filter-bar">
-            <input type="search" className="filter-search"
-                   placeholder="Claim number, sale number or patient…"
-                   value={q} onChange={(e) => setQ(e.target.value)} />
-            <span className="filter-dim">
-              <Select value={days} onChange={setDays} ariaLabel="Period"
-                      options={WINDOWS.map(([v, l]) => ({ value: v, label: l }))} />
-            </span>
-            <button className={`btn small ${reversedOnly ? "" : "ghost"}`}
-                    onClick={() => setReversedOnly(!reversedOnly)}>
-              Only the ones taken back
-            </button>
-            <button className="btn small ghost" onClick={loadCaptures}>
-              <ArrowClockwise size={14} /> Refresh
-            </button>
-          </div>
-
-          {failed && <div className="alert error">{failed}</div>}
-
-          {captures === null && (
-            <TableSkeleton cols={CAPTURED.length} rowHeight={60}
-              headers={["When", "Claim", "Patient", "What the funder said",
-                        "Money", "Paper", ""]}
-              widths={CAPTURED}
-              secondLine={[1, 3]} />
-          )}
-
-          {captures !== null && captures.length === 0 && (
-            <div className="empty">
-              <b>No claims were captured in this period.</b>
-              <p>
-                Every claim this dispensary sends is kept here with the
-                funder's own answer, so a capture can be read again long
-                after the console has cleared.
-              </p>
-            </div>
-          )}
-
-          {captures !== null && captures.length > 0 && (
-            <div className="dt-scroll">
-              <table className="dt">
-                <Proportions widths={CAPTURED} />
-                <thead>
-                  <tr>
-                    <Th>When</Th><Th>Claim</Th><Th>Patient</Th>
-                    <Th>What the funder said</Th><Th>Money</Th>
-                    <Th>Paper</Th><Th> </Th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {captures.map((c) => (
-                    <tr key={c.claim_id}
-                        className={c.reversed_at ? "row-warn" : ""}>
-                      <td>
-                        {fmtDateTime(c.at)}
-                        <div className="muted small">{c.scheme
-                          || "The scheme was not recorded"}</div>
-                      </td>
-                      <td className="mono">
-                        <EntityLink kind="claim" id={c.claim_id}>
-                          {c.claim_number || `Claim ${c.claim_id}`}
-                        </EntityLink>
-                        <div className="muted small">{c.sale_number
-                          || "No sale number"}</div>
-                      </td>
-                      <td>
-                        <EntityLink kind="patient" id={c.patient_id ?? 0}>
-                          <Person name={c.patient}
-                                  absent="No patient on the claim" />
-                        </EntityLink>
-                      </td>
-                      <td>
-                        {/* The status in a word, then the funder's own
-                            sentence under it. A claim that was taken back
-                            says so first: that is the fact somebody came
-                            looking for. */}
-                        {c.reversed_at ? (
-                          <span className="neg">
-                            <ArrowUUpLeft size={13} weight="bold" /> Reversed
-                            {" "}{fmtDateTime(c.reversed_at)}
-                          </span>
-                        ) : (
-                          <b>{CAPTURE_WORDS[c.status] || c.status
-                            || "Not recorded"}</b>
-                        )}
-                        {/* THE SALE GONE AND THE CLAIM STILL THEIRS, which
-                            is neither of the two words above. Voiding a sale
-                            cancels its claim in this pharmacy and speaks to
-                            nobody; where the funder is holding that claim,
-                            this is the pharmacy billing a scheme for
-                            medicine it has taken back, and the row has to
-                            say so or nobody goes looking. */}
-                        {!c.reversed_at && c.sale_withdrawn
-                          && c.funder_holds_it && (
-                          <div className="neg small">
-                            The sale was taken back here and the funder has
-                            not been told, so they are still holding this
-                            claim.
-                          </div>
-                        )}
-                        {/* THE POINT THAT DECIDED IT, and a count of the
-                            rest. The whole joined answer was printed here
-                            and ran past the edge of the cell inside its
-                            first message, which on this claim was a warning
-                            the funder had acted around anyway. */}
-                        <div className={`small ${c.point_kind === "refused"
-                          ? "neg" : "muted"}`}>
-                          {c.reversed_at
-                            ? (c.reversal_reason || "No reason was recorded")
-                            : (c.point || c.said || (c.has_capture
-                                ? "The funder answered without a message"
-                                : "Nothing came back from a funder"))}
-                          {!c.reversed_at && !!c.points_more && (
-                            <span className="muted">
-                              {` and ${c.points_more} more `}
-                              {c.points_more === 1 ? "point" : "points"}
-                              {", on the claim"}
-                            </span>
-                          )}
-                        </div>
-                        {/* AND WHETHER A SWITCH WAS REACHED AT ALL. The
-                            sentence above is the claim's; this one is the
-                            wire's, and they are not the same thing. The
-                            calls themselves open on the dispensing. */}
-                        <div className={c.calls_worst ? "neg small" : "muted small"}>
-                          {callWords(c)}
-                        </div>
-                      </td>
-                      <td>
-                        {money(c.approved, c.currency || undefined)}
-                        <div className="muted small">
-                          {money(c.claimed, c.currency || undefined)} claimed
-                          {c.patient_pays > 0.005
-                            && `, ${money(c.patient_pays, c.currency || undefined)} to the patient`}
-                        </div>
-                      </td>
-                      {/* WHAT IS FILED AGAINST IT, which is the question a
-                          funder asks about a claim it is holding back. Said
-                          in words on every row rather than drawn only where
-                          there is something: "nothing attached" is the
-                          answer somebody came here for. */}
-                      {/* NOTHING IS DUE ON A CLAIM NOBODY IS HOLDING. The
-                          red "nothing attached" is about the hour the switch
-                          gives before an undocumented claim is reversed, and
-                          that clock only runs on a claim a funder has taken.
-                          On a refused, held or reversed one it was a warning
-                          about a deadline that does not exist, on the row
-                          where somebody is trying to find out why the claim
-                          failed. */}
-                      <td>
-                        {c.documents ? (
-                          <span className="cp-have">
-                            <Paperclip size={13} weight="bold" />
-                            {" "}{paperWords(c.documents)}
-                          </span>
-                        ) : THEY_HOLD_IT.includes(c.status) && !c.reversed_at ? (
-                          <span className="neg">
-                            <Warning size={13} weight="bold" />
-                            {" "}{paperWords(0)}
-                          </span>
-                        ) : (
-                          <span className="muted small">
-                            No document is due on this one
-                          </span>
-                        )}
-                      </td>
-                      <td className="right">
-                        {/* AND THE BUTTON SAYS WHICH OF THE TWO IT IS. On a
-                            claim the funder holds, linking the script to it
-                            is the thing to do from this row. On a refused
-                            one there is nothing to link it to, and what the
-                            row is being read for is the reason - which is on
-                            the claim, point by point. */}
-                        {THEY_HOLD_IT.includes(c.status) && !c.reversed_at ? (
-                          <button className="btn small"
-                                  onClick={() => setPaperOn(c)}>
-                            View and link
-                          </button>
-                        ) : (
-                          <EntityLink kind="claim" id={c.claim_id}>
-                            Why it failed
-                          </EntityLink>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      )}
-
-      {tab === "refused" && (
-        <div className="card">
-          <div className="filter-bar">
-            <span className="filter-dim">
-              <Select value={days} onChange={setDays} ariaLabel="Period"
-                      options={WINDOWS.map(([v, l]) => ({ value: v, label: l }))} />
-            </span>
-            <button className={`btn small ${settledToo ? "" : "ghost"}`}
-                    onClick={() => setSettledToo(!settledToo)}>
-              Include the ones that went out later
-            </button>
-            <button className="btn small ghost" onClick={loadAttempts}>
-              <ArrowClockwise size={14} /> Refresh
-            </button>
-          </div>
-
-          {failed && <div className="alert error">{failed}</div>}
-
-          {attempts === null && (
-            <TableSkeleton cols={REFUSED.length} rowHeight={64}
-              headers={["When", "Script", "Patient", "What it said", ""]}
-              widths={REFUSED}
-              secondLine={[1, 3]} />
-          )}
-
-          {attempts !== null && attempts.length === 0 && (
-            <div className="empty">
-              <b>Nothing has been refused in this period.</b>
-              <p>
-                A dispensing that the counter could not finish is kept here
-                with the words the dispenser was shown, so somebody can pick
-                it up rather than start again.
-              </p>
-            </div>
-          )}
-
-          {attempts !== null && attempts.length > 0 && (
-            <div className="dt-scroll">
-              <table className="dt">
-                <Proportions widths={REFUSED} />
-                <thead>
-                  <tr>
-                    <Th>When</Th><Th>Script</Th><Th>Patient</Th>
-                    <Th>What it said</Th><th className="actions" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {attempts.map((a) => (
-                    <tr key={a.id} className={a.settled_at ? "" : "row-warn"}>
-                      <td>
-                        {fmtDateTime(a.attempted_at)}
-                        <div className="muted small">
-                          {a.tried_by
-                            ? `Tried by ${a.tried_by}`
-                            : "The dispenser was not recorded"}
-                        </div>
-                      </td>
-                      <td className="mono">
-                        <CopyNumber value={a.rx_number} what="Rx number" />
-                        <EntityLink kind="prescription" id={a.prescription_id}>
-                          {a.rx_number || "No number yet"}
-                        </EntityLink>
-                        <div className="muted small">{a.lines
-                          || "The lines were not recorded"}</div>
-                      </td>
-                      <td>
-                        <EntityLink kind="patient" id={a.patient_id}>
-                          <Person name={a.patient}
-                                  absent="No patient on the script" />
-                        </EntityLink>
-                      </td>
-                      <td>
-                        {/* THE WORDS, NOT A CODE. The sentence the dispenser
-                            read is the record: the rule behind it may well
-                            have been changed by the time anybody reads this,
-                            and "409" tells the person who has to finish the
-                            job nothing at all. */}
-                        <span className={a.kind === "fault" ? "neg" : undefined}>
-                          {a.kind === "fault" && (
-                            <Warning size={13} weight="fill" aria-hidden="true" />
-                          )}{" "}
-                          {sentence(a.reason) || "No reason was recorded"}
-                        </span>
-                        {a.settled_at && (
-                          <div className="muted small">
-                            Went out {fmtDateTime(a.settled_at)}
-                            {a.settled_sale ? ` on ${a.settled_sale}` : ""}
-                          </div>
-                        )}
-                      </td>
-                      <td className="actions">
-                        {/* BACK INTO THE DISPENSARY, with the script open.
-                            The point of keeping the row is that somebody can
-                            finish the work, and a list that only reports
-                            failures is a complaint rather than a worklist. */}
-                        {a.prescription_id && !a.settled_at ? (
-                          <Link className="btn small secondary"
-                                to={`/dispense?rx=${a.prescription_id}`}>
-                            <ArrowUUpLeft size={13} /> Pick it up
-                          </Link>
-                        ) : null}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      )}
-
-      <div className="card" hidden={tab !== "out"}>
+      <div className="card">
         {/* THE QUESTION, ABOVE THE NARROWING.
             A view is picked here and everything below narrows the answer to
             it. The two were one undifferentiated row of controls, which is
@@ -1357,16 +912,6 @@ export default function DispensingHistory() {
           the count on the row behind it is the whole point of the column and
           a dialog left open for a minute should not be sitting over a stale
           one. */}
-      {paperOn && (
-        <ClaimPaper
-          claim={{ claimId: paperOn.claim_id,
-                   claimNumber: paperOn.claim_number,
-                   patient: paperOn.patient,
-                   scheme: paperOn.scheme,
-                   at: paperOn.at }}
-          onClose={() => setPaperOn(null)}
-          onChanged={loadCaptures} />
-      )}
       {/* Reloaded after a correction: the quantity and the directions on these
           rows come off the script, so leaving the table as it was would show
           the old figure beside a toast saying it had been changed. */}
