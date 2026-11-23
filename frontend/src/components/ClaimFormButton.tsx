@@ -38,6 +38,30 @@ interface Props {
   said?: string;
 }
 
+/** The printing itself, for callers that are not a button.
+ *
+ *  A ROW'S OVERFLOW MENU IS NOT A BUTTON. `RowMenu` takes a `run`, not a
+ *  component, so the register's claim-form action cannot render this one -
+ *  and the alternative was a second copy of the twelve lines this file was
+ *  written to stop there being four of. Exported instead, and the button
+ *  below calls it too, so there is still one of them.
+ */
+export async function printClaimForm(rxId: number, said = "") {
+  try {
+    const file = await api.blob(`/api/prescriptions/${rxId}/claim-form.pdf`);
+    // ONE DECISION, ASKED FROM BOTH SCREENS. `sendClaimForm` chooses between
+    // a page and a raw character stream from what came back, and the
+    // dispensary's own button asks the same function - which it did not,
+    // and that is how the dispensary came to hand a PDF to a driver on a
+    // till set up for the pad.
+    const sent = await sendClaimForm(file, said);
+    if (sent.needsPrinter) toast.warn(sent.said);
+    else if (sent.printed) toast.ok(sent.said);
+  } catch (e) {
+    toast.error(errorText(e, "The claim form could not be produced."));
+  }
+}
+
 export default function ClaimFormButton({
   rxId, label = "Claim form", className = "btn secondary small", said = "",
 }: Props) {
@@ -46,17 +70,7 @@ export default function ClaimFormButton({
   async function print() {
     setBusy(true);
     try {
-      const file = await api.blob(`/api/prescriptions/${rxId}/claim-form.pdf`);
-      // ONE DECISION, ASKED FROM BOTH SCREENS. `sendClaimForm` chooses between
-      // a page and a raw character stream from what came back, and the
-      // dispensary's own button asks the same function - which it did not,
-      // and that is how the dispensary came to hand a PDF to a driver on a
-      // till set up for the pad.
-      const sent = await sendClaimForm(file, said);
-      if (sent.needsPrinter) toast.warn(sent.said);
-      else if (sent.printed) toast.ok(sent.said);
-    } catch (e) {
-      toast.error(errorText(e, "The claim form could not be produced."));
+      await printClaimForm(rxId, said);
     } finally {
       setBusy(false);
     }

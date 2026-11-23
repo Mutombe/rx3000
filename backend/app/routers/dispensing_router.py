@@ -20,8 +20,7 @@ from ..models import (
     Claim, ClaimDocumentLink, Dispensing, OTCSale, Patient, Prescription,
     PrescriptionItem,
     Product, ProductDirection, Sale,
-    SaleItem, StockBatch, User, Waybill,
-)
+    SaleItem, StockBatch, User, Waybill, ScriptDocument, Doctor,)
 from . import shifts_router
 
 router = APIRouter(prefix="/api/dispensing", tags=["dispensing"], dependencies=[Depends(get_current_user)])
@@ -971,18 +970,61 @@ VIEWS: list[tuple[str, str, str]] = [
      "The funder paid part of it and the patient owes the rest."),
     ("claimed", "Fully claimed",
      "The funder covered all of it and left nothing on the patient."),
+    # ITS OWN LIST, over the claims. Left as a dispensing view it read
+    # nought for ever: 20 CareXpress claims are reversed and not one has a
+    # dispensing behind it. See `_reversed_query`.
     ("reversed", "Reversed",
-     "Taken back - either the dispensing itself or the claim behind it."),
+     "Taken back. The claim, what the funder had said, and when it went "
+     "back."),
+    # FOUR CHIPS THAT PARTITION, which the first cut of them did not.
+    #
+    # "Rx linked (claims)" meant "has a claim" and "Rx unlinked (claims)"
+    # meant "has no paper on file" - two different senses of linked, in
+    # adjacent chips. Measured on CareXpress it showed: "Rx linked (cash)"
+    # read 131 and "Rx unlinked (cash)" read 131, the same 131 rows, and a
+    # screen where two opposite-sounding chips return the same list is a
+    # screen nobody can reason about.
+    #
+    # Linked now means ONE thing in all four: the prescription is on file.
+    # 45 + 114 = 159 claims, 0 + 131 = 131 cash, 290 in all.
     ("rx_claim", "Rx linked (claims)",
-     "Dispensed against a script and sent to a medical aid."),
+     "Sent to a funder, with the prescription on file. If they ask for it, "
+     "it can be sent."),
     ("rx_cash", "Rx linked (cash)",
-     "Dispensed against a script and paid for by the patient."),
+     "Paid for by the patient, with the prescription on file."),
+    # WHAT HAS NO PAPER BEHIND IT, ASKED AT THE TOP RATHER THAN UNDERNEATH.
+    #
+    # This was a sub-filter: pick a claim view, then pick "no paper on file"
+    # beneath it. Which meant the question a pharmacy actually asks - "what
+    # have we not filed yet" - took four visits and a pencil, once for
+    # rejected, once for shortfalls, once for fully claimed, once for the
+    # rest. A funder ringing up about a script does not care what status the
+    # claim is in.
+    #
+    # Two of them, because the paper is filed in two different places and a
+    # single chip would have to lie about one of them. A claim's pages hang
+    # off the claim (`ClaimDocumentLink`, one photograph serving six claims
+    # on a repeat); a cash sale has no claim to hang anything from, so its
+    # page is filed against the script itself (`ScriptDocument`).
+    ("rx_claim_unlinked", "Rx unlinked (claims)",
+     "Sent to a funder with no prescription on file. If they ask, there is "
+     "nothing to send."),
+    ("rx_cash_unlinked", "Rx unlinked (cash)",
+     "Paid for by the patient with no prescription on file."),
 ]
 
 #: What may sit UNDER a view rather than beside it. Only the claim views have
 #: one, because "is the paper on file" is a question about a claim and
 #: nonsense about a cash sale.
-PAPER_APPLIES_TO = {"rejected", "shortfall", "claimed", "rx_claim"}
+#: THE PAPER SUB-FILTER IS GONE.
+#:
+#: It was a second row of controls under the views - "paper, either way",
+#: "paper on file", "no paper on file" - applying to four of the seven
+#: chips and nothing else, which is a control that is live on some screens
+#: and dead on others with no way to tell which from looking. The question
+#: it answered is now two chips of its own in the row above, where it can
+#: be asked across every claim at once.
+PAPER_APPLIES_TO: set[str] = set()
 
 
 def _history_base(db: Session, *, q: str = "", patient_id: int = 0,
@@ -1003,6 +1045,16 @@ def _history_base(db: Session, *, q: str = "", patient_id: int = 0,
     query = db.query(Dispensing).join(
         PrescriptionItem,
         Dispensing.prescription_item_id == PrescriptionItem.id)
+    # THE SALE AND THE CLAIM, ALWAYS, AND IN ONE PLACE.
+    #
+    # Outer, because "dispensed against a script and paid in cash" is a row
+    # with NO claim and an inner join cannot express the absence of a thing.
+    #
+    # Unconditional, because three callers need them - the search reads the
+    # claim number and the sale number, every claim view filters on the
+    # claim, and the counts count them - and each of them joining for itself
+    # is how one query came to join Sale twice and raise.
+    query = _with_claim(query)
     # THE REST OF THE JOINS ONLY IF SOMETHING FILTERS ON THEM. Unconditional,
     # they dragged the prescription and the product through the database to
     # answer a count that never mentioned either.
@@ -1035,6 +1087,19 @@ def _history_base(db: Session, *, q: str = "", patient_id: int = 0,
         # dispensings. Each word now has to match somewhere, so a full name
         # narrows rather than excludes and a single word behaves as before.
         query = query.join(Patient, Prescription.patient_id == Patient.id)
+        # WHAT SOMEBODY ACTUALLY HAS IN THEIR HAND WHEN THEY SEARCH HERE.
+        #
+        # It was the Rx number, the medicine and the patient. But a funder
+        # rings up quoting a CLAIM number, a patient brings a till slip with
+        # a SALE number on it, and a query about a doctor's scripts starts
+        # with the doctor's name. All three returned "nothing matches that",
+        # which on this screen reads as "it never happened" rather than as
+        # "I do not search for that".
+        #
+        # The sale and the claim are joined here rather than left to
+        # `_with_claim`, because the search has to see them and runs first.
+        # `narrow_to_view` checks before joining them again.
+        query = query.outerjoin(Doctor, Prescription.doctor_id == Doctor.id)
         for word in q.strip().split()[:5]:
             like = f"%{word}%"
             query = query.filter(or_(
@@ -1042,6 +1107,9 @@ def _history_base(db: Session, *, q: str = "", patient_id: int = 0,
                 Product.name.ilike(like),
                 Patient.first_name.ilike(like),
                 Patient.last_name.ilike(like),
+                Claim.claim_number.ilike(like),
+                Sale.sale_number.ilike(like),
+                Doctor.name.ilike(like),
             ))
     if patient_id:
         query = query.filter(Prescription.patient_id == patient_id)
@@ -1082,6 +1150,17 @@ def _paper_on_file(db: Session):
               .filter(ClaimDocumentLink.claim_id.isnot(None)))
 
 
+def _script_on_file(db: Session):
+    """The prescription ids that have a photograph against them.
+
+    The cash-sale half of the same question `_paper_on_file` answers for
+    claims, and a subquery for the same reason: a script photographed twice
+    must not return its dispensing twice.
+    """
+    return (db.query(ScriptDocument.prescription_id)
+              .filter(ScriptDocument.prescription_id.isnot(None)))
+
+
 def view_condition(view: str, paper: str = "", db: Session | None = None):
     """What a named view MEANS, as one boolean expression.
 
@@ -1116,10 +1195,21 @@ def view_condition(view: str, paper: str = "", db: Session | None = None):
         where = or_(Dispensing.reversed_at.isnot(None),
                     Claim.reversed_at.isnot(None),
                     Claim.status == "reversed")
-    elif view == "rx_claim":
-        where = Claim.id.isnot(None)
-    elif view == "rx_cash":
-        where = Claim.id.is_(None)
+    elif view == "rx_claim" and db is not None:
+        where = and_(Claim.id.isnot(None), Claim.id.in_(_paper_on_file(db)))
+    elif view == "rx_cash" and db is not None:
+        where = and_(Claim.id.is_(None),
+                     PrescriptionItem.prescription_id.in_(_script_on_file(db)))
+    elif view == "rx_claim_unlinked" and db is not None:
+        where = and_(Claim.id.isnot(None),
+                     Claim.id.notin_(_paper_on_file(db)))
+    elif view == "rx_cash_unlinked" and db is not None:
+        # NOT "no ClaimDocumentLink": a cash sale has no claim, so it could
+        # never have one, and written that way this chip would have matched
+        # every cash sale in the pharmacy. The paper for a cash script is
+        # filed against the script.
+        where = and_(Claim.id.is_(None),
+                     PrescriptionItem.prescription_id.notin_(_script_on_file(db)))
 
     if paper and view in PAPER_APPLIES_TO and db is not None:
         on_file = _paper_on_file(db)
@@ -1147,7 +1237,11 @@ def narrow_to_view(query, view: str, paper: str = "", db: Session | None = None)
         view = "all"
     if view == "all" and not paper:
         return query
-    query = _with_claim(query)
+    # THE SALE AND THE CLAIM ARE ALREADY ON THE QUERY. `_history_base` joins
+    # them for every query it builds, because the search reads the claim
+    # number and the sale number and runs before this does. Joining them a
+    # second time here raised; doing it in one place is what stops that
+    # being a question.
     where = view_condition(view, paper, db or query.session)
     return query.filter(where) if where is not None else query
 
@@ -1188,22 +1282,35 @@ def history_views(
     # counts took 7.2 seconds, almost all of it round trips and four table
     # joins no count ever needed. Counted this way it is one trip, and the
     # joins are added only when something is actually filtering on them.
-    base = _with_claim(_history_base(
+    # NOT `_with_claim(...)` ROUND THIS. `_history_base` joins the sale and
+    # the claim itself now, and wrapping it again raised
+    # "table name sales specified more than once" - a 500 on the counts, on
+    # every load of the screen.
+    base = (_history_base(
         db, q=q, patient_id=patient_id, product_id=product_id,
         schedule=schedule, dispensed_by=dispensed_by, days=days,
         uncollected_only=uncollected_only, supply=supply, payment=payment,
         rated=rated, eager=False))
     asked = []
     for name, _, _ in VIEWS:
+        # `reversed` is answered off the claims, not the dispensings, so it
+        # is not one of the CASE columns. Counting it here would put a nought
+        # on the chip while its own list held twenty rows.
+        if name == "reversed":
+            continue
         where = view_condition(name, paper, db)
         asked.append(
             func.count(func.distinct(Dispensing.id)).label(name) if where is None
             else func.count(func.distinct(
                 case((where, Dispensing.id)))).label(name))
     row = base.with_entities(*asked).one()
-    counts = {name: int(getattr(row, name) or 0) for name, _, _ in VIEWS}
-    # The one view that is not a dispensing at all. Counted here so the
-    # screen can draw every tab from one answer.
+    counts = {name: int(getattr(row, name) or 0)
+              for name, _, _ in VIEWS if name != "reversed"}
+    # THE TWO THAT ARE NOT DISPENSINGS AT ALL, counted from their own
+    # tables so the screen can draw every chip from one answer.
+    counts["reversed"] = int(
+        _reversed_query(db, q=q, days=days)
+        .with_entities(func.count(func.distinct(Claim.id))).scalar() or 0)
     counts["not_dispensed"] = int(
         _not_dispensed_query(db, q=q, patient_id=patient_id, days=days)
         .with_entities(func.count(func.distinct(PrescriptionItem.id)))
@@ -1250,6 +1357,103 @@ def _not_dispensed_query(db: Session, *, q: str = "", patient_id: int = 0,
             Prescription.date_prescribed
             >= (datetime.utcnow() - timedelta(days=days)).date())
     return query
+
+
+def _reversed_query(db: Session, *, q: str = "", days: int = 0):
+    """Reversed claims, over the CLAIM table rather than the dispensings.
+
+    WHY THIS IS NOT A VIEW LIKE THE OTHERS
+
+    It was one, and it read nought for ever. Measured on CareXpress: 20
+    claims are reversed and NOT ONE of them has a dispensing behind it, so a
+    chip filtering the dispensing list could never show a single one. The
+    screen was not wrong about the rows it had; it was asking the wrong
+    table, and a tab that is permanently empty on a pharmacy with twenty
+    reversals in it is worse than no tab - it says "this never happens here".
+
+    Same shape as `_not_dispensed_query`: its own list over its own table,
+    sitting beside the others on screen, because somebody asking "what was
+    taken back" does not care which table the answer is in.
+    """
+    query = db.query(Claim).filter(
+        or_(Claim.reversed_at.isnot(None), Claim.status == "reversed"))
+    if days:
+        since = datetime.utcnow() - timedelta(days=days)
+        query = query.filter(
+            func.coalesce(Claim.reversed_at, Claim.submitted_at,
+                          Claim.created_at) >= since)
+    if q.strip():
+        # NOT `Claim.scheme_name`: that is a derived property reading
+        # `medical_aid.name`, so in a filter it raises rather than compares.
+        # The funder's own column is what it returns.
+        query = (query.outerjoin(Patient, Claim.patient_id == Patient.id)
+                      .outerjoin(MedicalAid,
+                                 Claim.medical_aid_id == MedicalAid.id))
+        for word in q.strip().split()[:5]:
+            like = f"%{word}%"
+            query = query.filter(or_(
+                Claim.claim_number.ilike(like),
+                MedicalAid.name.ilike(like),
+                Patient.first_name.ilike(like),
+                Patient.last_name.ilike(like),
+            ))
+    return query
+
+
+@router.get("/history/reversed")
+def history_reversed(
+    q: str = "",
+    days: int = 0,
+    page: int = 1,
+    per_page: int = paging.DEFAULT_PER_PAGE,
+    db: Session = Depends(get_db),
+):
+    """What was taken back, with the claim metadata that explains it."""
+    query = _reversed_query(db, q=q, days=days)
+    result = paging.page(
+        query.order_by(func.coalesce(Claim.reversed_at,
+                                     Claim.created_at).desc()),
+        page=page, per_page=per_page)
+
+    ids = [c.id for c in result.items]
+    papered: dict[int, int] = {}
+    if ids:
+        for cid, n in (db.query(ClaimDocumentLink.claim_id,
+                                func.count(ClaimDocumentLink.id))
+                         .filter(ClaimDocumentLink.claim_id.in_(ids))
+                         .group_by(ClaimDocumentLink.claim_id).all()):
+            papered[cid] = n
+
+    out = []
+    for c in result.items:
+        patient = c.patient
+        out.append({
+            "id": c.id,
+            "claim_id": c.id,
+            "claim_number": c.claim_number or "",
+            "scheme_name": c.scheme_name or "",
+            "status": c.status or "",
+            "patient_id": c.patient_id,
+            "patient": (f"{patient.first_name} {patient.last_name}".strip()
+                        if patient else ""),
+            "membership_no": getattr(c, "membership_no", "") or "",
+            "sent_at": c.submitted_at or c.created_at,
+            "reversed_at": c.reversed_at,
+            # WHY IT WENT BACK. Their words where there are any; a claim
+            # reversed with nothing recorded says so rather than showing an
+            # empty cell somebody has to go and ask about.
+            "reason": (getattr(c, "reversal_reason", "") or "").strip()
+                      or "No reason was recorded against the reversal",
+            "amount_claimed": round(c.amount_claimed or 0.0, 2),
+            "amount_approved": round(c.amount_approved or 0.0, 2),
+            "patient_liable": round(c.patient_liable or 0.0, 2),
+            "currency_code": getattr(c, "currency_code", "") or "",
+            "documents": papered.get(c.id, 0),
+        })
+    # `items`, matching every other paged list on this screen. Called `rows`
+    # it would have been one more shape for the same idea.
+    return {"items": out, "total": result.total, "page": result.page,
+            "pages": result.pages, "per_page": result.per_page}
 
 
 @router.get("/history/not-dispensed")
@@ -1361,6 +1565,23 @@ def dispensing_history(
               if d.prescription_item}
     touched = adjustments.summarise(db, rx_ids)
 
+    # WHETHER THE SCRIPT IS ON FILE AGAINST THE CLAIM.
+    #
+    # One query for the page. A row's own button has to say LINK or VIEW
+    # before anybody presses it - "attach the script" and "look at the
+    # script" are different intentions, and a button that only finds out
+    # which after it opens is a button people stop trusting. Counted rather
+    # than flagged, because a claim can carry several pages and "3 on file"
+    # is worth seeing on the row.
+    papered: dict[int, int] = {}
+    claim_ids = [c.id for c in claims.values()]
+    if claim_ids:
+        for cid, n in (db.query(ClaimDocumentLink.claim_id,
+                                func.count(ClaimDocumentLink.id))
+                         .filter(ClaimDocumentLink.claim_id.in_(claim_ids))
+                         .group_by(ClaimDocumentLink.claim_id).all()):
+            papered[cid] = n
+
     # Which of these were signed for at the door. One query for the page, not
     # one per row: the signature itself is shown on the waybill's own screen,
     # and what a history row needs is only whether there is one.
@@ -1420,6 +1641,15 @@ def dispensing_history(
             "sale_status": sale.status if sale else "",
             "sale_total": round(sale.total, 2) if sale else 0.0,
             "claim_id": claim.id if claim else None,
+            "claim_number": claim.claim_number if claim else "",
+            # Named on the row because the link-the-script dialog opens with
+            # these facts in its header, and the row already holds them.
+            "scheme_name": claim.scheme_name if claim else "",
+            # How many pages are filed against this claim. Nought on a claim
+            # is a row somebody has to act on; nought on a CASH sale is
+            # nothing at all, which is why the screen reads this beside
+            # `claim_id` and never alone.
+            "documents": papered.get(claim.id, 0) if claim else 0,
             "claim_status": claim.status if claim else "",
             "scheme_pays": round(claim.amount_approved, 2) if claim else 0.0,
             # What the patient still has to hand over. The reason a dispensing

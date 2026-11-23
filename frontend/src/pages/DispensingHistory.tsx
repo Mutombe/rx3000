@@ -14,7 +14,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useScheduleCodes } from "../schedules";
 import { ArrowClockwise, ArrowUUpLeft, Basket, CircleNotch, Paperclip,
   ChartLineUp,
-  PencilSimpleLine, Pill, Printer, Prohibit, Warning, X }
+  FileText, LinkSimple, PencilSimpleLine, Pill, Printer, Prohibit,
+  Warning, X }
   from "@phosphor-icons/react";
 import { prefetchRoute, api, errorText, fmtDate, fmtDateTime, money,
   sentence } from "../api";
@@ -40,7 +41,11 @@ import { Link } from "react-router-dom";
 import Th from "../components/Th";
 import Proportions from "../components/Proportions";
 import { useRowPicker } from "../hooks/useRowPicker";
-import ClaimFormButton from "../components/ClaimFormButton";
+/* The printing, not the button: a menu item takes a `run`. The button is
+   still used on the other three screens that offer this. */
+import { printClaimForm } from "../components/ClaimFormButton";
+import ClaimPaper from "../components/ClaimPaper";
+import RowMenu from "../components/RowMenu";
 import NotDispensed from "../components/NotDispensed";
 
 /** How much each column of each of this screen's three tables holds.
@@ -84,7 +89,13 @@ interface Row {
   sale_status: string;
   sale_total: number;
   claim_id: number | null;
+  claim_number: string;
   claim_status: string;
+  scheme_name: string;
+  /** How many pages are filed against this claim. Nought ON A CLAIM is a row
+   *  somebody has to act on; nought on a cash sale is nothing at all, so the
+   *  screen never reads this without reading `claim_id` beside it. */
+  documents: number;
   scheme_pays: number;
   outstanding: number;
   /** How it reached them, how it was paid, whether somebody signed at the
@@ -164,6 +175,36 @@ const WINDOWS: [string, string][] = [
  *  Declared rather than taken from the data, for the reason the dispensed
  *  table declares its own: a width that comes from whichever row sorts first
  *  changes shape as the page loads. */
+/** A claim that was taken back.
+ *
+ *  ITS OWN SHAPE BECAUSE IT IS ITS OWN THING. A reversal is a fact about a
+ *  CLAIM - what was asked for, what the funder had agreed, when it went
+ *  back and why - and twenty of CareXpress's twenty reversed claims have no
+ *  dispensing behind them at all. Rendered through the dispensing table it
+ *  was an empty list; rendered through the dispensing COLUMNS it would be a
+ *  row of blank cells where the medicine, the quantity and the dispenser
+ *  should be. */
+type Reversed = {
+  id: number;
+  claim_id: number;
+  claim_number: string;
+  scheme_name: string;
+  status: string;
+  patient_id: number | null;
+  patient: string;
+  membership_no: string;
+  sent_at: string;
+  reversed_at: string | null;
+  reason: string;
+  amount_claimed: number;
+  amount_approved: number;
+  patient_liable: number;
+  currency_code: string;
+  documents: number;
+};
+
+const REVERSED_W = ["15ch", "20ch", "22ch", "12ch", "12ch", "26ch", "10ch"];
+
 const UNDISPENSED = ["12ch", "11ch", "20ch", "26ch", "5ch", "30ch", "12ch"];
 
 /** ONE NAMED QUESTION, not a combination of switches.
@@ -182,7 +223,11 @@ type View = {
   label: string;
   about: string;
   count: number;
-  has_paper_filter: boolean;
+  /* STILL SERVED, AND NOTHING READS IT. The paper sub-filter it gated is
+     gone - the question is two chips of its own now - but the server still
+     sends the flag, so this records that the field is dead rather than
+     letting the next person wonder why nothing uses it. */
+  has_paper_filter?: boolean;
 };
 
 /** A script line that was never dispensed. A different shape from a
@@ -201,16 +246,43 @@ type Undispensed = {
   reason: string;
 };
 
-/** What may sit UNDER a view rather than beside it.
+/* THE PAPER SUB-FILTER IS GONE.
+   It was a second row of buttons under the chips - "paper, either way",
+   "paper on file", "no paper on file" - live on four chips and dead on the
+   other three, with nothing to tell you which from looking. The question
+   it answered is now two chips of its own in the row above, where it can
+   be asked across every claim at once instead of one status at a time.
+
+/** WHICH CONTROLS MEAN ANYTHING ON WHICH VIEW.
  *
- *  Only the claim views have one. "Is the paper on file" is a question about
- *  a claim and nonsense about a cash sale, and a control that is nonsense
- *  where it is shown teaches people to stop reading the controls. */
-const PAPER: [string, string][] = [
-  ["", "Paper, either way"],
-  ["linked", "Paper on file"],
-  ["missing", "No paper on file"],
-];
+ *  The bar carried seven controls on every view. On "Fully claimed" that
+ *  included "Not paid for", which by the definition of the view can never
+ *  match a row; on "Reversed", which is a list of claims and not of
+ *  dispensings, it included the schedule, how it was supplied, how it was
+ *  paid, whether it was collected and whether the patient was unhappy -
+ *  five controls over a table that has none of those columns.
+ *
+ *  A control that cannot do anything where it is shown is worse than a
+ *  missing one: somebody sets it, nothing changes, and they stop trusting
+ *  the whole bar. So each view says what it can be narrowed by, in one
+ *  place, rather than the bar guessing.
+ *
+ *  The search and the period are on every view and are not listed.
+ */
+const NARROWS: Record<string, string[]> = {
+  // A list of claims. It has no shelf, no till and no door.
+  reversed: [],
+  // A line that was never dispensed has no schedule recorded against it, no
+  // way it was supplied, no payment and nothing to collect.
+  not_dispensed: [],
+  // The funder covered all of it and left nothing on the patient, so
+  // "not paid for" is a filter that is false by construction.
+  claimed: ["schedule", "supply", "payment", "uncollected", "unhappy"],
+};
+
+/** Everything, for the views that are plain lists of dispensings. */
+const ALL_NARROWS = ["schedule", "unpaid", "supply", "payment",
+                     "uncollected", "unhappy"];
 
 /** The claim statuses in the words a dispenser uses for them.
  *
@@ -233,6 +305,14 @@ const CAPTURE_WORDS: Record<string, string> = {
 
 export default function DispensingHistory() {
   const sched = useScheduleCodes();
+  /* Which claim's paper is open. The dialog fetches everything from the
+     claim id; the header facts come off the row that was clicked, because
+     the row already has them. */
+  const [reversed, setReversed] = useState<Paged<Reversed> | null>(null);
+  const [papering, setPapering] = useState<{
+    claimId: number; claimNumber: string; patient: string;
+    scheme: string; at: string } | null>(null);
+
   /* The claim whose paper is being looked at. One at a time, because the
      dialog is about one claim and the row behind it is what was clicked. */
   /** Only what was taken back, which is what somebody is usually
@@ -246,7 +326,6 @@ export default function DispensingHistory() {
    *  behind eight counts. */
   const [views, setViews] = useState<View[] | null>(null);
   const [view, setView] = useState("all");
-  const [paper, setPaper] = useState("");
   /** The never-dispensed lines, and their own page. Their own state because
    *  they are their own table over their own rows. */
   const [undispensed, setUndispensed] =
@@ -289,6 +368,30 @@ export default function DispensingHistory() {
    */
   const label = useLabelPrinter(setReprint);
 
+  /** Whether a control can narrow the view that is open.
+   *
+   *  AND IT CLEARS WHAT IT HIDES. A filter left set behind a control that
+   *  is no longer on screen is the worst of both: the list is narrowed and
+   *  nothing says by what. See the effect below.
+   */
+  const can = useCallback(
+    (control: string) => (NARROWS[view] ?? ALL_NARROWS).includes(control),
+    [view]);
+
+  /* A FILTER THE SCREEN NO LONGER SHOWS IS A FILTER THAT STOPS APPLYING.
+     Switching from "Everything" with "Not collected" set to "Reversed",
+     which has no door to collect anything at, would otherwise leave the
+     list silently narrowed by a control nobody can see or unset. */
+  useEffect(() => {
+    const may = NARROWS[view] ?? ALL_NARROWS;
+    if (!may.includes("schedule") && schedule !== "-1") setSchedule("-1");
+    if (!may.includes("unpaid") && unpaid) setUnpaid(false);
+    if (!may.includes("supply") && supply) setSupply("");
+    if (!may.includes("payment") && payment) setPayment("");
+    if (!may.includes("uncollected") && uncollected) setUncollected(false);
+    if (!may.includes("unhappy") && unhappy) setUnhappy(false);
+  }, [view, schedule, unpaid, supply, payment, uncollected, unhappy]);
+
   const load = useCallback(() => {
     setSpinning(true);
     const params = new URLSearchParams({
@@ -304,6 +407,21 @@ export default function DispensingHistory() {
     // has no dispensing row to ask about, so it is its own request over its
     // own table - shown beside the others because somebody asking "what
     // happened to that script" does not care which table the answer is in.
+    if (view === "reversed") {
+      const own = new URLSearchParams({
+        page: String(page), per_page: "25", days,
+        ...(q.trim() ? { q: q.trim() } : {}),
+      });
+      api.get<Paged<Reversed>>(`/api/dispensing/history/reversed?${own}`)
+        .then((r) => { setReversed(r); setFailed(""); })
+        .catch((e) => setFailed(errorText(
+          e, "The reversed claims could not be loaded.")))
+        .finally(() => {
+          setLoading(false);
+          window.setTimeout(() => setSpinning(false), 400);
+        });
+      return;
+    }
     if (view === "not_dispensed") {
       const own = new URLSearchParams({
         page: String(page), per_page: "25", days,
@@ -321,7 +439,6 @@ export default function DispensingHistory() {
       return;
     }
     if (view !== "all") params.set("view", view);
-    if (paper) params.set("paper", paper);
     api.get<Paged<Row>>(`/api/dispensing/history?${params}`)
       .then((r) => { setData(r); setFailed(""); })
       .catch((e) => setFailed(errorText(e, "The history could not be loaded.")))
@@ -332,7 +449,7 @@ export default function DispensingHistory() {
         window.setTimeout(() => setSpinning(false), 400);
       });
   }, [page, q, days, schedule, unpaid, uncollected, supply, payment,
-      unhappy, view, paper]);
+      unhappy, view]);
 
   /** The counts on the view chips, under whatever filters are set.
    *
@@ -349,7 +466,6 @@ export default function DispensingHistory() {
       ...(supply ? { supply } : {}),
       ...(payment ? { payment } : {}),
       ...(unhappy ? { rated: "unhappy" } : {}),
-      ...(paper ? { paper } : {}),
     });
     api.get<{ views: View[] }>(`/api/dispensing/history/views?${params}`)
       .then((r) => setViews(r.views))
@@ -357,7 +473,7 @@ export default function DispensingHistory() {
       // were and say nothing rather than claiming there is nothing there.
       .catch(() => setViews(null));
   }, [q, days, schedule, unpaid, uncollected, supply, payment, unhappy,
-      paper]);
+    ]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => { loadViews(); }, [loadViews]);
@@ -365,14 +481,10 @@ export default function DispensingHistory() {
   // question is not a page anybody asked for.
   useEffect(() => { setPage(1); },
     [q, days, schedule, unpaid, uncollected, supply, payment, unhappy,
-     view, paper]);
+     view]);
   // A sub-filter belongs to the view above it, so it is dropped when that
   // view is left. Carried along it would silently narrow the next view - a
   // list short by half with no visible reason why.
-  useEffect(() => {
-    const here = views?.find((v) => v.name === view);
-    if (paper && here && !here.has_paper_filter) setPaper("");
-  }, [view, views, paper]);
 
   const rows = data?.items ?? [];
   const owing = rows.reduce((sum, r) => sum + r.outstanding, 0);
@@ -467,72 +579,67 @@ export default function DispensingHistory() {
           )}
         </div>
 
-        {/* UNDER the view, not beside it, and only where it means
-            something. */}
-        {views?.find((v) => v.name === view)?.has_paper_filter && (
-          <div className="view-under">
-            {PAPER.map(([value, label]) => (
-              <button
-                key={value || "any"}
-                className={`btn small ${paper === value ? "" : "ghost"}`}
-                onClick={() => setPaper(value)}
-              >
-                <Paperclip size={13} /> {label}
-              </button>
-            ))}
-          </div>
-        )}
-
         <div className="filter-bar">
           <input
             type="search" className="filter-search" autoFocus
             data-hk="search"
-                       placeholder="Script number, patient or medicine…"
+            /* WHAT IT ACTUALLY SEARCHES, SAID ON THE BOX. It read "Script
+               number, patient or medicine", which was true and incomplete:
+               a funder rings quoting a CLAIM number, a patient brings a
+               till slip with a SALE number on it, and a question about a
+               doctor starts with the doctor's name. All three now match,
+               and a box that does not say so is a box nobody tries them
+               in. */
+            placeholder="Script, claim or invoice number, patient, prescriber or medicine…"
             value={q} onChange={(e) => setQ(e.target.value)}
           />
           <span className="filter-dim">
             <Select value={days} onChange={setDays} ariaLabel="Period"
                     options={WINDOWS.map(([v, l]) => ({ value: v, label: l }))} />
           </span>
-          {/* A CONTROL THAT CANNOT DO ANYTHING HERE IS NOT SHOWN.
-              A line that was never dispensed has no schedule recorded
-              against it, no way it was supplied, no payment and nothing to
-              collect - and a control shown where it does nothing teaches
-              people to stop reading the controls. The search and the period
-              apply to both, so they stay. */}
-          {view !== "not_dispensed" && (<>
-          <span className="filter-dim">
-            <Select
-              value={schedule} onChange={setSchedule} ariaLabel="Schedule"
-              options={[
-                { value: "-1", label: "Any schedule" },
-                ...[0, 1, 2, 3, 4, 5, 6].map((n) => ({ value: String(n), label: sched(n) })),
-              ]}
-            />
-          </span>
-          <button className={`btn small ${unpaid ? "" : "ghost"}`}
-                  onClick={() => setUnpaid(!unpaid)}><X size={14} weight="bold" /> 
-            Not paid for
-          </button>
-          <span className="filter-dim">
-            <Select value={supply} onChange={setSupply} ariaLabel="How it was supplied"
-                    options={SUPPLIES.map(([v, l]) => ({ value: v, label: l }))} />
-          </span>
-          <span className="filter-dim">
-            <Select value={payment} onChange={setPayment} ariaLabel="How it was paid"
-                    options={PAYMENTS.map(([v, l]) => ({ value: v, label: l }))} />
-          </span>
-          <button className={`btn small ${uncollected ? "" : "ghost"}`}
-                  onClick={() => setUncollected(!uncollected)}><X size={14} weight="bold" /> 
-            Not collected
-          </button>
+          {can("schedule") && (
+            <span className="filter-dim">
+              <Select
+                value={schedule} onChange={setSchedule} ariaLabel="Schedule"
+                options={[
+                  { value: "-1", label: "Any schedule" },
+                  ...[0, 1, 2, 3, 4, 5, 6].map((n) => ({ value: String(n), label: sched(n) })),
+                ]}
+              />
+            </span>
+          )}
+          {can("unpaid") && (
+            <button className={`btn small ${unpaid ? "" : "ghost"}`}
+                    onClick={() => setUnpaid(!unpaid)}>
+              <X size={14} weight="bold" /> Not paid for
+            </button>
+          )}
+          {can("supply") && (
+            <span className="filter-dim">
+              <Select value={supply} onChange={setSupply} ariaLabel="How it was supplied"
+                      options={SUPPLIES.map(([v, l]) => ({ value: v, label: l }))} />
+            </span>
+          )}
+          {can("payment") && (
+            <span className="filter-dim">
+              <Select value={payment} onChange={setPayment} ariaLabel="How it was paid"
+                      options={PAYMENTS.map(([v, l]) => ({ value: v, label: l }))} />
+            </span>
+          )}
+          {can("uncollected") && (
+            <button className={`btn small ${uncollected ? "" : "ghost"}`}
+                    onClick={() => setUncollected(!uncollected)}>
+              <X size={14} weight="bold" /> Not collected
+            </button>
+          )}
           {/* Three out of five or worse. The ones worth a telephone call,
               which is the only reason to collect a rating at all. */}
-          <button className={`btn small ${unhappy ? "" : "ghost"}`}
-                  onClick={() => setUnhappy(!unhappy)}>
-            Unhappy
-          </button>
-          </>)}
+          {can("unhappy") && (
+            <button className={`btn small ${unhappy ? "" : "ghost"}`}
+                    onClick={() => setUnhappy(!unhappy)}>
+              Unhappy
+            </button>
+          )}
         </div>
 
         {failed && <div className="alert error">{failed}</div>}
@@ -626,7 +733,122 @@ export default function DispensingHistory() {
           </Refreshable>
         )}
 
-        {view !== "not_dispensed" && (<>
+        {/* THE REVERSED LIST, which is a list of CLAIMS.
+            Its own table because a reversal is its own thing: what was asked
+            for, what the funder had agreed, when it went back and in whose
+            words. Rendered through the dispensing columns it would be a row
+            of blank cells where the medicine, the quantity and the dispenser
+            should be - and on CareXpress it would be no rows at all, because
+            not one of the twenty reversed claims has a dispensing behind it.
+            See `Reversed` above. */}
+        {view === "reversed" && (
+          <Refreshable
+            loading={loading}
+            hasData={!!reversed?.items?.length}
+            skeleton={<TableSkeleton cols={REVERSED_W.length} rowHeight={56}
+              headers={["Claim", "Medical aid", "Patient", "Asked for",
+                        "They agreed", "Why it went back", "Paper"]}
+              widths={REVERSED_W} />}
+          >
+            {!failed && !loading && !reversed?.items?.length ? (
+              <div className="empty">
+                <b>Nothing has been taken back in this period.</b>
+                <p>
+                  A reversal is a claim withdrawn after it was sent. Try a
+                  wider period above.
+                </p>
+              </div>
+            ) : (
+              <div className="dt-scroll">
+                <table className="dt">
+                  <Proportions widths={REVERSED_W} />
+                  <thead>
+                    <tr>
+                      <Th>Claim</Th>
+                      <Th>Medical aid</Th>
+                      <Th>Patient</Th>
+                      <Th className="num">Asked for</Th>
+                      <Th className="num">They agreed</Th>
+                      <Th>Why it went back</Th>
+                      <Th>Paper</Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(reversed?.items ?? []).map((r) => (
+                      <tr key={r.id}>
+                        <td>
+                          <div className="cell-strong">
+                            {r.claim_number || "No claim number recorded"}
+                          </div>
+                          <div className="cell-sub">
+                            went back {r.reversed_at
+                              ? fmtDateTime(r.reversed_at)
+                              : "at a time nobody recorded"}
+                          </div>
+                        </td>
+                        <td>
+                          <div>{r.scheme_name || "No medical aid named"}</div>
+                          {r.membership_no && (
+                            <div className="cell-sub">{r.membership_no}</div>
+                          )}
+                        </td>
+                        <td>
+                          {r.patient_id ? (
+                            <EntityLink kind="patient" id={r.patient_id}>
+                              {r.patient || "Name not recorded"}
+                            </EntityLink>
+                          ) : (r.patient || "No patient on the claim")}
+                        </td>
+                        <td className="num">
+                          {money(r.amount_claimed, r.currency_code)}
+                        </td>
+                        <td className="num">
+                          {money(r.amount_approved, r.currency_code)}
+                          {r.patient_liable > 0.005 && (
+                            <div className="cell-sub">
+                              {money(r.patient_liable, r.currency_code)} on the
+                              patient
+                            </div>
+                          )}
+                        </td>
+                        {/* THEIR WORDS, not ours. A funder's reason is the
+                            only account of why a claim went back, and the
+                            dispensary is the one who has to repeat it to the
+                            patient. */}
+                        <td>{sentence(r.reason)}</td>
+                        <td>
+                          <button
+                            className={`btn small ${r.documents ? "secondary" : "primary"}`}
+                            title={r.documents
+                              ? `${r.documents} on file - look at them`
+                              : "Nothing on file - put the prescription on it"}
+                            onClick={() => setPapering({
+                              claimId: r.claim_id,
+                              claimNumber: r.claim_number,
+                              patient: r.patient,
+                              scheme: r.scheme_name,
+                              at: r.sent_at,
+                            })}
+                          >
+                            {r.documents
+                              ? <><Paperclip size={13} /> {r.documents}</>
+                              : <LinkSimple size={13} />}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {reversed && (
+              <Pagination meta={reversed} onPage={setPage}
+                          noun="reversed claims" />
+            )}
+          </Refreshable>
+        )}
+
+        {view !== "not_dispensed" && view !== "reversed" && (<>
         {/* "Nothing matches that" is a finding, and it can only be reported
             once the server has answered. It used to be rendered on the first
             paint, before anything had been asked, so the screen told the
@@ -778,24 +1000,44 @@ export default function DispensingHistory() {
                         : <span className="badge warn">On the shelf</span>}
                     </td>
                     <td className="actions">
-                      {/* THE WATER IN THEIR OTHER HAND.
-                          A patient picking up a script with a shortfall to
-                          pay often has something else to buy, and until now
-                          that was a second sale with a second receipt. This
-                          opens the till on the bag that is already waiting,
-                          so both go on one bill. Drawn only while the bill is
-                          still owed for: a settled sale cannot be added to,
-                          and the server refuses the same states. */}
-                      {r.sale_id
-                        && ["pending", "held", "parked", "part_paid"]
-                             .includes(r.sale_status || "") && (
-                        <Link className="btn small secondary"
-                              to={`/pos?add=${r.sale_id}`}
-                              aria-label={`Add items to ${r.sale_number || "this bill"}`}
-                              title={`Add something else to ${r.sale_number || "this bill"} at the till`}>
-                          <Basket size={13} />
-                        </Link>
+                      {/* WHAT THIS SCREEN IS FOR, AND WHAT IT MERELY ALLOWS.
+                          There were six icon squares here in an order
+                          nobody chose. Two of them are what a dispensary
+                          actually does to a finished dispensing - put the
+                          script on file against the claim, and print the
+                          label again - and the other four are occasional.
+                          The two stay out; the rest moved behind the dots. */}
+
+                      {/* THE PAPER, AND WHETHER THERE IS ANY.
+                          The button says LINK or VIEW before it is pressed.
+                          "Attach the script" and "look at the script" are
+                          different intentions, and a button that only
+                          reveals which one it was after it opens is a
+                          button people stop trusting. Drawn only where
+                          there is a claim: a cash sale has no paper either
+                          and nobody will ever ask it for one. */}
+                      {r.claim_id && (
+                        <button
+                          className={`btn small ${r.documents ? "secondary" : "primary"}`}
+                          onClick={() => setPapering({
+                            claimId: r.claim_id as number,
+                            claimNumber: r.claim_number || "",
+                            patient: r.patient,
+                            scheme: r.scheme_name || "",
+                            at: r.dispensed_at,
+                          })}
+                          aria-label={r.documents
+                            ? `View the ${r.documents} file(s) on ${r.claim_number || "this claim"}`
+                            : `Put the script on file against ${r.claim_number || "this claim"}`}
+                          title={r.documents
+                            ? `${r.documents} on file. Open them, add another, or send one to the funder`
+                            : `Nothing on file. The funder can ask for the script at any time`}>
+                          {r.documents
+                            ? <><Paperclip size={13} /> {r.documents}</>
+                            : <LinkSimple size={13} />}
+                        </button>
                       )}
+
                       {/* WHERE IT GOES IS ON THE BUTTON, not discovered after
                           pressing it. One sentence, and it is the difference
                           between a button somebody trusts and a button
@@ -811,72 +1053,86 @@ export default function DispensingHistory() {
                           ? <CircleNotch size={13} className="spin" />
                           : <Printer size={13} />}
                       </button>
-                      {/* BESIDE THE PRINTER, because they are the two things
-                          anybody does to a row on this screen: print it
-                          again, or put right what it says.
 
-                          The line on THIS row has gone out and cannot be
-                          altered — a dispensed line records something that
-                          physically happened. The rest of its script usually
-                          has not, and that is what this opens. The dialog
-                          names every line and says which of them are closed,
-                          so nothing has to be promised here. */}
-                      <button
-                        className="btn small secondary"
-                        disabled={!r.prescription_id}
-                        onClick={() => r.prescription_id
-                          && setAltering(r.prescription_id)}
-                        aria-label={`Alter ${r.rx_number || "this script"}`}
-                        title={r.prescription_id
-                          ? `Correct what is still outstanding on ${r.rx_number || "this script"}`
-                          : "This dispensing has no script behind it"}>
-                        <PencilSimpleLine size={13} />
-                      </button>
-                      {/* THE CLAIM FORM, WHERE THE SCHEME LEFT A SHORTFALL.
-                          It existed in one place only - the print menu beside
-                          Dispense, in the minute after the medicine went out -
-                          so a shortfall noticed an hour later meant a blank
-                          form and a pen. This is the screen a pharmacy
-                          notices one on.
-
-                          Drawn only where there IS a shortfall: a claim that
-                          covered the whole bill needs nothing filling in, and
-                          a sale with no claim behind it is not a shortfall at
-                          all, it is a cash sale. Which sheet prints is the
-                          pharmacy's setting, not this button's. */}
-                      {r.prescription_id && r.claim_id
-                        && (r.sale_total - r.scheme_pays) > 0.005 && (
-                        <ClaimFormButton
-                          rxId={r.prescription_id}
-                          className="btn small secondary"
-                          label=""
-                          said={r.rx_number || "this script"} />
-                      )}
-                      {/* THE PATIENT WHO SAID NO.
-                          Almost always the shortfall: the figure comes back
-                          larger than they expected and they walk away. The
-                          bag is still on this side of the counter, nothing
-                          was paid, and until now the sale sat in Awaiting
-                          payment for ever while the stock stayed off the
-                          shelf.
-
-                          Drawn only where nothing has been collected and
-                          nothing has been paid. Once either is true this is
-                          a return or a refund, both of which have their own
-                          route, and the server refuses the same states with
-                          a sentence saying which. */}
-                      {r.sale_id && !r.collected_at
-                        && ["pending", "held", "parked"]
-                             .includes(r.sale_status || "") && (
-                        <button
-                          className="btn small secondary"
-                          onClick={() => setWithdrawing(r.id)}
-                          aria-label={`Not dispensed: ${r.sale_number || "this bag"}`}
-                          title={`The patient did not go through with `
-                            + `${r.sale_number || "this bag"}`}>
-                          <Prohibit size={13} />
-                        </button>
-                      )}
+                      <RowMenu
+                        label={`More to do with ${r.rx_number || r.product}`}
+                        actions={[
+                          {
+                            key: "alter",
+                            label: "Correct what is still outstanding",
+                            /* The line on THIS row has gone out and cannot
+                               be altered - a dispensed line records
+                               something that physically happened. The rest
+                               of its script usually has not, and that is
+                               what this opens. */
+                            hint: "The line already dispensed cannot change; "
+                                + "the rest of the script can",
+                            icon: <PencilSimpleLine size={14} />,
+                            unavailable: r.prescription_id ? undefined
+                              : "This dispensing has no script behind it",
+                            run: () => r.prescription_id
+                              && setAltering(r.prescription_id),
+                          },
+                          {
+                            key: "add",
+                            label: `Add something else to ${r.sale_number || "this bill"}`,
+                            /* A patient picking up a script with a shortfall
+                               to pay often has something else to buy, and
+                               that used to be a second sale with a second
+                               receipt. A settled sale cannot be added to,
+                               and the server refuses the same states. */
+                            hint: "Opens the till on the bag already waiting, "
+                                + "so both go on one receipt",
+                            icon: <Basket size={14} />,
+                            unavailable: (r.sale_id
+                              && ["pending", "held", "parked", "part_paid"]
+                                   .includes(r.sale_status || ""))
+                              ? undefined
+                              : "This bill is settled, so nothing can be added",
+                            run: () => { window.location.href = `/pos?add=${r.sale_id}`; },
+                          },
+                          {
+                            key: "claimform",
+                            label: "Print the medical aid claim form",
+                            /* IT WAS ONE OF THE SIX SQUARES AND IT IS STILL
+                               HERE. Moving the occasional actions behind the
+                               dots was meant to stop the column being a
+                               wall, not to take anything away: a pharmacy
+                               needs this sheet the moment it finds a
+                               shortfall, and this screen is where shortfalls
+                               are found. */
+                            hint: "Filled in, on whichever paper this "
+                                + "pharmacy has said it buys",
+                            icon: <FileText size={14} />,
+                            unavailable: r.prescription_id ? undefined
+                              : "This dispensing has no script behind it",
+                            run: () => r.prescription_id
+                              && void printClaimForm(
+                                r.prescription_id,
+                                r.rx_number ? `Rx ${r.rx_number}` : ""),
+                          },
+                          {
+                            key: "withdraw",
+                            label: "The patient did not go through with it",
+                            /* Almost always the shortfall: the figure comes
+                               back larger than expected and they walk away.
+                               Once anything is collected or paid this is a
+                               return or a refund, both of which have their
+                               own route. */
+                            hint: "Puts the stock back and closes the sale",
+                            icon: <Prohibit size={14} />,
+                            separated: true,
+                            unavailable: (r.sale_id && !r.collected_at
+                              && ["pending", "held", "parked"]
+                                   .includes(r.sale_status || ""))
+                              ? undefined
+                              : r.collected_at
+                                ? "This was collected, so it is a return"
+                                : "Something has been paid, so it is a refund",
+                            run: () => setWithdrawing(r.id),
+                          },
+                        ]}
+                      />
                     </td>
                   </RowLink>
                 ))}
@@ -918,6 +1174,16 @@ export default function DispensingHistory() {
       {altering !== null && (
         <AlterScript rxId={altering} onClose={() => setAltering(null)}
                      onAltered={load} />
+      )}
+      {/* THE SCRIPT AGAINST THE CLAIM.
+          Reloaded on every change rather than on close, because the count on
+          the button behind it is the whole point of the column and a dialog
+          left open for a minute should not be sitting over a stale one. */}
+      {papering && (
+        <ClaimPaper
+          claim={papering}
+          onClose={() => setPapering(null)}
+          onChanged={load} />
       )}
     </>
   );
