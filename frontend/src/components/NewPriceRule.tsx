@@ -28,6 +28,7 @@ import { useCallback, useEffect, useState } from "react";
 import { X } from "@phosphor-icons/react";
 
 import { api, errorText } from "../api";
+import { scheduleCode } from "../schedules";
 import ModalClose from "./ModalClose";
 import { useJitAdd } from "../hooks/useJitAdd";
 import LookupInput, { LookupItem } from "./LookupInput";
@@ -140,7 +141,7 @@ export default function NewPriceRule({ onClose, onSaved }: {
         label: p.name,
         usable: !regulated,
         hint: regulated
-          ? `S${p.schedule}: priced from the single exit price and the `
+          ? `${scheduleCode(p.schedule)}: priced from the single exit price and the `
             + `professional fee, so no price rule applies to it`
           : p.unit_price != null
             ? `${Number(p.unit_price).toFixed(2)} on the shelf`

@@ -11,7 +11,7 @@
  *  click away. Every name on the row opens the thing it names.
  */
 import { useCallback, useEffect, useState } from "react";
-import { useScheduleCodes } from "../schedules";
+import { scheduleCode, useScheduleCodes } from "../schedules";
 import { ArrowClockwise, ArrowUUpLeft, Basket, CircleNotch, Paperclip,
   ChartLineUp,
   FileText, LinkSimple, PencilSimpleLine, Pill, Printer, Prohibit,
@@ -500,7 +500,10 @@ export default function DispensingHistory() {
       { header: "Repeat", value: (r) => (r.is_repeat ? "yes" : "no") },
       { header: "Patient", value: (r) => r.patient },
       { header: "Medicine", value: (r) => r.product },
-      { header: "Schedule", value: (r) => r.schedule },
+      /* The code this country writes. See Register.tsx: the badge was
+         corrected everywhere and every export still carried the raw
+         ordinal. */
+      { header: "Schedule", value: (r) => scheduleCode(r.schedule) },
       { header: "Qty", value: (r) => r.quantity },
       { header: "Prescriber", value: (r) => r.prescriber },
       { header: "Dispensed by", value: (r) => r.dispensed_by },

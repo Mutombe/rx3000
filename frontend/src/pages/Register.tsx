@@ -42,7 +42,12 @@ export default function Register() {
       { header: "Date & time", value: (e) => e.created_at },
       { header: "Substance", value: (e) => [e.product?.name, e.product?.strength]
           .filter(Boolean).join(" ") },
-      { header: "Schedule", value: (e) => e.schedule },
+      /* THE CODE, NOT THE ORDINAL - and this is the copy that leaves the
+         building. The badge on screen was corrected and the export was
+         not, so the register an inspector is handed said "5" where the
+         law says PP10 and "6" where it says N. A fix that covers the
+         screen and not the artefact fixes nobody. */
+      { header: "Schedule", value: (e) => scheduleCode(e.schedule) },
       { header: "Entry", value: (e) => e.entry_type },
       { header: "Qty", value: (e) => e.quantity_delta },
       { header: "Balance", value: (e) => e.balance_after },

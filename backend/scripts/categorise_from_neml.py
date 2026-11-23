@@ -232,6 +232,9 @@ def main() -> int:
                     help="comma-separated fields to apply, e.g. "
                          "active_ingredient,dosage_form. Everything else is "
                          "proposed and held.")
+    ap.add_argument("--departments", action="store_true",
+                    help="file a scheduled medicine as a medicine. Reads the "
+                         "product's own schedule, not the NEML.")
     ap.add_argument("--schedules", action="store_true",
                     help="also propose schedules from the active ingredient")
     args = ap.parse_args()
@@ -259,7 +262,7 @@ def main() -> int:
         with tenancy.unscoped(), branch_scope.every_branch():
             with job_session() as db:
                 tenancy.set_current_pharmacy(PHARMACY)
-                for row in record["products"]:
+                for row in record["products"] + record.get("schedules", []):
                     p = db.get(Product, row["id"])
                     if p is None:
                         continue
@@ -323,6 +326,33 @@ def main() -> int:
                 print(f"   --only {','.join(sorted(only))}: "
                       f"{len(changes)} line(s) will be written")
 
+            # THE ROW CONTRADICTS ITSELF, so no outside list is needed.
+            # A line the law will not let go out without a prescription is a
+            # medicine, whatever department somebody filed it under. This
+            # catches what the NEML cannot: STOPAYNE, PARACODIN and PREGABALIN
+            # are real controlled medicines and none of them is an NEML name.
+            #
+            # Safe because `category` is the OLDER, COARSER field. The
+            # dispensing search at dispensing_router.py:237 already reads
+            # `coalesce(schedule, 0) > 0` first and only falls back to
+            # `category` when `category_id` is null - so this corrects
+            # reporting and the department filter, and changes nothing about
+            # what may be dispensed.
+            departments = []
+            if args.departments:
+                for p in products:
+                    pol = schedule_policy.policy_for(p.schedule or 0)
+                    if (p.category or "") == "front_shop" and (
+                            pol.requires_prescription
+                            or pol.requires_pharmacist):
+                        departments.append((p, pol))
+                print(f"\n{len(departments)} front_shop line(s) that cannot "
+                      f"be sold over the counter:")
+                for code, n in sorted(Counter(
+                        schedule_policy.code_for(p.schedule or 0)
+                        for p, _ in departments).items()):
+                    print(f"   {n:>5}  {code}")
+
             proposals = []
             if args.schedules:
                 proposals = schedule_proposals(products,
@@ -333,9 +363,8 @@ def main() -> int:
                     print(f"   [{schedule_policy.code_for(p.schedule or 0):<4}"
                           f" -> {schedule_policy.code_for(want):<4}] "
                           f"{term:<14} {(p.name or '')[:46]}")
-                print("\n   NOT APPLIED. A schedule is a legal fact with a "
-                      "register behind it; these need a pharmacist's "
-                      "signature, not a script's opinion.")
+                if not args.write:
+                    print("\n   Not applied. Add --write --record <file>.")
 
             if args.review:
                 with open(args.review, "w", newline="",
@@ -361,25 +390,47 @@ def main() -> int:
                             f"contains {term}", "", "", "", "schedule",
                             schedule_policy.code_for(p.schedule or 0),
                             schedule_policy.code_for(want), ""])
+                    for p, pol in departments:
+                        out.writerow([
+                            p.id, getattr(p, "stock_code", ""), p.name,
+                            f"{pol.code} needs a prescription", "", "", "",
+                            "category", "front_shop", "medicine", ""])
                 print(f"\nReview sheet: {args.review}")
 
             if not args.write:
                 print("\nNothing written. Add --write --record <file>.")
                 return 0
 
-            before = {"at": datetime.utcnow().isoformat(), "products": []}
+            before = {"at": datetime.utcnow().isoformat(), "products": [],
+                      "schedules": []}
             for p, m, was, now in changes:
                 before["products"].append({"id": p.id, "was": was})
                 for field, value in now.items():
                     setattr(p, field, value)
+            # THE SCHEDULE. Written only when --schedules was asked for, and
+            # recorded separately so it can be put back on its own: it is the
+            # one field here that decides whether the till will hand the
+            # medicine over at all.
+            for p, pol in departments:
+                before["products"].append(
+                    {"id": p.id, "was": {"category": p.category}})
+                p.category = "medicine"
+            for p, term, want in proposals:
+                before["schedules"].append(
+                    {"id": p.id, "was": {"schedule": p.schedule},
+                     "why": term, "name": p.name})
+                p.schedule = want
             # job_session returns a plain Session: its __exit__ closes and
             # does NOT commit, so this line is the whole difference between
             # a run that worked and a run that printed that it did.
             db.commit()
             Path(args.record).write_text(
                 json.dumps(before, indent=1, default=str), encoding="utf-8")
-            print(f"\nWritten and committed. {len(changes)} line(s). "
-                  f"Before-state in {args.record}")
+            print(f"\nWritten and committed. {len(changes)} line(s)"
+                  + (f", {len(departments)} department(s)"
+                     if departments else "")
+                  + (f" and {len(proposals)} schedule(s)" if proposals else "")
+                  + f". Before-state in {args.record}")
     return 0
 
 
