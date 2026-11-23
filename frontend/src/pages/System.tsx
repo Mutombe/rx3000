@@ -1,17 +1,38 @@
-/** This till, its licence, and whether the pharmacy is actually protected.
+/** Settings: what this till is, what protects it, and what it is connected to.
  *
- *  The backup panel leads because it is the one thing on this screen that ends
- *  a business if it is neglected. A pharmacy will not run its own backups; if
- *  the button is buried, nobody presses it, and the software may as well not
- *  have the feature.
+ *  WHY IT IS LAID OUT LIKE THIS
  *
- *  The station panel exists for support. "It does not work" is unanswerable
- *  without knowing which of four tills, on what version, against which
- *  database, and a screenshot of this page answers all of it at once.
+ *  It was eight full-width cards in one column, each opening with a paragraph
+ *  explaining itself, so the one question somebody actually arrives with -
+ *  "is anything wrong here" - took a scroll and a read to answer. Now the
+ *  first thing on the screen is four states in four words, colour-coded, and
+ *  everything below is the detail behind one of them.
+ *
+ *  Three rules it keeps, and they are the reason it is worth reading:
+ *
+ *    - PAIRS, NOT A COLUMN. Things that answer the same kind of question sit
+ *      side by side at the same width: the licence beside the updates, the
+ *      printers beside the reader, what is connected beside what this machine
+ *      is. Full width is spent only where a table needs it.
+ *    - THE EXPLANATION LIVES BEHIND THE ICON. A paragraph telling a manager
+ *      what a backup is becomes furniture by the third visit; the verdict does
+ *      not. So the prose is in `InfoHint` and what is left on the screen is
+ *      the answer.
+ *    - A STATE IS A COLOUR AND A WORD. `.state` draws a green dot, an amber
+ *      triangle, a red square or a hollow ring for "nothing has happened
+ *      yet", which is a state and not an absence.
+ *
+ *  AND IT NO LONGER PRINTS THE DATABASE. The station block carried a
+ *  monospace row built by splitting `DATABASE_URL`, which on Postgres splits
+ *  nothing: the whole connection string, password and all, was on screen for
+ *  anybody to photograph. The server no longer sends it (see
+ *  `station._which_database`) and this page no longer asks. Which box a till
+ *  talks to is a support question, and the station id answers it without
+ *  handing anybody an address to try.
  */
 import { useEffect, useState } from "react";
 import { HardDrives, Warning } from "@phosphor-icons/react";
-import { api, apiBase, errorText, fmtDateTime, isDesktop } from "../api";
+import { api, errorText, fmtDateTime, isDesktop } from "../api";
 import { useToast } from "../components/Toast";
 import { Figure, GhostRows, Refreshable, TableSkeleton } from "../components/Skeleton";
 import { useAppUpdate } from "../hooks/useAppUpdate";
@@ -49,6 +70,41 @@ const LICENCE_TONE: Record<string, string> = {
   active: "ok", perpetual: "ok", expiring: "warn",
   grace: "warn", expired: "error", unlicensed: "warn",
 };
+
+/** The same words in the same colours as the alert below them.
+ *
+ *  `.alert` and `.state` have different names for the same four meanings -
+ *  "error" against "danger" - and a tile that took the alert's word drew no
+ *  dot at all, so the one state that matters most was the one with no colour
+ *  on it. */
+const AS_STATE: Record<string, string> = {
+  ok: "ok", warn: "warn", error: "danger", "": "idle",
+};
+
+/** One fact, one colour, one word, and the explanation behind the icon.
+ *
+ *  `ready` is false while the answer is still being fetched, which is not the
+ *  same as a bad answer: the tile holds its label and its width and says
+ *  nothing rather than drawing an idle state somebody would read as a
+ *  verdict. */
+function Fact({ label, tone, says, ready = true, children }: {
+  label: string; tone: string; says: string; ready?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="card stat stat-fact">
+      <div className="label">
+        {label}
+        <InfoHint>{children}</InfoHint>
+      </div>
+      <div className="value">
+        {ready
+          ? <span className={`state ${AS_STATE[tone] ?? tone}`}>{says}</span>
+          : <Figure ready={false} w="12ch">{""}</Figure>}
+      </div>
+    </div>
+  );
+}
 
 export default function System() {
   // Safe to call in a browser too: the hook returns "never" and does nothing
@@ -103,11 +159,23 @@ export default function System() {
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
   const pick = useRowPicker(backups?.files ?? [], (f) => f.name, { noun: "backup" });
+
+  // The four states the strip reports, each worked out once here rather than
+  // inline where a tile would say one thing and the card below it another.
+  const updateState =
+    update.result === "failed" ? "danger"
+    : update.result === "offered" ? "warn"
+    : update.result === "current" ? "ok" : "idle";
+  const updateWord =
+    update.result === "failed" ? "Cannot check"
+    : update.result === "offered" ? `${update.version} ready`
+    : update.result === "current" ? "Up to date" : "Checking";
+
   return (
     <div className="page">
       <header className="page-head">
         <div>
-          <h1>This till</h1>
+          <h1>Settings</h1>
           {/* Two versions, because they are two different things and the page
               was reporting neither: the server is shared by every till and by
               anybody in a browser, and this till is what an update changes. */}
@@ -118,72 +186,146 @@ export default function System() {
         </div>
       </header>
 
-      {/* WHICH MACHINES A FOUR-DIGIT CODE WORKS ON.
-          Here rather than in Settings because it is a fact about hardware in
-          a building, and this is the screen somebody opens to answer "which
-          of these four machines is which". Fails closed for anybody without
-          `staff.manage`: the panel asks and the server refuses, so it shows
-          why rather than disappearing. */}
-      <TerminalsPanel />
+      {/* WHAT SOMEBODY CAME HERE TO FIND OUT, in four words and four
+          colours. Each tile is the verdict of one card below it, so the
+          screen answers "is anything wrong" before anybody scrolls. */}
+      <div className="grid cols-4">
+        <Fact label="Backups"
+              ready={!!backups}
+              tone={backups?.status.protected ? "ok" : "error"}
+              says={backups?.status.protected
+                      ? "Protected" : "Not protected"}>
+          Every backup is opened, integrity-checked and its row counts
+          compared against the live database before it is kept. One that fails
+          is deleted rather than left to be relied on. This is the only thing
+          on this screen that ends a business if it is neglected.
+        </Fact>
 
-      {/* Whether this till can update itself.
+        <Fact label="Off this machine"
+              ready={!!backups}
+              tone={!backups?.status.off_machine?.configured ? "warn"
+                    : backups.status.off_machine.reachable ? "ok" : "error"}
+              says={!backups?.status.off_machine?.configured ? "Nowhere"
+                    : backups.status.off_machine.reachable
+                      ? "Leaving" : "Unreachable"}>
+          A separate promise from the one above. A shelf of verified backups on
+          the disk that dies is not protection, so whether a copy actually
+          leaves this machine is reported on its own.
+        </Fact>
 
-          On this page rather than only in the top-bar chip, because the chip
-          only appears when there IS an update. So an updater that could never
-          find one had nowhere at all to report that, and did not, for five
-          releases. "Checked, nothing newer" and "cannot check" are different
-          facts and this is where somebody comes to tell them apart. */}
-      {isDesktop && (
+        <Fact label="Licence"
+              ready={!!lic}
+              tone={LICENCE_TONE[lic?.state ?? ""] ?? "idle"}
+              says={lic ? lic.state : ""}>
+          A licence matter never stops this till dispensing. Refusing to open a
+          till over an invoice puts patients between a vendor and its billing,
+          which is not where they belong.
+        </Fact>
+
+        <Fact label="Ready to trade"
+              ready={integrationsUnknown || !!integrations}
+              tone={integrationsUnknown ? "warn"
+                    : integrations?.production_ready ? "ok" : "warn"}
+              says={integrationsUnknown ? "Could not be read"
+                    : integrations?.production_ready ? "Ready" : "Not ready"}>
+          Whether what is connected is real or pretended, on this installation,
+          right now. &ldquo;The demo worked&rdquo; is not evidence that
+          anything was filed with a funder or a revenue authority, and this is
+          the answer that decides whether a pharmacy can go live.
+        </Fact>
+      </div>
+
+      {/* THE LICENCE BESIDE THE UPDATES: both are facts about this
+          installation's standing, both are three lines long, and neither
+          earns the width of the screen on its own. */}
+      <div className="grid cols-2">
         <section className="card">
-          <h3>Updates
-            <InfoHint>
-              This till checks on start and every four hours. The line below is
-              how you know the check ran rather than failed quietly &mdash;
-              &ldquo;checked, nothing newer&rdquo; and &ldquo;cannot
-              check&rdquo; are different facts and this is where they are told
-              apart.
-            </InfoHint>
-          </h3>
-          {update.result === "failed" ? (
+          <h3>Licence</h3>
+          {lic ? (
             <>
-              <p className="alert error">
-                This till cannot check for updates, so it will not receive them.
+              <p className={`alert ${LICENCE_TONE[lic.state] ?? ""}`}>
+                <strong>{lic.state}</strong>
+                {lic.message ? `. ${lic.message}` : ", nothing to do."}
               </p>
+              <dl className="kv">
+                <dt>Licensed to</dt><dd>{lic.licensed_to}</dd>
+                {lic.key_fingerprint && (<><dt>Key</dt><dd className="mono">{lic.key_fingerprint}</dd></>)}
+                {lic.expires_on && (<><dt>Expires</dt><dd>{lic.expires_on}</dd></>)}
+                {lic.tills_licensed && (<><dt>Tills</dt><dd className="num">{lic.tills_licensed}</dd></>)}
+              </dl>
+            </>
+          ) : (
+            <GhostRows cols={2} rows={3} widths={["14ch", "20ch"]} />
+          )}
+        </section>
+
+        {/* Whether this till can update itself.
+
+            On this page rather than only in the top-bar chip, because the chip
+            only appears when there IS an update. So an updater that could never
+            find one had nowhere at all to report that, and did not, for five
+            releases. "Checked, nothing newer" and "cannot check" are different
+            facts and this is where somebody comes to tell them apart. */}
+        {isDesktop ? (
+          <section className="card">
+            <h3>Updates
+              <InfoHint>
+                This till checks on start and every four hours. The line below
+                is how you know the check ran rather than failed quietly
+                &mdash; &ldquo;checked, nothing newer&rdquo; and &ldquo;cannot
+                check&rdquo; are different facts and this is where they are
+                told apart.
+              </InfoHint>
+            </h3>
+            <p className={update.result === "failed" ? "alert error"
+                          : update.result === "offered" ? "alert ok" : "muted"}>
+              {update.result === "failed"
+                ? "This till cannot check for updates, so it will not receive them."
+                : update.result === "offered"
+                  ? `Version ${update.version} is ready to install. Use the update button in the top bar.`
+                  : update.result === "current"
+                    ? `Up to date${update.installed ? ` on ${update.installed}` : ""}.`
+                    : "Checking…"}
+            </p>
+            {update.result === "failed" && (
               <p className="muted small" style={{ fontFamily: "var(--font-mono)" }}>
                 {update.error}
               </p>
-            </>
-          ) : update.result === "offered" ? (
-            <p className="alert ok">
-              Version {update.version} is ready to install. Use the update
-              button in the top bar.
+            )}
+            <p className="muted small">
+              {update.checkedAt
+                ? `Last checked ${fmtDateTime(update.checkedAt.toISOString())}.`
+                : "Not checked yet."}
+              {" "}
+              <button type="button" className="linkish" onClick={() => update.check()}>
+                Check now
+              </button>
             </p>
-          ) : update.result === "current" ? (
+          </section>
+        ) : (
+          /* A browser tab is served by whatever updated the server, so there
+             is nothing here to update - said rather than left as a gap beside
+             the licence, which would read as a panel that failed to load. */
+          <section className="card">
+            <h3>Updates</h3>
             <p className="muted">
-              Up to date{update.installed ? ` on ${update.installed}` : ""}.
+              This is a browser, so there is nothing on this machine to update.
+              A till running the installed application updates itself and
+              reports it here.
             </p>
-          ) : (
-            <p className="muted">Checking…</p>
-          )}
-          <p className="muted small">
-            {update.checkedAt
-              ? `Last checked ${fmtDateTime(update.checkedAt.toISOString())}.`
-              : "Not checked yet."}
-            {" "}
-            <button type="button" className="linkish" onClick={() => update.check()}>
-              Check now
-            </button>
-          </p>
-        </section>
-      )}
+          </section>
+        )}
+      </div>
 
-      <PrinterRoutes />
+      {/* THE PRINTERS BESIDE THE READER: the same two questions about the
+          same machine - is it connected, and does it work. Each draws its own
+          card, so they only need to be put side by side. */}
+      <div className="grid cols-2">
+        <PrinterRoutes />
+        <ReaderCheck />
+      </div>
 
-      {/* The reader, beside the printers: same machine, same two questions -
-          is it connected, and does it read. */}
-      <ReaderCheck />
-
-      {/* Backups first: the only thing here that ends a business if neglected. */}
+      {/* Full width, because it holds a table. */}
       <section className="card">
         <h3>Backups
           <InfoHint>
@@ -269,131 +411,115 @@ export default function System() {
         </Refreshable>
       </section>
 
-      <section className="card">
-        <h3>Licence
-          <InfoHint>
-            A licence matter never stops this till dispensing. Refusing to
-            open a till over an invoice puts patients between a vendor and its
-            billing, which is not where they belong.
-          </InfoHint>
-        </h3>
-        {lic && (
-          <>
-            <p className={`alert ${LICENCE_TONE[lic.state] ?? ""}`}>
-              <strong>{lic.state}</strong>
-              {lic.message ? `. ${lic.message}` : ", nothing to do."}
-            </p>
-            <dl className="kv">
-              <dt>Licensed to</dt><dd>{lic.licensed_to}</dd>
-              {lic.key_fingerprint && (<><dt>Key</dt><dd className="mono">{lic.key_fingerprint}</dd></>)}
-              {lic.expires_on && (<><dt>Expires</dt><dd>{lic.expires_on}</dd></>)}
-              {lic.tills_licensed && (<><dt>Tills</dt><dd className="num">{lic.tills_licensed}</dd></>)}
-            </dl>
-          </>
-        )}
-      </section>
-
-      {/* What is real and what is pretended, on this installation, right now.
-          The endpoint's own words, and the reason it matters: "the demo
-          worked" is not evidence that anything was filed with a funder or a
-          revenue authority, and this is the answer that decides whether a
-          pharmacy can go live. It was published and unreadable. */}
-      {/* One card, drawn from the first frame.
-          There were two of these, each behind its own answer, so the heading
-          that names the question, the verdict badge and the three column heads
-          were all withheld until the request came back and then arrived as
-          though they had been fetched. They had not: only the integrations and
-          the verdict are. The badge waits, because "ready to trade" is a claim
-          about an answer nobody has read yet. */}
-      <section className="card">
-        <div className="card-head">
-          <h3>What is connected</h3>
+      {/* WHAT IS CONNECTED BESIDE WHAT THIS MACHINE IS. One answers "can this
+          pharmacy trade", the other "which machine am I looking at", and
+          between them they are what a support call needs. */}
+      <div className="grid cols-2">
+        {/* One card, drawn from the first frame.
+            There were two of these, each behind its own answer, so the heading
+            that names the question, the verdict badge and the three column
+            heads were all withheld until the request came back and then
+            arrived as though they had been fetched. They had not: only the
+            integrations and the verdict are. The badge waits, because "ready
+            to trade" is a claim about an answer nobody has read yet. */}
+        <section className="card">
+          <div className="card-head">
+            <h3>What is connected
+              <InfoHint>
+                What is real and what is pretended, on this installation,
+                right now. A row with a flag on it is waiting on something
+                before this pharmacy can use it for real work.
+              </InfoHint>
+            </h3>
+            {integrationsUnknown ? (
+              <span className="badge warn">Could not be read</span>
+            ) : integrations ? (
+              <span className={`badge ${integrations.production_ready ? "ok" : "warn"}`}>
+                {integrations.production_ready
+                  ? "ready to trade" : "Not ready to trade"}
+              </span>
+            ) : null}
+          </div>
           {integrationsUnknown ? (
-            <span className="badge warn">Could not be read</span>
-          ) : integrations ? (
-            <span className={`badge ${integrations.production_ready ? "ok" : "warn"}`}>
-              {integrations.production_ready
-                ? "ready to trade" : "Not ready to trade"}
-            </span>
-          ) : null}
-        </div>
-        {integrationsUnknown ? (
-          <p data-said className="muted">
-            Whether this pharmacy is ready to trade could not be read, which is
-            not the same answer as no. Reload the page.
-          </p>
-        ) : (
-          <table className="dt">
-            <thead>
-              <tr><Th>Integration</Th><Th>State</Th><Th>What it needs</Th></tr>
-            </thead>
-            {!integrations ? (
-              <GhostRows cols={3} rows={4} widths={["18ch", "8ch", "24ch"]}
-                         secondLine={[0]} />
-            ) : (
-              <tbody>
-                {integrations.integrations.map((i: any) => (
-                  <tr key={i.key} className={i.production_safe ? "" : "row-flag"}>
-                    <td>
-                      <b>{i.name}</b>
-                      <div className="muted small">{i.category}</div>
-                    </td>
-                    <td>
-                      <span className={`badge ${i.production_safe ? "ok" : "warn"}`}>
-                        {i.state}
-                      </span>
-                    </td>
-                    <td className="wrap muted small">
-                      {i.blocked_on?.length
-                        ? `Waiting on ${i.blocked_on.join(", ")}`
-                        : i.notes || (i.production_safe ? "Nothing." : "")}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            )}
-          </table>
-        )}
-      </section>
-
-      <section className="card">
-        <h3>Station</h3>
-        <dl className="kv">
-          <dt>Station</dt><dd className="mono">{info?.station_id}</dd>
-          <dt>Computer</dt><dd>{info?.computer_name}</dd>
-          <dt>Platform</dt><dd>{info?.platform} · Python {info?.python}</dd>
-          <dt>Environment</dt>
-          <dd>
-            {info?.environment}
-            {info && !info.is_production && (
-              <span className="badge warn">Simulators permitted</span>
-            )}
-          </dd>
-          <dt>Jurisdiction</dt><dd>{info?.jurisdiction}</dd>
-          <dt>Pharmacy</dt><dd>{info?.pharmacy} · {info?.registration_no}</dd>
-          <dt>Database</dt><dd className="mono">{info?.database}</dd>
-          <dt>Trading period</dt><dd className="mono">{info?.trading_period}</dd>
-          <dt>Next Rx / sale</dt>
-          <dd className="num">{info?.next_rx_number} / {info?.next_sale_number}</dd>
-          <dt>Server time</dt><dd>{fmtDateTime(info?.server_time)}</dd>
-          {/* Which box this till is talking to.
-              It used to be appended to the window title, where a pharmacy read
-              our hosting provider across the top of their own software. The
-              question it answers is real. On a counter with four tills, one
-              pointed at the wrong server is a morning of confusion. So it is
-              answered here, on the screen that exists to say what this machine
-              is connected to and that a support call can direct somebody to.
-
-              Only in the desktop shell: a browser tab is served by the origin
-              it talks to, so it cannot be pointed anywhere else. */}
-          {isDesktop && (
-            <>
-              <dt>This till talks to</dt>
-              <dd className="mono">{apiBase || "this machine"}</dd>
-            </>
+            <p data-said className="muted">
+              Whether this pharmacy is ready to trade could not be read, which
+              is not the same answer as no. Reload the page.
+            </p>
+          ) : (
+            <table className="dt">
+              <thead>
+                <tr><Th>Integration</Th><Th>State</Th><Th>What it needs</Th></tr>
+              </thead>
+              {!integrations ? (
+                <GhostRows cols={3} rows={4} widths={["18ch", "8ch", "24ch"]}
+                           secondLine={[0]} />
+              ) : (
+                <tbody>
+                  {integrations.integrations.map((i: any) => (
+                    <tr key={i.key} className={i.production_safe ? "" : "row-flag"}>
+                      <td>
+                        <b>{i.name}</b>
+                        <div className="muted small">{i.category}</div>
+                      </td>
+                      <td>
+                        <span className={`badge ${i.production_safe ? "ok" : "warn"}`}>
+                          {i.state}
+                        </span>
+                      </td>
+                      <td className="wrap muted small">
+                        {i.blocked_on?.length
+                          ? `Waiting on ${i.blocked_on.join(", ")}`
+                          : i.notes || (i.production_safe ? "Nothing." : "")}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              )}
+            </table>
           )}
-        </dl>
-      </section>
+        </section>
+
+        <section className="card">
+          <h3>This machine
+            <InfoHint>
+              &ldquo;It does not work&rdquo; is unanswerable without knowing
+              which of four tills, on what version, in which pharmacy. A
+              screenshot of this block answers all of it.
+            </InfoHint>
+          </h3>
+          <dl className="kv">
+            <dt>Station</dt><dd className="mono">{info?.station_id}</dd>
+            <dt>Computer</dt><dd>{info?.computer_name}</dd>
+            <dt>Platform</dt><dd>{info?.platform} · Python {info?.python}</dd>
+            <dt>Environment</dt>
+            <dd>
+              {info?.environment}
+              {info && !info.is_production && (
+                <span className="badge warn">Simulators permitted</span>
+              )}
+            </dd>
+            <dt>Jurisdiction</dt><dd>{info?.jurisdiction}</dd>
+            <dt>Pharmacy</dt><dd>{info?.pharmacy} · {info?.registration_no}</dd>
+            <dt>Trading period</dt><dd className="mono">{info?.trading_period}</dd>
+            <dt>Next Rx / sale</dt>
+            <dd className="num">{info?.next_rx_number} / {info?.next_sale_number}</dd>
+            <dt>Server time</dt><dd>{fmtDateTime(info?.server_time)}</dd>
+          </dl>
+          {/* NEITHER THE DATABASE NOR THE SERVER'S ADDRESS IS HERE ANY MORE.
+              They were two monospace rows, and one of them was a live
+              Postgres connection string with the password in it. Which box a
+              till is on is a support question that the station id above
+              answers, without putting an address and a credential on a screen
+              in a shop. */}
+        </section>
+      </div>
+
+      {/* WHICH MACHINES A FOUR-DIGIT CODE WORKS ON.
+          Last and full width: it holds a table, and it is the one block here
+          that is about the other machines rather than this one. Fails closed
+          for anybody without `staff.manage`: the panel asks and the server
+          refuses, so it shows why rather than disappearing. */}
+      <TerminalsPanel />
     </div>
   );
 }

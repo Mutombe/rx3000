@@ -736,7 +736,7 @@ export class Refused extends Error {
  *  sentence somebody had carefully written.
  *
  *  The clearest casualty: `shellPrinter.noPrinter()` says "No printer is set
- *  for the claim copy on this till. Choose one under This till, Printers." It
+ *  for the claim copy on this till. Choose one under Settings, Printers." It
  *  names the document, it names the setting, and it names the screen. Nobody
  *  has ever seen it. It was replaced, every time, by "The label printer did
  *  not take it" — which blames hardware for a setting that was never chosen,

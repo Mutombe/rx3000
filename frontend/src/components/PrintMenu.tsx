@@ -25,7 +25,7 @@
  *  Also configuration, also not a question. The roll is plugged into this till
  *  and Windows knows what it is called; that fact has not changed since it was
  *  plugged in, and asking about it at the counter is asking the dispenser to
- *  answer for the hardware in front of a patient. It is set once on This Till
+ *  answer for the hardware in front of a patient. It is set once in Settings
  *  and every print after that is silent. See `shellPrinter.printerFor`.
  */
 import { useEffect, useRef, useState } from "react";

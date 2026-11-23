@@ -536,7 +536,7 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
     section: "Administration",
     links: [
       { to: "/admin", label: "Control Panel", icon: SlidersHorizontal, needs: "staff.manage" },
-      { to: "/system", label: "This Till", page: "This till", icon: Desktop },
+      { to: "/system", label: "Settings", page: "Settings", icon: Desktop },
       // Platform-level: creating pharmacies and deciding who belongs to which.
       // It sits in Administration rather than under Stock, where it had no
       // business being at all, and only whoever operates RX5000 is offered it.

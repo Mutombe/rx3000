@@ -14,6 +14,7 @@ screen, and it is recorded, but it does not stop medicine.
 """
 import os
 import platform
+from pathlib import Path
 import socket
 import uuid
 from datetime import date, datetime
@@ -138,6 +139,33 @@ def _peek(db, model, prefix: str, field: str) -> int:
     return int(tail) + 1 if tail.isdigit() else 1
 
 
+def _which_database() -> str:
+    """The engine and the database's name. No host, no user, no password.
+
+    Deliberately not derived by string-splitting the URL: that is what
+    printed a live Postgres password on a pharmacy's screen. The URL is
+    parsed, and only two fields of it are ever read.
+    """
+    from urllib.parse import urlsplit
+
+    url = settings.DATABASE_URL or ""
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return "a database this till could not name"
+    engine = (parts.scheme or "").split("+")[0]
+    name = (parts.path or "").lstrip("/") or ""
+    if engine.startswith("sqlite"):
+        # A file on this machine. The file's own name is the useful half of
+        # the path and says nothing about anybody's credentials.
+        return f"SQLite file {Path(name).name}" if name else "SQLite file"
+    if not engine:
+        return "a database this till could not name"
+    pretty = {"postgresql": "PostgreSQL", "postgres": "PostgreSQL",
+              "mysql": "MySQL", "mariadb": "MariaDB"}.get(engine, engine)
+    return f"{pretty} · {name}" if name else pretty
+
+
 def info(db=None) -> dict:
     """The panel the incumbent keeps on screen, and the support call it saves."""
     from ..models import Prescription, Sale
@@ -173,7 +201,20 @@ def info(db=None) -> dict:
         "jurisdiction": settings.jurisdiction.code,
         "pharmacy": settings.PHARMACY_NAME,
         "registration_no": settings.PHARMACY_REG_NO,
-        "database": settings.DATABASE_URL.split("///")[-1],
+        # WHAT KIND OF DATABASE, NEVER HOW TO REACH IT.
+        #
+        # This was `DATABASE_URL.split("///")[-1]`, which is harmless on a
+        # SQLite file - "./rx5000.db" - and on Postgres splits nothing,
+        # because `postgresql://user:password@host/name` has no "///" in it.
+        # So the whole connection string, password and all, was sent to every
+        # browser that opened the settings screen and printed on it in a
+        # monospace row anybody could photograph.
+        #
+        # The question it was there to answer is "which database is this
+        # till on", and the engine plus the database's own name answers it.
+        # Where the server is and how to authenticate to it are not facts a
+        # till needs and not facts a screen should carry.
+        "database": _which_database(),
         "trading_period": period,
         "next_rx_number": next_rx,
         "next_sale_number": next_sale,

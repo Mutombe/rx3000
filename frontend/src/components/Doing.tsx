@@ -29,6 +29,7 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState } fro
 import { ArrowClockwise, Check, Warning, X } from "@phosphor-icons/react";
 import { errorText } from "../api";
 import { useToast } from "./Toast";
+import Orbit from "./Orbit";
 
 type State = "working" | "done" | "failed";
 
@@ -133,7 +134,12 @@ export function DoingProvider({ children }: { children: React.ReactNode }) {
           {jobs.map((job) => (
             <div key={job.id} className={`doing-chip is-${job.state}`}>
               <span className="doing-icon">
-                {job.state === "working" && <span className="doing-spin" aria-hidden="true" />}
+                {/* THE ORB, NOT A SPINNER. A ring turning at a constant
+                    rate looks the same at second one and second six, so on a
+                    medical aid dispensing - which waits on a switch and then
+                    on an administrator - the only thing it can say is "no
+                    news". See Orbit.tsx. */}
+                {job.state === "working" && <Orbit size={20} title={job.label} />}
                 {job.state === "done" && <Check size={13} weight="bold" />}
                 {job.state === "failed" && <Warning size={13} weight="fill" />}
               </span>
@@ -181,7 +187,14 @@ export function DoingProvider({ children }: { children: React.ReactNode }) {
                   </button>
                 </>
               )}
-              {job.state === "working" && <span className="doing-bar" aria-hidden="true" />}
+              {/* THE LINE GOES ALL THE WAY ROUND NOW, meeting its own tail
+                  and starting again, rather than sweeping along the bottom
+                  edge and vanishing. A sweep that disappears off one side
+                  has a dead moment in it every cycle, and a dead moment in a
+                  wait indicator is read as the wait having ended badly. */}
+              {job.state === "working" && (
+                <span className="doing-trace" aria-hidden="true" />
+              )}
             </div>
           ))}
         </div>

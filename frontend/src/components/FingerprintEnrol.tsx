@@ -394,7 +394,7 @@ export default function FingerprintEnrol({
           {reader === null && (
             <span className="muted small">
               Nothing on this machine can reach a reader, so nobody can be
-              enrolled here. On a till, open This Till to see what is missing.
+              enrolled here. On a till, open Settings to see what is missing.
             </span>
           )}
         </div>

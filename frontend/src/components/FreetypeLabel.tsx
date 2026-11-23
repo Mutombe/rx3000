@@ -342,7 +342,7 @@ export default function FreetypeLabel(
                 fitted and handed one that did not. */}
             <small className="muted">
               Shown at {paper.wide} × {paper.tall} mm, this till's label paper.
-              Change it under This Till · Printers.
+              Change it under Settings · Printers.
             </small>
           </div>
         </div>

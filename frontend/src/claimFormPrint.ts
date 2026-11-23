@@ -77,6 +77,6 @@ export async function sendClaimForm(file: { body: Blob },
     needsPrinter: true,
     said: "This pharmacy's claim form is set to print on a dot-matrix "
         + "printer, and no printer is routed for claims on this till. "
-        + "This till > Printers.",
+        + "Settings > Printers.",
   };
 }

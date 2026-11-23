@@ -16213,7 +16213,12 @@ button.fin-ack { cursor: pointer; }
   background: var(--doing-rail, transparent);
 }
 @keyframes doing-in { from { opacity: 0; transform: translateY(8px) scale(.98); } }
-.doing-chip.is-working { --doing-rail: var(--doing-line); }
+/* THE COLUMN READS AS THREE STATES. A list of chips lines their leading
+   edges up, so the rail is a column of colour: pink for out, green for
+   landed, red for refused. It was a neutral white line for working,
+   which made the one state somebody is actually watching the only one
+   with no colour on it. */
+.doing-chip.is-working { --doing-rail: var(--doing-orb); }
 .doing-chip.is-done { --doing-rail: #4ac07a; }
 .doing-chip.is-done .doing-icon { color: #4ac07a; }
 .doing-chip.is-failed { --doing-rail: #ef6d6d; align-items: flex-start; }
@@ -16229,20 +16234,15 @@ button.fin-ack { cursor: pointer; }
   overflow: hidden;
 }
 .doing-icon { display: inline-flex; width: 15px; justify-content: center; flex: 0 0 auto; }
-.doing-spin {
-  width: 12px; height: 12px; border-radius: 50%;
-  border: 2px solid var(--doing-line); border-top-color: var(--doing-ink);
-  animation: doing-turn 700ms linear infinite;
-}
-@keyframes doing-turn { to { transform: rotate(360deg); } }
-/* A thread of light under the chip while the work is out: movement that says
-   "still going" without pretending to know how far along it is. */
-.doing-bar {
-  position: absolute; left: 0; bottom: 0; height: 2px; width: 40%;
-  background: linear-gradient(90deg, transparent, var(--doing-sweep), transparent);
-  animation: doing-sweep 1100ms ease-in-out infinite;
-}
-@keyframes doing-sweep { from { transform: translateX(-100%); } to { transform: translateX(350%); } }
+/* `.doing-spin` was here: a 12px ring with a gap, turning once every 700ms.
+   Replaced by the orb, which changes what it is doing rather than looking
+   identical at second one and second six. See components/Orbit.tsx. */
+/* `.doing-bar` and its `doing-sweep` keyframes were here: a 40%-wide
+   gradient travelling along the bottom edge and off the side. Removed, not
+   left to rot - nothing renders the class any more and a stylesheet full of
+   rules for markup that no longer exists is how the next person wastes an
+   afternoon. What replaced it goes round the whole chip; see `.doing-trace`
+   at the end of this file. */
 /* Rounded like the chip it sits on, and never wrapped: an offered action is
    one line or it is the wrong words. */
 .doing-act {
@@ -16283,7 +16283,13 @@ button.fin-ack { cursor: pointer; }
   --doing-fill-hi: rgba(255, 255, 255, .16);
   --doing-line: rgba(255, 255, 255, .22);
   --doing-line-hi: rgba(255, 255, 255, .38);
-  --doing-sweep: rgba(255, 255, 255, .85);
+  /* THE ORB AND THE LINE ROUND THE CHIP ARE THE MEDICINE PINK.
+     `--pink` is the hue a medicine's own code wears, and work in a dispensary
+     is almost always a medicine going out, so the thing that says "this is
+     being done" wears the same colour as the thing being done. Lightened from
+     #f06ba8 because this chip is DARK in the light theme - the chip inverts,
+     which is why the colour is declared twice rather than once. */
+  --doing-orb: #f9b3d1;
 }
 :root[data-theme="dark"] {
   --doing-bg: #eef0f3;
@@ -16294,11 +16300,14 @@ button.fin-ack { cursor: pointer; }
   --doing-fill-hi: rgba(20, 22, 28, .12);
   --doing-line: rgba(20, 22, 28, .2);
   --doing-line-hi: rgba(20, 22, 28, .36);
-  --doing-sweep: rgba(20, 22, 28, .8);
+  /* The chip is LIGHT in the dark theme, so the same hue has to come down
+     rather than up: #f9b3d1 on #eef0f3 is a pink nobody can see. */
+  --doing-orb: #c9377b;
 }
 @media (prefers-reduced-motion: reduce) {
   .doing-chip { animation: none; }
-  .doing-spin, .doing-bar { animation-duration: 3s; }
+  /* The orb holds still of its own accord and the ring round the
+     chip is handled where it is declared. */
 }
 
 /* A row on its way off the rail: cancelled a moment ago, the server still
@@ -22606,3 +22615,91 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
    right INSIDE the filter rail below, which declares its own 40 and holds
    its controls off its edges; out here the button is the row. */
 .view-under .btn { min-height: var(--control); }
+
+/* ===========================================================================
+   A STAT TILE WHOSE FIGURE IS A STATE
+   ===========================================================================
+   The tiles across the top of Settings report four states rather than four
+   numbers, so they borrow the tile and not its typography: `--font-num` at
+   `--t-2xl` is built for a figure, and "Not protected" set in it is a
+   headline rather than an answer. The word stays at reading size and the
+   colour does the work, which is the same contract `.state` keeps in every
+   table on the product.                                                    */
+.stat-fact .label {
+  /* The info icon sits ON the label, so the label is a row. Scoped to this
+     tile rather than `.stat .label`, which is a line of text everywhere
+     else and should stay one. */
+  display: flex; align-items: center; gap: var(--s2);
+}
+.stat-fact .value {
+  font-family: inherit; font-size: var(--t-lg); font-weight: 600;
+  letter-spacing: normal;
+}
+.stat-fact .value .state { font-size: inherit; font-weight: inherit; }
+
+/* ===========================================================================
+   THE WORK ORB, AND THE LINE THAT GOES ROUND THE CHIP
+   ===========================================================================
+   What was here before: a 12px ring with a gap in it turning once every
+   700ms, and a 40%-wide gradient sweeping along the bottom edge and off the
+   side. Both are the same picture at second one as at second six, which on a
+   medical aid dispensing - a switch, then an administrator, then an answer -
+   is the one thing a dispenser must not be shown, because it reads as a
+   stall. The orb changes what it is doing every second and a half and the
+   line never leaves the chip.                                              */
+.orbit {
+  flex: 0 0 auto;
+  fill: var(--doing-orb);
+  /* The dots are drawn at a size the component works out, so nothing here
+     scales them: a transform on the orb would make the dot sizes a lie and
+     the maths that keeps the largest dot inside the box pointless. */
+}
+@media (prefers-reduced-motion: reduce) {
+  /* The component already holds the orb still. Nothing to add - and in
+     particular NOT `display: none`: the dots are what says work is out, so
+     removing them would say the opposite of what is true. */
+}
+
+/* THE LINE MEETS ITS OWN TAIL.
+   A conic gradient turning behind a mask shaped like the chip's border: one
+   bright head with a fade behind it, travelling the whole perimeter and
+   arriving back where it started with nothing in between. The mask is the
+   border and only the border - `exclude` takes the inside away - so this is
+   an edge rather than a glow over the words. */
+@property --doing-sweep-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+.doing-trace {
+  position: absolute; inset: 0; pointer-events: none;
+  border-radius: inherit;
+  /* The line's own thickness. The mask subtracts the content box from the
+     padding box, and what is left is a ring of exactly this width. */
+  padding: 1.5px;
+  background: conic-gradient(
+    from var(--doing-sweep-angle),
+    transparent 0 58%,
+    color-mix(in oklab, var(--doing-orb) 45%, transparent) 78%,
+    var(--doing-orb) 92%,
+    transparent 97%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box,
+                linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+          mask: linear-gradient(#000 0 0) content-box,
+                linear-gradient(#000 0 0);
+          mask-composite: exclude;
+  animation: doing-trace 2200ms linear infinite;
+}
+@keyframes doing-trace { to { --doing-sweep-angle: 360deg; } }
+@media (prefers-reduced-motion: reduce) {
+  /* Held still, not removed: a quiet edge in the work colour still says the
+     chip is working, which the eye reads from the colour rather than the
+     movement. */
+  .doing-trace {
+    animation: none;
+    background: color-mix(in oklab, var(--doing-orb) 55%, transparent);
+  }
+}
+/* The icon slot was 15px wide for a 12px ring. The orb is 20. */
+.doing-chip.is-working .doing-icon { width: 20px; }
