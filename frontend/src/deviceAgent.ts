@@ -485,6 +485,24 @@ export function printReceiptOnAgent(sale: Sale, shop: PharmacyIdentity, width = 
  *  — the agent falls back to it rather than refusing, because a pharmacy with
  *  one printer wants its labels on that printer.
  */
+/** Any line list, on the receipt roll, through the bench agent.
+ *
+ *  `printReceiptOnAgent` takes a Sale, because for a long time a receipt was
+ *  the only thing this route ever carried. The cash-up slip is the second
+ *  document that belongs on the same roll and it is not a sale, so the route
+ *  takes lines - which is all the agent ever wanted.
+ *
+ *  No drawer kick. A cash-up slip is printed while the drawer is already open
+ *  and counted, and a pulse at that moment is a drawer closing on somebody's
+ *  hand or a second one opening across the counter.
+ */
+export function printLinesOnAgent(lines: Line[]) {
+  return call<{ printed: boolean }>("/print", {
+    lines, cut: true, open_drawer: false,
+  }, 15000);
+}
+
+
 export function canPrintLabels(status: AgentStatus | null): boolean {
   if (!status) return false;
   const bench = status.printers;

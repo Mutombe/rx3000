@@ -7,6 +7,7 @@ import { toast } from "./components/Toast";
 import { printView } from "./printView";
 import { code128Rects, code128Width } from "./code128";
 import { sticker } from "./shellPrinter";
+import type { Line } from "./escpos";
 
 /** Print standalone HTML — keeps thermal/label output independent of the
  *  app's screen styling.
@@ -86,6 +87,72 @@ const RECEIPT_CSS = `
   table.items .qt { width: 6mm; text-align: right; padding-right: 2mm; }
   table.items .ds { word-break: break-word; }
 `;
+
+/** A line list as a slip in the browser's print dialog.
+ *
+ *  THE THIRD ROUTE, AND THE ONLY ONE THAT ALWAYS EXISTS.
+ *
+ *  `printLines` speaks ESC/POS to a real thermal printer and `printLinesOnAgent`
+ *  speaks it to the bench. A browser tab has neither, and a document that
+ *  cannot be produced at all in a browser is a feature that does not work on
+ *  the machine most of this product is demonstrated on. So the same `Line[]`
+ *  is laid out as HTML, 80mm wide, through the same frame and the same CSS a
+ *  receipt uses - which is why it lives here and not beside the slip builder.
+ *
+ *  It honours the flags that change a line's MEANING - centring, bold, double,
+ *  tall, underline and the blank lines after it - and ignores `image`, because
+ *  a raster is a thermal head's format and the browser route has the real
+ *  picture available to it anyway. A slip with no logo prints; a slip with a
+ *  box where the logo should be is worse than one without.
+ *
+ *  The monospace font is load-bearing, not a style choice: every pair on the
+ *  slip was padded to a fixed character width by the builder, and in a
+ *  proportional font that padding lands in the wrong place and the figures
+ *  stop lining up in a column.
+ */
+export function printLinesHtml(lines: Line[], title = "Slip"): void {
+  const rows = lines.map((line) => {
+    const classes = [
+      line.align === "centre" ? "c" : "",
+      line.align === "right" ? "r" : "",
+      line.bold ? "b" : "",
+      // `double` is twice the width AND twice the height on paper; `tall` is
+      // height only. Both come out as a font size here because there is no
+      // other way to be bigger in a flowed document.
+      line.double ? "dbl" : "",
+      line.tall ? "tall" : "",
+      line.underline ? "u" : "",
+    ].filter(Boolean).join(" ");
+    // A SPACE FOR AN EMPTY LINE. An empty <div> collapses to nothing in a
+    // flowed document, so the blank lines the builder put in - which are the
+    // whole of the slip's spacing - would disappear.
+    const text = esc(line.text || " ");
+    const after = "<div class=\"ln\">&#160;</div>".repeat(
+      Math.max(0, line.feed || 0));
+    return `<div class="ln ${classes}">${text}</div>${after}`;
+  }).join("");
+  printHtml(title, RECEIPT_CSS + SLIP_CSS, `<div class="slip">${rows}</div>`);
+}
+
+/** WHITESPACE HAS TO SURVIVE. The builder lines its columns up with runs of
+ *  spaces, and HTML collapses them by default - so every figure on the slip
+ *  would sit one space after its label instead of at the right-hand edge. */
+const SLIP_CSS = `
+  .slip { white-space: pre; font-family: "Courier New", monospace;
+          font-size: 11.5px; line-height: 1.25; }
+  .slip .ln { min-height: 1em; }
+  .slip .b { font-weight: bold; }
+  .slip .u { text-decoration: underline; }
+  .slip .c { text-align: center; }
+  .slip .r { text-align: right; }
+  /* Tall is height only, which on screen and on paper is a bigger font on a
+     line that still holds the same number of characters. Double is both, and
+     the builder has already refused to use it on anything that would not fit
+     at half the width. */
+  .slip .tall { font-size: 15px; font-weight: bold; }
+  .slip .dbl { font-size: 17px; font-weight: bold; }
+`;
+
 
 /** The item rows of a till slip, and whether any of them carries a discount.
  *

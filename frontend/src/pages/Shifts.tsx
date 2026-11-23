@@ -16,6 +16,7 @@ import { Figure, GhostRows, Refreshable, TableSkeleton } from "../components/Ske
 import Person from "../components/Person";
 import PageHead from "../components/PageHead";
 import ReportsPicker from "../components/ReportsPicker";
+import CashUpSlipButton from "../components/CashUpSlipButton";
 import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
@@ -167,6 +168,23 @@ export default function Shifts() {
 
 
 
+  /** WHICH SHIFT "TODAY'S CASH-UP" MEANS, worked out rather than asked for.
+   *
+   *  The open shift, if there is one - that is what a cashier standing here
+   *  at five o'clock means by it. Where none is open, today's most recent
+   *  run, because a teller who has just closed and wants the slip again has
+   *  nothing open to point at and would otherwise be told there is no shift.
+   *
+   *  NOT "the newest shift", which is the tempting version: at eight in the
+   *  morning before anybody has opened a till that resolves to yesterday's
+   *  run, and a slip headed with yesterday's date handed over with today's
+   *  bag is the one mistake this button could make.
+   */
+  const today = new Date().toDateString();
+  const todaysShift = current
+    ?? history.find((h) => new Date(h.opened_at).toDateString() === today)
+    ?? null;
+
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
@@ -183,7 +201,19 @@ export default function Shifts() {
            One cash-up on a screen says whether tonight balanced. Forty of them
            in a sheet say which till, and which person, is short every Friday,
            and that is a question no single screen can answer. */
-        take={<ExportButton dataset="shifts" />}
+        /* TWO CONTROLS IN A SLOT WHOSE COMMENT SAYS "ONE CONTROL, NOT
+           THREE" - and it is the right slot for both. `take` is named for
+           "work leaving: export, print", and these are precisely those two:
+           one shift on a roll, and every cash-up ever taken as a file. The
+           slip is first because the slots run quietest to loudest. */
+        take={<>
+          <CashUpSlipButton
+            shiftId={todaysShift?.id ?? null}
+            says={shiftKnown
+              ? "No till has been opened today, so there is nothing to cash up"
+              : "Still reading today's shift"} />
+          <ExportButton dataset="shifts" />
+        </>}
         reports={
           <ReportsPicker module="Till" first={[
             "cashup_history", "no_sales", "voids_and_refunds",
