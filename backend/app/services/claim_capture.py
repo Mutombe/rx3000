@@ -1155,7 +1155,11 @@ def correct(db: Session, claim: Claim, *, drop: list | None = None,
     # names the line and the claim carrying it so the pharmacist knows which
     # one to drop. BonVie refused CLM261000044 whole over a single repeat and
     # took ZWG 9,966.56 of MIRENA down with it.
-    repeat = claim_switch.already_paid_for(db, sale, patient, lines=keep)
+    # `being` so the sentence can tell a repeat that can be dropped from a
+    # claim that has already been superseded and paid. See
+    # `claim_switch.already_paid_for`: all 11 live refusals are the second.
+    repeat = claim_switch.already_paid_for(db, sale, patient, lines=keep,
+                                           being=claim.id)
     if repeat:
         raise CaptureError(repeat, 409)
 

@@ -773,7 +773,8 @@ def seen_before(db: Session, sale: Sale, patient: Patient, *,
 
 
 def already_paid_for(db: Session, sale: Sale, patient: Patient, *,
-                     lines: list | None = None) -> str:
+                     lines: list | None = None,
+                     being: int | None = None) -> str:
     """Where this dispensing repeats one the funder is already holding.
 
     ONE REPEATED MEDICINE TAKES THE WHOLE CLAIM DOWN WITH IT.
@@ -798,6 +799,34 @@ def already_paid_for(db: Session, sale: Sale, patient: Patient, *,
     repeated line off, on the capture screen or by marking it the patient's
     own, makes the rest of the claim sendable, and it has to, or the advice in
     the sentence below would be advice into a dead end.
+
+    `being` is the id of the claim being sent, where there is one. It is used
+    for nothing but the WORDING, and the wording was the complaint.
+
+    WHY THE ADVICE HAD TO STOP BEING THE ONLY ADVICE
+
+    Measured on the live estate: of 89 rejected claims, 11 are held by this
+    guard, and in all 11 the claim holding them is a LATER one on the same
+    medicine that the funder went on to pay - 8 `partial`, 3 `approved`. Not
+    one was held by a claim that had itself failed.
+
+    That is the pharmacist's own retry succeeding. CLM261100078 was refused by
+    FBC at 11:54 for not naming the prescriber; CLM261100079 went at 11:56 and
+    FBC paid 20.80 of 22.00 on it. The money arrived. But the old claim still
+    offers Send again, and pressing it produced "leave it off and send the
+    rest" - on a one-line claim, where there is no rest. So the counter reads
+    a refusal with advice that cannot be followed, concludes the software is
+    refusing them a retry, and goes looking for a way round: reversing the
+    rejected claim, which the funder then refuses because their memory is of
+    the dispensing and survives a reversal. An afternoon, over a claim that
+    was paid two minutes after it failed.
+
+    The refusal itself stays. Sending CLM261100078 again would ask FBC to pay
+    a second time for eye drops they have already paid for, and that is a
+    double claim however it arose. What changes is that the sentence now says
+    which of the two situations this is: a repeat on a claim with other lines
+    that can still go, or a claim that has already been superseded and paid,
+    where the honest instruction is to stop.
 
     Returns the sentence, or "" where nothing is repeated - and "" as well
     where this claim is not going to a switch, because a dispensary
@@ -824,6 +853,42 @@ def already_paid_for(db: Session, sale: Sale, patient: Patient, *,
     # this sentence.
     scheme = ((patient.medical_aid.name if patient.medical_aid else "")
               or getattr(chosen.funder, "name", "") or "The funder")
+    # ---- has this claim already been superseded and paid? ------------------
+    #
+    # Only asked on the refusal path, which is rare, and only where there is a
+    # claim to compare against - the pre-send checks in `claims_engine` are
+    # looking at a claim that does not exist yet.
+    # Imported here, as `_same_lines_today` does it and for the same reason:
+    # `claims_engine` imports this module back.
+    from ..models import Claim as _Claim
+    from . import claims_engine
+
+    asked = (claims_engine.claimable_lines(sale) if lines is None else lines)
+    wanted = {(item.product_id, int(item.quantity or 0)) for item in asked}
+    # EVERY line being asked for is on the other claim, so there is no
+    # remainder to send and "leave it off" has nothing to leave.
+    nothing_left = bool(wanted) and len(held) >= len(wanted)
+    holder = (db.query(_Claim).filter(_Claim.claim_number == number).first()
+              if number and being is not None else None)
+    paid = float(getattr(holder, "amount_approved", 0.0) or 0.0)
+    superseded = (holder is not None and holder.id > being and paid > 0
+                  and nothing_left)
+    if superseded:
+        where = (f"{holder.currency_code} {paid:,.2f}"
+                 if holder.currency_code else f"{paid:,.2f}")
+        return (f"This was already sent again as {number}, and {scheme} paid "
+                f"{where} on it. Nothing more is owed on this one and sending "
+                f"it again would ask them to pay twice. The claim to work "
+                f"from is {number}.")
+    if nothing_left:
+        # HELD, AND THE ADVICE BELOW WOULD BE A DEAD END. Every line is on the
+        # other claim, so there is no remainder - but that claim has not been
+        # paid, so this is not a supersession either. Say what is true and
+        # name the one act that is open.
+        return (f"{scheme} already has every medicine on this dispensing for "
+                f"this patient today, on {number}, so there is nothing left "
+                f"to send separately. Work from {number} instead, or take "
+                f"this one back.")
     # The count goes LAST, because the reason column keeps the first 200
     # characters and the medicine and the claim number are what is acted on.
     also = ("" if len(held) == 1 else
